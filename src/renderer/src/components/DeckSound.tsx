@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
+import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
 import { VolumeSlider } from './VolumeSlider'
 import { useDebouncedSave } from './useDebouncedSave'
+import { BOOST_HINT, boosted } from './volume'
 
 interface Props {
   deck: DeckMeta
@@ -46,7 +47,8 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
   }, [])
 
   const left = Math.max(8, Math.min(at.x, innerWidth - WIDTH - 8))
-  const top = Math.max(8, Math.min(at.y, innerHeight - 220))
+  // Room for the popover including the two-line boost hint.
+  const top = Math.max(8, Math.min(at.y, innerHeight - 270))
 
   return (
     <div
@@ -106,9 +108,11 @@ export function DeckSoundFields({
         id={`${id}-volume`}
         label="Volume"
         value={audio.volume}
+        max={DECK_VOLUME_MAX}
         testId="deck-volume"
         onChange={(volume) => change({ ...audio, volume })}
       />
+      {boosted(audio.volume) && <span className="hint">{BOOST_HINT}</span>}
       <div className="pop-head">
         <label className="row-label" id={`${id}-mute-title`} htmlFor={`${id}-mute`}>
           Mute deck

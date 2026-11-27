@@ -1,33 +1,50 @@
 interface Props {
   id: string
   label: string
-  /** Integer 0–100. */
+  /** Integer 0–`max`. */
   value: number
   onChange(next: number): void
   testId?: string
+  /** Above 100 the track carries a mark at 100%. */
+  max?: number
+  /** Narrow, with the label visually hidden. */
+  compact?: boolean
+  ariaLabel?: string
 }
 
 /**
- * The one volume control: a labelled range 0–100 with the number beside it, so the
+ * The one volume control: a labelled range from 0 with the number beside it, so the
  * level never rests on the thumb position alone. Arrow keys step by 1, PageUp/PageDown
- * by 10 (native range behaviour); the panel that hosts it is `data-no-shortcuts`.
+ * by a tenth of the range (native behaviour); the panel that hosts it is `data-no-shortcuts`.
  */
-export function VolumeSlider({ id, label, value, onChange, testId }: Props): React.JSX.Element {
+export function VolumeSlider({
+  id,
+  label,
+  value,
+  onChange,
+  testId,
+  max = 100,
+  compact = false,
+  ariaLabel
+}: Props): React.JSX.Element {
   return (
-    <div className="field vol">
-      <label htmlFor={id}>{label}</label>
+    <div className={compact ? 'field vol compact' : 'field vol'}>
+      <label htmlFor={id} className={compact ? 'visually-hidden' : undefined}>
+        {label}
+      </label>
       <div className="level">
         <input
           id={id}
-          className="level-range"
+          className={max > 100 ? 'level-range marked' : 'level-range'}
           type="range"
           min={0}
-          max={100}
+          max={max}
           step={1}
           value={value}
+          aria-label={ariaLabel}
           aria-valuetext={`${value}%`}
           data-testid={testId}
-          style={{ '--p': `${value}%` } as React.CSSProperties}
+          style={{ '--p': `${(value / max) * 100}%`, '--mark': 100 / max } as React.CSSProperties}
           onChange={(e) => onChange(Number(e.target.value))}
         />
         {/* aria-live off: the range itself announces its value; the number is for the eye. */}

@@ -517,8 +517,8 @@ button.output-chip:hover {
   color: var(--text);
   font-weight: 600;
 }
-/* Volume: range 0-100 with its number (components/VolumeSlider.tsx). The filled part of the
-   track is Ink 2 on Raised High, the thumb is Ink; the number says the level in words. */
+/* Volume: range with its number (components/VolumeSlider.tsx). The filled part of the track
+   and the thumb are the accent; the number says the level in words. */
 .level {
   display: flex;
   align-items: center;
@@ -554,6 +554,20 @@ button.output-chip:hover {
   border: 2px solid var(--panel);
   border-radius: var(--r-round);
   background: var(--accent);
+}
+/* The 100% mark on a boost slider: a tick taller than the track, placed where the 16px thumb
+   centres at 100 (--mark is 100 / max). */
+.level-range.marked {
+  background: linear-gradient(var(--edge), var(--edge))
+    calc(7px + (100% - 14px) * var(--mark)) center / 2px 12px no-repeat;
+}
+.field.vol.compact .level {
+  gap: 8px;
+}
+.field.vol.compact .level-range {
+  flex: 1 1 80px;
+  width: 80px;
+  min-width: 80px;
 }
 /* In the right panel the volume is one row: label left, slider and number right (mock). */
 .sb .field.vol {
