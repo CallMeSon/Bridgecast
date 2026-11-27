@@ -173,6 +173,10 @@ describe('hdmi settings', () => {
 })
 
 describe('audio settings', () => {
+  it('master volume stays at most 100', () => {
+    expect(sanitizeAudio({ masterVolume: 150 }).masterVolume).toBe(100)
+  })
+
   it('defaults: no saved device, not muted', () => {
     expect(DEFAULT_SETTINGS.audio).toEqual({
       deviceId: null,

@@ -39,6 +39,9 @@ export interface SoundPlan {
   tap: boolean
 }
 
+/** Highest gain: a deck boosted to 200%. */
+export const MAX_GAIN = 2
+
 /** Time constant of a gain change: fast enough to feel instant, slow enough not to click. */
 const GAIN_TIME_CONSTANT = 0.015
 
@@ -123,7 +126,8 @@ export class OutputAudio {
   }
 
   private elementVolume(): number {
-    return this.plan.local ? this.gain : 0
+    // An element throws above 1, so the fallback cannot boost.
+    return this.plan.local ? Math.min(1, this.gain) : 0
   }
 
   private async loadTap(): Promise<boolean> {
@@ -324,7 +328,7 @@ export class OutputAudio {
   }
 
   /**
-   * The level the sound path was last given (0–1): the gain target, or for
+   * The level the sound path was last given (0–2): the gain target, or for
    * elements outside the graph the volume they actually carry. Lets the e2e
    * read what the audio path received, not what React computed.
    */
@@ -346,9 +350,9 @@ export class OutputAudio {
     return rms(this.block)
   }
 
-  /** Sets the gain (0–1) of everything attached. */
+  /** Sets the gain (0–2) of everything attached. */
   setGain(g: number): void {
-    this.gain = Math.min(1, Math.max(0, g))
+    this.gain = Math.min(MAX_GAIN, Math.max(0, g))
     if (this.ctx && this.node) {
       this.node.gain.setTargetAtTime(this.gain, this.ctx.currentTime, GAIN_TIME_CONSTANT)
     }

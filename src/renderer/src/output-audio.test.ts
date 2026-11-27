@@ -237,7 +237,7 @@ describe('OutputAudio', () => {
     a.setGain(0.4)
     expect(a.level).toBe(0.4)
     a.setGain(7)
-    expect(a.level).toBe(1)
+    expect(a.level).toBe(2)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fb = new OutputAudio(() => {
       throw new Error('x')
@@ -246,6 +246,23 @@ describe('OutputAudio', () => {
     fb.attach(asVideo(v))
     fb.setGain(0.3)
     expect(fb.level).toBe(0.3)
+    warn.mockRestore()
+  })
+
+  it('boost reaches the gain node but a fallback element stays at volume 1', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    a.attach(asVideo(fakeVideo()))
+    a.setGain(1.5)
+    expect(f.gainNode.gain.setTargetAtTime).toHaveBeenCalledWith(1.5, 12.5, 0.015)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const fb = new OutputAudio(() => {
+      throw new Error('x')
+    })
+    const v = fakeVideo()
+    fb.attach(asVideo(v))
+    fb.setGain(1.5)
+    expect(v.volume).toBe(1)
     warn.mockRestore()
   })
 
