@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { SpeakerLowIcon, SpeakerSlashIcon } from '@phosphor-icons/react'
 import { DECK_VOLUME_MAX, DEFAULT_DECK_AUDIO, type DeckAudio } from '../../../shared/audio-levels'
 import type { LiveDeckTarget } from './live-deck-sound'
@@ -18,20 +18,30 @@ export function LiveDeckSound({
 }: {
   target: LiveDeckTarget | null
   name: string | null
-  onSave(target: LiveDeckTarget, audio: DeckAudio): void
+  /** Resolves when the save has answered; it handles its own errors. */
+  onSave(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
 }): React.JSX.Element {
   const saved = target?.audio ?? DEFAULT_DECK_AUDIO
   const [audio, setAudio] = useState<DeckAudio>(saved)
-  const [seen, setSeen] = useState<DeckAudio>(saved)
-  // Changed elsewhere ("Sound…", Deck settings): follow the saved level.
-  if (seen.volume !== saved.volume || seen.muted !== saved.muted) {
-    setSeen(saved)
-    setAudio(saved)
-  }
   const id = useId()
-  const save = useDebouncedSave<{ target: LiveDeckTarget; audio: DeckAudio }>((v) =>
-    onSave(v.target, v.audio)
-  )
+  // Saves still on their way: their answers must not pull the slider back.
+  const inFlight = useRef(0)
+  const save = useDebouncedSave<{ target: LiveDeckTarget; audio: DeckAudio }>(async (v) => {
+    inFlight.current++
+    try {
+      await onSave(v.target, v.audio)
+    } finally {
+      inFlight.current--
+    }
+  })
+  const { pending } = save
+
+  // Changed elsewhere ("Sound…", Deck settings): follow the saved level, unless the operator
+  // is mid-change.
+  useEffect(() => {
+    if (pending() || inFlight.current > 0) return
+    setAudio({ volume: saved.volume, muted: saved.muted })
+  }, [saved.volume, saved.muted, pending])
 
   const change = (next: DeckAudio): void => {
     if (!target) return
@@ -47,6 +57,16 @@ export function LiveDeckSound({
       title={target ? `Sound of ${name ?? 'the deck'} (on air)` : 'No deck on air'}
       data-no-shortcuts
       data-testid="live-sound"
+      onPointerDown={(e) => {
+        // Mouse use must not keep focus, or the next Space or clicker press would act here and
+        // not on the slides. Keyboard focus (Tab) is untouched.
+        const group = e.currentTarget
+        const release = (): void => {
+          const el = document.activeElement
+          if (el instanceof HTMLElement && group.contains(el)) el.blur()
+        }
+        addEventListener('pointerup', release, { once: true })
+      }}
       onKeyDown={(e) => {
         // The group owns the keyboard while focused; Escape gives it back to the transport.
         if (e.key === 'Escape') (e.target as HTMLElement).blur()

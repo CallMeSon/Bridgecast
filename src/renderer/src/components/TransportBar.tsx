@@ -59,7 +59,7 @@ export function TransportBar({
   /** The deck on air and its sound; null when there is none. */
   liveSound: LiveDeckTarget | null
   liveDeckName: string | null
-  onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): void
+  onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
   onAction(a: Action): void
 }): React.JSX.Element {
   const [toast, setToast] = useState(false)

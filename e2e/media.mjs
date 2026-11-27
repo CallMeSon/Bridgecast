@@ -351,6 +351,22 @@ try {
     'Space on the mute button does not take the next slide'
   )
   check((await savedSound('clip')).volume === 150, 'the other deck keeps its own level')
+  // Mouse use leaves no focus behind: the next key (a clicker) moves the slides.
+  const posIs = (p) =>
+    win.waitForFunction((x) => document.querySelector('[data-testid=pos]')?.textContent === x, p, {
+      timeout: 5000
+    })
+  await liveMute.click()
+  await waitSound('sample', (a) => a?.muted === true, 'mouse click mutes')
+  await win.keyboard.press('Space')
+  await posIs('02 / 03')
+  check((await savedSound('sample')).muted === true, 'Space after a mouse mute takes the next slide')
+  await liveMute.click()
+  await waitSound('sample', (a) => a?.muted === false, 'mouse click unmutes')
+  await level.click()
+  await win.keyboard.press('ArrowRight')
+  await posIs('03 / 03')
+  check(true, 'ArrowRight after a mouse use of the slider takes the next slide')
   await win.screenshot({ path: process.env.PPT_E2E_SHOT || path.join(userData, 'transport.png') })
   await deck('clip').click()
   await media$.waitFor()

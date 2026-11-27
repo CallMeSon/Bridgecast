@@ -894,7 +894,7 @@ function App({
     (deckId: string, audio: DeckAudio, eventId?: string) => {
       const target = eventId ?? eventRef.current
       if (!target) return
-      api.setDeckAudio(target, deckId, audio).then(applyDeckLevels, (e) => {
+      return api.setDeckAudio(target, deckId, audio).then(applyDeckLevels, (e) => {
         reportError('Deck sound', e)
         // Only the open tab's list is reloaded; the deck on air may be another event's.
         if (target !== eventRef.current) return

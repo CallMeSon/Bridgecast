@@ -76,7 +76,7 @@ export function Program({
   /** Sound of the deck on air, for the transport bar. */
   liveSound: LiveDeckTarget | null
   liveDeckName: string | null
-  onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): void
+  onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
   onAction(a: Action): void
 }): React.JSX.Element {
   const t = tally(state)
