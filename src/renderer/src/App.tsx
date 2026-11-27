@@ -85,6 +85,7 @@ import {
   visibleCaptureWarnings
 } from './model'
 import { deckRowTag } from './components/deck-row'
+import { liveDeckTarget } from './components/live-deck-sound'
 import {
   applyAppearance,
   applyReduceMotion,
@@ -487,7 +488,7 @@ function App({
   const shownLocal = decks.find((d) => d.id === shownDeckId)
   useEffect(() => {
     const air = airRef.current
-    if (view !== 'home' || !shownDeckId || shownLocal || !air) return
+    if (!shownDeckId || shownLocal || !air) return
     let fresh = true
     api.listDecks(air).then(
       (list) => fresh && setFarDeck(list.find((d) => d.id === shownDeckId) ?? null),
@@ -496,7 +497,7 @@ function App({
     return () => {
       fresh = false
     }
-  }, [api, view, shownDeckId, shownLocal])
+  }, [api, shownDeckId, shownLocal])
   const shownDeck = shownLocal ?? (farDeck?.id === shownDeckId ? farDeck : null)
   const airHeadline =
     airKind === 'kv'
@@ -890,11 +891,13 @@ function App({
   )
 
   const setDeckAudio = useCallback(
-    (deckId: string, audio: DeckAudio) => {
-      const target = eventRef.current
+    (deckId: string, audio: DeckAudio, eventId?: string) => {
+      const target = eventId ?? eventRef.current
       if (!target) return
       api.setDeckAudio(target, deckId, audio).then(applyDeckLevels, (e) => {
         reportError('Deck sound', e)
+        // Only the open tab's list is reloaded; the deck on air may be another event's.
+        if (target !== eventRef.current) return
         reloadDecks(target).catch((err) => reportError('Decks', err))
       })
     },
@@ -1409,6 +1412,9 @@ function App({
             sound={monitorSound}
             monitorOn={outputAudio?.monitor ?? null}
             onToggleMonitor={toggleMonitor}
+            liveSound={liveDeckTarget(program)}
+            liveDeckName={shownDeck?.name ?? null}
+            onSetLiveSound={(t, audio) => setDeckAudio(t.deckId, audio, t.eventId)}
             onAction={dispatch}
             stream={monitorStream}
             emptyHint={eventId ? undefined : 'Create an event first with New in the header.'}

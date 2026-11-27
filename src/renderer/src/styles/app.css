@@ -569,6 +569,21 @@ button.output-chip:hover {
   width: 80px;
   min-width: 80px;
 }
+/* Sound of the deck on air (LiveDeckSound.tsx): mute, compact slider and number in the transport. */
+.live-sound {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+.level-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.level-range:disabled + .level-num {
+  color: var(--text-3);
+}
 /* In the right panel the volume is one row: label left, slider and number right (mock). */
 .sb .field.vol {
   flex-direction: row;
@@ -2037,27 +2052,48 @@ main {
 .transport kbd {
   background: transparent;
 }
-/* Key caps only where they fit: a Program column under 640px drops them. */
-@container stage (max-width: 639px) {
+/* The sound end of the row (meter, deck on air, Monitor, mute) stays together, right-aligned. */
+.transport .tsound {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+/* Key caps only where they fit: a Program column under 960px drops them. */
+@container stage (max-width: 959px) {
+  .transport {
+    padding: 0 12px;
+  }
   .transport kbd {
     display: none;
   }
   .transport .sepv {
-    margin: 0 8px;
+    margin: 0 4px;
+  }
+  .live-sound .level-num {
+    min-width: 3ch;
+  }
+  .live-sound .field.vol.compact .level {
+    gap: 4px;
+  }
+  .ameter-track {
+    width: 40px;
+  }
+}
+/* Two rows when the controls do not fit one; the sound group moves down. */
+@container stage (max-width: 759px) {
+  .transport {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 56px;
+    padding-block: 4px;
   }
 }
 /* Narrow Program column (under 520px): smaller gaps and hold padding so the row fits. */
 @container stage (max-width: 519px) {
   .transport {
     gap: 2px;
-    /* Two rows when the controls do not fit one; the sound group moves down, right-aligned. */
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 56px;
-    padding-block: 4px;
-  }
-  .ameter-track {
-    width: 40px;
   }
   .transport .sepv {
     margin: 0 2px;

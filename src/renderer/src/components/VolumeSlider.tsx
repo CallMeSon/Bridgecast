@@ -10,6 +10,7 @@ interface Props {
   /** Narrow, with the label visually hidden. */
   compact?: boolean
   ariaLabel?: string
+  disabled?: boolean
 }
 
 /**
@@ -25,7 +26,8 @@ export function VolumeSlider({
   testId,
   max = 100,
   compact = false,
-  ariaLabel
+  ariaLabel,
+  disabled
 }: Props): React.JSX.Element {
   return (
     <div className={compact ? 'field vol compact' : 'field vol'}>
@@ -40,6 +42,7 @@ export function VolumeSlider({
           min={0}
           max={max}
           step={1}
+          disabled={disabled}
           value={value}
           aria-label={ariaLabel}
           aria-valuetext={`${value}%`}
