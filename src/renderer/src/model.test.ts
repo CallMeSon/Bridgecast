@@ -693,6 +693,7 @@ describe('outputGain', () => {
   })
   const master = (masterVolume: number, muted = false): AudioSettings => ({
     deviceId: null,
+    monitorDeviceId: null,
     muted,
     masterVolume,
     route: 'local',

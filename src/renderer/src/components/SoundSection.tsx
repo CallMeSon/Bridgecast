@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AudioSettings } from '../../../shared/settings'
 import type { AudioRoute } from '../../../shared/omt'
 import { errorMessage } from '../model'
-import { AudioDevicePicker } from './AudioDevicePicker'
+import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
 import { Segmented } from './Segmented'
 
 const ROUTES: readonly { value: AudioRoute; label: string }[] = [
@@ -49,6 +49,15 @@ export function SoundSection({ audio, onSaved }: Props): React.JSX.Element {
             deviceId={audio.deviceId}
             disabled={busy}
             onChange={(deviceId) => void save({ deviceId })}
+          />
+          <AudioDevicePicker
+            {...MONITOR_PICKER}
+            id="set-audio-monitor-device"
+            testId="settings-monitor-device"
+            missingTestId="settings-monitor-missing"
+            deviceId={audio.monitorDeviceId}
+            disabled={busy}
+            onChange={(monitorDeviceId) => void save({ monitorDeviceId })}
           />
           <div className="field">
             <span className="row-label">Sound to</span>

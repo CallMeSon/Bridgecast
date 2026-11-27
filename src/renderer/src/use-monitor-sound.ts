@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { operatorPlays } from '../../shared/omt'
 import type { ProgramState } from '../../shared/program'
-import type { AudioSettings } from '../../shared/settings'
+import { DEFAULT_AUDIO, type AudioSettings } from '../../shared/settings'
 import { outputGain } from './model'
 import { OutputAudio } from './output-audio'
-import { pickSink, useAudioOutputs } from './audio'
+import { monitorSinkId, useAudioOutputs } from './audio'
 import { useSlideshowSound } from './slideshow-sound'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 
@@ -21,7 +21,7 @@ export interface MonitorSound {
  * The operator window as a sound source. It always receives the Program sound (video, web page,
  * PowerPoint) so the meter has a signal; `operatorPlays` decides whether it also reaches the
  * speakers: only when no output window plays it, or when the operator turned Monitor on.
- * Same gain (deck x master x mute) and same device as the output windows.
+ * Same gain (deck x master x mute) as the output windows; the device is `monitorSinkId`.
  */
 export function useMonitorSound(
   program: ProgramState,
@@ -44,10 +44,11 @@ export function useMonitorSound(
   const gain = outputGain(program, audio)
   useEffect(() => out.setGain(gain), [out, gain])
   const outputs = useAudioOutputs()
-  const sink = pickSink(audio?.deviceId ?? null, outputs ?? []).sinkId
+  const auto = known && plan.auto
+  const sink = monitorSinkId(audio ?? DEFAULT_AUDIO, auto, outputs ?? [])
   useEffect(() => {
     out.setSink(sink).catch((e: unknown) => console.warn('[audio] audio device failed:', e))
   }, [out, sink])
 
-  return { out, local, auto: known && plan.auto }
+  return { out, local, auto }
 }

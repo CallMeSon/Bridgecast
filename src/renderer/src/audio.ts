@@ -15,6 +15,20 @@ export function pickSink(
     : { sinkId: '', missing: true }
 }
 
+/**
+ * The sink of the operator window. When it plays because no output window does (`auto`), it is
+ * the output and uses the output device. As Monitor it uses its own device, or the output device
+ * when it has none or that one is not connected.
+ */
+export function monitorSinkId(
+  audio: { deviceId: string | null; monitorDeviceId: string | null },
+  auto: boolean,
+  devices: { deviceId: string }[]
+): string {
+  const own = pickSink(audio.monitorDeviceId, devices).sinkId
+  return !auto && own ? own : pickSink(audio.deviceId, devices).sinkId
+}
+
 /** How long the output waits for its audio setup before it shows slides anyway. */
 export const AUDIO_SETUP_MS = 1500
 

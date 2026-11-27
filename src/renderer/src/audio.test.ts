@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { outputGateOpen, pickSink } from './audio'
+import { monitorSinkId, outputGateOpen, pickSink } from './audio'
 
 const devices = [{ deviceId: 'default' }, { deviceId: 'hdmi-1' }]
 
@@ -36,5 +36,29 @@ describe('outputGateOpen', () => {
     expect(outputGateOpen(saved, null, false)).toBe(false)
     expect(outputGateOpen(saved, null, true)).toBe(true)
     expect(outputGateOpen(saved, [], false)).toBe(true)
+  })
+})
+
+describe('monitorSinkId', () => {
+  const devs = [{ deviceId: 'hdmi' }, { deviceId: 'phones' }]
+  const own = (monitorDeviceId: string | null): Parameters<typeof monitorSinkId>[0] => ({
+    deviceId: 'hdmi',
+    monitorDeviceId
+  })
+
+  it('auto plays on the output device', () => {
+    expect(monitorSinkId(own('phones'), true, devs)).toBe('hdmi')
+  })
+
+  it('Monitor plays on its own device', () => {
+    expect(monitorSinkId(own('phones'), false, devs)).toBe('phones')
+  })
+
+  it('Monitor with no device of its own follows the output device', () => {
+    expect(monitorSinkId(own(null), false, devs)).toBe('hdmi')
+  })
+
+  it('an unplugged Monitor device falls back to the output device', () => {
+    expect(monitorSinkId(own('gone'), false, devs)).toBe('hdmi')
   })
 })

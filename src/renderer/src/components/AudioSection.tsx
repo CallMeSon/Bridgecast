@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AudioSettings, Settings } from '../../../shared/settings'
 import { errorMessage } from '../model'
 import type { AudioRoute } from '../../../shared/omt'
-import { AudioDevicePicker } from './AudioDevicePicker'
+import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
 import { Segmented } from './Segmented'
 import { Switch } from './Switch'
 import { VolumeSlider } from './VolumeSlider'
@@ -72,6 +72,15 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
         deviceId={audio.deviceId}
         disabled={busy}
         onChange={(deviceId) => void saveAudio({ deviceId })}
+      />
+      <AudioDevicePicker
+        {...MONITOR_PICKER}
+        id="audio-monitor-device"
+        testId="audio-monitor-device"
+        missingTestId="audio-monitor-missing"
+        deviceId={audio.monitorDeviceId}
+        disabled={busy}
+        onChange={(monitorDeviceId) => void saveAudio({ monitorDeviceId })}
       />
 
       <div className="field">

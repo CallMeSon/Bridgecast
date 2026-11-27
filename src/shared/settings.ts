@@ -27,6 +27,8 @@ export interface HdmiSettings {
  */
 export interface AudioSettings {
   deviceId: string | null
+  /** Device the operator's Monitor plays on; null = same as `deviceId`. */
+  monitorDeviceId: string | null
   muted: boolean
   masterVolume: number
   route: AudioRoute
@@ -96,6 +98,7 @@ export const DEFAULT_HDMI: Readonly<HdmiSettings> = Object.freeze({
 
 export const DEFAULT_AUDIO: Readonly<AudioSettings> = Object.freeze({
   deviceId: null,
+  monitorDeviceId: null,
   muted: false,
   masterVolume: 100,
   route: 'local',
@@ -119,14 +122,15 @@ export function sanitizeHdmi(raw: unknown): HdmiSettings {
   }
 }
 
-/** Any parsed JSON → valid AudioSettings (an empty or over-long deviceId becomes null, masterVolume is 0–100, an unknown route is 'local'). */
+const sanitizeDeviceId = (v: unknown): string | null =>
+  typeof v === 'string' && v.length > 0 && v.length <= MAX_DEVICE_ID ? v : null
+
+/** Any parsed JSON → valid AudioSettings (an empty or over-long device id becomes null, masterVolume is 0–100, an unknown route is 'local'). */
 export function sanitizeAudio(raw: unknown): AudioSettings {
   const a = isObject(raw) ? raw : {}
   return {
-    deviceId:
-      typeof a.deviceId === 'string' && a.deviceId.length > 0 && a.deviceId.length <= MAX_DEVICE_ID
-        ? a.deviceId
-        : DEFAULT_AUDIO.deviceId,
+    deviceId: sanitizeDeviceId(a.deviceId),
+    monitorDeviceId: sanitizeDeviceId(a.monitorDeviceId),
     muted: typeof a.muted === 'boolean' ? a.muted : DEFAULT_AUDIO.muted,
     masterVolume: sanitizeVolume(a.masterVolume, DEFAULT_AUDIO.masterVolume),
     route: AUDIO_ROUTES.includes(a.route as AudioRoute)
@@ -144,11 +148,10 @@ export function mergeAudio(saved: AudioSettings, patch: unknown): AudioSettings 
   if (!isObject(patch)) return saved
   const clean = sanitizeAudio(patch)
   const out: AudioSettings = { ...saved }
-  if (
-    'deviceId' in patch &&
-    (patch.deviceId === '' || patch.deviceId === null || clean.deviceId !== null)
-  ) {
-    out.deviceId = clean.deviceId
+  for (const key of ['deviceId', 'monitorDeviceId'] as const) {
+    if (key in patch && (patch[key] === '' || patch[key] === null || clean[key] !== null)) {
+      out[key] = clean[key]
+    }
   }
   if (typeof patch.muted === 'boolean') out.muted = clean.muted
   if (Number.isFinite(patch.masterVolume)) out.masterVolume = clean.masterVolume
