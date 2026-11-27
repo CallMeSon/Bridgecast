@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { monitorSinkId, outputGateOpen, pickSink } from './audio'
+import { audioOutputs, defaultDeviceLabel, monitorSinkId, outputGateOpen, pickSink } from './audio'
 
 const devices = [{ deviceId: 'default' }, { deviceId: 'hdmi-1' }]
 
@@ -60,5 +60,20 @@ describe('monitorSinkId', () => {
 
   it('an unplugged Monitor device falls back to the output device', () => {
     expect(monitorSinkId(own('gone'), false, devs)).toBe('hdmi')
+  })
+})
+
+describe('Linux audio devices', () => {
+  it('names the default device after the OS', () => {
+    expect(defaultDeviceLabel('Win32')).toBe('Default (Windows)')
+    expect(defaultDeviceLabel('Linux x86_64')).toBe('Default (system)')
+  })
+
+  it('hides the private LibreOffice sink', () => {
+    const all = [
+      { kind: 'audiooutput', deviceId: 'a', label: 'Built-in Audio' },
+      { kind: 'audiooutput', deviceId: 'b', label: 'pptshare_lo' }
+    ] as MediaDeviceInfo[]
+    expect(audioOutputs(all).map((d) => d.deviceId)).toEqual(['a'])
   })
 })

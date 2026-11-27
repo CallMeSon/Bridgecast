@@ -403,6 +403,18 @@ silently.
 - [ ] Repeat the checks above from the `.deb`.
 - [ ] Note whether the three-finger swipe still opens Activities (expected: it does, a known limit).
 
+## Kontrol suara live
+
+**BELUM DIVERIFIKASI di perangkat nyata.** Jalankan di Windows dan di Linux, dengan speaker HDMI dan headphone.
+
+- [ ] Windows dan Linux: video sedang tayang, geser slider di transport bar: level suara berubah tanpa bunyi klik dan video tidak diputar ulang.
+- [ ] Windows dan Linux: 150% terdengar jelas lebih keras daripada 100%; pada klip yang keras, pecah suara di 200% masih bisa diterima.
+- [ ] Windows dan Linux: mute di transport hanya membisukan deck itu (deck lain tetap bersuara), dan deck itu masih bisu saat di-take lagi.
+- [ ] Windows dan Linux: Monitor device = headphone. Monitor terdengar di headphone sementara HDMI tetap di speaker. Cabut headphone: Monitor pindah ke device output dan picker menampilkan peringatan.
+- [ ] Linux: pilihan pertama picker "Audio device" berbunyi `Default (system)`, dan `pptshare_lo` tidak muncul di daftar mana pun.
+- [ ] Linux: deck native LibreOffice yang bersuara mengikuti boost dan mute dari transport.
+- [ ] Windows: deck native PowerPoint tanpa PCM pipe tetap maksimal 100% walau slider di atas 100%.
+
 ## Selesai
 
 - [ ] Uninstall lewat Settings → Apps berjalan bersih.

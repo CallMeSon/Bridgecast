@@ -1,4 +1,4 @@
-import { pickSink, useAudioOutputs } from '../audio'
+import { defaultDeviceLabel, pickSink, useAudioOutputs } from '../audio'
 
 interface Props {
   id: string
@@ -30,9 +30,11 @@ export function AudioDevicePicker({
   deviceId,
   disabled,
   label = 'Audio device',
-  defaultLabel = 'Default (Windows)',
+  defaultLabel = defaultDeviceLabel(navigator.platform),
   hint = 'Sound of video slides plays on the HDMI output only.',
-  missingText = 'The saved audio device is not connected. Sound plays on the Windows default device.',
+  missingText = `The saved audio device is not connected. Sound plays on the ${
+    navigator.platform.startsWith('Win') ? 'Windows' : 'system'
+  } default device.`,
   onChange
 }: Props): React.JSX.Element {
   const outputs = useAudioOutputs()

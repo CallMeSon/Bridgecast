@@ -47,6 +47,11 @@ export function outputGateOpen(
   return audio.deviceId === null || outputs !== null
 }
 
+/** The picker's name for the system default output; `platform` is `navigator.platform`. */
+export function defaultDeviceLabel(platform: string): string {
+  return platform.startsWith('Win') ? 'Default (Windows)' : 'Default (system)'
+}
+
 /** Audio outputs for the device picker; null until the first listing arrives. */
 export function useAudioOutputs(): { deviceId: string; label: string }[] | null {
   // No media API at all: an empty list, never an error.
@@ -80,12 +85,17 @@ export function useAudioOutputs(): { deviceId: string; label: string }[] | null 
 /**
  * The real audio outputs of an `enumerateDevices` listing. Chromium adds the
  * virtual 'default' and 'communications' entries on Windows; they are the same
- * devices as the real ones, so they are left out ("Default (Windows)" covers them).
+ * devices as the real ones, so they are left out (the default option covers them).
+ * `pptshare_lo` is the private LibreOffice capture sink on Linux: never an output to pick.
  */
 export function audioOutputs(all: MediaDeviceInfo[]): { deviceId: string; label: string }[] {
   return all
     .filter(
-      (d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications'
+      (d) =>
+        d.kind === 'audiooutput' &&
+        d.deviceId !== 'default' &&
+        d.deviceId !== 'communications' &&
+        !d.label.toLowerCase().includes('pptshare_lo')
     )
     .map((d) => ({ deviceId: d.deviceId, label: d.label }))
 }
