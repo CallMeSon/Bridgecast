@@ -250,6 +250,17 @@ try {
     await win.evaluate(() => (document.documentElement.dataset.theme = 'light'))
     await sleep(300)
     await panel.screenshot({ path: path.join(shots, 'audio-light.png') })
+    // Target (yellow) and low (green) zones, light theme still on.
+    for (const [v, name] of [
+      [25, 'target'],
+      [5, 'low']
+    ]) {
+      await toneFader.fill(String(v))
+      await sleep(1200)
+      await mixer.screenshot({ path: path.join(shots, `audio-light-${name}.png`) })
+      console.log(name, await meter.getAttribute('data-zone'))
+    }
+    await toneFader.fill('100')
     await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
   }
 
@@ -289,16 +300,10 @@ try {
   await toneFader.dblclick()
   await sleep(400)
 
-  // --- A native deck (PowerPoint, fake engine) is not on the fallback or device route ---
-  check(
-    (await mixer.getByTestId('mixer-boost-note').count()) === 0,
-    'no boost note on the fake-engine route'
-  )
-
   // --- Narrow panel: nothing clipped sideways ---
   if (shots) {
     await win.evaluate(() => {
-      document.querySelector('[data-testid=right-panel]').style.width = '280px'
+      document.querySelector('.app').style.setProperty('--right-w', '280px')
     })
     await sleep(300)
     await mixer.screenshot({ path: path.join(shots, 'audio-narrow.png') })

@@ -78,17 +78,27 @@ export function AudioMixer({
       <div className="mixer-body">
         <div className="mstrip master" data-testid="mixer-master">
           <h3 className="mstrip-name">Master</h3>
-          <MixerFader
-            id={`${id}-master`}
-            label="Master volume"
-            value={master}
-            max={MASTER_VOLUME_MAX}
-            onChange={(v) => {
-              setMaster(v)
-              saveMaster.schedule(v)
-            }}
-            testId="mixer-master-fader"
-          />
+          <div className="mstrip-main">
+            <MixerFader
+              id={`${id}-master`}
+              label="Master volume"
+              value={master}
+              max={MASTER_VOLUME_MAX}
+              onChange={(v) => {
+                setMaster(v)
+                saveMaster.schedule(v)
+              }}
+              testId="mixer-master-fader"
+            />
+            <ZoneMeter
+              out={sound.out}
+              muted={muted === true}
+              active={active}
+              resetKey={shownDeckId}
+              size="large"
+              orient="v"
+            />
+          </div>
           <div className="mstrip-btns">
             <button
               className="tbtn icon sound"
@@ -121,13 +131,6 @@ export function AudioMixer({
               )}
             </button>
           </div>
-          <ZoneMeter
-            out={sound.out}
-            muted={muted === true}
-            active={active}
-            resetKey={shownDeckId}
-            size="large"
-          />
         </div>
         <div className="mixer-decks" role="group" aria-label="Deck channels">
           {strips.length === 0 && <p className="hint">This event has no decks yet.</p>}
@@ -190,17 +193,27 @@ function DeckStrip({
       <span className="mstrip-tag" data-testid="mixer-onair">
         {strip.onAir ? 'ON AIR' : !strip.hasSound ? 'No sound' : ''}
       </span>
-      <MixerFader
-        id={`${id}-vol`}
-        label={`Volume of ${strip.name}`}
-        value={a.volume}
-        max={DECK_VOLUME_MAX}
-        detent={100}
-        db
-        testId="mixer-deck-fader"
-        onChange={(volume) => change({ ...a, volume })}
-        onReset={() => change({ ...a, volume: resetVolume() })}
-      />
+      <div className="mstrip-main">
+        <MixerFader
+          id={`${id}-vol`}
+          label={`Volume of ${strip.name}`}
+          value={a.volume}
+          max={DECK_VOLUME_MAX}
+          detent={100}
+          db
+          testId="mixer-deck-fader"
+          onChange={(volume) => change({ ...a, volume })}
+          onReset={() => change({ ...a, volume: resetVolume() })}
+        />
+        <ZoneMeter
+          out={sound.out}
+          muted={a.muted}
+          active={active && strip.onAir}
+          resetKey={null}
+          size="small"
+          orient="v"
+        />
+      </div>
       <div className="mstrip-btns">
         <button
           className="tbtn sound mstrip-m"
@@ -222,13 +235,6 @@ function DeckStrip({
           <GearSixIcon size={16} aria-hidden="true" />
         </button>
       </div>
-      <ZoneMeter
-        out={sound.out}
-        muted={a.muted}
-        active={active && strip.onAir}
-        resetKey={null}
-        size="small"
-      />
       {strip.boostBlocked && (
         <p className="mixer-note" data-testid="mixer-boost-note">
           Boost above 100% does not apply to this deck right now.

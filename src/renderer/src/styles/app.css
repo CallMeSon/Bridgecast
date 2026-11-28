@@ -4843,6 +4843,77 @@ button > svg,
 .zmeter[data-muted='true'] .zmeter-bar {
   background: repeating-linear-gradient(135deg, var(--raised-hi) 0 3px, var(--line-hi) 3px 6px);
 }
+/* Upright meter beside a fader: number on top, bar and scale at the rail height, CLIP and note below. */
+.zmeter[data-orient='v'] {
+  display: grid;
+  grid-template-columns: 14px 34px;
+  grid-template-rows: var(--top-h) var(--rail-h) auto auto;
+  column-gap: 4px;
+  row-gap: 4px;
+  min-width: 0;
+  width: 52px;
+}
+.zmeter[data-orient='v'] .zmeter-main {
+  display: contents;
+}
+.zmeter[data-orient='v'] .zmeter-num {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: start;
+  min-width: 0;
+  text-align: left;
+}
+.zmeter[data-orient='v'] .zmeter-unit {
+  display: none;
+}
+.zmeter[data-orient='v'] .zmeter-bar {
+  grid-column: 1;
+  grid-row: 2;
+  width: 14px;
+  height: 100%;
+}
+.zmeter[data-orient='v'] .zmeter-fill {
+  transform-origin: bottom center;
+}
+.zmeter[data-orient='v'] .zmeter-peak {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: auto;
+  height: 2px;
+  margin: 0;
+}
+.zmeter[data-orient='v'] .zmeter-target {
+  top: auto;
+  right: 0;
+  left: 0;
+  width: auto;
+  height: 1px;
+}
+.zmeter[data-orient='v'] .zmeter-scale {
+  grid-column: 2;
+  grid-row: 2;
+  height: 100%;
+}
+.zmeter[data-orient='v'] .zmeter-scale span,
+.zmeter[data-orient='v'] .zmeter-scale span[data-end] {
+  transform: translateY(50%);
+}
+.zmeter[data-orient='v'] .zmeter-scale span[data-end='hi'] {
+  transform: translateY(100%);
+}
+.zmeter[data-orient='v'] .zmeter-scale span[data-end='lo'] {
+  transform: none;
+}
+.zmeter[data-orient='v'] .zmeter-clip {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+.zmeter[data-orient='v'] .zmeter-note {
+  grid-column: 1 / -1;
+  grid-row: 4;
+}
 .zmeter-scale {
   position: relative;
   height: 12px;
@@ -4882,6 +4953,8 @@ button > svg,
 
 /* Audio mixer (AudioMixer.tsx): Master strip fixed left, deck strips scroll sideways. */
 .mixer {
+  --rail-h: clamp(120px, 22vh, 220px);
+  --top-h: 34px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -4924,22 +4997,11 @@ button > svg,
 .mstrip[data-dim='true'] .mstrip-name {
   opacity: 0.55;
 }
-/* A strip is narrow: the bar takes a row, the number and CLIP the next; only the key marks stay on the scale. */
-.mstrip .zmeter {
-  min-width: 0;
-}
-.mstrip .zmeter-main {
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-.mstrip .zmeter-bar {
-  flex: 1 0 100%;
-}
-.mstrip .zmeter-num {
-  min-width: 0;
-}
-.mstrip .zmeter-scale span:not([data-end], [data-target]) {
-  display: none;
+.mstrip-main {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  align-items: flex-start;
 }
 .mstrip-name {
   margin: 0;
@@ -4973,6 +5035,7 @@ button > svg,
 .mfader {
   display: flex;
   flex: 1;
+  height: calc(var(--top-h) + var(--rail-h));
   flex-direction: column;
   align-items: center;
   gap: 4px;
@@ -4992,7 +5055,8 @@ button > svg,
   flex: none;
   justify-content: center;
   width: 100%;
-  height: clamp(120px, 22vh, 220px);
+  height: var(--rail-h);
+  margin-top: auto;
 }
 .mfader-detent {
   position: absolute;
