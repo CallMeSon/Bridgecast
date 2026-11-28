@@ -247,6 +247,16 @@ describe('fallbackVolume', () => {
     const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: false } } }
     expect(fallbackVolume(s, { ...audio, masterVolume: 80 })).toBeCloseTo(0.4)
   })
+  it('never exceeds 1 (PowerPoint session volume max), boost or not', () => {
+    const at = (volume: number, masterVolume: number): number | null =>
+      fallbackVolume(
+        { ...initialState, shown: { ...shown, audio: { volume, muted: false } } },
+        { ...audio, masterVolume }
+      )
+    expect(at(400, 100)).toBe(1)
+    expect(at(250, 40)).toBe(1)
+    expect(at(50, 100)).toBe(0.5)
+  })
   it('is 0 when the deck or the master is muted', () => {
     const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: true } } }
     expect(fallbackVolume(s, audio)).toBe(0)

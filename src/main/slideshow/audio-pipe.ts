@@ -238,7 +238,8 @@ export function webSoundWanted(s: ProgramState): boolean {
 export function fallbackVolume(s: ProgramState, audio: AudioSettings): number | null {
   if (!nativeLive(s)) return null
   if (!soundWanted(s)) return 0
-  return effectiveGain(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio)
+  // PowerPoint's session volume maxes at 1, so boost above 100% cannot apply here.
+  return Math.min(1, effectiveGain(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio))
 }
 
 /** What the engine reports about PowerPoint's sound route (see PowerPointEngine.onAudio). */

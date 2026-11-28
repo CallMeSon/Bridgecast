@@ -4,15 +4,18 @@ export interface DeckAudio {
   muted: boolean
 }
 
+export const DECK_VOLUME_MAX = 400
+export const MASTER_VOLUME_MAX = 100
+
 export const DEFAULT_DECK_AUDIO: Readonly<DeckAudio> = Object.freeze({ volume: 100, muted: false })
 
 /**
  * Any value → an integer 0–100. Numbers are rounded and clamped; anything
  * else (missing field in an older file, garbage) gives `fallback`.
  */
-export function sanitizeVolume(raw: unknown, fallback = 100): number {
+export function sanitizeVolume(raw: unknown, fallback = 100, max = 100): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback
-  return Math.min(100, Math.max(0, Math.round(raw)))
+  return Math.min(max, Math.max(0, Math.round(raw)))
 }
 
 /** Any parsed JSON → valid DeckAudio; a deck saved before levels existed gets the defaults. */
@@ -22,7 +25,7 @@ export function sanitizeDeckAudio(raw: unknown): DeckAudio {
       ? (raw as Record<string, unknown>)
       : {}
   return {
-    volume: sanitizeVolume(a.volume, DEFAULT_DECK_AUDIO.volume),
+    volume: sanitizeVolume(a.volume, DEFAULT_DECK_AUDIO.volume, DECK_VOLUME_MAX),
     muted: typeof a.muted === 'boolean' ? a.muted : DEFAULT_DECK_AUDIO.muted
   }
 }

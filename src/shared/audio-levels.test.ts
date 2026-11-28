@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DECK_VOLUME_MAX,
   DEFAULT_DECK_AUDIO,
+  MASTER_VOLUME_MAX,
   effectiveGain,
   sanitizeDeckAudio,
   sanitizeVolume
@@ -59,5 +61,30 @@ describe('effectiveGain', () => {
     expect(effectiveGain({ volume: 100, muted: true }, master)).toBe(0)
     expect(effectiveGain({ volume: 100, muted: false }, { masterVolume: 100, muted: true })).toBe(0)
     expect(effectiveGain({ volume: 0, muted: false }, master)).toBe(0)
+  })
+})
+
+describe('boost range 0-400', () => {
+  it('sanitizeVolume takes a max, default 100', () => {
+    expect(sanitizeVolume(250, 100, 400)).toBe(250)
+    expect(sanitizeVolume(9999, 100, 400)).toBe(400)
+    expect(sanitizeVolume(-5, 100, 400)).toBe(0)
+    expect(sanitizeVolume(250)).toBe(100)
+    expect(sanitizeVolume('x', 100, 400)).toBe(100)
+    expect(sanitizeVolume(NaN, 7, 400)).toBe(7)
+  })
+  it('sanitizeDeckAudio allows up to DECK_VOLUME_MAX', () => {
+    expect(DECK_VOLUME_MAX).toBe(400)
+    expect(MASTER_VOLUME_MAX).toBe(100)
+    expect(sanitizeDeckAudio({ volume: 400, muted: false }).volume).toBe(400)
+    expect(sanitizeDeckAudio({ volume: 5000 }).volume).toBe(400)
+    expect(sanitizeDeckAudio(undefined)).toEqual({ volume: 100, muted: false })
+  })
+  it('effectiveGain reaches 4', () => {
+    const m = { masterVolume: 100, muted: false }
+    expect(effectiveGain({ volume: 400, muted: false }, m)).toBe(4)
+    expect(effectiveGain({ volume: 250, muted: false }, { ...m, masterVolume: 80 })).toBe(2)
+    expect(effectiveGain({ volume: 250, muted: true }, m)).toBe(0)
+    expect(effectiveGain({ volume: 250, muted: false }, { ...m, muted: true })).toBe(0)
   })
 })
