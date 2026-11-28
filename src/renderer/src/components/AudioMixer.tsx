@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   GearSixIcon,
   HeadphonesIcon,
@@ -15,6 +15,7 @@ import type { AudioSettings } from '../../../shared/settings'
 import type { DeckMeta } from '../../../shared/types'
 import { buildStrips, resetVolume, type StripModel } from '../mixer-model'
 import type { MonitorSound } from '../use-monitor-sound'
+import { DeckSound } from './DeckSound'
 import { MixerFader } from './MixerFader'
 import { useDebouncedSave } from './useDebouncedSave'
 import { ZoneMeter } from './ZoneMeter'
@@ -33,7 +34,6 @@ interface Props {
   onMasterVolume(v: number): void
   onToggleMute(): void
   onToggleMonitor(): void
-  onOpenDeckSettings(deckId: string): void
 }
 
 /**
@@ -53,11 +53,14 @@ export function AudioMixer({
   onDeckAudio,
   onMasterVolume,
   onToggleMute,
-  onToggleMonitor,
-  onOpenDeckSettings
+  onToggleMonitor
 }: Props): React.JSX.Element {
   const id = useId()
   const strips = buildStrips(decks, shownDeckId, audioRoute)
+  // The gear opens the deck's sound popover; it never touches the Program.
+  const [soundAt, setSoundAt] = useState<{ deckId: string; x: number; y: number } | null>(null)
+  const gearOf = useRef<Map<string, HTMLElement>>(new Map())
+  const soundDeck = soundAt ? decks.find((d) => d.id === soundAt.deckId) : undefined
   const saved = audio?.masterVolume ?? MASTER_VOLUME_MAX
   // Local first so the fader never snaps back mid-drag; saved 150 ms after the last move.
   const [master, setMaster] = useState(saved)
@@ -140,12 +143,29 @@ export function AudioMixer({
               strip={s}
               sound={sound}
               active={active}
+              masterMuted={muted === true}
               onDeckAudio={onDeckAudio}
-              onOpenDeckSettings={onOpenDeckSettings}
+              onOpenSound={(deckId, at) => setSoundAt({ deckId, ...at })}
+              gearRef={(el) => {
+                if (el) gearOf.current.set(s.deckId, el)
+                else gearOf.current.delete(s.deckId)
+              }}
             />
           ))}
         </div>
       </div>
+      {soundAt && soundDeck && (
+        <DeckSound
+          key={soundAt.deckId}
+          deck={soundDeck}
+          at={soundAt}
+          onSave={(a) => onDeckAudio(soundAt.deckId, a)}
+          onClose={(restoreFocus) => {
+            setSoundAt(null)
+            if (restoreFocus) gearOf.current.get(soundAt.deckId)?.focus()
+          }}
+        />
+      )}
     </section>
   )
 }
@@ -154,14 +174,18 @@ function DeckStrip({
   strip,
   sound,
   active,
+  masterMuted,
   onDeckAudio,
-  onOpenDeckSettings
+  onOpenSound,
+  gearRef
 }: {
   strip: StripModel
   sound: MonitorSound
   active: boolean
+  masterMuted: boolean
   onDeckAudio(deckId: string, a: DeckAudio): void
-  onOpenDeckSettings(deckId: string): void
+  onOpenSound(deckId: string, at: { x: number; y: number }): void
+  gearRef(el: HTMLButtonElement | null): void
 }): React.JSX.Element {
   const id = useId()
   const [a, setA] = useState<DeckAudio>({ volume: strip.volume, muted: strip.muted })
@@ -207,7 +231,7 @@ function DeckStrip({
         />
         <ZoneMeter
           out={sound.out}
-          muted={a.muted}
+          muted={a.muted || masterMuted}
           active={active && strip.onAir}
           resetKey={null}
           size="small"
@@ -228,9 +252,13 @@ function DeckStrip({
         <button
           className="tbtn icon sound"
           aria-label={`Sound settings of ${strip.name}`}
-          title="Deck settings"
+          title="Deck sound"
           data-testid="mixer-deck-gear"
-          onClick={() => onOpenDeckSettings(strip.deckId)}
+          ref={gearRef}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            onOpenSound(strip.deckId, { x: r.left, y: r.bottom + 4 })
+          }}
         >
           <GearSixIcon size={16} aria-hidden="true" />
         </button>

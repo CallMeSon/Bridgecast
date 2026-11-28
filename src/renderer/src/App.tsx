@@ -1485,10 +1485,6 @@ function App({
               }}
               onToggleMute={toggleMute}
               onToggleMonitor={toggleMonitor}
-              onOpenDeckSettings={(deckId) => {
-                dispatch({ type: 'selectDeck', deckId })
-                choosePanelTab('controls')
-              }}
             />
           }
           deckSettings={

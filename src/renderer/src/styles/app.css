@@ -4913,6 +4913,7 @@ button > svg,
 .zmeter[data-orient='v'] .zmeter-note {
   grid-column: 1 / -1;
   grid-row: 4;
+  min-height: 12px;
 }
 .zmeter-scale {
   position: relative;
