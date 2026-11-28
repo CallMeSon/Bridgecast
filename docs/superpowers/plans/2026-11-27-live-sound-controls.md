@@ -1,6 +1,6 @@
 # Live Sound Controls Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Let the operator mute and set the level of the deck on air straight from the transport bar, boost a deck up to 200%, and send Monitor to its own audio device, on Windows and Linux.
 
@@ -54,7 +54,7 @@
   - `sanitizeVolume(raw: unknown, fallback = 100, max = 100): number`
   - `export const MAX_GAIN = 2` in `output-audio.ts`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // audio-levels.test.ts
@@ -92,12 +92,12 @@ it('boost reaches the gain node but a fallback element stays at volume 1', () =>
 })
 ```
 
-- [ ] **Step 2: Run the tests to make sure they fail**
+- [x] **Step 2: Run the tests to make sure they fail**
 
 Run: `npx vitest run src/shared/audio-levels.test.ts src/renderer/src/output-audio.test.ts src/main/settings.test.ts`
 Expected: FAIL on the new cases.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 1. `sanitizeVolume` takes a `max` parameter.
 2. `sanitizeDeckAudio` passes `DECK_VOLUME_MAX`.
@@ -106,12 +106,12 @@ Expected: FAIL on the new cases.
 5. Update the doc comments: "integer 0–100" becomes 0–200 for a deck, and "Gain (0–1)" becomes 0–2.
 6. Leave `settings.ts` unchanged: its call passes no `max`, so the default 100 applies.
 
-- [ ] **Step 4: Run the tests to make sure they pass**
+- [x] **Step 4: Run the tests to make sure they pass**
 
 Run: `npx vitest run src/shared src/renderer/src/output-audio.test.ts src/main/settings.test.ts`
 Expected: PASS. Also run `npm test`. Some test may assert a deck volume clamp at 100 (`program.test.ts`, `library` tests). Update it only if it tests the deck limit; master limits stay 100.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/shared/audio-levels.ts src/shared/audio-levels.test.ts src/renderer/src/output-audio.ts src/renderer/src/output-audio.test.ts src/main/settings.test.ts
@@ -134,15 +134,15 @@ git commit -m "feat(audio): allow deck volume up to 200% (gain up to 2)"
   - `export const BOOST_HINT = 'Above 100% boosts the sound and can distort loud parts.'` in `volume.ts`
   - `export function boosted(volume: number): boolean` (volume > 100)
 
-- [ ] **Step 1: Write the failing test** (`volume.test.ts`): `boosted(100) === false`, `boosted(101) === true`, `BOOST_HINT` equals the exact copy.
-- [ ] **Step 2: Run** `npx vitest run src/renderer/src/components/volume.test.ts`. Expected: FAIL (module missing).
-- [ ] **Step 3: Implement.** Load the `impeccable` skill first.
+- [x] **Step 1: Write the failing test** (`volume.test.ts`): `boosted(100) === false`, `boosted(101) === true`, `BOOST_HINT` equals the exact copy.
+- [x] **Step 2: Run** `npx vitest run src/renderer/src/components/volume.test.ts`. Expected: FAIL (module missing).
+- [x] **Step 3: Implement.** Load the `impeccable` skill first.
   - `VolumeSlider` passes `max` to the range, and `--p` becomes `value / max * 100 %`.
   - When `max > 100`, draw a 100% marker on the track at `100 / max`, for example a `--mark` CSS variable on a pseudo-element.
   - `compact` hides the label visually (use the existing visually-hidden class if there is one) and narrows the field (min ~80 px, number always visible).
   - `DeckSoundFields` uses `max={DECK_VOLUME_MAX}` and shows `<span className="hint">{BOOST_HINT}</span>` while `boosted(audio.volume)`.
-- [ ] **Step 4: Run** `npm test` and `npm run typecheck`. Expected: PASS. Then `npm run test:e2e:media` if `media.mjs` touches deck sound (Grep `deck-volume` in `e2e/`); otherwise run `npm run test:e2e`. On Linux headless, prefix with `xvfb-run -a -s '-screen 0 2560x1440x24'`.
-- [ ] **Step 5: Commit** `feat(audio): boost marker and hint on the deck volume slider`.
+- [x] **Step 4: Run** `npm test` and `npm run typecheck`. Expected: PASS. Then `npm run test:e2e:media` if `media.mjs` touches deck sound (Grep `deck-volume` in `e2e/`); otherwise run `npm run test:e2e`. On Linux headless, prefix with `xvfb-run -a -s '-screen 0 2560x1440x24'`.
+- [x] **Step 5: Commit** `feat(audio): boost marker and hint on the deck volume slider`.
 
 ---
 
@@ -167,7 +167,7 @@ git commit -m "feat(audio): allow deck volume up to 200% (gain up to 2)"
   - `setDeckAudio(deckId: string, audio: DeckAudio, eventId?: string)` in App. With an `eventId` it saves there. On error it reloads decks only when `eventId === eventRef.current`.
   - `TransportBar` / `Program` new props: `liveSound: LiveDeckTarget | null`, `liveDeckName: string | null`, `onSetLiveSound(t: LiveDeckTarget, audio: DeckAudio): void`.
 
-- [ ] **Step 1: Write the failing test** (`live-deck-sound.test.ts`):
+- [x] **Step 1: Write the failing test** (`live-deck-sound.test.ts`):
 
 ```ts
 it('targets the shown deck and the air event, not the selected deck', () => {
@@ -183,8 +183,8 @@ it('is null with nothing on air or no air event', () => {
 
 Build `withShown` / the shown slide from the real `ShownSlide` shape in `src/shared/program.ts`, including any required fields. Use the reducer's exported initial state; Grep for its name.
 
-- [ ] **Step 2: Run** `npx vitest run src/renderer/src/components/live-deck-sound.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement `liveDeckTarget`, then `LiveDeckSound.tsx`.** Load `impeccable` first.
+- [x] **Step 2: Run** `npx vitest run src/renderer/src/components/live-deck-sound.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement `liveDeckTarget`, then `LiveDeckSound.tsx`.** Load `impeccable` first.
   - **Markup:** a wrapper `<div role="group" aria-label="Deck on air sound" data-no-shortcuts data-testid="live-sound">` holds:
     - a `.tbtn icon sound` mute button (`aria-pressed`, aria-label `Mute this deck on air`, `SpeakerSlashIcon` / `SpeakerLowIcon`, `data-testid="live-mute"`);
     - a `VolumeSlider compact max={DECK_VOLUME_MAX} ariaLabel="Volume of the deck on air" testId="live-volume"`.
@@ -195,15 +195,15 @@ Build `withShown` / the shown slide from the real `ShownSlide` shape in `src/sha
     - `liveSound = liveDeckTarget(program)`.
     - `liveDeckName` is the shown deck's name. Take it from `decks`, or from the existing `farDeck` lookup (`App.tsx:481-495`) when the deck is in another event; if neither has it, use null and the title says `Sound of the deck on air`.
     - `onSetLiveSound = (t, a) => setDeckAudio(t.deckId, a, t.eventId)`.
-- [ ] **Step 4: Run** `npm test`, `npm run typecheck`, `npm run lint`. Expected: PASS, no new lint errors.
-- [ ] **Step 5: Add e2e** in the chosen suite: take a deck live, then:
+- [x] **Step 4: Run** `npm test`, `npm run typecheck`, `npm run lint`. Expected: PASS, no new lint errors.
+- [x] **Step 5: Add e2e** in the chosen suite: take a deck live, then:
   1. Fill `live-volume` with 150. After the save, the deck's saved `audio.volume` is 150 (read it the way the suite already reads deck meta).
   2. Focus `live-volume` and press ArrowRight. The program position is unchanged (Review Focus 3).
   3. Click `live-mute`. It shows `aria-pressed=true` and the deck is saved `muted: true`.
   4. Off air. `live-volume` is disabled.
 
   Run it (Linux headless: `xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e`). Expected: PASS.
-- [ ] **Step 6: Commit** `feat(audio): mute and level of the deck on air in the transport bar` (include `PRODUCT.md`).
+- [x] **Step 6: Commit** `feat(audio): mute and level of the deck on air in the transport bar` (include `PRODUCT.md`).
 
 ---
 
@@ -224,7 +224,7 @@ Build `withShown` / the shown slide from the real `ShownSlide` shape in `src/sha
     - Otherwise, a monitor device present in `devices` gives its id. A missing or null monitor device gives `pickSink(audio.deviceId, devices).sinkId`.
   - `AudioDevicePicker` new props: `label?: string` (default `Audio device`), `defaultLabel?: string` (default from Task 5's `defaultDeviceLabel()` once it exists; until then `Default (Windows)`), `hint?: string`, `missingText?: string`. Keep the current texts as defaults.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // audio.test.ts
@@ -246,16 +246,16 @@ it('keeps a monitor device id and clears an empty one', () => {
 })
 ```
 
-- [ ] **Step 2: Run** `npx vitest run src/renderer/src/audio.test.ts src/main/settings.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement the settings fields and `monitorSinkId`.** `use-monitor-sound.ts` then computes the sink with `monitorSinkId(audio ?? DEFAULT_AUDIO, known && plan.auto, outputs ?? [])`. `OutputView.tsx` (HDMI) is unchanged.
-- [ ] **Step 4: UI** (load `impeccable`).
+- [x] **Step 2: Run** `npx vitest run src/renderer/src/audio.test.ts src/main/settings.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement the settings fields and `monitorSinkId`.** `use-monitor-sound.ts` then computes the sink with `monitorSinkId(audio ?? DEFAULT_AUDIO, known && plan.auto, outputs ?? [])`. `OutputView.tsx` (HDMI) is unchanged.
+- [x] **Step 4: UI** (load `impeccable`).
   - Add a second `AudioDevicePicker` under the output picker in `SoundSection` (testId `settings-monitor-device`) and `AudioSection` (testId `audio-monitor-device`).
   - Pass `label="Monitor device"`, `defaultLabel="Same as output device"`, and the hint from Global Constraints. The missing text is `The saved Monitor device is not connected. Monitor plays on the output device.`
   - Save `{ monitorDeviceId }` through `patchAudio`, the same way as `deviceId`.
   - The Monitor picker must not show the output picker's hint `Sound of video slides plays on the HDMI output only.`; the `hint` prop replaces it.
-- [ ] **Step 5: Run** `npm test`, `npm run typecheck`, `npm run lint`, then `npm run test:e2e:settings` (Linux headless with `xvfb-run`). Expected: PASS.
-- [ ] **Step 6: Add e2e** in `e2e/settings.mjs`: the Monitor picker exists with first option `Same as output device`. Choosing it saves `monitorDeviceId: null`, which a settings read confirms. Fake devices may be absent; assert only what the existing device test asserts. Run again: PASS.
-- [ ] **Step 7: Commit** `feat(audio): separate device for Monitor` (include `PRODUCT.md`).
+- [x] **Step 5: Run** `npm test`, `npm run typecheck`, `npm run lint`, then `npm run test:e2e:settings` (Linux headless with `xvfb-run`). Expected: PASS.
+- [x] **Step 6: Add e2e** in `e2e/settings.mjs`: the Monitor picker exists with first option `Same as output device`. Choosing it saves `monitorDeviceId: null`, which a settings read confirms. Fake devices may be absent; assert only what the existing device test asserts. Run again: PASS.
+- [x] **Step 7: Commit** `feat(audio): separate device for Monitor` (include `PRODUCT.md`).
 
 ---
 
@@ -271,7 +271,7 @@ it('keeps a monitor device id and clears an empty one', () => {
   - `export function defaultDeviceLabel(platform: string): string`: `'Default (Windows)'` when `platform.startsWith('Win')`, else `'Default (system)'`.
   - `audioOutputs` also drops entries whose label lower-cased contains `pptshare_lo`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('names the default device after the OS', () => {
@@ -287,14 +287,14 @@ it('hides the private LibreOffice sink', () => {
 })
 ```
 
-- [ ] **Step 2: Run** `npx vitest run src/renderer/src/audio.test.ts`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Grep `e2e/` and the tests for `Default (Windows)` and update any assertion that runs on Linux.
-- [ ] **Step 4: Run** `npm test`, `npm run typecheck`, `npm run test:e2e:settings` (Linux headless with `xvfb-run`). Expected: PASS.
-- [ ] **Step 5: Checklist.** Add a section `Kontrol suara live` to `docs/test-checklist.md` with checks for Windows and Linux:
+- [x] **Step 2: Run** `npx vitest run src/renderer/src/audio.test.ts`. Expected: FAIL.
+- [x] **Step 3: Implement.** Grep `e2e/` and the tests for `Default (Windows)` and update any assertion that runs on Linux.
+- [x] **Step 4: Run** `npm test`, `npm run typecheck`, `npm run test:e2e:settings` (Linux headless with `xvfb-run`). Expected: PASS.
+- [x] **Step 5: Checklist.** Add a section `Kontrol suara live` to `docs/test-checklist.md` with checks for Windows and Linux:
   - The transport slider changes the sound of a video on air with no click or replay.
   - 150% is clearly louder, and 200% distortion is acceptable on a loud clip.
   - Mute on the transport silences only that deck and is still muted after taking it again.
   - Monitor plays on headphones while HDMI plays on the speakers; unplugging the headphones moves Monitor to the output device.
   - Linux: the picker says `Default (system)`, `pptshare_lo` is not listed, and a LibreOffice native deck follows the boost and mute.
   - Native PowerPoint without the PCM pipe stays at most 100%.
-- [ ] **Step 6: Commit** `feat(audio): Linux device labels; field checks for live sound`.
+- [x] **Step 6: Commit** `feat(audio): Linux device labels; field checks for live sound`.
