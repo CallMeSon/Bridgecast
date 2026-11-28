@@ -4,6 +4,14 @@ export interface DeckAudio {
   muted: boolean
 }
 
+/** How a native deck's sound reaches the outputs (`pipe`/`monitor` go through Web Audio). */
+export type AudioRouteMode = 'pipe' | 'fallback' | 'device' | 'monitor' | 'none'
+
+/** True when boost above 100% cannot apply because the sound bypasses Web Audio. */
+export function boostBlocked(mode: AudioRouteMode): boolean {
+  return mode === 'fallback' || mode === 'device'
+}
+
 export const DECK_VOLUME_MAX = 400
 export const MASTER_VOLUME_MAX = 100
 

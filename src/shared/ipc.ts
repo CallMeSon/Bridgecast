@@ -6,7 +6,7 @@ import type { AudioSettings, HdmiSettings, PptImportFormat, Settings } from './s
 import type { DisplayInfo } from './displays'
 import type { Canvas, DeckFit } from './canvas'
 import type { NewEventOptions } from './event-outputs'
-import type { DeckAudio } from './audio-levels'
+import type { AudioRouteMode, DeckAudio } from './audio-levels'
 import type { SlideshowStatus } from './playback'
 import type { UpdateStatus } from './update'
 import type { ClickerStatus } from './clicker'
@@ -90,6 +90,7 @@ export const Invoke = {
   webCaptureWarnings: 'web:captureWarnings',
   slideshowSourceId: 'slideshow:sourceId',
   slideshowNote: 'slideshow:note',
+  slideshowAudioRoute: 'slideshow:audioRoute',
   slideshowStatus: 'slideshow:status',
   deckEdit: 'deck:edit',
   deckEditDone: 'deck:editDone',
@@ -140,6 +141,7 @@ export const Broadcast = {
   webChromeStatus: 'web:chromeStatus',
   clickerStatus: 'clicker:status',
   slideshowNote: 'slideshow:note',
+  slideshowAudioRoute: 'slideshow:audioRoute',
   slideshowStatus: 'slideshow:status',
   deckPending: 'deck:pending',
   deckEditError: 'deck:editError',
@@ -375,6 +377,7 @@ export interface InvokeMap {
   'slideshow:frame': { args: [deckId: string]; result: void }
   /** Why the app cannot control PowerPoint's sound (operator copy), or null. */
   'slideshow:note': { args: []; result: string | null }
+  'slideshow:audioRoute': { args: []; result: AudioRouteMode }
   /** Session state of each native deck and the helper start failure, if any. */
   'slideshow:status': { args: []; result: SlideshowStatus }
   /** Opens the deck's working copy in a PowerPoint window; every save is exported again. PowerPoint decks only. */
@@ -417,6 +420,7 @@ export interface BroadcastMap {
   'web:chromeStatus': WebChromeStatus
   'clicker:status': ClickerStatus
   'slideshow:note': string | null
+  'slideshow:audioRoute': AudioRouteMode
   'slideshow:status': SlideshowStatus
   'deck:pending': DeckPendingEvent
   'deck:editError': DeckEditErrorEvent
@@ -576,6 +580,9 @@ export interface Api {
   /** Why PowerPoint's sound cannot be controlled by the app (copy), or null. */
   slideshowNote(): Promise<string | null>
   onSlideshowNote(cb: (note: string | null) => void): () => void
+  /** How PowerPoint's sound reaches the outputs; boost does not apply to `fallback`/`device`. */
+  slideshowAudioRoute(): Promise<AudioRouteMode>
+  onSlideshowAudioRoute(cb: (mode: AudioRouteMode) => void): () => void
   slideshowStatus(): Promise<SlideshowStatus>
   onSlideshowStatus(cb: (s: SlideshowStatus) => void): () => void
   /** Opens the deck in a PowerPoint window for editing (PowerPoint decks). */

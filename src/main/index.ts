@@ -53,6 +53,7 @@ import { grabPoster } from './import/grab-poster'
 import { VIDEO_EXTENSIONS_RE } from '../shared/video-file'
 import { ImportQueue } from './import-queue'
 import type { DeckMeta } from '../shared/types'
+import type { AudioRouteMode } from '../shared/audio-levels'
 import { DeckEditor } from './slideshow/editor'
 import type { ImportedDeck } from './import'
 import {
@@ -1410,6 +1411,8 @@ interface SlideShowHost {
 
 /** The copy shown while PowerPoint's sound cannot be routed by the app (see SlideSound). */
 let slideNote: string | null = null
+/** How PowerPoint's sound reaches the outputs; the mixer hides boost on fallback/device. */
+let audioRoute: AudioRouteMode = 'none'
 
 /**
  * slideshow:* channels. The capture id answers app windows only (never a web page), only
@@ -1429,6 +1432,7 @@ function registerSlideshowIpc(
     )
   })
   appHandle(Invoke.slideshowNote, () => slideNote)
+  appHandle(Invoke.slideshowAudioRoute, () => audioRoute)
   appHandle(Invoke.slideshowStatus, () => host.status())
 
   // Each output window asks for a fresh port (on mount, and again after a reload).
@@ -1609,6 +1613,10 @@ function createSlideShow(
     onNote: (n) => {
       slideNote = n
       broadcast(Broadcast.slideshowNote, n)
+    },
+    onRoute: (m) => {
+      audioRoute = m
+      broadcast(Broadcast.slideshowAudioRoute, m)
     }
   })
   const engine: SlideShowEngine = fake

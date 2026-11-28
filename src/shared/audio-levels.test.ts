@@ -3,10 +3,21 @@ import {
   DECK_VOLUME_MAX,
   DEFAULT_DECK_AUDIO,
   MASTER_VOLUME_MAX,
+  boostBlocked,
   effectiveGain,
   sanitizeDeckAudio,
   sanitizeVolume
 } from './audio-levels'
+
+describe('boostBlocked', () => {
+  it('blocks only the routes that bypass Web Audio', () => {
+    expect(boostBlocked('fallback')).toBe(true)
+    expect(boostBlocked('device')).toBe(true)
+    expect(boostBlocked('pipe')).toBe(false)
+    expect(boostBlocked('monitor')).toBe(false)
+    expect(boostBlocked('none')).toBe(false)
+  })
+})
 
 describe('sanitizeVolume', () => {
   it('rounds to an integer', () => {
