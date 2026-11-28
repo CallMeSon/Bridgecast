@@ -73,7 +73,10 @@ export function ZoneMeter({
       if (el) {
         el.dataset.zone = 'noise'
         el.dataset.peakDb = '-Infinity'
+        el.setAttribute('aria-valuetext', muted ? 'Muted' : 'No sound')
       }
+      if (numEl.current) numEl.current.textContent = formatDb(-Infinity)
+      if (noteEl.current) noteEl.current.textContent = muted ? 'Muted' : 'No sound'
       return
     }
     // The first read after the tab shows again holds everything piled up while hidden: drop it.
@@ -102,7 +105,10 @@ export function ZoneMeter({
       if (!el) return
       el.dataset.zone = zone
       el.dataset.peakDb = String(heldDb)
-      el.setAttribute('aria-valuenow', String(Math.round(Math.max(-60, rmsDb))))
+      const now = Math.round(Math.max(-60, rmsDb))
+      el.setAttribute('aria-valuenow', String(now))
+      const text = muted ? 'Muted' : zone === 'noise' ? 'No sound' : `${now} dBFS`
+      if (el.getAttribute('aria-valuetext') !== text) el.setAttribute('aria-valuetext', text)
     }, TICK_MS)
     return () => clearInterval(t)
   }, [out, muted, active, large])
@@ -121,7 +127,7 @@ export function ZoneMeter({
       aria-valuemin={-60}
       aria-valuemax={0}
       aria-valuenow={-60}
-      aria-valuetext="dBFS"
+      aria-valuetext={muted ? 'Muted' : 'No sound'}
     >
       <div className="zmeter-main">
         <span className="zmeter-bar">

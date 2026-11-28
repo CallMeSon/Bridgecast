@@ -980,7 +980,7 @@ main {
 .btn.alert {
   background: var(--alert-fill);
   border-color: var(--alert-fill);
-  color: var(--zone-clip-ink);
+  color: var(--alert-ink);
 }
 .btn.alert:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--alert-fill-hi);
