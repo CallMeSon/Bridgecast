@@ -15,7 +15,8 @@ import { Segmented } from './Segmented'
 
 const TABS: readonly { id: PanelTab; label: string }[] = [
   { id: 'controls', label: 'Controls' },
-  { id: 'info', label: 'Info' }
+  { id: 'info', label: 'Info' },
+  { id: 'audio', label: 'Audio' }
 ]
 const TRANSITIONS = [
   { value: 'cut', label: 'Cut' },
@@ -40,7 +41,8 @@ export function NextPanel({
   isOpen,
   onToggle,
   navigation,
-  deckSettings
+  deckSettings,
+  audio
 }: {
   tab: PanelTab
   onTab(tab: PanelTab): void
@@ -50,6 +52,8 @@ export function NextPanel({
   navigation: React.ReactNode
   /** Body of the Deck settings section. */
   deckSettings: React.ReactNode
+  /** The mounted Audio Mixer (the Audio tab). */
+  audio: React.ReactNode
   decks: DeckMeta[]
   sections: SectionMeta[]
   state: ProgramState
@@ -299,6 +303,15 @@ export function NextPanel({
           >
             {deckSettings}
           </PanelSection>
+        </div>
+        <div
+          className="pane"
+          id="ppane-audio"
+          role="tabpanel"
+          aria-labelledby="ptab-audio"
+          hidden={tab !== 'audio'}
+        >
+          {audio}
         </div>
       </div>
     </aside>

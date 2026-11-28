@@ -180,7 +180,7 @@ function DeckStrip({
     <div
       className="mstrip"
       data-testid="mixer-strip"
-      data-deck-id={strip.deckId}
+      data-strip-deck={strip.deckId}
       data-on-air={String(strip.onAir)}
       data-dim={String(!strip.hasSound)}
     >

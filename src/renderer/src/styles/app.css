@@ -4886,8 +4886,7 @@ button > svg,
   flex-direction: column;
   gap: 8px;
   min-height: 0;
-  height: 100%;
-  padding: 12px 16px;
+  padding: 12px;
 }
 .mixer-body {
   display: flex;
@@ -4908,14 +4907,14 @@ button > svg,
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  width: 168px;
-  padding: 12px;
+  width: 124px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--panel);
 }
 .mstrip.master {
-  width: 208px;
+  width: 124px;
   border-color: var(--line-hi);
 }
 .mstrip[data-on-air='true'] {
@@ -4925,8 +4924,22 @@ button > svg,
 .mstrip[data-dim='true'] .mstrip-name {
   opacity: 0.55;
 }
+/* A strip is narrow: the bar takes a row, the number and CLIP the next; only the key marks stay on the scale. */
 .mstrip .zmeter {
   min-width: 0;
+}
+.mstrip .zmeter-main {
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.mstrip .zmeter-bar {
+  flex: 1 0 100%;
+}
+.mstrip .zmeter-num {
+  min-width: 0;
+}
+.mstrip .zmeter-scale span:not([data-end], [data-target]) {
+  display: none;
 }
 .mstrip-name {
   margin: 0;
@@ -4963,7 +4976,6 @@ button > svg,
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  min-height: 160px;
 }
 .mfader-num {
   font: 600 14px/1 var(--font-mono);
@@ -4973,13 +4985,14 @@ button > svg,
   font: 400 12px/1 var(--font-mono);
   color: var(--text-3);
 }
+/* A definite height: the vertical range sizes itself from it. */
 .mfader-rail {
   position: relative;
   display: flex;
-  flex: 1;
+  flex: none;
   justify-content: center;
   width: 100%;
-  min-height: 120px;
+  height: clamp(120px, 22vh, 220px);
 }
 .mfader-detent {
   position: absolute;

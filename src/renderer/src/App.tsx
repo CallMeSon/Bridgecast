@@ -18,6 +18,8 @@ import { Program } from './components/Program'
 import { keysClaimed } from './use-web-interact'
 import { Controls } from './components/Controls'
 import { NextPanel } from './components/NextPanel'
+import { AudioMixer } from './components/AudioMixer'
+import type { AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
 import { DeckSettings } from './components/DeckSettings'
@@ -1188,6 +1190,23 @@ function App({
     return off
   }, [api])
 
+  // How PowerPoint's sound reaches the output: the mixer notes when boost above 100% cannot apply.
+  const [audioRoute, setAudioRoute] = useState<AudioRouteMode>('none')
+  useEffect(() => {
+    let fresh = true
+    const off = api.onSlideshowAudioRoute((r) => {
+      fresh = false
+      setAudioRoute(r)
+    })
+    api
+      .slideshowAudioRoute()
+      .then((r) => {
+        if (fresh) setAudioRoute(r)
+      })
+      .catch((e: unknown) => console.warn('[slideshow] audio route failed to load:', e))
+    return off
+  }, [api])
+
   const deck = currentDeck(decks, program)
   const nx = nextView(decks, program, sections)
   // The KV panel belongs to the event being worked on (1 event = 1 KV); the output's
@@ -1445,6 +1464,31 @@ function App({
               canPrevDeck={reduce(program, { type: 'prevDeck' }, decks, sections) !== program}
               canNextDeck={reduce(program, { type: 'nextDeck' }, decks, sections) !== program}
               onAction={dispatch}
+            />
+          }
+          audio={
+            <AudioMixer
+              decks={decks}
+              shownDeckId={program.shown?.deckId ?? null}
+              audio={outputAudio}
+              muted={outputAudio?.muted ?? null}
+              monitor={outputAudio?.monitor ?? null}
+              sound={monitorSound}
+              audioRoute={audioRoute}
+              active={panelTab === 'audio'}
+              onDeckAudio={setDeckAudio}
+              onMasterVolume={(masterVolume) => {
+                api.patchAudio({ masterVolume }).then(
+                  (s) => setOutputAudio(s.audio),
+                  (e) => reportError('Master volume', e)
+                )
+              }}
+              onToggleMute={toggleMute}
+              onToggleMonitor={toggleMonitor}
+              onOpenDeckSettings={(deckId) => {
+                dispatch({ type: 'selectDeck', deckId })
+                choosePanelTab('controls')
+              }}
             />
           }
           deckSettings={

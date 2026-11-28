@@ -403,6 +403,20 @@ silently.
 - [ ] Repeat the checks above from the `.deb`.
 - [ ] Note whether the three-finger swipe still opens Activities (expected: it does, a known limit).
 
+## Audio Mixer and limiter (Windows)
+
+**UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` and `test:e2e:media` on a generated tone; these checks need the real outputs and PowerPoint.
+
+- [ ] PowerPoint deck on the pipe route: at 250% it is louder than at 100%, and the Master meter moves.
+- [ ] PowerPoint in fallback mode (pipe unavailable): its strip shows "Boost above 100% does not apply to this deck right now." and its level stops at 100%.
+- [ ] PowerPoint that was already open (device mode): the same note shows and the level stops at 100%.
+- [ ] Web deck (WebView2) and video decks boost up to 400%, and the limiter keeps HDMI and an OMT or NDI receiver free of clipping.
+- [ ] A quiet video at 400% reaches the -20 dBFS target line on the meter.
+- [ ] CLIP lights when the sound is too loud. It clears on a click and when the deck on air changes.
+- [ ] Master fader, the Settings slider, Mute and Monitor stay in sync in both directions.
+- [ ] The global clicker (PageUp and PageDown while Bridgecast is in the background) does not steal keys while a fader has focus in the foreground.
+- [ ] The limiter adds no audible lip-sync delay on video.
+
 ## Selesai
 
 - [ ] Uninstall lewat Settings → Apps berjalan bersih.

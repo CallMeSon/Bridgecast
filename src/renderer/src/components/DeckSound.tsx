@@ -95,6 +95,14 @@ export function DeckSoundFields({
   const id = useId()
   const save = useDebouncedSave<DeckAudio>(onSave)
 
+  // Follow a save that came from elsewhere (the Audio mixer), but never overwrite a pending edit.
+  const saved = sanitizeDeckAudio(deck.audio)
+  const [seen, setSeen] = useState(saved)
+  if (seen.volume !== saved.volume || seen.muted !== saved.muted) {
+    setSeen(saved)
+    if (!save.pending()) setAudio(saved)
+  }
+
   const change = (next: DeckAudio): void => {
     setAudio(next)
     save.schedule(next)
