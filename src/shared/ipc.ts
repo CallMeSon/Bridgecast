@@ -273,7 +273,7 @@ export interface InvokeMap {
   'decks:rename': { args: [eventId: string, deckId: string, name: string]; result: DeckMeta }
   /** How the deck's slides fill the canvas; takes effect on the output without replaying a live video. */
   'decks:setFit': { args: [eventId: string, deckId: string, fit: DeckFit]; result: DeckMeta }
-  /** The deck's own volume and mute (0–100, sanitized in the library). */
+  /** The deck's own volume and mute (0–400, sanitized in the library). */
   'decks:setAudio': { args: [eventId: string, deckId: string, audio: DeckAudio]; result: DeckMeta }
   /** Per-event canvas override; `null` goes back to the machine default. Throws if the size is invalid. */
   'events:setCanvas': { args: [eventId: string, canvas: Canvas | null]; result: EventMeta }
@@ -478,7 +478,7 @@ export interface Api {
   renameDeck(eventId: string, deckId: string, name: string): Promise<DeckMeta>
   /** Fit, Fill or Stretch for the deck's slides on the output. */
   setDeckFit(eventId: string, deckId: string, fit: DeckFit): Promise<DeckMeta>
-  /** Deck volume (0–100) and mute for its video slides. */
+  /** Deck volume (0–400) and mute for its video slides. */
   setDeckAudio(eventId: string, deckId: string, audio: DeckAudio): Promise<DeckMeta>
   /** Canvas override for one event, or `null` to use the machine default. */
   setEventCanvas(eventId: string, canvas: Canvas | null): Promise<EventMeta>
