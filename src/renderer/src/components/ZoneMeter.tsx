@@ -105,9 +105,9 @@ export function ZoneMeter({
       if (!el) return
       el.dataset.zone = zone
       el.dataset.peakDb = String(heldDb)
-      const now = Math.round(Math.max(-60, rmsDb))
-      el.setAttribute('aria-valuenow', String(now))
-      const text = muted ? 'Muted' : zone === 'noise' ? 'No sound' : `${now} dBFS`
+      const shown = Math.round(Math.max(-60, rmsDb))
+      el.setAttribute('aria-valuenow', String(shown))
+      const text = muted ? 'Muted' : zone === 'noise' ? 'No sound' : `${shown} dBFS`
       if (el.getAttribute('aria-valuetext') !== text) el.setAttribute('aria-valuetext', text)
     }, TICK_MS)
     return () => clearInterval(t)
