@@ -7,6 +7,7 @@ import { OutputAudio } from './output-audio'
 import { pickSink, useAudioOutputs } from './audio'
 import { useSlideshowSound } from './slideshow-sound'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
+import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 
 /** The operator window's sound: its own gain stage, the level meter's source. */
 export interface MonitorSound {
@@ -29,7 +30,7 @@ export function useMonitorSound(
   hdmiShowing: boolean | null,
   networkRunning: boolean
 ): MonitorSound {
-  const [out] = useState(() => new OutputAudio(undefined, { pcmModuleUrl }))
+  const [out] = useState(() => new OutputAudio(undefined, { pcmModuleUrl, limiterModuleUrl }))
   useEffect(() => () => out.close(), [out])
   useSlideshowSound(out)
 

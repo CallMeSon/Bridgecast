@@ -629,6 +629,53 @@ describe('OutputAudio limiter', () => {
     expect(a.limiterFailed).toBe(false)
   })
 
+  it('a failure half way through the move leaves every consumer on the gain only', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { f, a, limiter, tap } = limiterSetup()
+    let release = (): void => undefined
+    f.ctx.audioWorklet.addModule.mockImplementationOnce(
+      () => new Promise<void>((r) => (release = r))
+    )
+    a.attach(asVideo(fakeVideo()))
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    f.gainNode.disconnect.mockImplementation((to?: unknown) => {
+      if (to === f.analyser) throw new Error('boom')
+      if (to === undefined) f.gainNode.links.clear()
+      else f.gainNode.links.delete(to)
+    })
+    release()
+    await flush()
+    expect(a.limiterFailed).toBe(true)
+    expect(f.gainNode.links).toEqual(new Set([f.destination, tap, f.analyser]))
+    expect(f.gainNode.links.has(limiter)).toBe(false)
+    expect(limiter.links.size).toBe(0)
+    a.setGain(3)
+    expect(lastTarget(f)).toEqual([1, 12.5, 0.015])
+    warn.mockRestore()
+  })
+
+  it('a rejection arriving after close and reopen does not mark the new context failed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const first = fakeContext({ analyser: true })
+    const second = fakeContext({ analyser: true })
+    let reject = (): void => undefined
+    first.ctx.audioWorklet.addModule.mockImplementationOnce(
+      () => new Promise<void>((_, r) => (reject = () => r(new Error('late'))))
+    )
+    second.ctx.audioWorklet.addModule.mockImplementationOnce(() => new Promise<void>(() => {}))
+    const ctxs = [first, second]
+    const a = new OutputAudio(() => asCtx(ctxs.shift()!.ctx), {
+      limiterModuleUrl: 'limiter.worklet.js'
+    })
+    a.attach(asVideo(fakeVideo()))
+    a.close()
+    a.attach(asVideo(fakeVideo()))
+    reject()
+    await flush()
+    expect(a.limiterFailed).toBe(false)
+    warn.mockRestore()
+  })
+
   it('without a limiter configured the gain never exceeds 1', () => {
     const f = fakeContext()
     const a = new OutputAudio(() => asCtx(f.ctx))

@@ -182,13 +182,30 @@ export class OutputAudio {
       if (this.localOn) consumers.push(ctx.destination)
       if (this.tapNode) consumers.push(this.tapNode)
       if (this.analyser) consumers.push(this.analyser)
-      for (const c of consumers) node.connect(c)
-      g.connect(node)
-      for (const c of consumers) g.disconnect(c)
+      const moved: AudioNode[] = []
+      try {
+        for (const c of consumers) node.connect(c)
+        g.connect(node)
+        for (const c of consumers) {
+          g.disconnect(c)
+          moved.push(c)
+        }
+      } catch (e) {
+        // Undo, so no consumer is fed twice (+6 dB) or left without a feed.
+        for (const c of moved) g.connect(c)
+        try {
+          g.disconnect(node)
+          node.disconnect()
+        } catch {
+          // Already disconnected.
+        }
+        throw e
+      }
       this.limiterNode = node
       g.gain.setTargetAtTime(this.target, ctx.currentTime, GAIN_TIME_CONSTANT)
     } catch (e) {
-      this.limiterFailed = true
+      // A rejection that arrives after close()/reopen belongs to a context that is gone.
+      if (this.ctx === ctx) this.limiterFailed = true
       console.warn('[audio] limiter could not be loaded, boost is off:', e)
     }
   }
@@ -478,6 +495,7 @@ export class OutputAudio {
       this.ctx = ctx
       this.node = node
       this.localOn = false
+      this.limiterFailed = false
       this.addAnalyser(ctx, node)
       this.applyLocal()
     } catch (e) {
