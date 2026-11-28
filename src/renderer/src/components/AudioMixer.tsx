@@ -58,7 +58,15 @@ export function AudioMixer({
 }: Props): React.JSX.Element {
   const id = useId()
   const strips = buildStrips(decks, shownDeckId, audioRoute)
-  const master = audio?.masterVolume ?? MASTER_VOLUME_MAX
+  const saved = audio?.masterVolume ?? MASTER_VOLUME_MAX
+  // Local first so the fader never snaps back mid-drag; saved 150 ms after the last move.
+  const [master, setMaster] = useState(saved)
+  const [seenMaster, setSeenMaster] = useState(saved)
+  const saveMaster = useDebouncedSave<number>(onMasterVolume)
+  if (seenMaster !== saved) {
+    setSeenMaster(saved)
+    if (!saveMaster.pending()) setMaster(saved)
+  }
 
   return (
     <section className="mixer" aria-label="Audio mixer" data-no-shortcuts data-testid="audio-mixer">
@@ -75,7 +83,10 @@ export function AudioMixer({
             label="Master volume"
             value={master}
             max={MASTER_VOLUME_MAX}
-            onChange={onMasterVolume}
+            onChange={(v) => {
+              setMaster(v)
+              saveMaster.schedule(v)
+            }}
             testId="mixer-master-fader"
           />
           <div className="mstrip-btns">

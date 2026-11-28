@@ -69,5 +69,8 @@ describe('faderStep', () => {
     expect(faderStep(100, 'PageUp', 400)).toBe(110)
     expect(faderStep(395, 'PageUp', 400)).toBe(400)
     expect(faderStep(3, 'PageDown', 400)).toBe(0)
+    expect(faderStep(100, 'ArrowDown', 400)).toBe(99)
+    expect(faderStep(0, 'ArrowDown', 400)).toBe(0)
+    expect(faderStep(100, 'ArrowUp', 100)).toBe(100)
   })
 })
