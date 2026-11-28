@@ -64,14 +64,18 @@ try {
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
   check(
-    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker === false,
+    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker ===
+      false,
     'global clicker off is saved'
   )
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => (await window.api.getSettings()).globalClicker)
   // Sound section: route and device mirror the Sound chip popover.
   await page.waitForSelector('[data-testid=settings-audio-device]')
-  check((await checked('settings-audio-route')) === LABEL[await routeNow()], 'Settings route matches the saved route')
+  check(
+    (await checked('settings-audio-route')) === LABEL[await routeNow()],
+    'Settings route matches the saved route'
+  )
   await page.click('[data-testid=settings-audio-route] >> text=Both')
   await page.waitForFunction(async () => (await window.api.getSettings()).audio.route === 'both')
   check(savedAudio().route === 'both', 'route saved from Settings')
@@ -187,6 +191,32 @@ try {
     (await page.locator('[role=tab][aria-selected=true]').first().textContent()) === 'Dialog Event',
     'new event selected, name trimmed'
   )
+  // Deck volume goes to 400% (boost); master stays at 100.
+  await page.setInputFiles('[data-testid=file-input]', [path.join(root, 'fixtures/sample.pdf')])
+  await page.locator('.deck .meta', { hasText: '3 slides' }).waitFor({ timeout: 60000 })
+  const deckVol = page.getByTestId('deck-volume')
+  if (!(await deckVol.isVisible()))
+    await page.click(
+      '[data-testid=deck-settings-section] summary, [data-testid=deck-settings-section] button'
+    )
+  await deckVol.waitFor()
+  check((await deckVol.getAttribute('max')) === '400', 'deck volume slider max is 400')
+  await deckVol.fill('400')
+  await page.waitForTimeout(400)
+  const savedDeckVolume = await page.evaluate(async () => {
+    const { eventId } = await window.api.getSession()
+    const r = await window.api.listDecks(eventId)
+    return (r.decks ?? r)[0]?.audio?.volume
+  })
+  check(savedDeckVolume === 400, `deck volume 400 saved (${savedDeckVolume})`)
+  // Master volume lives in the Sound chip popover and keeps max 100.
+  await page.click('[data-testid=output-chip-sound]')
+  await page.getByTestId('audio-master').waitFor()
+  check(
+    (await page.getAttribute('[data-testid=audio-master]', 'max')) === '100',
+    'master volume slider stays at max 100'
+  )
+  await page.keyboard.press('Escape')
   await page.click('button.gear')
   await page.screenshot({ path: path.join(os.tmpdir(), 'settings-open.png') })
   console.log('PASS')

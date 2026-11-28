@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
+import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
 import { VolumeSlider } from './VolumeSlider'
@@ -106,6 +106,7 @@ export function DeckSoundFields({
         id={`${id}-volume`}
         label="Volume"
         value={audio.volume}
+        max={DECK_VOLUME_MAX}
         testId="deck-volume"
         onChange={(volume) => change({ ...audio, volume })}
       />

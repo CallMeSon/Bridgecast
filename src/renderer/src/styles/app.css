@@ -517,7 +517,7 @@ button.output-chip:hover {
   color: var(--text);
   font-weight: 600;
 }
-/* Volume: range 0-100 with its number (components/VolumeSlider.tsx). The filled part of the
+/* Volume: range 0-max (100, deck 400) with its number (components/VolumeSlider.tsx). The filled part of the
    track is Ink 2 on Raised High, the thumb is Ink; the number says the level in words. */
 .level {
   display: flex;
