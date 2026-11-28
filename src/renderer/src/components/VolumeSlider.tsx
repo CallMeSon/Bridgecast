@@ -11,6 +11,8 @@ interface Props {
   compact?: boolean
   ariaLabel?: string
   disabled?: boolean
+  /** Dims the level: it is set but not heard. The slider stays usable. */
+  muted?: boolean
 }
 
 /**
@@ -27,10 +29,13 @@ export function VolumeSlider({
   max = 100,
   compact = false,
   ariaLabel,
-  disabled
+  disabled,
+  muted = false
 }: Props): React.JSX.Element {
   return (
-    <div className={compact ? 'field vol compact' : 'field vol'}>
+    <div
+      className={['field vol', compact && 'compact', muted && 'muted'].filter(Boolean).join(' ')}
+    >
       <label htmlFor={id} className={compact ? 'visually-hidden' : undefined}>
         {label}
       </label>

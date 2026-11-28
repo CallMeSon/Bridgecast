@@ -346,7 +346,7 @@ Thumbnails on top, a bar underneath, after Canva's page strip.
 
 - **Up next:** a 16:9 card with a 2px accent ring and 4px radius, the NEXT tag, the slide title and the position (`4 / 12` in accent-ink mono), then one sentence saying what Next does. While frozen the head says "Preview" and the card shows the operator's slide. Not collapsible.
 - **Notes, Transition, Deck settings, Output, Network:** 48px head (16px, 600) with a chevron, 20px inset body, 16px gap between fields, 1px rule between sections. Rows are 40px with the label on the left, the value or control on the right.
-- Display mode and Transition use the segmented control; Sound and Master volume use the round slider with a mono value: a 4px track, and a 16px accent thumb with a 2px Panel ring.
+- Display mode and Transition use the segmented control; Sound and Master volume use the round slider with a mono value: a 4px track, and a 16px accent thumb with a 2px Panel ring. A muted deck level is dimmed like a disabled one (slider at 55% opacity, value in Ink 3) but stays usable.
 
 ### Settings dialog
 

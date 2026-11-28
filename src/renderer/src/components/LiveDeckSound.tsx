@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId } from 'react'
 import { SpeakerLowIcon, SpeakerSlashIcon } from '@phosphor-icons/react'
 import { DECK_VOLUME_MAX, DEFAULT_DECK_AUDIO, type DeckAudio } from '../../../shared/audio-levels'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { VolumeSlider } from './VolumeSlider'
-import { useDebouncedSave } from './useDebouncedSave'
+import { useDeckAudioDraft } from './useDeckAudioDraft'
 import { BOOST_HINT, boosted } from './volume'
 
 /**
@@ -21,32 +21,11 @@ export function LiveDeckSound({
   /** Resolves when the save has answered; it handles its own errors. */
   onSave(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
 }): React.JSX.Element {
-  const saved = target?.audio ?? DEFAULT_DECK_AUDIO
-  const [audio, setAudio] = useState<DeckAudio>(saved)
+  const [audio, edit] = useDeckAudioDraft(target?.audio ?? DEFAULT_DECK_AUDIO)
   const id = useId()
-  // Saves still on their way: their answers must not pull the slider back.
-  const inFlight = useRef(0)
-  const save = useDebouncedSave<{ target: LiveDeckTarget; audio: DeckAudio }>(async (v) => {
-    inFlight.current++
-    try {
-      await onSave(v.target, v.audio)
-    } finally {
-      inFlight.current--
-    }
-  })
-  const { pending } = save
-
-  // Changed elsewhere ("Sound…", Deck settings): follow the saved level, unless the operator
-  // is mid-change.
-  useEffect(() => {
-    if (pending() || inFlight.current > 0) return
-    setAudio({ volume: saved.volume, muted: saved.muted })
-  }, [saved.volume, saved.muted, pending])
 
   const change = (next: DeckAudio): void => {
-    if (!target) return
-    setAudio(next)
-    save.schedule({ target, audio: next })
+    if (target) edit(next, (sent) => onSave(target, sent))
   }
 
   return (
@@ -96,6 +75,7 @@ export function LiveDeckSound({
           testId="live-volume"
           value={audio.volume}
           disabled={!target}
+          muted={target !== null && audio.muted}
           onChange={(volume) => change({ ...audio, volume })}
         />
       </span>

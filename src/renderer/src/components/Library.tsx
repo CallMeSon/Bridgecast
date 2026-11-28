@@ -99,7 +99,7 @@ interface Props {
   /** How the deck fills the canvas; App saves it and reports a failure itself. */
   onSetDeckFit(deckId: string, fit: DeckFit): void
   /** Volume and mute of the deck; App saves it and reports a failure itself. */
-  onSetDeckAudio(deckId: string, audio: DeckAudio): void
+  onSetDeckAudio(deckId: string, audio: DeckAudio): Promise<unknown> | void
   /** Load state of every open web deck page. */
   webStatuses: Record<string, WebStatus>
   /** The web deck on HOLD (live or frozen, lost its connection): its row shows the HOLD chip. */

@@ -329,6 +329,32 @@ try {
   const level = win.getByTestId('live-volume')
   await level.fill('150')
   await waitSound('clip', (a) => a?.volume === 150, 'transport slider saves 150 to the deck on air')
+  // Deck settings follows the transport, and its Mute keeps the live level.
+  const panel = win.getByTestId('deck-sound-fields')
+  const panelLevel = panel.getByTestId('deck-volume')
+  await level.fill('160')
+  await waitSound('clip', (a) => a?.volume === 160, 'transport slider saves 160')
+  await win.waitForFunction(
+    () => document.querySelector('[data-testid=deck-volume]')?.value === '160',
+    null,
+    { timeout: 5000 }
+  )
+  check(true, 'Deck settings shows the level set on the transport')
+  await panel.getByTestId('deck-mute').click()
+  await waitSound('clip', (a) => a?.muted === true, 'Deck settings mute is saved')
+  check((await savedSound('clip')).volume === 160, 'Deck settings mute keeps volume 160')
+  check(
+    (await level.inputValue()) === '160' && (await panelLevel.inputValue()) === '160',
+    'transport and Deck settings still show 160'
+  )
+  const dimmed = (loc) => loc.evaluate((el) => !!el.closest('.vol.muted'))
+  check((await dimmed(level)) && (await dimmed(panelLevel)), 'muted levels are dimmed')
+  check(await level.isEnabled(), 'a muted slider stays usable')
+  await panel.getByTestId('deck-mute').click()
+  await waitSound('clip', (a) => a?.muted === false, 'Deck settings unmute is saved')
+  await win.waitForFunction(() => !document.querySelector('.vol.muted'), null, { timeout: 5000 })
+  await level.fill('150')
+  await waitSound('clip', (a) => a?.volume === 150, 'transport slider back to 150')
   // A 3-slide deck, so a key that leaked to the transport would move the position.
   await win.locator('.deck', { has: win.locator('.name', { hasText: /^sample$/ }) }).click()
   await media$.waitFor({ state: 'detached', timeout: 5000 })
@@ -345,7 +371,11 @@ try {
   await waitSound('sample', (a) => a?.muted === true, 'transport mute is saved to the deck')
   check((await liveMute.getAttribute('aria-pressed')) === 'true', 'transport mute shows pressed')
   await liveMute.press('Space')
-  await waitSound('sample', (a) => a?.muted === false, 'Space on the focused mute button only unmutes')
+  await waitSound(
+    'sample',
+    (a) => a?.muted === false,
+    'Space on the focused mute button only unmutes'
+  )
   check(
     (await win.getByTestId('pos').textContent()) === posBefore,
     'Space on the mute button does not take the next slide'
@@ -360,7 +390,10 @@ try {
   await waitSound('sample', (a) => a?.muted === true, 'mouse click mutes')
   await win.keyboard.press('Space')
   await posIs('02 / 03')
-  check((await savedSound('sample')).muted === true, 'Space after a mouse mute takes the next slide')
+  check(
+    (await savedSound('sample')).muted === true,
+    'Space after a mouse mute takes the next slide'
+  )
   await liveMute.click()
   await waitSound('sample', (a) => a?.muted === false, 'mouse click unmutes')
   await level.click()

@@ -14,7 +14,7 @@ interface Props {
   event: EventMeta | undefined
   program: ProgramState
   onSetDeckFit(deckId: string, fit: DeckFit): void
-  onSetDeckAudio(deckId: string, audio: DeckAudio): void
+  onSetDeckAudio(deckId: string, audio: DeckAudio): Promise<unknown> | void
   onEventUpdated(ev: EventMeta): void
 }
 

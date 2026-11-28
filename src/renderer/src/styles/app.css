@@ -577,10 +577,15 @@ button.output-chip:hover {
   gap: 4px;
   margin-right: 4px;
 }
+/* Muted and disabled levels share one dimmed look; only disabled refuses the pointer. */
+.vol.muted .level-range,
 .level-range:disabled {
-  cursor: not-allowed;
   opacity: 0.55;
 }
+.level-range:disabled {
+  cursor: not-allowed;
+}
+.vol.muted .level-num,
 .level-range:disabled + .level-num {
   color: var(--text-3);
 }

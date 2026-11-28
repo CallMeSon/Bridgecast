@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
 import { VolumeSlider } from './VolumeSlider'
-import { useDebouncedSave } from './useDebouncedSave'
+import { useDeckAudioDraft } from './useDeckAudioDraft'
 import { BOOST_HINT, boosted } from './volume'
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
   /** Where the deck menu was (viewport pixels); the popover opens there. */
   at: { x: number; y: number }
   /** Saves the level (App updates the deck and the output). Resolves on its own errors. */
-  onSave(audio: DeckAudio): void
+  onSave(audio: DeckAudio): Promise<unknown> | void
   /** Close; `restoreFocus` when the keyboard closed it and the deck's row should take focus. */
   onClose(restoreFocus: boolean): void
 }
@@ -83,7 +83,7 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
 
 /**
  * Volume and mute of one deck. Previews at once, saves 150 ms after the last change and
- * flushes on unmount. Shared by the deck menu popover and the Deck settings section;
+ * flushes on unmount, and follows changes made elsewhere. Shared by the deck menu popover and the Deck settings section;
  * mount it with `key={deck.id}` so a different deck starts from its own level.
  */
 export function DeckSoundFields({
@@ -91,16 +91,11 @@ export function DeckSoundFields({
   onSave
 }: {
   deck: DeckMeta
-  onSave(audio: DeckAudio): void
+  onSave(audio: DeckAudio): Promise<unknown> | void
 }): React.JSX.Element {
-  const [audio, setAudio] = useState<DeckAudio>(() => sanitizeDeckAudio(deck.audio))
+  const [audio, edit] = useDeckAudioDraft(sanitizeDeckAudio(deck.audio))
   const id = useId()
-  const save = useDebouncedSave<DeckAudio>(onSave)
-
-  const change = (next: DeckAudio): void => {
-    setAudio(next)
-    save.schedule(next)
-  }
+  const change = (next: DeckAudio): void => edit(next, onSave)
 
   return (
     <>
@@ -110,6 +105,7 @@ export function DeckSoundFields({
         value={audio.volume}
         max={DECK_VOLUME_MAX}
         testId="deck-volume"
+        muted={audio.muted}
         onChange={(volume) => change({ ...audio, volume })}
       />
       {boosted(audio.volume) && <span className="hint">{BOOST_HINT}</span>}
