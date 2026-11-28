@@ -980,7 +980,7 @@ main {
 .btn.alert {
   background: var(--alert-fill);
   border-color: var(--alert-fill);
-  color: var(--alert-ink);
+  color: var(--zone-clip-ink);
 }
 .btn.alert:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--alert-fill-hi);
@@ -4759,4 +4759,123 @@ button > svg,
 .ameter-note {
   font: 600 12px/1 var(--font-sans);
   color: var(--text-2);
+}
+
+/* Program zone meter (ZoneMeter.tsx): RMS bar by dBFS zone, held-peak line, scale, CLIP light. */
+.zmeter {
+  --zone: var(--zone-noise);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+}
+.zmeter[data-zone='clip'] {
+  --zone: var(--zone-clip);
+}
+.zmeter[data-zone='safety'] {
+  --zone: var(--zone-safety);
+}
+.zmeter[data-zone='target'] {
+  --zone: var(--zone-target);
+}
+.zmeter[data-zone='low'] {
+  --zone: var(--zone-low);
+}
+.zmeter-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zmeter-bar {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--raised-hi);
+}
+.zmeter[data-size='small'] .zmeter-bar {
+  height: 6px;
+}
+.zmeter-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--zone);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.zmeter-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -2px;
+  background: var(--text);
+}
+.zmeter-target {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-2);
+  opacity: 0.7;
+}
+.zmeter-num {
+  min-width: 3.4em;
+  text-align: right;
+  font: 600 12px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.zmeter-unit,
+.zmeter-note {
+  font: 600 12px/1 var(--font-sans);
+  color: var(--text-2);
+}
+.zmeter-unit {
+  margin-left: -4px;
+}
+.zmeter[data-size='small'] .zmeter-unit {
+  display: none;
+}
+/* Muted: hatched track plus the word, never colour alone. */
+.zmeter[data-muted='true'] .zmeter-bar {
+  background: repeating-linear-gradient(135deg, var(--raised-hi) 0 3px, var(--line-hi) 3px 6px);
+}
+.zmeter-scale {
+  position: relative;
+  height: 12px;
+  margin-right: 0;
+  font: 500 10px/12px var(--font-sans);
+  color: var(--text-3);
+}
+.zmeter-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.zmeter-scale span[data-end='hi'] {
+  transform: translateX(-100%);
+}
+.zmeter-scale span[data-end='lo'] {
+  transform: none;
+}
+.zmeter-scale span[data-target='true'] {
+  color: var(--text-2);
+}
+.zmeter-clip {
+  flex: none;
+  padding: 3px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: transparent;
+  font: 700 11px/1 var(--font-sans);
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.zmeter-clip[data-lit='true'] {
+  border-color: var(--zone-clip);
+  background: var(--zone-clip);
+  color: var(--zone-clip-ink);
 }
