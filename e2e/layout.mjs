@@ -450,8 +450,9 @@ try {
     check('deck row shows KV', tagText === 'KV', `"${tagText}"`)
     await api('dispatch', { type: 'toggleKv' })
     await sleep(300)
-    // KV set (Replace plus Remove): the footer cap is 190 px and the title shows in full,
-    // at the 256 px column (1024 wide) and the 288 px column (1440 wide).
+    // KV set (Replace plus Remove): the footer stays compact and the title shows in full, at
+    // the 256 px column (1024 wide) and the 288 px column (1440 wide). The preview is 16:9 over
+    // the column width, so the footer is 221 px in the wide column.
     for (const theme of ['light', 'dark']) {
       await setTheme(theme)
       for (const [w, h] of [
@@ -463,8 +464,8 @@ try {
         const m = await win.evaluate(measure)
         const at = ` with KV set at ${w}x${h}${theme === 'dark' ? ' (dark)' : ''}`
         check(
-          'decks footer is compact' + at + ' (cap 220)',
-          m.footer !== null && m.footer <= 220,
+          'decks footer is compact' + at + ' (cap 222)',
+          m.footer !== null && m.footer <= 222,
           String(m.footer && Math.round(m.footer))
         )
         check('KV title is not truncated' + at, m.kvClipped.length === 0, m.kvClipped.join('; '))
@@ -576,7 +577,8 @@ try {
         '<button class="btn primary" id="p">P</button>' +
         '<button class="btn danger" id="d">D</button>' +
         '<button class="btn sm quiet" id="q">Q</button>' +
-        '<span class="kv-actions"><button class="btn sm icon" id="i" disabled>I</button></span>' +
+        // .kv-actions covers its parent (position: absolute): static here, or it covers #p.
+        '<span class="kv-actions" style="position:static"><button class="btn sm icon" id="i" disabled>I</button></span>' +
         '<button class="btn sm prepare-icon" id="x" disabled>X</button>'
       document.body.appendChild(host)
       const line = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
