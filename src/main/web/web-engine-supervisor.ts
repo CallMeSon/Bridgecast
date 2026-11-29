@@ -19,6 +19,8 @@ export interface WebEngineSupervisorOptions {
   maxFailures?: number
 }
 
+type Reopened = { windowId: string; audioPipe: string | null }
+
 interface OpenPage {
   options: WebOpenOptions
   /** Last address we asked for (a navigate updates it, so a restart reopens there). */
@@ -38,7 +40,8 @@ export class WebEngineSupervisor implements WebPageEngine {
   private pages = new Map<string, OpenPage>()
   private failures = 0
   private stopped = false
-  private restarting = false
+  /** Set while the helper is being replaced; resolves to the pages the new one reopened. */
+  private restarting: Promise<Map<string, Reopened>> | null = null
   private heartbeat: ReturnType<typeof setInterval> | null = null
   private navCbs: ((s: WebNavState) => void)[] = []
   private statusCbs: ((s: WebEngineStatus) => void)[] = []
@@ -46,9 +49,8 @@ export class WebEngineSupervisor implements WebPageEngine {
   private hungCbs: ((deckId: string) => void)[] = []
   private exitCbs: (() => void)[] = []
   /** Main's backend uses this to replace its cached window ids and audio pipes. */
-  onPagesReopened: (
-    pages: Map<string, { windowId: string; audioPipe: string | null }>
-  ) => void = () => {}
+  onPagesReopened: (pages: Map<string, { windowId: string; audioPipe: string | null }>) => void =
+    () => {}
 
   constructor(private opts: WebEngineSupervisorOptions) {}
 
@@ -119,7 +121,10 @@ export class WebEngineSupervisor implements WebPageEngine {
   /** The helper hung or died: hold what is on air, replace it, reopen the pages. */
   private async restart(reason: 'hung' | 'exited'): Promise<void> {
     if (this.stopped || this.restarting) return
-    this.restarting = true
+    // Set before anything can call back in: a second start would orphan a helper.
+    let done: (pages: Map<string, Reopened>) => void = () => {}
+    this.restarting = new Promise((resolve) => (done = resolve))
+    const reopened = new Map<string, Reopened>()
     if (reason === 'hung') this.holdEverything()
     const old = this.live
     this.live = null
@@ -130,18 +135,24 @@ export class WebEngineSupervisor implements WebPageEngine {
         // Already gone.
       }
     }
+    if (this.stopped) {
+      // Shut down meanwhile: nothing to start.
+      this.restarting = null
+      done(reopened)
+      return
+    }
     this.failures++
     if (this.failures > (this.opts.maxFailures ?? 3)) {
       this.stopped = true
       this.stopHeartbeat()
-      this.restarting = false
+      this.restarting = null
+      done(reopened)
       this.opts.onFallback(WEB_ENGINE_FALLBACK)
       return
     }
     try {
       this.start()
       const engine = this.live!
-      const reopened = new Map<string, { windowId: string; audioPipe: string | null }>()
       for (const [deckId, page] of this.pages) {
         const r = await engine.open(deckId, { ...page.options, url: page.url })
         reopened.set(deckId, r)
@@ -154,7 +165,8 @@ export class WebEngineSupervisor implements WebPageEngine {
       this.stopHeartbeat()
       this.opts.onFallback(WEB_ENGINE_FALLBACK)
     } finally {
-      this.restarting = false
+      this.restarting = null
+      done(reopened)
     }
   }
 
@@ -176,17 +188,16 @@ export class WebEngineSupervisor implements WebPageEngine {
 
   // ---- WebPageEngine ----
 
-  async open(
-    deckId: string,
-    o: WebOpenOptions
-  ): Promise<{ windowId: string; audioPipe: string | null }> {
+  async open(deckId: string, o: WebOpenOptions): Promise<Reopened> {
     this.pages.set(deckId, { options: o, url: o.url })
-    try
-    {
-      return await this.engine().open(deckId, o)
+    if (this.restarting) {
+      // The restart opens every listed page, this one too.
+      const reopened = (await this.restarting).get(deckId)
+      if (reopened) return reopened
     }
-    catch (e)
-    {
+    try {
+      return await this.engine().open(deckId, o)
+    } catch (e) {
       // A helper that cannot start at all (missing exe, blocked, no DLL) must degrade the
       // session to the Electron backend, the same way three crashes do.
       if ((e as { code?: string }).code === 'start') this.giveUp()
@@ -205,10 +216,12 @@ export class WebEngineSupervisor implements WebPageEngine {
   async navigate(deckId: string, url: string): Promise<void> {
     const page = this.pages.get(deckId)
     if (page) page.url = url
+    await this.restarting
     await this.engine().navigate(deckId, url)
   }
 
   async reload(deckId: string): Promise<void> {
+    await this.restarting
     await this.engine().reload(deckId)
   }
 
@@ -221,22 +234,26 @@ export class WebEngineSupervisor implements WebPageEngine {
   }
 
   async back(deckId: string): Promise<void> {
+    await this.restarting
     await this.engine().back(deckId)
   }
 
   async forward(deckId: string): Promise<void> {
+    await this.restarting
     await this.engine().forward(deckId)
   }
 
   async setZoom(deckId: string, zoom: number): Promise<void> {
     const page = this.pages.get(deckId)
     if (page) page.options = { ...page.options, zoom }
+    await this.restarting
     await this.engine().setZoom(deckId, zoom)
   }
 
   async resize(deckId: string, canvas: Canvas): Promise<void> {
     const page = this.pages.get(deckId)
     if (page) page.options = { ...page.options, canvas }
+    await this.restarting
     await this.engine().resize(deckId, canvas)
   }
 

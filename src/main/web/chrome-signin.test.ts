@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   GoogleSignIn,
@@ -26,7 +27,7 @@ describe('profileInUse', () => {
     const seen: number[] = []
     expect(
       profileInUse('/p', {
-        readlink: (f) => (f === '/p/SingletonLock' ? 'my-host-4242' : ''),
+        readlink: (f) => (f === path.join('/p', 'SingletonLock') ? 'my-host-4242' : ''),
         alive: (pid) => (seen.push(pid), true)
       })
     ).toBe(true)

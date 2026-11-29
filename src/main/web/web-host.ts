@@ -27,6 +27,8 @@ export type { WebStatus }
 /** capturePage/thumbnail fails right after a load (no frame composited yet): retry this often. */
 const SNAPSHOT_TRIES = 4
 const SNAPSHOT_RETRY_MS = 500
+/** A page that left air is captured this long after the take. */
+export const LEAVE_SNAPSHOT_DELAY_MS = 1000
 /** Without a way to hear back from the outputs, HOLD before navigating waits this long. */
 const HOLD_SETTLE_MS = 300
 /** A loaded page with no capture frame for this long is reported to the operator. */
@@ -184,7 +186,10 @@ export class WebHost {
       if (id === snap) void this.snapshot(id).finally(() => this.close(id))
       else this.close(id)
     }
-    if (snap && !plan.close.includes(snap)) void this.snapshot(snap)
+    // Capture and PNG encode run on the main loop: not in the middle of the take.
+    if (snap && !plan.close.includes(snap)) {
+      setTimeout(() => void this.snapshot(snap), LEAVE_SNAPSHOT_DELAY_MS)
+    }
     for (const { deckId, url } of plan.open) this.open(deckId, url)
     for (const id of plan.close) webLog(`${id} closing (not in the open event)`)
     // The helper refuses new windows for the deck on air; keep it told after every change.
@@ -285,9 +290,7 @@ export class WebHost {
 
   /** Navigation state of every open page. */
   navStates(): WebNavState[] {
-    return [...this.pages.values()]
-      .map((p) => p.nav)
-      .filter((s): s is WebNavState => !!s)
+    return [...this.pages.values()].map((p) => p.nav).filter((s): s is WebNavState => !!s)
   }
 
   async back(deckId: string): Promise<void> {
@@ -527,9 +530,7 @@ export class WebHost {
       const p = this.pages.get(deckId)
       if (this.closed || !p || p.frameSeen) return
       const warning = p.loaded ? WEB_STALL_WARNING : WEB_SLOW_WARNING
-      webLog(
-        `${deckId} ${p.loaded ? 'stall' : 'slow'}: ${warning} (${p.nav?.url ?? ''})`
-      )
+      webLog(`${deckId} ${p.loaded ? 'stall' : 'slow'}: ${warning} (${p.nav?.url ?? ''})`)
       if (p.warning !== warning) {
         p.warning = warning
         this.onStatus(p.deckId, p.status, p.failed ?? undefined, p.warning)
@@ -627,7 +628,9 @@ export class WebHost {
       profile: this.profileOf(deckId)
     }
     this.pages.set(deckId, p)
-    webLog(`${deckId} opening ${url} (profile ${p.profile}, canvas ${this.canvas().width}x${this.canvas().height})`)
+    webLog(
+      `${deckId} opening ${url} (profile ${p.profile}, canvas ${this.canvas().width}x${this.canvas().height})`
+    )
     this.onStatus(deckId, p.status, undefined, p.warning)
     this.armStall(deckId)
     void this.backend

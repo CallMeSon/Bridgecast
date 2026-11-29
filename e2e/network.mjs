@@ -552,20 +552,19 @@ async function waitNet(app, pred, what, timeout = 20_000) {
     await sleep(150)
   }
   throw new Error(
-    `ASSERT: ${what} (last: ${JSON.stringify(d && { ...d, targets: d.targets.map((t) => ({ id: t.id, n: t.frames.length, last: t.frames.at(-1) })) })})`
+    `ASSERT: ${what} (last: ${JSON.stringify(d && { ...d, targets: d.targets.map((t) => ({ id: t.id, n: t.count, last: t.last })) })})`
   )
 }
 const target = (d, id) => d.targets.find((t) => t.id === id)
-const lastOf = (d, id) => target(d, id)?.frames.at(-1)
-const countOf = (d, id) => target(d, id)?.frames.length ?? 0
+const lastOf = (d, id) => target(d, id)?.last
+const countOf = (d, id) => target(d, id)?.count ?? 0
 /** Both targets have frames, the last one of each has this size and fps. */
 const bothAt = (w, h, fps) => (d) =>
   ['omt', 'ndi'].every((id) => {
     const f = lastOf(d, id)
     return countOf(d, id) > 5 && f && f.width === w && f.height === h && f.fps === fps
   })
-const allSame = (d, id, w, h, fps) =>
-  target(d, id).frames.every((f) => f.width === w && f.height === h && f.fps === fps)
+const allSame = (d, id, w, h, fps) => target(d, id).formats.join() === `${w}x${h}@${fps}`
 
 async function bothScenario() {
   const { app, win, errors } = await launch({ PPT_OMT_FAKE: '1', PPT_NDI_FAKE: '1' })
@@ -583,7 +582,7 @@ async function bothScenario() {
 
     const n0 = await net(app)
     check(
-      n0.windows === 0 && n0.targets.every((t) => t.frames.length === 0),
+      n0.windows === 0 && n0.targets.every((t) => t.count === 0),
       'both off: no window and no frames'
     )
 

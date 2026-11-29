@@ -15,9 +15,18 @@ export interface PdfEntry {
   task: pdfjs.PDFDocumentLoadingTask
   doc: Promise<pdfjs.PDFDocumentProxy>
   /** Rendered pages by `page:width x height`, oldest first. */
-  pages: Map<string, Promise<HTMLCanvasElement>>
+  pages: Map<string, PageJob>
   renders: Set<pdfjs.RenderTask>
   closed: boolean
+}
+
+/** One page render; layers waiting on it count as users, a render ahead does not. */
+interface PageJob {
+  canvas: Promise<HTMLCanvasElement>
+  users: number
+  render: pdfjs.RenderTask | null
+  done: boolean
+  dropped: boolean
 }
 
 const entries = new Map<string, PdfEntry>()
@@ -51,7 +60,7 @@ export function releasePdf(e: PdfEntry): void {
   entries.delete(e.url)
   e.renders.forEach((r) => r.cancel())
   e.renders.clear()
-  for (const p of e.pages.values()) void p.then(freeCanvas, () => undefined)
+  for (const p of e.pages.values()) void p.canvas.then(freeCanvas, () => undefined)
   e.pages.clear()
   void e.task.destroy().catch(() => undefined)
 }
@@ -71,12 +80,27 @@ export function renderPdfPage(
   page: number,
   stage: { width: number; height: number },
   fit: DeckFit,
-  dpr: number
+  dpr: number,
+  ahead = false
 ): Promise<HTMLCanvasElement> {
+  const key = pageKey(page, stage, fit, dpr)
+  const hit = e.pages.get(key)
+  if (hit) {
+    if (!ahead) hit.users++
+    return hit.canvas
+  }
+  const job: PageJob = {
+    canvas: null!,
+    users: ahead ? 0 : 1,
+    render: null,
+    done: false,
+    dropped: false
+  }
   const draw = async (): Promise<HTMLCanvasElement> => {
     const doc = await e.doc
     if (page < 1 || page > doc.numPages) throw new Error(`page ${page} of ${doc.numPages}`)
     const p = await doc.getPage(page)
+    if (job.dropped) throw new Error('render given up')
     const base = p.getViewport({ scale: 1 })
     const size = pdfRenderSize(stage, base, fit, dpr)
     const viewport = p.getViewport({ scale: size.scale })
@@ -97,27 +121,62 @@ export function renderPdfPage(
       0
     ]
     const render = p.render({ canvasContext: ctx, canvas, viewport, transform })
+    job.render = render
     e.renders.add(render)
     try {
       await render.promise
     } finally {
+      job.render = null
       e.renders.delete(render)
       p.cleanup()
     }
     return canvas
   }
-  const key = `${page}:${Math.round(stage.width)}x${Math.round(stage.height)}:${fit}:${dpr}`
-  const hit = e.pages.get(key)
-  if (hit) return hit
   const made = draw()
-  e.pages.set(key, made)
-  made.catch(() => e.pages.delete(key))
+  job.canvas = made
+  e.pages.set(key, job)
+  made.then(
+    () => (job.done = true),
+    () => {
+      if (e.pages.get(key) === job) e.pages.delete(key)
+    }
+  )
   while (e.pages.size > KEEP_PAGES) {
     const [oldest] = e.pages.keys()
     const old = e.pages.get(oldest)
     e.pages.delete(oldest)
     // The oldest page may be on screen in a layer: it keeps its own copy, so free this one.
-    void old?.then(freeCanvas, () => undefined)
+    void old?.canvas.then(freeCanvas, () => undefined)
   }
   return made
+}
+
+/**
+ * A layer no longer wants a page it asked for (it went away, or its size changed): the last
+ * waiting layer cancels a render still running, so a resize does not finish every superseded size.
+ */
+export function dropPdfPage(
+  e: PdfEntry,
+  page: number,
+  stage: { width: number; height: number },
+  fit: DeckFit,
+  dpr: number
+): void {
+  const key = pageKey(page, stage, fit, dpr)
+  const job = e.pages.get(key)
+  if (!job || job.done) return
+  job.users = Math.max(0, job.users - 1)
+  if (job.users > 0) return
+  job.dropped = true
+  job.render?.cancel()
+  e.pages.delete(key)
+}
+
+function pageKey(
+  page: number,
+  stage: { width: number; height: number },
+  fit: DeckFit,
+  dpr: number
+): string {
+  return `${page}:${Math.round(stage.width)}x${Math.round(stage.height)}:${fit}:${dpr}`
 }

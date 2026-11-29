@@ -65,6 +65,9 @@ async function launch() {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: mkTmp('ppt-share-web-dump-'),
       PPT_SKIP_HOME: '1',
+      // This suite checks the Electron page window. With web-bridge.exe built, Windows would
+      // pick WebView2, which web-bridge.mjs covers and which reports no page counter.
+      PPT_WEB_BACKEND: 'electron',
       ELECTRON_RENDERER_URL: ''
     }
   })

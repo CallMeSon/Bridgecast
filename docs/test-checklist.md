@@ -417,6 +417,73 @@ silently.
 - [ ] The global clicker (PageUp and PageDown while Bridgecast is in the background) does not steal keys while a fader has focus in the foreground.
 - [ ] The limiter adds no audible lip-sync delay on video.
 
+## Kontrol suara live
+
+**BELUM DIVERIFIKASI di perangkat nyata.** Jalankan di Windows dan di Linux, dengan speaker HDMI dan headphone.
+
+- [ ] Windows dan Linux: video sedang tayang, geser slider di transport bar: level suara berubah tanpa bunyi klik dan video tidak diputar ulang.
+- [ ] Windows dan Linux: 150% terdengar jelas lebih keras daripada 100%; pada klip yang keras, pecah suara di 200% masih bisa diterima.
+- [ ] Windows dan Linux: mute di transport hanya membisukan deck itu (deck lain tetap bersuara), dan deck itu masih bisu saat di-take lagi.
+- [ ] Windows dan Linux: Monitor device = headphone. Monitor terdengar di headphone sementara HDMI tetap di speaker. Cabut headphone: Monitor pindah ke device output dan picker menampilkan peringatan.
+- [ ] Linux: pilihan pertama picker "Audio device" berbunyi `Default (system)`, dan `pptshare_lo` tidak muncul di daftar mana pun.
+- [ ] Linux: deck native LibreOffice yang bersuara mengikuti boost dan mute dari transport.
+- [ ] Windows: deck native PowerPoint tanpa PCM pipe tetap maksimal 100% walau slider di atas 100%.
+
 ## Selesai
 
 - [ ] Uninstall lewat Settings → Apps berjalan bersih.
+
+## Tombol clicker eksklusif (Windows, 2026-11-29)
+
+**BELUM DIJALANKAN oleh pengguna.** Butuh clicker fisik. Spec: `docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md`.
+
+- [ ] Off air (STANDBY): Word fokus menerima clicker dan panah; chip `Keys free`.
+- [ ] Deck on air, Word fokus: Next/Prev clicker menggeser slide, kursor Word diam. Panah keyboard juga diam.
+- [ ] Aplikasi yang sebelumnya lolos (catat namanya): sekarang tidak menerima tombol.
+- [ ] Klik ke jendela operator, Prepare, dan dialog file Bridgecast: panah dan PageUp/Down bekerja
+  normal di kolom teks.
+- [ ] Alt+Left, Win+panah, Ctrl+PageDown di aplikasi lain tetap jalan.
+- [ ] Tahan tombol: slide maju satu kali; setelah dilepas tidak ada tombol tersangkut.
+- [ ] Tekan dan tahan panah, sambil Alt+Tab ke Bridgecast dan balik: tidak tersangkut.
+- [ ] Chip: `Keys taken` saat Word fokus dan jendela operator terlihat. Klik mematikan; Word
+  menerima panah lagi.
+- [ ] Notepad "Run as administrator" fokus: tombol sampai ke Notepad (batasan yang diketahui).
+- [ ] Tombol B/layar hitam dan F5/Esc clicker: catat apa yang dikirim; aktifkan di Settings; Black
+  bekerja dari latar.
+- [ ] Software vendor clicker (mis. Logitech Presentation) berjalan: Next/Prev tetap menggeser
+  slide dan Word diam; satu tekan maju satu kali.
+- [ ] Task Manager, matikan `key-bridge.exe`: kembali dalam beberapa detik. Hapus/ganti nama exe:
+  Settings menampilkan pesan fallback, clicker tetap jalan seperti dulu.
+- [ ] Tutup Bridgecast paksa: tidak ada `key-bridge.exe` tertinggal, tombol normal.
+- [ ] `key-bridge.exe --selftest` lulus.
+- [ ] Antivirus bawaan tidak memblokir installer atau helper.
+
+## Performance pass (Windows, 2026-11-29)
+
+**BELUM DIJALANKAN oleh pengguna.** Diuji hanya dengan FakeEngine, FakeWebEngine dan sender OMT/NDI
+palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
+
+- [ ] PowerPoint asli: deck native on air, suara PowerPoint terdengar sejak kata pertama (context
+  audio sempat tidur di slide gambar; suara pertama tidak terpotong). Meter Program bergerak.
+- [ ] PowerPoint asli: Freeze di tengah animasi menahan frame itu (still diambil saat jeda), lalu
+  lanjut tanpa hitam. Edit in PowerPoint lalu kembali tetap tanpa layar desktop.
+- [ ] WebView2: deck web on air 15 menit, Reload dan Back: HOLD memegang frame terakhir, tidak
+  hitam. Helper dimatikan di Task Manager: frame terakhir bertahan sampai restart (still web
+  disegarkan 1x per detik, jadi boleh tertinggal paling lama 1 detik).
+- [ ] WebView2: CPU `Bridgecast` dan `msedgewebview2.exe` di Task Manager dengan deck web on air,
+  catat sebelum/sesudah update.
+- [ ] Receiver OMT asli (OMT viewer) dan NDI asli (NDI Studio Monitor): slide statis terkirim
+  30 fps, suara video tidak putus, tidak ada frame hitam saat Next.
+- [ ] Receiver yang tersambung belakangan (buka viewer 1 menit setelah OMT/NDI aktif, slide
+  statis): langsung dapat frame slide, bukan hitam, dalam 1 detik.
+- [ ] Ganti ukuran Canvas event (mis. 3840x1080 lalu kembali) dengan deck PDF vektor on air dan
+  receiver tersambung: setelah sender restart, receiver menampilkan slide, bukan hitam.
+- [ ] Tanpa receiver: CPU Bridgecast turun (tidak ada kirim ke 0 receiver); receiver yang
+  tersambung mendapat frame pada tick berikutnya.
+- [ ] Video slide on air lalu slide gambar 5 detik lalu video lagi: suara video kedua terdengar
+  dari awal (context dibangunkan sebelum play).
+- [ ] Import/salin file besar (video atau PPTX > 1 GB) saat deck PowerPoint asli dan deck web on
+  air: tidak ada fallback palsu (heartbeat 3 detik) dan helper web tidak restart.
+- [ ] Import PDF 200 halaman saat deck lain on air: output tidak tersendat, memori jendela operator
+  (Task Manager) tidak melonjak ratusan MB.
+- [ ] Tile KV di Library: KV 4K tampil (thumbnail kecil), KV di output tetap penuh dan tajam.

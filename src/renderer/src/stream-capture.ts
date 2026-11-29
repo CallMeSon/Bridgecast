@@ -6,8 +6,11 @@ export const STREAM_PENDING_MS = 3000
 export const STREAM_RETRY_MS = [1000, 2000, 4000, 5000]
 /** Opening a capture (source id + getUserMedia) that takes longer counts as failed. */
 export const STREAM_OPEN_TIMEOUT_MS = 5000
-/** The still of the last frame is refreshed at most this often while the stream plays. */
-export const STILL_COPY_MS = 150
+/**
+ * A web page's still of its last frame is refreshed at most this often while it plays (it covers
+ * an ended track; a pause takes a fresh one). A slide show's still is taken only at a pause.
+ */
+export const STILL_COPY_MS = 1000
 
 export interface CaptureEntry {
   key: number
@@ -248,6 +251,8 @@ export class StreamCapture {
   private watchShown(): void {
     this.unwatch?.()
     this.unwatch = null
+    // A slide show's still only shows while paused, and applyPause takes it then.
+    if (this.host.holdOnEnd === false) return
     const v = this.shown !== null ? this.videos.get(this.shown) : undefined
     if (!v) return
     this.copyNow(v)
@@ -317,8 +322,11 @@ export class StreamCapture {
   private applyPause(): void {
     const v = this.shown !== null ? this.videos.get(this.shown) : undefined
     if (!v) return
-    if (this.host.paused()) v.pause()
-    else v.play()?.catch((e: unknown) => console.warn('[stream] could not resume:', e))
+    if (this.host.paused()) {
+      // The frame the pause holds: the still shows it (and survives the track ending).
+      if (!v.paused) this.copyNow(v)
+      v.pause()
+    } else v.play()?.catch((e: unknown) => console.warn('[stream] could not resume:', e))
   }
 
   private ended(key: number): void {

@@ -15,6 +15,20 @@ export function pickSink(
     : { sinkId: '', missing: true }
 }
 
+/**
+ * The sink of the operator window. When it plays because no output window does (`auto`), it is
+ * the output and uses the output device. As Monitor it uses its own device, or the output device
+ * when it has none or that one is not connected.
+ */
+export function monitorSinkId(
+  audio: { deviceId: string | null; monitorDeviceId: string | null },
+  auto: boolean,
+  devices: { deviceId: string }[]
+): string {
+  const own = pickSink(audio.monitorDeviceId, devices).sinkId
+  return !auto && own ? own : pickSink(audio.deviceId, devices).sinkId
+}
+
 /** How long the output waits for its audio setup before it shows slides anyway. */
 export const AUDIO_SETUP_MS = 1500
 
@@ -31,6 +45,11 @@ export function outputGateOpen(
   if (timedOut) return true
   if (audio === null) return false
   return audio.deviceId === null || outputs !== null
+}
+
+/** The picker's name for the system default output; `platform` is `navigator.platform`. */
+export function defaultDeviceLabel(platform: string): string {
+  return platform.startsWith('Win') ? 'Default (Windows)' : 'Default (system)'
 }
 
 /** Audio outputs for the device picker; null until the first listing arrives. */
@@ -66,12 +85,17 @@ export function useAudioOutputs(): { deviceId: string; label: string }[] | null 
 /**
  * The real audio outputs of an `enumerateDevices` listing. Chromium adds the
  * virtual 'default' and 'communications' entries on Windows; they are the same
- * devices as the real ones, so they are left out ("Default (Windows)" covers them).
+ * devices as the real ones, so they are left out (the default option covers them).
+ * `pptshare_lo` is the private LibreOffice capture sink on Linux: never an output to pick.
  */
 export function audioOutputs(all: MediaDeviceInfo[]): { deviceId: string; label: string }[] {
   return all
     .filter(
-      (d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications'
+      (d) =>
+        d.kind === 'audiooutput' &&
+        d.deviceId !== 'default' &&
+        d.deviceId !== 'communications' &&
+        !d.label.toLowerCase().includes('pptshare_lo')
     )
     .map((d) => ({ deviceId: d.deviceId, label: d.label }))
 }

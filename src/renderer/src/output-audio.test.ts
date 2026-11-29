@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { OutputAudio, findMonitor } from './output-audio'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { IDLE_SUSPEND_MS, OutputAudio, findMonitor } from './output-audio'
 
 /** A hand-written AudioContext: records the graph the class builds. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the inferred type of the recorded fakes is the point
@@ -60,7 +60,14 @@ function fakeContext(
       sources.push(s)
       return s
     }),
-    resume: vi.fn(() => Promise.resolve()),
+    resume: vi.fn(() => {
+      ctx.state = 'running'
+      return Promise.resolve()
+    }),
+    suspend: vi.fn(() => {
+      ctx.state = 'suspended'
+      return Promise.resolve()
+    }),
     close: vi.fn(() => Promise.resolve()),
     audioWorklet: {
       addModule: vi.fn(() =>
@@ -97,6 +104,29 @@ describe('OutputAudio', () => {
     expect(f.sources[0].connect).toHaveBeenCalledWith(f.gainNode)
     expect(f.gainNode.connect).toHaveBeenCalledWith(f.destination)
     expect(a.fallback).toBe(false)
+  })
+
+  it('hands a detached element back and reconnects its one source node', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    expect(a.reuse()).toBeUndefined()
+    a.detach(asVideo(v))
+    a.detach(asVideo(v))
+    expect(a.reuse()).toBe(v)
+    expect(a.reuse()).toBeUndefined()
+    a.attach(asVideo(v))
+    expect(f.ctx.createMediaElementSource).toHaveBeenCalledTimes(1)
+    expect(f.sources[0].connect).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets spare elements when closed (their context is gone)', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    a.attach(asVideo(fakeVideo()))
+    a.close()
+    expect(a.reuse()).toBeUndefined()
   })
 
   it('shares one gain node between elements', () => {
@@ -265,7 +295,7 @@ describe('OutputAudio', () => {
     a.setGain(0.4)
     expect(a.level).toBe(0.4)
     a.setGain(7)
-    expect(a.level).toBe(1)
+    expect(a.level).toBe(1) // no limiter: no boost
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fb = new OutputAudio(() => {
       throw new Error('x')
@@ -274,6 +304,28 @@ describe('OutputAudio', () => {
     fb.attach(asVideo(v))
     fb.setGain(0.3)
     expect(fb.level).toBe(0.3)
+    warn.mockRestore()
+  })
+
+  it('boost reaches the gain node but a fallback element stays at volume 1', async () => {
+    const f = fakeContext()
+    // Boost needs the limiter in the graph.
+    const a = new OutputAudio(() => asCtx(f.ctx), {
+      limiterModuleUrl: 'limiter.worklet.js',
+      makeLimiterNode: () => ({ ...f.makeNode(), port: {} }) as unknown as AudioWorkletNode
+    })
+    a.attach(asVideo(fakeVideo()))
+    await new Promise((r) => setTimeout(r))
+    a.setGain(1.5)
+    expect(f.gainNode.gain.setTargetAtTime).toHaveBeenCalledWith(1.5, 12.5, 0.015)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const fb = new OutputAudio(() => {
+      throw new Error('x')
+    })
+    const v = fakeVideo()
+    fb.attach(asVideo(v))
+    fb.setGain(1.5)
+    expect(v.volume).toBe(1)
     warn.mockRestore()
   })
 
@@ -316,9 +368,12 @@ describe('OutputAudio', () => {
 function fakeTapNode(): {
   connect: ReturnType<typeof vi.fn>
   disconnect: ReturnType<typeof vi.fn>
-  port: { onmessage: ((e: { data: unknown }) => void) | null }
+  port: {
+    onmessage: ((e: { data: unknown }) => void) | null
+    postMessage: ReturnType<typeof vi.fn>
+  }
 } {
-  return { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: null } }
+  return { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: null, postMessage: vi.fn() } }
 }
 
 function tapSetup(opts: Parameters<typeof fakeContext>[0] = {}): {
@@ -342,6 +397,14 @@ const fakePort = (): { postMessage: ReturnType<typeof vi.fn> } => ({ postMessage
 const asPort = (p: unknown): MessagePort => p as MessagePort
 
 describe('OutputAudio sound plan', () => {
+  it('a removed tap tells its worklet to stop, so no processor is left running', async () => {
+    const { a, node } = tapSetup()
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    await a.setPlan({ local: true, tap: false }, null)
+    expect(node.port.postMessage).toHaveBeenCalledWith('stop')
+    expect(node.port.onmessage).toBeNull()
+  })
+
   it('local:false, tap:false disconnects the gain from the destination', async () => {
     const { f, a } = tapSetup()
     a.attach(asVideo(fakeVideo()))
@@ -774,5 +837,94 @@ describe('findMonitor', () => {
     expect(findMonitor([dev('o', 'pptshare_lo', 'audiooutput')])).toBeNull()
     expect(findMonitor([dev('a', 'Built-in Audio')])).toBeNull()
     expect(findMonitor([])).toBeNull()
+  })
+})
+
+describe('OutputAudio idle', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the inferred fake is the point
+  const pcmNode = () => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    port: { postMessage: vi.fn(), onmessage: null as ((e: { data: unknown }) => void) | null }
+  })
+
+  it('suspends the context a while after the last sound source goes, and resumes for the next video', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).not.toHaveBeenCalled() // a video is attached
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS - 1)
+    expect(f.ctx.suspend).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1)
+    expect(a.idle).toBe(true)
+    // The next video wakes it at attach, before it plays: its first sound is not lost.
+    a.attach(asVideo(a.reuse()!))
+    expect(f.ctx.resume).toHaveBeenCalled()
+    expect(a.idle).toBe(false)
+  })
+
+  it('a source that comes back before the delay keeps the context running', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS / 2)
+    a.attach(asVideo(a.reuse()!))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).not.toHaveBeenCalled()
+  })
+
+  it('never suspends while the OMT/NDI tap runs (receivers get continuous sound)', async () => {
+    const { f, a } = tapSetup()
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).not.toHaveBeenCalled()
+    await a.setPlan({ local: true, tap: false }, null)
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1)
+  })
+
+  it('PowerPoint sound wakes a suspended context and keeps it running while it flows', async () => {
+    const f = fakeContext()
+    const node = pcmNode()
+    const a = new OutputAudio(() => asCtx(f.ctx), {
+      pcmModuleUrl: 'pcm-source.worklet.js',
+      makePcmNode: () => node as unknown as AudioWorkletNode
+    })
+    await a.setPcmPort({ id: 'p' } as unknown as MessagePort)
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1) // a port but no sound yet
+    f.ctx.resume.mockClear()
+    node.port.onmessage?.({ data: 'pcm:on' })
+    expect(f.ctx.resume).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1)
+    node.port.onmessage?.({ data: 'pcm:off' })
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(2)
+  })
+
+  it('an idle output reads silence and tells listeners when it wakes or sleeps', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const seen: boolean[] = []
+    const off = a.onIdle((i) => seen.push(i))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(a.signal()).toBe(0)
+    a.attach(asVideo(a.reuse()!))
+    off()
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(seen).toEqual([true, false])
   })
 })

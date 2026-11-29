@@ -1,3 +1,4 @@
+import { useRenderCount } from '../render-count'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { DeckMeta, SlideMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
@@ -134,7 +135,14 @@ const Thumb = memo(function Thumb({
   )
 })
 
-export function Strip({ decks, state, onGoto, onMoveSlide, versions }: Props): React.JSX.Element {
+export const Strip = memo(function Strip({
+  decks,
+  state,
+  onGoto,
+  onMoveSlide,
+  versions
+}: Props): React.JSX.Element {
+  useRenderCount('strip')
   const ref = useRef<HTMLElement>(null)
   const deck = currentDeck(decks, state)
   const [dragging, setDragging] = useState<number | null>(null)
@@ -220,4 +228,4 @@ export function Strip({ decks, state, onGoto, onMoveSlide, versions }: Props): R
       </div>
     </footer>
   )
-}
+})

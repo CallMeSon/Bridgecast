@@ -70,6 +70,18 @@ try {
   )
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => (await window.api.getSettings()).globalClicker)
+  await page.click('[data-testid=clicker-key-b]')
+  await page.waitForFunction(async () => (await window.api.getSettings()).clickerKeys.includes('b'))
+  check(
+    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).clickerKeys.includes(
+      'b'
+    ),
+    'picked clicker key is saved'
+  )
+  await page.click('[data-testid=clicker-key-b]')
+  await page.waitForFunction(
+    async () => !(await window.api.getSettings()).clickerKeys.includes('b')
+  )
   // Sound section: route and device mirror the Sound chip popover.
   await page.waitForSelector('[data-testid=settings-audio-device]')
   check(
@@ -92,6 +104,20 @@ try {
   check(true, 'missing saved device warns in Settings')
   await page.evaluate(() => window.api.patchAudio({ deviceId: null, route: 'local' }))
   await page.getByTestId('settings-audio-missing').waitFor({ state: 'detached' })
+  // Monitor device: its own picker, "Same as output device" first (saved as null).
+  const monitor = page.getByTestId('settings-monitor-device')
+  check(
+    (await monitor.locator('option').first().textContent()) === 'Same as output device',
+    'Monitor picker starts with Same as output device'
+  )
+  await page.evaluate(() => window.api.patchAudio({ monitorDeviceId: 'gone-monitor' }))
+  await page.getByTestId('settings-monitor-missing').waitFor()
+  check(true, 'missing Monitor device warns in Settings')
+  await monitor.selectOption('')
+  await page.waitForFunction(
+    async () => (await window.api.getSettings()).audio.monitorDeviceId === null
+  )
+  check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')
   // Tab reaches the select.
   await page.focus('[data-testid=settings-reduce-motion]')
   let hitSelect = false

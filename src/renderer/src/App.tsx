@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckMeta, EventMeta, EventSummary, SectionMeta } from '../../shared/types'
 import { orderItems, splitOrder } from '../../shared/sections'
 import { initialState, reduce, type Action, type ProgramState } from '../../shared/program'
-import { kvImageUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
+import { kvThumbUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
 import { IMPORT_WIDTH, type DeckFit } from '../../shared/canvas'
 import type { Playback } from '../../shared/types'
 import type { NewEventOptions } from '../../shared/event-outputs'
@@ -87,6 +87,7 @@ import {
   visibleCaptureWarnings
 } from './model'
 import { deckRowTag } from './components/deck-row'
+import { liveDeckTarget } from './components/live-deck-sound'
 import {
   applyAppearance,
   applyReduceMotion,
@@ -105,6 +106,9 @@ import {
 import { DEFAULT_ACCENT_HEX } from './appearance'
 import { renderPdf } from './import/pdf'
 import { renderImage } from './import/image'
+import { useRenderCount } from './render-count'
+import { useStable } from './use-stable'
+import { ZOOM_OFF } from '../../shared/zoom'
 
 let importSeq = 0
 const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
@@ -113,6 +117,20 @@ const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
  * `skipHome` (PPT_SKIP_HOME=1, e2e only) opens the console instead of Home. `skipTour`
  * (PPT_OUTPUT_DUMP, e2e only) keeps the first-run tour from opening over the tests.
  */
+/** Sends rendered pages to main one at a time; `batch()` is the id addRendered takes them by. */
+function pageStage(api: Pick<Window['api'], 'stagePage'>): {
+  sink: (png: Uint8Array) => Promise<void>
+  batch: () => string | undefined
+} {
+  let id: string | null = null
+  return {
+    sink: async (png) => {
+      id = await api.stagePage(id, png)
+    },
+    batch: () => id ?? undefined
+  }
+}
+
 function App({
   skipHome = false,
   skipTour = false
@@ -121,6 +139,7 @@ function App({
   skipTour?: boolean
 }): React.JSX.Element {
   const api = window.api
+  useRenderCount('app')
   const [events, setEvents] = useState<EventMeta[]>([])
   const [eventId, setEventId] = useState<string | null>(null)
   // Open event tabs (this run only) and what the main area shows. Home opens first, alone.
@@ -158,12 +177,16 @@ function App({
   const output = useOutputSettings()
   const [panelTab, setPanelTab] = useState<PanelTab>(() => loadPanelTab(localStorage))
   const [openSections, setOpenSections] = useState(() => loadOpenSections(localStorage))
-  const choosePanelTab = (t: PanelTab): void => {
+  const choosePanelTab = useCallback((t: PanelTab): void => {
     savePanelTab(localStorage, t)
     setPanelTab(t)
-  }
-  const toggleSection = (id: SectionId, open: boolean): void =>
-    setOpenSections((cur) => saveOpenSection(localStorage, cur, id, open))
+  }, [])
+  const toggleSection = useCallback(
+    (id: SectionId, open: boolean): void =>
+      setOpenSections((cur) => saveOpenSection(localStorage, cur, id, open)),
+    []
+  )
+  const isSectionOpen = useCallback((id: SectionId) => openSections[id], [openSections])
   const [theme, setTheme] = useState<Theme>(() =>
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   )
@@ -329,17 +352,33 @@ function App({
     }
   }, [api, upsertImport, reloadDecks, reportError, skipTour, skipHome])
 
+  // The new state arrives through onProgramState; setting the reply too would render twice.
   const dispatch = useCallback(
     (a: Action) => {
       api.dispatch(a).then(
-        (s) => {
-          setProgram(s)
-          setActionError(null)
-        },
+        () => setActionError(null),
         (e) => setActionError(errorMessage(e))
       )
     },
     [api]
+  )
+  const selectDeck = useCallback(
+    (deckId: string) => dispatch({ type: 'selectDeck', deckId }),
+    [dispatch]
+  )
+  const selectSection = useCallback(
+    (sectionId: string) => dispatch({ type: 'selectSection', sectionId }),
+    [dispatch]
+  )
+  const dismissImport = useCallback(
+    (id: string) => setImports((xs) => xs.filter((x) => x.id !== id)),
+    []
+  )
+  // Everything but the zoom, for the subtrees that do not draw it: a pan or zoom leaves it as is.
+  const steady = useStable<ProgramState>({ ...program, zoom: ZOOM_OFF })
+  const airTag = useCallback(
+    (deckId: string) => deckRowTag(deckId, steady.shown?.deckId ?? null, tally(steady)),
+    [steady]
   )
   const outputAudio = output.audio
   const setOutputAudio = output.setAudio
@@ -489,7 +528,7 @@ function App({
   const shownLocal = decks.find((d) => d.id === shownDeckId)
   useEffect(() => {
     const air = airRef.current
-    if (view !== 'home' || !shownDeckId || shownLocal || !air) return
+    if (!shownDeckId || shownLocal || !air) return
     let fresh = true
     api.listDecks(air).then(
       (list) => fresh && setFarDeck(list.find((d) => d.id === shownDeckId) ?? null),
@@ -498,7 +537,7 @@ function App({
     return () => {
       fresh = false
     }
-  }, [api, view, shownDeckId, shownLocal])
+  }, [api, shownDeckId, shownLocal])
   const shownDeck = shownLocal ?? (farDeck?.id === shownDeckId ? farDeck : null)
   const airHeadline =
     airKind === 'kv'
@@ -545,6 +584,7 @@ function App({
       const name = f.name
       try {
         upsertImport({ id, name, percent: 5, status: 'busy' })
+        const stage = pageStage(api)
         const data = new Uint8Array(await f.arrayBuffer())
         const r = await renderPdf(
           data,
@@ -556,7 +596,8 @@ function App({
               percent: 5 + Math.round((85 * done) / total),
               status: 'busy'
             }),
-          api.pathForFile(f) || undefined
+          api.pathForFile(f) || undefined,
+          stage.sink
         )
         upsertImport({ id, name, percent: 95, status: 'busy' })
         await api.addRendered(target, {
@@ -564,7 +605,8 @@ function App({
           source: 'pdf',
           width: r.width,
           height: r.height,
-          pages: r.pages,
+          pages: [],
+          staged: stage.batch(),
           ...(r.sourcePath ? { sourcePath: r.sourcePath } : {})
         })
         upsertImport({ id, name, percent: 100, status: 'done' })
@@ -583,6 +625,7 @@ function App({
       const name = f.name
       try {
         upsertImport({ id, name, percent: 5, status: 'busy' })
+        const stage = pageStage(api)
         const c = await api.convertPptx(file)
         const r = await renderPdf(
           c.pdf,
@@ -594,7 +637,8 @@ function App({
               percent: 20 + Math.round((70 * done) / total),
               status: 'busy'
             }),
-          c.pdfPath
+          c.pdfPath,
+          stage.sink
         )
         upsertImport({ id, name, percent: 95, status: 'busy' })
         await api.addRendered(target, {
@@ -602,7 +646,8 @@ function App({
           source: 'pdf',
           width: r.width,
           height: r.height,
-          pages: r.pages,
+          pages: [],
+          staged: stage.batch(),
           sourcePath: c.pdfPath
         })
         upsertImport({ id, name, percent: 100, status: 'done' })
@@ -892,11 +937,13 @@ function App({
   )
 
   const setDeckAudio = useCallback(
-    (deckId: string, audio: DeckAudio) => {
-      const target = eventRef.current
+    (deckId: string, audio: DeckAudio, eventId?: string) => {
+      const target = eventId ?? eventRef.current
       if (!target) return
-      api.setDeckAudio(target, deckId, audio).then(applyDeckLevels, (e) => {
+      return api.setDeckAudio(target, deckId, audio).then(applyDeckLevels, (e) => {
         reportError('Deck sound', e)
+        // Only the open tab's list is reloaded; the deck on air may be another event's.
+        if (target !== eventRef.current) return
         reloadDecks(target).catch((err) => reportError('Decks', err))
       })
     },
@@ -1212,9 +1259,78 @@ function App({
   // The KV panel belongs to the event being worked on (1 event = 1 KV); the output's
   // kvUrl may still be a pressed image from another event while it is on air.
   const activeEvent = events.find((e) => e.id === eventId) ?? null
-  const activeKvUrl = activeEvent?.kv ? kvImageUrl(activeEvent.id, activeEvent.kv) : null
+  const navigation = useMemo(
+    () => (
+      <Controls
+        hasSections={sections.length > 0}
+        canPrevSection={canPrevSection(decks, steady, sections)}
+        canNextSection={canNextSection(decks, steady, sections)}
+        canPrevDeck={reduce(steady, { type: 'prevDeck' }, decks, sections) !== steady}
+        canNextDeck={reduce(steady, { type: 'nextDeck' }, decks, sections) !== steady}
+        onAction={dispatch}
+      />
+    ),
+    [decks, steady, sections, dispatch]
+  )
+  // The library tile shows a small JPEG of the KV, not the full image.
+  const activeKvUrl = activeEvent?.kv ? kvThumbUrl(activeEvent.id, activeEvent.kv) : null
   const nextLabel = nx.kind === 'slide' && !nx.held ? `Next: slide ${nx.index + 1}` : null
   const ready = deck !== null
+  const deckSettings = useMemo(
+    () => (
+      <DeckSettings
+        deck={deck ?? undefined}
+        event={events.find((e) => e.id === eventId)}
+        program={steady}
+        onSetDeckFit={setDeckFit}
+        onSetDeckAudio={setDeckAudio}
+        onEventUpdated={replaceEvent}
+      />
+    ),
+    [deck, events, eventId, steady, setDeckFit, setDeckAudio, replaceEvent]
+  )
+  const onAirDeckId = program.shown?.deckId ?? null
+  const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
+  // Memoized like the other NextPanel bodies: a zoom or slide change leaves the mixer alone.
+  const audio = useMemo(
+    () => (
+      <AudioMixer
+        decks={decks}
+        shownDeckId={onAirDeckId}
+        audio={outputAudio}
+        muted={outputAudio?.muted ?? null}
+        monitor={outputAudio?.monitor ?? null}
+        sound={{ out: soundOut, local: soundLocal, auto: soundAuto }}
+        audioRoute={audioRoute}
+        active={panelTab === 'audio'}
+        onDeckAudio={setDeckAudio}
+        onMasterVolume={(masterVolume) => {
+          api.patchAudio({ masterVolume }).then(
+            (s) => setOutputAudio(s.audio),
+            (e) => reportError('Master volume', e)
+          )
+        }}
+        onToggleMute={toggleMute}
+        onToggleMonitor={toggleMonitor}
+      />
+    ),
+    [
+      api,
+      decks,
+      onAirDeckId,
+      outputAudio,
+      soundOut,
+      soundLocal,
+      soundAuto,
+      audioRoute,
+      panelTab,
+      setDeckAudio,
+      setOutputAudio,
+      reportError,
+      toggleMute,
+      toggleMonitor
+    ]
+  )
   const notice = nativeNotice(program, decks, slideshow.status)
   // Saved edits that wait because their deck is on air (Apply now).
   const pendingLive = decks.filter(
@@ -1337,16 +1453,16 @@ function App({
         <Library
           decks={decks}
           imports={imports}
-          currentDeckId={ready ? program.deckId : null}
-          live={tally(program) === 'live' ? program.shown : null}
-          frozen={tally(program) === 'frozen' ? program.shown : null}
-          airTag={(deckId) => deckRowTag(deckId, program.shown?.deckId ?? null, tally(program))}
+          currentDeckId={ready ? steady.deckId : null}
+          live={tally(steady) === 'live' ? steady.shown : null}
+          frozen={tally(steady) === 'frozen' ? steady.shown : null}
+          airTag={airTag}
           canImport={eventId !== null}
           kvUrl={activeKvUrl}
           onSetKv={setKv}
           onClearKv={clearKv}
-          onSelectDeck={(deckId) => dispatch({ type: 'selectDeck', deckId })}
-          onDismissImport={(id) => setImports((xs) => xs.filter((x) => x.id !== id))}
+          onSelectDeck={selectDeck}
+          onDismissImport={dismissImport}
           onFiles={importFiles}
           engineName={engineName(slideshow.status.engine)}
           onMoveItem={moveListItem}
@@ -1354,13 +1470,13 @@ function App({
           onAddSection={addSection}
           onRenameSection={renameSection}
           onRemoveSection={removeSection}
-          onSelectSection={(sectionId) => dispatch({ type: 'selectSection', sectionId })}
+          onSelectSection={selectSection}
           onRemoveDeck={removeDeck}
           onRenameDeck={renameDeck}
           onSetDeckFit={setDeckFit}
           onSetDeckAudio={setDeckAudio}
           webStatuses={pages.statuses}
-          holdDeckId={holdDeckId(program)}
+          holdDeckId={holdDeckId(steady)}
           onAddWeb={addWeb}
           onSetWebUrl={setWebUrl}
           onReloadWeb={reloadWeb}
@@ -1428,6 +1544,9 @@ function App({
             sound={monitorSound}
             monitorOn={outputAudio?.monitor ?? null}
             onToggleMonitor={toggleMonitor}
+            liveSound={liveDeckTarget(program)}
+            liveDeckName={shownDeck?.name ?? null}
+            onSetLiveSound={(t, audio) => setDeckAudio(t.deckId, audio, t.eventId)}
             onAction={dispatch}
             stream={monitorStream}
             emptyHint={eventId ? undefined : 'Create an event first with New in the header.'}
@@ -1439,7 +1558,7 @@ function App({
           />
           <Strip
             decks={decks}
-            state={program}
+            state={steady}
             onGoto={goto}
             onMoveSlide={moveSlide}
             versions={versions}
@@ -1448,55 +1567,17 @@ function App({
         <NextPanel
           decks={decks}
           sections={sections}
-          state={program}
+          state={steady}
           webStatuses={pages.statuses}
           versions={versions}
           onAction={dispatch}
           tab={panelTab}
           onTab={choosePanelTab}
-          isOpen={(id) => openSections[id]}
+          isOpen={isSectionOpen}
           onToggle={toggleSection}
-          navigation={
-            <Controls
-              hasSections={sections.length > 0}
-              canPrevSection={canPrevSection(decks, program, sections)}
-              canNextSection={canNextSection(decks, program, sections)}
-              canPrevDeck={reduce(program, { type: 'prevDeck' }, decks, sections) !== program}
-              canNextDeck={reduce(program, { type: 'nextDeck' }, decks, sections) !== program}
-              onAction={dispatch}
-            />
-          }
-          audio={
-            <AudioMixer
-              decks={decks}
-              shownDeckId={program.shown?.deckId ?? null}
-              audio={outputAudio}
-              muted={outputAudio?.muted ?? null}
-              monitor={outputAudio?.monitor ?? null}
-              sound={monitorSound}
-              audioRoute={audioRoute}
-              active={panelTab === 'audio'}
-              onDeckAudio={setDeckAudio}
-              onMasterVolume={(masterVolume) => {
-                api.patchAudio({ masterVolume }).then(
-                  (s) => setOutputAudio(s.audio),
-                  (e) => reportError('Master volume', e)
-                )
-              }}
-              onToggleMute={toggleMute}
-              onToggleMonitor={toggleMonitor}
-            />
-          }
-          deckSettings={
-            <DeckSettings
-              deck={deck ?? undefined}
-              event={events.find((e) => e.id === eventId)}
-              program={program}
-              onSetDeckFit={setDeckFit}
-              onSetDeckAudio={setDeckAudio}
-              onEventUpdated={replaceEvent}
-            />
-          }
+          navigation={navigation}
+          deckSettings={deckSettings}
+          audio={audio}
         />
       </main>
       <SaveNote text={note} />

@@ -79,7 +79,7 @@ header > .grow {
   flex: none;
   color: var(--text);
 }
-@media (max-width: 899px) {
+@media (max-width: 1279px) {
   .brand-word {
     display: none;
   }
@@ -371,6 +371,60 @@ button.output-chip:hover {
 .output-chip[data-tone='off'] {
   color: var(--text-3);
 }
+/* Clicker chip: tinted like a pressed hold button while other apps do not get the keys. */
+.clicker-chip {
+  flex: none;
+}
+.clicker-chip[data-state='free'],
+.clicker-chip[data-state='off'] {
+  color: var(--text-3);
+}
+.clicker-chip[data-state='taken'],
+button.clicker-chip[data-state='taken']:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+@media (max-width: 1599px) {
+  /* The idle chip is its icon (its name stays on the button); the other states keep their words. */
+  .clicker-chip[data-state='ready'] .word {
+    display: none;
+  }
+}
+@media (max-width: 1279px) {
+  /* No room for words: icon and tint (taken) or icon shape (off) say it; the name stays. */
+  .clicker-chip .word {
+    display: none;
+  }
+}
+/* Settings > Clicker: one row of key toggles per action. */
+.clicker-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.clicker-keys-label {
+  width: 72px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.btn.clicker-key {
+  min-width: 56px;
+}
+.btn.clicker-key[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.btn.clicker-key:disabled {
+  border-color: var(--line);
+  color: var(--text-3);
+}
+.btn.clicker-key[aria-pressed='true']:disabled {
+  background: var(--raised);
+}
 /* Output popovers hang under their chip, 372 wide, never wider than the window. */
 .popover.output-pop {
   width: 372px;
@@ -517,8 +571,8 @@ button.output-chip:hover {
   color: var(--text);
   font-weight: 600;
 }
-/* Volume: range 0-max (100, deck 400) with its number (components/VolumeSlider.tsx). The filled part of the
-   track is Ink 2 on Raised High, the thumb is Ink; the number says the level in words. */
+/* Volume: range with its number (components/VolumeSlider.tsx). The filled part of the track
+   and the thumb are the accent; the number says the level in words. */
 .level {
   display: flex;
   align-items: center;
@@ -554,6 +608,40 @@ button.output-chip:hover {
   border: 2px solid var(--panel);
   border-radius: var(--r-round);
   background: var(--accent);
+}
+/* The 100% mark on a boost slider: a tick taller than the track, placed where the 16px thumb
+   centres at 100 (--mark is 100 / max). */
+.level-range.marked {
+  background: linear-gradient(var(--edge), var(--edge))
+    calc(7px + (100% - 14px) * var(--mark)) center / 2px 12px no-repeat;
+}
+.field.vol.compact .level {
+  gap: 8px;
+}
+.field.vol.compact .level-range {
+  flex: 1 1 80px;
+  width: 80px;
+  min-width: 80px;
+}
+/* Sound of the deck on air (LiveDeckSound.tsx): mute, compact slider and number in the transport. */
+.live-sound {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+/* Muted and disabled levels share one dimmed look; only disabled refuses the pointer. */
+.vol.muted .level-range,
+.level-range:disabled {
+  opacity: 0.55;
+}
+.level-range:disabled {
+  cursor: not-allowed;
+}
+.vol.muted .level-num,
+.level-range:disabled + .level-num {
+  color: var(--text-3);
 }
 /* In the right panel the volume is one row: label left, slider and number right (mock). */
 .sb .field.vol {
@@ -2023,27 +2111,48 @@ main {
 .transport kbd {
   background: transparent;
 }
-/* Key caps only where they fit: a Program column under 640px drops them. */
-@container stage (max-width: 639px) {
+/* The sound end of the row (meter, deck on air, Monitor, mute) stays together, right-aligned. */
+.transport .tsound {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+/* Key caps only where they fit: a Program column under 960px drops them. */
+@container stage (max-width: 959px) {
+  .transport {
+    padding: 0 12px;
+  }
   .transport kbd {
     display: none;
   }
   .transport .sepv {
-    margin: 0 8px;
+    margin: 0 4px;
+  }
+  .live-sound .level-num {
+    min-width: 3ch;
+  }
+  .live-sound .field.vol.compact .level {
+    gap: 4px;
+  }
+  .ameter-track {
+    width: 40px;
+  }
+}
+/* Two rows when the controls do not fit one; the sound group moves down. */
+@container stage (max-width: 759px) {
+  .transport {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 56px;
+    padding-block: 4px;
   }
 }
 /* Narrow Program column (under 520px): smaller gaps and hold padding so the row fits. */
 @container stage (max-width: 519px) {
   .transport {
     gap: 2px;
-    /* Two rows when the controls do not fit one; the sound group moves down, right-aligned. */
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 56px;
-    padding-block: 4px;
-  }
-  .ameter-track {
-    width: 40px;
   }
   .transport .sepv {
     margin: 0 2px;

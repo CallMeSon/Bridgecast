@@ -123,9 +123,17 @@ function applySink(v: HTMLVideoElement, sinkId: string): void {
 
 /** Stops a video element and releases its media (it is about to be removed). */
 function stop(v: HTMLVideoElement): void {
+  v.onloadeddata = null
+  v.onerror = null
   v.pause()
   v.removeAttribute('src')
   v.load()
+}
+
+/** Takes a layer's video out of the sound path (`audio` keeps it for reuse). */
+function release(v: HTMLVideoElement, audio: OutputAudio | undefined): void {
+  audio?.detach(v)
+  stop(v)
 }
 
 /**
@@ -177,10 +185,13 @@ export function SlideLayers({
       const keep = new Set(next.map((l) => l.key))
       for (const [key, v] of videos.current) {
         if (!keep.has(key)) {
-          audioRef.current?.detach(v)
-          stop(v)
+          release(v, audioRef.current)
           videos.current.delete(key)
         }
+      }
+      for (const key of decoding.current) if (!keep.has(key)) decoding.current.delete(key)
+      for (const key of syncStates.current.keys()) {
+        if (!keep.has(key)) syncStates.current.delete(key)
       }
       for (const key of [...pendingTimers.current.keys()]) if (!keep.has(key)) clearPending(key)
       current.current = next
@@ -211,10 +222,8 @@ export function SlideLayers({
       pending.forEach(clearTimeout)
       loading.forEach(clearTimeout)
       loading.clear()
-      vids.forEach((v) => {
-        audioRef.current?.detach(v)
-        stop(v)
-      })
+      vids.forEach((v) => release(v, audioRef.current))
+      vids.clear()
     }
   }, [])
 
@@ -228,7 +237,9 @@ export function SlideLayers({
       clearPending(key)
       // A load that is still going on is dropped with it.
       const v = videos.current.get(key)
-      if (v) stop(v)
+      if (v) release(v, audioRef.current)
+      v?.remove() // its layer stays and shows the poster instead
+      videos.current.delete(key)
       commit(ls.map((x) => (x.key === key ? { ...x, failed: true } : x)))
     },
     [commit, clearPending]
@@ -372,9 +383,34 @@ export function SlideLayers({
     )
   }
 
-  const videoRef = (key: number) => (v: HTMLVideoElement | null) => {
-    if (!v) return
-    videos.current.set(key, v)
+  /**
+   * Puts a video into its layer. The element is not rendered by React: with `audio` it must be
+   * reused from take to take (see OutputAudio). Runs on every render.
+   */
+  const videoRef = (key: number, url: string) => (layer: HTMLDivElement | null) => {
+    if (!layer) return
+    let v = videos.current.get(key)
+    if (!v) {
+      v = audio?.reuse() ?? document.createElement('video')
+      // A reused element still carries the last clip's settings.
+      v.loop = false
+      v.volume = 1
+      v.playbackRate = 1
+      // Sound through Web Audio is silent for a cross-origin video without CORS.
+      v.crossOrigin = audio ? 'anonymous' : null
+      v.playsInline = true
+      v.preload = 'auto'
+      v.muted = muted
+      v.onloadeddata = () => reveal(key)
+      v.onerror = (): void => {
+        const err = v?.error
+        fail(key, err?.message || `media error ${err?.code ?? '?'}`)
+      }
+      v.src = url
+      videos.current.set(key, v)
+      layer.appendChild(v)
+    }
+    v.muted = muted
     audio?.attach(v)
     route(v, sink)
     armPending(key)
@@ -395,6 +431,7 @@ export function SlideLayers({
                 : undefined
           }
           data-fit={l.spec?.fit}
+          ref={l.spec?.kind === 'video' && !l.failed ? videoRef(l.key, l.spec.url) : undefined}
         >
           {l.spec?.kind === 'stream' && l.spec.source && l.spec.deckId ? (
             <StreamLayer
@@ -422,23 +459,9 @@ export function SlideLayers({
               fit={l.spec.fit}
               onReady={() => reveal(l.key)}
             />
-          ) : l.spec?.kind === 'video' && !l.failed ? (
-            <video
-              src={l.spec.url}
-              muted={muted}
-              // Sound through Web Audio is silent for a cross-origin video without CORS.
-              crossOrigin={audio ? 'anonymous' : undefined}
-              playsInline
-              preload="auto"
-              ref={videoRef(l.key)}
-              onLoadedData={() => reveal(l.key)}
-              onError={(e) => {
-                const err = e.currentTarget.error
-                fail(l.key, err?.message || `media error ${err?.code ?? '?'}`)
-              }}
-            />
           ) : (
-            l.spec && (
+            l.spec &&
+            (l.spec.kind !== 'video' || l.failed) && (
               <img
                 src={l.spec.poster ?? l.spec.url}
                 alt=""

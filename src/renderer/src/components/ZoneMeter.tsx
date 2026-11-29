@@ -90,7 +90,12 @@ export function ZoneMeter({
     // The first read after the tab shows again holds everything piled up while hidden: drop it.
     out.levels(!large)
     let peak = { value: 0, heldAt: 0 }
-    const t = setInterval(() => {
+    let t: ReturnType<typeof setInterval> | null = null
+    const stop = (): void => {
+      if (t) clearInterval(t)
+      t = null
+    }
+    const tick = (): void => {
       const now = performance.now()
       const lv = out.levels(!large)
       const rmsDb = muted ? -Infinity : toDb(lv.rms)
@@ -117,6 +122,8 @@ export function ZoneMeter({
       if (numEl.current) numEl.current.textContent = formatDb(heldDb)
       if (noteEl.current)
         noteEl.current.textContent = muted ? 'Muted' : zone === 'noise' ? 'No sound' : ''
+      // Nothing can make a sound and the held peak has fallen: no ticking until it wakes.
+      if (out.idle && peak.value === 0) stop()
       if (!el) return
       el.dataset.zone = zone
       el.dataset.peakDb = String(heldDb)
@@ -124,8 +131,18 @@ export function ZoneMeter({
       el.setAttribute('aria-valuenow', String(shown))
       const text = muted ? 'Muted' : zone === 'noise' ? 'No sound' : `${shown} dBFS`
       if (el.getAttribute('aria-valuetext') !== text) el.setAttribute('aria-valuetext', text)
-    }, TICK_MS)
-    return () => clearInterval(t)
+    }
+    const start = (): void => {
+      t ??= setInterval(tick, TICK_MS)
+    }
+    start()
+    const off = out.onIdle((idle) => {
+      if (!idle) start()
+    })
+    return () => {
+      stop()
+      off()
+    }
   }, [out, muted, active, large, vert])
 
   return (

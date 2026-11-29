@@ -33,18 +33,19 @@ export function MediaBar({
   const view = seekSettle(raw, clock.seek)
   // Time under the pointer while hovering the bar (null = not hovering), for the tooltip.
   const [hover, setHover] = useState<number | null>(null)
+  const ended = mediaEnded(clock, now)
+  // No ticking once the clip has ended: the readout no longer moves.
   useEffect(() => {
-    if (!clock.playing) return
+    if (!clock.playing || ended) return
     const t = window.setInterval(() => setNow(Date.now()), TICK_MS)
     return () => window.clearInterval(t)
-  }, [clock])
+  }, [clock, ended])
   // Safety: a seek main never acknowledged must not pin the thumb forever.
   useEffect(() => {
     if (!view.pending) return
     const t = window.setTimeout(() => setView((v) => ({ ...v, pending: null })), PENDING_MS)
     return () => window.clearTimeout(t)
   }, [view.pending])
-  const ended = mediaEnded(clock, now)
   const pos = seekShown(view, mediaPosition(clock, now))
   const showPause = clock.playing && !ended
   const send = (at: number): void => {

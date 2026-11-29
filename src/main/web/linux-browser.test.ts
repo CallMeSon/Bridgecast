@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   GOOGLE_SIGN_IN_URL,
@@ -27,18 +28,22 @@ const finder = (
 
 describe('findLinuxBrowser', () => {
   it('prefers Google Chrome over Chromium', () => {
-    const r = finder(['/usr/bin/chromium', '/usr/bin/google-chrome-stable'])
-    expect(r?.path).toBe('/usr/bin/google-chrome-stable')
+    const chrome = path.join('/usr/bin', 'google-chrome-stable')
+    const r = finder([path.join('/usr/bin', 'chromium'), chrome])
+    expect(r?.path).toBe(chrome)
   })
 
   it('prefers a non-snap browser over a snap one', () => {
-    const r = finder(['/snap/bin/chromium', '/usr/bin/brave-browser'], ['/snap/bin/chromium'])
-    expect(r).toEqual({ path: '/usr/bin/brave-browser', snap: false })
+    const snap = path.join('/snap/bin', 'chromium')
+    const brave = path.join('/usr/bin', 'brave-browser')
+    const r = finder([snap, brave], [snap])
+    expect(r).toEqual({ path: brave, snap: false })
   })
 
   it('falls back to the snap Chromium and marks it', () => {
-    const r = finder(['/snap/bin/chromium'], ['/snap/bin/chromium'])
-    expect(r).toEqual({ path: '/snap/bin/chromium', snap: true })
+    const snap = path.join('/snap/bin', 'chromium')
+    const r = finder([snap], [snap])
+    expect(r).toEqual({ path: snap, snap: true })
   })
 
   it('PPT_CHROME wins, and a missing one finds nothing', () => {
@@ -58,10 +63,10 @@ describe('linuxProfileRoot', () => {
   // profiles always live in Bridgecast's own userData folder, never in the user's Chrome profile.
   it('keeps profiles in the app data folder', () => {
     expect(linuxProfileRoot('/home/a/.config/bridgecast')).toBe(
-      '/home/a/.config/bridgecast/web-profile'
+      path.join('/home/a/.config/bridgecast', 'web-profile')
     )
     expect(linuxProfileRoot('/home/a/.config/bridgecast-dev')).toBe(
-      '/home/a/.config/bridgecast-dev/web-profile'
+      path.join('/home/a/.config/bridgecast-dev', 'web-profile')
     )
   })
 
@@ -96,7 +101,7 @@ describe('chromeProblem', () => {
 
 describe('onPath', () => {
   it('finds a program in one of the PATH folders', () => {
-    const exists = (f: string): boolean => f === '/usr/bin/python3'
+    const exists = (f: string): boolean => f === path.join('/usr/bin', 'python3')
     expect(onPath('python3', { PATH: '/bin:/usr/bin' }, exists)).toBe(true)
     expect(onPath('python3', { PATH: '/bin' }, exists)).toBe(false)
   })
@@ -106,10 +111,10 @@ describe('webBridgeLinuxScriptPath', () => {
   it('points into resources when packaged and into the repo in dev', () => {
     const base = { resourcesPath: '/r', appPath: '/app' }
     expect(webBridgeLinuxScriptPath({ ...base, packaged: true })).toBe(
-      '/r/web-bridge-linux/bridge.mjs'
+      path.join('/r', 'web-bridge-linux', 'bridge.mjs')
     )
     expect(webBridgeLinuxScriptPath({ ...base, packaged: false })).toBe(
-      '/app/native/web-bridge-linux/bridge.mjs'
+      path.join('/app', 'native', 'web-bridge-linux', 'bridge.mjs')
     )
   })
 })

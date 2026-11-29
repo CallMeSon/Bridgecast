@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeckFit } from '../../../shared/canvas'
 import { showPdfPage } from './pdf-page'
-import { acquirePdf, releasePdf, renderPdfPage, type PdfEntry } from './pdf-doc'
+import { acquirePdf, dropPdfPage, releasePdf, renderPdfPage, type PdfEntry } from './pdf-doc'
+
+/** A resize redraws once it settles for this long; CSS scales the drawn page meanwhile. */
+const RESIZE_SETTLE_MS = 150
 
 interface Props {
   url: string
@@ -40,9 +43,16 @@ export function PdfLayer({ url, page, poster, fit, onReady }: Props): React.JSX.
         setSize((s) => (s && s.width === w && s.height === h ? s : { width: w, height: h }))
     }
     measure()
-    const ro = new ResizeObserver(measure)
+    let settle: ReturnType<typeof setTimeout> | undefined
+    const ro = new ResizeObserver(() => {
+      clearTimeout(settle)
+      settle = setTimeout(measure, RESIZE_SETTLE_MS)
+    })
     ro.observe(el)
-    return () => ro.disconnect()
+    return () => {
+      ro.disconnect()
+      clearTimeout(settle)
+    }
   }, [])
 
   // The shared document: held for the life of the layer, not per render (a resize must not reload it).
@@ -71,8 +81,9 @@ export function PdfLayer({ url, page, poster, fit, onReady }: Props): React.JSX.
           dst.getContext('2d')?.drawImage(src, 0, 0)
           setFailed(false)
           // Next page ahead, off screen; a failure there surfaces when that page is shown.
-          renderPdfPage(entry, page + 1, size, fit, dpr).catch(() => undefined)
+          renderPdfPage(entry, page + 1, size, fit, dpr, true).catch(() => undefined)
         },
+        cancel: () => dropPdfPage(entry, page, size, fit, dpr),
         onFailed: () => setFailed(true),
         onReady: () => ready.current()
       },

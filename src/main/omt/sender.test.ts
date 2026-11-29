@@ -308,3 +308,40 @@ describe('worker import graph', () => {
     vi.doUnmock('electron')
   })
 })
+
+describe('OmtSender receivers', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  it('sends nothing without receivers, and the last frame within one frame of a connect', () => {
+    const fake = new FakeSenderBinding('omt', { receivers: 0 })
+    const { target } = setup(() => fake)
+    const s = new OmtSender()
+    s.start({ targets: [target], fps: 30 })
+    s.frame(frame())
+    s.audio(new Float32Array(960), 480)
+    vi.advanceTimersByTime(1000)
+    expect(fake.frames).toHaveLength(0)
+    expect(fake.audio).toBe(0)
+    fake.receivers = 1
+    vi.advanceTimersByTime(34)
+    expect(fake.frames).toHaveLength(1)
+    s.audio(new Float32Array(960), 480)
+    expect(fake.audio).toBe(1)
+    s.stop()
+  })
+
+  it('keeps sending when the count cannot be read', () => {
+    const fake = new FakeSenderBinding('omt')
+    fake.connections = () => {
+      throw new Error('no count')
+    }
+    const { target } = setup(() => fake)
+    const s = new OmtSender()
+    s.start({ targets: [target], fps: 30 })
+    s.frame(frame())
+    vi.advanceTimersByTime(100)
+    expect(fake.frames).toHaveLength(3)
+    s.stop()
+  })
+})

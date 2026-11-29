@@ -1980,7 +1980,8 @@ async function videoChecks(win, tally) {
   // 4. A pending video superseded by Next (Review Focus 1), made deterministic:
   //    the output holds back slide 3's `loadeddata`, so its layer stays pending
   //    until the next Next. It must be stopped (paused, src dropped) and removed,
-  //    never shown and never playing.
+  //    never shown and never playing. Its element is reused for the next clip, so the removed
+  //    layer no longer holds it: the element is remembered per layer.
   await win.keyboard.press('ArrowRight')
   await waitPos('02 / 05')
   await waitFrame([[960, 540]], (px) => near(px[0], BLUE), 'slide 2 (blue) for the pending check')
@@ -1990,11 +1991,11 @@ async function videoChecks(win, tally) {
       if (h.on && (e.target.getAttribute?.('src') ?? '').endsWith('/003.mp4')) e.stopImmediatePropagation()
     }
     addEventListener('loadeddata', h.stopLoad, true)
-    const seen = new Set()
+    const seen = new Map()
     h.obs = new MutationObserver((muts) => {
       for (const m of muts) for (const n of m.removedNodes) {
-        const v = n.querySelector?.('video')
-        if (v && seen.has(v)) h.removed.push({ paused: v.paused, src: v.getAttribute('src') })
+        const v = seen.get(n)
+        if (v) h.removed.push({ paused: v.paused, src: v.getAttribute('src') })
       }
     })
     h.obs.observe(document.querySelector('.output'), { childList: true, subtree: true })
@@ -2002,7 +2003,7 @@ async function videoChecks(win, tally) {
       for (const l of document.querySelectorAll('.output-layer')) {
         const v = l.querySelector('video')
         if (!v || !(v.getAttribute('src') ?? '').endsWith('/003.mp4')) continue
-        if (!seen.has(v)) { seen.add(v); h.created++ }
+        if (!seen.has(l)) { seen.set(l, v); h.created++ }
         if (l.dataset.state !== 'pending') h.shown++
         if (!v.paused) h.playing++
       }
@@ -2038,8 +2039,9 @@ async function videoChecks(win, tally) {
       hold.shown === 0 &&
       hold.playing === 0 &&
       hold.removed.length === 1 &&
-      hold.removed[0].paused &&
-      hold.removed[0].src === null,
+      (hold.removed[0].src === null
+        ? hold.removed[0].paused
+        : !hold.removed[0].src.endsWith('/003.mp4')),
     `a pending video superseded by Next is paused and removed, never shown or playing (${JSON.stringify(hold)})`
   )
 
@@ -2486,6 +2488,15 @@ async function canvasAndLevelsChecks(win, tally) {
   await kvPng(kvPath)
   await win.setInputFiles('[data-testid=kv-input]', kvPath)
   await win.locator('[data-testid=kv-thumb] img').waitFor({ timeout: 10_000 })
+  const tile = await win.waitForFunction(() => {
+    const i = document.querySelector('[data-testid=kv-thumb] img')
+    return i?.complete && i.naturalWidth > 0 && { src: i.getAttribute('src'), w: i.naturalWidth }
+  })
+  const t = await tile.jsonValue()
+  check(
+    t.src.includes('/thumbs/') && t.w <= 320,
+    `the KV tile shows a small thumbnail of the KV (${t.w}px wide)`
+  )
   await blur()
   await win.keyboard.press('k')
   await waitTally('KV')

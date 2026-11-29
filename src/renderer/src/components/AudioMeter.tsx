@@ -25,9 +25,21 @@ export function AudioMeter({
   const { out } = sound
   useEffect(() => {
     let fill = 0
-    const t = setInterval(() => {
+    // Written only when they change: a silent meter touches no style or attribute.
+    let scale = ''
+    let now = ''
+    let t: ReturnType<typeof setInterval> | null = null
+    const stop = (): void => {
+      if (t) clearInterval(t)
+      t = null
+    }
+    const tick = (): void => {
       fill = meterStep(fill, muted ? 0 : meterFill(out.signal()))
-      if (fillEl.current) fillEl.current.style.transform = `scaleX(${fill.toFixed(3)})`
+      const s = `scaleX(${fill.toFixed(3)})`
+      if (fillEl.current && s !== scale) {
+        fillEl.current.style.transform = s
+        scale = s
+      }
       const el = root.current
       if (!el) return
       const state = muted ? 'muted' : fill > ACTIVE ? 'live' : 'silent'
@@ -35,9 +47,25 @@ export function AudioMeter({
         el.dataset.state = state
         el.setAttribute('aria-valuetext', STATE_TEXT[state])
       }
-      el.setAttribute('aria-valuenow', String(Math.round(fill * 100)))
-    }, TICK_MS)
-    return () => clearInterval(t)
+      const v = String(Math.round(fill * 100))
+      if (v !== now) {
+        el.setAttribute('aria-valuenow', v)
+        now = v
+      }
+      // Nothing can make a sound and the bar has fallen to rest: no ticking until it wakes.
+      if (out.idle && fill === 0) stop()
+    }
+    const start = (): void => {
+      t ??= setInterval(tick, TICK_MS)
+    }
+    start()
+    const off = out.onIdle((idle) => {
+      if (!idle) start()
+    })
+    return () => {
+      stop()
+      off()
+    }
   }, [out, muted])
   return (
     <div

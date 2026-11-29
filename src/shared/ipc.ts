@@ -9,7 +9,7 @@ import type { NewEventOptions } from './event-outputs'
 import type { AudioRouteMode, DeckAudio } from './audio-levels'
 import type { SlideshowStatus } from './playback'
 import type { UpdateStatus } from './update'
-import type { ClickerStatus } from './clicker'
+import type { ClickerKeyId, ClickerStatus } from './clicker'
 import type {
   PrepareInput,
   WebCaptureSource,
@@ -30,6 +30,7 @@ export const Invoke = {
   decksList: 'decks:list',
   decksImport: 'decks:import',
   decksAddRendered: 'decks:addRendered',
+  decksStagePage: 'decks:stagePage',
   decksConvertPptx: 'decks:convertPptx',
   decksAddMedia: 'decks:addMedia',
   decksReorder: 'decks:reorder',
@@ -84,6 +85,7 @@ export const Invoke = {
   webChromeSignIn: 'web:chromeSignIn',
   clickerStatus: 'clicker:status',
   clickerSet: 'clicker:set',
+  clickerSetKeys: 'clicker:set-keys',
   webStatuses: 'web:statuses',
   webOutputs: 'web:outputs',
   webCaptureFailed: 'web:captureFailed',
@@ -132,6 +134,8 @@ export const Broadcast = {
   hdmiStatus: 'hdmi:status',
   audioSettings: 'audio:settings',
   outputSettings: 'output:settings',
+  /** Main → the network output window only: draw the canvases again after a resize. */
+  outputRepaint: 'output:repaint',
   omtStatus: 'omt:status',
   ndiStatus: 'ndi:status',
   webStatus: 'web:status',
@@ -195,7 +199,10 @@ export interface RenderedDeck {
   source: 'pdf' | 'image'
   width: number
   height: number
+  /** The page PNGs; empty when they were sent ahead with stagePage (`staged`). */
   pages: Uint8Array[]
+  /** Batch id from stagePage: main takes the pages it already wrote. */
+  staged?: string
   notes?: string[]
   /** Absolute path of the PDF on disk (`pathForFile`); stored as source.pdf so it can play as vector. */
   sourcePath?: string
@@ -263,6 +270,8 @@ export interface InvokeMap {
   'decks:list': { args: [eventId: string]; result: DeckMeta[] }
   'decks:import': { args: [eventId: string, files: ImportRequest[]]; result: void }
   'decks:addRendered': { args: [eventId: string, payload: RenderedDeck]; result: DeckMeta }
+  /** One rendered page PNG for a later addRendered (`staged`); null starts a batch. Returns its id. */
+  'decks:stagePage': { args: [batch: string | null, png: Uint8Array]; result: string }
   'decks:convertPptx': { args: [file: string]; result: ConvertedPptx }
   'decks:addMedia': { args: [eventId: string, payload: MediaImport]; result: DeckMeta }
   'decks:reorder': { args: [eventId: string, items: OrderItem[]]; result: void }
@@ -359,6 +368,8 @@ export interface InvokeMap {
   'clicker:status': { args: []; result: ClickerStatus }
   /** Turns the global clicker on or off; it applies at once. */
   'clicker:set': { args: [on: boolean]; result: ClickerStatus }
+  /** Which keys are taken in the background; it applies at once. */
+  'clicker:set-keys': { args: [keys: ClickerKeyId[]]; result: ClickerStatus }
   /** Current load state of every open page (later changes arrive as `web:status`). */
   'web:statuses': { args: []; result: WebStatusEvent[] }
   /** Which outputs main counts for the ready gate (later changes arrive as `web:outputs`). */
@@ -411,6 +422,7 @@ export interface BroadcastMap {
   'audio:settings': AudioSettings
   /** Main changed HDMI, OMT or NDI by itself (an event's saved outputs were applied). */
   'output:settings': Settings
+  'output:repaint': undefined
   'omt:status': OmtStatus
   'ndi:status': NdiStatus
   'web:status': WebStatusEvent
@@ -455,6 +467,11 @@ export function kvImageUrl(eventId: string, file: string): string {
   return `slide://kv/${eventId}/${file}`
 }
 
+/** `slide://kv/<eventId>/thumbs/<file>`: a small JPEG of the KV for the library tile. */
+export function kvThumbUrl(eventId: string, file: string): string {
+  return `slide://kv/${eventId}/thumbs/${file}`
+}
+
 export interface Api {
   listEvents(): Promise<EventMeta[]>
   eventSummaries(): Promise<EventSummary[]>
@@ -465,6 +482,7 @@ export interface Api {
   listDecks(eventId: string): Promise<DeckMeta[]>
   importDecks(eventId: string, files: ImportRequest[]): Promise<void>
   addRendered(eventId: string, payload: RenderedDeck): Promise<DeckMeta>
+  stagePage(batch: string | null, png: Uint8Array): Promise<string>
   /** macOS only: converts a PowerPoint file to PDF (Keynote, else LibreOffice). */
   convertPptx(file: string): Promise<ConvertedPptx>
   addMedia(eventId: string, payload: MediaImport): Promise<DeckMeta>
@@ -510,6 +528,8 @@ export interface Api {
   patchAudio(patch: Partial<AudioSettings>): Promise<Settings>
   onAudioSettings(cb: (a: AudioSettings) => void): () => void
   onOutputSettings(cb: (s: Settings) => void): () => void
+  /** The network output window's resize may have dropped its canvases' pictures: draw them again. */
+  onOutputRepaint(cb: () => void): () => void
   /** Output window only (HDMI): the first frame for the current program state is rendered. */
   outputReady(): void
   setOmt(o: OmtSettings): Promise<Settings>
@@ -559,6 +579,7 @@ export interface Api {
   onWebChromeStatus(cb: (s: WebChromeStatus) => void): () => void
   clickerStatus(): Promise<ClickerStatus>
   setClicker(on: boolean): Promise<ClickerStatus>
+  setClickerKeys(keys: ClickerKeyId[]): Promise<ClickerStatus>
   onClickerStatus(cb: (s: ClickerStatus) => void): () => void
   webStatuses(): Promise<WebStatusEvent[]>
   onWebStatus(cb: (s: WebStatusEvent) => void): () => void

@@ -1,9 +1,10 @@
+import { DEFAULT_CLICKER_KEYS } from '../shared/clicker'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as fs from 'fs'
 import * as os from 'os'
 import { join } from 'path'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings'
-import { mergeAudio, sanitizeAudio, sanitizeSettings } from '../shared/settings'
+import { DEFAULT_AUDIO, mergeAudio, sanitizeAudio, sanitizeSettings } from '../shared/settings'
 import { DEFAULT_NDI } from '../shared/omt'
 
 let dir: string
@@ -27,6 +28,7 @@ describe('loadSettings / saveSettings', () => {
       audio: {
         deviceId: null,
         muted: false,
+        monitorDeviceId: null,
         masterVolume: 100,
         route: 'local' as const,
         monitor: false
@@ -38,6 +40,7 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'odp',
       webChrome: false,
       globalClicker: true,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     })
     expect(loadSettings(file)).toEqual(DEFAULT_SETTINGS)
@@ -50,6 +53,7 @@ describe('loadSettings / saveSettings', () => {
       audio: {
         deviceId: null,
         muted: false,
+        monitorDeviceId: null,
         masterVolume: 100,
         route: 'local' as const,
         monitor: false
@@ -61,6 +65,7 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'original' as const,
       webChrome: true,
       globalClicker: false,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     }
     saveSettings(file, s)
@@ -105,6 +110,7 @@ describe('hdmi settings', () => {
       audio: {
         deviceId: null,
         muted: false,
+        monitorDeviceId: null,
         masterVolume: 100,
         route: 'local' as const,
         monitor: false
@@ -116,6 +122,7 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       webChrome: false,
       globalClicker: true,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     })
   })
@@ -129,6 +136,7 @@ describe('hdmi settings', () => {
       audio: {
         deviceId: null,
         muted: false,
+        monitorDeviceId: null,
         masterVolume: 100,
         route: 'local' as const,
         monitor: false
@@ -140,6 +148,7 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       webChrome: false,
       globalClicker: true,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     })
   })
@@ -173,10 +182,23 @@ describe('hdmi settings', () => {
 })
 
 describe('audio settings', () => {
+  it('keeps a monitor device id and clears an empty one', () => {
+    expect(sanitizeAudio({ monitorDeviceId: 'x' }).monitorDeviceId).toBe('x')
+    expect(sanitizeAudio({ monitorDeviceId: '' }).monitorDeviceId).toBeNull()
+    const saved = { ...DEFAULT_AUDIO, monitorDeviceId: 'x' }
+    expect(mergeAudio(saved, { monitorDeviceId: null }).monitorDeviceId).toBeNull()
+    expect(mergeAudio(saved, { muted: true }).monitorDeviceId).toBe('x')
+  })
+
+  it('master volume stays at most 100', () => {
+    expect(sanitizeAudio({ masterVolume: 150 }).masterVolume).toBe(100)
+  })
+
   it('defaults: no saved device, not muted', () => {
     expect(DEFAULT_SETTINGS.audio).toEqual({
       deviceId: null,
       muted: false,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local' as const,
       monitor: false
@@ -184,6 +206,7 @@ describe('audio settings', () => {
     expect(sanitizeSettings({}).audio).toEqual({
       deviceId: null,
       muted: false,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local' as const,
       monitor: false
@@ -195,6 +218,7 @@ describe('audio settings', () => {
       expect(sanitizeAudio(audio)).toEqual({
         deviceId: null,
         muted: false,
+        monitorDeviceId: null,
         masterVolume: 100,
         route: 'local' as const,
         monitor: false
@@ -206,6 +230,7 @@ describe('audio settings', () => {
     expect(sanitizeAudio({ deviceId: 'abc123', muted: true })).toEqual({
       deviceId: 'abc123',
       muted: true,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local',
       monitor: false
@@ -213,6 +238,7 @@ describe('audio settings', () => {
     expect(sanitizeSettings({ audio: { deviceId: 'abc123', muted: true } }).audio).toEqual({
       deviceId: 'abc123',
       muted: true,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local',
       monitor: false
@@ -223,6 +249,7 @@ describe('audio settings', () => {
     expect(sanitizeAudio({ deviceId: '', muted: true })).toEqual({
       deviceId: null,
       muted: true,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local',
       monitor: false
@@ -235,6 +262,7 @@ describe('audio settings', () => {
     expect(sanitizeAudio({ deviceId: null, muted: false, volume: 3 })).toEqual({
       deviceId: null,
       muted: false,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local',
       monitor: false
@@ -247,6 +275,7 @@ describe('audio settings', () => {
       audio: {
         deviceId: 'hdmi-1',
         muted: true,
+        monitorDeviceId: null,
         masterVolume: 100,
         route: 'local' as const,
         monitor: false
@@ -256,6 +285,7 @@ describe('audio settings', () => {
     expect(loadSettings(file).audio).toEqual({
       deviceId: 'hdmi-1',
       muted: true,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local',
       monitor: false
@@ -294,6 +324,7 @@ describe('master volume', () => {
     expect(loadSettings(file).audio).toEqual({
       deviceId: 'hdmi-1',
       muted: true,
+      monitorDeviceId: null,
       masterVolume: 100,
       route: 'local' as const,
       monitor: false
@@ -310,7 +341,14 @@ describe('master volume', () => {
     expect(sanitizeAudio({ masterVolume: 30 }).masterVolume).toBe(30)
     saveSettings(file, {
       ...DEFAULT_SETTINGS,
-      audio: { deviceId: null, muted: false, masterVolume: 30, route: 'local', monitor: false }
+      audio: {
+        deviceId: null,
+        monitorDeviceId: null,
+        muted: false,
+        masterVolume: 30,
+        route: 'local',
+        monitor: false
+      }
     })
     expect(loadSettings(file).audio.masterVolume).toBe(30)
   })
@@ -378,6 +416,7 @@ describe('ndi setting', () => {
 
   it('globalClicker defaults to on and accepts only booleans', () => {
     expect(DEFAULT_SETTINGS.globalClicker).toBe(true)
+    expect(DEFAULT_SETTINGS.clickerKeys).toHaveLength(6)
     fs.writeFileSync(file, JSON.stringify({ globalClicker: 'no' }))
     expect(loadSettings(file).globalClicker).toBe(true)
     fs.writeFileSync(file, JSON.stringify({ globalClicker: false }))
@@ -412,6 +451,7 @@ describe('mergeAudio', () => {
   const saved = {
     deviceId: 'dev',
     muted: false,
+    monitorDeviceId: null,
     masterVolume: 60,
     route: 'both' as const,
     monitor: false

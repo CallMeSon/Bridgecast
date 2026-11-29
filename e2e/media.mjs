@@ -310,10 +310,108 @@ try {
   await deck('clip').click()
   await media$.waitFor()
   await monitorPlays('when a video deck follows a non-media deck')
+
+  // --- Sound of the deck on air, from the transport bar ---
+  const savedSound = (name) =>
+    win.evaluate(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listDecks(eventId)).find((d) => d.name === n).audio
+    }, name)
+  const waitSound = async (name, pred, what) => {
+    const end = Date.now() + 6000
+    let a = await savedSound(name)
+    while (!pred(a) && Date.now() < end) {
+      await sleep(100)
+      a = await savedSound(name)
+    }
+    check(pred(a), `${what} (${JSON.stringify(a)})`)
+  }
+  const level = win.getByTestId('live-volume')
+  await level.fill('150')
+  await waitSound('clip', (a) => a?.volume === 150, 'transport slider saves 150 to the deck on air')
+  // Deck settings follows the transport, and its Mute keeps the live level.
+  const panel = win.getByTestId('deck-sound-fields')
+  const panelLevel = panel.getByTestId('deck-volume')
+  await level.fill('160')
+  await waitSound('clip', (a) => a?.volume === 160, 'transport slider saves 160')
+  await win.waitForFunction(
+    () => document.querySelector('[data-testid=deck-volume]')?.value === '160',
+    null,
+    { timeout: 5000 }
+  )
+  check(true, 'Deck settings shows the level set on the transport')
+  await panel.getByTestId('deck-mute').click()
+  await waitSound('clip', (a) => a?.muted === true, 'Deck settings mute is saved')
+  check((await savedSound('clip')).volume === 160, 'Deck settings mute keeps volume 160')
+  check(
+    (await level.inputValue()) === '160' && (await panelLevel.inputValue()) === '160',
+    'transport and Deck settings still show 160'
+  )
+  const dimmed = (loc) => loc.evaluate((el) => !!el.closest('.vol.muted'))
+  check((await dimmed(level)) && (await dimmed(panelLevel)), 'muted levels are dimmed')
+  check(await level.isEnabled(), 'a muted slider stays usable')
+  await panel.getByTestId('deck-mute').click()
+  await waitSound('clip', (a) => a?.muted === false, 'Deck settings unmute is saved')
+  await win.waitForFunction(() => !document.querySelector('.vol.muted'), null, { timeout: 5000 })
+  await level.fill('150')
+  await waitSound('clip', (a) => a?.volume === 150, 'transport slider back to 150')
+  // A 3-slide deck, so a key that leaked to the transport would move the position.
+  await win.locator('.deck', { has: win.locator('.name', { hasText: /^sample$/ }) }).click()
+  await media$.waitFor({ state: 'detached', timeout: 5000 })
+  const posBefore = await win.getByTestId('pos').textContent()
+  await level.focus()
+  await win.keyboard.press('ArrowRight')
+  await waitSound('sample', (a) => a?.volume === 101, 'ArrowRight steps the level of the new deck')
+  check(
+    (await win.getByTestId('pos').textContent()) === posBefore,
+    `ArrowRight on the transport slider does not move the program (${posBefore})`
+  )
+  const liveMute = win.getByTestId('live-mute')
+  await liveMute.click()
+  await waitSound('sample', (a) => a?.muted === true, 'transport mute is saved to the deck')
+  check((await liveMute.getAttribute('aria-pressed')) === 'true', 'transport mute shows pressed')
+  await liveMute.press('Space')
+  await waitSound(
+    'sample',
+    (a) => a?.muted === false,
+    'Space on the focused mute button only unmutes'
+  )
+  check(
+    (await win.getByTestId('pos').textContent()) === posBefore,
+    'Space on the mute button does not take the next slide'
+  )
+  check((await savedSound('clip')).volume === 150, 'the other deck keeps its own level')
+  // Mouse use leaves no focus behind: the next key (a clicker) moves the slides.
+  const posIs = (p) =>
+    win.waitForFunction((x) => document.querySelector('[data-testid=pos]')?.textContent === x, p, {
+      timeout: 5000
+    })
+  await liveMute.click()
+  await waitSound('sample', (a) => a?.muted === true, 'mouse click mutes')
+  await win.keyboard.press('Space')
+  await posIs('02 / 03')
+  check(
+    (await savedSound('sample')).muted === true,
+    'Space after a mouse mute takes the next slide'
+  )
+  await liveMute.click()
+  await waitSound('sample', (a) => a?.muted === false, 'mouse click unmutes')
+  await level.click()
+  await win.keyboard.press('ArrowRight')
+  await posIs('03 / 03')
+  check(true, 'ArrowRight after a mouse use of the slider takes the next slide')
+  await win.screenshot({ path: process.env.PPT_E2E_SHOT || path.join(userData, 'transport.png') })
+  await deck('clip').click()
+  await media$.waitFor()
+
   await win.getByTestId('header-offair').click()
   await win.getByTestId('header-offair-yes').click()
   await media$.waitFor({ state: 'detached', timeout: 5000 })
   check(true, 'Off air removes the MediaBar')
+  check(
+    (await level.isDisabled()) && (await liveMute.isDisabled()),
+    'Off air disables the transport deck sound'
+  )
 
   check(errors.length === 0, `no page errors (${errors.join(' | ')})`)
   console.log('MEDIA E2E PASSED')

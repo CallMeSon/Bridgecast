@@ -51,13 +51,24 @@ export interface SoundPlan {
   tap: boolean
 }
 
+/** Highest gain: a deck boosted to 400%. */
+export const MAX_GAIN = 4
+
+/**
+ * Nothing can make a sound (no video, web page, PowerPoint sound or network tap) for this long:
+ * the context is suspended until the next source, so an idle window does no audio work.
+ */
+export const IDLE_SUSPEND_MS = 2000
+
 /** Time constant of a gain change: fast enough to feel instant, slow enough not to click. */
 const GAIN_TIME_CONSTANT = 0.015
 
 /**
  * The output window's video sound, routed through one GainNode so the deck and
  * master volume apply to all of it (and later sources can connect to the same
- * node). Each <video> is connected once; an element can only have one source node.
+ * node). An element can only ever have one source node, and Chromium keeps that
+ * node and its element alive as long as the context: detached elements are
+ * therefore reused (`reuse`), never dropped.
  *
  * Sound never depends on this working: without an AudioContext, or when an
  * element cannot be connected, that element falls back to `element.volume` and
@@ -75,6 +86,9 @@ export class OutputAudio {
   private sink = ''
   private readonly routed = new WeakMap<HTMLVideoElement, string>()
   private readonly sources = new Map<HTMLVideoElement, MediaElementAudioSourceNode | null>()
+  private elementNodes = new WeakMap<HTMLVideoElement, MediaElementAudioSourceNode>()
+  /** Detached elements, ready for the next video. */
+  private readonly spare: HTMLVideoElement[] = []
   private readonly streams = new Map<MediaStream, MediaStreamAudioSourceNode>()
 
   private plan: SoundPlan = { local: true, tap: false }
@@ -95,6 +109,11 @@ export class OutputAudio {
   private reduction = 1
   /** Post-limiter level of the last report, loudest channel. */
   private post = { rms: 0, peak: 0 }
+  /** PowerPoint's sound is flowing (the worklet says 'pcm:on' / 'pcm:off'). */
+  private pcmActive = false
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
+  private sleeping = false
+  private readonly idleListeners = new Set<(idle: boolean) => void>()
 
   constructor(
     private readonly create: () => AudioContext = () =>
@@ -267,6 +286,7 @@ export class OutputAudio {
       sink.connect(this.ctx.destination)
       this.tapNode = node
       this.tapSink = sink
+      this.wake()
     } catch (e) {
       this.tapFailed = true
       console.warn('[audio] OMT sound tap could not be started:', e)
@@ -286,7 +306,14 @@ export class OutputAudio {
       // Already disconnected.
     }
     node.port.onmessage = null
+    // A processor whose process() keeps returning true stays alive: let it end.
+    try {
+      node.port.postMessage('stop')
+    } catch {
+      // Port already closed.
+    }
     this.tapSink = null
+    this.settle()
   }
 
   /**
@@ -313,6 +340,7 @@ export class OutputAudio {
       if (!this.pcmNode && !this.addPcm()) return false
     }
     this.pcmNode?.port.postMessage({ port }, [port])
+    this.settle()
     return true
   }
 
@@ -339,6 +367,15 @@ export class OutputAudio {
           numberOfOutputs: 1,
           outputChannelCount: [2]
         })
+      node.port.onmessage = (e: MessageEvent): void => {
+        if (e.data === 'pcm:on') {
+          this.pcmActive = true
+          this.wake()
+        } else if (e.data === 'pcm:off') {
+          this.pcmActive = false
+          this.settle()
+        }
+      }
       node.connect(this.node)
       this.pcmNode = node
       return true
@@ -352,12 +389,15 @@ export class OutputAudio {
     const node = this.pcmNode
     if (!node) return
     this.pcmNode = null
+    this.pcmActive = false
     try {
+      node.port.onmessage = null
       node.port.postMessage({ port: null })
       node.disconnect()
     } catch {
       // Already disconnected.
     }
+    this.settle()
   }
 
   /** Routes a video's sound into the shared gain. Safe to call on every render. */
@@ -366,10 +406,12 @@ export class OutputAudio {
     if (!this.fallback && !this.ctx) this.open()
     if (this.ctx && this.node) {
       try {
-        const src = this.ctx.createMediaElementSource(v)
+        const src = this.elementNodes.get(v) ?? this.ctx.createMediaElementSource(v)
+        this.elementNodes.set(v, src)
         src.connect(this.node)
         this.sources.set(v, src)
-        this.resume()
+        // At attach, before the video plays: its first sound is not lost to a sleeping context.
+        this.wake()
       } catch (e) {
         this.useFallback(e)
       }
@@ -392,7 +434,7 @@ export class OutputAudio {
       const src = this.ctx.createMediaStreamSource(stream)
       src.connect(this.node)
       this.streams.set(stream, src)
-      this.resume()
+      this.wake()
       return true
     } catch (e) {
       console.warn('[audio] web page sound could not be connected:', e)
@@ -408,16 +450,25 @@ export class OutputAudio {
       // Already disconnected.
     }
     this.streams.delete(stream)
+    this.settle()
   }
 
-  /** Forgets a video that is about to be removed. */
+  /** A detached element to use again, instead of creating (and so leaking) a new one. */
+  reuse(): HTMLVideoElement | undefined {
+    return this.spare.pop()
+  }
+
+  /** Disconnects a video that is about to be removed; the caller stops it right away. */
   detach(v: HTMLVideoElement): void {
+    if (!this.sources.has(v)) return
+    this.spare.push(v)
     try {
       this.sources.get(v)?.disconnect()
     } catch {
       // Already disconnected: nothing to release.
     }
     this.sources.delete(v)
+    this.settle()
   }
 
   /**
@@ -458,6 +509,8 @@ export class OutputAudio {
    * mono (one-channel sound would read 6 dB low), so it is only used when there is no limiter.
    */
   private read(): { rms: number; peak: number } {
+    // A suspended context posts nothing new: the last report would stay on the meter.
+    if (this.sleeping) return { rms: 0, peak: 0 }
     if (this.limiterNode) return this.post
     if (!this.analyser || !this.block) return { rms: 0, peak: 0 }
     this.analyser.getFloatTimeDomainData(this.block)
@@ -468,7 +521,7 @@ export class OutputAudio {
 
   /** Sets the gain (0–4) of everything attached. */
   setGain(g: number): void {
-    this.gain = Math.min(4, Math.max(0, g))
+    this.gain = Math.min(MAX_GAIN, Math.max(0, g))
     if (this.ctx && this.node) {
       this.node.gain.setTargetAtTime(this.target, this.ctx.currentTime, GAIN_TIME_CONSTANT)
     }
@@ -487,6 +540,17 @@ export class OutputAudio {
     if (this.ctx) await this.sinkContext(this.ctx, id)
   }
 
+  /** True while the context sleeps because nothing can make a sound. */
+  get idle(): boolean {
+    return this.sleeping
+  }
+
+  /** Calls `cb(idle)` when the output falls asleep or wakes; returns the unsubscribe. */
+  onIdle(cb: (idle: boolean) => void): () => void {
+    this.idleListeners.add(cb)
+    return () => this.idleListeners.delete(cb)
+  }
+
   /** Releases the context. */
   close(): void {
     for (const v of [...this.sources.keys()]) this.detach(v)
@@ -494,6 +558,9 @@ export class OutputAudio {
     this.removeTap()
     this.pcmPort = null
     this.removePcm()
+    // These elements are bound to the context that closes here.
+    this.spare.length = 0
+    this.elementNodes = new WeakMap()
     const ctx = this.ctx
     if (this.limiterNode) this.limiterNode.port.onmessage = null
     this.limiterNode = null
@@ -504,6 +571,8 @@ export class OutputAudio {
     this.node = null
     this.analyser = null
     this.localOn = false
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
     ctx?.close().catch(() => undefined)
   }
 
@@ -545,6 +614,41 @@ export class OutputAudio {
     }
   }
 
+  /** Something can make a sound: keep the context running (wake it when it sleeps). */
+  private wake(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer)
+    this.idleTimer = null
+    if (this.sleeping) {
+      this.sleeping = false
+      for (const cb of this.idleListeners) cb(false)
+      // The suspend may still be pending (state 'running'): resume() runs after it either way.
+      this.ctx
+        ?.resume()
+        .catch((e: unknown) => console.warn('[audio] could not start the sound:', e))
+      return
+    }
+    this.resume()
+  }
+
+  /** A source went away: once nothing can make a sound for IDLE_SUSPEND_MS, suspend. */
+  private settle(): void {
+    if (this.busy() || this.idleTimer || this.sleeping || !this.ctx) return
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      const ctx = this.ctx
+      if (this.busy() || !ctx || this.sleeping) return
+      this.sleeping = true
+      ctx.suspend().catch(() => undefined)
+      for (const cb of this.idleListeners) cb(true)
+    }, IDLE_SUSPEND_MS)
+  }
+
+  private busy(): boolean {
+    if (this.tapNode || this.pcmActive || this.streams.size > 0) return true
+    for (const src of this.sources.values()) if (src) return true
+    return false
+  }
+
   /** Autoplay can leave a new context suspended, and then nothing is heard. */
   private resume(): void {
     if (this.ctx?.state !== 'suspended') return
@@ -567,7 +671,7 @@ export class OutputAudio {
     this.fallback = true
     // Elements already connected stay in the graph (disconnecting would silence
     // them for good); only the ones that cannot be connected use their volume.
-    if (this.sources.size === 0) {
+    if (this.sources.size === 0 && this.spare.length === 0) {
       this.node = null
       this.limiterNode = null
       this.analyser = null

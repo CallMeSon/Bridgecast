@@ -77,3 +77,35 @@ export class PcmRing {
     if (this.count === 0) this.playing = false
   }
 }
+
+/**
+ * Whether PowerPoint's sound is flowing, for the worklet to tell its window: it starts with the
+ * first block and stops after `quietQuanta` render quanta with nothing left to play. Blocks still
+ * arrive while the context is suspended (only `process` pauses), so a suspended window wakes.
+ */
+export class PcmActivity {
+  private active = false
+  private quiet = 0
+
+  constructor(private readonly quietQuanta: number) {}
+
+  /** A block arrived: true when the sound has just started. */
+  wrote(): boolean {
+    this.quiet = 0
+    if (this.active) return false
+    this.active = true
+    return true
+  }
+
+  /** One render quantum, with `buffered` frames left to play: true when the sound has just stopped. */
+  quantum(buffered: number): boolean {
+    if (!this.active) return false
+    if (buffered > 0) {
+      this.quiet = 0
+      return false
+    }
+    if (++this.quiet < this.quietQuanta) return false
+    this.active = false
+    return true
+  }
+}

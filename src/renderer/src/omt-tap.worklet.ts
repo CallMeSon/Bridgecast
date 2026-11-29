@@ -15,8 +15,18 @@ const FRAMES = 480
 class OmtTap extends AudioWorkletProcessor {
   private block = new Float32Array(FRAMES * 2)
   private filled = 0
+  /** The window removed this tap: returning false lets the processor be collected. */
+  private stopped = false
+
+  constructor() {
+    super()
+    this.port.onmessage = (e: MessageEvent): void => {
+      if (e.data === 'stop') this.stopped = true
+    }
+  }
 
   process(inputs: Float32Array[][]): boolean {
+    if (this.stopped) return false
     const input = inputs[0]
     const left = input?.[0]
     if (!left) return true

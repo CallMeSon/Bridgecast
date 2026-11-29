@@ -13,6 +13,8 @@ import { StatusTag } from './StatusTag'
 import { SlideLayers, type StreamOptions } from './SlideLayers'
 import { ZoomControls } from './ZoomControls'
 import { TransportBar } from './TransportBar'
+import type { LiveDeckTarget } from './live-deck-sound'
+import type { DeckAudio } from '../../../shared/audio-levels'
 import { MediaBar } from './MediaBar'
 import { audienceNote, standbyCard } from './program-copy'
 import { useIdlePointer } from '../use-idle-pointer'
@@ -41,6 +43,9 @@ export function Program({
   sound,
   monitorOn,
   onToggleMonitor,
+  liveSound,
+  liveDeckName,
+  onSetLiveSound,
   onAction
 }: {
   state: ProgramState
@@ -68,6 +73,10 @@ export function Program({
   /** Monitor setting; null while the settings load. */
   monitorOn: boolean | null
   onToggleMonitor(): void
+  /** Sound of the deck on air, for the transport bar. */
+  liveSound: LiveDeckTarget | null
+  liveDeckName: string | null
+  onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
   onAction(a: Action): void
 }): React.JSX.Element {
   const t = tally(state)
@@ -232,6 +241,9 @@ export function Program({
         sound={sound}
         monitor={monitorOn}
         onToggleMonitor={onToggleMonitor}
+        liveSound={liveSound}
+        liveDeckName={liveDeckName}
+        onSetLiveSound={onSetLiveSound}
         onAction={onAction}
       />
     </div>

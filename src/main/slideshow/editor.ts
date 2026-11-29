@@ -276,7 +276,18 @@ export class DeckEditor {
       if (!st) return
       this.staged.delete(deckId)
       try {
-        this.deps.library.replaceDeckFiles(deckId, st.imported)
+        const replaced = await this.deps.library.replaceDeckFiles(
+          deckId,
+          st.imported,
+          () => force || !this.deps.isLive(deckId)
+        )
+        if (replaced === null) {
+          // Taken on air during the copy: it waits, unless a newer save is already waiting.
+          if (this.staged.has(deckId)) fs.rmSync(st.tmp, { recursive: true, force: true })
+          else this.staged.set(deckId, st)
+          this.setPending(deckId, true)
+          return
+        }
       } catch (err) {
         console.error('[editor] replace failed:', err)
         failure = st.failure
@@ -295,6 +306,8 @@ export class DeckEditor {
       this.deps.resume(deckId)
     }
     if (failure !== null) throw new Error(failure)
+    // A save that arrived while the files were being copied.
+    if (this.staged.has(deckId) && !this.deps.isLive(deckId)) await this.apply(deckId, false)
   }
 
   private dropStaged(deckId: string): void {

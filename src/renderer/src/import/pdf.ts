@@ -12,6 +12,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 export interface RenderedPdf {
   width: number
   height: number
+  /** The page PNGs; empty when they went to `sink`. */
   pages: Uint8Array[]
   /** Path of the PDF on disk, if known; main stores a copy as source.pdf. */
   sourcePath?: string
@@ -24,7 +25,9 @@ export async function renderPdf(
   data: Uint8Array,
   targetWidth: number,
   onPage?: (done: number, total: number) => void,
-  sourcePath?: string
+  sourcePath?: string,
+  /** Takes each page PNG as it is made (then not kept here, so a long PDF never sits in memory). */
+  sink?: (png: Uint8Array) => Promise<void>
 ): Promise<RenderedPdf> {
   let doc: pdfjs.PDFDocumentProxy
   try {
@@ -40,6 +43,7 @@ export async function renderPdf(
   }
   try {
     const pages: Uint8Array[] = []
+    let made = 0
     let width = 0
     let height = 0
     for (let n = 1; n <= doc.numPages; n++) {
@@ -60,7 +64,10 @@ export async function renderPdf(
           viewport
         }).promise
         const blob = await canvas.convertToBlob({ type: 'image/png' })
-        pages.push(new Uint8Array(await blob.arrayBuffer()))
+        const png = new Uint8Array(await blob.arrayBuffer())
+        if (sink) await sink(png)
+        else pages.push(png)
+        made++
         if (n === 1) {
           width = w
           height = h
@@ -75,7 +82,7 @@ export async function renderPdf(
         )
       }
     }
-    if (pages.length === 0) throw new Error('The PDF has no pages. Choose another PDF file.')
+    if (made === 0) throw new Error('The PDF has no pages. Choose another PDF file.')
     return { width, height, pages, ...(sourcePath ? { sourcePath } : {}) }
   } finally {
     await doc.loadingTask.destroy()

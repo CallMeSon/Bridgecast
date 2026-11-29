@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRenderCount } from '../render-count'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DotsThreeVerticalIcon,
   ArrowCounterClockwiseIcon,
@@ -99,7 +100,7 @@ interface Props {
   /** How the deck fills the canvas; App saves it and reports a failure itself. */
   onSetDeckFit(deckId: string, fit: DeckFit): void
   /** Volume and mute of the deck; App saves it and reports a failure itself. */
-  onSetDeckAudio(deckId: string, audio: DeckAudio): void
+  onSetDeckAudio(deckId: string, audio: DeckAudio): Promise<unknown> | void
   /** Load state of every open web deck page. */
   webStatuses: Record<string, WebStatus>
   /** The web deck on HOLD (live or frozen, lost its connection): its row shows the HOLD chip. */
@@ -836,7 +837,8 @@ function focusRow(key: string): void {
 
 const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
 
-export function Library(p: Props): React.JSX.Element {
+export const Library = memo(function Library(p: Props): React.JSX.Element {
+  useRenderCount('library')
   const input = useRef<HTMLInputElement>(null)
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [sectionMenu, setSectionMenu] = useState<SectionMenuAt | null>(null)
@@ -1427,12 +1429,7 @@ export function Library(p: Props): React.JSX.Element {
           }}
         />
       )}
-      <KvBlock
-        kvUrl={p.kvUrl}
-        canEdit={p.canImport}
-        onSet={p.onSetKv}
-        onClear={p.onClearKv}
-      />
+      <KvBlock kvUrl={p.kvUrl} canEdit={p.canImport} onSet={p.onSetKv} onClear={p.onClearKv} />
       <div className="add">
         <div className="add-row">
           <button
@@ -1498,4 +1495,4 @@ export function Library(p: Props): React.JSX.Element {
       />
     </aside>
   )
-}
+})

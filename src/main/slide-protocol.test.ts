@@ -3,13 +3,14 @@ import * as path from 'path'
 import {
   isInside,
   kvMimeType,
+  parseKvThumbUrl,
   parseKvUrl,
   parseRange,
   parseSlideUrl,
   parseThumbUrl,
   thumbFileName
 } from './slide-protocol'
-import { kvImageUrl, slideUrl, thumbUrl } from '../shared/ipc'
+import { kvImageUrl, kvThumbUrl, slideUrl, thumbUrl } from '../shared/ipc'
 
 const ID = '0b5e8f3a-9d2c-4f1e-8a7b-6c5d4e3f2a1b'
 
@@ -88,6 +89,21 @@ describe('parseSlideUrl', () => {
 })
 
 const KV = '3f2504e0-4f89-41d3-9a0c-0305e82c3301.png'
+
+describe('parseKvThumbUrl', () => {
+  it('parses slide://kv/<event>/thumbs/<file> and round-trips kvThumbUrl', () => {
+    expect(parseKvThumbUrl(`slide://kv/${ID}/thumbs/${KV}`)).toEqual({ eventId: ID, file: KV })
+    expect(parseKvThumbUrl(kvThumbUrl(ID, KV))).toEqual({ eventId: ID, file: KV })
+  })
+  it('is not the KV itself, and rejects bad names and extras', () => {
+    expect(parseKvThumbUrl(`slide://kv/${ID}/${KV}`)).toBeNull()
+    expect(parseKvUrl(`slide://kv/${ID}/thumbs/${KV}`)).toBeNull()
+    expect(parseKvThumbUrl(`slide://kv/${ID}/thumbs/logo.png`)).toBeNull()
+    expect(parseKvThumbUrl(`slide://kv/${ID}/thumbs/../${KV}`)).toBeNull()
+    expect(parseKvThumbUrl(`slide://kv/${ID}/thumbs/${KV}?x=1`)).toBeNull()
+    expect(parseKvThumbUrl(`slide://kv/not-a-uuid/thumbs/${KV}`)).toBeNull()
+  })
+})
 
 describe('parseKvUrl', () => {
   it('parses event id and KV file for every allowed extension', () => {

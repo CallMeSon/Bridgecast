@@ -18,7 +18,7 @@ export const MASTER_VOLUME_MAX = 100
 export const DEFAULT_DECK_AUDIO: Readonly<DeckAudio> = Object.freeze({ volume: 100, muted: false })
 
 /**
- * Any value → an integer 0–max. Numbers are rounded and clamped; anything
+ * Any value → an integer 0–`max`. Numbers are rounded and clamped; anything
  * else (missing field in an older file, garbage) gives `fallback`.
  */
 export function sanitizeVolume(raw: unknown, fallback = 100, max = 100): number {

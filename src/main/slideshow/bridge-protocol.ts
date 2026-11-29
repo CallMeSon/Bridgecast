@@ -1,4 +1,4 @@
-/** JSON-lines protocol between the main process and the helpers (ppt-bridge, web-bridge). */
+/** JSON-lines protocol between the main process and the helpers (ppt-bridge, web-bridge, key-bridge). */
 type BridgeCmd =
   | 'open'
   | 'next'
@@ -21,10 +21,11 @@ type BridgeCmd =
   | 'stop'
   | 'snapshot' // web-bridge: a PNG of the page (base64), no window frame
   | 'signOut' // web-bridge only
+  | 'set' // key-bridge only: the keys to take
 
-/** Events of both helpers; each engine reads the ones it knows. */
+/** Events of the helpers; each engine reads the ones it knows. */
 export type BridgeEvent = {
-  event: 'position' | 'error' | 'exited' | 'app' | 'nav' | 'status' | 'crashed' | 'hung'
+  event: 'position' | 'error' | 'exited' | 'app' | 'nav' | 'status' | 'crashed' | 'hung' | 'key'
 } & Record<string, unknown>
 
 const KNOWN_EVENTS = new Set([
@@ -35,7 +36,8 @@ const KNOWN_EVENTS = new Set([
   'nav',
   'status',
   'crashed',
-  'hung'
+  'hung',
+  'key'
 ])
 
 export class BridgeError extends Error {
@@ -56,7 +58,8 @@ interface Pending {
 
 export class BridgeClient {
   private nextId = 1
-  private buf = ''
+  /** The pieces of the line still arriving (joined once, when its end is here). */
+  private parts: string[] = []
   private pending = new Map<number, Pending>()
   private listeners: ((e: BridgeEvent) => void)[] = []
 
@@ -99,13 +102,18 @@ export class BridgeClient {
 
   /** Feed raw output of the bridge; complete lines are handled, the rest is kept. */
   feed(chunk: string): void {
-    this.buf += chunk
+    // Only the new chunk is searched: a snapshot is megabytes on one line, and searching the
+    // whole buffer again for every piece of it takes quadratic time.
+    let from = 0
     let nl: number
-    while ((nl = this.buf.indexOf('\n')) >= 0) {
-      const line = this.buf.slice(0, nl).trim()
-      this.buf = this.buf.slice(nl + 1)
+    while ((nl = chunk.indexOf('\n', from)) >= 0) {
+      this.parts.push(chunk.slice(from, nl))
+      const line = this.parts.join('').trim()
+      this.parts = []
+      from = nl + 1
       if (line) this.handle(line)
     }
+    if (from < chunk.length) this.parts.push(chunk.slice(from))
   }
 
   private handle(line: string): void {

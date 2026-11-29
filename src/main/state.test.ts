@@ -9,13 +9,13 @@ import { kvOnAir } from '../shared/program'
 let root: string
 let src: string
 
-function addDeck(lib: Library, eventId: string, n: number, name = 'Deck'): string {
+async function addDeck(lib: Library, eventId: string, n: number, name = 'Deck'): Promise<string> {
   const slides = Array.from({ length: n }, (_, i) => {
     const p = path.join(src, `${name}-${i}.png`)
     fs.writeFileSync(p, `png-${i}`)
     return { pngPath: p, notes: `note-${i}` }
   })
-  return lib.addDeck(eventId, { name, source: 'pdf', width: 1920, height: 1080, slides }).id
+  return (await lib.addDeck(eventId, { name, source: 'pdf', width: 1920, height: 1080, slides })).id
 }
 
 beforeEach(() => {
@@ -29,19 +29,19 @@ afterEach(() => {
 })
 
 describe('AppState', () => {
-  it('starts on the first event with the position on its first ready deck and nothing shown', () => {
+  it('starts on the first event with the position on its first ready deck and nothing shown', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     expect(app.eventId).toBe(a.id)
     expect(app.state).toMatchObject({ deckId: d, index: 0, shown: null })
   })
 
-  it('zoom actions are committed and broadcast, and the next take resets them', () => {
+  it('zoom actions are committed and broadcast, and the next take resets them', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d })
     const cb = vi.fn()
@@ -56,10 +56,10 @@ describe('AppState', () => {
     expect(app.state.zoom.scale).toBe(1)
   })
 
-  it('goto on the live slide broadcasts because take changed', () => {
+  it('goto on the live slide broadcasts because take changed', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d })
     const cb = vi.fn()
@@ -69,12 +69,12 @@ describe('AppState', () => {
     expect(app.state.take).toBe(2)
   })
 
-  it('setEvent to another event does not change state.shown', () => {
+  it('setEvent to another event does not change state.shown', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
-    const da = addDeck(lib, a.id, 3, 'a')
-    const db = addDeck(lib, b.id, 2, 'b')
+    const da = await addDeck(lib, a.id, 3, 'a')
+    const db = await addDeck(lib, b.id, 2, 'b')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: da })
     app.dispatch({ type: 'next' })
@@ -87,11 +87,11 @@ describe('AppState', () => {
     expect(app.eventId).toBe(b.id)
   })
 
-  it('setEvent to an empty event keeps shown and clears the position', () => {
+  it('setEvent to an empty event keeps shown and clears the position', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
-    const da = addDeck(lib, a.id, 2)
+    const da = await addDeck(lib, a.id, 2)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: da })
     const s = app.setEvent(b.id)
@@ -99,12 +99,12 @@ describe('AppState', () => {
     expect(s.deckId).toBeNull()
   })
 
-  it('remembers the position per event when switching back', () => {
+  it('remembers the position per event when switching back', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
-    const da = addDeck(lib, a.id, 4, 'a')
-    addDeck(lib, b.id, 2, 'b')
+    const da = await addDeck(lib, a.id, 4, 'a')
+    await addDeck(lib, b.id, 2, 'b')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: da })
     app.dispatch({ type: 'goto', index: 2 })
@@ -120,10 +120,10 @@ describe('AppState', () => {
     expect(() => app.setEvent('nope')).toThrow()
   })
 
-  it('dispatch next calls onChange once with the new state', () => {
+  it('dispatch next calls onChange once with the new state', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     const cb = vi.fn()
     app.onChange(cb)
@@ -138,12 +138,12 @@ describe('AppState', () => {
     expect(s2).toMatchObject({ deckId: d, index: 1, shown: { deckId: d, index: 1 } })
   })
 
-  it('first Next after switching event takes slide 1 of the new event live', () => {
+  it('first Next after switching event takes slide 1 of the new event live', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
-    const da = addDeck(lib, a.id, 3, 'a')
-    const db = addDeck(lib, b.id, 3, 'b')
+    const da = await addDeck(lib, a.id, 3, 'a')
+    const db = await addDeck(lib, b.id, 3, 'b')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: da })
     app.setEvent(b.id)
@@ -188,20 +188,20 @@ describe('AppState', () => {
     expect(() => app.dispatch({ type: 'next' })).not.toThrow()
   })
 
-  it('refresh after a deck is added puts the position on it without showing it', () => {
+  it('refresh after a deck is added puts the position on it without showing it', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const app = new AppState(lib)
-    const d = addDeck(lib, a.id, 2)
+    const d = await addDeck(lib, a.id, 2)
     const s = app.refresh()
     expect(s).toMatchObject({ deckId: d, index: 0, shown: null })
   })
 
-  it('refresh clears shown when the shown deck was removed', () => {
+  it('refresh clears shown when the shown deck was removed', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d1 = addDeck(lib, a.id, 2, 'one')
-    const d2 = addDeck(lib, a.id, 2, 'two')
+    const d1 = await addDeck(lib, a.id, 2, 'one')
+    const d2 = await addDeck(lib, a.id, 2, 'two')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d1 })
     lib.removeDeck(a.id, d1)
@@ -210,10 +210,10 @@ describe('AppState', () => {
     expect(s.deckId).toBe(d2)
   })
 
-  it('reorderSlides: the live slide stays on the output and the position follows it', () => {
+  it('reorderSlides: the live slide stays on the output and the position follows it', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d })
     app.dispatch({ type: 'goto', index: 1 }) // 002.png live
@@ -230,10 +230,10 @@ describe('AppState', () => {
     expect(cb).toHaveBeenCalledTimes(1)
   })
 
-  it('reorderSlides of other slides keeps shown on the same slide and index', () => {
+  it('reorderSlides of other slides keeps shown on the same slide and index', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d })
     const before = app.state
@@ -241,12 +241,12 @@ describe('AppState', () => {
     expect(s).toBe(before)
   })
 
-  it('reorderSlides of a shown deck from another event follows the slide too', () => {
+  it('reorderSlides of a shown deck from another event follows the slide too', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
-    const da = addDeck(lib, a.id, 3, 'a')
-    addDeck(lib, b.id, 2, 'b')
+    const da = await addDeck(lib, a.id, 3, 'a')
+    await addDeck(lib, b.id, 2, 'b')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: da })
     app.setEvent(b.id)
@@ -254,10 +254,10 @@ describe('AppState', () => {
     expect(s.shown).toMatchObject({ deckId: da, index: 2, file: '001.png' })
   })
 
-  it('reorderSlides rejects an invalid order and changes nothing', () => {
+  it('reorderSlides rejects an invalid order and changes nothing', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 3)
+    const d = await addDeck(lib, a.id, 3)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d })
     const before = app.state
@@ -265,11 +265,11 @@ describe('AppState', () => {
     expect(app.state).toBe(before)
   })
 
-  it('reorder keeps position and shown', () => {
+  it('reorder keeps position and shown', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d1 = addDeck(lib, a.id, 2, 'one')
-    const d2 = addDeck(lib, a.id, 2, 'two')
+    const d1 = await addDeck(lib, a.id, 2, 'one')
+    const d2 = await addDeck(lib, a.id, 2, 'two')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d1 })
     app.dispatch({ type: 'next' })
@@ -278,10 +278,10 @@ describe('AppState', () => {
     expect(lib.listEvents()[0].deckIds).toEqual([d2, d1])
   })
 
-  it('removeDeck of the live deck makes the output black', () => {
+  it('removeDeck of the live deck makes the output black', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d1 = addDeck(lib, a.id, 2, 'one')
+    const d1 = await addDeck(lib, a.id, 2, 'one')
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d1 })
     const s = app.removeDeck(a.id, d1)
@@ -319,13 +319,13 @@ describe('AppState', () => {
       expect(new AppState(lib).state.kvUrl).toBe(`slide://kv/${a.id}/${kv}`)
     })
 
-    it('setEvent applies the new event KV when the KV is not on air', () => {
+    it('setEvent applies the new event KV when the KV is not on air', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
       const kvA = lib.setKv(a.id, img('a.png')).kv
       const app = new AppState(lib)
-      addDeck(lib, a.id, 2)
+      await addDeck(lib, a.id, 2)
       app.refresh()
       app.dispatch({ type: 'next' }) // LIVE slide, KV not on air
       app.setEvent(b.id)
@@ -358,14 +358,14 @@ describe('AppState', () => {
       expect(kvOnAir(app.state)).toBe(false)
     })
 
-    it('setEvent keeps a KV pressed while a slide was on air', () => {
+    it('setEvent keeps a KV pressed while a slide was on air', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
       const kvA = lib.setKv(a.id, img('a.png')).kv
       const kvB = lib.setKv(b.id, img('b.png')).kv
       const app = new AppState(lib)
-      addDeck(lib, a.id, 2)
+      await addDeck(lib, a.id, 2)
       app.refresh()
       app.dispatch({ type: 'next' }) // A live
       app.dispatch({ type: 'toggleKv' }) // pressed: A's KV on air
@@ -375,13 +375,13 @@ describe('AppState', () => {
       expect(app.state).toMatchObject({ kv: false, kvUrl: `slide://kv/${b.id}/${kvB}` })
     })
 
-    it('dispatch off the KV applies the active event KV', () => {
+    it('dispatch off the KV applies the active event KV', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
       lib.setKv(a.id, img('a.png'))
       const kvB = lib.setKv(b.id, img('b.png')).kv
-      addDeck(lib, a.id, 2)
+      await addDeck(lib, a.id, 2)
       const app = new AppState(lib)
       app.dispatch({ type: 'next' })
       app.dispatch({ type: 'toggleKv' }) // forced KV of A
@@ -427,11 +427,11 @@ describe('AppState', () => {
       })
     })
 
-    it('clearKv of the active KV at STANDBY goes black; with a slide LIVE it just turns off', () => {
+    it('clearKv of the active KV at STANDBY goes black; with a slide LIVE it just turns off', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       lib.setKv(a.id, img('a.png'))
-      addDeck(lib, a.id, 2)
+      await addDeck(lib, a.id, 2)
       const app = new AppState(lib)
       app.clearKv(a.id)
       expect(app.state).toMatchObject({ kv: false, black: true, kvUrl: null })
@@ -515,11 +515,11 @@ describe('AppState', () => {
 })
 
 describe('AppState sections', () => {
-  it('nextSection uses the active event sections', () => {
+  it('nextSection uses the active event sections', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d1 = addDeck(lib, a.id, 1, 'one')
-    const d2 = addDeck(lib, a.id, 1, 'two')
+    const d1 = await addDeck(lib, a.id, 1, 'one')
+    const d2 = await addDeck(lib, a.id, 1, 'two')
     lib.addSection(a.id, 1)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d1 })
@@ -529,11 +529,11 @@ describe('AppState sections', () => {
     expect(s.shown?.deckId).toBe(d2)
   })
 
-  it('nextSection from STANDBY after setEvent takes the first section, not the second', () => {
+  it('nextSection from STANDBY after setEvent takes the first section, not the second', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d1 = addDeck(lib, a.id, 1, 'one')
-    addDeck(lib, a.id, 1, 'two')
+    const d1 = await addDeck(lib, a.id, 1, 'one')
+    await addDeck(lib, a.id, 1, 'two')
     lib.addSection(a.id, 0)
     lib.addSection(a.id, 1)
     const app = new AppState(lib)
@@ -544,15 +544,15 @@ describe('AppState sections', () => {
     expect(s.deckId).toBe(d1)
   })
 
-  it('nextSection is a no-op after setEvent to an event without sections', () => {
+  it('nextSection is a no-op after setEvent to an event without sections', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
-    addDeck(lib, a.id, 1, 'a1')
-    addDeck(lib, a.id, 1, 'a2')
+    await addDeck(lib, a.id, 1, 'a1')
+    await addDeck(lib, a.id, 1, 'a2')
     lib.addSection(a.id, 1)
-    const b1 = addDeck(lib, b.id, 1, 'b1')
-    addDeck(lib, b.id, 1, 'b2')
+    const b1 = await addDeck(lib, b.id, 1, 'b1')
+    await addDeck(lib, b.id, 1, 'b2')
     const app = new AppState(lib)
     app.setEvent(b.id)
     expect(app.sections()).toEqual([])
@@ -561,12 +561,12 @@ describe('AppState sections', () => {
     expect(app.dispatch({ type: 'nextSection' })).toBe(before)
   })
 
-  it('reorder moves the live last slide into and out of a section end for auto advance', () => {
+  it('reorder moves the live last slide into and out of a section end for auto advance', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d1 = addDeck(lib, a.id, 1, 'one')
-    const d2 = addDeck(lib, a.id, 1, 'two')
-    const d3 = addDeck(lib, a.id, 1, 'three')
+    const d1 = await addDeck(lib, a.id, 1, 'one')
+    const d2 = await addDeck(lib, a.id, 1, 'two')
+    const d3 = await addDeck(lib, a.id, 1, 'three')
     const { sectionId } = lib.addSection(a.id, 1)
     const app = new AppState(lib, true)
     app.dispatch({ type: 'selectDeck', deckId: d1 })
@@ -588,13 +588,13 @@ describe('AppState sections', () => {
       expect(app.state.canvas).toEqual({ width: 1920, height: 1080, origin: 'default' })
     })
 
-    it('an event canvas override is the canvas while that event owns the output', () => {
+    it('an event canvas override is the canvas while that event owns the output', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
       lib.setEventCanvas(b.id, { width: 3840, height: 1080 })
       const app = new AppState(lib)
-      const db = addDeck(lib, b.id, 2, 'b')
+      const db = await addDeck(lib, b.id, 2, 'b')
       expect(app.state.canvas.origin).toBe('default')
       // Selecting B alone does not touch the output.
       expect(app.setEvent(b.id).canvas).toEqual({ width: 1920, height: 1080, origin: 'default' })
@@ -606,12 +606,12 @@ describe('AppState sections', () => {
       expect(app.setEvent(a.id).canvas.origin).toBe('event')
     })
 
-    it('switching to an event without override keeps the canvas of the event on air', () => {
+    it('switching to an event without override keeps the canvas of the event on air', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
       lib.setEventCanvas(a.id, { width: 3840, height: 1080 })
-      const da = addDeck(lib, a.id, 2, 'a')
+      const da = await addDeck(lib, a.id, 2, 'a')
       const app = new AppState(lib)
       expect(app.state.canvas.origin).toBe('event')
       app.dispatch({ type: 'selectDeck', deckId: da })
@@ -636,10 +636,10 @@ describe('AppState sections', () => {
       expect(app.state.canvas).toEqual({ width: 1280, height: 720, origin: 'default' })
     })
 
-    it('a dispatch after the machine canvas changed carries the new canvas', () => {
+    it('a dispatch after the machine canvas changed carries the new canvas', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
-      const d = addDeck(lib, a.id, 2)
+      const d = await addDeck(lib, a.id, 2)
       let machine = { width: 1920, height: 1080 }
       const app = new AppState(lib, false, () => machine)
       machine = { width: 1280, height: 720 }
@@ -647,10 +647,10 @@ describe('AppState sections', () => {
       expect(app.state.canvas.width).toBe(1280)
     })
 
-    it('setDeckAudio on the live deck plus refresh emits the new audio with the same take', () => {
+    it('setDeckAudio on the live deck plus refresh emits the new audio with the same take', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
-      const d = addDeck(lib, a.id, 2)
+      const d = await addDeck(lib, a.id, 2)
       const app = new AppState(lib)
       app.dispatch({ type: 'selectDeck', deckId: d })
       const take = app.state.take
@@ -663,10 +663,10 @@ describe('AppState sections', () => {
       expect(app.state.take).toBe(take)
     })
 
-    it('setDeckFit on the live deck plus refresh emits the new fit with the same take; a second refresh is silent', () => {
+    it('setDeckFit on the live deck plus refresh emits the new fit with the same take; a second refresh is silent', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
-      const d = addDeck(lib, a.id, 2)
+      const d = await addDeck(lib, a.id, 2)
       const app = new AppState(lib)
       app.dispatch({ type: 'selectDeck', deckId: d })
       const take = app.state.take
@@ -695,11 +695,11 @@ describe('AppState web decks', () => {
     }).id
   }
 
-  it('Next on a live web deck forwards ArrowRight once and keeps the same state', () => {
+  it('Next on a live web deck forwards ArrowRight once and keeps the same state', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const w = addWeb(lib, a.id)
-    addDeck(lib, a.id, 2)
+    await addDeck(lib, a.id, 2)
     const forward = vi.fn()
     const app = new AppState(lib, false, undefined, () => true, forward)
     app.dispatch({ type: 'selectDeck', deckId: w })
@@ -716,11 +716,11 @@ describe('AppState web decks', () => {
     expect(cb).not.toHaveBeenCalled()
   })
 
-  it('with Interact on, Next and Prev send no key and never move the position', () => {
+  it('with Interact on, Next and Prev send no key and never move the position', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const w = addWeb(lib, a.id)
-    addDeck(lib, a.id, 2)
+    await addDeck(lib, a.id, 2)
     const forward = vi.fn()
     let interact = false
     const app = new AppState(
@@ -760,10 +760,10 @@ describe('AppState web decks', () => {
     expect(forward).not.toHaveBeenCalled()
   })
 
-  it('taking a web deck that is not ready is refused; once ready it goes live', () => {
+  it('taking a web deck that is not ready is refused; once ready it goes live', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 2)
+    const d = await addDeck(lib, a.id, 2)
     const w = addWeb(lib, a.id)
     let ready = false
     const app = new AppState(lib, false, undefined, (id) => id === w && ready)
@@ -776,10 +776,10 @@ describe('AppState web decks', () => {
     expect(app.dispatch({ type: 'nextDeck' }).shown).toMatchObject({ deckId: w })
   })
 
-  it('a frozen preview move onto a not-ready web deck is allowed (nothing goes on air)', () => {
+  it('a frozen preview move onto a not-ready web deck is allowed (nothing goes on air)', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 2)
+    const d = await addDeck(lib, a.id, 2)
     const w = addWeb(lib, a.id)
     const app = new AppState(lib, false, undefined, () => false)
     app.dispatch({ type: 'selectDeck', deckId: d })
@@ -805,10 +805,10 @@ describe('AppState web decks', () => {
     expect(app.dispatch({ type: 'toggleKv' }).webHold).toBe(false)
   })
 
-  it('setWebHold(true) without a web deck on air does nothing', () => {
+  it('setWebHold(true) without a web deck on air does nothing', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 2)
+    const d = await addDeck(lib, a.id, 2)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: d })
     const before = app.state
@@ -887,12 +887,12 @@ describe('AppState web decks', () => {
     expect(s.webHold).toBe(false)
   })
 
-  it('switching events keeps the live web deck on air', () => {
+  it('switching events keeps the live web deck on air', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
     const b = lib.createEvent('B')
     const w = addWeb(lib, a.id)
-    addDeck(lib, b.id, 1)
+    await addDeck(lib, b.id, 1)
     const app = new AppState(lib)
     app.dispatch({ type: 'selectDeck', deckId: w })
     const s = app.setEvent(b.id)
@@ -900,26 +900,28 @@ describe('AppState web decks', () => {
   })
 
   describe('native engine gate', () => {
-    function addNative(lib: Library, eventId: string): string {
+    async function addNative(lib: Library, eventId: string): Promise<string> {
       const slides = [2, 0].map((clicks, i) => {
         const p = path.join(src, `nat-${i}.png`)
         fs.writeFileSync(p, `png-${i}`)
         return { pngPath: p, notes: '', clicks }
       })
-      return lib.addDeck(eventId, {
-        name: 'Nat',
-        source: 'pptx',
-        width: 1920,
-        height: 1080,
-        slides,
-        playback: 'native'
-      }).id
+      return (
+        await lib.addDeck(eventId, {
+          name: 'Nat',
+          source: 'pptx',
+          width: 1920,
+          height: 1080,
+          slides,
+          playback: 'native'
+        })
+      ).id
     }
 
-    it('takes a native deck natively when the engine is ready and steps without a take', () => {
+    it('takes a native deck natively when the engine is ready and steps without a take', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
-      const d = addNative(lib, a.id)
+      const d = await addNative(lib, a.id)
       const app = new AppState(lib, false, undefined, undefined, undefined, () => true)
       const s = app.dispatch({ type: 'selectDeck', deckId: d })
       expect(s.shown).toMatchObject({ playback: 'native', step: 0 })
@@ -928,20 +930,20 @@ describe('AppState web decks', () => {
       expect(s2.take).toBe(s.take)
     })
 
-    it('falls back to images for a take while the engine is not ready', () => {
+    it('falls back to images for a take while the engine is not ready', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
-      const d = addNative(lib, a.id)
+      const d = await addNative(lib, a.id)
       const app = new AppState(lib, false, undefined, undefined, undefined, () => false)
       const s = app.dispatch({ type: 'selectDeck', deckId: d })
       expect(s.shown).toMatchObject({ playback: 'images', step: 0 })
       expect(app.dispatch({ type: 'next' }).index).toBe(1)
     })
 
-    it('resumeNative is refused while the engine is not ready', () => {
+    it('resumeNative is refused while the engine is not ready', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
-      const d = addNative(lib, a.id)
+      const d = await addNative(lib, a.id)
       let ready = true
       const app = new AppState(lib, false, undefined, undefined, undefined, () => ready)
       app.dispatch({ type: 'selectDeck', deckId: d })
@@ -961,12 +963,12 @@ describe('AppState web decks', () => {
     }
     const c720 = { width: 1280, height: 720 }
 
-    it('switching events keeps the output canvas and shown; a take moves the air', () => {
+    it('switching events keeps the output canvas and shown; a take moves the air', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
-      addDeck(lib, a.id, 2, 'a')
-      addDeck(lib, b.id, 2, 'b')
+      await addDeck(lib, a.id, 2, 'a')
+      await addDeck(lib, b.id, 2, 'b')
       lib.setEventCanvas(b.id, c720)
       const app = new AppState(lib)
       app.dispatch({ type: 'next' })
@@ -1014,12 +1016,12 @@ describe('AppState web decks', () => {
       expect(app.state).toMatchObject({ black: true, airEvent: a.id })
     })
 
-    it('K in B while A is live puts B on air; K off returns to A', () => {
+    it('K in B while A is live puts B on air; K off returns to A', async () => {
       const lib = new Library(root)
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
       lib.setKv(b.id, img('b.png'))
-      addDeck(lib, a.id, 2, 'a')
+      await addDeck(lib, a.id, 2, 'a')
       const app = new AppState(lib)
       app.dispatch({ type: 'next' })
       app.setEvent(b.id)
@@ -1029,12 +1031,12 @@ describe('AppState web decks', () => {
       expect(app.state.airEvent).toBe(a.id)
     })
 
-    it('removing the live deck keeps the air event; no events gives null', () => {
+    it('removing the live deck keeps the air event; no events gives null', async () => {
       const lib = new Library(root)
       expect(new AppState(lib).state.airEvent).toBeNull()
       const a = lib.createEvent('A')
       const b = lib.createEvent('B')
-      const d = addDeck(lib, a.id, 2, 'a')
+      const d = await addDeck(lib, a.id, 2, 'a')
       const app = new AppState(lib)
       app.dispatch({ type: 'selectDeck', deckId: d })
       app.setEvent(b.id)
@@ -1046,10 +1048,10 @@ describe('AppState web decks', () => {
 })
 
 describe('AppState offAir', () => {
-  it('after a take, offAir goes to STANDBY, keeps the air event and shows its KV', () => {
+  it('after a take, offAir goes to STANDBY, keeps the air event and shows its KV', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')
-    const d = addDeck(lib, a.id, 2)
+    const d = await addDeck(lib, a.id, 2)
     const kvPath = path.join(src, 'kv.png')
     fs.writeFileSync(kvPath, 'kv')
     const kv = lib.setKv(a.id, kvPath).kv

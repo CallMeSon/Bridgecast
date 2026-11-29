@@ -48,6 +48,7 @@ import {
   type EngineInfo
 } from './platform'
 import { readFolderDeck } from './import/folder'
+import { PageStaging } from './import/page-staging'
 import { readVideoDeck } from './import/video-file'
 import { grabPoster } from './import/grab-poster'
 import { VIDEO_EXTENSIONS_RE } from '../shared/video-file'
@@ -59,6 +60,7 @@ import type { ImportedDeck } from './import'
 import {
   isInside,
   kvMimeType,
+  parseKvThumbUrl,
   parseKvUrl,
   parseRange,
   parseSlideUrl,
@@ -145,6 +147,14 @@ import {
 } from './web/chrome-signin'
 import type { WebChromeStatus } from '../shared/web'
 import { GlobalClicker } from './clicker'
+import {
+  FakeKeyHook,
+  HelperKeyHook,
+  KeyHookSupervisor,
+  keyBridgeExePath,
+  type KeyHook
+} from './key-hook'
+import { sanitizeClickerKeys, type ClickerKeyId } from '../shared/clicker'
 
 import { setWebLogFile } from './web/web-log'
 import type { PageBackend } from './web/page-backend'
@@ -359,29 +369,36 @@ function videoMime(file: string): string | null {
 function registerSlideProtocol(root: string, lib: Library): void {
   protocol.handle('slide', async (req) => {
     // Forms: slide://<deckId>/<file> (a slide), slide://<deckId>/thumbs/<n>.jpg (its thumbnail) and slide://kv/<eventId>/<file> (an event's KV).
-    const kv = parseKvUrl(req.url)
+    const kvThumb = parseKvThumbUrl(req.url)
+    const kv = kvThumb ?? parseKvUrl(req.url)
     const thumb = kv ? null : parseThumbUrl(req.url)
     const parsed = kv || thumb ? null : parseSlideUrl(req.url)
     if (!kv && !thumb && !parsed) return new Response('Bad request', { status: 400 })
     try {
       const videoType = parsed ? videoMime(parsed.file) : null
-      const file = kv
-        ? lib.kvFilePath(kv.eventId, kv.file)
-        : thumb
-          ? await lib.thumbFilePath(thumb.deckId, thumb.file)
-          : videoType
-            ? lib.videoFilePath(parsed!.deckId, parsed!.file)
-            : lib.slideFilePath(parsed!.deckId, parsed!.file)
+      const file = kvThumb
+        ? await lib.kvThumbFilePath(kvThumb.eventId, kvThumb.file)
+        : kv
+          ? lib.kvFilePath(kv.eventId, kv.file)
+          : thumb
+            ? await lib.thumbFilePath(thumb.deckId, thumb.file)
+            : videoType
+              ? lib.videoFilePath(parsed!.deckId, parsed!.file)
+              : lib.slideFilePath(parsed!.deckId, parsed!.file)
       if (!isInside(root, file)) return new Response('Forbidden', { status: 403 })
       if (videoType) return await videoResponse(file, req.headers.get('range'), videoType)
       // A thumbnail is a JPEG, or the full PNG when generation failed.
-      const type = kv
-        ? kvMimeType(kv.file)
-        : file.endsWith('.pdf')
-          ? 'application/pdf'
-          : file.endsWith('.jpg')
-            ? 'image/jpeg'
-            : 'image/png'
+      // A KV thumbnail is a JPEG, or the KV itself when it could not be made.
+      const type =
+        kvThumb && path.basename(path.dirname(file)) === 'thumbs'
+          ? 'image/jpeg'
+          : kv
+            ? kvMimeType(kv.file)
+            : file.endsWith('.pdf')
+              ? 'application/pdf'
+              : file.endsWith('.jpg')
+                ? 'image/jpeg'
+                : 'image/png'
       if (!type) return new Response('Bad request', { status: 400 })
       const data = await fs.promises.readFile(file)
       return new Response(data, {
@@ -526,7 +543,7 @@ function registerIpc(
       if (isDirectory(job.path)) {
         const deck = readFolderDeck(job.path)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-        lib.addDeck(eventId, { ...deck, source: 'folder' })
+        await lib.addDeck(eventId, { ...deck, source: 'folder' })
         state.refresh()
         return
       }
@@ -547,7 +564,7 @@ function registerIpc(
             })
           } else {
             // Same source as a folder deck: playback, volume and the strip play mark are unchanged.
-            lib.addDeck(eventId, { ...deck, source: 'folder' })
+            await lib.addDeck(eventId, { ...deck, source: 'folder' })
           }
           state.refresh()
         } finally {
@@ -564,7 +581,7 @@ function registerIpc(
       try {
         const deck = await importPptx(job.path, out, IMPORT_WIDTH)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-        lib.addDeck(eventId, {
+        await lib.addDeck(eventId, {
           ...deck,
           source: 'pptx',
           playback: defaultPlayback('pptx', deck.isStatic)
@@ -597,6 +614,7 @@ function registerIpc(
   )
   if (process.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptImportQueue', { configurable: true, value: queue })
+    Object.defineProperty(globalThis, '__pptLibrary', { configurable: true, value: lib })
   }
 
   const slideManager = slideShow.manager
@@ -739,6 +757,8 @@ function registerIpc(
     }
   })
 
+  const staging = new PageStaging(tempDir)
+  handle(Invoke.decksStagePage, (batch, png) => staging.add(batch, png))
   handle(Invoke.decksAddRendered, async (eventId, payload: RenderedDeck) => {
     assertString(eventId, 'Event ID')
     const source = payload?.source === 'image' ? 'image' : payload?.source === 'pdf' ? 'pdf' : null
@@ -746,7 +766,10 @@ function registerIpc(
       throw new Error('The import result is not valid. Try importing the file again.')
     }
     const what = source === 'pdf' ? 'PDF' : 'image'
-    if (!payload || !Array.isArray(payload.pages) || payload.pages.length === 0) {
+    // Pages sent ahead one by one: already on disk.
+    const staged = payload.staged !== undefined ? staging.take(payload.staged) : null
+    if (staged) payload = { ...payload, pages: [] }
+    else if (!payload || !Array.isArray(payload.pages) || payload.pages.length === 0) {
       throw new Error(`The ${what} render result is empty. Try importing the ${what} again.`)
     }
     if (!payload.pages.every((p) => p instanceof Uint8Array)) {
@@ -754,17 +777,19 @@ function registerIpc(
     }
     const conv =
       source === 'pdf' && payload.sourcePath ? converted.get(payload.sourcePath) : undefined
-    const out = tempDir()
+    const out = staged?.dir ?? tempDir()
     try {
       // Async writes keep the main process responsive.
-      const slides = await Promise.all(
-        payload.pages.map(async (page, i) => {
-          const pngPath = join(out, `${String(i + 1).padStart(3, '0')}.png`)
-          await fs.promises.writeFile(pngPath, page)
-          return { pngPath, notes: String(payload.notes?.[i] ?? '') }
-        })
-      )
-      const deck = lib.addDeck(eventId, {
+      const slides = staged
+        ? staged.pages.map((pngPath, i) => ({ pngPath, notes: String(payload.notes?.[i] ?? '') }))
+        : await Promise.all(
+            payload.pages.map(async (page, i) => {
+              const pngPath = join(out, `${String(i + 1).padStart(3, '0')}.png`)
+              await fs.promises.writeFile(pngPath, page)
+              return { pngPath, notes: String(payload.notes?.[i] ?? '') }
+            })
+          )
+      const deck = await lib.addDeck(eventId, {
         name: String(payload.name),
         source,
         width: Number(payload.width),
@@ -1013,6 +1038,14 @@ function registerIpc(
     clicker.sync()
     return clicker.status()
   })
+  appHandle(Invoke.clickerSetKeys, (e, keys) => {
+    operatorOnly(e)
+    if (!Array.isArray(keys))
+      throw new Error('The clicker keys are not valid. Reload the app, then try again.')
+    settings.saveClickerKeys(sanitizeClickerKeys(keys))
+    clicker.sync()
+    return clicker.status()
+  })
   handle(Invoke.appVersion, () => app.getVersion())
 
   handle(Invoke.displaysList, () => hdmi.displays())
@@ -1076,9 +1109,8 @@ function registerIpc(
   state.onChange((s) => {
     broadcast(Broadcast.programState, s)
     // The Canvas may differ (event override, machine default): the OMT frame size follows it.
+    // So does the sent rectangle: what is on air may be a Fit slide now, or not.
     net.canvasChanged()
-    // What is on air may be a Fit slide now, or not: the sent rectangle follows it.
-    net.contentChanged()
     // The output has a new owner: its saved outputs (if any) take over.
     if (s.airEvent !== outputOwner) {
       outputOwner = s.airEvent
@@ -1217,7 +1249,9 @@ function createWebPageBackend(o: {
     onFallback: o.onFallback
   })
   const backend = new WebView2PageBackend(supervisor, {
-    getSources: (types) => desktopCapturer.getSources({ types }),
+    // Only the source id is read: no thumbnails (they cost a capture and scale of every window).
+    getSources: (types) =>
+      desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } }),
     // Park the page window outside every display: Windows capture draws the mouse pointer
     // into the frame when it is inside the window, and the operator's pointer lives on the
     // operator display. Verified: frames keep arriving from a parked window.
@@ -1506,6 +1540,10 @@ class SettingsStore {
     return this.save({ ...this.settings, globalClicker })
   }
 
+  saveClickerKeys(clickerKeys: ClickerKeyId[]): Settings {
+    return this.save({ ...this.settings, clickerKeys })
+  }
+
   saveAutoAdvance(autoAdvance: boolean): Settings {
     return this.save({ ...this.settings, autoAdvance })
   }
@@ -1587,6 +1625,29 @@ function createHdmiOutput(settings: SettingsStore, guard: DesktopGuard | null): 
     })
   }
   return hdmi
+}
+
+/**
+ * The clicker's keyboard hook: key-bridge.exe on Windows, none elsewhere (globalShortcut). Tests
+ * never install a real hook: with PPT_OUTPUT_DUMP only PPT_KEY_HOOK_FAKE=1|missing gives one.
+ */
+function keyHookFactory(): (() => KeyHook) | null {
+  if (process.env['PPT_OUTPUT_DUMP']) {
+    const fake = process.env['PPT_KEY_HOOK_FAKE']
+    if (!fake) return null
+    return () => {
+      const hook = new FakeKeyHook({ missing: fake === 'missing' })
+      Object.defineProperty(globalThis, '__pptKeyHook', { configurable: true, value: hook })
+      return hook
+    }
+  }
+  if (process.platform !== 'win32') return null
+  const exe = keyBridgeExePath({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath()
+  })
+  return () => new HelperKeyHook({ exe, parentPid: process.pid })
 }
 
 /**
@@ -1779,11 +1840,7 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
         const d = net.debug
         return {
           windows: d.windowExists ? 1 : 0,
-          targets: (d.frames?.targets ?? []).map((t) => ({
-            id: t.id,
-            frames: t.frames,
-            lastPx: t.lastPx
-          }))
+          targets: d.frames?.targets ?? []
         }
       }
     })
@@ -1950,10 +2007,20 @@ Location: ${root}`
     }
   })
   const hdmi = createHdmiOutput(settings, desktopGuard)
-  // Presentation clicker: PageUp/PageDown and the arrows while Bridgecast is in the background.
+  // Presentation clicker: the picked keys while on air and Bridgecast is in the background.
   // They go through AppState.dispatch, the same path as the operator window's own keys (web
   // page key forwarding, engine gates and the native slide show all hang off that).
+  const createKeyHook = keyHookFactory()
+  const keyHook = createKeyHook
+    ? new KeyHookSupervisor({
+        create: createKeyHook,
+        onKey: (vk) => clicker.hookKey(vk),
+        onChange: () => clicker.sync(),
+        warn: (m) => console.warn(m)
+      })
+    : undefined
   const clicker: GlobalClicker = new GlobalClicker({
+    hook: keyHook,
     register: (accelerator, cb) => globalShortcut.register(accelerator, cb),
     unregister: (accelerator) => globalShortcut.unregister(accelerator),
     dispatch: (action) => void state.dispatch(action),
@@ -1962,9 +2029,12 @@ Location: ${root}`
     bridgecastFocused: () =>
       BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()),
     wayland: process.platform === 'linux' && sessionType === 'wayland',
+    onAir: () => state.state.shown !== null,
+    keys: () => settings.get().clickerKeys,
     onChange: (st) => broadcast(Broadcast.clickerStatus, st),
     warn: (m) => console.warn(m)
   })
+  state.onChange(() => clicker.sync())
   app.on('browser-window-focus', () => clicker.sync())
   app.on('browser-window-blur', () => clicker.sync())
   app.on('will-quit', () => clicker.dispose())

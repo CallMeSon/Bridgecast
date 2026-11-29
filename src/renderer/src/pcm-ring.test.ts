@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { PcmRing } from './pcm-ring'
+import { PcmActivity, PcmRing } from './pcm-ring'
 
 const block = (start: number, n: number): { data: Float32Array; samples: number } => {
   const data = new Float32Array(n * 2)
@@ -52,5 +52,31 @@ describe('PcmRing', () => {
     r.write({ data: new Float32Array(3), samples: 2 })
     r.write({ data: new Float32Array(0), samples: 0 })
     expect(r.buffered).toBe(0)
+  })
+})
+
+describe('PcmActivity', () => {
+  it('starts on the first block and stops after the given quiet render quanta', () => {
+    const a = new PcmActivity(3)
+    expect(a.quantum(0)).toBe(false) // never started
+    expect(a.wrote()).toBe(true)
+    expect(a.wrote()).toBe(false)
+    expect(a.quantum(480)).toBe(false)
+    expect(a.quantum(0)).toBe(false)
+    expect(a.quantum(0)).toBe(false)
+    expect(a.quantum(0)).toBe(true) // three quiet quanta
+    expect(a.quantum(0)).toBe(false)
+    expect(a.wrote()).toBe(true)
+  })
+
+  it('a short gap in the sound does not stop it', () => {
+    const a = new PcmActivity(3)
+    a.wrote()
+    a.quantum(0)
+    a.quantum(0)
+    a.wrote()
+    expect(a.quantum(0)).toBe(false)
+    expect(a.quantum(0)).toBe(false)
+    expect(a.quantum(0)).toBe(true)
   })
 })

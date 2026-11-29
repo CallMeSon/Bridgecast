@@ -41,6 +41,9 @@ interface PageState {
   audioPipe: string | null
   canvas: PageSize
   lastNav?: WebNavState
+  /** What the helper was last told; undefined = not told yet. */
+  live?: boolean
+  muted?: boolean
 }
 
 /**
@@ -162,7 +165,9 @@ export class WebView2PageBackend implements PageBackend {
   }
 
   setLive(deckId: string, live: boolean): void {
-    if (!this.pages.has(deckId)) return
+    const p = this.pages.get(deckId)
+    if (!p || p.live === live) return
+    p.live = live
     this.engine.setLive(deckId, live)
   }
 
@@ -272,8 +277,11 @@ export class WebView2PageBackend implements PageBackend {
   }
 
   setMuted(deckId: string, muted: boolean): void {
-    if (!this.pages.has(deckId)) return
-    void this.engine.setMuted(deckId, muted).catch(() => undefined)
+    const p = this.pages.get(deckId)
+    if (!p || p.muted === muted) return
+    p.muted = muted
+    // A failed request is sent again with the next change of the Program.
+    void this.engine.setMuted(deckId, muted).catch(() => (p.muted = undefined))
   }
 
   /** After the supervisor restarted the helper: the pages have new windows and pipes. */
@@ -283,6 +291,9 @@ export class WebView2PageBackend implements PageBackend {
       if (!p) continue
       p.windowId = r.windowId
       p.audioPipe = r.audioPipe
+      // The new helper process knows neither.
+      p.live = undefined
+      p.muted = undefined
     }
   }
 

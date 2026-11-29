@@ -11,7 +11,21 @@ Versions restart at 0.x because the app is in development.
 
 ### Changed
 
-- Deck volume now goes from 0 to 400% (it was 0 to 100%). Saved decks keep their value. Boost above 100% does not apply to PowerPoint decks while their sound plays outside the app.
+- Deck volume now goes from 0 to 400% (it was 0 to 200%). Saved decks keep their value. Boost above 100% does not apply to PowerPoint decks while their sound plays outside the app.
+
+## [0.2.4] - 2026-11-29
+
+### Added
+
+- Sound of the deck on air in the transport bar: a mute button and a volume slider next to the Program sound meter always set the deck that is on air, never the selected one. Both are saved to that deck, so the level is already right on its next take. They are off while no deck is on air. With keyboard focus there, arrow keys and Space act on these controls and not on the slides; Escape gives the keys back. After a mouse click the keys stay with the slides.
+- Deck volume goes up to 200% for quiet videos (deck menu > Sound…, Deck settings and the transport bar). A mark shows 100%, and above it a hint says the boost can distort loud parts. Master volume stays at 100%. Older builds clip a saved deck level above 100 to 100.
+- Monitor device (Settings > Sound and the Sound chip popover): Monitor, the headphones button, can play on its own device while the audience hears the output device. The default is "Same as output device"; if the saved device is not connected, Monitor plays on the output device.
+- Linux and macOS: the default audio device is labelled "Default (system)" instead of "Default (Windows)". The private LibreOffice sound sink is no longer listed as a device.
+
+### Fixed
+
+- Deck settings now follows volume and mute changes made in the transport bar. Before, it kept the old level, and using its mute could save that old level over the new one.
+- A muted deck's volume slider and number are dimmed, so the level no longer looks like it is being heard. The slider can still be moved.
 
 ## [0.2.3] - 2026-11-27
 

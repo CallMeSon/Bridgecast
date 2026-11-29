@@ -9,6 +9,8 @@ export interface PdfPageHooks {
   onFailed: (why: unknown) => void
   /** Fires once, when the page is drawn or the poster takes over. */
   onReady: () => void
+  /** The draw is no longer wanted before it finished (the layer went away or resized). */
+  cancel?: () => void
   log?: (msg: string, why?: unknown) => void
 }
 
@@ -16,6 +18,7 @@ export interface PdfPageHooks {
 export function showPdfPage(h: PdfPageHooks, label: string): () => void {
   const log = h.log ?? ((m, w) => console.error(m, w))
   let live = true
+  let settled = false
   let signalled = false
   const signal = (): void => {
     if (signalled) return
@@ -40,8 +43,12 @@ export function showPdfPage(h: PdfPageHooks, label: string): () => void {
       h.onFailed(e)
       signal()
     })
-    .finally(() => clearTimeout(giveUp))
+    .finally(() => {
+      settled = true
+      clearTimeout(giveUp)
+    })
   return () => {
+    if (live && !settled) h.cancel?.()
     live = false
     clearTimeout(giveUp)
   }

@@ -18,6 +18,7 @@ import type { MonitorSound } from '../use-monitor-sound'
 import { DeckSound } from './DeckSound'
 import { MixerFader } from './MixerFader'
 import { useDebouncedSave } from './useDebouncedSave'
+import { useDeckAudioDraft } from './useDeckAudioDraft'
 import { ZoneMeter } from './ZoneMeter'
 
 interface Props {
@@ -30,7 +31,7 @@ interface Props {
   audioRoute: AudioRouteMode
   /** The tab is visible: only then does a meter run. */
   active: boolean
-  onDeckAudio(deckId: string, a: DeckAudio): void
+  onDeckAudio(deckId: string, a: DeckAudio): Promise<unknown> | void
   onMasterVolume(v: number): void
   onToggleMute(): void
   onToggleMonitor(): void
@@ -183,25 +184,13 @@ function DeckStrip({
   sound: MonitorSound
   active: boolean
   masterMuted: boolean
-  onDeckAudio(deckId: string, a: DeckAudio): void
+  onDeckAudio(deckId: string, a: DeckAudio): Promise<unknown> | void
   onOpenSound(deckId: string, at: { x: number; y: number }): void
   gearRef(el: HTMLButtonElement | null): void
 }): React.JSX.Element {
   const id = useId()
-  const [a, setA] = useState<DeckAudio>({ volume: strip.volume, muted: strip.muted })
-  const save = useDebouncedSave<DeckAudio>((next) => onDeckAudio(strip.deckId, next))
-
-  // Follow a save that came from elsewhere (Deck settings), but never overwrite a pending edit.
-  const [seen, setSeen] = useState({ volume: strip.volume, muted: strip.muted })
-  if (seen.volume !== strip.volume || seen.muted !== strip.muted) {
-    setSeen({ volume: strip.volume, muted: strip.muted })
-    if (!save.pending()) setA({ volume: strip.volume, muted: strip.muted })
-  }
-
-  const change = (next: DeckAudio): void => {
-    setA(next)
-    save.schedule(next)
-  }
+  const [a, edit] = useDeckAudioDraft({ volume: strip.volume, muted: strip.muted })
+  const change = (next: DeckAudio): void => edit(next, (v) => onDeckAudio(strip.deckId, v))
 
   return (
     <div

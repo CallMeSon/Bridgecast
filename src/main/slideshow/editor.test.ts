@@ -84,11 +84,15 @@ async function save(text: string): Promise<void> {
   watchCb?.()
 }
 
+// The files are copied with real (not faked) disk reads and writes: give them time.
+const realSetTimeout = globalThis.setTimeout
 const settle = async (ms = EDIT_DEBOUNCE_MS): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms)
+  await new Promise((r) => realSetTimeout(r, 100))
+  await vi.advanceTimersByTimeAsync(0)
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers()
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'ed-root-'))
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ed-tmp-'))
@@ -109,7 +113,7 @@ beforeEach(() => {
     }
   )
   const ev = lib.createEvent('E')
-  const deck = lib.addDeck(ev.id, {
+  const deck = await lib.addDeck(ev.id, {
     name: 'Keynote',
     source: 'pptx',
     width: 1920,
@@ -167,7 +171,7 @@ describe('DeckEditor', () => {
 
   it('a deck that is not a PowerPoint deck cannot be edited', async () => {
     const ev = lib.listEvents()[0]
-    const pdf = lib.addDeck(ev.id, {
+    const pdf = await lib.addDeck(ev.id, {
       name: 'P',
       source: 'pdf',
       width: 1,

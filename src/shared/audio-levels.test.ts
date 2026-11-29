@@ -36,9 +36,20 @@ describe('sanitizeVolume', () => {
     }
     expect(sanitizeVolume(undefined, 70)).toBe(70)
   })
+
+  it('clamps to the given max', () => {
+    expect(sanitizeVolume(150, 100, 200)).toBe(150)
+    expect(sanitizeVolume(250, 100, 200)).toBe(200)
+    expect(sanitizeVolume(150)).toBe(100)
+  })
 })
 
 describe('sanitizeDeckAudio', () => {
+  it('a deck may be boosted to 400', () => {
+    expect(sanitizeDeckAudio({ volume: 150, muted: false }).volume).toBe(150)
+    expect(sanitizeDeckAudio({ volume: 999, muted: false }).volume).toBe(400)
+  })
+
   it('keeps valid values', () => {
     expect(sanitizeDeckAudio({ volume: 40, muted: true })).toEqual({ volume: 40, muted: true })
   })
@@ -60,6 +71,12 @@ describe('effectiveGain', () => {
 
   it('is 1 at full deck and master volume', () => {
     expect(effectiveGain({ volume: 100, muted: false }, master)).toBe(1)
+  })
+
+  it('a boosted deck gives a gain above 1', () => {
+    expect(effectiveGain({ volume: 150, muted: false }, { masterVolume: 100, muted: false })).toBe(
+      1.5
+    )
   })
 
   it('multiplies deck and master', () => {

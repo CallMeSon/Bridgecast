@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { NetId } from '../net/sender-binding'
 import type { ContentRect } from '../../shared/canvas'
 import {
@@ -9,6 +9,7 @@ import {
   type OmtSettings
 } from '../../shared/omt'
 import {
+  MAX_AUDIO_IN_FLIGHT,
   NetController,
   type OmtDeps,
   type OmtWindowLike,
@@ -18,13 +19,31 @@ import {
 
 const frameBuf = (w = 1920, h = 1080): ArrayBuffer => new ArrayBuffer(w * h * 4)
 
+/** What the window does on paint: hands out a copy of the asked part of `data`. */
+function paint(win: { h: WindowHandlers }, w: number, h: number, data: ArrayBuffer): void {
+  win.h.onPaint(w, h, (r) => {
+    if (r.width === w && r.height === h) return data
+    const out = new Uint8Array(r.width * r.height * 4)
+    for (let y = 0; y < r.height; y++) {
+      const from = ((r.y + y) * w + r.x) * 4
+      out.set(new Uint8Array(data, from, r.width * 4), y * r.width * 4)
+    }
+    return out.buffer
+  })
+}
+
 class FakeWorker implements WorkerLike {
   posted: { m: { type: string; [k: string]: unknown }; transfer?: unknown[] }[] = []
   terminated = false
   hangTerminate = false
+  /** A worker that keeps up; false stands for one stuck in a native send. */
+  autoAck = true
   private ls: Record<string, ((a?: unknown) => void)[]> = {}
   postMessage(m: unknown, transfer?: unknown[]): void {
     this.posted.push({ m: m as { type: string }, transfer })
+    const type = (m as { type: string }).type
+    if (this.autoAck && (type === 'frame' || type === 'audio'))
+      this.emit('message', { type: 'ack', kind: type === 'frame' ? 'video' : 'audio' })
   }
   on(ev: string, fn: (a?: unknown) => void): void {
     ;(this.ls[ev] ??= []).push(fn)
@@ -59,6 +78,10 @@ class FakeWindow implements OmtWindowLike {
   }
   invalidate(): void {
     this.invalidates++
+  }
+  repaints = 0
+  repaint(): void {
+    this.repaints++
   }
   destroy(): void {
     this.destroyed = true
@@ -182,11 +205,11 @@ describe('NetController', () => {
     t.out.start()
     const w = t.workers[0]
     const before = w.posted.length
-    t.windows[0].h.onPaint(1920, 1080, frameBuf())
+    paint(t.windows[0], 1920, 1080, frameBuf())
     expect(w.posted.length).toBe(before)
     t.windows[0].h.onReady()
     const ab = frameBuf()
-    t.windows[0].h.onPaint(1920, 1080, ab)
+    paint(t.windows[0], 1920, 1080, ab)
     const last = w.posted[w.posted.length - 1]
     expect(last.m).toMatchObject({ type: 'frame', width: 1920, height: 1080 })
     expect(last.transfer).toEqual([ab])
@@ -293,6 +316,23 @@ describe('NetController', () => {
     expect(starts[1]).toMatchObject({ type: 'start' })
   })
 
+  it('after a resize, the first frame at the new size asks the page to repaint its canvases once', () => {
+    // Offscreen, a resize can drop what a canvas showed (seen: black frames until the next slide).
+    const t = setup({ enabled: true })
+    t.out.start()
+    t.setCanvas({ width: 3840, height: 1080 })
+    t.out.canvasChanged()
+    paint(t.windows[0], 1920, 1080, frameBuf()) // a frame of the old size: not yet
+    expect(t.windows[0].repaints).toBe(0)
+    paint(t.windows[0], 3840, 1080, new ArrayBuffer(3840 * 1080 * 4))
+    paint(t.windows[0], 3840, 1080, new ArrayBuffer(3840 * 1080 * 4))
+    expect(t.windows[0].repaints).toBe(1)
+    t.setCanvas({ width: 1920, height: 1080 })
+    t.out.canvasChanged()
+    paint(t.windows[0], 1920, 1080, frameBuf())
+    expect(t.windows[0].repaints).toBe(2)
+  })
+
   it('two quick changes while waiting add the target only once, with the last name', () => {
     const t = setup({ enabled: true })
     t.out.start()
@@ -317,10 +357,10 @@ describe('NetController', () => {
     expect(w.posted.length).toBe(n)
     t.fire(1000)
     expect(t.windows).toHaveLength(2)
-    t.windows[1].h.onPaint(1920, 1080, frameBuf())
+    paint(t.windows[1], 1920, 1080, frameBuf())
     expect(w.posted.length).toBe(n)
     t.windows[1].h.onReady()
-    t.windows[1].h.onPaint(1920, 1080, frameBuf())
+    paint(t.windows[1], 1920, 1080, frameBuf())
     expect(w.posted.length).toBe(n + 1)
   })
 
@@ -436,10 +476,10 @@ describe('NetController', () => {
     t.out.start()
     t.windows[0].h.onReady()
     const n = t.workers[0].posted.length
-    t.windows[0].h.onPaint(1920, 1080, new ArrayBuffer(100))
-    t.windows[0].h.onPaint(1920, 1028, frameBuf(1920, 1028))
+    paint(t.windows[0], 1920, 1080, new ArrayBuffer(100))
+    paint(t.windows[0], 1920, 1028, frameBuf(1920, 1028))
     expect(t.workers[0].posted.length).toBe(n)
-    t.windows[0].h.onPaint(1920, 1080, frameBuf())
+    paint(t.windows[0], 1920, 1080, frameBuf())
     expect(t.workers[0].posted.length).toBe(n + 1)
   })
 
@@ -789,7 +829,7 @@ describe('NetController sends the content rect', () => {
     expect(starts(t.workers[0]).at(-1)).toMatchObject({ type: 'start' })
 
     const src = picture()
-    t.windows[0].h.onPaint(1920, 1080, src)
+    paint(t.windows[0], 1920, 1080, src)
     const f = frames(t.workers[0]).at(-1)!
     expect(f.m).toMatchObject({ width: 1440, height: 1080 })
     const data = f.m.data as ArrayBuffer
@@ -808,18 +848,18 @@ describe('NetController sends the content rect', () => {
     const t = setup({ enabled: true })
     t.out.start()
     t.windows[0].h.onReady()
-    t.windows[0].h.onPaint(1920, 1080, picture())
+    paint(t.windows[0], 1920, 1080, picture())
     const before = t.workers[0].posted.length
     t.setRect(fourThree)
     t.out.contentChanged()
-    t.windows[0].h.onPaint(1920, 1080, picture())
+    paint(t.windows[0], 1920, 1080, picture())
     expect(types(t.workers[0], before)).toEqual(['stop'])
     const inv = t.windows[0].invalidates
     t.fire(1000)
     // The new sender starts; the ready window is asked for a fresh picture, not sent black.
     expect(types(t.workers[0], before)).toEqual(['stop', 'start'])
     expect(t.windows[0].invalidates).toBe(inv + 1)
-    t.windows[0].h.onPaint(1920, 1080, picture())
+    paint(t.windows[0], 1920, 1080, picture())
     expect(frames(t.workers[0]).at(-1)!.m).toMatchObject({ width: 1440, height: 1080 })
   })
 
@@ -827,7 +867,7 @@ describe('NetController sends the content rect', () => {
     const t = setup({ enabled: true })
     t.out.start()
     t.windows[0].h.onReady()
-    t.windows[0].h.onPaint(1920, 1080, picture())
+    paint(t.windows[0], 1920, 1080, picture())
     t.windows[0].h.onGone()
     const before = t.workers[0].posted.length
     t.setRect(fourThree)
@@ -836,7 +876,7 @@ describe('NetController sends the content rect', () => {
     expect(t.windows).toHaveLength(2)
     expect(types(t.workers[0], before)).toEqual(['stop', 'start'])
     t.windows[1].h.onReady()
-    t.windows[1].h.onPaint(1920, 1080, picture())
+    paint(t.windows[1], 1920, 1080, picture())
     expect(frames(t.workers[0]).at(-1)!.m).toMatchObject({ width: 1440, height: 1080 })
   })
 
@@ -852,7 +892,7 @@ describe('NetController sends the content rect', () => {
     t.out.contentChanged()
     expect(types(t.workers[0]).filter((x) => x === 'stop')).toHaveLength(stops)
     const src = picture()
-    t.windows[0].h.onPaint(1920, 1080, src)
+    paint(t.windows[0], 1920, 1080, src)
     const data = frames(t.workers[0]).at(-1)!.m.data as ArrayBuffer
     expect(new Uint8Array(data).subarray(0, 4)).toEqual(
       new Uint8Array(src).subarray(200 * 4, 200 * 4 + 4)
@@ -881,7 +921,7 @@ describe('NetController sends the content rect', () => {
     t.out.contentChanged()
     expect(types(t.workers[0])).not.toContain('stop')
     const ab = picture()
-    t.windows[0].h.onPaint(1920, 1080, ab)
+    paint(t.windows[0], 1920, 1080, ab)
     expect(frames(t.workers[0]).at(-1)!.m).toMatchObject({ width: 1920, height: 1080, data: ab })
   })
 
@@ -899,10 +939,92 @@ describe('NetController sends the content rect', () => {
     expect(starts(t.workers[0]).at(-1)).toMatchObject({ type: 'start' })
     const before = t.workers[0].posted.length
     const ab = picture()
-    t.windows[0].h.onPaint(1920, 1080, ab)
+    paint(t.windows[0], 1920, 1080, ab)
     const last = t.workers[0].posted[t.workers[0].posted.length - 1]
     expect(t.workers[0].posted.length).toBe(before + 1)
     expect(last.m).toMatchObject({ type: 'frame', width: 1920, height: 1080, data: ab })
     expect(last.transfer).toEqual([ab])
+  })
+})
+
+describe('NetController load', () => {
+  const frames = (w: FakeWorker): unknown[] => w.posted.filter((p) => p.m.type === 'frame')
+  const running = (): Rig => {
+    const t = setup({ enabled: true })
+    t.out.start()
+    t.windows[0].h.onReady()
+    return t
+  }
+  const status = (t: Rig, id: NetId, state: string): void =>
+    t.workers[0].emit('message', { type: 'status', id, status: { state } })
+
+  it('keeps two frames in flight, then only the newest one, and says so once', () => {
+    const t = running()
+    const w = t.workers[0]
+    w.autoAck = false
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const before = frames(w).length
+    const sent = [1, 2, 3, 4, 5].map((n) => {
+      const data = frameBuf()
+      new Uint8Array(data)[0] = n
+      paint(t.windows[0], 1920, 1080, data)
+      return data
+    })
+    expect(frames(w).length - before).toBeLessThanOrEqual(2)
+    const stalled = frames(w).length
+    w.emit('message', { type: 'ack', kind: 'video' })
+    expect(frames(w)).toHaveLength(stalled + 1)
+    expect((w.posted.at(-1)!.m as unknown as { data: ArrayBuffer }).data).toBe(sent[4])
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('caps the sound in flight and keeps its order', () => {
+    const t = running()
+    const w = t.workers[0]
+    w.autoAck = false
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (let i = 0; i < 80; i++) t.windows[0].h.onAudio(new Float32Array(960).fill(i), 480)
+    const audio = w.posted.filter((p) => p.m.type === 'audio')
+    expect(audio).toHaveLength(MAX_AUDIO_IN_FLIGHT)
+    expect(audio.map((p) => (p.m.data as Float32Array)[0])).toEqual([...Array(50).keys()])
+    warn.mockRestore()
+  })
+
+  it('copies nothing from a paint it will not send', () => {
+    const t = setup({ enabled: true })
+    t.out.start()
+    const copy = vi.fn()
+    t.windows[0].h.onPaint(1920, 1080, copy) // not ready yet
+    expect(copy).not.toHaveBeenCalled()
+  })
+
+  it('destroys the window when no target can send, and makes one for a new target', () => {
+    const t = running()
+    status(t, 'omt', 'error')
+    expect(t.windows[0].destroyed).toBe(true)
+    expect(t.out.windowActive).toBe(false)
+    t.out.apply(cfg({ enabled: true }, { enabled: true }))
+    expect(t.windows).toHaveLength(2)
+    expect(t.out.windowActive).toBe(true)
+  })
+
+  it('keeps the window while one of two targets can send', () => {
+    const t = setup({ enabled: true }, undefined, { enabled: true })
+    t.out.start()
+    status(t, 'ndi', 'error')
+    expect(t.windows[0].destroyed).toBe(false)
+    status(t, 'omt', 'error')
+    expect(t.windows[0].destroyed).toBe(true)
+  })
+
+  it('destroys the window after giving up on the worker', () => {
+    const t = running()
+    for (let i = 0; i < 3; i++) {
+      t.workers.at(-1)!.emit('exit')
+      t.fire(1000)
+    }
+    expect(t.statuses.at(-1)?.state).toBe('error')
+    expect(t.out.windowActive).toBe(false)
   })
 })

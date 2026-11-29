@@ -1,4 +1,4 @@
-import { pickSink, useAudioOutputs } from '../audio'
+import { defaultDeviceLabel, pickSink, useAudioOutputs } from '../audio'
 
 interface Props {
   id: string
@@ -6,16 +6,35 @@ interface Props {
   missingTestId: string
   deviceId: string | null
   disabled?: boolean
+  label?: string
+  /** Text of the first option, the one that saves null. */
+  defaultLabel?: string
+  hint?: string
+  missingText?: string
   onChange(deviceId: string | null): void
 }
 
-/** Output device `<select>` with the "saved device not connected" warning and hint. */
+/** The Monitor picker's texts, the same in Settings and the Sound popover. */
+export const MONITOR_PICKER = {
+  label: 'Monitor device',
+  defaultLabel: 'Same as output device',
+  hint: 'Where Monitor (headphones button) plays. The audience never hears this device.',
+  missingText: 'The saved Monitor device is not connected. Monitor plays on the output device.'
+} as const
+
+/** Audio device `<select>` with the "saved device not connected" warning and hint. */
 export function AudioDevicePicker({
   id,
   testId,
   missingTestId,
   deviceId,
   disabled,
+  label = 'Audio device',
+  defaultLabel = defaultDeviceLabel(navigator.platform),
+  hint = 'Sound of video slides plays on the HDMI output only.',
+  missingText = `The saved audio device is not connected. Sound plays on the ${
+    navigator.platform.startsWith('Win') ? 'Windows' : 'system'
+  } default device.`,
   onChange
 }: Props): React.JSX.Element {
   const outputs = useAudioOutputs()
@@ -23,7 +42,7 @@ export function AudioDevicePicker({
   const missing = outputs !== null && pickSink(deviceId, outputs).missing
   return (
     <div className="field">
-      <label htmlFor={id}>Audio device</label>
+      <label htmlFor={id}>{label}</label>
       <select
         id={id}
         className="text-input"
@@ -32,7 +51,7 @@ export function AudioDevicePicker({
         disabled={disabled}
         onChange={(e) => onChange(e.target.value || null)}
       >
-        <option value="">Default (Windows)</option>
+        <option value="">{defaultLabel}</option>
         {(outputs ?? []).map((d, i) => (
           <option key={d.deviceId} value={d.deviceId}>
             {d.label || `Audio device ${i + 1}`}
@@ -46,10 +65,10 @@ export function AudioDevicePicker({
       </select>
       {missing && (
         <p className="pop-status warn" role="status" data-testid={missingTestId}>
-          The saved audio device is not connected. Sound plays on the Windows default device.
+          {missingText}
         </p>
       )}
-      <span className="hint">Sound of video slides plays on the HDMI output only.</span>
+      <span className="hint">{hint}</span>
     </div>
   )
 }

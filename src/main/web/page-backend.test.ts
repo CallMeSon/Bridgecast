@@ -21,7 +21,9 @@ let engine: FakeWebEngine
 let backend: WebView2PageBackend
 let events: PageBackendEvents
 
-function make(parkAt?: (canvas: { width: number; height: number }) => { x: number; y: number }): void {
+function make(
+  parkAt?: (canvas: { width: number; height: number }) => { x: number; y: number }
+): void {
   engine = new FakeWebEngine()
   engine.open = async (deckId, o) => {
     engine.opened.set(deckId, o)
@@ -160,7 +162,13 @@ describe('PageBackend contract', () => {
   it('sends one key down and one key up for Next/Prev', async () => {
     await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
     backend.key('d1', 'ArrowRight')
-    expect(engine.inputs.map((i) => [i.ev.kind, (i.ev as { type?: string }).type, (i.ev as { keyCode?: string }).keyCode])).toEqual([
+    expect(
+      engine.inputs.map((i) => [
+        i.ev.kind,
+        (i.ev as { type?: string }).type,
+        (i.ev as { keyCode?: string }).keyCode
+      ])
+    ).toEqual([
       ['key', 'keyDown', 'ArrowRight'],
       ['key', 'keyUp', 'ArrowRight']
     ])
@@ -222,6 +230,27 @@ describe('PageBackend contract', () => {
     expect(engine.stopped).toEqual(['d1'])
   })
 
+  it('sends live and muted only when the value changes, and again after a restart', async () => {
+    await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
+    const live = vi.spyOn(engine, 'setLive')
+    const muted = vi.spyOn(engine, 'setMuted')
+    for (const value of [true, true, false, false]) {
+      backend.setLive('d1', value)
+      backend.setMuted('d1', value)
+    }
+    const changes = [
+      ['d1', true],
+      ['d1', false]
+    ]
+    expect(live.mock.calls).toEqual(changes)
+    expect(muted.mock.calls).toEqual(changes)
+    backend.applyReopened(new Map([['d1', { windowId: '1', audioPipe: null }]]))
+    backend.setLive('d1', false)
+    backend.setMuted('d1', false)
+    expect(live).toHaveBeenCalledTimes(3)
+    expect(muted).toHaveBeenCalledTimes(3)
+  })
+
   it('reports a hung page so WebHost can HOLD it', async () => {
     await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
     engine.emitHung('d1')
@@ -231,7 +260,13 @@ describe('PageBackend contract', () => {
   })
 
   it('passes the live flag to open', async () => {
-    await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default', live: true })
+    await backend.open('d1', {
+      url: 'https://a.b',
+      canvas,
+      zoom: 1,
+      profile: 'default',
+      live: true
+    })
     expect(engine.opened.get('d1')?.live).toBe(true)
   })
 
