@@ -4914,6 +4914,7 @@ button > svg,
   grid-column: 1 / -1;
   grid-row: 4;
   min-height: 12px;
+  white-space: nowrap;
 }
 .zmeter-scale {
   position: relative;

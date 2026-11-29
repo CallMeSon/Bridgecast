@@ -160,27 +160,51 @@ try {
   const toneFader = toneStrip.getByTestId('mixer-deck-fader')
   const savedVolume = async (id) => (await listDecks()).find((d) => d.id === id)?.audio?.volume
 
-  // --- A deck fader to 250 saves after the debounce; the readout; Deck settings follows ---
+  // No mixer interaction may change what is on the output.
+  const program = async () => {
+    const s = await state()
+    return JSON.stringify({ deckId: s.shown?.deckId, index: s.shown?.index, take: s.take })
+  }
+  let onAir = await program()
+  const kept = async (what) => {
+    const now = await program()
+    check(now === onAir, `${what} leaves the Program unchanged (${onAir} -> ${now})`)
+  }
+
+  // --- A deck fader to 250 saves after the debounce; the readout; the gear popover follows ---
   await toneFader.fill('250')
   await sleep(400)
   check((await savedVolume(toneId)) === 250, 'a fader at 250 saves audio.volume 250')
   check((await toneStrip.locator('.mfader-num').innerText()).trim() === '250%', 'readout says 250%')
   check((await toneStrip.locator('.mfader-db').innerText()).includes('+8 dB'), 'readout says +8 dB')
-  await toneStrip.getByTestId('mixer-deck-gear').click()
-  await win.getByRole('tab', { name: 'Controls' }).waitFor()
+  await kept('a deck fader')
+  // The gear on a strip that is not on air, then on the on-air strip: popover only.
+  const gearCheck = async (i, volume, what) => {
+    await strips.nth(i).getByTestId('mixer-deck-gear').click()
+    const popover = win.getByTestId('deck-sound')
+    await popover.waitFor()
+    check((await popover.locator('input[type=range]').inputValue()) === volume, `${what}: popover`)
+    await sleep(400)
+    await kept(what)
+    await win.keyboard.press('Escape')
+    await popover.waitFor({ state: 'detached' })
+  }
+  const offAir = ids.findIndex((id) => id !== JSON.parse(onAir).deckId)
+  await gearCheck(offAir, offAir === 0 ? '250' : '100', 'the gear of a non-air strip')
+  await deckBtn('tone').click()
+  await until(async () => (await state()).shown?.deckId === toneId, 'tone on air')
+  onAir = await program()
+  await gearCheck(0, '250', 'the gear of the ON AIR strip')
   check(
-    (await win.getByRole('tab', { name: 'Controls' }).getAttribute('aria-selected')) === 'true',
-    'the gear opens the Controls tab'
+    (await win.getByRole('tab', { name: 'Audio' }).getAttribute('aria-selected')) === 'true',
+    'the gear stays on the Audio tab'
   )
-  const slider = win.locator('[data-testid=deck-sound-fields] input[type=range]')
-  await until(async () => (await slider.inputValue()) === '250', 'Deck settings slider shows 250')
-  check(true, 'the Deck settings slider shows 250')
-  await win.getByRole('tab', { name: 'Audio' }).click()
 
   // --- Double-click resets; PageUp stays in the fader ---
   await toneFader.dblclick()
   await sleep(400)
   check((await savedVolume(toneId)) === 100, 'double-click resets the deck to 100')
+  await kept('double-click')
   const before = await state()
   await toneFader.focus()
   await win.keyboard.press('PageUp')
@@ -191,6 +215,11 @@ try {
     'PageUp in a fader does not step the Program'
   )
   check((await savedVolume(toneId)) === 110, 'PageUp raises the deck by 10')
+  for (const key of ['ArrowUp', 'ArrowDown', 'PageDown', 'Home', 'End']) {
+    await win.keyboard.press(key)
+  }
+  await sleep(400)
+  await kept('keys in a fader')
   await toneFader.dblclick()
   await sleep(400)
 
@@ -200,6 +229,7 @@ try {
   await master.fill('60')
   await sleep(500)
   check((await settings()).audio.masterVolume === 60, 'Master at 60 saves masterVolume 60')
+  await kept('the Master fader')
   await master.fill('100')
   await sleep(500)
 
@@ -221,6 +251,7 @@ try {
     'the mixer Mute follows the transport'
   )
   check(true, 'transport Mute and Master Mute share state')
+  await kept('strip and Master mute')
 
   // --- ON AIR moves; the Master meter hears the tone at 100% without a clip ---
   const tag = (i) => strips.nth(i).getByTestId('mixer-onair')
@@ -264,6 +295,11 @@ try {
     await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
   }
 
+  const buttonTops = await strips
+    .getByTestId('mixer-deck-gear')
+    .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+  check(new Set(buttonTops).size === 1, `strip buttons share one height (${buttonTops})`)
+
   // --- 400% clips, latches until clicked; a deck change clears it ---
   await toneFader.fill('400')
   await until(
@@ -282,9 +318,11 @@ try {
   await toneFader.fill('100')
   await sleep(1800)
   check((await meter.getAttribute('data-clip')) === 'true', 'CLIP stays lit until clicked')
+  onAir = await program()
   await mixer.getByTestId('mixer-clip').click()
   await sleep(600)
   check((await meter.getAttribute('data-clip')) === 'false', 'clicking CLIP clears it')
+  await kept('the CLIP click')
   await toneFader.fill('400')
   await until(
     async () => (await meter.getAttribute('data-clip')) === 'true',
