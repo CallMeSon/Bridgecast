@@ -1,0 +1,269 @@
+import type { SerializedDockview } from 'dockview-react'
+import { describe, expect, it } from 'vitest'
+import defaultFixture from './fixtures/default.json'
+import popoutFixture from './fixtures/popout.json'
+import {
+  legacyActiveTab,
+  legacySizes,
+  PANELS,
+  placementFor,
+  presetLayout,
+  PRESETS,
+  repairLayout,
+  sameLayout,
+  signature
+} from './panels'
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const IDS = PANELS.map((p) => p.id).sort()
+const copy = (v: unknown): any => JSON.parse(JSON.stringify(v))
+const leaves = (node: any): any[] =>
+  node.type === 'leaf' ? [node] : node.data.flatMap((n: any) => leaves(n))
+const leafOf = (layout: any, id: string): any =>
+  leaves(layout.grid.root).find((l) => l.data.views.includes(id))
+const repaired = (json: unknown): any => {
+  const r = repairLayout(json)
+  if (!r.ok) throw new Error(r.reason)
+  return r.layout
+}
+
+describe('registry', () => {
+  it('has 7 unique panels and only program is locked', () => {
+    expect(new Set(IDS).size).toBe(7)
+    expect(PANELS.filter((p) => p.locked).map((p) => p.id)).toEqual(['program'])
+    expect(PANELS.map((p) => p.title)).toEqual([
+      'Program',
+      'Decks',
+      'Slide strip',
+      'Up next',
+      'Deck settings',
+      'Notes',
+      'Audio'
+    ])
+  })
+})
+
+describe('presets', () => {
+  for (const { id } of PRESETS) {
+    it(`${id}: every panel once, already repaired, no pop-outs`, () => {
+      for (const [w, h] of [
+        [1440, 900],
+        [1024, 640]
+      ]) {
+        const layout = presetLayout(id, w, h)
+        expect(
+          leaves(layout.grid.root)
+            .flatMap((l) => l.data.views)
+            .sort()
+        ).toEqual(IDS)
+        expect(Object.keys(layout.panels).sort()).toEqual(IDS)
+        expect(repairLayout(layout)).toEqual({ ok: true, layout })
+        expect(layout.popoutGroups).toBeUndefined()
+        for (const p of Object.values(layout.panels)) {
+          expect(p.renderer).toBe('always')
+          expect(p.minimumHeight).toBe(120)
+          expect(p.minimumWidth).toBe(p.id === 'program' ? 420 : 200)
+        }
+        expect(layout.panels.program.tabComponent).toBe('locked')
+        expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
+      }
+    })
+  }
+
+  it('default has the widths of today', () => {
+    const root = presetLayout('default', 1440, 900).grid.root as any
+    expect(root.data.map((n: any) => n.size)).toEqual([288, 800, 352])
+    expect(root.data[1].data.map((n: any) => n.size)).toEqual([724, 176])
+    const narrow = presetLayout('default', 1024, 640).grid.root as any
+    expect([narrow.data[0].size, narrow.data[2].size]).toEqual([256, 288])
+  })
+
+  it('takes sizes and the active tab from the options', () => {
+    const layout = presetLayout('default', 1440, 900, {
+      sizes: { left: 300, right: 340, strip: 200 },
+      activeTab: 'notes'
+    }) as any
+    expect(layout.grid.root.data.map((n: any) => n.size)).toEqual([300, 800, 340])
+    expect(leafOf(layout, 'notes').data.activeView).toBe('notes')
+    expect(leafOf(layout, 'decks').data.activeView).toBe('decks')
+  })
+
+  it('audio puts Audio in the same row as Program; compact has two columns', () => {
+    const audio = presetLayout('audio', 1440, 900).grid.root as any
+    expect(audio.data).toHaveLength(3)
+    expect(leaves(audio.data[1])[0].data.views).toEqual(['program'])
+    expect(audio.data[2].data.views).toEqual(['audio'])
+    expect(audio.data[2].size).toBe(420)
+    expect((presetLayout('audio', 1200, 800).grid.root as any).data[2].size).toBe(360)
+    const compact = presetLayout('compact', 1024, 640).grid.root as any
+    expect(compact.data).toHaveLength(2)
+    expect(compact.data[1].data[1].size).toBe(140)
+  })
+})
+
+describe('repairLayout', () => {
+  it('accepts real dockview output and does not change its input', () => {
+    for (const fixture of [defaultFixture, popoutFixture]) {
+      const input = copy(fixture)
+      const layout = repaired(input)
+      expect(input).toEqual(fixture)
+      expect(layout.panels.program.tabComponent).toBe('locked')
+      expect(layout.panels.audio.renderer).toBe('always')
+      expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
+    }
+    expect(repaired(popoutFixture).popoutGroups).toEqual(popoutFixture.popoutGroups)
+  })
+
+  it('drops unknown panels, emptied leaves, branches, pop-outs and floating groups', () => {
+    const json = copy(popoutFixture)
+    json.panels.ghost = { id: 'ghost', contentComponent: 'stub' }
+    leafOf(json, 'decks').data.views.push('ghost')
+    leafOf(json, 'decks').data.activeView = 'ghost'
+    json.grid.root.data.push({
+      type: 'branch',
+      size: 100,
+      data: [{ type: 'leaf', size: 100, data: { id: '9', views: ['ghost'] } }]
+    })
+    json.popoutGroups.push({ position: null, data: { id: '10', views: ['ghost'] } })
+    json.floatingGroups = [{ data: { id: '11', views: ['notes'] } }]
+    const layout = repaired(json)
+    expect(layout.panels.ghost).toBeUndefined()
+    expect(JSON.stringify(layout)).not.toContain('ghost')
+    expect(leafOf(layout, 'decks').data.activeView).toBe('decks')
+    expect(layout.grid.root.data).toHaveLength(3)
+    expect(layout.popoutGroups).toHaveLength(1)
+    expect(layout.floatingGroups).toBeUndefined()
+  })
+
+  it('keeps the empty hidden group a pop-out returns to', () => {
+    const json = copy(popoutFixture)
+    json.grid.root.data[2].data.push({
+      type: 'leaf',
+      size: 100,
+      visible: false,
+      data: { id: '12', views: [] }
+    })
+    json.popoutGroups[0].gridReferenceGroup = '12'
+    expect(repaired(json).grid.root.data[2].data).toHaveLength(3)
+  })
+
+  it('handles a pop-out window with several groups', () => {
+    const json = copy(popoutFixture)
+    leafOf(json, 'notes').data.views = ['deck-settings']
+    const [popout] = json.popoutGroups
+    delete popout.data
+    popout.grid = {
+      width: 464,
+      height: 295,
+      orientation: 'HORIZONTAL',
+      root: {
+        type: 'branch',
+        size: 295,
+        data: [
+          { type: 'leaf', size: 232, data: { id: '6', views: ['audio'] } },
+          { type: 'leaf', size: 232, data: { id: '7', views: ['notes', 'ghost'] } }
+        ]
+      }
+    }
+    const grid = repaired(json).popoutGroups[0].grid
+    expect(leaves(grid.root).map((l) => l.data.views)).toEqual([['audio'], ['notes']])
+  })
+
+  it('refuses a layout without Program or with Program popped out', () => {
+    const none = copy(defaultFixture)
+    delete none.panels.program
+    expect(repairLayout(none)).toEqual({ ok: false, reason: 'no-program' })
+    const popped = copy(popoutFixture)
+    popped.popoutGroups[0].data.views.push('program')
+    expect(repairLayout(popped)).toEqual({ ok: false, reason: 'program-in-popout' })
+  })
+
+  it('refuses anything that is not a layout', () => {
+    const badNode = copy(defaultFixture)
+    badNode.grid.root.data.push(null)
+    for (const json of [null, 'x', [], {}, badNode]) {
+      expect(repairLayout(json)).toEqual({ ok: false, reason: 'bad-shape' })
+    }
+  })
+
+  it('does not add a panel the layout does not have', () => {
+    const json = copy(defaultFixture)
+    leafOf(json, 'audio').data.views = ['deck-settings', 'notes']
+    delete json.panels.audio
+    expect(repaired(json).panels.audio).toBeUndefined()
+  })
+})
+
+describe('signature', () => {
+  const base = (): any => copy(popoutFixture)
+  const same = (json: unknown): boolean =>
+    sameLayout(signature(base()), signature(json as SerializedDockview))
+
+  it('ignores the window size, the active tab and group ids', () => {
+    const json = base()
+    const scale = (n: any): void => {
+      n.size *= 2
+      if (n.type === 'branch') n.data.forEach(scale)
+    }
+    scale(json.grid.root)
+    json.grid.width *= 2
+    json.grid.height *= 2
+    leafOf(json, 'notes').data.activeView = 'notes'
+    leafOf(json, 'notes').data.id = '99'
+    json.activeGroup = '1'
+    expect(same(json)).toBe(true)
+  })
+
+  it('sees a moved tab, a resized column and a moved pop-out', () => {
+    const moved = base()
+    leafOf(moved, 'notes').data.views = ['deck-settings']
+    leafOf(moved, 'decks').data.views.push('notes')
+    expect(same(moved)).toBe(false)
+
+    const wider = base()
+    wider.grid.root.data[0].size += 72
+    wider.grid.root.data[1].size -= 72
+    expect(same(wider)).toBe(false)
+
+    const popout = base()
+    popout.popoutGroups[0].position.left += 8
+    expect(same(popout)).toBe(true)
+    popout.popoutGroups[0].position.left += 32
+    expect(same(popout)).toBe(false)
+  })
+})
+
+describe('legacy settings and placement', () => {
+  it('reads the old splitter sizes', () => {
+    const defaults = { left: 288, right: 352, strip: 176 }
+    expect(legacySizes(null, 1440, 900)).toEqual(defaults)
+    expect(legacySizes('{"left":300,"right":320,"strip":200}', 1440, 900)).toEqual({
+      left: 300,
+      right: 320,
+      strip: 200
+    })
+    expect(legacySizes('nope{', 1440, 900)).toEqual(defaults)
+  })
+
+  it('reads the old panel tab', () => {
+    expect(legacyActiveTab('info')).toBe('notes')
+    expect(legacyActiveTab('audio')).toBe('audio')
+    expect(legacyActiveTab('controls')).toBe('deck-settings')
+    expect(legacyActiveTab(null)).toBe('deck-settings')
+  })
+
+  it('places a reopened panel by an open one', () => {
+    expect(placementFor('audio', new Set(['program', 'deck-settings']))).toEqual({
+      referencePanel: 'deck-settings',
+      direction: 'within'
+    })
+    expect(placementFor('audio', new Set(['program']))).toEqual({
+      referencePanel: 'program',
+      direction: 'right'
+    })
+    expect(placementFor('decks', new Set(['program']))).toEqual({
+      referencePanel: 'program',
+      direction: 'left'
+    })
+  })
+})

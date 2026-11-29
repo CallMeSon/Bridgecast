@@ -1,0 +1,311 @@
+// Panel registry, preset layouts, repair and comparison of dockview layouts. No DOM.
+import type { SerializedDockview } from 'dockview-react'
+import { parseStored, resolveLayout } from '../layout'
+
+export type PanelId =
+  'program' | 'decks' | 'strip' | 'up-next' | 'deck-settings' | 'notes' | 'audio'
+
+export const PANELS: readonly { id: PanelId; title: string; locked: boolean }[] = [
+  { id: 'program', title: 'Program', locked: true },
+  { id: 'decks', title: 'Decks', locked: false },
+  { id: 'strip', title: 'Slide strip', locked: false },
+  { id: 'up-next', title: 'Up next', locked: false },
+  { id: 'deck-settings', title: 'Deck settings', locked: false },
+  { id: 'notes', title: 'Notes', locked: false },
+  { id: 'audio', title: 'Audio', locked: false }
+]
+
+export type PresetId = 'default' | 'audio' | 'compact'
+
+export const PRESETS: readonly { id: PresetId; name: 'Default' | 'Audio' | 'Compact' }[] = [
+  { id: 'default', name: 'Default' },
+  { id: 'audio', name: 'Audio' },
+  { id: 'compact', name: 'Compact' }
+]
+
+export interface Sizes {
+  left: number
+  right: number
+  strip: number
+}
+
+type Tab = 'deck-settings' | 'notes' | 'audio'
+
+interface Group {
+  id: string
+  views: string[]
+  activeView?: string
+  locked?: 'no-drop-target'
+}
+
+type Node =
+  | { type: 'leaf'; data: Group; size: number; visible?: boolean }
+  | { type: 'branch'; data: Node[]; size: number; visible?: boolean }
+
+type Orientation = SerializedDockview['grid']['orientation']
+type GridRoot = SerializedDockview['grid']['root']
+type PopoutGroup = NonNullable<SerializedDockview['popoutGroups']>[number]
+
+export function presetLayout(
+  id: PresetId,
+  width: number,
+  height: number,
+  opts: { sizes?: Sizes; activeTab?: Tab } = {}
+): SerializedDockview {
+  const sizes = opts.sizes ?? legacySizes(null, width, height)
+
+  const leaf = (size: number, ...views: PanelId[]): Node => {
+    const tab = opts.activeTab
+    const data: Group = {
+      // Not a number: dockview numbers its own (and its temporary) groups.
+      id: `g-${views[0]}`,
+      views,
+      activeView: tab && views.includes(tab) ? tab : views[0]
+    }
+    if (views[0] === 'program') data.locked = 'no-drop-target'
+    return { type: 'leaf', data, size }
+  }
+  const column = (size: number, ...data: Node[]): Node => ({ type: 'branch', data, size })
+  const stage = (size: number, strip: number): Node =>
+    column(size, leaf(height - strip, 'program'), leaf(strip, 'strip'))
+
+  let columns: Node[]
+  if (id === 'default') {
+    const { left, right, strip } = sizes
+    const upper = Math.round(height / 2)
+    columns = [
+      leaf(left, 'decks'),
+      stage(width - left - right, strip),
+      column(right, leaf(upper, 'up-next'), leaf(height - upper, 'deck-settings', 'notes', 'audio'))
+    ]
+  } else if (id === 'audio') {
+    const mixer = width < 1280 ? 360 : 420
+    columns = [
+      leaf(256, 'decks', 'up-next', 'deck-settings', 'notes'),
+      stage(width - 256 - mixer, 176),
+      leaf(mixer, 'audio')
+    ]
+  } else {
+    columns = [
+      leaf(256, 'decks', 'up-next', 'deck-settings', 'notes', 'audio'),
+      stage(width - 256, 140)
+    ]
+  }
+
+  const panels: SerializedDockview['panels'] = {}
+  for (const p of PANELS) {
+    panels[p.id] = {
+      id: p.id,
+      contentComponent: p.id,
+      title: p.title,
+      renderer: 'always',
+      minimumWidth: p.id === 'program' ? 420 : 200,
+      minimumHeight: 120,
+      ...(p.locked && { tabComponent: 'locked' })
+    }
+  }
+
+  return {
+    grid: {
+      root: { type: 'branch', data: columns, size: height } as unknown as GridRoot,
+      width,
+      height,
+      orientation: 'HORIZONTAL' as Orientation
+    },
+    panels,
+    activeGroup: 'g-program'
+  }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const isGroup = (v: unknown): v is Group =>
+  isObject(v) && typeof v.id === 'string' && Array.isArray(v.views)
+
+function isNode(v: unknown): v is Node {
+  if (!isObject(v) || typeof v.size !== 'number') return false
+  if (v.type === 'leaf') return isGroup(v.data)
+  return v.type === 'branch' && Array.isArray(v.data) && v.data.every(isNode)
+}
+
+const isGrid = (v: unknown): v is { root: Node & { type: 'branch' } } & Record<string, unknown> =>
+  isObject(v) &&
+  typeof v.width === 'number' &&
+  typeof v.height === 'number' &&
+  (v.orientation === 'HORIZONTAL' || v.orientation === 'VERTICAL') &&
+  isNode(v.root) &&
+  v.root.type === 'branch'
+
+const groupsOf = (node: Node): Group[] =>
+  node.type === 'leaf' ? [node.data] : node.data.flatMap(groupsOf)
+
+export function repairLayout(
+  json: unknown
+):
+  | { ok: true; layout: SerializedDockview }
+  | { ok: false; reason: 'bad-shape' | 'no-program' | 'program-in-popout' } {
+  if (!isObject(json) || !isGrid(json.grid) || !isObject(json.panels)) {
+    return { ok: false, reason: 'bad-shape' }
+  }
+  const source = json.panels
+  const known = new Set<string>(
+    PANELS.filter((p) => isObject(source[p.id])).map((p) => p.id as string)
+  )
+  const placed = new Set<string>()
+  // Groups that pop-outs return to: dockview keeps them in the grid, empty and hidden.
+  const homes = new Set<string>()
+
+  const group = (g: Group): Group | null => {
+    const views = g.views.filter((v) => known.has(v) && !placed.has(v))
+    views.forEach((v) => placed.add(v))
+    if (!views.length && !homes.has(g.id)) return null
+    const out: Group = { ...g, views }
+    if (!views.length) delete out.activeView
+    else if (!views.includes(out.activeView as string)) out.activeView = views[0]
+    if (views.includes('program')) out.locked = 'no-drop-target'
+    return out
+  }
+  const prune = (node: Node): Node | null => {
+    if (node.type === 'leaf') {
+      const data = group(node.data)
+      return data && { ...node, data }
+    }
+    const data = node.data.map(prune).filter((n) => n !== null)
+    return data.length ? { ...node, data } : null
+  }
+
+  const popouts: Record<string, unknown>[] = []
+  for (const p of Array.isArray(json.popoutGroups) ? json.popoutGroups : []) {
+    if (!isObject(p)) continue
+    const inside = isGrid(p.grid) ? groupsOf(p.grid.root) : isGroup(p.data) ? [p.data] : []
+    if (inside.some((g) => g.views.includes('program'))) {
+      return { ok: false, reason: 'program-in-popout' }
+    }
+    let next: Record<string, unknown> | null = null
+    if (isGrid(p.grid)) {
+      const root = prune(p.grid.root)
+      if (root) next = { ...p, grid: { ...p.grid, root } }
+    } else if (isGroup(p.data)) {
+      const data = group(p.data)
+      if (data) next = { ...p, data }
+    }
+    if (!next) continue
+    popouts.push(next)
+    if (typeof p.gridReferenceGroup === 'string') homes.add(p.gridReferenceGroup)
+  }
+
+  const root = prune(json.grid.root)
+  if (!root || !groupsOf(root).some((g) => g.views.includes('program'))) {
+    return { ok: false, reason: 'no-program' }
+  }
+
+  const panels: Record<string, unknown> = {}
+  for (const id of Object.keys(source)) {
+    if (!placed.has(id)) continue
+    panels[id] = {
+      ...(source[id] as object),
+      id,
+      renderer: 'always',
+      ...(id === 'program' && { tabComponent: 'locked' })
+    }
+  }
+
+  const layout: Record<string, unknown> = { ...json, grid: { ...json.grid, root }, panels }
+  delete layout.floatingGroups
+  delete layout.edgeGroups
+  if (popouts.length) layout.popoutGroups = popouts
+  else delete layout.popoutGroups
+  return { ok: true, layout: layout as unknown as SerializedDockview }
+}
+
+type Direction = 'left' | 'right' | 'above' | 'below' | 'within'
+type Place = [PanelId, Direction]
+
+// Where a closed panel reopens, following the default preset: the first open reference wins.
+const PLACES: Record<PanelId, Place[]> = {
+  program: [['strip', 'above']],
+  decks: [['program', 'left']],
+  strip: [['program', 'below']],
+  'up-next': [
+    ['deck-settings', 'above'],
+    ['notes', 'above'],
+    ['audio', 'above']
+  ],
+  'deck-settings': [
+    ['notes', 'within'],
+    ['audio', 'within'],
+    ['up-next', 'below']
+  ],
+  notes: [
+    ['deck-settings', 'within'],
+    ['audio', 'within'],
+    ['up-next', 'below']
+  ],
+  audio: [
+    ['deck-settings', 'within'],
+    ['notes', 'within'],
+    ['up-next', 'below']
+  ]
+}
+
+export function placementFor(
+  id: PanelId,
+  open: ReadonlySet<PanelId>
+): { referencePanel: PanelId; direction: Direction } {
+  const [referencePanel, direction] = PLACES[id].find(([ref]) => open.has(ref)) ?? [
+    'program',
+    'right'
+  ]
+  return { referencePanel, direction }
+}
+
+export interface Signature {
+  shape: string
+  sizes: number[]
+  popouts: number[]
+}
+
+export function signature(layout: SerializedDockview): Signature {
+  const sizes: number[] = []
+  const walk = (node: Node): unknown => {
+    if (node.type === 'leaf') return node.data.views
+    const total = node.data.reduce((sum, child) => sum + child.size, 0)
+    return node.data.map((child) => {
+      sizes.push(total ? child.size / total : 0)
+      return walk(child)
+    })
+  }
+  const tree = (grid: { root: unknown; orientation: string }): unknown => [
+    grid.orientation,
+    walk(grid.root as Node)
+  ]
+  const popoutGroups: PopoutGroup[] = layout.popoutGroups ?? []
+  const shape = JSON.stringify([
+    tree(layout.grid),
+    popoutGroups.map((p) => (p.grid ? tree(p.grid) : p.data?.views))
+  ])
+  const popouts = popoutGroups.flatMap(({ position: at }) =>
+    at
+      ? Object.entries(at)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, value]) => value as number)
+      : []
+  )
+  return { shape, sizes, popouts }
+}
+
+export function sameLayout(a: Signature, b: Signature): boolean {
+  const near = (x: number[], y: number[], by: number): boolean =>
+    x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) <= by)
+  return a.shape === b.shape && near(a.sizes, b.sizes, 0.01) && near(a.popouts, b.popouts, 8)
+}
+
+export function legacySizes(stored: string | null, width: number, height: number): Sizes {
+  return resolveLayout(parseStored(stored), width, height)
+}
+
+export function legacyActiveTab(value: string | null): Tab {
+  if (value === 'info') return 'notes'
+  return value === 'audio' ? 'audio' : 'deck-settings'
+}
