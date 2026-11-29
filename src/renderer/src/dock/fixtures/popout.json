@@ -1,0 +1,125 @@
+{
+  "grid": {
+    "root": {
+      "type": "branch",
+      "data": [
+        {
+          "type": "leaf",
+          "data": {
+            "views": ["decks"],
+            "activeView": "decks",
+            "id": "2"
+          },
+          "size": 288
+        },
+        {
+          "type": "branch",
+          "data": [
+            {
+              "type": "leaf",
+              "data": {
+                "views": ["program"],
+                "activeView": "program",
+                "id": "1"
+              },
+              "size": 724
+            },
+            {
+              "type": "leaf",
+              "data": {
+                "views": ["strip"],
+                "activeView": "strip",
+                "id": "4"
+              },
+              "size": 176
+            }
+          ],
+          "size": 800
+        },
+        {
+          "type": "branch",
+          "data": [
+            {
+              "type": "leaf",
+              "data": {
+                "views": ["up-next"],
+                "activeView": "up-next",
+                "id": "3"
+              },
+              "size": 450
+            },
+            {
+              "type": "leaf",
+              "data": {
+                "views": ["deck-settings", "notes"],
+                "activeView": "deck-settings",
+                "id": "5"
+              },
+              "size": 450
+            }
+          ],
+          "size": 352
+        }
+      ],
+      "size": 900
+    },
+    "width": 1440,
+    "height": 900,
+    "orientation": "HORIZONTAL"
+  },
+  "panels": {
+    "program": {
+      "id": "program",
+      "contentComponent": "stub",
+      "title": "Program"
+    },
+    "decks": {
+      "id": "decks",
+      "contentComponent": "stub",
+      "title": "Decks"
+    },
+    "up-next": {
+      "id": "up-next",
+      "contentComponent": "stub",
+      "title": "Up next"
+    },
+    "strip": {
+      "id": "strip",
+      "contentComponent": "stub",
+      "title": "Slide strip"
+    },
+    "deck-settings": {
+      "id": "deck-settings",
+      "contentComponent": "stub",
+      "title": "Deck settings"
+    },
+    "notes": {
+      "id": "notes",
+      "contentComponent": "stub",
+      "title": "Notes"
+    },
+    "audio": {
+      "id": "audio",
+      "contentComponent": "stub",
+      "title": "Audio Mixer"
+    }
+  },
+  "activeGroup": "6",
+  "popoutGroups": [
+    {
+      "gridReferenceGroup": "5",
+      "position": {
+        "top": 120,
+        "left": 100,
+        "width": 464,
+        "height": 295
+      },
+      "url": "/popout.html",
+      "data": {
+        "views": ["audio"],
+        "activeView": "audio",
+        "id": "6"
+      }
+    }
+  ]
+}
