@@ -31,6 +31,9 @@ export interface Sizes {
 
 type Tab = 'deck-settings' | 'notes' | 'audio'
 
+/** Height of a group's tab bar (--h-sm in dock.css). */
+const TAB_BAR = 32
+
 interface Group {
   id: string
   views: string[]
@@ -47,7 +50,7 @@ type GridRoot = SerializedDockview['grid']['root']
 type PopoutGroup = NonNullable<SerializedDockview['popoutGroups']>[number]
 
 // Panel state always comes from the registry: a stored one may be old or corrupt.
-function panelState(id: PanelId): SerializedDockview['panels'][string] {
+export function panelState(id: PanelId): SerializedDockview['panels'][string] {
   const { title, locked } = PANELS.find((p) => p.id === id)!
   return {
     id,
@@ -80,13 +83,16 @@ export function presetLayout(
     return { type: 'leaf', data, size }
   }
   const column = (size: number, ...data: Node[]): Node => ({ type: 'branch', data, size })
+  // `strip` is the height of the slide strip itself, under its tab bar.
   const stage = (size: number, strip: number): Node =>
-    column(size, leaf(height - strip, 'program'), leaf(strip, 'strip'))
+    column(size, leaf(height - strip - TAB_BAR, 'program'), leaf(strip + TAB_BAR, 'strip'))
 
   let columns: Node[]
   if (id === 'default') {
     const { left, right, strip } = sizes
-    const upper = Math.round(height / 2)
+    // Tall enough for the Up next card (16:9 of the padded column) and the deck buttons.
+    const card = Math.round(((right - 40) * 9) / 16)
+    const upper = Math.max(120, Math.min(224 + card, height - 200))
     columns = [
       leaf(left, 'decks'),
       stage(width - left - right, strip),

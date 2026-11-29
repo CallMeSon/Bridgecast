@@ -2151,8 +2151,8 @@ async function videoChecks(win, tally) {
     (t) => t.kind === 'video' && t.src.endsWith('/003.mp4') && t.ended,
     'slide 3 plays to its end'
   )
-  // Transition lives in the Controls tab.
-  await win.getByRole('tab', { name: 'Controls' }).click()
+  // Transition lives in the Deck settings panel.
+  await win.getByRole('tab', { name: 'Deck settings' }).click()
   await win.getByRole('radio', { name: 'Fade' }).click()
   await blur()
   const fadeRec = hdmiJs(videoRecorderSrc(900, '/none'))
@@ -2946,38 +2946,37 @@ try {
   const stage = await win.locator('.stage-col').evaluate((e) => e.scrollHeight <= e.clientHeight)
   check(stage, 'stage column does not scroll at 1280×720')
 
-  // Resizable panels: drag, double-click reset, persistence, keyboard.
+  // Resizable panels: dockview sashes between the groups.
   const widths = () =>
     win.evaluate(() => ({
       left: document.querySelector('.left').getBoundingClientRect().width,
       stage: document.querySelector('.stage-col').getBoundingClientRect().width
     }))
+  // Drags the sash on the Decks panel's right edge by `dx` px.
+  const dragDecks = async (dx) => {
+    const at = await win.evaluate(() => {
+      const edge = document.querySelector('.left').getBoundingClientRect().right
+      const s = [...document.querySelectorAll('.dv-sash')]
+        .map((e) => e.getBoundingClientRect())
+        .find((r) => r.height > r.width && Math.abs(r.x + r.width / 2 - edge) <= 6)
+      return s && { x: s.x + s.width / 2, y: s.y + s.height / 2 }
+    })
+    check(!!at, 'there is a sash beside the Decks panel')
+    await win.mouse.move(at.x, at.y)
+    await win.mouse.down()
+    await win.mouse.move(at.x + dx, at.y, { steps: 5 })
+    await win.mouse.up()
+    await sleep(250)
+  }
   const w0 = await widths()
-  const grip = await win.getByTestId('splitter-left').boundingBox()
-  const gx = grip.x + grip.width / 2
-  const gy = grip.y + grip.height / 2
-  await win.mouse.move(gx, gy)
-  await win.mouse.down()
-  await win.mouse.move(gx + 80, gy, { steps: 5 })
-  await win.mouse.up()
+  await dragDecks(80)
   const w1 = await widths()
   check(
     Math.abs(w1.left - (w0.left + 80)) <= 2 && w1.stage < w0.stage,
-    'dragging the deck splitter widens Decks and narrows Program'
+    'dragging the deck sash widens Decks and narrows Program'
   )
-  check(
-    await win.evaluate(() => !document.activeElement?.matches('.splitter')),
-    'after a mouse drag the splitter does not keep focus (Space still means Next)'
-  )
-  await win.reload()
-  await win.waitForSelector('.app')
-  check(Math.abs((await widths()).left - w1.left) <= 1, 'panel width is restored after reload')
   // Narrowest Program column: every control stays visible (two rows), no sideways scroll.
-  const g2 = await win.getByTestId('splitter-left').boundingBox()
-  await win.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2)
-  await win.mouse.down()
-  await win.mouse.move(g2.x + 900, g2.y + g2.height / 2, { steps: 5 })
-  await win.mouse.up()
+  await dragDecks(900)
   const narrow = await win.evaluate(() => {
     const stage = document.querySelector('.stage-col')
     const box = stage.getBoundingClientRect()
@@ -2994,19 +2993,10 @@ try {
     !narrow.sideways && narrow.inside,
     `narrow Program (${Math.round(narrow.width)}px): all controls visible, no sideways scroll`
   )
-  await win.getByTestId('splitter-left').dblclick()
-  check(Math.abs((await widths()).left - w0.left) <= 1, 'double-click resets the splitter')
-  const posBefore = await pos.textContent()
-  await win.getByTestId('splitter-strip').focus()
-  await win.keyboard.press('ArrowUp')
-  const sh = await win.evaluate(
-    () => document.querySelector('footer').getBoundingClientRect().height
-  )
-  check(
-    Math.abs(sh - 192) <= 1 && (await pos.textContent()) === posBefore,
-    `ArrowUp on the strip splitter resizes it without changing slides (strip ${sh}px)`
-  )
-  await win.getByTestId('splitter-strip').dblclick()
+  // The layout is not saved yet: a reload brings the default one back.
+  await win.reload()
+  await win.waitForSelector('.th')
+  check(Math.abs((await widths()).left - w0.left) <= 1, 'a reload restores the default widths')
   await win.locator('.stage-col').click({ position: { x: 40, y: 5 } })
 
   await win.screenshot({ path: shot })
@@ -3017,12 +3007,12 @@ try {
   const deck43 = win.locator('.deck', { has: win.locator('.name', { hasText: 'sample-4x3' }) })
   await deck43.locator('.meta', { hasText: '2 slides' }).waitFor({ timeout: 60_000 })
   check(true, '4:3 PDF imported')
-  // Transition lives in the Controls tab.
-  await win.getByRole('tab', { name: 'Controls' }).click()
+  // Transition lives in the Deck settings panel.
+  await win.getByRole('tab', { name: 'Deck settings' }).click()
   await win.getByRole('radio', { name: 'Fade' }).click()
   await win.waitForFunction(
     () =>
-      document.querySelector('[data-testid=right-panel] [role=radio][aria-checked=true]')
+      document.querySelector('[data-testid=transition-section] [role=radio][aria-checked=true]')
         ?.textContent === 'Fade'
   )
   // Sample where the left bar will be while the fade runs: blue slide 2 → black.
@@ -3187,8 +3177,8 @@ try {
   )
   await sleep(800)
   await noBlackGap(win, () => win.keyboard.press('Space'), 'heavy slides, Next with Cut')
-  // Transition lives in the Controls tab.
-  await win.getByRole('tab', { name: 'Controls' }).click()
+  // Transition lives in the Deck settings panel.
+  await win.getByRole('tab', { name: 'Deck settings' }).click()
   await win.getByRole('radio', { name: 'Fade' }).click()
   await noBlackGap(win, () => win.keyboard.press('Space'), 'heavy slides, Next with Fade')
   await win.getByRole('radio', { name: 'Cut' }).click()

@@ -175,18 +175,21 @@ const measure = () => {
       return e ? [e.scrollWidth, e.clientWidth] : null
     })(),
     changeBtn: (() => {
-      const p = document.querySelector('[data-testid=right-panel]')?.getBoundingClientRect()
-      const b = [...document.querySelectorAll('[data-testid=right-panel] .deck-canvas button')]
+      const p = document
+        .querySelector('[data-testid=deck-settings-section]')
+        ?.getBoundingClientRect()
+      const b = [
+        ...document.querySelectorAll('[data-testid=deck-settings-section] .deck-canvas button')
+      ]
         .find((x) => x.textContent?.trim() === 'Change')
         ?.getBoundingClientRect()
       return p && b
         ? { inside: b.left >= p.left && b.right <= p.right, l: b.left, r: b.right, pr: p.right }
         : null
     })(),
-    panelTab:
-      document
-        .querySelector('[data-testid=right-panel] [role=tab][aria-selected=true]')
-        ?.textContent?.trim() ?? 'unknown',
+    panelTab: [...document.querySelectorAll('.dv-tab.dv-active-tab')]
+      .map((t) => t.textContent.trim())
+      .join(', '),
     // The footer is the KV block plus the Add row (siblings at the bottom of the Decks column).
     footer: kv && add ? add.getBoundingClientRect().bottom - kv.getBoundingClientRect().top : null,
     deckName: deckName ? deckName.getBoundingClientRect().width : null,
@@ -248,7 +251,7 @@ function sizeChecks(m, size) {
     String(m.rightScroll)
   )
   check(
-    'Canvas Change button is inside the right panel' + at,
+    'Canvas Change button is inside Deck settings' + at,
     !!m.changeBtn && m.changeBtn.inside,
     JSON.stringify(m.changeBtn)
   )
@@ -267,7 +270,7 @@ function sizeChecks(m, size) {
   check(
     'no text spills from a control' + at,
     m.spills.length === 0,
-    `right panel tab: ${m.panelTab}` + (m.spills.length ? `; ${m.spills.join('; ')}` : '')
+    `active tabs: ${m.panelTab}` + (m.spills.length ? `; ${m.spills.join('; ')}` : '')
   )
   check(
     'decks footer is compact' + at,
@@ -294,9 +297,9 @@ async function sweep(theme) {
     console.log(`FAIL - theme ${theme} did not apply, sweep skipped`)
     return
   }
-  // Right panel on Controls, so its rows are the ones measured by the spill check.
+  // Deck settings on top, so its rows are the ones measured by the spill check.
   await win
-    .getByRole('tab', { name: 'Controls' })
+    .getByRole('tab', { name: 'Deck settings' })
     .click({ timeout: SHORT_WAIT })
     .catch(() => {})
   await sleep(150)
@@ -332,7 +335,17 @@ let eventId = ''
 let pdfId = ''
 let webId = ''
 
+/** Applies a preset layout (DockArea's e2e hook). */
+const preset = async (id) => {
+  await win.evaluate((p) => window.__pptDock.preset(p), id)
+  await sleep(400)
+}
+
 try {
+  await win.addInitScript(() => {
+    window.__pptDock = {}
+  })
+  await win.reload()
   await win.waitForSelector('[data-testid=home]', { timeout: 30000 })
   if (!(await setTheme('light'))) {
     failed++
@@ -396,21 +409,24 @@ try {
   await phase('sweep dark', () => sweep('dark'))
   await setTheme('light')
 
-  // ---- Splitter sweep: Program column width, dragged as smoke.mjs does.
-  await phase('splitter sweep', async () => {
+  // ---- Sash sweep: Program column width, dragged on the Decks panel's right sash.
+  await phase('sash sweep', async () => {
     await setSize(1920, 1080)
+    await preset('default')
     const stageWidth = () =>
       win.evaluate(() => document.querySelector('.stage-col').getBoundingClientRect().width)
-    for (const target of [420, 460, 480, 506, 520, 560]) {
-      await win.getByTestId('splitter-left').dblclick()
-      await sleep(150)
-      const grip = await win.getByTestId('splitter-left').boundingBox()
-      const gx = grip.x + grip.width / 2
-      const gy = grip.y + grip.height / 2
+    for (const target of [560, 520, 506, 480, 460, 420]) {
+      const at = await win.evaluate(() => {
+        const edge = document.querySelector('.left').getBoundingClientRect().right
+        const s = [...document.querySelectorAll('.dv-sash')]
+          .map((e) => e.getBoundingClientRect())
+          .find((r) => r.height > r.width && Math.abs(r.x + r.width / 2 - edge) <= 6)
+        return { x: s.x + s.width / 2, y: s.y + s.height / 2 }
+      })
       const delta = (await stageWidth()) - target
-      await win.mouse.move(gx, gy)
+      await win.mouse.move(at.x, at.y)
       await win.mouse.down()
-      await win.mouse.move(gx + delta, gy, { steps: 5 })
+      await win.mouse.move(at.x + delta, at.y, { steps: 5 })
       await win.mouse.up()
       await sleep(250)
       const got = Math.round(await stageWidth())
@@ -428,7 +444,7 @@ try {
           : 'missing'
       )
     }
-    await win.getByTestId('splitter-left').dblclick()
+    await preset('default')
   })
 
   // ---- Black, then KV, on the deck row.
@@ -631,8 +647,8 @@ try {
   // ---- Popovers at 1024x640.
   await phase('popovers', async () => {
     await setSize(1024, 640)
-    // Controls holds Deck settings, whose "Change" opens the event canvas dialog under test.
-    await win.getByRole('tab', { name: 'Controls' }).click({ timeout: SHORT_WAIT })
+    // Deck settings holds "Change", which opens the event canvas dialog under test.
+    await win.getByRole('tab', { name: 'Deck settings' }).click({ timeout: SHORT_WAIT })
     let rect = null
     try {
       await win.locator('button:has-text("Change")').first().click({ timeout: SHORT_WAIT })
@@ -761,6 +777,184 @@ try {
     )
   })
 
+  // ---- Dock: a window resize goes to Program; the other panels keep their size.
+  await phase('window resize', async () => {
+    await setSize(1440, 900)
+    await preset('default')
+    const sizes = () =>
+      win.evaluate(() => {
+        const of = (id) =>
+          document
+            .querySelector(`[data-tab-panel-id=${id}]`)
+            .closest('.dv-groupview')
+            .getBoundingClientRect()
+        return {
+          decks: Math.round(of('decks').width),
+          right: Math.round(of('up-next').width),
+          strip: Math.round(of('strip').height),
+          program: Math.round(of('program').width)
+        }
+      })
+    const a = await sizes()
+    await setSize(1920, 1080)
+    const b = await sizes()
+    check(
+      'a bigger window grows Program only',
+      b.decks === a.decks && b.right === a.right && b.strip === a.strip && b.program > a.program,
+      `${JSON.stringify(a)} -> ${JSON.stringify(b)}`
+    )
+  })
+
+  // ---- Dock: every preset applies with every panel on screen in its place.
+  await phase('presets', async () => {
+    await setSize(1440, 900)
+    const ROOTS = {
+      program: '.stage-col',
+      decks: '.left',
+      strip: '.strip-panel',
+      'up-next': '[data-testid=right-panel]',
+      'deck-settings': '[data-testid=deck-settings-section]',
+      notes: '[data-testid=notes-section]',
+      audio: '[data-testid=audio-mixer]'
+    }
+    const groups = () =>
+      win.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll('.dv-tab')].map((t) => {
+            const r = t.closest('.dv-groupview').getBoundingClientRect()
+            return [
+              t.dataset.tabPanelId,
+              { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width }
+            ]
+          })
+        )
+      )
+    const right = (a, b) => b.l >= a.r - 1
+    const below = (a, b) => b.t >= a.b - 1
+    const places = {
+      default: (g) =>
+        right(g.decks, g.program) &&
+        below(g.program, g.strip) &&
+        right(g.program, g['up-next']) &&
+        below(g['up-next'], g['deck-settings']) &&
+        g.notes.t === g['deck-settings'].t &&
+        g.audio.t === g['deck-settings'].t,
+      audio: (g) =>
+        right(g.decks, g.program) && below(g.program, g.strip) && right(g.program, g.audio),
+      compact: (g) =>
+        right(g.decks, g.program) && below(g.program, g.strip) && g.audio.l === g.decks.l
+    }
+    for (const id of ['audio', 'compact', 'default']) {
+      await preset(id)
+      const g = await groups()
+      check(
+        `${id} preset places the panels`,
+        Object.keys(g).length === 7 && places[id](g),
+        JSON.stringify(g)
+      )
+      const hidden = []
+      for (const [panel, root] of Object.entries(ROOTS)) {
+        await win.locator(`[data-tab-panel-id=${panel}]`).click({ timeout: SHORT_WAIT })
+        await sleep(100)
+        const shown = await win.evaluate((sel) => {
+          const e = document.querySelector(sel)
+          const r = e?.getBoundingClientRect()
+          if (!r || r.width < 100 || r.height < 40) return false
+          const x = r.left + r.width / 2
+          const y = r.top + Math.min(r.height, 80) / 2
+          return !!e.contains(document.elementFromPoint(x, y))
+        }, root)
+        if (!shown) hidden.push(panel)
+      }
+      check(`${id} preset shows every panel`, hidden.length === 0, hidden.join(', '))
+    }
+    await preset('default')
+  })
+
+  // ---- Dock tabs: Program stays, and keys on a tab never reach the Program.
+  await phase('dock keys', async () => {
+    const tab = (id) => win.locator(`[data-tab-panel-id=${id}]`)
+    check(
+      'the Program tab has no close button',
+      (await tab('program').locator('.dv-default-tab-action').count()) === 0
+    )
+    const before = await prog()
+    await tab('program').focus()
+    for (const key of ['Delete', 'Backspace', 'Space', 'Enter', 'ArrowRight', 'ArrowDown']) {
+      await win.keyboard.press(key)
+    }
+    await sleep(300)
+    check('Delete does not close Program', (await tab('program').count()) === 1)
+    await tab('deck-settings').focus()
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'Space', 'Enter', 'End', 'Home']) {
+      await win.keyboard.press(key)
+    }
+    await sleep(300)
+    check('keys on a dock tab leave the Program alone', (await prog()) === before)
+    await tab('notes').click()
+    await win.keyboard.press('Space')
+    await sleep(400)
+    check('after a mouse click on a tab, Space still takes Next', (await prog()) !== before)
+    await api('dispatch', { type: 'prev' })
+    // Program cannot be dragged out of its place.
+    const home = await tab('program').boundingBox()
+    await tab('program').dragTo(win.locator('[data-testid=right-panel]'), { timeout: SHORT_WAIT })
+    await sleep(300)
+    const after = await tab('program').boundingBox()
+    check('Program cannot be dragged away', after.x === home.x && after.y === home.y)
+    await tab('deck-settings').click()
+  })
+
+  // ---- Dock: panel content never paints over a header popover, and popovers inside a panel
+  // stay in the window.
+  await phase('dock popovers', async () => {
+    await setSize(1024, 640)
+    await preset('default')
+    const onTop = () =>
+      win.evaluate(() => {
+        const e = document.querySelector('[data-testid=output-popover]')
+        if (!e) return false
+        const r = e.getBoundingClientRect()
+        // The centre, and a point low in the popover, well inside the dock.
+        return [0.5, 0.9].every((f) =>
+          e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * f))
+        )
+      })
+    for (const chip of ['hdmi', 'sound']) {
+      await win.getByTestId(`output-chip-${chip}`).click({ timeout: SHORT_WAIT })
+      await win.getByTestId('output-popover').waitFor({ timeout: SHORT_WAIT })
+      await sleep(250)
+      check(`the ${chip} popover is above the panels`, await onTop())
+      await win.keyboard.press('Escape')
+      await win.getByTestId('output-popover').waitFor({ state: 'detached', timeout: SHORT_WAIT })
+    }
+    await win.getByRole('tab', { name: 'Audio' }).click({ timeout: SHORT_WAIT })
+    await win.getByTestId('mixer-deck-gear').first().click({ timeout: SHORT_WAIT })
+    await win.getByTestId('deck-sound').waitFor({ timeout: SHORT_WAIT })
+    await sleep(250)
+    const box = await win.evaluate(() => {
+      const e = document.querySelector('[data-testid=deck-sound]')
+      const r = e.getBoundingClientRect()
+      return {
+        l: r.left,
+        t: r.top,
+        r: r.right,
+        b: r.bottom,
+        w: innerWidth,
+        h: innerHeight,
+        onTop: !!e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+      }
+    })
+    check(
+      'the deck sound popover lies inside the window, on top',
+      box.l >= 0 && box.t >= 0 && box.r <= box.w && box.b <= box.h && box.onTop,
+      JSON.stringify(box)
+    )
+    await win.keyboard.press('Escape')
+    await win.getByTestId('deck-settings-section').waitFor({ state: 'attached' })
+    await win.getByRole('tab', { name: 'Deck settings' }).click({ timeout: SHORT_WAIT })
+  })
+
   // ---- Focus ring: a mouse click then keys must not show one; Tab brings it back.
   await phase('focus', async () => {
     await setSize(1440, 900)
@@ -773,7 +967,7 @@ try {
           ? 'none'
           : `${cs.outlineWidth} ${cs.outlineStyle}`
       })
-    await win.getByRole('tab', { name: 'Info' }).click({ timeout: SHORT_WAIT })
+    await win.getByRole('tab', { name: 'Notes' }).click({ timeout: SHORT_WAIT })
     await sleep(150)
     await win.keyboard.press('f')
     await win.keyboard.press('f')
@@ -784,8 +978,10 @@ try {
     await sleep(150)
     const afterTab = await ring()
     check('ring back after Tab', afterTab !== 'none', afterTab)
-    // Arrow keys inside a tablist bring the ring back; arrows elsewhere leave it off.
-    await win.getByRole('tab', { name: 'Info' }).click({ timeout: SHORT_WAIT })
+    // Arrow keys inside a tablist bring the ring back; arrows elsewhere leave it off. A mouse
+    // click does not leave focus on a dock tab, so focus goes there as the keyboard would.
+    await win.getByRole('tab', { name: 'Notes' }).click({ timeout: SHORT_WAIT })
+    await win.getByRole('tab', { name: 'Notes' }).focus()
     await win.keyboard.press('ArrowRight')
     await sleep(150)
     check('ring back on Arrow inside a tablist', (await ring()) !== 'none', await ring())
@@ -1097,6 +1293,13 @@ try {
     await win.click('[data-testid=home-btn]')
     await win.waitForSelector('[data-testid=home]')
     await sleep(500)
+    const showing = await win.evaluate(() =>
+      [...document.querySelectorAll('main .dv-render-overlay, main .dv-render-overlay *')]
+        .filter((e) => getComputedStyle(e).visibility === 'visible')
+        .map((e) => String(e.className))
+        .slice(0, 5)
+    )
+    check('no panel content is visible on Home', showing.length === 0, showing.join(', '))
     const r = await win.evaluate(() => {
       const e =
         document.querySelector('[data-testid=home-card] .en') ??

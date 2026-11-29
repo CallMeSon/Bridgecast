@@ -73,9 +73,16 @@ describe('presets', () => {
   it('default has the widths of today', () => {
     const root = presetLayout('default', 1440, 900).grid.root as any
     expect(root.data.map((n: any) => n.size)).toEqual([288, 800, 352])
-    expect(root.data[1].data.map((n: any) => n.size)).toEqual([724, 176])
+    expect(root.data[1].data.map((n: any) => n.size)).toEqual([692, 208]) // 176 of strip under its 32px tab bar
     const narrow = presetLayout('default', 1024, 640).grid.root as any
     expect([narrow.data[0].size, narrow.data[2].size]).toEqual([256, 288])
+  })
+
+  it('sizes Up next to its card, leaving room under it', () => {
+    const upper = (w: number, h: number): number =>
+      (presetLayout('default', w, h).grid.root as any).data[2].data[0].size
+    expect(upper(1440, 848)).toBe(400)
+    expect(upper(1024, 500)).toBe(300)
   })
 
   it('takes sizes and the active tab from the options', () => {
@@ -97,7 +104,7 @@ describe('presets', () => {
     expect((presetLayout('audio', 1200, 800).grid.root as any).data[2].size).toBe(360)
     const compact = presetLayout('compact', 1024, 640).grid.root as any
     expect(compact.data).toHaveLength(2)
-    expect(compact.data[1].data[1].size).toBe(140)
+    expect(compact.data[1].data[1].size).toBe(172)
   })
 })
 

@@ -5,8 +5,7 @@ import {
   limits,
   parseStored,
   resolveLayout,
-  serializeStored,
-  STEP
+  serializeStored
 } from './layout'
 
 const cur = { left: 256, right: 320, strip: 176 }
@@ -42,7 +41,6 @@ describe('clampSize', () => {
     expect(clampSize('left', 300.4, cur, 1600, 900)).toBe(300)
     expect(clampSize('strip', 10, cur, 1600, 900)).toBe(120)
   })
-  it('exposes a 16px keyboard step', () => expect(STEP).toBe(16))
 })
 
 describe('parseStored', () => {

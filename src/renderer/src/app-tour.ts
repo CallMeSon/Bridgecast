@@ -1,7 +1,10 @@
 // First-run tour: its steps, the done flag and when it opens. Pure: the store is passed in
 // (localStorage in the app, a map in tests). Plan: docs/superpowers/plans/2026-11-06-app-tour.md.
 
-import type { KeyValueStore } from './panel-sections'
+export interface KeyValueStore {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+}
 
 export interface TourCard {
   kind: 'card'

@@ -1,0 +1,116 @@
+/* dockview mapped onto the app's tokens (tokens.css), both themes. */
+.dock-host {
+  /* A panel dockview has not placed yet sits below the dock: clipped, so the page never scrolls. */
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.dockview-theme-bridgecast {
+  --dv-paneview-active-outline-color: var(--focus);
+  --dv-paneview-header-border-color: var(--line);
+  --dv-tabs-and-actions-container-font-size: 14px;
+  --dv-tabs-and-actions-container-height: var(--h-sm);
+  --dv-tabs-and-actions-container-background-color: var(--panel);
+  --dv-group-view-background-color: var(--panel);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--panel);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--panel);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--panel);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--panel);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-tab-divider-color: var(--line);
+  --dv-separator-border: var(--line);
+  --dv-tab-font-size: inherit;
+  --dv-tab-margin: 0;
+  --dv-tab-border-radius: 0;
+  --dv-tab-close-icon-size: inherit;
+  --dv-border-radius: 0;
+  --dv-spacing-padding: 0;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--text-3);
+  --dv-active-sash-transition-duration: 0.1s;
+  --dv-active-sash-transition-delay: 0.2s;
+  --dv-sash-border-radius: 0;
+  --dv-dropdown-border-radius: var(--r);
+  --dv-icon-hover-background-color: var(--raised-hi);
+  --dv-tabs-container-scrollbar-color: var(--line-hi);
+  --dv-scrollbar-background-color: var(--line-hi);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--text-3) 25%, transparent);
+  --dv-drag-over-border-color: var(--edge);
+  --dv-drag-over-border: 1px solid var(--edge);
+  --dv-edge-dock-indicator-color: var(--edge);
+  --dv-edge-drop-strip-size: 8px;
+  --dv-overlay-z-index: 999;
+  --dv-floating-border: 1px solid var(--line-hi);
+  --dv-floating-box-shadow: var(--pop-shadow);
+  --dv-floating-group-border: none;
+  --dv-floating-group-dragging-opacity: 0.5;
+  --dv-floating-titlebar-height: 22px;
+  --dv-floating-titlebar-background-color: var(--panel);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+}
+/* dockview isolates and transforms each always-rendered panel, which would trap and clip the
+   `position: fixed` menus and popovers a panel opens. Overflow still clips what is not fixed, so
+   a scrolled panel never makes the page scroll. */
+.dockview-theme-bridgecast .dv-render-overlay {
+  z-index: auto;
+  contain: none;
+  isolation: auto;
+  will-change: auto;
+  transform: none;
+  backface-visibility: visible;
+  overflow: hidden;
+}
+.dockview-theme-bridgecast .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--line);
+}
+/* The app's tab look: ink and a 2px accent rule on the chosen one. */
+.dockview-theme-bridgecast .dv-tab {
+  padding: 0 8px;
+  font-weight: 500;
+}
+.dockview-theme-bridgecast .dv-tab.dv-active-tab {
+  box-shadow: inset 0 -2px 0 var(--accent);
+  font-weight: 600;
+}
+.dockview-theme-bridgecast .dv-tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+/* Panel roots fill their panel. Styles hang off these roots, so they also match in another
+   window. */
+.dockview-theme-bridgecast .left,
+.stage-col,
+.strip-panel,
+.side-panel,
+.panel-scroll {
+  height: 100%;
+  min-height: 0;
+}
+.strip-panel {
+  container-type: size;
+}
+.side-panel,
+.panel-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--panel);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hi) transparent;
+}
+.side-panel {
+  container: side / inline-size;
+}
+.sb.up-next {
+  padding-top: 16px;
+}
+.sb.divided {
+  border-top: 1px solid var(--line);
+}

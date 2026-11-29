@@ -8,8 +8,6 @@ export const SIDE_MIN = 200
 export const CENTER_MIN = 420
 export const STRIP_MIN = 120
 export const STRIP_MAX_RATIO = 0.4
-/** Keyboard step for a focused splitter. */
-export const STEP = 16
 const NARROW = 1179
 
 export function defaultLayout(width: number): Layout {

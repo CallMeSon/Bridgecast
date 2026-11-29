@@ -1,6 +1,8 @@
 import './styles/tokens.css'
+import 'dockview-react/dist/styles/dockview.css'
 import './styles/app.css'
 import './styles/output.css'
+import './styles/dock.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

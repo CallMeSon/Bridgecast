@@ -635,8 +635,8 @@ button.clicker-chip[data-state='taken']:hover {
 /* The 100% mark on a boost slider: a tick taller than the track, placed where the 16px thumb
    centres at 100 (--mark is 100 / max). */
 .level-range.marked {
-  background: linear-gradient(var(--edge), var(--edge))
-    calc(7px + (100% - 14px) * var(--mark)) center / 2px 12px no-repeat;
+  background: linear-gradient(var(--edge), var(--edge)) calc(7px + (100% - 14px) * var(--mark))
+    center / 2px 12px no-repeat;
 }
 .field.vol.compact .level {
   gap: 8px;
@@ -985,11 +985,10 @@ header > .theme {
   cursor: pointer;
 }
 
-/* columns */
+/* The dock host. Its own stacking context, so dockview's sashes never cover a header popover. */
 main {
-  display: grid;
-  grid-template-columns: var(--left-w, 288px) minmax(0, 1fr) var(--right-w, 352px);
   min-height: 0;
+  isolation: isolate;
 }
 .left,
 .right,
@@ -1000,12 +999,6 @@ main {
 }
 .left {
   background: var(--panel);
-  border-right: 1px solid var(--line);
-}
-.right {
-  background: var(--panel);
-  border-left: 1px solid var(--line);
-  container: right / inline-size;
 }
 .stage-col {
   background: var(--bg);
@@ -2234,7 +2227,7 @@ main {
   background: var(--raised-hi);
 }
 
-/* Section and deck buttons under Up next in the Controls tab. */
+/* Section and deck buttons under Up next. */
 .controls-extra {
   display: flex;
   flex-direction: column;
@@ -2252,25 +2245,25 @@ main {
   width: 100%;
   justify-content: center;
 }
-@container right (max-width: 319px) {
+@container side (max-width: 319px) {
   .controls-extra kbd {
     display: none;
   }
-  .right .seg button {
+  .side-panel .seg button {
     padding: 0 4px;
   }
-  /* .right: outranks the later .seg.fill button rule */
-  .right .seg.fill button {
+  /* .side-panel: outranks the later .seg.fill button rule */
+  .side-panel .seg.fill button {
     flex: 1 1 auto;
   }
-  /* .right: outranks the base .deck-canvas rules further down */
-  .right .deck-canvas {
+  /* .side-panel: outranks the base .deck-canvas rules further down */
+  .side-panel .deck-canvas {
     flex-wrap: wrap;
   }
-  .right .deck-canvas .k {
+  .side-panel .deck-canvas .k {
     flex: 1 0 100%;
   }
-  .right .deck-canvas .v {
+  .side-panel .deck-canvas .v {
     margin-left: 0;
     flex: 1;
   }
@@ -2364,116 +2357,11 @@ kbd {
   box-shadow: var(--shadow-0);
 }
 
-/* right panel: underlined tabs, then sections (Up next, Transition, Deck settings, ...) */
-.tabs {
-  flex: none;
-  display: flex;
-  border-bottom: 1px solid var(--line);
-}
-.tabs [role='tab'] {
-  flex: 1;
-  height: var(--h-lg);
-  justify-content: center;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 500;
-}
-.tabs [role='tab']:hover {
-  color: var(--text);
-}
-.tabs [role='tab'][aria-selected='true'] {
-  box-shadow: inset 0 -2px 0 var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-.tabs [role='tab']:focus-visible {
-  outline-offset: -3px;
-}
-.props {
-  flex: 1;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-.sec {
-  border-top: 1px solid var(--line);
-}
-.pane > .sec:first-child {
-  border-top: 0;
-}
-/* The Up next card sits above both tabs: it has no top rule, the first section below it keeps none. */
-.props > .sec.static {
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
-}
-.sec-h {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin: 0;
-  font: inherit;
-}
-.sec .sh {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 48px;
-  padding: 0 var(--pad);
-  background: var(--panel);
-  border: 0;
-  border-radius: 0;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  text-align: left;
-}
-.sec .sh:hover {
-  background: var(--raised);
-}
-/* The header stays pinned at the top of the scroll area, so you always see which section
-   you are in; the hairline marks the edge the body slides under. */
-.sec[data-open='true'] .sh {
-  box-shadow: 0 1px 0 var(--line);
-}
-.sec .sum {
-  min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-.sec .sum + .chev {
-  margin-left: 0;
-}
-.sec .sh:focus-visible {
-  outline-offset: -3px;
-}
-.sec .chev {
-  margin-left: auto;
-  color: var(--text-3);
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.sec[data-open='false'] .chev {
-  transform: rotate(-90deg);
-}
 .sb {
   padding: 12px var(--pad) var(--pad);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
-}
-.sb[hidden] {
-  display: none;
-}
-.sec.static > .sb {
-  padding-top: 16px;
 }
 .ptl {
   font-size: 16px;
@@ -2523,7 +2411,7 @@ kbd {
   max-height: calc(100vh - 32px);
   overflow-y: auto;
 }
-/* Output sections reused from the old popover: flat inside a panel section. */
+/* Output sections reused from the old popover: flat inside a panel. */
 .sb .pop-title {
   font-size: 14px;
 }
@@ -2606,12 +2494,9 @@ footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) 48px;
-  /* Inside the Program column, under the transport bar (mock). */
-  flex: none;
-  height: var(--strip-h, 176px);
+  height: 100%;
   min-height: 0;
   overflow: hidden;
-  border-top: 1px solid var(--line);
   background: var(--panel);
 }
 footer .empty {
@@ -2638,9 +2523,9 @@ footer .empty {
   /* The strip runs off the right edge with a fade, not a scrollbar bar. */
   mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
 }
-/* Thumbnails follow the strip height: 140px wide at the default 176px, 16:9 at any size. */
+/* Thumbnails follow the strip panel's height: 140px wide at 176px, 16:9 at any size. */
 .th {
-  --th-w: max(64px, calc(140px + (var(--strip-h, 176px) - 176px) * 16 / 9));
+  --th-w: max(64px, calc(140px + (100cqh - 176px) * 16 / 9));
   flex: 0 0 var(--th-w);
   width: var(--th-w);
   min-width: 0;
@@ -2789,68 +2674,6 @@ footer .empty {
   box-shadow: inset 0 0 0 2px var(--next-ring);
 }
 
-/* splitters: a 12px hit area over the existing 1px panel rule (the visible mark stays
-   2px). It reaches mostly into the neighbour that has no scrollbar on that edge: the
-   Program column for the left rule, the Next panel for the right rule, the strip below. */
-.splitter {
-  position: absolute;
-  z-index: 4;
-  touch-action: none;
-  outline: none;
-}
-.splitter::after {
-  content: '';
-  position: absolute;
-  background: transparent;
-}
-.splitter:hover::after {
-  background: var(--text-3);
-}
-.splitter:focus-visible::after {
-  background: var(--focus);
-}
-.splitter[data-dragging]::after {
-  background: var(--text-2);
-}
-.splitter[data-axis='left'],
-.splitter[data-axis='right'] {
-  top: var(--h-lg);
-  bottom: 0;
-  width: 12px;
-  cursor: col-resize;
-}
-.splitter[data-axis='left']::after,
-.splitter[data-axis='right']::after {
-  top: 0;
-  bottom: 0;
-  width: 2px;
-}
-.splitter[data-axis='left'] {
-  left: calc(var(--left-w, 288px) - 2px);
-}
-.splitter[data-axis='left']::after {
-  left: 1px;
-}
-.splitter[data-axis='right'] {
-  right: calc(var(--right-w, 352px) - 10px);
-}
-.splitter[data-axis='right']::after {
-  left: 1px;
-}
-.splitter[data-axis='strip'] {
-  left: var(--left-w, 288px);
-  right: var(--right-w, 352px);
-  bottom: calc(var(--strip-h, 176px) - 10px);
-  height: 12px;
-  cursor: row-resize;
-}
-.splitter[data-axis='strip']::after {
-  left: 0;
-  right: 0;
-  top: 1px;
-  height: 2px;
-}
-
 /* drop overlay (files dragged in from Explorer) */
 .overlay {
   position: fixed;
@@ -2876,12 +2699,6 @@ footer .empty {
   align-items: center;
 }
 
-/* Narrower windows: tighter side columns. */
-@media (max-width: 1179px) {
-  main {
-    grid-template-columns: var(--left-w, 256px) minmax(0, 1fr) var(--right-w, 288px);
-  }
-}
 /* Decorative UI motion only. The Fade the operator chose is the slide change itself
    (.pgm-layer here, .output-layer in output.css) and must keep running. */
 @media (prefers-reduced-motion: reduce) {
@@ -2927,14 +2744,13 @@ footer .empty {
   flex: none;
 }
 
-/* Update popover: anchored under the header over the top of the right panel, never over the
-   tally or the stage. Compact, at most 420px and never wider than the right panel. */
+/* Update popover: anchored under the header at the right edge. Compact, at most 420px. */
 .update-banner {
   position: absolute;
   top: calc(100% + 8px);
   right: 8px;
   z-index: 20;
-  width: min(420px, calc(var(--right-w, 352px) - 16px));
+  width: min(420px, calc(100vw - 16px));
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -3713,7 +3529,7 @@ footer .empty {
 .home {
   position: absolute;
   inset: var(--h-lg) 0 0 0;
-  /* Above the console splitters (z 4), which would otherwise poke through and eat clicks. */
+  /* Above the console under it. */
   z-index: 5;
   overflow: auto;
   padding: 0 var(--pad) 64px;
@@ -4316,7 +4132,6 @@ footer .empty {
 }
 
 /* Thin themed scrollbars on the long scrolling surfaces. */
-.props,
 .thumbs,
 .home,
 .decks {
@@ -4414,9 +4229,6 @@ button > svg,
   :root:not([data-reduce-motion]) .stag {
     animation: tag-in 0.18s var(--ease-out) both;
   }
-  :root:not([data-reduce-motion]) .sec .sb:not([hidden]) {
-    animation: sec-in 0.18s var(--ease-out) both;
-  }
   :root:not([data-reduce-motion]) .th .im::after {
     transition: box-shadow 0.15s var(--ease-out);
   }
@@ -4449,23 +4261,11 @@ button > svg,
       transform: scale(0.92);
     }
   }
-  @keyframes sec-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-  }
 }
 
-/* Motion, continued: the tab bar underline fades in; the Program ring eases to the tally colour.
+/* Motion, continued: the Program ring eases to the tally colour.
    Both are overlays or chrome: the slide itself and the take (Cut / Fade) are untouched. */
 @media (prefers-reduced-motion: no-preference) {
-  .tabs [role='tab'] {
-    box-shadow: inset 0 -2px 0 transparent;
-    transition:
-      box-shadow 0.18s var(--ease-out),
-      color 0.12s;
-  }
   .screen::after {
     transition: border-color 0.18s var(--ease-out);
   }
@@ -4474,26 +4274,6 @@ button > svg,
 /* Feedback motion, round 2 (plan 2026-11-06, section 2). Colour and state changes run for
    everyone; travel and scale only when the app's Reduce motion is off and the OS allows motion.
    Focus rings are never transitioned, so keyboard users see them at once. Never on the Program. */
-
-/* Tab underline: one indicator per tablist, moved by JS (--tab-x, --tab-w), instead of a
-   per-tab bar. The right panel's three tabs are equal width, so only the position moves. */
-.right .tabs {
-  position: relative;
-}
-.right .tabs [role='tab'][aria-selected='true'] {
-  box-shadow: none;
-}
-.right .tabs::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: var(--tab-w, 0px);
-  background: var(--accent);
-  transform: translateX(var(--tab-x, 0px));
-  pointer-events: none;
-}
 
 /* Segmented thumb: the chosen segment's Panel fill and ring is one element that glides between
    segments (Segmented.tsx sets --seg-x, --seg-w and data-glide). Without data-glide the chosen
@@ -4545,9 +4325,6 @@ button > svg,
   :root:not([data-reduce-motion]) .btn:active:not(:disabled):not([aria-disabled='true']),
   :root:not([data-reduce-motion]) .tbtn:active:not(:disabled) {
     transform: scale(0.98);
-  }
-  :root:not([data-reduce-motion]) .right .tabs::after {
-    transition: transform 0.18s var(--ease-out);
   }
   :root:not([data-reduce-motion]) .seg.fill[data-glide]::before {
     transition: transform 0.15s var(--ease-out);

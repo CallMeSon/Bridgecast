@@ -12,13 +12,10 @@ import { Home } from './components/Home'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
 import { SettingsDialog } from './components/SettingsDialog'
 import { NewEventDialog } from './components/NewEventDialog'
-import { Library, type ImportRow } from './components/Library'
+import type { ImportRow } from './components/Library'
 import { DropOverlay } from './components/DropOverlay'
-import { Program } from './components/Program'
 import { keysClaimed } from './use-web-interact'
 import { Controls } from './components/Controls'
-import { NextPanel } from './components/NextPanel'
-import { AudioMixer } from './components/AudioMixer'
 import type { AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
@@ -26,16 +23,8 @@ import { DeckSettings } from './components/DeckSettings'
 import { useOutputSettings } from './components/useOutputSettings'
 import { useMonitorSound } from './use-monitor-sound'
 import { networkRunning } from '../../shared/omt'
-import {
-  loadOpenSections,
-  loadPanelTab,
-  saveOpenSection,
-  savePanelTab,
-  type PanelTab,
-  type SectionId
-} from './panel-sections'
-import { Strip } from './components/Strip'
-import { Splitters } from './components/Splitters'
+import { ConsoleContext, type ConsoleProps } from './dock/ConsoleContext'
+import { DockArea, type DockHandle } from './dock/DockArea'
 import { ActionError, SaveNote } from './components/ActionError'
 import { OrphanDecksWarning } from './components/OrphanDecksWarning'
 import { CaptureWarning } from './components/CaptureWarning'
@@ -175,18 +164,6 @@ function App({
   const [newEventOpen, setNewEventOpen] = useState(false)
   const newEventOpener = useRef<HTMLElement | null>(null)
   const output = useOutputSettings()
-  const [panelTab, setPanelTab] = useState<PanelTab>(() => loadPanelTab(localStorage))
-  const [openSections, setOpenSections] = useState(() => loadOpenSections(localStorage))
-  const choosePanelTab = useCallback((t: PanelTab): void => {
-    savePanelTab(localStorage, t)
-    setPanelTab(t)
-  }, [])
-  const toggleSection = useCallback(
-    (id: SectionId, open: boolean): void =>
-      setOpenSections((cur) => saveOpenSection(localStorage, cur, id, open)),
-    []
-  )
-  const isSectionOpen = useCallback((id: SectionId) => openSections[id], [openSections])
   const [theme, setTheme] = useState<Theme>(() =>
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   )
@@ -213,7 +190,7 @@ function App({
     const onAir = airTally !== 'idle' && events.some((e) => e.id === program.airEvent)
     setOpenIds((ids) => keepAirTab(ids, program.airEvent, onAir))
   }, [program.airEvent, airTally, events])
-  const appRef = useRef<HTMLDivElement>(null)
+  const dockRef = useRef<DockHandle>(null)
   // A failed Program action (shown next to the tally) and a short "saved" note.
   const [actionError, setActionError] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -410,6 +387,11 @@ function App({
     networkRunning(output.omtStatus, output.ndiStatus)
   )
   const goto = useCallback((index: number) => dispatch({ type: 'goto', index }), [dispatch])
+
+  // The tour's spotlight needs the Add files button of the Decks panel.
+  useEffect(() => {
+    if (tourOpen) dockRef.current?.openPanel('decks')
+  }, [tourOpen])
 
   const finishTour = useCallback(() => {
     markTourDone(localStorage)
@@ -1291,29 +1273,26 @@ function App({
   )
   const onAirDeckId = program.shown?.deckId ?? null
   const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
-  // Memoized like the other NextPanel bodies: a zoom or slide change leaves the mixer alone.
-  const audio = useMemo(
-    () => (
-      <AudioMixer
-        decks={decks}
-        shownDeckId={onAirDeckId}
-        audio={outputAudio}
-        muted={outputAudio?.muted ?? null}
-        monitor={outputAudio?.monitor ?? null}
-        sound={{ out: soundOut, local: soundLocal, auto: soundAuto }}
-        audioRoute={audioRoute}
-        active={panelTab === 'audio'}
-        onDeckAudio={setDeckAudio}
-        onMasterVolume={(masterVolume) => {
-          api.patchAudio({ masterVolume }).then(
-            (s) => setOutputAudio(s.audio),
-            (e) => reportError('Master volume', e)
-          )
-        }}
-        onToggleMute={toggleMute}
-        onToggleMonitor={toggleMonitor}
-      />
-    ),
+  // Memoised like the other panel bodies: a zoom or slide change leaves the mixer alone.
+  const audio = useMemo<ConsoleProps['audio']>(
+    () => ({
+      decks,
+      shownDeckId: onAirDeckId,
+      audio: outputAudio,
+      muted: outputAudio?.muted ?? null,
+      monitor: outputAudio?.monitor ?? null,
+      sound: { out: soundOut, local: soundLocal, auto: soundAuto },
+      audioRoute,
+      onDeckAudio: setDeckAudio,
+      onMasterVolume: (masterVolume) => {
+        api.patchAudio({ masterVolume }).then(
+          (s) => setOutputAudio(s.audio),
+          (e) => reportError('Master volume', e)
+        )
+      },
+      onToggleMute: toggleMute,
+      onToggleMonitor: toggleMonitor
+    }),
     [
       api,
       decks,
@@ -1323,7 +1302,6 @@ function App({
       soundLocal,
       soundAuto,
       audioRoute,
-      panelTab,
       setDeckAudio,
       setOutputAudio,
       reportError,
@@ -1368,8 +1346,134 @@ function App({
     )
   }
 
+  const stageNotices = (
+    <>
+      <ActionError message={actionError} onDismiss={() => setActionError(null)} />
+      <OrphanDecksWarning
+        orphans={orphans}
+        onRestore={restoreOrphan}
+        onDismiss={() => setOrphans([])}
+      />
+      {program.webHold && (
+        <HoldWarning
+          lost={!!program.shown?.web && pages.statuses[program.shown.web.deckId] === 'error'}
+          canResume={canResumeWeb(program, pages.statuses)}
+          onResume={() => dispatch({ type: 'resumeWeb' })}
+        />
+      )}
+      {notice && (
+        <NativeFallbackWarning
+          notice={notice}
+          canResume={!!program.shown && slideshow.status.resumable.includes(program.shown.deckId)}
+          onResume={() =>
+            program.shown && dispatch({ type: 'resumeNative', deckId: program.shown.deckId })
+          }
+          app={engineName(slideshow.status.engine)}
+          helperText={slideshow.status.helperError}
+        />
+      )}
+      {pendingLive.map((d) => (
+        <PendingBanner key={d.id} deckName={d.name} onApplyNow={() => applyDeckNow(d.id)} />
+      ))}
+      {slideshow.editError && (
+        <EditErrorBanner error={slideshow.editError} onDismiss={slideshow.clearEditError} />
+      )}
+      <CaptureWarning
+        warnings={visibleCaptureWarnings(captureWarnings, program)}
+        extra={
+          slideNote ? [...Object.values(pages.warnings), slideNote] : Object.values(pages.warnings)
+        }
+      />
+    </>
+  )
+  const consoleProps: ConsoleProps = {
+    library: {
+      decks,
+      imports,
+      currentDeckId: ready ? steady.deckId : null,
+      live: tally(steady) === 'live' ? steady.shown : null,
+      frozen: tally(steady) === 'frozen' ? steady.shown : null,
+      airTag,
+      canImport: eventId !== null,
+      kvUrl: activeKvUrl,
+      onSetKv: setKv,
+      onClearKv: clearKv,
+      onSelectDeck: selectDeck,
+      onDismissImport: dismissImport,
+      onFiles: importFiles,
+      engineName: engineName(slideshow.status.engine),
+      onMoveItem: moveListItem,
+      sections,
+      onAddSection: addSection,
+      onRenameSection: renameSection,
+      onRemoveSection: removeSection,
+      onSelectSection: selectSection,
+      onRemoveDeck: removeDeck,
+      onRenameDeck: renameDeck,
+      onSetDeckFit: setDeckFit,
+      onSetDeckAudio: setDeckAudio,
+      webStatuses: pages.statuses,
+      holdDeckId: holdDeckId(steady),
+      onAddWeb: addWeb,
+      onSetWebUrl: setWebUrl,
+      onReloadWeb: reloadWeb,
+      onPrepareWeb: prepareWeb,
+      engine: slideshow.status.decks,
+      editing,
+      isEdited: api.isDeckEdited,
+      onEditDeck: editDeck,
+      onEditDone: editDeckDone,
+      onRevertDeck: revertDeck,
+      onSetPlayback: setDeckPlayback
+    },
+    program: {
+      state: program,
+      deck,
+      posterVersion: program.shown ? (versions[program.shown.deckId] ?? 0) : 0,
+      stepLabel: stepLabel(program, decks),
+      nextLabel,
+      canPrev: canPrev(decks, program, sections),
+      canNext: canNext(decks, program, sections),
+      canFreeze: reduce(program, { type: 'toggleFreeze' }, decks, sections) !== program,
+      muted: outputAudio?.muted ?? null,
+      onToggleMute: toggleMute,
+      sound: monitorSound,
+      monitorOn: outputAudio?.monitor ?? null,
+      onToggleMonitor: toggleMonitor,
+      liveSound: liveDeckTarget(program),
+      liveDeckName: shownDeck?.name ?? null,
+      onSetLiveSound: (t, audio) => setDeckAudio(t.deckId, audio, t.eventId),
+      onAction: dispatch,
+      stream: monitorStream,
+      emptyHint: eventId ? undefined : 'Create an event first with New in the header.',
+      airEventName:
+        program.airEvent && program.airEvent !== eventId && tally(program) !== 'idle'
+          ? (events.find((e) => e.id === program.airEvent)?.name ?? null)
+          : null
+    },
+    stageNotices,
+    strip: {
+      decks,
+      state: steady,
+      onGoto: goto,
+      onMoveSlide: moveSlide,
+      versions
+    },
+    upNext: {
+      decks,
+      sections,
+      state: steady,
+      webStatuses: pages.statuses,
+      versions,
+      navigation
+    },
+    deckPanel: { state: steady, onAction: dispatch, deckSettings },
+    notes: { decks, state: steady, sections },
+    audio
+  }
+
   return (
-    <div className="app" ref={appRef} data-view={view}>
+    <div className="app" data-view={view}>
       <Header
         events={events}
         eventId={eventId}
@@ -1449,139 +1553,13 @@ function App({
           onArchive={archiveEvent}
         />
       )}
+      {/* Stays mounted under Home (hidden by CSS): nothing in the dock is lost or reset. */}
       <main>
-        <Library
-          decks={decks}
-          imports={imports}
-          currentDeckId={ready ? steady.deckId : null}
-          live={tally(steady) === 'live' ? steady.shown : null}
-          frozen={tally(steady) === 'frozen' ? steady.shown : null}
-          airTag={airTag}
-          canImport={eventId !== null}
-          kvUrl={activeKvUrl}
-          onSetKv={setKv}
-          onClearKv={clearKv}
-          onSelectDeck={selectDeck}
-          onDismissImport={dismissImport}
-          onFiles={importFiles}
-          engineName={engineName(slideshow.status.engine)}
-          onMoveItem={moveListItem}
-          sections={sections}
-          onAddSection={addSection}
-          onRenameSection={renameSection}
-          onRemoveSection={removeSection}
-          onSelectSection={selectSection}
-          onRemoveDeck={removeDeck}
-          onRenameDeck={renameDeck}
-          onSetDeckFit={setDeckFit}
-          onSetDeckAudio={setDeckAudio}
-          webStatuses={pages.statuses}
-          holdDeckId={holdDeckId(steady)}
-          onAddWeb={addWeb}
-          onSetWebUrl={setWebUrl}
-          onReloadWeb={reloadWeb}
-          onPrepareWeb={prepareWeb}
-          engine={slideshow.status.decks}
-          editing={editing}
-          isEdited={api.isDeckEdited}
-          onEditDeck={editDeck}
-          onEditDone={editDeckDone}
-          onRevertDeck={revertDeck}
-          onSetPlayback={setDeckPlayback}
-        />
-        <section className="stage-col" aria-label="Program">
-          <ActionError message={actionError} onDismiss={() => setActionError(null)} />
-          <OrphanDecksWarning
-            orphans={orphans}
-            onRestore={restoreOrphan}
-            onDismiss={() => setOrphans([])}
-          />
-          {program.webHold && (
-            <HoldWarning
-              lost={!!program.shown?.web && pages.statuses[program.shown.web.deckId] === 'error'}
-              canResume={canResumeWeb(program, pages.statuses)}
-              onResume={() => dispatch({ type: 'resumeWeb' })}
-            />
-          )}
-          {notice && (
-            <NativeFallbackWarning
-              notice={notice}
-              canResume={
-                !!program.shown && slideshow.status.resumable.includes(program.shown.deckId)
-              }
-              onResume={() =>
-                program.shown && dispatch({ type: 'resumeNative', deckId: program.shown.deckId })
-              }
-              app={engineName(slideshow.status.engine)}
-              helperText={slideshow.status.helperError}
-            />
-          )}
-          {pendingLive.map((d) => (
-            <PendingBanner key={d.id} deckName={d.name} onApplyNow={() => applyDeckNow(d.id)} />
-          ))}
-          {slideshow.editError && (
-            <EditErrorBanner error={slideshow.editError} onDismiss={slideshow.clearEditError} />
-          )}
-          <CaptureWarning
-            warnings={visibleCaptureWarnings(captureWarnings, program)}
-            extra={
-              slideNote
-                ? [...Object.values(pages.warnings), slideNote]
-                : Object.values(pages.warnings)
-            }
-          />
-          <Program
-            state={program}
-            deck={deck}
-            posterVersion={program.shown ? (versions[program.shown.deckId] ?? 0) : 0}
-            stepLabel={stepLabel(program, decks)}
-            nextLabel={nextLabel}
-            canPrev={canPrev(decks, program, sections)}
-            canNext={canNext(decks, program, sections)}
-            canFreeze={reduce(program, { type: 'toggleFreeze' }, decks, sections) !== program}
-            muted={outputAudio?.muted ?? null}
-            onToggleMute={toggleMute}
-            sound={monitorSound}
-            monitorOn={outputAudio?.monitor ?? null}
-            onToggleMonitor={toggleMonitor}
-            liveSound={liveDeckTarget(program)}
-            liveDeckName={shownDeck?.name ?? null}
-            onSetLiveSound={(t, audio) => setDeckAudio(t.deckId, audio, t.eventId)}
-            onAction={dispatch}
-            stream={monitorStream}
-            emptyHint={eventId ? undefined : 'Create an event first with New in the header.'}
-            airEventName={
-              program.airEvent && program.airEvent !== eventId && tally(program) !== 'idle'
-                ? (events.find((e) => e.id === program.airEvent)?.name ?? null)
-                : null
-            }
-          />
-          <Strip
-            decks={decks}
-            state={steady}
-            onGoto={goto}
-            onMoveSlide={moveSlide}
-            versions={versions}
-          />
-        </section>
-        <NextPanel
-          decks={decks}
-          sections={sections}
-          state={steady}
-          webStatuses={pages.statuses}
-          versions={versions}
-          onAction={dispatch}
-          tab={panelTab}
-          onTab={choosePanelTab}
-          isOpen={isSectionOpen}
-          onToggle={toggleSection}
-          navigation={navigation}
-          deckSettings={deckSettings}
-          audio={audio}
-        />
+        <ConsoleContext.Provider value={consoleProps}>
+          <DockArea handleRef={dockRef} />
+        </ConsoleContext.Provider>
       </main>
       <SaveNote text={note} />
-      <Splitters appRef={appRef} />
       <DropOverlay
         disabled={newEventOpen}
         onDrop={({ files, folders }) => importFiles(files, folders)}
