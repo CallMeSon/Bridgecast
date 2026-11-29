@@ -144,6 +144,13 @@ import {
 } from './web/chrome-signin'
 import type { WebChromeStatus } from '../shared/web'
 import { GlobalClicker } from './clicker'
+import {
+  FakeKeyHook,
+  HelperKeyHook,
+  KeyHookSupervisor,
+  keyBridgeExePath,
+  type KeyHook
+} from './key-hook'
 import { sanitizeClickerKeys, type ClickerKeyId } from '../shared/clicker'
 
 import { setWebLogFile } from './web/web-log'
@@ -1599,6 +1606,29 @@ function createHdmiOutput(settings: SettingsStore, guard: DesktopGuard | null): 
 }
 
 /**
+ * The clicker's keyboard hook: key-bridge.exe on Windows, none elsewhere (globalShortcut). Tests
+ * never install a real hook: with PPT_OUTPUT_DUMP only PPT_KEY_HOOK_FAKE=1|missing gives one.
+ */
+function keyHookFactory(): (() => KeyHook) | null {
+  if (process.env['PPT_OUTPUT_DUMP']) {
+    const fake = process.env['PPT_KEY_HOOK_FAKE']
+    if (!fake) return null
+    return () => {
+      const hook = new FakeKeyHook({ missing: fake === 'missing' })
+      Object.defineProperty(globalThis, '__pptKeyHook', { configurable: true, value: hook })
+      return hook
+    }
+  }
+  if (process.platform !== 'win32') return null
+  const exe = keyBridgeExePath({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath()
+  })
+  return () => new HelperKeyHook({ exe, parentPid: process.pid })
+}
+
+/**
  * The slide show engine: PowerPoint (ppt-bridge.exe) on Windows, the in-memory FakeEngine
  * elsewhere and with PPT_OUTPUT_DUMP + PPT_ENGINE_FAKE=1 (e2e). A helper that cannot start
  * leaves every native deck on still images (the engine rejects its opens, nothing is ready).
@@ -1958,7 +1988,17 @@ Location: ${root}`
   // Presentation clicker: the picked keys while on air and Bridgecast is in the background.
   // They go through AppState.dispatch, the same path as the operator window's own keys (web
   // page key forwarding, engine gates and the native slide show all hang off that).
+  const createKeyHook = keyHookFactory()
+  const keyHook = createKeyHook
+    ? new KeyHookSupervisor({
+        create: createKeyHook,
+        onKey: (vk) => clicker.hookKey(vk),
+        onChange: () => clicker.sync(),
+        warn: (m) => console.warn(m)
+      })
+    : undefined
   const clicker: GlobalClicker = new GlobalClicker({
+    hook: keyHook,
     register: (accelerator, cb) => globalShortcut.register(accelerator, cb),
     unregister: (accelerator) => globalShortcut.unregister(accelerator),
     dispatch: (action) => void state.dispatch(action),

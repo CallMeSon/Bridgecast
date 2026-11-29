@@ -4,7 +4,24 @@ import type { Action } from '../shared/program'
 import { DEFAULT_CLICKER_KEYS, type ClickerKeyId, type ClickerStatus } from '../shared/clicker'
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-function rig(taken: string[] = []) {
+function hookRig() {
+  const hook = {
+    ready: true,
+    failed: false,
+    running: false,
+    taken: [] as number[],
+    run(on: boolean) {
+      this.running = on
+    },
+    take(vks: number[]) {
+      this.taken = vks
+    }
+  }
+  return { ...rig([], hook), hook }
+}
+
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+function rig(taken: string[] = [], hook?: ClickerDeps['hook']) {
   const reg = new Map<string, () => void>()
   const dispatched: Action[] = []
   const warns: string[] = []
@@ -30,6 +47,7 @@ function rig(taken: string[] = []) {
     wayland: false,
     onAir: () => st.onAir,
     keys: () => st.keys,
+    hook,
     onChange: (s) => void changes.push(s),
     warn: (m) => void warns.push(m)
   }
@@ -137,6 +155,79 @@ describe('GlobalClicker', () => {
     c.sync()
     expect(reg.size).toBe(0)
     expect(changes.at(-1)).toMatchObject({ onAir: false, active: false, mode: 'shortcut' })
+  })
+
+  it('with a ready hook, takes the VKs instead of registering shortcuts', () => {
+    const { c, reg, hook } = hookRig()
+    c.sync()
+    expect(reg.size).toBe(0)
+    expect(hook.taken).toEqual([34, 39, 40, 33, 37, 38])
+    expect(c.status()).toMatchObject({ mode: 'exclusive', active: true, failed: [] })
+  })
+
+  it('a hook key dispatches its action; unpicked keys do nothing', () => {
+    const { c, dispatched } = hookRig()
+    c.sync()
+    c.hookKey(34)
+    c.hookKey(33)
+    c.hookKey(0x42)
+    expect(dispatched).toEqual([{ type: 'next' }, { type: 'prev' }])
+  })
+
+  it('focus or off air empties the hook list and a late key event dispatches nothing', () => {
+    const { c, hook, st, dispatched } = hookRig()
+    c.sync()
+    st.focused = true
+    c.sync()
+    expect(hook.taken).toEqual([])
+    c.hookKey(34)
+    st.focused = false
+    st.onAir = false
+    c.sync()
+    expect(hook.taken).toEqual([])
+    c.hookKey(34)
+    expect(dispatched).toEqual([])
+  })
+
+  it('falls back to shortcuts while the hook is not ready, and releases them when it returns', () => {
+    const { c, reg, hook } = hookRig()
+    hook.ready = false
+    c.sync()
+    expect(reg.size).toBe(6)
+    expect(hook.taken).toHaveLength(6)
+    expect(c.status()).toMatchObject({ mode: 'shortcut', problem: null })
+    hook.ready = true
+    c.sync()
+    expect(reg.size).toBe(0)
+  })
+
+  it('a failed hook reports the problem text and mode shortcut', () => {
+    const { c, hook } = hookRig()
+    hook.ready = false
+    hook.failed = true
+    c.sync()
+    expect(c.status()).toMatchObject({
+      mode: 'shortcut',
+      problem: 'The key helper could not start. Some apps may still get these keys.'
+    })
+  })
+
+  it('runs the helper only while enabled with the operator window open, on air or not', () => {
+    const { c, hook, st } = hookRig()
+    st.onAir = false
+    c.sync()
+    expect(hook.running).toBe(true)
+    st.enabled = false
+    c.sync()
+    expect(hook.running).toBe(false)
+    st.enabled = true
+    st.open = false
+    c.sync()
+    expect(hook.running).toBe(false)
+    st.open = true
+    c.sync()
+    c.dispose()
+    expect(hook.running).toBe(false)
   })
 
   it('dispose releases every key', () => {

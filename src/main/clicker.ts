@@ -5,6 +5,7 @@ import {
   type ClickerKeyId,
   type ClickerStatus
 } from '../shared/clicker'
+import type { KeyHookSupervisor } from './key-hook'
 import type { Action } from '../shared/program'
 
 export interface ClickerDeps {
@@ -22,15 +23,20 @@ export interface ClickerDeps {
   onAir(): boolean
   /** The keys the operator picked. */
   keys(): ClickerKeyId[]
+  /** Windows: the keyboard hook that takes the keys for us alone; absent elsewhere. */
+  hook?: Pick<KeyHookSupervisor, 'ready' | 'failed' | 'run' | 'take'>
   onChange(status: ClickerStatus): void
   warn(message: string): void
 }
 
 /**
  * Claims the clicker keys system-wide while something is on air and Bridgecast is in the
- * background, so a presentation clicker works from another app. Call `sync()` whenever focus,
+ * background, so a presentation clicker works from another app. With a ready keyboard hook the
+ * keys are ours alone; otherwise they are claimed with globalShortcut. Call `sync()` whenever focus,
  * windows, the air state or the settings change; it registers or releases the keys. Never throws.
  */
+const HELPER_PROBLEM = 'The key helper could not start. Some apps may still get these keys.'
+
 export class GlobalClicker {
   private claimed = new Map<string, () => void>()
   private failed: string[] = []
@@ -40,20 +46,25 @@ export class GlobalClicker {
   constructor(private d: ClickerDeps) {}
 
   status(): ClickerStatus {
+    const hook = this.d.hook
     return {
       enabled: this.d.enabled(),
-      active: this.claimed.size > 0,
+      active: hook?.ready ? this.wanted() && this.picked().length > 0 : this.claimed.size > 0,
       failed: [...this.failed],
       wayland: this.d.wayland,
       onAir: this.d.onAir(),
       keys: this.d.keys(),
-      mode: 'shortcut',
-      problem: null
+      mode: hook?.ready ? 'exclusive' : 'shortcut',
+      problem: hook?.failed ? HELPER_PROBLEM : null
     }
   }
 
   sync(): void {
-    if (this.wanted()) this.claim()
+    const hook = this.d.hook
+    hook?.run(this.d.enabled() && this.d.operatorOpen())
+    const want = this.wanted()
+    hook?.take(want ? this.picked().map((k) => k.vk) : [])
+    if (want && !hook?.ready) this.claim()
     else this.release()
     const status = this.status()
     const json = JSON.stringify(status)
@@ -74,6 +85,13 @@ export class GlobalClicker {
   /** App quit: release only our own keys. */
   dispose(): void {
     this.release()
+    this.d.hook?.run(false)
+  }
+
+  /** A key the hook took. Late ones (focus or air changed meanwhile) do nothing. */
+  hookKey(vk: number): void {
+    const k = this.picked().find((x) => x.vk === vk)
+    if (k && this.wanted()) this.step(k)
   }
 
   /** e2e hook: runs the callback registered for an accelerator, as a key press would. */
@@ -91,13 +109,7 @@ export class GlobalClicker {
     }
     for (const k of keys) {
       if (this.claimed.has(k.accelerator)) continue
-      const cb = (): void => {
-        try {
-          this.d.dispatch(k.action)
-        } catch (err) {
-          this.d.warn(`[clicker] ${k.label} could not step the Program: ${String(err)}`)
-        }
-      }
+      const cb = (): void => this.step(k)
       let ok = false
       try {
         ok = this.d.register(k.accelerator, cb)
@@ -111,6 +123,14 @@ export class GlobalClicker {
       this.d.warn(`[clicker] keys kept by another app or the system: ${failed.join(', ')}`)
     }
     this.failed = failed
+  }
+
+  private step(k: ClickerKey): void {
+    try {
+      this.d.dispatch(k.action)
+    } catch (err) {
+      this.d.warn(`[clicker] ${k.label} could not step the Program: ${String(err)}`)
+    }
   }
 
   private picked(): ClickerKey[] {
