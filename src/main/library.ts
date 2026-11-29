@@ -140,6 +140,10 @@ export class Library {
   private events: EventMeta[]
   /** Decks whose old edit.* could not be deleted (still open in PowerPoint); see `discardEdit`. */
   private staleEdits = new Set<string>()
+  /** Parsed deck.json by id, dropped by every write. Callers get the cached object: copy to change. */
+  private deckCache = new Map<string, DeckMeta>()
+  /** deck.json parses since start (tests and the e2e soak read it). */
+  deckReads = 0
   /** Thumbnails being generated, by thumbnail path (one job per file). */
   private thumbJobs = new Map<string, Promise<boolean>>()
 
@@ -212,10 +216,13 @@ export class Library {
   }
 
   private readDeck(deckId: string): DeckMeta {
+    const cached = this.deckCache.get(deckId)
+    if (cached) return cached
     const file = path.join(this.deckDir(deckId), 'deck.json')
     if (!fs.existsSync(file))
       throw new Error('Deck not found. Reload the deck list, or import the deck again.')
     const deck = JSON.parse(fs.readFileSync(file, 'utf8')) as DeckMeta
+    this.deckReads++
     // Fields added after the first release: keep only valid values, never throw on old or damaged files.
     const { fit, audio, web, playback, importStatic } = deck
     delete deck.playback
@@ -248,10 +255,13 @@ export class Library {
       deck.web = { url: (web as { url: string }).url }
       if (isPageZoom(zoom) && zoom !== 1) deck.web.zoom = zoom
     }
+    this.deckCache.set(deckId, deck)
     return deck
   }
 
   private writeDeck(deck: DeckMeta): void {
+    // The next read parses (and cleans) what is on disk, also after a failed write.
+    this.deckCache.delete(deck.id)
     writeJsonAtomic(path.join(this.deckDir(deck.id), 'deck.json'), deck)
   }
 
@@ -786,6 +796,7 @@ export class Library {
       ev.sections = ev.sections.map((x) => (x.at > index ? { ...x, at: x.at - 1 } : x))
     }
     this.saveEvents()
+    this.deckCache.delete(deckId)
     fs.rmSync(this.deckDir(deckId), { recursive: true, force: true })
   }
 

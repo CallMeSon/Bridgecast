@@ -189,7 +189,52 @@ try {
     )
   }
 
+  /**
+   * Cost of Program changes made through the UI: committed renders of the operator tree and
+   * deck.json parses in main.
+   */
+  async function checkProgramCost() {
+    await deck('sample').click()
+    await sleep(1000)
+    const reads = () => app.evaluate(() => globalThis.__pptLibrary.deckReads)
+    const measure = async (name, n, act) => {
+      await win.evaluate(() => (window.__pptRenders = {}))
+      const r0 = await reads()
+      for (let i = 0; i < n; i++) {
+        await act(i)
+        await sleep(150)
+      }
+      await sleep(500)
+      const renders = await win.evaluate(() => window.__pptRenders)
+      const r = (await reads()) - r0
+      console.log(`  ${n} ${name}: renders ${JSON.stringify(renders)}, deck.json reads ${r}`)
+      return { renders, reads: r }
+    }
+    const button = (label) => win.getByRole('button', { name: label, exact: true })
+    const zoom = await measure('zoom actions', 20, (i) =>
+      button(i % 2 ? 'Zoom out' : 'Zoom in').click()
+    )
+    await button('Zoom in').click()
+    await sleep(300)
+    const pan = await measure('pan hold of 1 s', 1, async () => {
+      const box = await button('Pan right').boundingBox()
+      await win.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await win.mouse.down()
+      await sleep(1000)
+      await win.mouse.up()
+    })
+    await button('Reset zoom').click()
+    const next = await measure('Next takes', 2, () => win.keyboard.press('Space'))
+    // A few spare renders for timers (notes, update status) that fire during the burst.
+    check(zoom.renders.app <= 24, `one App render per zoom action (${zoom.renders.app} for 20)`)
+    for (const part of ['library', 'strip', 'next']) {
+      check((zoom.renders[part] ?? 0) <= 3, `${part} does not re-render for zoom`)
+    }
+    check(zoom.reads + pan.reads + next.reads === 0, 'Program changes read no deck.json from disk')
+  }
+
   if (!MINUTES) {
+    await checkProgramCost()
     for (let i = 0; i < WARMUP; i++) await take()
     await checkPlaying()
     await sleep(1000)

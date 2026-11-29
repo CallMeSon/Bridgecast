@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useRenderCount } from '../render-count'
+import { memo, useLayoutEffect, useRef } from 'react'
 import type { DeckMeta, SectionMeta } from '../../../shared/types'
 import type { Action, ProgramState } from '../../../shared/program'
 import { slideUrl } from '../../../shared/ipc'
@@ -28,7 +29,7 @@ const TRANSITIONS = [
  * panes stay mounted; the unselected one is hidden, so controls keep their state. Output
  * and network settings live in the header chips (OutputMenu).
  */
-export function NextPanel({
+export const NextPanel = memo(function NextPanel({
   decks,
   sections,
   state,
@@ -59,6 +60,7 @@ export function NextPanel({
   versions: Record<string, number>
   onAction(a: Action): void
 }): React.JSX.Element {
+  useRenderCount('next')
   const deck = currentDeck(decks, state)
   const nx = nextView(decks, state, sections)
   // Notes of the slide on the panel: the preview while frozen, else the operator position.
@@ -303,4 +305,4 @@ export function NextPanel({
       </div>
     </aside>
   )
-}
+})

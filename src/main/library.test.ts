@@ -30,6 +30,78 @@ vi.mock('fs', async (orig) => {
 let root: string
 let src: string
 
+describe('Library deck cache', () => {
+  /** Reads a deck, runs one write, and expects the next reads to show it from one new parse. */
+  const fresh = (lib: Library, id: string, write: () => void): DeckMeta => {
+    lib.getDeck(id)
+    write()
+    const reads = lib.deckReads
+    const deck = lib.getDeck(id)
+    lib.getDeck(id)
+    expect(lib.deckReads - reads).toBeLessThanOrEqual(1)
+    return deck
+  }
+  const pptx = (): string => {
+    const p = path.join(src, 'deck.pptx')
+    fs.writeFileSync(p, 'pptx')
+    return p
+  }
+
+  it('parses each deck.json once', () => {
+    const lib = new Library(root)
+    const ev = lib.createEvent('E')
+    const d = lib.addDeck(ev.id, deckInput())
+    lib.getDecks(ev.id)
+    const reads = lib.deckReads
+    lib.getDecks(ev.id)
+    lib.getDeck(d.id)
+    lib.slidePath(d.id, 0)
+    expect(lib.deckReads).toBe(reads)
+  })
+
+  it('shows every write at the next read', () => {
+    const lib = new Library(root)
+    const ev = lib.createEvent('E')
+    const id = lib.addDeck(ev.id, { ...deckInput(), sourcePath: pptx() }).id
+    expect(fresh(lib, id, () => lib.renameDeck(ev.id, id, 'New')).name).toBe('New')
+    expect(fresh(lib, id, () => lib.setDeckFit(ev.id, id, 'fill')).fit).toBe('fill')
+    expect(fresh(lib, id, () => lib.setPlayback(ev.id, id, 'native')).playback).toBe('native')
+    const audio = fresh(lib, id, () => lib.setDeckAudio(ev.id, id, { volume: 40, muted: true }))
+    expect(audio.audio).toMatchObject({ volume: 40, muted: true })
+    const first = lib.getDeck(id).slides[0].file
+    expect(fresh(lib, id, () => lib.reorderSlides(id, [2, 1, 0])).slides[2].file).toBe(first)
+    const replaced = fresh(lib, id, () =>
+      lib.replaceDeckFiles(id, {
+        name: 'Deck',
+        width: 1000,
+        height: 500,
+        slides: [{ pngPath: makePngs(1)[0], notes: 'v2' }],
+        sourcePath: pptx(),
+        pdfPath: '',
+        isStatic: false
+      } as Parameters<Library['replaceDeckFiles']>[1])
+    )
+    expect(replaced.slides.map((s) => s.notes)).toEqual(['v2'])
+    lib.removeDeck(ev.id, id)
+    expect(() => lib.getDeck(id)).toThrow(/not found/)
+  })
+
+  it('shows a web deck address and zoom change at the next read', () => {
+    const lib = new Library(root)
+    const ev = lib.createEvent('E')
+    const id = lib.addWebDeck(ev.id, {
+      name: 'W',
+      url: 'https://a.example',
+      snapshotPath: makePngs(1)[0],
+      width: 1920,
+      height: 1080
+    }).id
+    const url = fresh(lib, id, () => lib.setWebUrl(ev.id, id, 'https://b.example'))
+    expect(url.web?.url).toContain('b.example')
+    expect(fresh(lib, id, () => lib.setWebZoom(ev.id, id, 1.5)).web?.zoom).toBe(1.5)
+  })
+})
+
 function makePngs(n: number): string[] {
   return Array.from({ length: n }, (_, i) => {
     const p = path.join(src, `s${i}.png`)
@@ -703,7 +775,7 @@ describe('Library', () => {
       expect(lib.getDeck(d.id).web).toEqual({ url: d.web!.url, zoom: 1.5 })
       for (const bad of ['2', 0.33, null, -1]) {
         fs.writeFileSync(file, JSON.stringify({ ...d, web: { url: d.web!.url, zoom: bad } }))
-        expect(lib.getDeck(d.id).web).toEqual({ url: d.web!.url })
+        expect(new Library(root).getDeck(d.id).web).toEqual({ url: d.web!.url })
       }
     })
 

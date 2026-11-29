@@ -596,6 +596,7 @@ function registerIpc(
   )
   if (process.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptImportQueue', { configurable: true, value: queue })
+    Object.defineProperty(globalThis, '__pptLibrary', { configurable: true, value: lib })
   }
 
   const slideManager = slideShow.manager
@@ -1075,9 +1076,8 @@ function registerIpc(
   state.onChange((s) => {
     broadcast(Broadcast.programState, s)
     // The Canvas may differ (event override, machine default): the OMT frame size follows it.
+    // So does the sent rectangle: what is on air may be a Fit slide now, or not.
     net.canvasChanged()
-    // What is on air may be a Fit slide now, or not: the sent rectangle follows it.
-    net.contentChanged()
     // The output has a new owner: its saved outputs (if any) take over.
     if (s.airEvent !== outputOwner) {
       outputOwner = s.airEvent
