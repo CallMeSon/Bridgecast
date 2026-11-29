@@ -1,6 +1,6 @@
 # Tombol clicker eksklusif (Windows)
 
-Keputusan user 2026-11-29: opsi A. Menunggu review koordinator sebelum implementasi.
+Keputusan user 2026-11-29: opsi A. Direview 2026-11-29; jawaban user ada di bagian akhir.
 
 ## Latar belakang
 `globalShortcut` (RegisterHotKey) tidak cukup: sebagian aplikasi tetap menerima panah atau
@@ -10,8 +10,8 @@ membuktikan Windows tidak bisa menangkap per device: Raw Input datang setelah ho
 `WH_KEYBOARD_LL` memutuskan. Hook itu sendiri cepat (median 3 us) dan bisa menelan tombol.
 
 ## Tujuan
-- Windows: selama fitur clicker aktif dan tidak ada jendela Bridgecast yang fokus, tombol yang
-  dikonfigurasi hanya milik Bridgecast; aplikasi lain tidak menerimanya.
+- Windows: selama fitur clicker aktif, ada deck on air, dan tidak ada jendela Bridgecast yang
+  fokus, tombol yang dikonfigurasi hanya milik Bridgecast; aplikasi lain tidak menerimanya.
 - Daftar tombol bisa diatur, karena clicker berbeda-beda.
 - Operator melihat di jendela operator bahwa tombol sedang diambil, dan bisa mematikannya cepat.
 - Kalau helper tidak ada atau gagal, jalur `globalShortcut` yang sekarang tetap jalan, dan
@@ -35,8 +35,14 @@ membuktikan Windows tidak bisa menangkap per device: Raw Input datang setelah ho
 
 ## Batasan
 - Tombol keyboard dengan nama yang sama ikut diambil. Sudah diterima user.
-- Tombol injected (`LLKHF_INJECTED`) selalu diteruskan: SendInput, on-screen keyboard, sebagian
-  remote desktop, dan **software vendor clicker yang menyuntikkan tombol** tidak terambil.
+- Tombol injected (`LLKHF_INJECTED`) diperlakukan sama dengan tombol fisik, termasuk dari
+  software vendor clicker, on-screen keyboard, remote desktop, dan AutoHotkey. Pengecualian hanya
+  injeksi dengan `dwExtraInfo == 0x42434B31` ("BCK1"), tanda milik Bridgecast.
+- Anti-loop: `key-bridge` tidak pernah menyuntikkan tombol, dan Bridgecast saat ini tidak memakai
+  `SendInput` sama sekali (halaman web diberi input lewat CDP/`sendInputEvent`, yang tidak lewat
+  antrean input OS). Jadi tidak ada putaran. Kode Bridgecast yang kelak memakai `SendInput` wajib
+  memasang tanda itu. Software lain yang menyuntikkan ulang tombol yang sama akan ditelan sekali,
+  tidak diteruskan, sehingga tidak berputar.
 - Hook proses non-elevated tidak melihat tombol saat aplikasi elevated fokus. Didokumentasikan;
   Bridgecast tidak meminta elevasi.
 - Layar kunci dan UAC secure desktop di luar jangkauan.
@@ -96,7 +102,7 @@ Protokol JSON lines yang sama dengan helper lain (`BridgeClient`).
 - stdin tertutup: helper keluar; Windows melepas hook bersama prosesnya.
 
 Keputusan per event, dalam urutan ini:
-1. Injected: teruskan.
+1. Injected bertanda Bridgecast: teruskan. Injected lain: lanjut seperti tombol fisik.
 2. Key-up: telan hanya kalau key-down-nya ditelan (juga setelah `set` kosong), jadi tidak ada
    aplikasi menerima separuh tombol.
 3. Auto-repeat: ikuti keputusan key-down-nya, tanpa event. Key-down yang datang lebih dari 2 detik
@@ -114,11 +120,13 @@ mencatat tombol di luar daftar.
   ping tiap 1000 ms (batas 3000 ms), restart saat keluar atau hang, menyerah setelah 3 restart.
   Mati setelah menyerah sampai fitur dimatikan lalu dinyalakan, atau aplikasi dibuka ulang.
 - `GlobalClicker` tetap satu-satunya pemilik keputusan: kalau hook siap, shortcut dilepas dan hook
-  diberi daftar (di latar) atau daftar kosong (ada jendela fokus). Kalau tidak siap (start,
+  diberi daftar (on air dan di latar) atau daftar kosong (ada jendela fokus, atau off air).
+  "On air" berarti `ProgramState.shown !== null`: STANDBY, termasuk KV tanpa deck, bukan on air.
+  Gerbang yang sama berlaku untuk jalur `globalShortcut`. Helper tetap hidup saat off air. Kalau tidak siap (start,
   restart, gagal, bukan Windows), jalur `globalShortcut` yang sekarang.
 - Event tombol di-dispatch lewat `AppState.dispatch`, sama seperti sekarang; event yang datang
   setelah jendela Bridgecast fokus diabaikan.
-- Status untuk renderer: `mode: 'exclusive' | 'shortcut'` dan `problem: string | null`.
+- Status untuk renderer: `onAir`, `mode: 'exclusive' | 'shortcut'` dan `problem: string | null`.
 
 ### UI (mode Operate; ikuti DESIGN.md, token dan komponen yang ada)
 **Chip clicker di header**, sebelum chip output. Selalu ada di console dan Home. Bentuk
@@ -126,12 +134,14 @@ mencatat tombol di luar daftar.
 
 | Keadaan | Teks | Tampilan |
 | --- | --- | --- |
-| Aktif, jendela Bridgecast fokus | `Clicker` | chip biasa |
+| Aktif, on air, jendela Bridgecast fokus | `Clicker` | chip biasa |
+| Aktif, off air | `Keys free` | chip biasa, ink 3 |
 | Sedang diambil (di latar) | `Keys taken` | soft accent fill, border accent, ink accent |
 | Mati | `Clicker off` | ink 3, ikon bergaris coret / slash |
 
 Satu klik = nyala/mati (`aria-pressed`). `title`: aktif = `Clicker keys work in other apps. Click
-to turn off.`; mati = `Clicker works only while Bridgecast is focused. Click to turn on.`
+to turn off.`; off air = `Nothing is on air, so clicker keys go to other apps. Click to turn the
+clicker off.`; mati = `Clicker works only while Bridgecast is focused. Click to turn on.`
 Klik mouse tidak meninggalkan fokus pada chip (Space berikutnya tetap Next). Teks keadaan tidak
 disingkat di bawah 1600px untuk `Keys taken`; `Clicker` boleh jadi ikon saja. Kata dan bentuk
 yang membedakan keadaan, bukan warna saja.
@@ -140,8 +150,8 @@ Klik chip memfokuskan Bridgecast, jadi `Keys taken` hanya terlihat saat jendela 
 tidak fokus. Itu memang kasus yang ingin dijelaskan.
 
 **Settings > Clicker**, di bawah switch yang ada:
-- Hint (menggantikan yang lama): `While on, the keys below go to Bridgecast instead of other apps
-  whenever no Bridgecast window is focused. This includes the same keys on your keyboard.`
+- Hint (menggantikan yang lama): `While something is on air and no Bridgecast window is focused, the
+  keys below go to Bridgecast instead of other apps. This includes the same keys on your keyboard.`
 - Tiga baris `Next`, `Previous`, `Black`, masing-masing tombol toggle (`aria-pressed`) per nama.
   Nonaktif saat switch mati.
 - Saat `b` atau `period` aktif: `B and . cannot be typed in other apps while Bridgecast is in the
@@ -177,7 +187,8 @@ sama:
 - Clicker fisik belum pernah diuji sama sekali (juga tidak di spike).
 
 ## Cek lapangan (Windows, dengan clicker fisik)
-1. Word fokus: Next/Prev clicker menggeser slide, kursor Word diam. Panah keyboard juga diam.
+0. Off air (STANDBY): Word fokus menerima clicker dan panah; chip `Keys free`.
+1. Deck on air, Word fokus: Next/Prev clicker menggeser slide, kursor Word diam. Panah keyboard juga diam.
 2. Aplikasi yang sebelumnya lolos (catat namanya): sekarang tidak menerima tombol.
 3. Klik ke jendela operator, Prepare, dan dialog file Bridgecast: panah dan PageUp/Down bekerja
    normal di kolom teks.
@@ -189,17 +200,19 @@ sama:
 8. Notepad "Run as administrator" fokus: tombol sampai ke Notepad (batasan yang diketahui).
 9. Tombol B/layar hitam dan F5/Esc clicker: catat apa yang dikirim; aktifkan di Settings; Black
    bekerja dari latar.
-10. Software vendor clicker (bila ada): apakah tombolnya injected (lolos)?
+10. Software vendor clicker (mis. Logitech Presentation) berjalan: Next/Prev tetap menggeser
+    slide dan Word diam; satu tekan maju satu kali.
 11. Task Manager, matikan `key-bridge.exe`: kembali dalam beberapa detik. Hapus/ganti nama exe:
     Settings menampilkan pesan fallback, clicker tetap jalan seperti dulu.
 12. Tutup Bridgecast paksa: tidak ada `key-bridge.exe` tertinggal, tombol normal.
 13. `key-bridge.exe --selftest` lulus.
 14. Antivirus bawaan tidak memblokir installer atau helper.
 
-## Pertanyaan terbuka
-1. Perlu tombol diambil **hanya saat ada yang on air**? Sekarang: kapan pun jendela operator
-   terbuka (perilaku saat ini).
-2. "nothing" = tidak diambil (dipilih), atau ditelan tanpa aksi (agar F5 clicker tidak sampai ke
-   browser)?
-3. Perlu hotkey global untuk mematikan fitur? (Tidak dibuat.)
-4. Clicker user mengirim tombol apa? Ada yang di luar tabel?
+## Jawaban user (2026-11-29)
+1. Tombol diambil hanya saat ada yang on air (deck tampil di Program), tidak ada jendela
+   Bridgecast yang fokus, dan setting aktif. Off air: tombol kembali ke aplikasi lain.
+2. Tombol injected **ikut ditangkap** (software vendor seperti Logitech Presentation menyuntikkan
+   tombol). Hanya injeksi bertanda milik Bridgecast yang diteruskan.
+3. Tombol ekstra yang tidak dipilih diteruskan ke aplikasi lain.
+4. Clicker user mengirim PageUp/PageDown dan panah Kiri/Kanan; default tetap.
+5. Tanpa hotkey global.

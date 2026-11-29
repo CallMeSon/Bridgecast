@@ -13,16 +13,16 @@
 ## Global Constraints
 
 - Key table (name, VK, accelerator, action, default): `pagedown` 0x22 `PageDown` next on; `right` 0x27 `Right` next on; `down` 0x28 `Down` next on; `pageup` 0x21 `PageUp` prev on; `left` 0x25 `Left` prev on; `up` 0x26 `Up` prev on; `b` 0x42 `B` toggleBlack off; `period` 0xBE `.` toggleBlack off; `f5` 0x74 `F5` toggleBlack off; `escape` 0x1B `Escape` toggleBlack off.
-- Take keys only while: setting on, operator window open, no Bridgecast window focused (`shouldRegisterClicker`, unchanged).
-- Injected keys and keys with Ctrl/Alt/Shift/Win held always pass. One event per physical press. A key-up is swallowed only if its key-down was.
+- Take keys only while: setting on, operator window open, no Bridgecast window focused, and something on air (`ProgramState.shown !== null`). `shouldRegisterClicker` gains `onAir`; `ClickerDeps` gains `onAir()`; `ClickerStatus` gains `onAir`; `state.onChange` calls `clicker.sync()`. `sync()` broadcasts by comparing with the last broadcast status. Both paths (hook and `globalShortcut`) obey the gate. Done in Task 2.
+- Injected keys are captured like physical ones; only injected events with `dwExtraInfo == 0x42434B31` (Bridgecast's own tag; nothing in Bridgecast injects today) pass. Keys with Ctrl/Alt/Shift/Win held always pass. One event per physical press. A key-up is swallowed only if its key-down was.
 - The helper never logs, prints or sends a key outside the list it was given. No I/O inside the hook callback.
 - Heartbeat: helper reinstalls its hook every 5000 ms; main pings every 1000 ms, 3000 ms without reply = hung; give up after 3 restarts.
 - Do not elevate. Do not touch `ppt-bridge` or `web-bridge`.
 - Test env flag: `PPT_KEY_HOOK_FAKE=1|missing`, honoured only when `PPT_OUTPUT_DUMP` is set.
 - e2e must never install a real hook: with `PPT_OUTPUT_DUMP` set and no `PPT_KEY_HOOK_FAKE`, there is no hook (shortcut path).
 - Copy (exact):
-  - Chip: `Clicker`, `Keys taken`, `Clicker off`. Titles: `Clicker keys work in other apps. Click to turn off.` / `Clicker works only while Bridgecast is focused. Click to turn on.`
-  - Settings hint: `While on, the keys below go to Bridgecast instead of other apps whenever no Bridgecast window is focused. This includes the same keys on your keyboard.`
+  - Chip: `Clicker`, `Keys taken`, `Keys free` (off air), `Clicker off`. Off-air title: `Nothing is on air, so clicker keys go to other apps. Click to turn the clicker off.` Other titles: `Clicker keys work in other apps. Click to turn off.` / `Clicker works only while Bridgecast is focused. Click to turn on.`
+  - Settings hint: `While something is on air and no Bridgecast window is focused, the keys below go to Bridgecast instead of other apps. This includes the same keys on your keyboard.`
   - Row labels: `Next`, `Previous`, `Black`.
   - `B and . cannot be typed in other apps while Bridgecast is in the background.`
   - `No keys are selected, so nothing is taken.`
@@ -213,12 +213,12 @@ it('runs the helper only while enabled with the operator window open', ...)
 ```csharp
 class Policy {
   public void Set(IEnumerable<uint> keys);
-  public Verdict Decide(uint vk, bool up, bool injected, bool modifierHeld, bool parentForeground, long nowMs);
+  public Verdict Decide(uint vk, bool up, bool ownInjected, bool modifierHeld, bool parentForeground, long nowMs);
 }
 struct Verdict { public bool Swallow, Send; }
 ```
 
-- [ ] **Step 1: Write `SelfTest.cs` first** (`key-bridge.exe --selftest`, exit code = failures), cases: injected passes; listed down is swallowed and sent once; repeat swallowed, not sent; up after a swallowed down is swallowed, also after `Set([])`; up without a swallowed down passes, also after `Set` armed it mid-press; modifier held passes; parent foreground passes; unlisted passes; a down 2001 ms after the previous down (missed up) is a new press.
+- [ ] **Step 1: Write `SelfTest.cs` first** (`key-bridge.exe --selftest`, exit code = failures), cases: own tagged injection passes; other injected keys are treated as physical (the hook passes `ownInjected` only); listed down is swallowed and sent once; repeat swallowed, not sent; up after a swallowed down is swallowed, also after `Set([])`; up without a swallowed down passes, also after `Set` armed it mid-press; modifier held passes; parent foreground passes; unlisted passes; a down 2001 ms after the previous down (missed up) is a new press.
 - [ ] **Step 2: Build** `dotnet build native/key-bridge/KeyBridge.csproj -c Release` (csproj copied from the spike's, `AssemblyName` `key-bridge`, `Compile Include="..\ppt-bridge\Json.cs"` for `Io`). Expected: FAIL, `Policy` missing.
 - [ ] **Step 3: Implement.**
   - `Hook.cs`: from the spike's `Install`/`Hook`/`Run`, without Raw Input. One thread owns the hook and a message loop. A 5000 ms timer installs a new hook, then unhooks the old one. Events go to a `BlockingCollection` drained by a writer thread.
@@ -240,10 +240,10 @@ struct Verdict { public bool Swallow, Send; }
 - Consumes: `ClickerStatus`, `setClicker`, `setClickerKeys`.
 - Produces:
   - `useClickerStatus(): { status: ClickerStatus | null; error: string | null; setOn(on: boolean): void; setKeys(keys: ClickerKeyId[]): void }`
-  - `chipView(s: ClickerStatus): { state: 'off' | 'ready' | 'taken'; label: string; title: string }`
+  - `chipView(s: ClickerStatus): { state: 'off' | 'free' | 'ready' | 'taken'; label: string; title: string }`
   - `keyNotes(s: ClickerStatus): string[]` (B/period warning, empty list, administrator line when `mode === 'exclusive'`, `problem`, `clickerNote`)
 
-- [ ] **Step 1: Write the failing tests** (`clicker-view.test.ts`): `chipView` for off (`Clicker off`), on and inactive (`Clicker`), active (`Keys taken`), with exact titles; `keyNotes` returns each exact line only under its condition, and `[]` for default keys in shortcut mode with no failures.
+- [ ] **Step 1: Write the failing tests** (`clicker-view.test.ts`): `chipView` for off (`Clicker off`), off air (`Keys free`), on air and inactive (`Clicker`), active (`Keys taken`), with exact titles; `keyNotes` returns each exact line only under its condition, and `[]` for default keys in shortcut mode with no failures.
 - [ ] **Step 2: Run** `npx vitest run src/renderer/src/components/clicker-view.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** Load `impeccable` first; follow the spec's UI section.
   - Chip: `.output-chip` shape, `KeyboardIcon` 16px, `aria-pressed={status.enabled}`, `data-testid="clicker-chip"`, `data-state`. `onMouseDown={(e) => e.preventDefault()}` so Space stays Next.
