@@ -533,7 +533,7 @@ function registerIpc(
       if (isDirectory(job.path)) {
         const deck = readFolderDeck(job.path)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-        lib.addDeck(eventId, { ...deck, source: 'folder' })
+        await lib.addDeck(eventId, { ...deck, source: 'folder' })
         state.refresh()
         return
       }
@@ -554,7 +554,7 @@ function registerIpc(
             })
           } else {
             // Same source as a folder deck: playback, volume and the strip play mark are unchanged.
-            lib.addDeck(eventId, { ...deck, source: 'folder' })
+            await lib.addDeck(eventId, { ...deck, source: 'folder' })
           }
           state.refresh()
         } finally {
@@ -571,7 +571,7 @@ function registerIpc(
       try {
         const deck = await importPptx(job.path, out, IMPORT_WIDTH)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-        lib.addDeck(eventId, {
+        await lib.addDeck(eventId, {
           ...deck,
           source: 'pptx',
           playback: defaultPlayback('pptx', deck.isStatic)
@@ -772,7 +772,7 @@ function registerIpc(
           return { pngPath, notes: String(payload.notes?.[i] ?? '') }
         })
       )
-      const deck = lib.addDeck(eventId, {
+      const deck = await lib.addDeck(eventId, {
         name: String(payload.name),
         source,
         width: Number(payload.width),

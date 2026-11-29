@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { WebHost } from './web-host'
+import { LEAVE_SNAPSHOT_DELAY_MS, WebHost } from './web-host'
 import type { PageBackend, PageBackendEvents } from './page-backend'
 import type { WebNavState } from '../../shared/web'
 
@@ -36,7 +36,10 @@ function make(): {
     setZoom: async () => undefined,
     resize: () => undefined,
     captureSource: async () => ({ id: 'window:1:0', kind: 'desktop' as const }),
-    snapshot: async () => null,
+    snapshot: async (deckId) => {
+      calls.push(`snapshot ${deckId}`)
+      return null
+    },
     setLive: (deckId, value) => {
       live.set(deckId, value)
     },
@@ -76,7 +79,11 @@ function make(): {
   return { host, state, statuses, events: events as unknown as PageBackendEvents, calls, live }
 }
 
-const navState = (loading: boolean, url = 'https://a.b/d1', extra: Partial<WebNavState> = {}): WebNavState => ({
+const navState = (
+  loading: boolean,
+  url = 'https://a.b/d1',
+  extra: Partial<WebNavState> = {}
+): WebNavState => ({
   deckId: 'd1',
   url,
   title: 'T',
@@ -89,6 +96,19 @@ const navState = (loading: boolean, url = 'https://a.b/d1', extra: Partial<WebNa
 })
 
 const deck = { id: 'd1', source: 'web', name: 'd1', web: { url: 'https://a.b/d1' } }
+
+describe('WebHost leaving air', () => {
+  it('captures the page only after the take', async () => {
+    vi.useFakeTimers()
+    const { host, calls } = make()
+    host.syncEvent([deck] as never, 'd1')
+    host.syncEvent([deck] as never, null)
+    expect(calls).not.toContain('snapshot d1')
+    await vi.advanceTimersByTimeAsync(LEAVE_SNAPSHOT_DELAY_MS)
+    expect(calls).toContain('snapshot d1')
+    vi.useRealTimers()
+  })
+})
 
 describe('WebHost ready gate', () => {
   it('is closed until the page is loaded and a frame was seen', () => {
@@ -182,7 +202,7 @@ describe('WebHost navigation', () => {
 })
 
 describe('WebHost diagnostics', () => {
-  it('names the reason when the address is Google\'s verification wall', () => {
+  it("names the reason when the address is Google's verification wall", () => {
     const { host, events } = make()
     host.syncEvent([deck] as never, null)
     events.nav(navState(false, 'https://www.google.com/sorry/index?continue=x'))

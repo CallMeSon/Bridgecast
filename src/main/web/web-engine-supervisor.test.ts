@@ -112,3 +112,38 @@ describe('WebEngineSupervisor', () => {
     expect(fallbacks).toHaveLength(1)
   })
 })
+
+describe('WebEngineSupervisor during a restart', () => {
+  /** A hung helper whose shutdown takes until `release` is called. */
+  async function restarting(): Promise<() => Promise<void>> {
+    await sup.open('d1', open)
+    let release = (): void => {}
+    const gate = new Promise<void>((r) => (release = r))
+    engines[0].shutdown = () => gate
+    engines[0].pingFails = true
+    await vi.advanceTimersByTimeAsync(1000)
+    return async () => {
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+    }
+  }
+
+  it('starts one helper only; a page opened meanwhile is opened once, by the new one', async () => {
+    const finish = await restarting()
+    const second = sup.open('d2', open)
+    const nav = sup.navigate('d1', 'https://canva.com/later')
+    expect(engines).toHaveLength(1)
+    await finish()
+    await expect(second).resolves.toMatchObject({ windowId: 'w2-d2' })
+    await nav
+    expect(engines).toHaveLength(2)
+    expect([...engines[1].opened.keys()]).toEqual(['d1', 'd2'])
+  })
+
+  it('starts no helper when shut down meanwhile', async () => {
+    const finish = await restarting()
+    await sup.shutdown()
+    await finish()
+    expect(engines).toHaveLength(1)
+  })
+})

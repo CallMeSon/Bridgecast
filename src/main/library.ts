@@ -99,6 +99,19 @@ function sha256File(file: string): string {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 }
 
+/** Like `sha256File`, read in pieces off the main loop (imports of large files). */
+async function sha256Stream(file: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk as Buffer)
+  return hash.digest('hex')
+}
+
+/** Imported files are copied off the main loop: heartbeats, takes and sound run on it. */
+const copy = (src: string, dest: string): Promise<void> => fs.promises.copyFile(src, dest)
+
+/** Pause between two thumbnails of a new deck (each one decodes and encodes on the main loop). */
+const THUMB_GAP_MS = 50
+
 /** True when both files have the same bytes (size first, then 1 MB at a time). */
 function sameFile(a: string, b: string): boolean {
   const sa = fs.statSync(a)
@@ -384,8 +397,74 @@ export class Library {
     return this.findEvent(eventId).deckIds.map((id) => this.readDeck(id))
   }
 
-  addDeck(eventId: string, d: DeckInput): DeckMeta {
-    return this.storeDeck(eventId, d)
+  async addDeck(eventId: string, d: DeckInput): Promise<DeckMeta> {
+    this.findEvent(eventId) // fail early, before copying large files
+    const id = randomUUID()
+    const dir = this.deckDir(id)
+    fs.mkdirSync(dir, { recursive: true })
+    try {
+      const slides: SlideMeta[] = []
+      for (const [i, s] of d.slides.entries()) {
+        const file = slideName(i)
+        await copy(s.pngPath, path.join(dir, file))
+        const meta: SlideMeta = { file, notes: s.notes }
+        if (s.clicks) meta.clicks = s.clicks
+        if (s.hidden) meta.hidden = true
+        if (s.videoPath) {
+          // The video shares its number with the poster (003.png / 003.mp4).
+          meta.video = slideName(i, 'mp4')
+          await copy(s.videoPath, path.join(dir, meta.video))
+        }
+        slides.push(meta)
+      }
+      if (d.sourcePath) {
+        const ext = path.extname(d.sourcePath).toLowerCase()
+        const orig = d.originalPath ?? d.sourcePath
+        await copy(orig, path.join(dir, `original${path.extname(orig).toLowerCase()}`))
+        await copy(d.sourcePath, path.join(dir, `source${ext}`))
+        if (d.originalPath) {
+          fs.writeFileSync(path.join(dir, PRISTINE), await sha256Stream(d.sourcePath))
+        }
+      }
+      if (d.pdfPath) await copy(d.pdfPath, path.join(dir, 'source.pdf'))
+      return this.commitDeck(eventId, id, d, slides)
+    } catch (err) {
+      fs.rmSync(dir, { recursive: true, force: true })
+      throw err
+    }
+  }
+
+  /** Lists a deck whose files are in place; leaves the event as it was when saving fails. */
+  private commitDeck(
+    eventId: string,
+    id: string,
+    d: Omit<DeckInput, 'source' | 'slides'> & { source: DeckMeta['source'] },
+    slides: SlideMeta[],
+    web?: { url: string }
+  ): DeckMeta {
+    const ev = this.findEvent(eventId) // the event may have been deleted during a copy
+    const deck: DeckMeta = {
+      id,
+      name: d.name,
+      source: d.source,
+      width: d.width,
+      height: d.height,
+      slides,
+      eventId
+    }
+    if (web) deck.web = web
+    if (d.playback) deck.playback = d.playback
+    if (typeof d.isStatic === 'boolean') deck.importStatic = d.isStatic
+    this.writeDeck(deck)
+    ev.deckIds.push(id)
+    try {
+      this.saveEvents()
+    } catch (err) {
+      ev.deckIds = ev.deckIds.filter((x) => x !== id)
+      throw err
+    }
+    void this.generateThumbs(deck)
+    return deck
   }
 
   /**
@@ -394,17 +473,24 @@ export class Library {
    */
   addWebDeck(eventId: string, d: WebDeckInput): DeckMeta {
     const url = cleanWebUrl(d.url)
-    return this.storeDeck(
-      eventId,
-      {
-        name: d.name,
-        source: 'web',
-        width: d.width,
-        height: d.height,
-        slides: [{ pngPath: d.snapshotPath, notes: '' }]
-      },
-      { url }
-    )
+    this.findEvent(eventId)
+    const id = randomUUID()
+    const dir = this.deckDir(id)
+    fs.mkdirSync(dir, { recursive: true })
+    try {
+      // One small placeholder picture: copied at once, so the caller gets the deck.
+      fs.copyFileSync(d.snapshotPath, path.join(dir, slideName(0)))
+      return this.commitDeck(
+        eventId,
+        id,
+        { name: d.name, source: 'web', width: d.width, height: d.height },
+        [{ file: slideName(0), notes: '' }],
+        { url }
+      )
+    } catch (err) {
+      fs.rmSync(dir, { recursive: true, force: true })
+      throw err
+    }
   }
 
   /** Changes the page of a web deck; the URL is cleaned like a new one. */
@@ -450,60 +536,6 @@ export class Library {
     this.thumbJobs.delete(thumb)
     fs.rmSync(thumb, { force: true })
     void this.ensureThumb(deckId, file)
-  }
-
-  private storeDeck(
-    eventId: string,
-    d: Omit<DeckInput, 'source'> & { source: DeckMeta['source'] },
-    web?: { url: string }
-  ): DeckMeta {
-    const ev = this.findEvent(eventId)
-    const id = randomUUID()
-    const dir = this.deckDir(id)
-    fs.mkdirSync(dir, { recursive: true })
-    try {
-      const slides = d.slides.map((s, i) => {
-        const file = slideName(i)
-        fs.copyFileSync(s.pngPath, path.join(dir, file))
-        const meta: SlideMeta = { file, notes: s.notes }
-        if (s.clicks) meta.clicks = s.clicks
-        if (s.hidden) meta.hidden = true
-        if (!s.videoPath) return meta
-        // The video shares its number with the poster (003.png / 003.mp4).
-        const video = slideName(i, 'mp4')
-        fs.copyFileSync(s.videoPath, path.join(dir, video))
-        return { ...meta, video }
-      })
-      if (d.sourcePath) {
-        const ext = path.extname(d.sourcePath).toLowerCase()
-        const orig = d.originalPath ?? d.sourcePath
-        fs.copyFileSync(orig, path.join(dir, `original${path.extname(orig).toLowerCase()}`))
-        fs.copyFileSync(d.sourcePath, path.join(dir, `source${ext}`))
-        if (d.originalPath) fs.writeFileSync(path.join(dir, PRISTINE), sha256File(d.sourcePath))
-      }
-      if (d.pdfPath) fs.copyFileSync(d.pdfPath, path.join(dir, 'source.pdf'))
-      const deck: DeckMeta = {
-        id,
-        name: d.name,
-        source: d.source,
-        width: d.width,
-        height: d.height,
-        slides,
-        eventId
-      }
-      if (web) deck.web = web
-      if (d.playback) deck.playback = d.playback
-      if (typeof d.isStatic === 'boolean') deck.importStatic = d.isStatic
-      this.writeDeck(deck)
-      ev.deckIds.push(id)
-      this.saveEvents()
-      void this.generateThumbs(deck)
-      return deck
-    } catch (err) {
-      ev.deckIds = ev.deckIds.filter((x) => x !== id)
-      fs.rmSync(dir, { recursive: true, force: true })
-      throw err
-    }
   }
 
   /**
@@ -928,7 +960,7 @@ export class Library {
   /** Generates all thumbnails of a new deck in the background, yielding between slides. */
   private async generateThumbs(deck: DeckMeta): Promise<void> {
     for (const s of deck.slides) {
-      await new Promise<void>((r) => setImmediate(r))
+      await new Promise<void>((r) => setTimeout(r, THUMB_GAP_MS))
       await this.ensureThumb(deck.id, s.file)
     }
   }
@@ -1121,10 +1153,15 @@ export class Library {
    * All new files are built next to the deck first and swapped in at the end; if anything fails
    * the old files and `deck.json` are put back, so the deck is never half replaced.
    * Playback stays, except `vector` becomes `native` when the new version is not static.
+   * The files are copied off the main loop; `canSwap` is asked right before they replace the old
+   * ones (the deck may have gone on air meanwhile). Returns null when it says no.
    */
-  replaceDeckFiles(deckId: string, imported: ImportedDeck): DeckMeta {
-    const current = this.readDeck(deckId)
-    if (current.source !== 'pptx') {
+  async replaceDeckFiles(
+    deckId: string,
+    imported: ImportedDeck,
+    canSwap: () => boolean = () => true
+  ): Promise<DeckMeta | null> {
+    if (this.readDeck(deckId).source !== 'pptx') {
       throw new Error('Only a PowerPoint deck can be replaced from a PowerPoint file.')
     }
     if (!Array.isArray(imported.slides) || imported.slides.length === 0) {
@@ -1141,20 +1178,25 @@ export class Library {
     let keepBackup = false
     try {
       fs.mkdirSync(stage)
-      const slides: SlideMeta[] = imported.slides.map((s, i) => {
+      const slides: SlideMeta[] = []
+      for (const [i, s] of imported.slides.entries()) {
         const file = slideName(i)
-        fs.copyFileSync(s.pngPath, path.join(stage, file))
+        await copy(s.pngPath, path.join(stage, file))
         const meta: SlideMeta = { file, notes: typeof s.notes === 'string' ? s.notes : '' }
         if (typeof s.clicks === 'number' && Number.isInteger(s.clicks) && s.clicks > 0) {
           meta.clicks = s.clicks
         }
         if (s.hidden === true) meta.hidden = true
-        return meta
-      })
-      fs.copyFileSync(imported.sourcePath, path.join(stage, `source${ext}`))
-      if (imported.converted)
-        fs.writeFileSync(path.join(stage, PRISTINE), sha256File(imported.sourcePath))
-      if (imported.pdfPath) fs.copyFileSync(imported.pdfPath, path.join(stage, 'source.pdf'))
+        slides.push(meta)
+      }
+      await copy(imported.sourcePath, path.join(stage, `source${ext}`))
+      if (imported.converted) {
+        fs.writeFileSync(path.join(stage, PRISTINE), await sha256Stream(imported.sourcePath))
+      }
+      if (imported.pdfPath) await copy(imported.pdfPath, path.join(stage, 'source.pdf'))
+      if (!canSwap()) return null
+      // Read only now: a rename or fit change made during the copy stays.
+      const current = this.readDeck(deckId)
 
       const deck: DeckMeta = {
         ...current,
