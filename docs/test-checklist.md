@@ -196,6 +196,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] **Deck statis jalan sebagai Vector**: PDF dan deck tanpa animasi tampil tajam di 3840×2160 (kanvas `<canvas>`), tanpa PowerPoint terbuka.
 - [ ] **Canvas tidak biasa** (mis. 3840×1080 dan 1280×720): gambar slide show mengikuti canvas, mengganti canvas saat live meminta konfirmasi dan tidak hitam. Bandingkan capture WGC dan GDI saat jendela tertutup jendela lain, dan apakah kursor ikut tertangkap.
 - [ ] **Dua deck native bergantian**: deck berikutnya dibuka lebih dulu (maksimal 2 sesi), pindah deck tanpa jeda hitam, tidak ada jendela PowerPoint nyasar di layar HDMI.
+- [ ] **Next/Prev cepat (Windows, langkah baru, BELUM DIUJI di Windows)**: tekan Next beberapa kali cepat pada slide beranimasi (juga dengan clicker eksklusif): PowerPoint maju satu langkah per tekan sampai 8 langkah tanpa animasi dibangun ulang, posisi aplikasi dan PowerPoint sama, tidak ada langkah dobel atau mundur sendiri. Loncat lewat thumbnail tetap langsung (goto). Slide dengan animasi lebih banyak daripada hitungan deck tidak ditarik mundur.
 
 ## Library dan event
 
