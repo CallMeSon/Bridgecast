@@ -1,3 +1,4 @@
+import { DEFAULT_CLICKER_KEYS } from '../shared/clicker'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import * as fs from 'fs'
 import * as os from 'os'
@@ -39,6 +40,7 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'odp',
       webChrome: false,
       globalClicker: true,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     })
     expect(loadSettings(file)).toEqual(DEFAULT_SETTINGS)
@@ -63,6 +65,7 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'original' as const,
       webChrome: true,
       globalClicker: false,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     }
     saveSettings(file, s)
@@ -119,6 +122,7 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       webChrome: false,
       globalClicker: true,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     })
   })
@@ -144,6 +148,7 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       webChrome: false,
       globalClicker: true,
+      clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
     })
   })
@@ -411,6 +416,7 @@ describe('ndi setting', () => {
 
   it('globalClicker defaults to on and accepts only booleans', () => {
     expect(DEFAULT_SETTINGS.globalClicker).toBe(true)
+    expect(DEFAULT_SETTINGS.clickerKeys).toHaveLength(6)
     fs.writeFileSync(file, JSON.stringify({ globalClicker: 'no' }))
     expect(loadSettings(file).globalClicker).toBe(true)
     fs.writeFileSync(file, JSON.stringify({ globalClicker: false }))

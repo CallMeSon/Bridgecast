@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { clickerNote } from './clicker'
+import { clickerNote, type ClickerStatus } from './clicker'
 
-const s = { enabled: true, active: false, failed: [] as string[], wayland: false }
+const s: ClickerStatus = {
+  enabled: true,
+  active: false,
+  failed: [],
+  wayland: false,
+  onAir: true,
+  keys: [],
+  mode: 'shortcut',
+  problem: null
+}
 
 describe('clickerNote', () => {
   it('is silent when all keys were claimed or the setting is off', () => {

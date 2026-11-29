@@ -1,4 +1,10 @@
-import { CLICKER_KEYS, shouldRegisterClicker, type ClickerStatus } from '../shared/clicker'
+import {
+  CLICKER_KEYS,
+  shouldRegisterClicker,
+  type ClickerKey,
+  type ClickerKeyId,
+  type ClickerStatus
+} from '../shared/clicker'
 import type { Action } from '../shared/program'
 
 export interface ClickerDeps {
@@ -12,18 +18,24 @@ export interface ClickerDeps {
   /** Any Bridgecast window has focus (it then handles the keys itself). */
   bridgecastFocused(): boolean
   wayland: boolean
+  /** A deck is shown on Program (STANDBY is off air). */
+  onAir(): boolean
+  /** The keys the operator picked. */
+  keys(): ClickerKeyId[]
   onChange(status: ClickerStatus): void
   warn(message: string): void
 }
 
 /**
- * Claims PageUp/PageDown and the arrows system-wide while Bridgecast is in the background, so a
- * presentation clicker works from another app. Call `sync()` whenever focus, windows or the
- * setting change; it registers or releases the keys. Never throws.
+ * Claims the clicker keys system-wide while something is on air and Bridgecast is in the
+ * background, so a presentation clicker works from another app. Call `sync()` whenever focus,
+ * windows, the air state or the settings change; it registers or releases the keys. Never throws.
  */
 export class GlobalClicker {
   private claimed = new Map<string, () => void>()
   private failed: string[] = []
+  /** The status last sent to the renderer. */
+  private sent = ''
 
   constructor(private d: ClickerDeps) {}
 
@@ -32,20 +44,31 @@ export class GlobalClicker {
       enabled: this.d.enabled(),
       active: this.claimed.size > 0,
       failed: [...this.failed],
-      wayland: this.d.wayland
+      wayland: this.d.wayland,
+      onAir: this.d.onAir(),
+      keys: this.d.keys(),
+      mode: 'shortcut',
+      problem: null
     }
   }
 
   sync(): void {
-    const before = JSON.stringify(this.status())
-    const want = shouldRegisterClicker({
+    if (this.wanted()) this.claim()
+    else this.release()
+    const status = this.status()
+    const json = JSON.stringify(status)
+    if (json === this.sent) return
+    this.sent = json
+    this.d.onChange(status)
+  }
+
+  private wanted(): boolean {
+    return shouldRegisterClicker({
       enabled: this.d.enabled(),
       operatorOpen: this.d.operatorOpen(),
-      bridgecastFocused: this.d.bridgecastFocused()
+      bridgecastFocused: this.d.bridgecastFocused(),
+      onAir: this.d.onAir()
     })
-    if (want) this.claim()
-    else this.release()
-    if (JSON.stringify(this.status()) !== before) this.d.onChange(this.status())
   }
 
   /** App quit: release only our own keys. */
@@ -62,7 +85,11 @@ export class GlobalClicker {
 
   private claim(): void {
     const failed: string[] = []
-    for (const k of CLICKER_KEYS) {
+    const keys = this.picked()
+    for (const accelerator of [...this.claimed.keys()]) {
+      if (!keys.some((k) => k.accelerator === accelerator)) this.unclaim(accelerator)
+    }
+    for (const k of keys) {
       if (this.claimed.has(k.accelerator)) continue
       const cb = (): void => {
         try {
@@ -86,15 +113,22 @@ export class GlobalClicker {
     this.failed = failed
   }
 
+  private picked(): ClickerKey[] {
+    const ids = this.d.keys()
+    return CLICKER_KEYS.filter((k) => ids.includes(k.id))
+  }
+
   private release(): void {
-    for (const accelerator of this.claimed.keys()) {
-      try {
-        this.d.unregister(accelerator)
-      } catch (err) {
-        this.d.warn(`[clicker] ${accelerator} could not be released: ${String(err)}`)
-      }
-    }
-    this.claimed.clear()
+    for (const accelerator of [...this.claimed.keys()]) this.unclaim(accelerator)
     this.failed = []
+  }
+
+  private unclaim(accelerator: string): void {
+    try {
+      this.d.unregister(accelerator)
+    } catch (err) {
+      this.d.warn(`[clicker] ${accelerator} could not be released: ${String(err)}`)
+    }
+    this.claimed.delete(accelerator)
   }
 }

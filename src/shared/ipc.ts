@@ -9,7 +9,7 @@ import type { NewEventOptions } from './event-outputs'
 import type { DeckAudio } from './audio-levels'
 import type { SlideshowStatus } from './playback'
 import type { UpdateStatus } from './update'
-import type { ClickerStatus } from './clicker'
+import type { ClickerKeyId, ClickerStatus } from './clicker'
 import type {
   PrepareInput,
   WebCaptureSource,
@@ -84,6 +84,7 @@ export const Invoke = {
   webChromeSignIn: 'web:chromeSignIn',
   clickerStatus: 'clicker:status',
   clickerSet: 'clicker:set',
+  clickerSetKeys: 'clicker:set-keys',
   webStatuses: 'web:statuses',
   webOutputs: 'web:outputs',
   webCaptureFailed: 'web:captureFailed',
@@ -357,6 +358,8 @@ export interface InvokeMap {
   'clicker:status': { args: []; result: ClickerStatus }
   /** Turns the global clicker on or off; it applies at once. */
   'clicker:set': { args: [on: boolean]; result: ClickerStatus }
+  /** Which keys are taken in the background; it applies at once. */
+  'clicker:set-keys': { args: [keys: ClickerKeyId[]]; result: ClickerStatus }
   /** Current load state of every open page (later changes arrive as `web:status`). */
   'web:statuses': { args: []; result: WebStatusEvent[] }
   /** Which outputs main counts for the ready gate (later changes arrive as `web:outputs`). */
@@ -555,6 +558,7 @@ export interface Api {
   onWebChromeStatus(cb: (s: WebChromeStatus) => void): () => void
   clickerStatus(): Promise<ClickerStatus>
   setClicker(on: boolean): Promise<ClickerStatus>
+  setClickerKeys(keys: ClickerKeyId[]): Promise<ClickerStatus>
   onClickerStatus(cb: (s: ClickerStatus) => void): () => void
   webStatuses(): Promise<WebStatusEvent[]>
   onWebStatus(cb: (s: WebStatusEvent) => void): () => void

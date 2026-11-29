@@ -144,6 +144,7 @@ import {
 } from './web/chrome-signin'
 import type { WebChromeStatus } from '../shared/web'
 import { GlobalClicker } from './clicker'
+import { sanitizeClickerKeys, type ClickerKeyId } from '../shared/clicker'
 
 import { setWebLogFile } from './web/web-log'
 import type { PageBackend } from './web/page-backend'
@@ -1012,6 +1013,14 @@ function registerIpc(
     clicker.sync()
     return clicker.status()
   })
+  appHandle(Invoke.clickerSetKeys, (e, keys) => {
+    operatorOnly(e)
+    if (!Array.isArray(keys))
+      throw new Error('The clicker keys are not valid. Reload the app, then try again.')
+    settings.saveClickerKeys(sanitizeClickerKeys(keys))
+    clicker.sync()
+    return clicker.status()
+  })
   handle(Invoke.appVersion, () => app.getVersion())
 
   handle(Invoke.displaysList, () => hdmi.displays())
@@ -1502,6 +1511,10 @@ class SettingsStore {
     return this.save({ ...this.settings, globalClicker })
   }
 
+  saveClickerKeys(clickerKeys: ClickerKeyId[]): Settings {
+    return this.save({ ...this.settings, clickerKeys })
+  }
+
   saveAutoAdvance(autoAdvance: boolean): Settings {
     return this.save({ ...this.settings, autoAdvance })
   }
@@ -1942,7 +1955,7 @@ Location: ${root}`
     }
   })
   const hdmi = createHdmiOutput(settings, desktopGuard)
-  // Presentation clicker: PageUp/PageDown and the arrows while Bridgecast is in the background.
+  // Presentation clicker: the picked keys while on air and Bridgecast is in the background.
   // They go through AppState.dispatch, the same path as the operator window's own keys (web
   // page key forwarding, engine gates and the native slide show all hang off that).
   const clicker: GlobalClicker = new GlobalClicker({
@@ -1954,9 +1967,12 @@ Location: ${root}`
     bridgecastFocused: () =>
       BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused()),
     wayland: process.platform === 'linux' && sessionType === 'wayland',
+    onAir: () => state.state.shown !== null,
+    keys: () => settings.get().clickerKeys,
     onChange: (st) => broadcast(Broadcast.clickerStatus, st),
     warn: (m) => console.warn(m)
   })
+  state.onChange(() => clicker.sync())
   app.on('browser-window-focus', () => clicker.sync())
   app.on('browser-window-blur', () => clicker.sync())
   app.on('will-quit', () => clicker.dispose())
