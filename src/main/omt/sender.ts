@@ -43,6 +43,10 @@ interface Live {
  * One FrameClock paces video; the real omt_send blocks about 1/fps per call,
  * so cadence equals fps and nothing else paces it. Audio blocks arrive between
  * sends and go out back-to-back.
+ *
+ * A target without receivers gets nothing (no encoding for nobody). The count is
+ * asked at every send, so a receiver that connects gets the last frame on the
+ * next tick.
  */
 export class OmtSender {
   private clock: FrameClock | null = null
@@ -160,6 +164,7 @@ export class OmtSender {
    */
   audio(a: Float32Array, samples: number): void {
     for (const l of this.live) {
+      if (!this.hasReceivers(l)) continue
       this.safe(() => {
         l.binding.sendAudio(l.handle, {
           sampleRate: SAMPLE_RATE,
@@ -182,6 +187,7 @@ export class OmtSender {
 
   private sendVideo(f: Frame): void {
     for (const l of this.live) {
+      if (!this.hasReceivers(l)) continue
       this.safe(() => {
         l.binding.sendVideo(l.handle, {
           width: f.width,
@@ -191,6 +197,11 @@ export class OmtSender {
         })
       }, undefined)
     }
+  }
+
+  /** True when the count cannot be read: sending to nobody is better than a silent receiver. */
+  private hasReceivers(l: Live): boolean {
+    return this.safe(() => l.binding.connections(l.handle), 1) > 0
   }
 
   private safe<T>(fn: () => T, fallback: T): T {

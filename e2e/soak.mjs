@@ -2,7 +2,8 @@
 // (else it skips, exit 0). Run: npm run test:e2e:soak
 // Default (short): 100 video takes; DOM nodes and event listeners must stay flat in the operator,
 // HDMI and offscreen output windows. SOAK_MINUTES=15 instead runs a mixed soak for that long and
-// prints a per-process table (no assertions).
+// prints a per-process table (no assertions). SOAK_IDLE=60 prints CPU per process with a static
+// slide on air and no network receivers, over that many seconds.
 import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -13,6 +14,7 @@ import { linuxArgs } from './launch-args.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MINUTES = Number(process.env.SOAK_MINUTES ?? 0)
+const IDLE_S = Number(process.env.SOAK_IDLE ?? 0)
 const TAKES = 100
 const WARMUP = 10
 // Room for the reused video elements and React noise; a leak costs ~149 nodes and 24 listeners a take.
@@ -53,6 +55,7 @@ const app = await electron.launch({
     PPT_ENGINE_FAKE: '1',
     PPT_OMT_FAKE: '1',
     PPT_NDI_FAKE: '1',
+    ...(IDLE_S ? { PPT_NET_FAKE_RECEIVERS: '0' } : {}),
     PPT_SKIP_HOME: '1',
     PPT_SKIP_TOUR: '1',
     ELECTRON_RENDERER_URL: ''
@@ -233,7 +236,23 @@ try {
     check(zoom.reads + pan.reads + next.reads === 0, 'Program changes read no deck.json from disk')
   }
 
-  if (!MINUTES) {
+  if (IDLE_S) {
+    await deck('sample').click()
+    await sleep(15_000)
+    const before = await sample(false)
+    await sleep(IDLE_S * 1000)
+    const after = await sample(false)
+    let total = 0
+    console.log(`idle ${IDLE_S} s, CPU % of one core:`)
+    for (const proc of after.procs) {
+      const old = before.procs.find((x) => x.pid === proc.pid)
+      if (!old) continue
+      const cpu = (100 * (proc.cpu - old.cpu)) / IDLE_S
+      total += cpu
+      console.log(`  ${procName(after, proc)}: ${cpu.toFixed(2)}`)
+    }
+    console.log(`  total: ${total.toFixed(2)}`)
+  } else if (!MINUTES) {
     await checkProgramCost()
     for (let i = 0; i < WARMUP; i++) await take()
     await checkPlaying()

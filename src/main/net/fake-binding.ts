@@ -15,11 +15,15 @@ export class FakeSenderBinding implements SenderBinding {
   destroyed = false
   names: string[] = []
   private next = 1
+  /** Connected receivers, as `connections()` reports them. */
+  receivers: number
 
   constructor(
     private readonly kind: NetId,
-    private readonly o: { failCreate?: boolean } = {}
-  ) {}
+    private readonly o: { failCreate?: boolean; receivers?: number } = {}
+  ) {
+    this.receivers = o.receivers ?? 1
+  }
 
   create(name: string): number {
     if (this.o.failCreate) throw new Error('create failed')
@@ -48,7 +52,7 @@ export class FakeSenderBinding implements SenderBinding {
   }
   connections(h: number): number {
     void h
-    return 0
+    return this.receivers
   }
   address(h: number): string {
     void h

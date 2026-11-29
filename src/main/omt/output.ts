@@ -1,7 +1,6 @@
 import type { FakeDebug, WorkerOut } from './worker'
 import type { NetId } from '../net/sender-binding'
 import type { ContentRect } from '../../shared/canvas'
-import { cropBgra } from './crop'
 import {
   NDI_COPY,
   networkOn,
@@ -17,6 +16,11 @@ export const RESTART_DELAY_MS = 1000
 export const STOP_WAIT_MS = 1500
 const CREATE_FAILED =
   'OMT could not start. Close other apps that send OMT, then turn OMT off and on.'
+
+/** Messages posted to the worker and not yet acknowledged, at most. */
+export const MAX_VIDEO_IN_FLIGHT = 2
+/** 0.5 s of 10 ms sound blocks. */
+export const MAX_AUDIO_IN_FLIGHT = 50
 
 export type { NetId }
 export interface NetSettings {
@@ -34,7 +38,8 @@ export interface WorkerLike {
 }
 
 export interface WindowHandlers {
-  onPaint(width: number, height: number, data: ArrayBuffer): void
+  /** `copy` returns the BGRA pixels of `r`; valid only during this call. */
+  onPaint(width: number, height: number, copy: (r: ContentRect) => ArrayBuffer): void
   /** `output:ready` from this window's own renderer. */
   onReady(): void
   /** The renderer process stopped. */
@@ -147,6 +152,10 @@ export class NetController {
   /** This window has posted a frame since enable(); after that no black frame is sent (see kick). */
   private painted = false
   private startTimer: unknown = null
+  private inFlight = { video: 0, audio: 0 }
+  /** The newest frame waiting for the worker to catch up; older ones are dropped. */
+  private held: { width: number; height: number; data: ArrayBuffer } | null = null
+  private warnedSlow = false
   private winTimer: unknown = null
   private stopWaiters = new Map<WorkerLike, () => void>()
   private retired = new Set<WorkerLike>()
@@ -336,6 +345,15 @@ export class NetController {
           message: failedCopy(id)
         })
     }
+    this.syncWindow()
+  }
+
+  /** The offscreen window paints only while some enabled target can still send. */
+  private syncWindow(): void {
+    if (!this.active || this.quitting) return
+    if (this.enabledIds().every((id) => this.st[id].state === 'error')) this.destroyWindow()
+    // A pending renderer restart creates it itself, after its delay.
+    else if (this.worker && this.winTimer === null) this.createWindow()
   }
 
   private spawnWorker(): boolean {
@@ -349,6 +367,8 @@ export class NetController {
       return false
     }
     this.worker = w
+    this.inFlight = { video: 0, audio: 0 }
+    this.held = null
     this.workerStarts++
     w.on('message', (m) => this.onWorkerMessage(w, m as WorkerOut))
     w.on('error', (e) => {
@@ -377,23 +397,17 @@ export class NetController {
     this.windowCreates++
     this.win = this.deps.createWindow(
       {
-        onPaint: (width, height, data) => {
+        onPaint: (width, height, copy) => {
           if (!mine() || !this.ready || !this.sending || !this.worker) return
           // A clamped or scaled frame would break the sender's fixed size.
-          if (data.byteLength !== width * height * 4) return
           if (width !== this.winSize.width || height !== this.winSize.height) return
           const r = this.rect
           if (!inside(r, { width, height })) return
+          // Only the slide (or the whole Canvas): the sender is built for this size.
+          const data = copy(r)
+          if (data.byteLength !== r.width * r.height * 4) return
           this.painted = true
-          if (r.x === 0 && r.y === 0 && r.width === width && r.height === height) {
-            this.worker.postMessage({ type: 'frame', width, height, data }, [data])
-            return
-          }
-          // Only the slide: cut it out of the Canvas picture; the sender is built for this size.
-          const cut = cropBgra(data, width, r)
-          this.worker.postMessage({ type: 'frame', width: r.width, height: r.height, data: cut }, [
-            cut
-          ])
+          this.postFrame(r.width, r.height, data)
         },
         onReady: () => {
           if (!mine()) return
@@ -418,6 +432,11 @@ export class NetController {
           if (!mine() || !this.sending || !this.worker) return
           if (!(data instanceof Float32Array) || !Number.isInteger(samples)) return
           if (samples <= 0 || data.length !== samples * 2) return
+          if (this.inFlight.audio >= MAX_AUDIO_IN_FLIGHT) {
+            this.warnSlow()
+            return
+          }
+          this.inFlight.audio++
           this.worker.postMessage({ type: 'audio', data, samples }, [data.buffer as ArrayBuffer])
         }
       },
@@ -469,7 +488,25 @@ export class NetController {
     const data = new ArrayBuffer(width * height * 4)
     const px = new Uint8Array(data)
     for (let i = 3; i < px.length; i += 4) px[i] = 255
-    this.worker?.postMessage({ type: 'frame', width, height, data }, [data])
+    this.postFrame(width, height, data)
+  }
+
+  /** A worker stuck in a native send must not make frames pile up (8 MB each at 1080p). */
+  private postFrame(width: number, height: number, data: ArrayBuffer): void {
+    if (!this.worker) return
+    if (this.inFlight.video >= MAX_VIDEO_IN_FLIGHT) {
+      this.held = { width, height, data }
+      this.warnSlow()
+      return
+    }
+    this.inFlight.video++
+    this.worker.postMessage({ type: 'frame', width, height, data }, [data])
+  }
+
+  private warnSlow(): void {
+    if (this.warnedSlow) return
+    this.warnedSlow = true
+    console.warn('[net] sending is too slow; dropping frames or sound')
   }
 
   /** Tells the worker to start the sender at the current Canvas size with every enabled target. */
@@ -479,8 +516,10 @@ export class NetController {
     const targets = this.wanted()
     this.cancelAllWaits()
     this.cur = new Map(targets.map((t) => [t.id, t.name]))
+    this.held = null // it may have the size of the sender before
     w.postMessage({ type: 'start', targets, fps: this.cfg.omt.fps })
     this.sending = true
+    this.syncWindow()
     this.kick()
   }
 
@@ -508,6 +547,7 @@ export class NetController {
       }
       list.push(t)
     }
+    this.syncWindow()
     const same = list.length === this.cur.size && list.every((t) => this.cur.get(t.id) === t.name)
     if (same) return
     const wasEmpty = this.cur.size === 0
@@ -536,6 +576,7 @@ export class NetController {
       this.sending = false
     }
     this.cur.clear()
+    this.held = null
     for (const id of IDS) this.setStatus(id, this.cfg[id].enabled ? STARTING : OFF)
     this.startTimer = this.deps.setTimer(() => {
       this.startTimer = null
@@ -579,6 +620,15 @@ export class NetController {
       return
     }
     if (w !== this.worker) return
+    if (m.type === 'ack') {
+      this.inFlight[m.kind] = Math.max(0, this.inFlight[m.kind] - 1)
+      const held = this.held
+      if (m.kind === 'video' && held && this.sending) {
+        this.held = null
+        this.postFrame(held.width, held.height, held.data)
+      }
+      return
+    }
     if (m.type === 'debug') {
       this.dbg = { count: m.count, sizes: m.sizes, ...m.extra }
       return
@@ -592,6 +642,7 @@ export class NetController {
     const next: NetStatus = { ...this.st[m.id], ...p }
     if ('warning' in p && p.warning === undefined) delete next.warning
     this.setStatus(m.id, next)
+    this.syncWindow()
   }
 
   /** Sends stop, waits for `stopped` (or the timeout), then terminates. Never terminates while sending. */

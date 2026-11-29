@@ -57,13 +57,15 @@ function createOmtWindow(
   // Only this window's own renderer can make it ready (webContents.ipc).
   wc.ipc.on(Send.outputReady, () => h.onReady())
   wc.on('paint', (_e, _dirty, image) => {
-    const b = image.toBitmap()
     const { width, height } = image.getSize()
-    const data =
-      b.byteOffset === 0 && b.byteLength === b.buffer.byteLength
+    // Copied only when it is sent, and only the part that is sent.
+    h.onPaint(width, height, (r) => {
+      const whole = r.width === width && r.height === height
+      const b = (whole ? image : image.crop(r)).toBitmap()
+      return b.byteOffset === 0 && b.byteLength === b.buffer.byteLength
         ? (b.buffer as ArrayBuffer)
         : (b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)
-    h.onPaint(width, height, data)
+    })
   })
   win.on('close', (e) => {
     if (!win.isDestroyed()) e.preventDefault()

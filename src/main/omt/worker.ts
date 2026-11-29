@@ -36,6 +36,8 @@ export interface FakeDebug {
 export type WorkerOut =
   | { type: 'status'; id: NetId; status: Partial<OmtStatus> }
   | { type: 'stopped' }
+  /** One `frame` or `audio` message was handled (the main process bounds what is in flight). */
+  | { type: 'ack'; kind: 'video' | 'audio' }
   | { type: 'debug'; count: number; sizes: string[]; extra?: FakeDebug }
 
 const port = parentPort
@@ -53,17 +55,20 @@ if (port) {
   let fake: FakeSenderBinding | null = null
   let fakeNdi: FakeSenderBinding | null = null
 
+  // Test knob: how many receivers the fake senders report (soak idle mode: 0).
+  const receivers = Number(process.env['PPT_NET_FAKE_RECEIVERS'] ?? 1)
+
   const bindingFor = (id: NetId): (() => SenderBinding) => {
     if (id === 'omt')
       return () => {
-        if (data.fake) return (fake = new FakeSenderBinding('omt'))
+        if (data.fake) return (fake = new FakeSenderBinding('omt', { receivers }))
         // The main process resolves the directory (libomtDir()); this graph never loads electron.
         if (!data.libDir) throw new OmtLoadError('workerData.libDir missing')
         return loadLibomt(data.libDir)
       }
     return () => {
       if (data.fakeNdi === 'missing') throw new NdiLoadError('missing', 'simulated missing runtime')
-      if (data.fakeNdi) return (fakeNdi = new FakeSenderBinding('ndi'))
+      if (data.fakeNdi) return (fakeNdi = new FakeSenderBinding('ndi', { receivers }))
       return loadNdi()
     }
   }
@@ -89,9 +94,11 @@ if (port) {
         break
       case 'frame':
         sender.frame({ width: m.width, height: m.height, data: m.data })
+        out({ type: 'ack', kind: 'video' })
         break
       case 'audio':
         sender.audio(m.data, m.samples)
+        out({ type: 'ack', kind: 'audio' })
         break
       case 'stop':
         sender.stop()
