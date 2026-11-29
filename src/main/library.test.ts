@@ -421,6 +421,33 @@ describe('Library', () => {
       expect(lib.listEvents()[0].kv).toBe(r.kv)
     })
 
+    it('serves a small KV thumbnail made on first request, removed with its KV', async () => {
+      let calls = 0
+      const lib = new Library(root, (s, d) => {
+        calls++
+        fs.writeFileSync(d, `thumb-of-${fs.readFileSync(s, 'utf8')}`)
+      })
+      const ev = lib.createEvent('E')
+      const a = lib.setKv(ev.id, img('a.png', 'A')).kv!
+      const t = await lib.kvThumbFilePath(ev.id, a)
+      expect(t).toBe(path.join(kvDir(ev.id), 'thumbs', `${a}.jpg`))
+      expect(fs.readFileSync(t, 'utf8')).toBe('thumb-of-A')
+      await lib.kvThumbFilePath(ev.id, a)
+      expect(calls).toBe(1)
+      lib.setKv(ev.id, img('b.png', 'B'))
+      expect(fs.existsSync(t)).toBe(false)
+      await expect(lib.kvThumbFilePath(ev.id, a)).rejects.toThrow(/KV/)
+    })
+
+    it('a KV thumbnail that cannot be made falls back to the full image', async () => {
+      const lib = new Library(root, () => {
+        throw new Error('boom')
+      })
+      const ev = lib.createEvent('E')
+      const a = lib.setKv(ev.id, img('a.png')).kv!
+      expect(await lib.kvThumbFilePath(ev.id, a)).toBe(path.join(kvDir(ev.id), a))
+    })
+
     it('a new KV gets a new file name and removes the previous file', () => {
       const lib = new Library(root)
       const ev = lib.createEvent('E')

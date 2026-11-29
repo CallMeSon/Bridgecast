@@ -30,6 +30,7 @@ export const Invoke = {
   decksList: 'decks:list',
   decksImport: 'decks:import',
   decksAddRendered: 'decks:addRendered',
+  decksStagePage: 'decks:stagePage',
   decksConvertPptx: 'decks:convertPptx',
   decksAddMedia: 'decks:addMedia',
   decksReorder: 'decks:reorder',
@@ -196,7 +197,10 @@ export interface RenderedDeck {
   source: 'pdf' | 'image'
   width: number
   height: number
+  /** The page PNGs; empty when they were sent ahead with stagePage (`staged`). */
   pages: Uint8Array[]
+  /** Batch id from stagePage: main takes the pages it already wrote. */
+  staged?: string
   notes?: string[]
   /** Absolute path of the PDF on disk (`pathForFile`); stored as source.pdf so it can play as vector. */
   sourcePath?: string
@@ -264,6 +268,8 @@ export interface InvokeMap {
   'decks:list': { args: [eventId: string]; result: DeckMeta[] }
   'decks:import': { args: [eventId: string, files: ImportRequest[]]; result: void }
   'decks:addRendered': { args: [eventId: string, payload: RenderedDeck]; result: DeckMeta }
+  /** One rendered page PNG for a later addRendered (`staged`); null starts a batch. Returns its id. */
+  'decks:stagePage': { args: [batch: string | null, png: Uint8Array]; result: string }
   'decks:convertPptx': { args: [file: string]; result: ConvertedPptx }
   'decks:addMedia': { args: [eventId: string, payload: MediaImport]; result: DeckMeta }
   'decks:reorder': { args: [eventId: string, items: OrderItem[]]; result: void }
@@ -457,6 +463,11 @@ export function kvImageUrl(eventId: string, file: string): string {
   return `slide://kv/${eventId}/${file}`
 }
 
+/** `slide://kv/<eventId>/thumbs/<file>`: a small JPEG of the KV for the library tile. */
+export function kvThumbUrl(eventId: string, file: string): string {
+  return `slide://kv/${eventId}/thumbs/${file}`
+}
+
 export interface Api {
   listEvents(): Promise<EventMeta[]>
   eventSummaries(): Promise<EventSummary[]>
@@ -467,6 +478,7 @@ export interface Api {
   listDecks(eventId: string): Promise<DeckMeta[]>
   importDecks(eventId: string, files: ImportRequest[]): Promise<void>
   addRendered(eventId: string, payload: RenderedDeck): Promise<DeckMeta>
+  stagePage(batch: string | null, png: Uint8Array): Promise<string>
   /** macOS only: converts a PowerPoint file to PDF (Keynote, else LibreOffice). */
   convertPptx(file: string): Promise<ConvertedPptx>
   addMedia(eventId: string, payload: MediaImport): Promise<DeckMeta>

@@ -898,6 +898,21 @@ export class Library {
   private removeKvFile(eventId: string, file: string | undefined): void {
     if (file === undefined || !KV_FILE_RE.test(file)) return
     fs.rmSync(path.join(this.kvDir(eventId), file), { force: true })
+    fs.rmSync(this.kvThumbPath(eventId, file), { force: true })
+  }
+
+  private kvThumbPath(eventId: string, file: string): string {
+    return path.join(this.kvDir(eventId), 'thumbs', `${file}.jpg`)
+  }
+
+  /**
+   * A small JPEG of the event's KV for the library tile (a 4K KV decodes to ~33 MB), made on
+   * first request; the full image when it cannot be made.
+   */
+  async kvThumbFilePath(eventId: string, file: string): Promise<string> {
+    const full = this.kvFilePath(eventId, file)
+    const dest = this.kvThumbPath(eventId, file)
+    return (await this.ensureThumbAt(full, dest)) ? dest : full
   }
 
   /** Remove the event's KV (file and field). No-op without a KV. Returns the updated event. */
@@ -981,14 +996,16 @@ export class Library {
   }
 
   private ensureThumb(deckId: string, file: string): Promise<boolean> {
-    const dest = this.thumbPath(deckId, file)
+    return this.ensureThumbAt(path.join(this.deckDir(deckId), file), this.thumbPath(deckId, file))
+  }
+
+  private ensureThumbAt(src: string, dest: string): Promise<boolean> {
     if (fs.existsSync(dest)) return Promise.resolve(true)
     let job = this.thumbJobs.get(dest)
     if (!job) {
       job = (async () => {
-        const src = path.join(this.deckDir(deckId), file)
         try {
-          // Never recreate a deck folder that was removed in the meantime.
+          // Never recreate a deck (or KV) folder that was removed in the meantime.
           if (!fs.existsSync(src)) return false
           fs.mkdirSync(path.dirname(dest), { recursive: true })
           this.makeThumb(src, dest)

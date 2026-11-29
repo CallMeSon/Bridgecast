@@ -2488,6 +2488,15 @@ async function canvasAndLevelsChecks(win, tally) {
   await kvPng(kvPath)
   await win.setInputFiles('[data-testid=kv-input]', kvPath)
   await win.locator('[data-testid=kv-thumb] img').waitFor({ timeout: 10_000 })
+  const tile = await win.waitForFunction(() => {
+    const i = document.querySelector('[data-testid=kv-thumb] img')
+    return i?.complete && i.naturalWidth > 0 && { src: i.getAttribute('src'), w: i.naturalWidth }
+  })
+  const t = await tile.jsonValue()
+  check(
+    t.src.includes('/thumbs/') && t.w <= 320,
+    `the KV tile shows a small thumbnail of the KV (${t.w}px wide)`
+  )
   await blur()
   await win.keyboard.press('k')
   await waitTally('KV')

@@ -48,6 +48,7 @@ import {
   type EngineInfo
 } from './platform'
 import { readFolderDeck } from './import/folder'
+import { PageStaging } from './import/page-staging'
 import { readVideoDeck } from './import/video-file'
 import { grabPoster } from './import/grab-poster'
 import { VIDEO_EXTENSIONS_RE } from '../shared/video-file'
@@ -58,6 +59,7 @@ import type { ImportedDeck } from './import'
 import {
   isInside,
   kvMimeType,
+  parseKvThumbUrl,
   parseKvUrl,
   parseRange,
   parseSlideUrl,
@@ -366,29 +368,36 @@ function videoMime(file: string): string | null {
 function registerSlideProtocol(root: string, lib: Library): void {
   protocol.handle('slide', async (req) => {
     // Forms: slide://<deckId>/<file> (a slide), slide://<deckId>/thumbs/<n>.jpg (its thumbnail) and slide://kv/<eventId>/<file> (an event's KV).
-    const kv = parseKvUrl(req.url)
+    const kvThumb = parseKvThumbUrl(req.url)
+    const kv = kvThumb ?? parseKvUrl(req.url)
     const thumb = kv ? null : parseThumbUrl(req.url)
     const parsed = kv || thumb ? null : parseSlideUrl(req.url)
     if (!kv && !thumb && !parsed) return new Response('Bad request', { status: 400 })
     try {
       const videoType = parsed ? videoMime(parsed.file) : null
-      const file = kv
-        ? lib.kvFilePath(kv.eventId, kv.file)
-        : thumb
-          ? await lib.thumbFilePath(thumb.deckId, thumb.file)
-          : videoType
-            ? lib.videoFilePath(parsed!.deckId, parsed!.file)
-            : lib.slideFilePath(parsed!.deckId, parsed!.file)
+      const file = kvThumb
+        ? await lib.kvThumbFilePath(kvThumb.eventId, kvThumb.file)
+        : kv
+          ? lib.kvFilePath(kv.eventId, kv.file)
+          : thumb
+            ? await lib.thumbFilePath(thumb.deckId, thumb.file)
+            : videoType
+              ? lib.videoFilePath(parsed!.deckId, parsed!.file)
+              : lib.slideFilePath(parsed!.deckId, parsed!.file)
       if (!isInside(root, file)) return new Response('Forbidden', { status: 403 })
       if (videoType) return await videoResponse(file, req.headers.get('range'), videoType)
       // A thumbnail is a JPEG, or the full PNG when generation failed.
-      const type = kv
-        ? kvMimeType(kv.file)
-        : file.endsWith('.pdf')
-          ? 'application/pdf'
-          : file.endsWith('.jpg')
-            ? 'image/jpeg'
-            : 'image/png'
+      // A KV thumbnail is a JPEG, or the KV itself when it could not be made.
+      const type =
+        kvThumb && path.basename(path.dirname(file)) === 'thumbs'
+          ? 'image/jpeg'
+          : kv
+            ? kvMimeType(kv.file)
+            : file.endsWith('.pdf')
+              ? 'application/pdf'
+              : file.endsWith('.jpg')
+                ? 'image/jpeg'
+                : 'image/png'
       if (!type) return new Response('Bad request', { status: 400 })
       const data = await fs.promises.readFile(file)
       return new Response(data, {
@@ -747,6 +756,8 @@ function registerIpc(
     }
   })
 
+  const staging = new PageStaging(tempDir)
+  handle(Invoke.decksStagePage, (batch, png) => staging.add(batch, png))
   handle(Invoke.decksAddRendered, async (eventId, payload: RenderedDeck) => {
     assertString(eventId, 'Event ID')
     const source = payload?.source === 'image' ? 'image' : payload?.source === 'pdf' ? 'pdf' : null
@@ -754,7 +765,10 @@ function registerIpc(
       throw new Error('The import result is not valid. Try importing the file again.')
     }
     const what = source === 'pdf' ? 'PDF' : 'image'
-    if (!payload || !Array.isArray(payload.pages) || payload.pages.length === 0) {
+    // Pages sent ahead one by one: already on disk.
+    const staged = payload.staged !== undefined ? staging.take(payload.staged) : null
+    if (staged) payload = { ...payload, pages: [] }
+    else if (!payload || !Array.isArray(payload.pages) || payload.pages.length === 0) {
       throw new Error(`The ${what} render result is empty. Try importing the ${what} again.`)
     }
     if (!payload.pages.every((p) => p instanceof Uint8Array)) {
@@ -762,16 +776,18 @@ function registerIpc(
     }
     const conv =
       source === 'pdf' && payload.sourcePath ? converted.get(payload.sourcePath) : undefined
-    const out = tempDir()
+    const out = staged?.dir ?? tempDir()
     try {
       // Async writes keep the main process responsive.
-      const slides = await Promise.all(
-        payload.pages.map(async (page, i) => {
-          const pngPath = join(out, `${String(i + 1).padStart(3, '0')}.png`)
-          await fs.promises.writeFile(pngPath, page)
-          return { pngPath, notes: String(payload.notes?.[i] ?? '') }
-        })
-      )
+      const slides = staged
+        ? staged.pages.map((pngPath, i) => ({ pngPath, notes: String(payload.notes?.[i] ?? '') }))
+        : await Promise.all(
+            payload.pages.map(async (page, i) => {
+              const pngPath = join(out, `${String(i + 1).padStart(3, '0')}.png`)
+              await fs.promises.writeFile(pngPath, page)
+              return { pngPath, notes: String(payload.notes?.[i] ?? '') }
+            })
+          )
       const deck = await lib.addDeck(eventId, {
         name: String(payload.name),
         source,

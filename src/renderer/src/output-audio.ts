@@ -210,6 +210,12 @@ export class OutputAudio {
       // Already disconnected.
     }
     node.port.onmessage = null
+    // A processor whose process() keeps returning true stays alive: let it end.
+    try {
+      node.port.postMessage('stop')
+    } catch {
+      // Port already closed.
+    }
     this.tapSink = null
     this.settle()
   }

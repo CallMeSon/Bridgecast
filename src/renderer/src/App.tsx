@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckMeta, EventMeta, EventSummary, SectionMeta } from '../../shared/types'
 import { orderItems, splitOrder } from '../../shared/sections'
 import { initialState, reduce, type Action, type ProgramState } from '../../shared/program'
-import { kvImageUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
+import { kvThumbUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
 import { IMPORT_WIDTH, type DeckFit } from '../../shared/canvas'
 import type { Playback } from '../../shared/types'
 import type { NewEventOptions } from '../../shared/event-outputs'
@@ -115,6 +115,20 @@ const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
  * `skipHome` (PPT_SKIP_HOME=1, e2e only) opens the console instead of Home. `skipTour`
  * (PPT_OUTPUT_DUMP, e2e only) keeps the first-run tour from opening over the tests.
  */
+/** Sends rendered pages to main one at a time; `batch()` is the id addRendered takes them by. */
+function pageStage(api: Pick<Window['api'], 'stagePage'>): {
+  sink: (png: Uint8Array) => Promise<void>
+  batch: () => string | undefined
+} {
+  let id: string | null = null
+  return {
+    sink: async (png) => {
+      id = await api.stagePage(id, png)
+    },
+    batch: () => id ?? undefined
+  }
+}
+
 function App({
   skipHome = false,
   skipTour = false
@@ -568,6 +582,7 @@ function App({
       const name = f.name
       try {
         upsertImport({ id, name, percent: 5, status: 'busy' })
+        const stage = pageStage(api)
         const data = new Uint8Array(await f.arrayBuffer())
         const r = await renderPdf(
           data,
@@ -579,7 +594,8 @@ function App({
               percent: 5 + Math.round((85 * done) / total),
               status: 'busy'
             }),
-          api.pathForFile(f) || undefined
+          api.pathForFile(f) || undefined,
+          stage.sink
         )
         upsertImport({ id, name, percent: 95, status: 'busy' })
         await api.addRendered(target, {
@@ -587,7 +603,8 @@ function App({
           source: 'pdf',
           width: r.width,
           height: r.height,
-          pages: r.pages,
+          pages: [],
+          staged: stage.batch(),
           ...(r.sourcePath ? { sourcePath: r.sourcePath } : {})
         })
         upsertImport({ id, name, percent: 100, status: 'done' })
@@ -606,6 +623,7 @@ function App({
       const name = f.name
       try {
         upsertImport({ id, name, percent: 5, status: 'busy' })
+        const stage = pageStage(api)
         const c = await api.convertPptx(file)
         const r = await renderPdf(
           c.pdf,
@@ -617,7 +635,8 @@ function App({
               percent: 20 + Math.round((70 * done) / total),
               status: 'busy'
             }),
-          c.pdfPath
+          c.pdfPath,
+          stage.sink
         )
         upsertImport({ id, name, percent: 95, status: 'busy' })
         await api.addRendered(target, {
@@ -625,7 +644,8 @@ function App({
           source: 'pdf',
           width: r.width,
           height: r.height,
-          pages: r.pages,
+          pages: [],
+          staged: stage.batch(),
           sourcePath: c.pdfPath
         })
         upsertImport({ id, name, percent: 100, status: 'done' })
@@ -1233,7 +1253,8 @@ function App({
     ),
     [decks, steady, sections, dispatch]
   )
-  const activeKvUrl = activeEvent?.kv ? kvImageUrl(activeEvent.id, activeEvent.kv) : null
+  // The library tile shows a small JPEG of the KV, not the full image.
+  const activeKvUrl = activeEvent?.kv ? kvThumbUrl(activeEvent.id, activeEvent.kv) : null
   const nextLabel = nx.kind === 'slide' && !nx.held ? `Next: slide ${nx.index + 1}` : null
   const ready = deck !== null
   const deckSettings = useMemo(

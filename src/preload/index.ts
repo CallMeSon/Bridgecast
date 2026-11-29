@@ -53,6 +53,7 @@ const api: Api = {
   listDecks: (eventId) => invoke(Invoke.decksList, eventId),
   importDecks: (eventId, files) => invoke(Invoke.decksImport, eventId, files),
   addRendered: (eventId, payload) => invoke(Invoke.decksAddRendered, eventId, payload),
+  stagePage: (batch, png) => invoke(Invoke.decksStagePage, batch, png),
   convertPptx: (file) => invoke(Invoke.decksConvertPptx, file),
   addMedia: (eventId, payload) => invoke(Invoke.decksAddMedia, eventId, payload),
   reorderDecks: (eventId, items) => invoke(Invoke.decksReorder, eventId, items),

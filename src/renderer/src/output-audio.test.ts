@@ -335,9 +335,12 @@ describe('OutputAudio', () => {
 function fakeTapNode(): {
   connect: ReturnType<typeof vi.fn>
   disconnect: ReturnType<typeof vi.fn>
-  port: { onmessage: ((e: { data: unknown }) => void) | null }
+  port: {
+    onmessage: ((e: { data: unknown }) => void) | null
+    postMessage: ReturnType<typeof vi.fn>
+  }
 } {
-  return { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: null } }
+  return { connect: vi.fn(), disconnect: vi.fn(), port: { onmessage: null, postMessage: vi.fn() } }
 }
 
 function tapSetup(opts: Parameters<typeof fakeContext>[0] = {}): {
@@ -361,6 +364,14 @@ const fakePort = (): { postMessage: ReturnType<typeof vi.fn> } => ({ postMessage
 const asPort = (p: unknown): MessagePort => p as MessagePort
 
 describe('OutputAudio sound plan', () => {
+  it('a removed tap tells its worklet to stop, so no processor is left running', async () => {
+    const { a, node } = tapSetup()
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    await a.setPlan({ local: true, tap: false }, null)
+    expect(node.port.postMessage).toHaveBeenCalledWith('stop')
+    expect(node.port.onmessage).toBeNull()
+  })
+
   it('local:false, tap:false disconnects the gain from the destination', async () => {
     const { f, a } = tapSetup()
     a.attach(asVideo(fakeVideo()))

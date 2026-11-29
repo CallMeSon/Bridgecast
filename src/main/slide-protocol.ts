@@ -49,6 +49,26 @@ export function parseKvUrl(url: string): { eventId: string; file: string } | nul
   return { eventId: eventId.toLowerCase(), file }
 }
 
+/**
+ * Parse `slide://kv/<eventId>/thumbs/<file>` (a small JPEG of the event's KV, `file` being the
+ * KV's own name); null for anything else. Same strict rules as parseKvUrl.
+ */
+export function parseKvThumbUrl(url: string): { eventId: string; file: string } | null {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'slide:' || u.hostname !== 'kv') return null
+  if (u.search || u.hash || u.username || u.password || u.port) return null
+  const parts = u.pathname.split('/') // ['', eventId, 'thumbs', file]
+  if (parts.length !== 4 || parts[0] !== '' || parts[2] !== 'thumbs') return null
+  const [, eventId, , file] = parts
+  if (!isUuid(eventId) || !KV_FILE_RE.test(file)) return null
+  return { eventId: eventId.toLowerCase(), file }
+}
+
 /** Thumbnails: `/thumbs/001.jpg`. */
 const THUMB_RE = /^\/thumbs\/(\d{3,6})\.jpg$/
 
