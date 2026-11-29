@@ -72,7 +72,7 @@ export function EventTabs({
     el.style.scrollPaddingRight = liveAt >= 0 && at < liveAt ? `${pad}px` : '0'
     // The whole tab (its close button too), not just the name button.
     sel.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [selected, ids.length])
+  }, [selected, ids.length, airEvent, airState])
 
   // The All open events button appears while any tab is cut off by the list's edges.
   useEffect(() => {
@@ -272,9 +272,15 @@ export function EventTabs({
           })}
         </div>
       )}
-      <button className="newbtn" aria-label="New event" aria-haspopup="dialog" onClick={onNew}>
+      <button
+        className="newbtn"
+        aria-label="New event"
+        title="New event"
+        aria-haspopup="dialog"
+        onClick={onNew}
+      >
         <PlusIcon size={16} />
-        New
+        <span className="newbtn-word">New</span>
       </button>
     </div>
   )

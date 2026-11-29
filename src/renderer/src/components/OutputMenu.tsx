@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   BroadcastIcon,
+  FrameCornersIcon,
   MonitorIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
@@ -290,9 +291,12 @@ export function OutputMenu({
           title: `Canvas ${canvasText}`,
           label: `Canvas ${canvasText}`,
           children: (
-            <span className="canvas-tag" data-testid="canvas-badge">
-              {canvasText}
-            </span>
+            <>
+              <FrameCornersIcon size={16} className="canvas-chip-icon" aria-hidden="true" />
+              <span className="canvas-tag" data-testid="canvas-badge">
+                {canvasText}
+              </span>
+            </>
           )
         })}
         {pop(

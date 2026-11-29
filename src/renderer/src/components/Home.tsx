@@ -239,7 +239,7 @@ export function Home(p: Props): React.JSX.Element {
     <section className="home" aria-label="Events home" data-testid="home">
       <div className="hwrap">
         {hasEvents && <h1 className="visually-hidden">Events</h1>}
-        <div className="hero" data-testid="home-hero">
+        <div className={hasEvents ? 'hero compact' : 'hero'} data-testid="home-hero">
           <p className="hero-kicker">Welcome to</p>
           {hasEvents ? (
             <p className="hero-title">

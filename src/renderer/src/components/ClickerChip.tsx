@@ -20,7 +20,7 @@ export function ClickerChip(): React.JSX.Element | null {
       data-state={view.state}
       aria-pressed={status.enabled}
       aria-label={view.label}
-      title={error ?? view.title}
+      title={error ? `${view.label}: ${error}` : `${view.label} — ${view.title}`}
       // A mouse click leaves no focus behind: the next Space is still Next.
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => setOn(!status.enabled)}

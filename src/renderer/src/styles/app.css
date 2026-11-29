@@ -64,10 +64,6 @@ header > * {
   flex: none;
   align-items: center;
 }
-header > .grow {
-  flex: 1 1 0;
-  min-width: 0;
-}
 .brand {
   gap: 8px;
   font-size: 16px;
@@ -80,7 +76,22 @@ header > .grow {
   color: var(--text);
 }
 @media (max-width: 1279px) {
+  header {
+    padding: 0 12px;
+    gap: 8px;
+  }
   .brand-word {
+    display: none;
+  }
+  .hsep {
+    margin: 0 4px;
+  }
+  .newbtn {
+    width: var(--h-sm);
+    padding: 0;
+    justify-content: center;
+  }
+  .newbtn-word {
     display: none;
   }
 }
@@ -90,6 +101,7 @@ header > .evtabs {
   position: relative;
   flex: 0 1 auto;
   min-width: 0;
+  margin-right: auto;
   gap: 4px;
 }
 .hsep {
@@ -162,7 +174,7 @@ header > .evtabs {
   align-items: center;
   flex: 0 1 auto;
   min-width: 112px;
-  max-width: 210px;
+  max-width: 260px;
   height: var(--h-sm);
   border-radius: var(--r);
   color: var(--text-2);
@@ -350,6 +362,7 @@ header > .output-menu {
   height: var(--h-sm);
   max-width: 100%;
   padding: 0 10px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   border: 1px solid transparent;
@@ -395,6 +408,17 @@ button.clicker-chip[data-state='taken']:hover {
   /* No room for words: icon and tint (taken) or icon shape (off) say it; the name stays. */
   .clicker-chip .word {
     display: none;
+  }
+  .output-chip {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .clicker-chip,
+  [data-testid='output-chip-sound'],
+  [data-testid='output-chip-canvas'] {
+    width: var(--h-sm);
+    padding: 0;
+    justify-content: center;
   }
 }
 /* Settings > Clicker: one row of key toggles per action. */
@@ -713,6 +737,17 @@ button.clicker-chip[data-state='taken']:hover {
 .canvas-tag {
   font: 400 12px var(--font-mono);
   color: var(--text-3);
+}
+.canvas-chip-icon {
+  display: none;
+}
+@media (max-width: 1279px) {
+  .canvas-tag {
+    display: none;
+  }
+  .canvas-chip-icon {
+    display: inline-flex;
+  }
 }
 .canvas-setting,
 .canvas-picker {
@@ -4077,6 +4112,11 @@ footer .empty {
   min-height: 224px;
   padding: 32px 0;
   margin-bottom: -24px;
+}
+/* Events already exist: keep the lockup centred above them without pushing the first card off screen. */
+.hero.compact {
+  min-height: 0;
+  padding: 8px 0 4px;
 }
 .hero-kicker {
   margin: 0;
