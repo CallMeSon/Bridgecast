@@ -3,7 +3,9 @@
 // Default (short): 100 video takes; DOM nodes and event listeners must stay flat in the operator,
 // HDMI and offscreen output windows. SOAK_MINUTES=15 instead runs a mixed soak for that long and
 // prints a per-process table (no assertions). SOAK_IDLE=60 prints CPU per process with a static
-// slide on air and no network receivers, over that many seconds.
+// slide on air and no network receivers, over that many seconds. Both together: idle, soak, idle on
+// the same process (PPT_NET_FAKE_RECEIVERS overrides the 0 receivers). SOAK_PROFILE=<dir> also
+// writes a 30 s main-process CPU profile after each idle measurement.
 import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -55,7 +57,7 @@ const app = await electron.launch({
     PPT_ENGINE_FAKE: '1',
     PPT_OMT_FAKE: '1',
     PPT_NDI_FAKE: '1',
-    ...(IDLE_S ? { PPT_NET_FAKE_RECEIVERS: '0' } : {}),
+    ...(IDLE_S ? { PPT_NET_FAKE_RECEIVERS: process.env.PPT_NET_FAKE_RECEIVERS ?? '0' } : {}),
     PPT_SKIP_HOME: '1',
     PPT_SKIP_TOUR: '1',
     ELECTRON_RENDERER_URL: ''
@@ -236,22 +238,63 @@ try {
     check(zoom.reads + pan.reads + next.reads === 0, 'Program changes read no deck.json from disk')
   }
 
-  if (IDLE_S) {
+  /** CPU per process over IDLE_S with a static slide on air; counts of what main keeps alive. */
+  async function idle(label) {
     await deck('sample').click()
     await sleep(15_000)
     const before = await sample(false)
     await sleep(IDLE_S * 1000)
     const after = await sample(false)
     let total = 0
-    console.log(`idle ${IDLE_S} s, CPU % of one core:`)
+    console.log(`idle ${label}, ${IDLE_S} s, CPU % of one core, MB:`)
     for (const proc of after.procs) {
       const old = before.procs.find((x) => x.pid === proc.pid)
       if (!old) continue
       const cpu = (100 * (proc.cpu - old.cpu)) / IDLE_S
       total += cpu
-      console.log(`  ${procName(after, proc)}: ${cpu.toFixed(2)}`)
+      console.log(`  ${procName(after, proc)}: ${cpu.toFixed(2)}, ${proc.mb.toFixed(0)} MB`)
     }
     console.log(`  total: ${total.toFixed(2)}`)
+    const gc = await sample()
+    for (const w of gc.wins) {
+      console.log(`  ${w.name} #${w.id}: nodes ${w.nodes}, listeners ${w.listeners}`)
+    }
+    const main = await app.evaluate(() => {
+      const count = {}
+      for (const r of process.getActiveResourcesInfo()) count[r] = (count[r] ?? 0) + 1
+      const mb = (n) => Math.round(n / 1048576)
+      const m = process.memoryUsage()
+      return {
+        count,
+        heapMb: mb(m.heapUsed),
+        externalMb: mb(m.external)
+      }
+    })
+    console.log(
+      `  main: heap ${main.heapMb} MB, external ${main.externalMb} MB, resources ${JSON.stringify(main.count)}`
+    )
+    if (!process.env.SOAK_PROFILE) return
+    const profile = await app.evaluate(async () => {
+      const { Session } = process.getBuiltinModule('node:inspector')
+      const session = new Session()
+      session.connect()
+      const post = (method) =>
+        new Promise((res, rej) => session.post(method, (e, r) => (e ? rej(e) : res(r))))
+      await post('Profiler.enable')
+      await post('Profiler.start')
+      await new Promise((r) => setTimeout(r, 30_000))
+      const { profile } = await post('Profiler.stop')
+      session.disconnect()
+      return profile
+    })
+    fs.writeFileSync(
+      path.join(process.env.SOAK_PROFILE, `main-${label}.cpuprofile`),
+      JSON.stringify(profile)
+    )
+  }
+
+  if (IDLE_S && !MINUTES) {
+    await idle('static')
   } else if (!MINUTES) {
     await checkProgramCost()
     for (let i = 0; i < WARMUP; i++) await take()
@@ -280,6 +323,7 @@ try {
     }
     check(grown.length === 0, `DOM nodes and listeners stay flat (grew in: ${grown.join(', ')})`)
   } else {
+    if (IDLE_S) await idle('before')
     const t0 = Date.now()
     let last = null
     const report = async () => {
@@ -316,6 +360,7 @@ try {
     }
     await sample()
     await report()
+    if (IDLE_S) await idle('after')
   }
   check(errors.length === 0, `no page errors ${errors.join(' | ')}`)
 } catch (e) {
