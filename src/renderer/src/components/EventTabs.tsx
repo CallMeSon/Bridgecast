@@ -53,26 +53,34 @@ export function EventTabs({
 
   useEffect(() => {
     const el = list.current
-    const sel = el?.querySelector('[aria-selected=true]')
-    if (!el || !sel) return
-    // The on-air tab is sticky at one edge: at the left when the chosen tab comes after it,
-    // at the right when it comes before. Keep the chosen tab clear of that edge only.
-    const all = Array.from(el.querySelectorAll('.otab'))
-    const liveAt = all.findIndex((t) => t.hasAttribute('data-live'))
-    const at = all.indexOf(sel.parentElement as Element)
-    const pad =
-      liveAt < 0 || liveAt === at
-        ? 0
-        : stickyPadding(
-            all[liveAt].getBoundingClientRect().width,
-            el.clientWidth,
-            all[at].getBoundingClientRect().width
-          )
-    el.style.scrollPaddingLeft = liveAt >= 0 && at > liveAt ? `${pad}px` : '0'
-    el.style.scrollPaddingRight = liveAt >= 0 && at < liveAt ? `${pad}px` : '0'
-    // The whole tab (its close button too), not just the name button.
-    sel.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [selected, ids.length])
+    if (!el) return
+    const reveal = (): void => {
+      const sel = el.querySelector('[aria-selected=true]')
+      if (!sel) return
+      // The on-air tab is sticky at one edge: at the left when the chosen tab comes after it,
+      // at the right when it comes before. Keep the chosen tab clear of that edge only.
+      const all = Array.from(el.querySelectorAll('.otab'))
+      const liveAt = all.findIndex((t) => t.hasAttribute('data-live'))
+      const at = all.indexOf(sel.parentElement as Element)
+      const pad =
+        liveAt < 0 || liveAt === at
+          ? 0
+          : stickyPadding(
+              all[liveAt].getBoundingClientRect().width,
+              el.clientWidth,
+              all[at].getBoundingClientRect().width
+            )
+      el.style.scrollPaddingLeft = liveAt >= 0 && at > liveAt ? `${pad}px` : '0'
+      el.style.scrollPaddingRight = liveAt >= 0 && at < liveAt ? `${pad}px` : '0'
+      // The whole tab (its close button too), not just the name button.
+      sel.parentElement?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+    reveal()
+    // A window resize changes the list width and would leave the chosen tab clipped.
+    const ro = new ResizeObserver(reveal)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [selected, ids.length, airEvent, airState])
 
   // The All open events button appears while any tab is cut off by the list's edges.
   useEffect(() => {
@@ -272,9 +280,15 @@ export function EventTabs({
           })}
         </div>
       )}
-      <button className="newbtn" aria-label="New event" aria-haspopup="dialog" onClick={onNew}>
+      <button
+        className="newbtn"
+        aria-label="New event"
+        title="New event"
+        aria-haspopup="dialog"
+        onClick={onNew}
+      >
         <PlusIcon size={16} />
-        New
+        <span className="newbtn-word">New</span>
       </button>
     </div>
   )
