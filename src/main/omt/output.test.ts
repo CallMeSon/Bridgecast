@@ -79,6 +79,10 @@ class FakeWindow implements OmtWindowLike {
   invalidate(): void {
     this.invalidates++
   }
+  repaints = 0
+  repaint(): void {
+    this.repaints++
+  }
   destroy(): void {
     this.destroyed = true
   }
@@ -310,6 +314,23 @@ describe('NetController', () => {
     t.fire(1000)
     const starts = t.workers[0].posted.map((p) => p.m).filter((m) => m.type === 'start')
     expect(starts[1]).toMatchObject({ type: 'start' })
+  })
+
+  it('after a resize, the first frame at the new size asks the page to repaint its canvases once', () => {
+    // Offscreen, a resize can drop what a canvas showed (seen: black frames until the next slide).
+    const t = setup({ enabled: true })
+    t.out.start()
+    t.setCanvas({ width: 3840, height: 1080 })
+    t.out.canvasChanged()
+    paint(t.windows[0], 1920, 1080, frameBuf()) // a frame of the old size: not yet
+    expect(t.windows[0].repaints).toBe(0)
+    paint(t.windows[0], 3840, 1080, new ArrayBuffer(3840 * 1080 * 4))
+    paint(t.windows[0], 3840, 1080, new ArrayBuffer(3840 * 1080 * 4))
+    expect(t.windows[0].repaints).toBe(1)
+    t.setCanvas({ width: 1920, height: 1080 })
+    t.out.canvasChanged()
+    paint(t.windows[0], 1920, 1080, frameBuf())
+    expect(t.windows[0].repaints).toBe(2)
   })
 
   it('two quick changes while waiting add the target only once, with the last name', () => {

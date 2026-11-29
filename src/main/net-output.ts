@@ -2,7 +2,7 @@ import { BrowserWindow, MessageChannelMain, type MessagePortMain } from 'electro
 import { join } from 'path'
 import { Worker } from 'worker_threads'
 import { is } from '@electron-toolkit/utils'
-import { OMT_AUDIO_PORT, Send } from '../shared/ipc'
+import { Broadcast, OMT_AUDIO_PORT, Send } from '../shared/ipc'
 import type { NetStatus } from '../shared/omt'
 import type { ContentRect } from '../shared/canvas'
 import { libomtDir } from './omt/lib-dir'
@@ -107,6 +107,9 @@ function createOmtWindow(
     },
     invalidate: () => {
       if (!win.isDestroyed()) wc.invalidate()
+    },
+    repaint: () => {
+      if (!win.isDestroyed()) wc.send(Broadcast.outputRepaint)
     },
     webContentsId: wc.id,
     destroy: () => {

@@ -4,6 +4,7 @@ import { audioPlan, networkRunning, type NdiStatus, type OmtStatus } from '../..
 import type { AudioSettings } from '../../shared/settings'
 import { outputGain, outputSource } from './model'
 import { OutputAudio } from './output-audio'
+import { repaintCanvases } from './canvas-repaint'
 import { useLibreOfficeSound } from './lo-sound'
 import { useSlideshowSound } from './slideshow-sound'
 import { stageRect } from './stage'
@@ -97,6 +98,11 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       })
   )
   useEffect(() => () => out.close(), [out])
+  // Main asks after resizing the offscreen network window (see NetController.repaintAfterResize).
+  useEffect(
+    () => window.api.onOutputRepaint(() => repaintCanvases(document.querySelectorAll('canvas'))),
+    []
+  )
   // Network (OMT, NDI) sender state and the MessagePort main feeds the OMT sound on.
   const [omtState, setOmtState] = useState<OmtStatus | null>(null)
   const [ndiState, setNdiState] = useState<NdiStatus | null>(null)

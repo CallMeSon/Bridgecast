@@ -132,6 +132,8 @@ export const Broadcast = {
   hdmiStatus: 'hdmi:status',
   audioSettings: 'audio:settings',
   outputSettings: 'output:settings',
+  /** Main → the network output window only: draw the canvases again after a resize. */
+  outputRepaint: 'output:repaint',
   omtStatus: 'omt:status',
   ndiStatus: 'ndi:status',
   webStatus: 'web:status',
@@ -411,6 +413,7 @@ export interface BroadcastMap {
   'audio:settings': AudioSettings
   /** Main changed HDMI, OMT or NDI by itself (an event's saved outputs were applied). */
   'output:settings': Settings
+  'output:repaint': undefined
   'omt:status': OmtStatus
   'ndi:status': NdiStatus
   'web:status': WebStatusEvent
@@ -509,6 +512,8 @@ export interface Api {
   patchAudio(patch: Partial<AudioSettings>): Promise<Settings>
   onAudioSettings(cb: (a: AudioSettings) => void): () => void
   onOutputSettings(cb: (s: Settings) => void): () => void
+  /** The network output window's resize may have dropped its canvases' pictures: draw them again. */
+  onOutputRepaint(cb: () => void): () => void
   /** Output window only (HDMI): the first frame for the current program state is rendered. */
   outputReady(): void
   setOmt(o: OmtSettings): Promise<Settings>

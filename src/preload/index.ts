@@ -87,6 +87,7 @@ const api: Api = {
   patchAudio: (patch) => invoke(Invoke.audioPatch, patch),
   onAudioSettings: (cb) => subscribe(Broadcast.audioSettings, cb),
   onOutputSettings: (cb) => subscribe(Broadcast.outputSettings, cb),
+  onOutputRepaint: (cb) => subscribe(Broadcast.outputRepaint, cb),
   outputReady: () => ipcRenderer.send(Send.outputReady),
   setOmt: (o) => invoke(Invoke.omtSet, o),
   getOmtStatus: () => invoke(Invoke.omtGetStatus),

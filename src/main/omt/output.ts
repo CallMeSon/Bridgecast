@@ -55,6 +55,11 @@ export interface OmtWindowLike {
   setFrameRate(fps: number): void
   /** Forces a new paint (offscreen only paints on change). */
   invalidate(): void
+  /**
+   * Asks the page to draw its canvases again. An offscreen resize can drop what a canvas showed
+   * (its picture is gone from every later frame, and invalidate() does not bring it back).
+   */
+  repaint(): void
   destroy(): void
   /** id of the window's webContents (tells its IPC calls apart); absent in fakes. */
   readonly webContentsId?: number
@@ -151,6 +156,8 @@ export class NetController {
   private rect: ContentRect = { x: 0, y: 0, width: 0, height: 0 }
   /** This window has posted a frame since enable(); after that no black frame is sent (see kick). */
   private painted = false
+  /** A resize is waiting for its first frame at the new size, which then asks for a repaint. */
+  private repaintAfterResize = false
   private startTimer: unknown = null
   private inFlight = { video: 0, audio: 0 }
   /** The newest frame waiting for the worker to catch up; older ones are dropped. */
@@ -227,6 +234,7 @@ export class NetController {
     const sized = c.width !== this.winSize.width || c.height !== this.winSize.height
     if (sized) {
       this.winSize = { width: c.width, height: c.height }
+      this.repaintAfterResize = true
       this.win?.resize(c.width, c.height)
     }
     // The content rect lies inside the Canvas, so it follows a Canvas change too.
@@ -398,7 +406,17 @@ export class NetController {
     this.win = this.deps.createWindow(
       {
         onPaint: (width, height, copy) => {
-          if (!mine() || !this.ready || !this.sending || !this.worker) return
+          if (!mine()) return
+          // The frame sink of the new size is live: canvases drawn during the resize come back.
+          if (
+            this.repaintAfterResize &&
+            width === this.winSize.width &&
+            height === this.winSize.height
+          ) {
+            this.repaintAfterResize = false
+            this.win?.repaint()
+          }
+          if (!this.ready || !this.sending || !this.worker) return
           // A clamped or scaled frame would break the sender's fixed size.
           if (width !== this.winSize.width || height !== this.winSize.height) return
           const r = this.rect
