@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { OutputAudio, findMonitor } from './output-audio'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { IDLE_SUSPEND_MS, OutputAudio, findMonitor } from './output-audio'
 
 /** A hand-written AudioContext: records the graph the class builds. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the inferred type of the recorded fakes is the point
@@ -32,7 +32,14 @@ function fakeContext(
       sources.push(s)
       return s
     }),
-    resume: vi.fn(() => Promise.resolve()),
+    resume: vi.fn(() => {
+      ctx.state = 'running'
+      return Promise.resolve()
+    }),
+    suspend: vi.fn(() => {
+      ctx.state = 'suspended'
+      return Promise.resolve()
+    }),
     close: vi.fn(() => Promise.resolve()),
     audioWorklet: {
       addModule: vi.fn(() =>
@@ -570,5 +577,94 @@ describe('findMonitor', () => {
     expect(findMonitor([dev('o', 'pptshare_lo', 'audiooutput')])).toBeNull()
     expect(findMonitor([dev('a', 'Built-in Audio')])).toBeNull()
     expect(findMonitor([])).toBeNull()
+  })
+})
+
+describe('OutputAudio idle', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the inferred fake is the point
+  const pcmNode = () => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    port: { postMessage: vi.fn(), onmessage: null as ((e: { data: unknown }) => void) | null }
+  })
+
+  it('suspends the context a while after the last sound source goes, and resumes for the next video', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).not.toHaveBeenCalled() // a video is attached
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS - 1)
+    expect(f.ctx.suspend).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1)
+    expect(a.idle).toBe(true)
+    // The next video wakes it at attach, before it plays: its first sound is not lost.
+    a.attach(asVideo(a.reuse()!))
+    expect(f.ctx.resume).toHaveBeenCalled()
+    expect(a.idle).toBe(false)
+  })
+
+  it('a source that comes back before the delay keeps the context running', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS / 2)
+    a.attach(asVideo(a.reuse()!))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).not.toHaveBeenCalled()
+  })
+
+  it('never suspends while the OMT/NDI tap runs (receivers get continuous sound)', async () => {
+    const { f, a } = tapSetup()
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).not.toHaveBeenCalled()
+    await a.setPlan({ local: true, tap: false }, null)
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1)
+  })
+
+  it('PowerPoint sound wakes a suspended context and keeps it running while it flows', async () => {
+    const f = fakeContext()
+    const node = pcmNode()
+    const a = new OutputAudio(() => asCtx(f.ctx), {
+      pcmModuleUrl: 'pcm-source.worklet.js',
+      makePcmNode: () => node as unknown as AudioWorkletNode
+    })
+    await a.setPcmPort({ id: 'p' } as unknown as MessagePort)
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1) // a port but no sound yet
+    f.ctx.resume.mockClear()
+    node.port.onmessage?.({ data: 'pcm:on' })
+    expect(f.ctx.resume).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS * 2)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(1)
+    node.port.onmessage?.({ data: 'pcm:off' })
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(f.ctx.suspend).toHaveBeenCalledTimes(2)
+  })
+
+  it('an idle output reads silence and tells listeners when it wakes or sleeps', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const seen: boolean[] = []
+    const off = a.onIdle((i) => seen.push(i))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(a.signal()).toBe(0)
+    a.attach(asVideo(a.reuse()!))
+    off()
+    a.detach(asVideo(v))
+    vi.advanceTimersByTime(IDLE_SUSPEND_MS)
+    expect(seen).toEqual([true, false])
   })
 })

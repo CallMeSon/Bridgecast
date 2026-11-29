@@ -8,7 +8,7 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
 }))
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }))
 
-import { acquirePdf, releasePdf, renderPdfPage } from './pdf-doc'
+import { acquirePdf, dropPdfPage, releasePdf, renderPdfPage } from './pdf-doc'
 
 const made: { width: number; height: number }[] = []
 
@@ -73,6 +73,50 @@ describe('pdf-doc', () => {
     expect(pages[5].width).toBe(100)
     // Asking again for a kept page returns the same canvas (the page rendered ahead).
     expect(await renderPdfPage(e, 6, stage, 'fit', 1)).toBe(pages[5])
+    releasePdf(e)
+  })
+
+  it('a render no layer waits for any more is cancelled; one still wanted keeps running', async () => {
+    let finish = (): void => undefined
+    const cancel = vi.fn()
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 20,
+        getPage: () =>
+          Promise.resolve({
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: () => ({
+              promise: new Promise<void>((r) => (finish = r)),
+              cancel
+            }),
+            cleanup: vi.fn()
+          })
+      })
+    }))
+    const e = acquirePdf('slide://f/source.pdf')
+    const first = renderPdfPage(e, 1, stage, 'fit', 1)
+    const second = renderPdfPage(e, 1, stage, 'fit', 1)
+    await flushPromises()
+    dropPdfPage(e, 1, stage, 'fit', 1)
+    expect(cancel).not.toHaveBeenCalled() // the other layer still waits
+    dropPdfPage(e, 1, stage, 'fit', 1)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(e.pages.size).toBe(0)
+    finish()
+    void first.catch(() => undefined)
+    void second.catch(() => undefined)
+    // A finished page is never cancelled (it stays cached for the next layer).
+    const ok = renderPdfPage(e, 2, stage, 'fit', 1)
+    await flushPromises()
+    finish()
+    await ok
+    dropPdfPage(e, 2, stage, 'fit', 1)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(e.pages.size).toBe(1)
     releasePdf(e)
   })
 })

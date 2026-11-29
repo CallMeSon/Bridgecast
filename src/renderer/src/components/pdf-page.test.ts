@@ -56,5 +56,21 @@ describe('showPdfPage', () => {
       expect(h.onFailed).not.toHaveBeenCalled()
       expect(h.onReady).not.toHaveBeenCalled()
     })
+    it('a layer that goes away (or resizes) mid-draw gives its pdf.js render up once', async () => {
+      const cancel = vi.fn()
+      const h = { ...hooks(() => new Promise(() => undefined)), cancel }
+      const stop = showPdfPage(h, 'x')
+      stop()
+      stop()
+      expect(cancel).toHaveBeenCalledTimes(1)
+    })
+    it('a finished draw is not given up (the page stays cached for the next layer)', async () => {
+      const cancel = vi.fn()
+      const h = { ...hooks(() => Promise.resolve(canvas)), cancel }
+      const stop = showPdfPage(h, 'x')
+      await vi.advanceTimersByTimeAsync(0)
+      stop()
+      expect(cancel).not.toHaveBeenCalled()
+    })
   })
 })

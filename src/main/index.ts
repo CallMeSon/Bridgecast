@@ -1232,7 +1232,9 @@ function createWebPageBackend(o: {
     onFallback: o.onFallback
   })
   const backend = new WebView2PageBackend(supervisor, {
-    getSources: (types) => desktopCapturer.getSources({ types }),
+    // Only the source id is read: no thumbnails (they cost a capture and scale of every window).
+    getSources: (types) =>
+      desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } }),
     // Park the page window outside every display: Windows capture draws the mouse pointer
     // into the frame when it is inside the window, and the operator's pointer lives on the
     // operator display. Verified: frames keep arriving from a parked window.

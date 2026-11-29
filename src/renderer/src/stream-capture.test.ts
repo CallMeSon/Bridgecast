@@ -315,12 +315,14 @@ describe('StreamCapture', () => {
     t.present(1)
     expect(t.copies).toHaveLength(2)
     t.setPaused(true)
+    // Pausing takes a fresh still of the frame it holds.
+    expect(t.copies).toHaveLength(3)
     expect(t.host.onPaused).toHaveBeenCalledTimes(1)
     expect(t.view().still).toBe(true)
     expect(t.view().poster).toBe(false)
     await vi.advanceTimersByTimeAsync(STILL_COPY_MS)
     t.present(1) // a late frame while paused is not copied
-    expect(t.copies).toHaveLength(2)
+    expect(t.copies).toHaveLength(3)
     t.setPaused(false)
     expect(t.view().still).toBe(false)
   })
@@ -375,5 +377,24 @@ describe('StreamCapture', () => {
     await t.frame(0)
     t.setPaused(true)
     expect(t.view().still).toBe(true)
+  })
+
+  it('a slide show capture copies its still only when paused, never per frame', async () => {
+    // Its still is only shown while paused (an ended slide show shows the poster).
+    const t = setup({ tap: true, holdOnEnd: false })
+    t.c.start()
+    await flush()
+    t.render()
+    await t.frame(0)
+    await vi.advanceTimersByTimeAsync(STILL_COPY_MS)
+    t.present(1)
+    expect(t.copies).toHaveLength(0)
+    t.setPaused(true)
+    expect(t.copies).toHaveLength(1)
+    expect(t.view().still).toBe(true)
+  })
+
+  it('a web page still is refreshed at most once a second while it plays', () => {
+    expect(STILL_COPY_MS).toBeGreaterThanOrEqual(1000)
   })
 })
