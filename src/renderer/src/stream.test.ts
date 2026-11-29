@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   capturesForGate,
   desktopConstraints,
+  openCropped,
   posterWithVersion,
   precaptureFormat,
   precaptureIds,
@@ -157,5 +158,51 @@ describe('posterWithVersion', () => {
   it('adds ?v=<n> so the same file name loads again', () => {
     expect(posterWithVersion('slide://d/001.png', 3)).toBe('slide://d/001.png?v=3')
     expect(posterWithVersion('slide://d/001.png', 0)).toBe('slide://d/001.png')
+  })
+})
+
+describe('openCropped', () => {
+  const rect = { x: 0, y: 0.1, width: 1, height: 0.9 }
+  const fakeStream = (stopped: string[]): MediaStream =>
+    ({ getTracks: () => [{ stop: () => stopped.push('video') }] }) as unknown as MediaStream
+
+  it('hands the stream out only once the crop is applied', async () => {
+    const order: string[] = []
+    let answer: (r: typeof rect) => void = () => {}
+    const done = openCropped(
+      async () => fakeStream([]),
+      () => new Promise<typeof rect>((resolve) => (answer = resolve)),
+      () => order.push('crop')
+    ).then(() => order.push('stream'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(order).toEqual([])
+    answer(rect)
+    await done
+    expect(order).toEqual(['crop', 'stream'])
+  })
+
+  it('stops the capture and fails when the crop cannot be read (poster stays)', async () => {
+    const stopped: string[] = []
+    await expect(
+      openCropped(
+        async () => fakeStream(stopped),
+        async () => Promise.reject(new Error('no crop')),
+        () => {}
+      )
+    ).rejects.toThrow('no crop')
+    expect(stopped).toEqual(['video'])
+  })
+
+  it('asks for nothing when there is no title bar to crop (Windows, Linux)', async () => {
+    const stopped: string[] = []
+    const stream = fakeStream(stopped)
+    await expect(
+      openCropped(
+        async () => stream,
+        null,
+        () => {}
+      )
+    ).resolves.toBe(stream)
+    expect(stopped).toEqual([])
   })
 })

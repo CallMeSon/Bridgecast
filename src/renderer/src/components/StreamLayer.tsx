@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { OutputAudio } from '../output-audio'
-import { openStream, type StreamSourceKind } from '../stream'
+import { openCropped, openStream, usesDisplayMedia, type StreamSourceKind } from '../stream'
 import { StreamCapture, type CaptureView } from '../stream-capture'
 import { cropStyle, type CropRect } from '../../../shared/crop'
 
@@ -64,21 +64,17 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     : undefined
 
   useEffect(() => {
-    let alive = true
     const p = (): StreamLayerProps => latest.current
     const c = new StreamCapture({
-      open: async () => {
-        const stream = await openStream(source, id, p().canvas, p().fps, !!p().audio)
-        if (stream && source === 'desktop') {
-          window.api
-            .slideshowCrop(id)
-            .then((r) => {
-              if (alive) setCrop({ key: `${source}:${id}`, rect: r })
-            })
-            .catch(() => {})
-        }
-        return stream
-      },
+      open: () =>
+        openCropped(
+          () => openStream(source, id, p().canvas, p().fps, !!p().audio),
+          // Only a macOS slide show capture carries a title bar.
+          source === 'desktop' && usesDisplayMedia(navigator.userAgent)
+            ? () => window.api.slideshowCrop(id)
+            : null,
+          (rect) => setCrop({ key: `${source}:${id}`, rect })
+        ),
       paused: () => p().paused,
       sound: (stream) => {
         const a = p().audio
@@ -103,7 +99,6 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     setCap(c)
     c.start()
     return () => {
-      alive = false
       c.dispose()
       if (attached.current) latest.current.audio?.detachStream(attached.current)
       attached.current = null

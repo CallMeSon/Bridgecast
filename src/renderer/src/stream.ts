@@ -1,3 +1,4 @@
+import type { CropRect } from '../../shared/crop'
 import type { WebStatus } from '../../shared/web'
 
 /**
@@ -85,6 +86,27 @@ export function displayMediaOptions(
     },
     audio: false
   } as DisplayMediaStreamOptions
+}
+
+/**
+ * Hands a slide show capture out only once its crop is applied, so the window's title bar is
+ * never on screen (the layer keeps the PNG or the last good frame meanwhile). A crop that
+ * cannot be read fails the capture. No `readCrop` (nothing to crop) = the stream at once.
+ */
+export async function openCropped(
+  open: () => Promise<MediaStream>,
+  readCrop: (() => Promise<CropRect | null>) | null,
+  apply: (rect: CropRect | null) => void
+): Promise<MediaStream> {
+  const stream = await open()
+  if (!readCrop) return stream
+  try {
+    apply(await readCrop())
+  } catch (e) {
+    stopStream(stream)
+    throw e
+  }
+  return stream
 }
 
 /**
