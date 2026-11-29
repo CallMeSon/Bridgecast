@@ -34,11 +34,13 @@ import { SlideSound } from './slideshow/audio-pipe'
 import { LibreOfficeEngine, loBridgePath } from './slideshow/libreoffice-engine'
 import { PulseSink } from './slideshow/pulse-sink'
 import { slideshowSourceId } from './slideshow/capture'
-import { importPptx, configureImport } from './import'
+import { createDisplayMediaRoute, installDisplayMediaHandler } from './slideshow/display-media'
+import { importPptx, configureImport, importEngine } from './import'
 import { importPptxPowerPoint } from './import/pptx'
 import { importPptxLibreOffice, installedFonts } from './import/libreoffice'
 import {
   detectEngine,
+  macosMajorFromDarwin,
   needsX11Relaunch,
   probeLinux,
   x11CaptureEnv,
@@ -120,7 +122,7 @@ import { UpdateManager } from './updater/manager'
 import { createElectronEngine } from './updater/electron-engine'
 import { createFakeEngine } from './updater/fake-engine'
 import { defaultPlayback, engineStates, playbackOf, type SlideshowStatus } from '../shared/playback'
-import { pdfSourceFields } from './import/pdf-source'
+import { renderedDeckFields } from './import/rendered-fields'
 import { convertPptxToPdf, macConvertDeps } from './import/mac-convert'
 import { isPageZoom, sanitizeWebUrl, webDomain, type WebCaptureWarning } from '../shared/web'
 import { WebHost } from './web/web-host'
@@ -172,6 +174,9 @@ import {
 import { openPrepareWindow, prepareDeckOf } from './web/prepare-window'
 import type { NetId } from './net/sender-binding'
 import { migrateUserData } from './migrate-user-data'
+
+/** Slide show windows a renderer is about to capture with getDisplayMedia (macOS). */
+const displayRoute = createDisplayMediaRoute()
 
 /** Longest the app waits for the OMT worker to stop before it quits anyway. */
 const OMT_QUIT_CAP_MS = 3000
@@ -795,14 +800,18 @@ function registerIpc(
               return { pngPath, notes: String(payload.notes?.[i] ?? '') }
             })
           )
+      // macOS with PowerPoint for Mac: a converted PowerPoint file plays native (source.pptx + source.pdf).
       const deck = await lib.addDeck(eventId, {
         name: String(payload.name),
-        source,
         width: Number(payload.width),
         height: Number(payload.height),
         slides,
-        ...(source === 'pdf' ? pdfSourceFields(payload.sourcePath) : {}),
-        ...(conv ? { originalPath: conv.original } : {})
+        ...renderedDeckFields({
+          source,
+          sourcePath: payload.sourcePath,
+          original: conv?.original,
+          engine: importEngine()
+        })
       })
       state.refresh()
       return deck
@@ -1469,7 +1478,16 @@ function registerSlideshowIpc(
     if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
     return slideshowSourceId(host.manager.windowId(deckId), (types) =>
       desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } })
-    )
+    ).then((id) => {
+      if (process.platform === 'darwin') displayRoute.remember(e.sender.id, id)
+      return id
+    })
+  })
+  appHandle(Invoke.slideshowCrop, (e, deckId) => {
+    assertString(deckId, 'Deck ID')
+    // Prepare windows never show a slide show; the operator and outputs do.
+    if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
+    return host.manager.crop(deckId)
   })
   appHandle(Invoke.slideshowNote, () => slideNote)
   appHandle(Invoke.slideshowAudioRoute, () => audioRoute)
@@ -1705,11 +1723,16 @@ function createSlideShow(
         })
       : new PowerPointEngine({
           exe: bridgeExePath({
+            platform: process.platform,
             packaged: app.isPackaged,
             resourcesPath: process.resourcesPath,
             appPath: app.getAppPath()
           }),
           dpi: () => screen.getPrimaryDisplay().scaleFactor * 96,
+          // macOS: PowerPoint opens decks from the folder it already has access to (import folder)
+          ...(process.platform === 'darwin'
+            ? { workDir: join(app.getPath('userData'), 'PowerPoint export') }
+            : {}),
           onStartFailure: (message) => {
             helperError = message
             console.error('[slideshow]', message)
@@ -1950,6 +1973,12 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) =>
     callback(permissionAllowed(permission, details.requestingUrl, devUrl))
   )
+  // macOS slide show capture uses getDisplayMedia so the mouse pointer stays out of the picture.
+  if (process.platform === 'darwin') {
+    installDisplayMediaHandler(session.defaultSession, displayRoute, (types) =>
+      desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } })
+    )
+  }
 
   const root = app.getPath('userData')
   // First, so settings left off by a crash come back even if the rest of the start fails.
@@ -1960,7 +1989,13 @@ app.whenReady().then(async () => {
     platform: process.platform,
     sessionType,
     x11Capture: x11Capture !== null,
-    ...(process.platform === 'linux' ? await probeLinux() : { hasSoffice: false, hasPyUno: false })
+    ...(process.platform === 'linux' ? await probeLinux() : { hasSoffice: false, hasPyUno: false }),
+    ...(process.platform === 'darwin'
+      ? {
+          hasPowerPoint: fs.existsSync('/Applications/Microsoft PowerPoint.app'),
+          macosMajor: macosMajorFromDarwin(os.release())
+        }
+      : {})
   })
   let lib: Library
   try {
