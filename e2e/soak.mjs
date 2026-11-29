@@ -6,6 +6,8 @@
 // slide on air and no network receivers, over that many seconds. Both together: idle, soak, idle on
 // the same process (PPT_NET_FAKE_RECEIVERS overrides the 0 receivers). SOAK_PROFILE=<dir> also
 // writes a 30 s main-process CPU profile after each idle measurement.
+// Renderer MB here grows with every take: Playwright enables the DevTools Network domain, so Blink
+// keeps response bodies. It is not an app leak (docs/superpowers/notes/2026-11-29-performance-pass.md).
 import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -79,12 +81,16 @@ const sample = (gc = true) =>
         await wc.debugger.sendCommand('HeapProfiler.collectGarbage')
       }
       const dom = await wc.debugger.sendCommand('Memory.getDOMCounters')
+      const heap = await wc.debugger.sendCommand('Runtime.getHeapUsage')
       wins.push({
         name: wc.getTitle(),
         id: wc.id,
         pid: wc.getOSProcessId(),
         nodes: dom.nodes,
-        listeners: dom.jsEventListeners
+        listeners: dom.jsEventListeners,
+        heapMb: heap.usedSize / 1048576,
+        embedderMb: (heap.embedderHeapUsedSize ?? 0) / 1048576,
+        backingMb: (heap.backingStorageSize ?? 0) / 1048576
       })
     }
     return {
@@ -257,7 +263,9 @@ try {
     console.log(`  total: ${total.toFixed(2)}`)
     const gc = await sample()
     for (const w of gc.wins) {
-      console.log(`  ${w.name} #${w.id}: nodes ${w.nodes}, listeners ${w.listeners}`)
+      console.log(
+        `  ${w.name} #${w.id}: nodes ${w.nodes}, listeners ${w.listeners}, JS heap ${w.heapMb.toFixed(1)} MB, embedder ${w.embedderMb.toFixed(1)} MB, backing ${w.backingMb.toFixed(1)} MB, private ${gc.procs.find((x) => x.pid === w.pid)?.mb.toFixed(0)} MB`
+      )
     }
     const main = await app.evaluate(() => {
       const count = {}

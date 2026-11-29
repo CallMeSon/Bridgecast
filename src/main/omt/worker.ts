@@ -23,7 +23,9 @@ export interface FakeDebug {
   /** Frames each fake target received (PPT_OUTPUT_DUMP's __pptNet). */
   targets?: {
     id: NetId
-    frames: { width: number; height: number; fps: number }[]
+    count: number
+    formats: string[]
+    last: { width: number; height: number; fps: number } | null
     lastPx: number[][] | null
   }[]
   firstPx: number[][] | null
@@ -105,20 +107,26 @@ if (port) {
         out({ type: 'stopped' })
         break
       case 'debugGet': {
-        const frames = fake?.frames ?? []
-        const sizes = [...new Set(frames.map((f) => `${f.width}x${f.height}`))]
+        const sizes = [...new Set([...(fake?.formats ?? [])].map((f) => f.split('@')[0]))]
+        const target = (
+          id: NetId,
+          b: FakeSenderBinding | null
+        ): NonNullable<FakeDebug['targets']>[number] => ({
+          id,
+          count: b?.count ?? 0,
+          formats: [...(b?.formats ?? [])],
+          last: b?.frames.at(-1) ?? null,
+          lastPx: b?.lastPx ?? null
+        })
         const extra: FakeDebug = {
           firstPx: fake?.firstPx ?? null,
           lastPx: fake?.lastPx ?? null,
           blackAfterContent: fake?.blackAfterContent ?? 0,
           audioBlocks: fake?.audio ?? 0,
           lastAudioLen: fake?.lastAudioLen ?? 0,
-          targets: [
-            { id: 'omt', frames: fake?.frames ?? [], lastPx: fake?.lastPx ?? null },
-            { id: 'ndi', frames: fakeNdi?.frames ?? [], lastPx: fakeNdi?.lastPx ?? null }
-          ]
+          targets: [target('omt', fake), target('ndi', fakeNdi)]
         }
-        out({ type: 'debug', count: frames.length, sizes, extra })
+        out({ type: 'debug', count: fake?.count ?? 0, sizes, extra })
         break
       }
     }

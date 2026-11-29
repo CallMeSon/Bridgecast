@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FakeSenderBinding } from './fake-binding'
+import { FakeSenderBinding, KEPT_FRAMES } from './fake-binding'
 
 function frame(w: number, h: number, bgr: [number, number, number]): ArrayBuffer {
   const data = new Uint8Array(w * h * 4)
@@ -26,6 +26,18 @@ describe('FakeSenderBinding frame samples', () => {
     expect(f.blackAfterContent).toBe(1)
     send([10, 20, 30])
     expect(f.lastPx?.[1]).toEqual([30, 20, 10])
+  })
+
+  it('keeps a bounded frame log but counts every frame and format', () => {
+    const f = new FakeSenderBinding('omt')
+    const h = f.create('x')
+    const send = (fps: number): void =>
+      f.sendVideo(h, { width: 4, height: 2, fps, data: new ArrayBuffer(0) })
+    send(60)
+    for (let i = 0; i < KEPT_FRAMES; i++) send(30)
+    expect(f.frames).toHaveLength(KEPT_FRAMES)
+    expect(f.count).toBe(KEPT_FRAMES + 1)
+    expect([...f.formats]).toEqual(['4x2@60', '4x2@30'])
   })
 
   it('records the audio block length', () => {

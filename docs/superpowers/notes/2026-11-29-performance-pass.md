@@ -83,32 +83,64 @@ lagi. GPU 600-760 MB, datar.
 
 Tidak ada leak DOM/listener (selisih ~150 node = elemen video yang dipakai ulang).
 
+## Dua temuan soak: penyebab terbukti, keduanya artefak test
+
+Tidak ada leak di kode produksi.
+
+### 1. CPU dan memori main naik sesudah soak (hanya dengan receiver)
+
+Penyebab: `FakeSenderBinding.frames` menyimpan satu objek per frame tanpa batas, dan dengan
+`PPT_OUTPUT_DUMP` worker menjawab `debugGet` tiap 500 ms (`omt/output.ts` `pollDebug`) dengan
+seluruh array itu (OMT dan NDI) yang di-clone ke main. Dengan 0 receiver tidak ada frame terkirim,
+jadi array tetap kosong. Poll ini tidak jalan di build tanpa `PPT_OUTPUT_DUMP`.
+
+Perbaikan (kode test saja): fake menyimpan 100 frame terakhir, plus `count` dan `formats`; balasan
+debug hanya membawa `count`, `formats`, frame terakhir dan pixel. Assert di `e2e/network.mjs` sama,
+sumbernya diganti ke field itu.
+
+Soak 15 menit, 1 receiver (987 take, sebelum → sesudah perbaikan):
+
+| Angka (idle sesudah soak) | Sebelum | Sesudah |
+| --- | --- | --- |
+| Main CPU, % satu core | 8,73 (idle awal 2,49) | 1,65 (idle awal 3,64) |
+| Main private MB | 226 (awal 120) | 123 (awal 116) |
+| Heap isolate main MB | 43 (awal 11) | 11 (awal 11) |
+| Total CPU | 10,96 | 3,98 |
+
+Main CPU selama soak: dulu naik 23 → 28%, sekarang 21,3 → 19,9%.
+
+Idle awal run "sesudah" lebih tinggi (3,64, total 15,56) daripada run lama; diduga mesin belum
+tenang setelah launch, tidak diselidiki.
+
+### 2. Memori renderer naik lurus selama soak
+
+Penyebab: Playwright menyalakan domain DevTools `Network` di setiap jendela, sehingga Blink
+menyimpan body response (video, PNG, PDF) di renderer.
+
+Bukti:
+
+- Sesudah GC, JS heap hampir diam (operator 9,7 → 11,5 MB, output 6,0 → 6,9 MB) walau private naik
+  115 → 239 MB. Jadi bukan objek JS.
+- Dump `memory-infra` (soak 5 menit): yang naik partisi `buffer` Blink (operator 12 → 44 MB, output
+  8 → 25 MB), tidak turun oleh simulasi memory pressure; objek `NetworkResourcesData::ResourceData`
+  dan `XHRReplayData` (milik agent Network DevTools) ikut naik. Naik juga, sekali jalan: transfer
+  buffer GPU 16 MB dan resource canvas.
+- A/B tanpa Playwright (CDP mentah, 5 menit, sekitar 355 take, build dan skrip sama; hanya
+  operator + offscreen, tanpa HDMI):
+
+| Private MB, take 20 → 355 | Tanpa `Network.enable` | Dengan `Network.enable` |
+| --- | --- | --- |
+| Operator | 83 → 99 (datar sejak menit 2: 98, 96, 98, 99) | 83 → 131 (terus naik) |
+| Offscreen | 54 → 70 (75, 67, 78, 70) | 58 → 95 (terus naik) |
+
+Tidak ada perbaikan di aplikasi. Angka MB renderer dari `e2e/soak.mjs` tidak boleh dibaca sebagai
+leak. Soak itu sekarang juga mencetak JS heap / embedder / backing per jendela sesudah GC (di mode
+`SOAK_IDLE`). Belum diukur: show lebih dari 5 menit tanpa Playwright, dan jendela HDMI tanpa
+Playwright.
+
 ## Belum selesai
 
-### 1. CPU main naik sesudah soak: tereproduksi, penyebab belum terbukti
-
-- Hanya terjadi saat ada receiver: 2,49 → 8,73% core. Tanpa receiver tetap 1,8-1,9%.
-- Profil CPU main thread (30 s, sesudah soak): `(program)` (kode native) naik 0,58 → 4,24%,
-  GC 0,12%, tidak ada fungsi JS yang menonjol. Profil ini tidak mencakup worker thread sender.
-- Dugaan utama, **belum dibuktikan**: artefak test. `FakeSenderBinding.frames`
-  (`src/main/net/fake-binding.ts`) menyimpan satu entri untuk setiap frame terkirim, tanpa batas,
-  di worker thread dalam proses main (30 fps x 2 sender x 15 menit = sekitar 54 ribu entri).
-  Itu cocok dengan "hanya saat ada receiver", tapi belum menjelaskan sendiri kenaikan `(program)`
-  di main thread dan heap isolate main.
-- Uji A/B (matikan log frame itu, run yang sama) dihentikan sekitar 30 s sesudah soak mulai karena
-  memori mesin hampir habis. Tidak ada hasil, tidak ada kode produksi yang diubah.
-- Lanjutan: ulangi A/B saat mesin lega. Kalau drift hilang, batasi `frames` di fake. Kalau tetap
-  ada, profil worker thread sender dan jalur paint → worker di main, dan ukur dengan receiver
-  OMT/NDI asli.
-
-### 2. Memori renderer naik terus selama soak
-
-Operator 87 → 235 MB (216 sesudah GC), HDMI 65 → 128 (116), offscreen 76 → 135 (121) dalam
-15 menit; sama dengan 0 maupun 1 receiver, naik lurus tanpa mendatar (kira-kira 0,05-0,15 MB per
-take). Node dan listener datar, jadi bukan leak DOM seperti Task 1. Penyebab belum dicari. Untuk
-show panjang dengan banyak take video, ini perlu diukur lebih lama (1 jam) dan dengan heap snapshot.
-
-### 3. Lainnya
+### Lainnya
 
 - Deck web, engine asli, dan encoder OMT/NDI asli belum diukur.
 - Offscreen masih ~2,5% core pada slide statis, juga tanpa receiver.

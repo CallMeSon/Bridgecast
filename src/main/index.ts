@@ -1832,11 +1832,7 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
         const d = net.debug
         return {
           windows: d.windowExists ? 1 : 0,
-          targets: (d.frames?.targets ?? []).map((t) => ({
-            id: t.id,
-            frames: t.frames,
-            lastPx: t.lastPx
-          }))
+          targets: d.frames?.targets ?? []
         }
       }
     })

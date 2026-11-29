@@ -1,8 +1,15 @@
 import type { NetId, SenderBinding } from './sender-binding'
 
+// A soak sends tens of thousands of frames, and the debug poll copies what is kept here to main.
+export const KEPT_FRAMES = 100
+
 /** Recording SenderBinding for tests; touches no native library. */
 export class FakeSenderBinding implements SenderBinding {
+  /** The last KEPT_FRAMES frames; `count` and `formats` cover every frame. */
   frames: { width: number; height: number; fps: number }[] = []
+  count = 0
+  /** Distinct "WxH@fps" of all frames. */
+  formats = new Set<string>()
   /** Pixels [r,g,b] of the first and the last frame at the corner and the top centre (e2e checks). */
   firstPx: number[][] | null = null
   lastPx: number[][] | null = null
@@ -33,6 +40,9 @@ export class FakeSenderBinding implements SenderBinding {
   sendVideo(h: number, f: { width: number; height: number; fps: number; data: ArrayBuffer }): void {
     void h
     this.frames.push({ width: f.width, height: f.height, fps: f.fps })
+    if (this.frames.length > KEPT_FRAMES) this.frames.shift()
+    this.count++
+    this.formats.add(`${f.width}x${f.height}@${f.fps}`)
     const px = samplePx(f)
     if (px) {
       this.firstPx ??= px
