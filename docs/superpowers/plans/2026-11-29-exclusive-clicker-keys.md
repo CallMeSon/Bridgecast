@@ -47,7 +47,7 @@
 
 **Files:**
 - Modify: `src/shared/clicker.ts`, `src/shared/settings.ts`, `src/main/settings.ts`
-- Test: `src/shared/clicker.test.ts`, `src/shared/settings.test.ts` (and any test that builds a full `Settings`)
+- Test: `src/shared/clicker.test.ts`, `src/main/settings.test.ts` (and any test that builds a full `Settings`)
 
 **Interfaces:**
 - Produces:
@@ -76,9 +76,9 @@ it('keeps known ids once, in table order; an empty list stays empty', () => {
 })
 ```
 
-Replace the old `CLICKER_KEYS` test. In `settings.test.ts`: `sanitizeSettings({}).clickerKeys` equals the default.
+Replace the old `CLICKER_KEYS` test. In `src/main/settings.test.ts`: `sanitizeSettings({}).clickerKeys` equals the default.
 
-- [ ] **Step 2: Run** `npx vitest run src/shared/clicker.test.ts src/shared/settings.test.ts`. Expected: FAIL.
+- [ ] **Step 2: Run** `npx vitest run src/shared/clicker.test.ts src/main/settings.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.** `sanitizeClickerKeys` = filter `CLICKER_KEYS` ids by membership in the array. Add the field to `Settings`, `sanitizeSettings`, `DEFAULT_SETTINGS`.
 - [ ] **Step 4: Run** the same command. Expected: PASS. (`clicker.test.ts` in main fails until Task 2.)
 - [ ] **Step 5: Commit** with Task 2 (the tree does not pass in between).
