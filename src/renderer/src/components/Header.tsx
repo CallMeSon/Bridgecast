@@ -6,6 +6,7 @@ import { BrandMark } from './BrandMark'
 import { EventTabs } from './EventTabs'
 import type { Tally } from '../model'
 import { OffAirButton } from './OffAirButton'
+import { ClickerChip } from './ClickerChip'
 import { OutputMenu } from './OutputMenu'
 import type { OutputSettingsState } from './useOutputSettings'
 
@@ -39,7 +40,7 @@ interface Props {
   children?: React.ReactNode
 }
 
-/** The brand: mark plus word. The word hides under 900px; the mark stays. */
+/** The brand: mark plus word. The word hides under 1280px; the mark stays. */
 function Brand(): React.JSX.Element {
   return (
     <span className="brand">
@@ -98,6 +99,7 @@ export function Header(p: Props): React.JSX.Element {
         onNew={p.onNewEvent}
       />
       <span className="grow" />
+      <ClickerChip />
       <OutputMenu program={p.program} out={p.output} />
       {/* Console only: Home has its own Off air in the on-air banner. */}
       {p.view === 'console' && p.airState !== 'idle' && (

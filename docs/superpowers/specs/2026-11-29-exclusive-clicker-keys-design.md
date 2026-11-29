@@ -142,8 +142,9 @@ mencatat tombol di luar daftar.
 Satu klik = nyala/mati (`aria-pressed`). `title`: aktif = `Clicker keys work in other apps. Click
 to turn off.`; off air = `Nothing is on air, so clicker keys go to other apps. Click to turn the
 clicker off.`; mati = `Clicker works only while Bridgecast is focused. Click to turn on.`
-Klik mouse tidak meninggalkan fokus pada chip (Space berikutnya tetap Next). Teks keadaan tidak
-disingkat di bawah 1600px untuk `Keys taken`; `Clicker` boleh jadi ikon saja. Kata dan bentuk
+Klik mouse tidak meninggalkan fokus pada chip (Space berikutnya tetap Next). Teks keadaan `Clicker`
+jadi ikon saja di bawah 1600px. Di bawah 1280px header sudah penuh: semua keadaan ikon saja
+(isian accent = diambil, ikon Prohibit = mati) dan tulisan brand disembunyikan. Kata dan bentuk
 yang membedakan keadaan, bukan warna saja.
 
 Klik chip memfokuskan Bridgecast, jadi `Keys taken` hanya terlihat saat jendela terlihat tetapi

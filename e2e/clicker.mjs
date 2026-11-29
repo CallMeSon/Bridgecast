@@ -129,6 +129,22 @@ try {
   await setFocus(false)
   await until(async () => (await status()).mode === 'exclusive', 'hook ready')
   check((await status()).active, 'hook: keys taken in the background')
+  const chip = () => page.getAttribute('[data-testid=clicker-chip]', 'data-state')
+  await until(async () => (await chip()) === 'taken', 'chip says Keys taken')
+  // One click turns the clicker off, a second one on again; Space after it is still Next.
+  await page.click('[data-testid=clicker-chip]')
+  await until(async () => (await chip()) === 'off', 'chip says Clicker off')
+  check(!(await status()).enabled, 'chip click turns the clicker off')
+  await page.click('[data-testid=clicker-chip]')
+  await until(async () => (await status()).mode === 'exclusive', 'hook ready again')
+  await setFocus(true)
+  const at = await index()
+  await page.keyboard.press('Space')
+  await until(async () => (await index()) === at + 1, 'Space after a chip click steps')
+  check((await status()).enabled, 'Space did not press the chip')
+  await page.keyboard.press('ArrowLeft')
+  await until(async () => (await index()) === at, 'back')
+  await setFocus(false)
   let before = await index()
   check(await hookPress(34), 'hook: PageDown is taken')
   await until(async () => (await index()) === before + 1, 'PageDown advances')
@@ -147,6 +163,10 @@ try {
   await setFocus(false)
   await page.evaluate(() => window.api.dispatch({ type: 'offAir' }))
   check((await hookPress(0x42)) === false, 'hook: off air, nothing is taken')
+  await until(
+    async () => (await page.getAttribute('[data-testid=clicker-chip]', 'data-state')) === 'free',
+    'chip says Keys free off air'
+  )
   await app.close()
 
   // Helper missing: the old globalShortcut path, and Settings is told why.
