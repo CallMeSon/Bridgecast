@@ -116,7 +116,7 @@ describe('parseStore', () => {
   it('is read only for a newer format', () => {
     const newer = parseStore('{"version":2,"layouts":[{"id":"a","name":"Show"}]}')
     expect(newer).toEqual({ layouts: [], readOnly: true })
-    const error = { error: 'Saved layouts were made by a newer version' }
+    const error = { error: 'Saved layouts were made by a newer version.' }
     expect(saveAs(newer, 'New', 1, () => 'c')).toEqual(error)
     expect(rename(newer, 'a', 'New')).toEqual(error)
     expect(() => serializeStore(newer)).toThrow()

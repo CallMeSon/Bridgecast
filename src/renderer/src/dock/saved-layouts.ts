@@ -29,7 +29,7 @@ export interface Working {
   baseline: Signature | null
 }
 
-const NEWER = 'Saved layouts were made by a newer version'
+const NEWER = 'Saved layouts were made by a newer version.'
 
 export function checkName(
   name: string,
