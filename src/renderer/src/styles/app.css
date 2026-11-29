@@ -174,7 +174,6 @@ header > .evtabs {
   align-items: center;
   flex: 0 1 auto;
   min-width: 112px;
-  max-width: 260px;
   height: var(--h-sm);
   border-radius: var(--r);
   color: var(--text-2);
@@ -4117,6 +4116,7 @@ footer .empty {
 .hero.compact {
   min-height: 0;
   padding: 8px 0 4px;
+  margin-bottom: 0;
 }
 .hero-kicker {
   margin: 0;

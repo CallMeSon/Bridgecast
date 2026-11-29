@@ -43,7 +43,7 @@ interface Props {
 /** The brand: mark plus word. The word hides under 1280px; the mark stays. */
 function Brand(): React.JSX.Element {
   return (
-    <span className="brand" title="Bridgecast">
+    <span className="brand" role="img" aria-label="Bridgecast" title="Bridgecast">
       <BrandMark size={28} />
       <span className="brand-word">Bridgecast</span>
     </span>

@@ -1071,6 +1071,23 @@ try {
       check(`on-air tab is ${want} (${name.length} chars)`, pos === want, `${pos} ${dbg}`)
       await reach(`on-air tab ${pos}, ${name.length} chars`)
     }
+    // A resize alone (no new selection) keeps the selected tab in view.
+    await setSize(1920, 1080)
+    await win.locator('.evtabs [role=tab]').last().click({ timeout: SHORT_WAIT })
+    for (const w of [1279, 1280, 1024]) {
+      await setSize(w, 720)
+      await sleep(300)
+      const r = await win.evaluate(() => {
+        const list = document.querySelector('.tabsbar').getBoundingClientRect()
+        const t = document.querySelector('.otab[data-selected]').getBoundingClientRect()
+        return { l: t.left - list.left, r: list.right - t.right }
+      })
+      check(
+        `selected tab stays in view after resize to ${w}`,
+        r.l >= -1 && r.r >= -1,
+        JSON.stringify(r)
+      )
+    }
     await setSize(1280, 720)
   })
 
