@@ -1,3 +1,4 @@
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebNavState } from '../../shared/web'
 import {
@@ -119,9 +120,10 @@ describe('mergeDisableFeatures', () => {
 
 describe('isAppPageUrl', () => {
   const file = '/opt/app/resources/app.asar/out/renderer/index.html'
+  const fileUrl = pathToFileURL(file).href
   it('accepts the built renderer page with any hash or query', () => {
-    expect(isAppPageUrl(`file://${file}#/output`, { file })).toBe(true)
-    expect(isAppPageUrl(`file://${file}?x=1#/prepare?deck=a`, { file })).toBe(true)
+    expect(isAppPageUrl(`${fileUrl}#/output`, { file })).toBe(true)
+    expect(isAppPageUrl(`${fileUrl}?x=1#/prepare?deck=a`, { file })).toBe(true)
   })
   it('accepts the dev server origin only when one is set', () => {
     expect(

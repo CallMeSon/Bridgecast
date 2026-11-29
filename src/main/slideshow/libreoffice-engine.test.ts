@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import {
   LO_DEFAULT_DEVICE_SOUND,
@@ -81,8 +82,10 @@ const canvas = { width: 1920, height: 1080 }
 describe('loBridgePath', () => {
   it('uses resources/lo-bridge packaged and native/lo-bridge in dev', () => {
     const o = { resourcesPath: '/res', appPath: '/app' }
-    expect(loBridgePath({ ...o, packaged: true })).toBe('/res/lo-bridge/bridge.py')
-    expect(loBridgePath({ ...o, packaged: false })).toBe('/app/native/lo-bridge/bridge.py')
+    expect(loBridgePath({ ...o, packaged: true })).toBe(path.join('/res', 'lo-bridge', 'bridge.py'))
+    expect(loBridgePath({ ...o, packaged: false })).toBe(
+      path.join('/app', 'native', 'lo-bridge', 'bridge.py')
+    )
   })
 })
 
