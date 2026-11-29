@@ -11,6 +11,13 @@ describe('isOwnOrigin', () => {
     expect(isOwnOrigin('http://localhost:5173/#/output', DEV)).toBe(true)
   })
 
+  it('accepts the app origin and no other app: host', () => {
+    expect(isOwnOrigin('app://bridgecast', undefined)).toBe(true)
+    expect(isOwnOrigin('app://bridgecast/', undefined)).toBe(true)
+    expect(isOwnOrigin('app://evil/', undefined)).toBe(false)
+    expect(isOwnOrigin('app://bridgecast:1/', undefined)).toBe(false)
+  })
+
   it('refuses other origins, other ports and everything when there is no dev server', () => {
     expect(isOwnOrigin('https://example.com', DEV)).toBe(false)
     expect(isOwnOrigin('http://localhost:9999', DEV)).toBe(false)

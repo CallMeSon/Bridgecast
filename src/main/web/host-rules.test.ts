@@ -131,6 +131,26 @@ describe('isAppPageUrl', () => {
     ).toBe(true)
     expect(isAppPageUrl('http://localhost:5173/#/output', { file })).toBe(false)
   })
+  it('accepts index.html on the app origin only', () => {
+    const app = { file, origin: 'app://bridgecast' }
+    expect(isAppPageUrl('app://bridgecast/index.html', app)).toBe(true)
+    expect(isAppPageUrl('app://bridgecast/index.html?x=1#/prepare?deck=a', app)).toBe(true)
+    for (const url of [
+      'app://bridgecast/popout.html',
+      'app://bridgecast/other/index.html',
+      'app://bridgecast/',
+      'app://evil/index.html',
+      'app://user@bridgecast/index.html',
+      'app://bridgecast:1/index.html'
+    ]) {
+      expect(isAppPageUrl(url, app), url).toBe(false)
+    }
+    expect(isAppPageUrl('app://bridgecast/index.html', { file })).toBe(false)
+  })
+  it('refuses popout.html on the dev server', () => {
+    const dev = 'http://localhost:5173'
+    expect(isAppPageUrl(`${dev}/popout.html`, { file, dev })).toBe(false)
+  })
   it('refuses web pages, other files and junk', () => {
     expect(isAppPageUrl('https://evil.com/', { file, dev: 'http://localhost:5173' })).toBe(false)
     expect(isAppPageUrl('file:///tmp/index.html', { file })).toBe(false)

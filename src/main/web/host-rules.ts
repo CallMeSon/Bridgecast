@@ -52,15 +52,28 @@ export function mergeDisableFeatures(existing: string, feature: string): string 
 }
 
 /**
- * True for the app's own renderer page (operator, HDMI, OMT, Prepare): the built
- * `index.html` (`file`), or in dev the dev server origin. Web pages never match.
+ * True for the app's own renderer page (operator, HDMI, OMT, Prepare): `index.html` on the
+ * app `origin` (or the built `file`), or in dev the dev server origin. Web pages and
+ * `popout.html` never match.
  */
-export function isAppPageUrl(url: string, app: { file: string; dev?: string }): boolean {
+export function isAppPageUrl(
+  url: string,
+  app: { file: string; origin?: string; dev?: string }
+): boolean {
   let parsed: URL
   try {
     parsed = new URL(url)
   } catch {
     return false
+  }
+  if (parsed.pathname === '/popout.html') return false
+  if (parsed.protocol === 'app:') {
+    // `URL.origin` is "null" for a custom scheme, so scheme and host are compared.
+    return (
+      `${parsed.protocol}//${parsed.host}` === app.origin &&
+      !parsed.username &&
+      parsed.pathname === '/index.html'
+    )
   }
   if (app.dev) {
     try {

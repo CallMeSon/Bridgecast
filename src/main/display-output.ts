@@ -1,6 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
-import { is } from '@electron-toolkit/utils'
 import { toDisplayInfo, type DisplayInfo } from '../shared/displays'
 import { Send, type HdmiStatus } from '../shared/ipc'
 import type { HdmiSettings } from '../shared/settings'
@@ -12,6 +11,7 @@ import {
   type ScreenDisplay,
   type TargetMemo
 } from './hdmi-plan'
+import { loadRenderer } from './renderer-load'
 
 const RESTART_DELAY_MS = 1000
 
@@ -321,11 +321,7 @@ export class HdmiOutput {
     wc.on('will-navigate', (e) => e.preventDefault())
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
 
-    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-      win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#/output`)
-    } else {
-      win.loadFile(join(__dirname, '../renderer/index.html'), { hash: '/output' })
-    }
+    void loadRenderer(win, '/output')
   }
 
   private scheduleRestart(dead: BrowserWindow): void {

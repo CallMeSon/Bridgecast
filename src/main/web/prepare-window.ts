@@ -1,7 +1,7 @@
 import { app, BrowserWindow, screen } from 'electron'
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { is } from '@electron-toolkit/utils'
+import { loadRenderer } from '../renderer-load'
 
 /** One Prepare window per web deck; opening it again focuses it. */
 const windows = new Map<string, BrowserWindow>()
@@ -157,9 +157,5 @@ export function openPrepareWindow(deckId: string, operator: BrowserWindow | null
   win.webContents.on('will-navigate', (e) => e.preventDefault())
 
   const hash = `/prepare?deck=${encodeURIComponent(deckId)}`
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#${hash}`).catch(() => undefined)
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'), { hash }).catch(() => undefined)
-  }
+  loadRenderer(win, hash).catch(() => undefined)
 }

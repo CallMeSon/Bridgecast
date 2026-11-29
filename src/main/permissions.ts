@@ -1,3 +1,5 @@
+import { APP_ORIGIN } from './app-protocol'
+
 /**
  * Media permissions. Chromium hides audio output labels (and refuses
  * `setSinkId`) without them, so the app's own pages get `media` and
@@ -7,9 +9,10 @@
  */
 const ALLOWED = new Set(['media', 'speaker-selection', 'display-capture'])
 
-/** The app's own pages: the packaged `file:` page, or the dev server. */
+/** The app's own pages: `app://bridgecast`, a `file:` page, or the dev server. */
 export function isOwnOrigin(origin: string, devUrl: string | undefined): boolean {
   if (origin.startsWith('file:')) return true
+  if (origin === APP_ORIGIN || origin === `${APP_ORIGIN}/`) return true
   if (!devUrl) return false
   try {
     return new URL(origin).origin === new URL(devUrl).origin

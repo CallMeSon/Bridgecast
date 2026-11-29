@@ -8,6 +8,7 @@ import {
   ipcMain,
   MessageChannelMain,
   nativeImage,
+  net,
   powerSaveBlocker,
   protocol,
   screen,
@@ -19,6 +20,7 @@ import * as path from 'path'
 import { join } from 'path'
 import * as fs from 'fs'
 import { Readable } from 'stream'
+import { pathToFileURL } from 'url'
 import * as os from 'os'
 import { randomUUID } from 'crypto'
 import { execFileSync, spawn } from 'child_process'
@@ -70,6 +72,9 @@ import {
   parseSlideUrl,
   parseThumbUrl
 } from './slide-protocol'
+import { APP_ORIGIN, APP_SCHEME, appMime, resolveAppRequest, slideCorsOrigin } from './app-protocol'
+import { loadRenderer } from './renderer-load'
+import { migrateLocalStorage } from './legacy-storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { HdmiOutput, screenDisplays } from './display-output'
 import { createDesktopGuard, guardSupported, type DesktopGuard } from './desktop-guard'
@@ -222,6 +227,11 @@ protocol.registerSchemesAsPrivileged([
       stream: true,
       corsEnabled: true
     }
+  },
+  // The renderer itself (see app-protocol.ts).
+  {
+    scheme: APP_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
   }
 ])
 
@@ -281,6 +291,7 @@ function fromAppWindow(e: Pick<IpcMainInvokeEvent, 'senderFrame'>): boolean {
   if (!frame || frame.parent !== null) return false
   return isAppPageUrl(frame.url, {
     file: join(__dirname, '../renderer/index.html'),
+    origin: APP_ORIGIN,
     dev: is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   })
 }
@@ -340,7 +351,7 @@ async function videoResponse(
     'accept-ranges': 'bytes',
     'cache-control': 'no-store',
     // The output plays video through Web Audio, which needs a CORS-clean source (silent otherwise).
-    // `*` is safe: only the app's own renderer (file:// = Origin null, or http://localhost in dev)
+    // `*` is safe: only the app's own renderer (app://bridgecast, or http://localhost in dev)
     // loads slide:// URLs, nothing here carries credentials, and external web pages (planned
     // browser source) run in the separate `persist:web` session, which has no slide: protocol.
     'access-control-allow-origin': '*'
@@ -371,6 +382,21 @@ async function videoResponse(
 function videoMime(file: string): string | null {
   const ext = path.extname(file).slice(1).toLowerCase()
   return Object.prototype.hasOwnProperty.call(MEDIA_MIME, ext) ? MEDIA_MIME[ext] : null
+}
+
+function registerAppProtocol(root: string): void {
+  protocol.handle(APP_SCHEME, async (req) => {
+    const target = resolveAppRequest(req.url, root)
+    if ('status' in target) return new Response(null, { status: target.status })
+    try {
+      const res = await net.fetch(pathToFileURL(target.file).toString())
+      return new Response(res.body, {
+        headers: { 'content-type': appMime(target.file)!, 'cache-control': 'no-store' }
+      })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
 }
 
 function registerSlideProtocol(root: string, lib: Library): void {
@@ -408,8 +434,17 @@ function registerSlideProtocol(root: string, lib: Library): void {
                 : 'image/png'
       if (!type) return new Response('Bad request', { status: 400 })
       const data = await fs.promises.readFile(file)
+      // pdf.js fetches source.pdf cross-origin from the renderer.
+      const cors = slideCorsOrigin(
+        req.headers.get('origin'),
+        is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
+      )
       return new Response(data, {
-        headers: { 'content-type': type, 'cache-control': 'no-store' }
+        headers: {
+          'content-type': type,
+          'cache-control': 'no-store',
+          ...(cors ? { 'access-control-allow-origin': cors } : {})
+        }
       })
     } catch {
       return new Response('Not found', { status: 404 })
@@ -1932,11 +1967,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
     process.env['PPT_OUTPUT_DUMP'] || process.env['PPT_SKIP_TOUR'] === '1' ? 'skipTour=1' : ''
   ].filter(Boolean)
   const hash = hashParams.length ? `/?${hashParams.join('&')}` : ''
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'] + (hash ? `#${hash}` : ''))
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined)
-  }
+  void loadRenderer(mainWindow, hash)
   return mainWindow
 }
 
@@ -1969,7 +2000,11 @@ app.on('second-instance', () => {
   win.focus()
 })
 
+let operatorOpened = false
+
 app.whenReady().then(async () => {
+  // Read before the first session use, which creates the folder (see migrateLocalStorage).
+  const hadStorage = fs.existsSync(join(app.getPath('userData'), 'Local Storage'))
   electronApp.setAppUserModelId(
     isBetaApp(app.getName()) ? 'com.bridgecast.app.beta' : 'com.bridgecast.app'
   )
@@ -1994,10 +2029,17 @@ app.whenReady().then(async () => {
     )
   }
 
+  const rendererDir = join(__dirname, '../renderer')
+  registerAppProtocol(rendererDir)
+
   const root = app.getPath('userData')
   // First, so settings left off by a crash come back even if the rest of the start fails.
   const desktopGuard = createHdmiDesktopGuard(root)
   desktopGuard?.restore()
+  // Before any app window. Dev server runs are not migrated.
+  if (!(is.dev && process.env['ELECTRON_RENDERER_URL'])) {
+    await migrateLocalStorage(root, rendererDir, hadStorage)
+  }
   // Which program plays PowerPoint files here: by platform only (PowerPoint, LibreOffice, none).
   const engineInfo = detectEngine({
     platform: process.platform,
@@ -2339,6 +2381,7 @@ Location: ${root}`
     scheduleUpdateCheck()
   }
   operator = createWindow(onOperatorShown)
+  operatorOpened = true
   operatorWindowRef = () => operator
   hdmi.watchOperator(operator)
   operator.on('closed', () => clicker.sync())
@@ -2355,7 +2398,8 @@ Location: ${root}`
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  // Closing the storage migration's hidden window, before the operator window, is not a quit.
+  if (operatorOpened && process.platform !== 'darwin') {
     app.quit()
   }
 })
