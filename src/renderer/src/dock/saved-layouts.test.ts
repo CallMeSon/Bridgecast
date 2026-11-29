@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { presetLayout, signature } from './panels'
 import {
+  BACKUP_KEY,
   checkName,
   isBroken,
   parseStore,
@@ -88,22 +89,42 @@ describe('operations', () => {
 })
 
 describe('parseStore', () => {
-  it('returns an empty writable store for nothing and garbage', () => {
-    for (const raw of [null, '', '{', '5', 'null', '[]', '{"version":1,"layouts":5}']) {
-      expect(parseStore(raw)).toEqual(empty)
+  it('returns an empty writable store for nothing', () => {
+    expect(parseStore(null)).toEqual(empty)
+  })
+
+  it('keeps an unreadable value as backup', () => {
+    expect(BACKUP_KEY).toBe('dock-layouts.bak')
+    const unreadable = [
+      '',
+      '{',
+      '5',
+      'null',
+      '[]',
+      '{"layouts":[]}',
+      '{"version":"2","layouts":[]}',
+      '{"version":0,"layouts":[]}',
+      '{"version":1,"layouts":5}'
+    ]
+    for (const raw of unreadable) {
+      expect(parseStore(raw)).toEqual({ ...empty, backup: raw })
     }
+    const r = saveAs(parseStore('{'), 'New', 1, () => 'c')
+    expect('store' in r && r.store.backup).toBe('{')
   })
 
   it('is read only for a newer format', () => {
     const newer = parseStore('{"version":2,"layouts":[{"id":"a","name":"Show"}]}')
     expect(newer).toEqual({ layouts: [], readOnly: true })
-    expect(saveAs(newer, 'New', 1, () => 'c')).toHaveProperty('error')
-    expect(rename(newer, 'a', 'New')).toHaveProperty('error')
+    const error = { error: 'Saved layouts were made by a newer version' }
+    expect(saveAs(newer, 'New', 1, () => 'c')).toEqual(error)
+    expect(rename(newer, 'a', 'New')).toEqual(error)
+    expect(() => serializeStore(newer)).toThrow()
     expect(remove(newer, 'a')).toBe(newer)
     expect(update(newer, 'a', 1)).toBe(newer)
   })
 
-  it('skips entries without a string id and name, keeps bad layouts as broken', () => {
+  it('sets aside entries without a string id and name, keeps bad layouts as broken', () => {
     const raw = JSON.stringify({
       version: 1,
       layouts: [
@@ -119,6 +140,18 @@ describe('parseStore', () => {
     expect(isBroken({ id: 'b', name: 'Good', layout: presetLayout('default', 1440, 900) })).toBe(
       false
     )
+  })
+
+  it('writes entries it cannot read back after the valid ones', () => {
+    const bad = { name: 'No id', layout: 1 }
+    const parsed = parseStore(JSON.stringify({ version: 1, layouts: [bad] }))
+    expect(parsed).toEqual({ ...empty, skipped: [bad] })
+    const r = saveAs(parsed, 'New', 2, () => 'c')
+    if (!('store' in r)) throw new Error(r.error)
+    expect(JSON.parse(serializeStore(r.store)).layouts).toEqual([
+      { id: 'c', name: 'New', layout: 2 },
+      bad
+    ])
   })
 
   it('round trips', () => {

@@ -3,6 +3,7 @@ import { PRESETS, repairLayout, type Signature } from './panels'
 
 export const LAYOUTS_KEY = 'dock-layouts'
 export const WORKING_KEY = 'dock-working'
+export const BACKUP_KEY = 'dock-layouts.bak'
 export const FORMAT = 1
 
 export interface SavedLayout {
@@ -15,6 +16,10 @@ export interface Store {
   layouts: SavedLayout[]
   // Written by a newer format: the caller must not overwrite the stored value.
   readOnly: boolean
+  // Stored entries this version cannot read: written back so they are not lost.
+  skipped?: unknown[]
+  // The whole stored value when unreadable: write it to BACKUP_KEY before the first write.
+  backup?: string
 }
 
 export interface Working {
@@ -24,7 +29,7 @@ export interface Working {
   baseline: Signature | null
 }
 
-const NEWER = 'These layouts were saved by a newer version of Bridgecast.'
+const NEWER = 'Saved layouts were made by a newer version'
 
 export function checkName(
   name: string,
@@ -59,12 +64,22 @@ export function parseStore(raw: string | null): Store {
   if (typeof value?.version === 'number' && value.version > FORMAT) {
     return { layouts: [], readOnly: true }
   }
-  const layouts = value?.version === FORMAT && Array.isArray(value.layouts) ? value.layouts : []
-  return { layouts: layouts.filter(isEntry), readOnly: false }
+  if (value?.version !== FORMAT || !Array.isArray(value.layouts)) {
+    return { layouts: [], readOnly: false, ...(raw !== null && { backup: raw }) }
+  }
+  const entries: unknown[] = value.layouts
+  const skipped = entries.filter((e) => !isEntry(e))
+  return {
+    layouts: entries.filter(isEntry),
+    readOnly: false,
+    ...(skipped.length > 0 && { skipped })
+  }
 }
 
 export function serializeStore(store: Store): string {
-  return JSON.stringify({ version: FORMAT, layouts: store.layouts })
+  if (store.readOnly) throw new Error(NEWER)
+  const layouts = [...store.layouts, ...(store.skipped ?? [])]
+  return JSON.stringify({ version: FORMAT, layouts })
 }
 
 export function saveAs(
