@@ -3,32 +3,81 @@ import { FrameClock, type Frame } from './frame-clock'
 
 const frame = (n: number): Frame => ({ width: 1, height: 1, data: new ArrayBuffer(n) })
 
-function setup(fps = 30): {
-  clock: FrameClock
-  sent: Frame[]
-  timers: { setInterval: ReturnType<typeof vi.fn>; clearInterval: ReturnType<typeof vi.fn> }
-  tick: () => void
-} {
-  let tick: () => void = () => {}
+/** Virtual time. `step`: timers only fire on multiples of it (Windows: 15.625 ms). */
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test rig: the inferred type is the point
+function fakeTime(step = 0) {
+  let now = 0
+  let pending: { at: number; fn: () => void } | null = null
   const timers = {
-    setInterval: vi.fn((fn: () => void) => {
-      tick = fn
-      return 1 as unknown as ReturnType<typeof setInterval>
+    now: () => now,
+    setTimeout: vi.fn((fn: () => void, ms: number) => {
+      const at = now + Math.max(1, ms)
+      pending = { at: step ? Math.ceil(at / step) * step : at, fn }
+      return 1 as unknown as ReturnType<typeof setTimeout>
     }),
-    clearInterval: vi.fn(() => {
-      tick = () => {}
+    clearTimeout: vi.fn(() => {
+      pending = null
     })
   }
+  /** Fires the next timer; false when there is none due by `until`. */
+  const fire = (until = Infinity): boolean => {
+    if (!pending || pending.at > until) return false
+    const { at, fn } = pending
+    pending = null
+    now = Math.max(now, at)
+    fn()
+    return true
+  }
+  return {
+    timers,
+    fire,
+    now: () => now,
+    /** The process was busy: time passes and the due timer fires only afterwards. */
+    stall: (ms: number) => void (now += ms),
+    run: (ms: number) => {
+      const end = now + ms
+      while (fire(end));
+      now = end
+    }
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test rig: the inferred type is the point
+function setup(fps = 30, step = 0) {
+  const time = fakeTime(step)
   const sent: Frame[] = []
-  const clock = new FrameClock(fps, (f) => sent.push(f), timers)
-  return { clock, sent, timers, tick: () => tick() }
+  const at: number[] = []
+  const clock = new FrameClock(
+    fps,
+    (f) => {
+      sent.push(f)
+      at.push(time.now())
+    },
+    time.timers
+  )
+  return { clock, sent, at, time, timers: time.timers, tick: () => void time.fire() }
 }
 
 describe('FrameClock', () => {
-  it('ticks at the frame interval', () => {
-    const { clock, timers } = setup(60)
+  it.each([30, 50, 60])('averages %i fps on 15.625 ms timer steps', (fps) => {
+    const { clock, sent, time } = setup(fps, 15.625)
     clock.start()
-    expect(timers.setInterval).toHaveBeenCalledWith(expect.any(Function), 1000 / 60)
+    clock.push(frame(1))
+    time.run(10_000)
+    expect(Math.abs(sent.length / 10 - fps)).toBeLessThan(fps / 100)
+  })
+
+  it('does not burst after a 500 ms stall', () => {
+    const { clock, at, time } = setup(30)
+    clock.start()
+    clock.push(frame(1))
+    time.run(1000)
+    time.stall(500)
+    const from = at.length
+    time.run(200)
+    const gaps = at.slice(from + 1).map((t, i) => t - at[from + i])
+    expect(gaps.length).toBeGreaterThan(3)
+    for (const gap of gaps) expect(gap).toBeCloseTo(1000 / 30, 5)
   })
 
   it('two pushes before a tick send one frame and count one drop', () => {
@@ -69,13 +118,13 @@ describe('FrameClock', () => {
     clock.stop()
     tick()
     expect(sent).toHaveLength(1)
-    expect(timers.clearInterval).toHaveBeenCalledTimes(1)
+    expect(timers.clearTimeout).toHaveBeenCalledTimes(1)
   })
 
   it('start() twice does not create two timers', () => {
     const { clock, timers } = setup()
     clock.start()
     clock.start()
-    expect(timers.setInterval).toHaveBeenCalledTimes(1)
+    expect(timers.setTimeout).toHaveBeenCalledTimes(1)
   })
 })

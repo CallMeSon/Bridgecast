@@ -27,8 +27,7 @@ function loadMessage(id: NetId, e: unknown): string {
   return e instanceof OmtLoadError ? LIBRARY_MISSING : CREATE_FAILED
 }
 
-const createMessage = (id: NetId): string =>
-  id === 'ndi' ? NDI_COPY.createFailed : CREATE_FAILED
+const createMessage = (id: NetId): string => (id === 'ndi' ? NDI_COPY.createFailed : CREATE_FAILED)
 const POLL_MS = 1000
 const SAMPLE_KEEP_MS = 10_000
 const SAMPLE_RATE = 48_000
@@ -121,7 +120,7 @@ export class OmtSender {
 
   private startClock(): void {
     // A new clock every time: a stopped clock keeps its last frame (stale slide).
-    this.clock = new FrameClock(this.fps, (f) => this.sendVideo(f), this.timers)
+    this.clock = new FrameClock(this.fps, (f) => this.sendVideo(f))
     this.clock.start()
 
     let prev = { sent: 0, dropped: 0 }
