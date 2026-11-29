@@ -1,31 +1,23 @@
-import { useEffect, useState } from 'react'
-import { clickerNote, type ClickerStatus } from '../../../shared/clicker'
-import { errorMessage } from '../model'
+import { CLICKER_KEYS, type ClickerKeyId } from '../../../shared/clicker'
+import { keyNotes } from './clicker-view'
 import { Switch } from './Switch'
+import { useClickerStatus } from './useClickerStatus'
+
+const ROWS = [
+  { label: 'Next', type: 'next' },
+  { label: 'Previous', type: 'prev' },
+  { label: 'Black', type: 'toggleBlack' }
+] as const
 
 /**
- * Settings > Clicker: PageUp/PageDown and the arrows step the Program even while another app is
- * in front. On by default; applies at once.
+ * Settings > Clicker: the picked keys step the Program even while another app is in front. On by
+ * default; applies at once.
  */
 export function ClickerSection(): React.JSX.Element | null {
-  const [status, setStatus] = useState<ClickerStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let live = true
-    window.api
-      .clickerStatus()
-      .then((s) => live && setStatus(s))
-      .catch((e: unknown) => live && setError(errorMessage(e)))
-    const off = window.api.onClickerStatus((s) => setStatus(s))
-    return () => {
-      live = false
-      off()
-    }
-  }, [])
-
+  const { status, error, setOn, setKeys } = useClickerStatus()
   if (!status) return null
-  const note = clickerNote(status)
+  const toggle = (id: ClickerKeyId): void =>
+    setKeys(status.keys.includes(id) ? status.keys.filter((k) => k !== id) : [...status.keys, id])
 
   return (
     <section className="set-section" aria-labelledby="set-clicker" data-testid="settings-clicker">
@@ -33,26 +25,43 @@ export function ClickerSection(): React.JSX.Element | null {
         <div>
           <h3 id="set-clicker">Clicker works when Bridgecast is in the background</h3>
           <p className="hint">
-            While on, PageUp, PageDown and the Left and Right arrows go to Bridgecast instead of
-            other apps.
+            While something is on air and no Bridgecast window is focused, the keys below go to
+            Bridgecast instead of other apps. This includes the same keys on your keyboard.
           </p>
         </div>
         <Switch
           id="global-clicker"
           labelledBy="set-clicker"
           checked={status.enabled}
-          onChange={(on) => {
-            setError(null)
-            window.api.setClicker(on).then(setStatus, (e: unknown) => setError(errorMessage(e)))
-          }}
+          onChange={setOn}
           testId="settings-global-clicker"
         />
       </div>
-      {note && (
-        <p className="hint" role="status" data-testid="settings-clicker-note">
+      {ROWS.map((row) => (
+        <div className="clicker-keys" role="group" aria-label={row.label} key={row.type}>
+          <span className="clicker-keys-label" aria-hidden="true">
+            {row.label}
+          </span>
+          {CLICKER_KEYS.filter((k) => k.action.type === row.type).map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              className="btn sm clicker-key"
+              data-testid={`clicker-key-${k.id}`}
+              aria-pressed={status.keys.includes(k.id)}
+              disabled={!status.enabled}
+              onClick={() => toggle(k.id)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+      ))}
+      {keyNotes(status).map((note) => (
+        <p className="hint" role="status" data-testid="settings-clicker-note" key={note}>
           {note}
         </p>
-      )}
+      ))}
       {error && (
         <p className="hint" role="alert" data-testid="settings-clicker-error">
           {error}

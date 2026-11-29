@@ -1,4 +1,4 @@
-/** JSON-lines protocol between the main process and the helpers (ppt-bridge, web-bridge). */
+/** JSON-lines protocol between the main process and the helpers (ppt-bridge, web-bridge, key-bridge). */
 type BridgeCmd =
   | 'open'
   | 'next'
@@ -21,10 +21,11 @@ type BridgeCmd =
   | 'stop'
   | 'snapshot' // web-bridge: a PNG of the page (base64), no window frame
   | 'signOut' // web-bridge only
+  | 'set' // key-bridge only: the keys to take
 
-/** Events of both helpers; each engine reads the ones it knows. */
+/** Events of the helpers; each engine reads the ones it knows. */
 export type BridgeEvent = {
-  event: 'position' | 'error' | 'exited' | 'app' | 'nav' | 'status' | 'crashed' | 'hung'
+  event: 'position' | 'error' | 'exited' | 'app' | 'nav' | 'status' | 'crashed' | 'hung' | 'key'
 } & Record<string, unknown>
 
 const KNOWN_EVENTS = new Set([
@@ -35,7 +36,8 @@ const KNOWN_EVENTS = new Set([
   'nav',
   'status',
   'crashed',
-  'hung'
+  'hung',
+  'key'
 ])
 
 export class BridgeError extends Error {

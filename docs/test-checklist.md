@@ -418,3 +418,28 @@ silently.
 ## Selesai
 
 - [ ] Uninstall lewat Settings → Apps berjalan bersih.
+
+## Tombol clicker eksklusif (Windows, 2026-11-29)
+
+**BELUM DIJALANKAN oleh pengguna.** Butuh clicker fisik. Spec: `docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md`.
+
+- [ ] Off air (STANDBY): Word fokus menerima clicker dan panah; chip `Keys free`.
+- [ ] Deck on air, Word fokus: Next/Prev clicker menggeser slide, kursor Word diam. Panah keyboard juga diam.
+- [ ] Aplikasi yang sebelumnya lolos (catat namanya): sekarang tidak menerima tombol.
+- [ ] Klik ke jendela operator, Prepare, dan dialog file Bridgecast: panah dan PageUp/Down bekerja
+  normal di kolom teks.
+- [ ] Alt+Left, Win+panah, Ctrl+PageDown di aplikasi lain tetap jalan.
+- [ ] Tahan tombol: slide maju satu kali; setelah dilepas tidak ada tombol tersangkut.
+- [ ] Tekan dan tahan panah, sambil Alt+Tab ke Bridgecast dan balik: tidak tersangkut.
+- [ ] Chip: `Keys taken` saat Word fokus dan jendela operator terlihat. Klik mematikan; Word
+  menerima panah lagi.
+- [ ] Notepad "Run as administrator" fokus: tombol sampai ke Notepad (batasan yang diketahui).
+- [ ] Tombol B/layar hitam dan F5/Esc clicker: catat apa yang dikirim; aktifkan di Settings; Black
+  bekerja dari latar.
+- [ ] Software vendor clicker (mis. Logitech Presentation) berjalan: Next/Prev tetap menggeser
+  slide dan Word diam; satu tekan maju satu kali.
+- [ ] Task Manager, matikan `key-bridge.exe`: kembali dalam beberapa detik. Hapus/ganti nama exe:
+  Settings menampilkan pesan fallback, clicker tetap jalan seperti dulu.
+- [ ] Tutup Bridgecast paksa: tidak ada `key-bridge.exe` tertinggal, tombol normal.
+- [ ] `key-bridge.exe --selftest` lulus.
+- [ ] Antivirus bawaan tidak memblokir installer atau helper.

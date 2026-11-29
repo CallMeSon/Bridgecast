@@ -64,14 +64,30 @@ try {
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
   check(
-    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker === false,
+    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker ===
+      false,
     'global clicker off is saved'
   )
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => (await window.api.getSettings()).globalClicker)
+  await page.click('[data-testid=clicker-key-b]')
+  await page.waitForFunction(async () => (await window.api.getSettings()).clickerKeys.includes('b'))
+  check(
+    JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).clickerKeys.includes(
+      'b'
+    ),
+    'picked clicker key is saved'
+  )
+  await page.click('[data-testid=clicker-key-b]')
+  await page.waitForFunction(
+    async () => !(await window.api.getSettings()).clickerKeys.includes('b')
+  )
   // Sound section: route and device mirror the Sound chip popover.
   await page.waitForSelector('[data-testid=settings-audio-device]')
-  check((await checked('settings-audio-route')) === LABEL[await routeNow()], 'Settings route matches the saved route')
+  check(
+    (await checked('settings-audio-route')) === LABEL[await routeNow()],
+    'Settings route matches the saved route'
+  )
   await page.click('[data-testid=settings-audio-route] >> text=Both')
   await page.waitForFunction(async () => (await window.api.getSettings()).audio.route === 'both')
   check(savedAudio().route === 'both', 'route saved from Settings')

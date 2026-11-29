@@ -1,5 +1,5 @@
 import { sanitizeVolume } from './audio-levels'
-import { sanitizeGlobalClicker } from './clicker'
+import { sanitizeClickerKeys, sanitizeGlobalClicker, type ClickerKeyId } from './clicker'
 import { DEFAULT_CANVAS, sanitizeCanvas, type Canvas } from './canvas'
 import { sanitizeUpdates, type UpdateSettings } from './update'
 import {
@@ -86,8 +86,10 @@ export interface Settings {
   pptImportFormat: PptImportFormat
   /** Linux: web decks run in the PC's Chrome (see DEFAULT_WEB_CHROME). */
   webChrome: boolean
-  /** PageUp/PageDown and the arrows step the Program while Bridgecast is in the background. */
+  /** The clicker keys step the Program while Bridgecast is in the background. */
   globalClicker: boolean
+  /** Which keys are taken then. */
+  clickerKeys: ClickerKeyId[]
   updates: UpdateSettings
 }
 
@@ -177,6 +179,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     pptImportFormat: sanitizePptImportFormat(r.pptImportFormat),
     webChrome: sanitizeWebChrome(r.webChrome),
     globalClicker: sanitizeGlobalClicker(r.globalClicker),
+    clickerKeys: sanitizeClickerKeys(r.clickerKeys),
     updates: sanitizeUpdates(r.updates)
   }
 }

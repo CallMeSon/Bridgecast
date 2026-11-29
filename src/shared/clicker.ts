@@ -1,15 +1,57 @@
 import type { Action } from './program'
 
+export type ClickerKeyId =
+  'pagedown' | 'right' | 'down' | 'pageup' | 'left' | 'up' | 'b' | 'period' | 'f5' | 'escape'
+
+export interface ClickerKey {
+  id: ClickerKeyId
+  /** Windows virtual-key code (what key-bridge speaks). */
+  vk: number
+  /** Electron accelerator (the globalShortcut path). */
+  accelerator: string
+  label: string
+  action: Action
+}
+
+const key = (
+  id: ClickerKeyId,
+  vk: number,
+  accelerator: string,
+  type: 'next' | 'prev' | 'toggleBlack',
+  label = accelerator
+): ClickerKey => ({ id, vk, accelerator, label, action: { type } })
+
 /**
- * Presentation clicker while Bridgecast is in the background: these keys are claimed globally
- * (Electron accelerators) and do what the same keys do in the operator window.
+ * The keys a presentation clicker can drive while Bridgecast is in the background. The operator
+ * picks which ones are taken; what each does is fixed.
  */
-export const CLICKER_KEYS: readonly { accelerator: string; label: string; action: Action }[] = [
-  { accelerator: 'PageDown', label: 'PageDown', action: { type: 'next' } },
-  { accelerator: 'Right', label: 'Right arrow', action: { type: 'next' } },
-  { accelerator: 'PageUp', label: 'PageUp', action: { type: 'prev' } },
-  { accelerator: 'Left', label: 'Left arrow', action: { type: 'prev' } }
+export const CLICKER_KEYS: readonly ClickerKey[] = [
+  key('pagedown', 0x22, 'PageDown', 'next'),
+  key('right', 0x27, 'Right', 'next'),
+  key('down', 0x28, 'Down', 'next'),
+  key('pageup', 0x21, 'PageUp', 'prev'),
+  key('left', 0x25, 'Left', 'prev'),
+  key('up', 0x26, 'Up', 'prev'),
+  key('b', 0x42, 'B', 'toggleBlack'),
+  key('period', 0xbe, '.', 'toggleBlack'),
+  key('f5', 0x74, 'F5', 'toggleBlack'),
+  key('escape', 0x1b, 'Escape', 'toggleBlack', 'Esc')
 ]
+
+export const DEFAULT_CLICKER_KEYS: readonly ClickerKeyId[] = [
+  'pagedown',
+  'right',
+  'down',
+  'pageup',
+  'left',
+  'up'
+]
+
+/** Known ids once each, in table order. An empty list is a valid choice (nothing is taken). */
+export function sanitizeClickerKeys(raw: unknown): ClickerKeyId[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_CLICKER_KEYS]
+  return CLICKER_KEYS.filter((k) => raw.includes(k.id)).map((k) => k.id)
+}
 
 /** Settings > Clicker works when Bridgecast is in the background. On by default. */
 export const DEFAULT_GLOBAL_CLICKER = true
@@ -19,15 +61,17 @@ export function sanitizeGlobalClicker(raw: unknown): boolean {
 }
 
 /**
- * The keys are claimed only while the setting is on, the operator window exists and no Bridgecast
- * window has focus (a focused window handles the keys itself, so a step never happens twice).
+ * The keys are claimed only while the setting is on, the operator window exists, something is on
+ * air and no Bridgecast window has focus (a focused window handles the keys itself, so a step never
+ * happens twice).
  */
 export function shouldRegisterClicker(i: {
   enabled: boolean
   operatorOpen: boolean
   bridgecastFocused: boolean
+  onAir: boolean
 }): boolean {
-  return i.enabled && i.operatorOpen && !i.bridgecastFocused
+  return i.enabled && i.operatorOpen && i.onAir && !i.bridgecastFocused
 }
 
 export interface ClickerStatus {
@@ -38,6 +82,14 @@ export interface ClickerStatus {
   failed: string[]
   /** Linux Wayland: the system may refuse global keys. */
   wayland: boolean
+  /** A deck is shown on Program; off air the keys stay with other apps. */
+  onAir: boolean
+  /** The keys the operator picked. */
+  keys: ClickerKeyId[]
+  /** `exclusive`: the Windows keyboard hook; `shortcut`: Electron globalShortcut. */
+  mode: 'exclusive' | 'shortcut'
+  /** Why exclusive keys are not available although they should be, or null. */
+  problem: string | null
 }
 
 /** The note under the switch: which keys another app kept, or why global keys may not work. */

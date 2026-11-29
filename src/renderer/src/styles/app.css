@@ -79,7 +79,7 @@ header > .grow {
   flex: none;
   color: var(--text);
 }
-@media (max-width: 899px) {
+@media (max-width: 1279px) {
   .brand-word {
     display: none;
   }
@@ -370,6 +370,60 @@ button.output-chip:hover {
 }
 .output-chip[data-tone='off'] {
   color: var(--text-3);
+}
+/* Clicker chip: tinted like a pressed hold button while other apps do not get the keys. */
+.clicker-chip {
+  flex: none;
+}
+.clicker-chip[data-state='free'],
+.clicker-chip[data-state='off'] {
+  color: var(--text-3);
+}
+.clicker-chip[data-state='taken'],
+button.clicker-chip[data-state='taken']:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+@media (max-width: 1599px) {
+  /* The idle chip is its icon (its name stays on the button); the other states keep their words. */
+  .clicker-chip[data-state='ready'] .word {
+    display: none;
+  }
+}
+@media (max-width: 1279px) {
+  /* No room for words: icon and tint (taken) or icon shape (off) say it; the name stays. */
+  .clicker-chip .word {
+    display: none;
+  }
+}
+/* Settings > Clicker: one row of key toggles per action. */
+.clicker-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.clicker-keys-label {
+  width: 72px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.btn.clicker-key {
+  min-width: 56px;
+}
+.btn.clicker-key[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.btn.clicker-key:disabled {
+  border-color: var(--line);
+  color: var(--text-3);
+}
+.btn.clicker-key[aria-pressed='true']:disabled {
+  background: var(--raised);
 }
 /* Output popovers hang under their chip, 372 wide, never wider than the window. */
 .popover.output-pop {

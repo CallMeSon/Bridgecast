@@ -124,6 +124,7 @@ const api: Api = {
   onWebChromeStatus: (cb) => subscribe(Broadcast.webChromeStatus, cb),
   clickerStatus: () => invoke(Invoke.clickerStatus),
   setClicker: (on) => invoke(Invoke.clickerSet, on),
+  setClickerKeys: (keys) => invoke(Invoke.clickerSetKeys, keys),
   onClickerStatus: (cb) => subscribe(Broadcast.clickerStatus, cb),
   webStatuses: () => invoke(Invoke.webStatuses),
   onWebStatus: (cb) => subscribe(Broadcast.webStatus, cb),
