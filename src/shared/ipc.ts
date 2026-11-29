@@ -483,7 +483,7 @@ export interface Api {
   importDecks(eventId: string, files: ImportRequest[]): Promise<void>
   addRendered(eventId: string, payload: RenderedDeck): Promise<DeckMeta>
   stagePage(batch: string | null, png: Uint8Array): Promise<string>
-  /** macOS only: converts a PowerPoint file to PDF (Keynote, else LibreOffice). */
+  /** macOS only: converts a PowerPoint file to PDF (PowerPoint, else Keynote, else LibreOffice). */
   convertPptx(file: string): Promise<ConvertedPptx>
   addMedia(eventId: string, payload: MediaImport): Promise<DeckMeta>
   reorderDecks(eventId: string, items: OrderItem[]): Promise<void>

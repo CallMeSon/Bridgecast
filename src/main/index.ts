@@ -121,7 +121,7 @@ import { createElectronEngine } from './updater/electron-engine'
 import { createFakeEngine } from './updater/fake-engine'
 import { defaultPlayback, engineStates, playbackOf, type SlideshowStatus } from '../shared/playback'
 import { pdfSourceFields } from './import/pdf-source'
-import { convertPptxToPdf } from './import/mac-convert'
+import { convertPptxToPdf, macConvertDeps } from './import/mac-convert'
 import { isPageZoom, sanitizeWebUrl, webDomain, type WebCaptureWarning } from '../shared/web'
 import { WebHost } from './web/web-host'
 import { ElectronPageBackend } from './web/electron-page-backend'
@@ -736,7 +736,7 @@ function registerIpc(
     }
   })
 
-  // macOS: PowerPoint files become a PDF in main (Keynote, else LibreOffice); the renderer draws
+  // macOS: PowerPoint files become a PDF in main (PowerPoint, else Keynote, else LibreOffice); the renderer draws
   // the pages. The temp PDF is remembered here with the PowerPoint file it came from, so
   // addRendered can keep that file as original.* (a renderer path is never trusted for it).
   const converted = new Map<string, { dir: string; original: string }>()
@@ -747,7 +747,13 @@ function registerIpc(
     }
     const dir = tempDir()
     try {
-      const pdfPath = await convertPptxToPdf(file, dir)
+      // One fixed folder for PowerPoint, so its sandbox asks to grant access only once.
+      const pdfPath = await convertPptxToPdf(
+        file,
+        dir,
+        macConvertDeps,
+        join(app.getPath('userData'), 'PowerPoint export')
+      )
       const pdf = new Uint8Array(await fs.promises.readFile(pdfPath))
       converted.set(pdfPath, { dir, original: file })
       return { pdf, pdfPath }
