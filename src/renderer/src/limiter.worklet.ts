@@ -1,6 +1,7 @@
 // Runs in the AudioWorklet thread (loaded by output-audio.ts). Wraps the pure limiter in
 // shared/limiter.ts: stereo in, stereo out, 5 ms later. Every 1920 frames (40 ms at 48 kHz)
-// it posts { prePeak, minGain }: the largest pre-limiter peak and the lowest gain since the last post.
+// it posts { prePeak, minGain, peak, squares, frames }: the largest pre-limiter peak and the lowest
+// gain since the last post, plus per channel the post-limiter peak and sum of squares over `frames`.
 
 import { Limiter } from '../../shared/limiter'
 
@@ -20,6 +21,8 @@ class LimiterProcessor extends AudioWorkletProcessor {
   private frames = 0
   private prePeak = 0
   private minGain = 1
+  private peak = [0, 0]
+  private squares = [0, 0]
 
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0]
@@ -35,9 +38,20 @@ class LimiterProcessor extends AudioWorkletProcessor {
     const r = this.limiter.process(stereo, [out[0], out[1]], frames)
     if (r.prePeak > this.prePeak) this.prePeak = r.prePeak
     if (r.minGain < this.minGain) this.minGain = r.minGain
+    for (let c = 0; c < 2; c++) {
+      for (let i = 0; i < frames; i++) {
+        const v = out[c][i]
+        const a = Math.abs(v)
+        if (a > this.peak[c]) this.peak[c] = a
+        this.squares[c] += v * v
+      }
+    }
     this.frames += frames
     if (this.frames >= REPORT_FRAMES) {
-      this.port.postMessage({ prePeak: this.prePeak, minGain: this.minGain })
+      const { prePeak, minGain, peak, squares } = this
+      this.port.postMessage({ prePeak, minGain, peak, squares, frames: this.frames })
+      this.peak = [0, 0]
+      this.squares = [0, 0]
       this.frames = 0
       this.prePeak = 0
       this.minGain = 1

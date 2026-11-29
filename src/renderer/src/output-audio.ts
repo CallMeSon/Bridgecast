@@ -93,6 +93,8 @@ export class OutputAudio {
   private limiterNode: AudioWorkletNode | null = null
   private prePeak = 0
   private reduction = 1
+  /** Post-limiter level of the last report, loudest channel. */
+  private post = { rms: 0, peak: 0 }
 
   constructor(
     private readonly create: () => AudioContext = () =>
@@ -171,7 +173,17 @@ export class OutputAudio {
           channelCountMode: 'explicit'
         })
       node.port.onmessage = (e: MessageEvent): void => {
-        const m = e.data as { prePeak: number; minGain: number }
+        const m = e.data as {
+          prePeak: number
+          minGain: number
+          peak: number[]
+          squares: number[]
+          frames: number
+        }
+        this.post = {
+          rms: Math.sqrt(Math.max(...m.squares) / m.frames),
+          peak: Math.max(...m.peak)
+        }
         this.prePeak = Math.max(this.prePeak, m.prePeak)
         this.reduction = m.minGain
       }
@@ -421,18 +433,16 @@ export class OutputAudio {
   }
 
   /**
-   * Linear level (0–1, RMS of the last 2048 samples) of the sound after the limiter, whether or
-   * not it is played here. 0 when nothing is attached or Web Audio is not usable (a fallback
-   * element has no graph to read). Its own read: it never touches the pre-limiter peak.
+   * Linear level (0–1 RMS) of the sound after the limiter, whether or not it is played here.
+   * 0 when nothing is attached or Web Audio is not usable (a fallback element has no graph to
+   * read). Never touches the pre-limiter peak.
    */
   signal(): number {
-    if (!this.analyser || !this.block) return 0
-    this.analyser.getFloatTimeDomainData(this.block)
-    return rms(this.block)
+    return this.read().rms
   }
 
   /**
-   * What the meters read. `rms` and `peak` come from one read of the post-limiter analyser.
+   * What the meters read. `rms` and `peak` are post-limiter, loudest channel.
    * `prePeak` is the largest pre-limiter peak posted since the last call that did not pass
    * `keepPre` (the reader that owns the CLIP light resets it, other readers peek).
    * `reduction` is the lowest limiter gain of the last report (1 = none).
@@ -440,11 +450,20 @@ export class OutputAudio {
   levels(keepPre = false): OutputLevels {
     const { prePeak, reduction } = this
     if (!keepPre) this.prePeak = 0
-    if (!this.analyser || !this.block) return { rms: 0, peak: 0, prePeak: 0, reduction: 1 }
+    return { ...this.read(), prePeak, reduction }
+  }
+
+  /**
+   * Post-limiter rms and peak. The limiter reports them per channel; the analyser downmixes to
+   * mono (one-channel sound would read 6 dB low), so it is only used when there is no limiter.
+   */
+  private read(): { rms: number; peak: number } {
+    if (this.limiterNode) return this.post
+    if (!this.analyser || !this.block) return { rms: 0, peak: 0 }
     this.analyser.getFloatTimeDomainData(this.block)
     let peak = 0
     for (const s of this.block) peak = Math.max(peak, Math.abs(s))
-    return { rms: rms(this.block), peak, prePeak, reduction }
+    return { rms: rms(this.block), peak }
   }
 
   /** Sets the gain (0–4) of everything attached. */
@@ -480,6 +499,7 @@ export class OutputAudio {
     this.limiterNode = null
     this.prePeak = 0
     this.reduction = 1
+    this.post = { rms: 0, peak: 0 }
     this.ctx = null
     this.node = null
     this.analyser = null

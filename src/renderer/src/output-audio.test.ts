@@ -685,16 +685,32 @@ describe('OutputAudio limiter', () => {
     expect(a.limiterFailed).toBe(false)
   })
 
-  it('levels() returns rms, peak and the pre-limiter peak since the last call', async () => {
+  const report = (prePeak: number, minGain: number, peak = [0, 0], squares = [0, 0]): object => ({
+    prePeak,
+    minGain,
+    peak,
+    squares,
+    frames: 1920
+  })
+
+  it('levels() and signal() read a one-channel signal at the channel level, not half', async () => {
     const { f, a, limiter } = limiterSetup()
     a.attach(asVideo(fakeVideo()))
     await flush()
-    f.analyser.samples = [0.5, -0.8, 0, 0]
-    limiter.port.onmessage?.({ data: { prePeak: 2.5, minGain: 0.4 } })
-    limiter.port.onmessage?.({ data: { prePeak: 1.1, minGain: 0.6 } })
+    f.analyser.samples = [0.25] // the mono downmix: must not be what the meter reads
+    limiter.port.onmessage?.({ data: report(0.8, 1, [0.8, 0], [0.25 * 1920, 0]) })
+    expect(a.levels().peak).toBe(0.8)
+    expect(a.levels().rms).toBeCloseTo(0.5)
+    expect(a.signal()).toBeCloseTo(0.5)
+  })
+
+  it('levels() returns the pre-limiter peak since the last call', async () => {
+    const { a, limiter } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    limiter.port.onmessage?.({ data: report(2.5, 0.4) })
+    limiter.port.onmessage?.({ data: report(1.1, 0.6) })
     const first = a.levels()
-    expect(first.peak).toBeCloseTo(0.8)
-    expect(first.rms).toBeCloseTo(Math.sqrt((0.25 + 0.64) / 2048))
     expect(first.prePeak).toBe(2.5)
     expect(first.reduction).toBe(0.6)
     expect(a.levels().prePeak).toBe(0)
@@ -704,7 +720,7 @@ describe('OutputAudio limiter', () => {
     const { a, limiter } = limiterSetup()
     a.attach(asVideo(fakeVideo()))
     await flush()
-    limiter.port.onmessage?.({ data: { prePeak: 2, minGain: 0.5 } })
+    limiter.port.onmessage?.({ data: report(2, 0.5) })
     expect(a.levels(true).prePeak).toBe(2)
     expect(a.levels().prePeak).toBe(2)
     expect(a.levels().prePeak).toBe(0)
