@@ -27,16 +27,25 @@ export function pickLegacyKeys(all: Record<string, unknown>): Record<string, str
   return picked
 }
 
+/** The copy is awaited before the first window: a hung hidden page must not block the start. */
+const PAGE_TIMEOUT_MS = 5000
+
 /** Runs `script` in a hidden window on the page `load` opens (the page's origin picks the storage). */
 async function inHiddenPage(
   load: (win: BrowserWindow) => Promise<void>,
   script: string
 ): Promise<unknown> {
   const win = new BrowserWindow({ show: false })
+  let timer: NodeJS.Timeout | undefined
   try {
-    await load(win)
-    return await win.webContents.executeJavaScript(script)
+    return await Promise.race([
+      load(win).then(() => win.webContents.executeJavaScript(script)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('the page did not answer')), PAGE_TIMEOUT_MS)
+      })
+    ])
   } finally {
+    clearTimeout(timer)
     win.destroy()
   }
 }

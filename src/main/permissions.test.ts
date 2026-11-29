@@ -11,6 +11,26 @@ describe('isOwnOrigin', () => {
     expect(isOwnOrigin('http://localhost:5173/#/output', DEV)).toBe(true)
   })
 
+  it('accepts full app page URLs (what the request handler passes) and no look-alikes', () => {
+    expect(isOwnOrigin('app://bridgecast/index.html', undefined)).toBe(true)
+    expect(isOwnOrigin('app://bridgecast/index.html#/output', DEV)).toBe(true)
+    expect(permissionAllowed('media', 'app://bridgecast/index.html#/output', undefined)).toBe(true)
+    for (const url of [
+      'app://bridgecast.evil/index.html',
+      'app://x@bridgecast/index.html',
+      'app://:p@bridgecast/index.html',
+      'app://bridgecast:80/index.html',
+      'app://evil/app://bridgecast/',
+      'https://bridgecast/index.html'
+    ]) {
+      expect(isOwnOrigin(url, DEV), url).toBe(false)
+    }
+  })
+
+  it('accepts a full dev server page URL', () => {
+    expect(isOwnOrigin(`${DEV}/index.html#/output`, `${DEV}/`)).toBe(true)
+  })
+
   it('accepts the app origin and no other app: host', () => {
     expect(isOwnOrigin('app://bridgecast', undefined)).toBe(true)
     expect(isOwnOrigin('app://bridgecast/', undefined)).toBe(true)

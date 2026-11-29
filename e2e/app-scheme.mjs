@@ -104,6 +104,18 @@ try {
   })
   check(fonts.includes('loaded') && !fonts.includes('error'), 'fonts loaded')
 
+  // The permission handlers get the full page URL: a microphone request must not be denied.
+  const mic = await win.evaluate(() =>
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      (s) => {
+        for (const t of s.getTracks()) t.stop()
+        return 'granted'
+      },
+      (e) => e.name
+    )
+  )
+  check(mic !== 'NotAllowedError', `getUserMedia under app:// is not denied (${mic})`)
+
   // --- Event, PDF, thumbnail ---
   await win.click('.newbtn')
   await win.fill('[data-testid=new-event-name]', 'Scheme Event')
