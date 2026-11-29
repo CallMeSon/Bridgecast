@@ -1,10 +1,19 @@
-/** Sound level of one deck: integer volume 0–200 (above 100 boosts) and a mute flag. */
+/** Sound level of one deck: integer volume 0–400 and a mute flag. */
 export interface DeckAudio {
   volume: number
   muted: boolean
 }
 
-export const DECK_VOLUME_MAX = 200
+/** How a native deck's sound reaches the outputs (`pipe`/`monitor` go through Web Audio). */
+export type AudioRouteMode = 'pipe' | 'fallback' | 'device' | 'monitor' | 'none'
+
+/** True when boost above 100% cannot apply because the sound bypasses Web Audio. */
+export function boostBlocked(mode: AudioRouteMode): boolean {
+  return mode === 'fallback' || mode === 'device'
+}
+
+export const DECK_VOLUME_MAX = 400
+export const MASTER_VOLUME_MAX = 100
 
 export const DEFAULT_DECK_AUDIO: Readonly<DeckAudio> = Object.freeze({ volume: 100, muted: false })
 
@@ -30,7 +39,7 @@ export function sanitizeDeckAudio(raw: unknown): DeckAudio {
 }
 
 /**
- * Gain (0–2) to apply to a deck's sound: 0 when the deck or the master is
+ * Gain (0–4) to apply to a deck's sound: 0 when the deck or the master is
  * muted, else deck volume times master volume.
  */
 export function effectiveGain(

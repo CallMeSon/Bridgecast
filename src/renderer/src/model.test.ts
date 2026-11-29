@@ -710,6 +710,15 @@ describe('outputGain', () => {
     expect(outputGain(initialState, null)).toBe(1)
     expect(outputGain(live(), master(100))).toBe(1)
   })
+  it('returns 4 for a deck at 400% and master 100', () => {
+    expect(outputGain(live({ volume: 400, muted: false }), master(100))).toBe(4)
+  })
+  it('returns 1.6 for a deck at 200% and master 80', () => {
+    expect(outputGain(live({ volume: 200, muted: false }), master(80))).toBeCloseTo(1.6)
+  })
+  it('with settings not loaded and a deck at 300 returns 3', () => {
+    expect(outputGain(live({ volume: 300, muted: false }), null)).toBe(3)
+  })
   it('is 0 when the master is muted, or the deck is', () => {
     expect(outputGain(live({ volume: 50, muted: false }), master(50, true))).toBe(0)
     expect(outputGain(live({ volume: 50, muted: true }), master(50))).toBe(0)

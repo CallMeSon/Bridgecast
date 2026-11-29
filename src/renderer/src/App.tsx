@@ -18,6 +18,8 @@ import { Program } from './components/Program'
 import { keysClaimed } from './use-web-interact'
 import { Controls } from './components/Controls'
 import { NextPanel } from './components/NextPanel'
+import { AudioMixer } from './components/AudioMixer'
+import type { AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
 import { DeckSettings } from './components/DeckSettings'
@@ -1235,6 +1237,23 @@ function App({
     return off
   }, [api])
 
+  // How PowerPoint's sound reaches the output: the mixer notes when boost above 100% cannot apply.
+  const [audioRoute, setAudioRoute] = useState<AudioRouteMode>('none')
+  useEffect(() => {
+    let fresh = true
+    const off = api.onSlideshowAudioRoute((r) => {
+      fresh = false
+      setAudioRoute(r)
+    })
+    api
+      .slideshowAudioRoute()
+      .then((r) => {
+        if (fresh) setAudioRoute(r)
+      })
+      .catch((e: unknown) => console.warn('[slideshow] audio route failed to load:', e))
+    return off
+  }, [api])
+
   const deck = currentDeck(decks, program)
   const nx = nextView(decks, program, sections)
   // The KV panel belongs to the event being worked on (1 event = 1 KV); the output's
@@ -1269,6 +1288,48 @@ function App({
       />
     ),
     [deck, events, eventId, steady, setDeckFit, setDeckAudio, replaceEvent]
+  )
+  const onAirDeckId = program.shown?.deckId ?? null
+  const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
+  // Memoized like the other NextPanel bodies: a zoom or slide change leaves the mixer alone.
+  const audio = useMemo(
+    () => (
+      <AudioMixer
+        decks={decks}
+        shownDeckId={onAirDeckId}
+        audio={outputAudio}
+        muted={outputAudio?.muted ?? null}
+        monitor={outputAudio?.monitor ?? null}
+        sound={{ out: soundOut, local: soundLocal, auto: soundAuto }}
+        audioRoute={audioRoute}
+        active={panelTab === 'audio'}
+        onDeckAudio={setDeckAudio}
+        onMasterVolume={(masterVolume) => {
+          api.patchAudio({ masterVolume }).then(
+            (s) => setOutputAudio(s.audio),
+            (e) => reportError('Master volume', e)
+          )
+        }}
+        onToggleMute={toggleMute}
+        onToggleMonitor={toggleMonitor}
+      />
+    ),
+    [
+      api,
+      decks,
+      onAirDeckId,
+      outputAudio,
+      soundOut,
+      soundLocal,
+      soundAuto,
+      audioRoute,
+      panelTab,
+      setDeckAudio,
+      setOutputAudio,
+      reportError,
+      toggleMute,
+      toggleMonitor
+    ]
   )
   const notice = nativeNotice(program, decks, slideshow.status)
   // Saved edits that wait because their deck is on air (Apply now).
@@ -1516,6 +1577,7 @@ function App({
           onToggle={toggleSection}
           navigation={navigation}
           deckSettings={deckSettings}
+          audio={audio}
         />
       </main>
       <SaveNote text={note} />

@@ -1,7 +1,7 @@
 // Right panel state that survives a restart: the selected tab and which sections are open.
 // Pure: the store is passed in (localStorage in the app, a map in tests).
 
-export type PanelTab = 'controls' | 'info'
+export type PanelTab = 'controls' | 'info' | 'audio'
 export type SectionId = 'transition' | 'deck-settings' | 'notes'
 
 export interface KeyValueStore {
@@ -40,7 +40,7 @@ export function loadPanelTab(store: KeyValueStore): PanelTab {
   const v = read(store, TAB_KEY)
   // Output moved to the header chips (2026-11-19): an old selection falls back to Controls.
   if (v === 'output') return 'controls'
-  return v === 'info' || v === 'controls' ? v : 'controls'
+  return v === 'info' || v === 'controls' || v === 'audio' ? v : 'controls'
 }
 
 export function savePanelTab(store: KeyValueStore, tab: PanelTab): void {

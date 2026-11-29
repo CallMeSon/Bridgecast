@@ -1099,11 +1099,11 @@ describe('Library fit, deck audio and event canvas', () => {
 
   it('setDeckAudio stores the sanitized value', async () => {
     const { lib, ev, deck } = await setup()
-    expect(lib.setDeckAudio(ev.id, deck.id, { volume: 250, muted: true }).audio).toEqual({
-      volume: 200,
+    expect(lib.setDeckAudio(ev.id, deck.id, { volume: 540, muted: true }).audio).toEqual({
+      volume: 400,
       muted: true
     })
-    expect(new Library(root).getDecks(ev.id)[0].audio).toEqual({ volume: 200, muted: true })
+    expect(new Library(root).getDecks(ev.id)[0].audio).toEqual({ volume: 400, muted: true })
     expect(() => lib.setDeckAudio(ev.id, randomUUID(), {})).toThrow(NOT_IN_EVENT)
   })
 
@@ -1179,11 +1179,11 @@ describe('Library fit, deck audio and event canvas', () => {
     const deckFile = path.join(root, 'decks', deck.id, 'deck.json')
     fs.writeFileSync(
       deckFile,
-      JSON.stringify({ ...deck, fit: 'stretch', audio: { volume: 500, muted: 'yes' } })
+      JSON.stringify({ ...deck, fit: 'stretch', audio: { volume: 5000, muted: 'yes' } })
     )
     const d = new Library(root).getDecks(ev.id)[0]
     expect(d.fit).toBe('stretch')
-    expect(d.audio).toEqual({ volume: 200, muted: false })
+    expect(d.audio).toEqual({ volume: 400, muted: false })
   })
 })
 

@@ -4,11 +4,37 @@ import { IDLE_SUSPEND_MS, OutputAudio, findMonitor } from './output-audio'
 /** A hand-written AudioContext: records the graph the class builds. */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- the inferred type of the recorded fakes is the point
 function fakeContext(
-  opts: { moduleRejects?: boolean; sinkRejects?: boolean; noSinkId?: boolean; state?: string } = {}
+  opts: {
+    moduleRejects?: boolean
+    sinkRejects?: boolean
+    noSinkId?: boolean
+    state?: string
+    analyser?: boolean
+  } = {}
 ) {
   const destination = { name: 'destination' }
-  const gainNode = {
-    gain: { value: 1, setTargetAtTime: vi.fn() },
+  /** A node that remembers what it is connected to, as well as the calls made on it. */
+  const makeNode = (): {
+    gain: { value: number; setTargetAtTime: ReturnType<typeof vi.fn> }
+    links: Set<unknown>
+    connect: ReturnType<typeof vi.fn>
+    disconnect: ReturnType<typeof vi.fn>
+  } => {
+    const links = new Set<unknown>()
+    return {
+      gain: { value: 1, setTargetAtTime: vi.fn() },
+      links,
+      connect: vi.fn((to: unknown) => void links.add(to)),
+      disconnect: vi.fn((to?: unknown) => (to === undefined ? links.clear() : links.delete(to)))
+    }
+  }
+  const gainNode = makeNode()
+  let gains = 0
+  /** Fills the analyser's block with `samples` (the rest stays 0). */
+  const analyser = {
+    fftSize: 0,
+    samples: [] as number[],
+    getFloatTimeDomainData: vi.fn((a: Float32Array) => a.set(analyser.samples)),
     connect: vi.fn(),
     disconnect: vi.fn()
   }
@@ -21,7 +47,9 @@ function fakeContext(
     currentTime: 12.5,
     state: opts.state ?? 'running',
     destination,
-    createGain: vi.fn(() => gainNode),
+    // The first gain is the sound path's; the silent sinks get their own nodes.
+    createGain: vi.fn(() => (gains++ === 0 ? gainNode : makeNode())),
+    ...(opts.analyser ? { createAnalyser: vi.fn(() => analyser) } : {}),
     createMediaStreamSource: vi.fn((stream: unknown) => {
       const s = { el: stream, connect: vi.fn(), disconnect: vi.fn() }
       sources.push(s)
@@ -54,7 +82,7 @@ function fakeContext(
           )
         })
   }
-  return { ctx, gainNode, destination, sources }
+  return { ctx, gainNode, destination, sources, analyser, makeNode }
 }
 
 function fakeVideo(): { volume: number; setSinkId: ReturnType<typeof vi.fn> } {
@@ -267,7 +295,7 @@ describe('OutputAudio', () => {
     a.setGain(0.4)
     expect(a.level).toBe(0.4)
     a.setGain(7)
-    expect(a.level).toBe(2)
+    expect(a.level).toBe(1) // no limiter: no boost
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const fb = new OutputAudio(() => {
       throw new Error('x')
@@ -279,10 +307,15 @@ describe('OutputAudio', () => {
     warn.mockRestore()
   })
 
-  it('boost reaches the gain node but a fallback element stays at volume 1', () => {
+  it('boost reaches the gain node but a fallback element stays at volume 1', async () => {
     const f = fakeContext()
-    const a = new OutputAudio(() => asCtx(f.ctx))
+    // Boost needs the limiter in the graph.
+    const a = new OutputAudio(() => asCtx(f.ctx), {
+      limiterModuleUrl: 'limiter.worklet.js',
+      makeLimiterNode: () => ({ ...f.makeNode(), port: {} }) as unknown as AudioWorkletNode
+    })
     a.attach(asVideo(fakeVideo()))
+    await new Promise((r) => setTimeout(r))
     a.setGain(1.5)
     expect(f.gainNode.gain.setTargetAtTime).toHaveBeenCalledWith(1.5, 12.5, 0.015)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -564,6 +597,222 @@ describe('OutputAudio PowerPoint sound (PCM port)', () => {
     )
     expect(await a.setPcmPort(port())).toBe(false)
     warn.mockRestore()
+  })
+})
+
+describe('OutputAudio limiter', () => {
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r))
+
+  function limiterSetup(opts: Parameters<typeof fakeContext>[0] = {}): {
+    f: ReturnType<typeof fakeContext>
+    a: OutputAudio
+    limiter: ReturnType<ReturnType<typeof fakeContext>['makeNode']> & {
+      port: { onmessage: ((e: { data: unknown }) => void) | null }
+    }
+    tap: ReturnType<typeof fakeTapNode>
+    made: number[]
+  } {
+    const f = fakeContext({ analyser: true, ...opts })
+    const limiter = { ...f.makeNode(), port: { onmessage: null } }
+    const tap = fakeTapNode()
+    const made: number[] = []
+    const a = new OutputAudio(() => asCtx(f.ctx), {
+      limiterModuleUrl: 'limiter.worklet.js',
+      makeLimiterNode: () => {
+        made.push(1)
+        return limiter as unknown as AudioWorkletNode
+      },
+      tapModuleUrl: 'omt-tap.worklet.js',
+      makeTapNode: () => tap as unknown as AudioWorkletNode
+    })
+    return { f, a, limiter, tap, made }
+  }
+  const lastTarget = (f: ReturnType<typeof fakeContext>): unknown[] | undefined =>
+    f.gainNode.gain.setTargetAtTime.mock.calls.at(-1)
+
+  it('setGain clamps to 0-4', async () => {
+    const { f, a } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    a.setGain(9)
+    expect(lastTarget(f)).toEqual([4, 12.5, 0.015])
+    a.setGain(-1)
+    expect(lastTarget(f)).toEqual([0, 12.5, 0.015])
+  })
+
+  it('the limiter sits between the gain and every consumer', async () => {
+    const { f, a, limiter, tap } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    await flush()
+    expect([...f.gainNode.links]).toEqual([limiter])
+    expect(limiter.links).toEqual(new Set([f.destination, tap, f.analyser]))
+  })
+
+  it('local:false disconnects the limiter from the destination', async () => {
+    const { f, a, limiter } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    await a.setPlan({ local: false, tap: false }, null)
+    expect(limiter.disconnect).toHaveBeenCalledWith(f.destination)
+    expect(limiter.links.has(f.destination)).toBe(false)
+    await a.setPlan({ local: true, tap: false }, null)
+    expect(limiter.links.has(f.destination)).toBe(true)
+  })
+
+  it('a limiter module that fails to load clamps the gain to 1, sets limiterFailed, and sound still reaches the destination', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { f, a } = limiterSetup({ moduleRejects: true })
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    expect(a.limiterFailed).toBe(true)
+    a.setGain(3)
+    expect(lastTarget(f)).toEqual([1, 12.5, 0.015])
+    expect(f.gainNode.links.has(f.destination)).toBe(true)
+    warn.mockRestore()
+  })
+
+  it('a limiter that loads late is inserted once and the gain target returns to the full value', async () => {
+    const { f, a, limiter, made } = limiterSetup()
+    let release = (): void => undefined
+    f.ctx.audioWorklet.addModule.mockImplementationOnce(
+      () => new Promise<void>((r) => (release = r))
+    )
+    a.attach(asVideo(fakeVideo()))
+    a.setGain(3)
+    // Not ready: no boost reaches the destination unlimited.
+    expect(lastTarget(f)).toEqual([1, 12.5, 0.015])
+    expect(f.gainNode.links.has(f.destination)).toBe(true)
+    release()
+    await flush()
+    expect(made).toHaveLength(1)
+    expect([...f.gainNode.links]).toEqual([limiter])
+    expect(limiter.links.has(f.destination)).toBe(true)
+    expect(lastTarget(f)).toEqual([3, 12.5, 0.015])
+    expect(a.limiterFailed).toBe(false)
+  })
+
+  it('a failure half way through the move leaves every consumer on the gain only', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { f, a, limiter, tap } = limiterSetup()
+    let release = (): void => undefined
+    f.ctx.audioWorklet.addModule.mockImplementationOnce(
+      () => new Promise<void>((r) => (release = r))
+    )
+    a.attach(asVideo(fakeVideo()))
+    await a.setPlan({ local: true, tap: true }, asPort(fakePort()))
+    f.gainNode.disconnect.mockImplementation((to?: unknown) => {
+      if (to === f.analyser) throw new Error('boom')
+      if (to === undefined) f.gainNode.links.clear()
+      else f.gainNode.links.delete(to)
+    })
+    release()
+    await flush()
+    expect(a.limiterFailed).toBe(true)
+    expect(f.gainNode.links).toEqual(new Set([f.destination, tap, f.analyser]))
+    expect(f.gainNode.links.has(limiter)).toBe(false)
+    expect(limiter.links.size).toBe(0)
+    a.setGain(3)
+    expect(lastTarget(f)).toEqual([1, 12.5, 0.015])
+    warn.mockRestore()
+  })
+
+  it('a rejection arriving after close and reopen does not mark the new context failed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const first = fakeContext({ analyser: true })
+    const second = fakeContext({ analyser: true })
+    let reject = (): void => undefined
+    first.ctx.audioWorklet.addModule.mockImplementationOnce(
+      () => new Promise<void>((_, r) => (reject = () => r(new Error('late'))))
+    )
+    second.ctx.audioWorklet.addModule.mockImplementationOnce(() => new Promise<void>(() => {}))
+    const ctxs = [first, second]
+    const a = new OutputAudio(() => asCtx(ctxs.shift()!.ctx), {
+      limiterModuleUrl: 'limiter.worklet.js'
+    })
+    a.attach(asVideo(fakeVideo()))
+    a.close()
+    a.attach(asVideo(fakeVideo()))
+    reject()
+    await flush()
+    expect(a.limiterFailed).toBe(false)
+    warn.mockRestore()
+  })
+
+  it('without a limiter configured the gain never exceeds 1', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    a.attach(asVideo(fakeVideo()))
+    a.setGain(3)
+    expect(lastTarget(f)).toEqual([1, 12.5, 0.015])
+    expect(a.limiterFailed).toBe(false)
+  })
+
+  const report = (prePeak: number, minGain: number, peak = [0, 0], squares = [0, 0]): object => ({
+    prePeak,
+    minGain,
+    peak,
+    squares,
+    frames: 1920
+  })
+
+  it('levels() and signal() read a one-channel signal at the channel level, not half', async () => {
+    const { f, a, limiter } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    f.analyser.samples = [0.25] // the mono downmix: must not be what the meter reads
+    limiter.port.onmessage?.({ data: report(0.8, 1, [0.8, 0], [0.25 * 1920, 0]) })
+    expect(a.levels().peak).toBe(0.8)
+    expect(a.levels().rms).toBeCloseTo(0.5)
+    expect(a.signal()).toBeCloseTo(0.5)
+  })
+
+  it('levels() returns the pre-limiter peak since the last call', async () => {
+    const { a, limiter } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    limiter.port.onmessage?.({ data: report(2.5, 0.4) })
+    limiter.port.onmessage?.({ data: report(1.1, 0.6) })
+    const first = a.levels()
+    expect(first.prePeak).toBe(2.5)
+    expect(first.reduction).toBe(0.6)
+    expect(a.levels().prePeak).toBe(0)
+  })
+
+  it('levels(true) keeps the pre-limiter peak for the next reader', async () => {
+    const { a, limiter } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    limiter.port.onmessage?.({ data: report(2, 0.5) })
+    expect(a.levels(true).prePeak).toBe(2)
+    expect(a.levels().prePeak).toBe(2)
+    expect(a.levels().prePeak).toBe(0)
+  })
+
+  it('levels() is all zero without a context', () => {
+    const a = new OutputAudio(() => asCtx(fakeContext().ctx))
+    expect(a.levels()).toEqual({ rms: 0, peak: 0, prePeak: 0, reduction: 1 })
+  })
+
+  it('a fallback element volume never exceeds 1 even at gain 4', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const a = new OutputAudio(() => {
+      throw new Error('x')
+    })
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    a.setGain(4)
+    expect(v.volume).toBe(1)
+    warn.mockRestore()
+  })
+
+  it('close releases the limiter and its port handler', async () => {
+    const { a, limiter } = limiterSetup()
+    a.attach(asVideo(fakeVideo()))
+    await flush()
+    a.close()
+    expect(limiter.port.onmessage).toBeNull()
+    expect(a.levels().reduction).toBe(1)
   })
 })
 

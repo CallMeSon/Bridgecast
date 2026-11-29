@@ -1,5 +1,13 @@
 import { rms } from '../../shared/audio-meter'
 
+/** What the meters read: post-limiter rms and peak, pre-limiter peak, lowest limiter gain (1 = none). */
+export interface OutputLevels {
+  rms: number
+  peak: number
+  prePeak: number
+  reduction: number
+}
+
 /** AudioContext.setSinkId is not in every lib.dom version. */
 type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> }
 type SinkElement = HTMLVideoElement & { setSinkId?: (id: string) => Promise<void> }
@@ -16,6 +24,10 @@ export interface OutputAudioOptions {
   pcmModuleUrl?: string
   /** Builds the PowerPoint sound node; tests pass a fake. */
   makePcmNode?: (ctx: AudioContext) => AudioWorkletNode
+  /** URL of the bundled `limiter.worklet` module. */
+  limiterModuleUrl?: string
+  /** Builds the limiter node; tests pass a fake. */
+  makeLimiterNode?: (ctx: AudioContext) => AudioWorkletNode
   /** Reports a problem the operator should see (once per kind). */
   onWarning?: (w: 'no-sound') => void
 }
@@ -39,8 +51,8 @@ export interface SoundPlan {
   tap: boolean
 }
 
-/** Highest gain: a deck boosted to 200%. */
-export const MAX_GAIN = 2
+/** Highest gain: a deck boosted to 400%. */
+export const MAX_GAIN = 4
 
 /**
  * Nothing can make a sound (no video, web page, PowerPoint sound or network tap) for this long:
@@ -65,6 +77,8 @@ const GAIN_TIME_CONSTANT = 0.015
 export class OutputAudio {
   /** True when Web Audio is not usable and `element.volume` is used instead. */
   fallback = false
+  /** True when the limiter module did not load: the gain is then capped at 1 (no boost). */
+  limiterFailed = false
 
   private ctx: SinkContext | null = null
   private node: GainNode | null = null
@@ -89,6 +103,12 @@ export class OutputAudio {
   private pcmPort: MessagePort | null = null
   private analyser: AnalyserNode | null = null
   private block: Float32Array<ArrayBuffer> | null = null
+  /** Set once the limiter is in the graph; until then everything connects to the gain node. */
+  private limiterNode: AudioWorkletNode | null = null
+  private prePeak = 0
+  private reduction = 1
+  /** Post-limiter level of the last report, loudest channel. */
+  private post = { rms: 0, peak: 0 }
   /** PowerPoint's sound is flowing (the worklet says 'pcm:on' / 'pcm:off'). */
   private pcmActive = false
   private idleTimer: ReturnType<typeof setTimeout> | null = null
@@ -123,14 +143,25 @@ export class OutputAudio {
     if (await this.tapLoad) this.addTap()
   }
 
+  /** The node every consumer (speakers, OMT tap, meter) listens to: the limiter once it is in. */
+  private get out(): AudioNode | null {
+    return this.limiterNode ?? this.node
+  }
+
+  /** Gain target: boost above 1 only while the limiter is in the graph. */
+  private get target(): number {
+    return this.limiterNode ? this.gain : Math.min(1, this.gain)
+  }
+
   private applyLocal(): void {
-    if (this.ctx && this.node) {
+    const out = this.out
+    if (this.ctx && out) {
       if (this.plan.local && !this.localOn) {
-        this.node.connect(this.ctx.destination)
+        out.connect(this.ctx.destination)
         this.localOn = true
       } else if (!this.plan.local && this.localOn) {
         try {
-          this.node.disconnect(this.ctx.destination)
+          out.disconnect(this.ctx.destination)
         } catch {
           // Already disconnected.
         }
@@ -141,9 +172,73 @@ export class OutputAudio {
     for (const [v, src] of this.sources) if (src === null) v.volume = this.elementVolume()
   }
 
+  /** `HTMLMediaElement.volume` throws above 1, so a fallback element never takes the boost. */
   private elementVolume(): number {
-    // An element throws above 1, so the fallback cannot boost.
     return this.plan.local ? Math.min(1, this.gain) : 0
+  }
+
+  private async loadLimiter(ctx: SinkContext): Promise<void> {
+    try {
+      if (!this.opts.limiterModuleUrl) throw new Error('no limiter module')
+      await ctx.audioWorklet.addModule(this.opts.limiterModuleUrl)
+      if (this.ctx !== ctx || !this.node) return // closed while loading
+      const node =
+        this.opts.makeLimiterNode?.(ctx) ??
+        new AudioWorkletNode(ctx, 'limiter', {
+          numberOfInputs: 1,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+          channelCount: 2,
+          channelCountMode: 'explicit'
+        })
+      node.port.onmessage = (e: MessageEvent): void => {
+        const m = e.data as {
+          prePeak: number
+          minGain: number
+          peak: number[]
+          squares: number[]
+          frames: number
+        }
+        this.post = {
+          rms: Math.sqrt(Math.max(...m.squares) / m.frames),
+          peak: Math.max(...m.peak)
+        }
+        this.prePeak = Math.max(this.prePeak, m.prePeak)
+        this.reduction = m.minGain
+      }
+      // Move every consumer behind the limiter, then allow the boost. The old links go last, so
+      // a failure half way leaves the sound where it was.
+      const g = this.node
+      const consumers: AudioNode[] = []
+      if (this.localOn) consumers.push(ctx.destination)
+      if (this.tapNode) consumers.push(this.tapNode)
+      if (this.analyser) consumers.push(this.analyser)
+      const moved: AudioNode[] = []
+      try {
+        for (const c of consumers) node.connect(c)
+        g.connect(node)
+        for (const c of consumers) {
+          g.disconnect(c)
+          moved.push(c)
+        }
+      } catch (e) {
+        // Undo, so no consumer is fed twice (+6 dB) or left without a feed.
+        for (const c of moved) g.connect(c)
+        try {
+          g.disconnect(node)
+          node.disconnect()
+        } catch {
+          // Already disconnected.
+        }
+        throw e
+      }
+      this.limiterNode = node
+      g.gain.setTargetAtTime(this.target, ctx.currentTime, GAIN_TIME_CONSTANT)
+    } catch (e) {
+      // A rejection that arrives after close()/reopen belongs to a context that is gone.
+      if (this.ctx === ctx) this.limiterFailed = true
+      console.warn('[audio] limiter could not be loaded, boost is off:', e)
+    }
   }
 
   private async loadTap(): Promise<boolean> {
@@ -161,7 +256,8 @@ export class OutputAudio {
   }
 
   private addTap(): void {
-    if (!this.plan.tap || this.tapNode || !this.ctx || !this.node) return
+    const out = this.out
+    if (!this.plan.tap || this.tapNode || !this.ctx || !out) return
     try {
       const node =
         this.opts.makeTapNode?.(this.ctx) ??
@@ -185,7 +281,7 @@ export class OutputAudio {
       // A node nothing pulls on never runs: end it in a silent sink to the destination.
       const sink = this.ctx.createGain()
       sink.gain.value = 0
-      this.node.connect(node)
+      out.connect(node)
       node.connect(sink)
       sink.connect(this.ctx.destination)
       this.tapNode = node
@@ -203,7 +299,7 @@ export class OutputAudio {
     if (!node) return
     this.tapNode = null
     try {
-      this.node?.disconnect(node)
+      this.out?.disconnect(node)
       node.disconnect()
       this.tapSink?.disconnect()
     } catch {
@@ -376,33 +472,58 @@ export class OutputAudio {
   }
 
   /**
-   * The level the sound path was last given (0–2): the gain target, or for
-   * elements outside the graph the volume they actually carry. Lets the e2e
+   * The level the sound path was last given (0–4): the gain target (at most 1 until the limiter
+   * is in), or for elements outside the graph the volume they actually carry. Lets the e2e
    * read what the audio path received, not what React computed.
    */
   get level(): number {
     if (!this.node) {
       for (const [v, src] of this.sources) if (src === null) return v.volume
     }
-    return this.gain
+    return this.target
   }
 
   /**
-   * Linear level (0–1, RMS of the last 2048 samples) of the sound after the gain, whether or not
-   * it is played here. 0 when nothing is attached or Web Audio is not usable (a fallback element
-   * has no graph to read).
+   * Linear level (0–1 RMS) of the sound after the limiter, whether or not it is played here.
+   * 0 when nothing is attached or Web Audio is not usable (a fallback element has no graph to
+   * read). Never touches the pre-limiter peak.
    */
   signal(): number {
-    if (this.sleeping || !this.analyser || !this.block) return 0
-    this.analyser.getFloatTimeDomainData(this.block)
-    return rms(this.block)
+    return this.read().rms
   }
 
-  /** Sets the gain (0–2) of everything attached. */
+  /**
+   * What the meters read. `rms` and `peak` are post-limiter, loudest channel.
+   * `prePeak` is the largest pre-limiter peak posted since the last call that did not pass
+   * `keepPre` (the reader that owns the CLIP light resets it, other readers peek).
+   * `reduction` is the lowest limiter gain of the last report (1 = none).
+   */
+  levels(keepPre = false): OutputLevels {
+    const { prePeak, reduction } = this
+    if (!keepPre) this.prePeak = 0
+    return { ...this.read(), prePeak, reduction }
+  }
+
+  /**
+   * Post-limiter rms and peak. The limiter reports them per channel; the analyser downmixes to
+   * mono (one-channel sound would read 6 dB low), so it is only used when there is no limiter.
+   */
+  private read(): { rms: number; peak: number } {
+    // A suspended context posts nothing new: the last report would stay on the meter.
+    if (this.sleeping) return { rms: 0, peak: 0 }
+    if (this.limiterNode) return this.post
+    if (!this.analyser || !this.block) return { rms: 0, peak: 0 }
+    this.analyser.getFloatTimeDomainData(this.block)
+    let peak = 0
+    for (const s of this.block) peak = Math.max(peak, Math.abs(s))
+    return { rms: rms(this.block), peak }
+  }
+
+  /** Sets the gain (0–4) of everything attached. */
   setGain(g: number): void {
     this.gain = Math.min(MAX_GAIN, Math.max(0, g))
     if (this.ctx && this.node) {
-      this.node.gain.setTargetAtTime(this.gain, this.ctx.currentTime, GAIN_TIME_CONSTANT)
+      this.node.gain.setTargetAtTime(this.target, this.ctx.currentTime, GAIN_TIME_CONSTANT)
     }
     // Elements outside the graph (fallback) take the volume themselves.
     for (const [v, src] of this.sources) if (src === null) v.volume = this.elementVolume()
@@ -441,6 +562,11 @@ export class OutputAudio {
     this.spare.length = 0
     this.elementNodes = new WeakMap()
     const ctx = this.ctx
+    if (this.limiterNode) this.limiterNode.port.onmessage = null
+    this.limiterNode = null
+    this.prePeak = 0
+    this.reduction = 1
+    this.post = { rms: 0, peak: 0 }
     this.ctx = null
     this.node = null
     this.analyser = null
@@ -454,10 +580,11 @@ export class OutputAudio {
     try {
       const ctx: SinkContext = this.create()
       const node = ctx.createGain()
-      node.gain.value = this.gain
+      node.gain.value = this.target
       this.ctx = ctx
       this.node = node
       this.localOn = false
+      this.limiterFailed = false
       this.addAnalyser(ctx, node)
       this.applyLocal()
     } catch (e) {
@@ -465,10 +592,11 @@ export class OutputAudio {
       return
     }
     if (this.sink !== '') void this.sinkContext(this.ctx, this.sink)
+    if (this.opts.limiterModuleUrl || this.opts.makeLimiterNode) void this.loadLimiter(this.ctx)
   }
 
   /** The level meter's tap: a silent branch, so it never changes what is heard. */
-  private addAnalyser(ctx: AudioContext, node: GainNode): void {
+  private addAnalyser(ctx: AudioContext, node: AudioNode): void {
     try {
       const a = ctx.createAnalyser()
       a.fftSize = 2048
@@ -545,6 +673,7 @@ export class OutputAudio {
     // them for good); only the ones that cannot be connected use their volume.
     if (this.sources.size === 0 && this.spare.length === 0) {
       this.node = null
+      this.limiterNode = null
       this.analyser = null
       this.ctx?.close().catch(() => undefined)
       this.ctx = null

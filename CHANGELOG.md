@@ -4,6 +4,15 @@ Versions restart at 0.x because the app is in development.
 
 ## [Unreleased]
 
+### Added
+
+- Audio Mixer: a new Audio tab in the right panel has one fader per deck, up to 400%, a Master strip (fader, Mute, Monitor) and a dBFS zone meter with a held peak and a CLIP light. CLIP latches when the sound is too loud and clears when you click it or change the deck on air.
+- Always-on limiter on every output (HDMI, OMT, NDI and the operator window): the sound never passes -1 dBFS, so boosting a quiet video does not clip.
+
+### Changed
+
+- Deck volume now goes from 0 to 400% (it was 0 to 200%). Saved decks keep their value. Boost above 100% does not apply to PowerPoint decks while their sound plays outside the app.
+
 ## [0.2.4] - 2026-11-29
 
 ### Added

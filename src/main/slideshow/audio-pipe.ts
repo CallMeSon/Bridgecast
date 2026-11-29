@@ -1,5 +1,5 @@
 import nodeNet from 'node:net'
-import { effectiveGain, DEFAULT_DECK_AUDIO } from '../../shared/audio-levels'
+import { effectiveGain, DEFAULT_DECK_AUDIO, type AudioRouteMode } from '../../shared/audio-levels'
 import { kvOnAir, type ProgramState } from '../../shared/program'
 import type { AudioSettings } from '../../shared/settings'
 import { DEFAULT_DEVICE_SOUND } from './powerpoint-engine'
@@ -238,13 +238,14 @@ export function webSoundWanted(s: ProgramState): boolean {
 export function fallbackVolume(s: ProgramState, audio: AudioSettings): number | null {
   if (!nativeLive(s)) return null
   if (!soundWanted(s)) return 0
-  return effectiveGain(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio)
+  // PowerPoint's session volume maxes at 1, so boost above 100% cannot apply here.
+  return Math.min(1, effectiveGain(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio))
 }
 
 /** What the engine reports about PowerPoint's sound route (see PowerPointEngine.onAudio). */
 interface EngineAudio {
   /** `monitor`: LibreOffice plays into a private sink the output window captures (no pipe here). */
-  mode: 'pipe' | 'fallback' | 'device' | 'monitor' | 'none'
+  mode: AudioRouteMode
   pipe: string | null
   note: string | null
 }
@@ -256,6 +257,8 @@ interface SlideSoundOptions {
   setVolume: (volume: number) => Promise<void>
   /** The operator copy for a sound the app cannot route changed (null = none). */
   onNote: (note: string | null) => void
+  /** The sound route changed (called only on a change). */
+  onRoute: (mode: AudioRouteMode) => void
 }
 
 /**
@@ -283,7 +286,9 @@ export class SlideSound {
 
   /** The engine's sound route changed (a session opened, the helper stopped, a foreign PowerPoint). */
   engineAudio(a: EngineAudio): void {
+    const changed = a.mode !== this.route.mode
     this.route = a
+    if (changed) this.opts.onRoute(a.mode)
     this.lastVolume = null
     this.applyRoute()
     if (this.last) this.program(this.last.state, this.last.audio)

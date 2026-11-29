@@ -779,7 +779,7 @@ export class Library {
     return deck
   }
 
-  /** Sound level of this deck's videos; stored sanitized (volume 0–100, muted flag). */
+  /** Sound level of this deck's videos; stored sanitized (volume 0–400, muted flag). */
   setDeckAudio(eventId: string, deckId: string, audio: unknown): DeckMeta {
     const current = this.deckInEvent(eventId, deckId)
     const deck = { ...current, audio: sanitizeDeckAudio(audio) }

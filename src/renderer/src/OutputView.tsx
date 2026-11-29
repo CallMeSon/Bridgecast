@@ -10,6 +10,7 @@ import { useSlideshowSound } from './slideshow-sound'
 import { stageRect } from './stage'
 import tapModuleUrl from './omt-tap.worklet.ts?worker&url'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
+import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 import { AUDIO_SETUP_MS, outputGateOpen, pickSink, useAudioOutputs } from './audio'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
 import { WebPrecapture } from './components/WebPrecapture'
@@ -94,6 +95,7 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       new OutputAudio(undefined, {
         tapModuleUrl,
         pcmModuleUrl,
+        limiterModuleUrl,
         onWarning: (w) => window.api.reportOmtWarning(w)
       })
   )

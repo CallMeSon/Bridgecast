@@ -1,3 +1,5 @@
+import { faderStep } from '../mixer-model'
+
 interface Props {
   id: string
   label: string
@@ -5,7 +7,7 @@ interface Props {
   value: number
   onChange(next: number): void
   testId?: string
-  /** Above 100 the track carries a mark at 100%. */
+  /** Top of the range, 100 unless boost is allowed; above 100 the track marks 100%. */
   max?: number
   /** Narrow, with the label visually hidden. */
   compact?: boolean
@@ -16,17 +18,18 @@ interface Props {
 }
 
 /**
+/**
  * The one volume control: a labelled range from 0 with the number beside it, so the
- * level never rests on the thumb position alone. Arrow keys step by 1, PageUp/PageDown
- * by a tenth of the range (native behaviour); the panel that hosts it is `data-no-shortcuts`.
+ * level never rests on the thumb position alone. Arrow keys step by 1 (native), PageUp/PageDown
+ * by 10 through `faderStep`; the panel that hosts it is `data-no-shortcuts`.
  */
 export function VolumeSlider({
   id,
   label,
   value,
+  max = 100,
   onChange,
   testId,
-  max = 100,
   compact = false,
   ariaLabel,
   disabled,
@@ -54,6 +57,12 @@ export function VolumeSlider({
           data-testid={testId}
           style={{ '--p': `${(value / max) * 100}%`, '--mark': 100 / max } as React.CSSProperties}
           onChange={(e) => onChange(Number(e.target.value))}
+          onKeyDown={(e) => {
+            // A native range pages by 10% of its max (40 at 400); the mixer fader pages by 10.
+            if (e.key !== 'PageUp' && e.key !== 'PageDown') return
+            e.preventDefault()
+            onChange(faderStep(value, e.key, max))
+          }}
         />
         {/* aria-live off: the range itself announces its value; the number is for the eye. */}
         <output className="level-num" htmlFor={id} aria-live="off">

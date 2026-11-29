@@ -247,6 +247,16 @@ describe('fallbackVolume', () => {
     const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: false } } }
     expect(fallbackVolume(s, { ...audio, masterVolume: 80 })).toBeCloseTo(0.4)
   })
+  it('never exceeds 1 (PowerPoint session volume max), boost or not', () => {
+    const at = (volume: number, masterVolume: number): number | null =>
+      fallbackVolume(
+        { ...initialState, shown: { ...shown, audio: { volume, muted: false } } },
+        { ...audio, masterVolume }
+      )
+    expect(at(400, 100)).toBe(1)
+    expect(at(250, 40)).toBe(1)
+    expect(at(50, 100)).toBe(0.5)
+  })
   it('is 0 when the deck or the master is muted', () => {
     const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: true } } }
     expect(fallbackVolume(s, audio)).toBe(0)
@@ -283,10 +293,12 @@ describe('SlideSound', () => {
     ports: FakePort[]
     volumes: number[]
     notes: (string | null)[]
+    routes: string[]
   } {
     const sockets: FakeSocket[] = []
     const volumes: number[] = []
     const notes: (string | null)[] = []
+    const routes: string[] = []
     const sound = new SlideSound({
       connect: () => {
         const s = new FakeSocket()
@@ -294,12 +306,22 @@ describe('SlideSound', () => {
         return s
       },
       setVolume: async (v) => void volumes.push(v),
-      onNote: (n) => notes.push(n)
+      onNote: (n) => notes.push(n),
+      onRoute: (m) => routes.push(m)
     })
     const ports = [new FakePort()]
     sound.fanout.add(1, ports[0])
-    return { sound, sockets, ports, volumes, notes }
+    return { sound, sockets, ports, volumes, notes, routes }
   }
+
+  it('reports the route only when the mode changes', () => {
+    const { sound, routes } = setup()
+    sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
+    sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
+    expect(routes).toEqual(['fallback'])
+    sound.engineAudio({ mode: 'pipe', pipe: 'p', note: null })
+    expect(routes).toEqual(['fallback', 'pipe'])
+  })
 
   it('pipe mode: reads the pipe and forwards the sound while a native slide is on air', () => {
     const { sound, sockets, ports, volumes, notes } = setup()
@@ -376,7 +398,8 @@ describe('SlideSound', () => {
     const sound = new SlideSound({
       connect: () => new FakeSocket(),
       setVolume: () => Promise.reject(new Error('bridge gone')),
-      onNote: () => {}
+      onNote: () => {},
+      onRoute: () => {}
     })
     sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
     expect(() => sound.program(live(), DEFAULT_AUDIO)).not.toThrow()

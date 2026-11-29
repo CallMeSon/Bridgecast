@@ -26,11 +26,14 @@ describe('panel tab', () => {
     expect(loadPanelTab(memory())).toBe('controls')
     expect(loadPanelTab(memory({ 'panel-tab': 'nope' }))).toBe('controls')
   })
+  it("returns 'audio' when saved", () => {
+    expect(loadPanelTab(memory({ 'panel-tab': 'audio' }))).toBe('audio')
+  })
   it('maps an old saved "output" tab to controls', () => {
     expect(loadPanelTab(memory({ 'panel-tab': 'output' }))).toBe('controls')
   })
   it('round-trips every tab', () => {
-    for (const tab of ['controls', 'info'] as const) {
+    for (const tab of ['controls', 'info', 'audio'] as const) {
       const s = memory()
       savePanelTab(s, tab)
       expect(loadPanelTab(s)).toBe(tab)

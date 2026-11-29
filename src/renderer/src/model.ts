@@ -381,7 +381,7 @@ export function outputSource(s: ProgramState, posterVersion = 0): OutputMedia | 
 }
 
 /**
- * Gain (0–1) of the output's video sound: the live deck's level times the
+ * Gain (0–4) of the output's video sound: the live deck's level times the
  * master. Settings not known yet (null) count as the defaults, so only the
  * deck level applies; the output stays muted separately until they arrive.
  */

@@ -73,6 +73,13 @@
   --shadow-1: 0 0 0 1px var(--line);
   --shadow-0: 0 0 0 1px var(--line-hi);
   --pop-shadow: 0 12px 36px rgba(24, 28, 48, 0.2);
+  /* dBFS zones of the Program meter (ZoneMeter); each >= 3:1 on --raised-hi and --panel. */
+  --zone-clip: #c4232b;
+  --zone-clip-ink: #ffffff;
+  --zone-safety: #b85408;
+  --zone-target: #8a6d00;
+  --zone-low: #1b7f4f;
+  --zone-noise: #626776;
 }
 
 :root[data-theme='dark'] {
@@ -100,6 +107,13 @@
   --shadow-1: 0 0 0 1px var(--line);
   --shadow-0: 0 0 0 1px var(--line-hi);
   --pop-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+  /* dBFS zones of the Program meter (ZoneMeter); each >= 3:1 on --raised-hi and --panel. */
+  --zone-clip: #ff5a5f;
+  --zone-clip-ink: #1c0507;
+  --zone-safety: #ff9a3d;
+  --zone-target: #f2d04a;
+  --zone-low: #4cc38a;
+  --zone-noise: #8a8fa6;
 }
 
 /* Accent presets (same values as ACCENTS in appearance.ts; custom is set at run time).
