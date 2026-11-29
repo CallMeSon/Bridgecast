@@ -71,6 +71,29 @@ describe('OutputAudio', () => {
     expect(a.fallback).toBe(false)
   })
 
+  it('hands a detached element back and reconnects its one source node', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    const v = fakeVideo()
+    a.attach(asVideo(v))
+    expect(a.reuse()).toBeUndefined()
+    a.detach(asVideo(v))
+    a.detach(asVideo(v))
+    expect(a.reuse()).toBe(v)
+    expect(a.reuse()).toBeUndefined()
+    a.attach(asVideo(v))
+    expect(f.ctx.createMediaElementSource).toHaveBeenCalledTimes(1)
+    expect(f.sources[0].connect).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets spare elements when closed (their context is gone)', () => {
+    const f = fakeContext()
+    const a = new OutputAudio(() => asCtx(f.ctx))
+    a.attach(asVideo(fakeVideo()))
+    a.close()
+    expect(a.reuse()).toBeUndefined()
+  })
+
   it('shares one gain node between elements', () => {
     const f = fakeContext()
     const a = new OutputAudio(() => asCtx(f.ctx))

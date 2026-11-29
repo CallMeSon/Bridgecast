@@ -1,0 +1,262 @@
+// Soak test of the built app with the fake engine and fake OMT/NDI senders. Needs ffmpeg on PATH
+// (else it skips, exit 0). Run: npm run test:e2e:soak
+// Default (short): 100 video takes; DOM nodes and event listeners must stay flat in the operator,
+// HDMI and offscreen output windows. SOAK_MINUTES=15 instead runs a mixed soak for that long and
+// prints a per-process table (no assertions).
+import { _electron as electron } from 'playwright'
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { spawnSync } from 'node:child_process'
+import { linuxArgs } from './launch-args.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const MINUTES = Number(process.env.SOAK_MINUTES ?? 0)
+const TAKES = 100
+const WARMUP = 10
+// Room for the reused video elements and React noise; a leak costs ~149 nodes and 24 listeners a take.
+const NODE_MARGIN = 500
+const LISTENER_MARGIN = 100
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p))
+
+function check(cond, msg) {
+  if (!cond) throw new Error(`ASSERT: ${msg}`)
+  console.log(`ok - ${msg}`)
+}
+
+const ffmpeg = (args) => spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { encoding: 'utf8' })
+if (ffmpeg(['-version']).status !== 0) {
+  console.log('skip - ffmpeg not found on PATH, soak not run')
+  process.exit(0)
+}
+
+const media = tmp('soak-media-')
+const clips = ['clip.mp4', 'clip2.mp4'].map((n) => path.join(media, n))
+for (const c of clips) {
+  const r = ffmpeg([
+    ...['-f', 'lavfi', '-i', 'testsrc=duration=20:size=1280x720:rate=30'],
+    ...['-f', 'lavfi', '-i', 'sine=frequency=440:duration=20'],
+    ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', c]
+  ])
+  check(r.status === 0, `ffmpeg made ${path.basename(c)} ${r.stderr ?? ''}`)
+}
+
+const app = await electron.launch({
+  args: [...linuxArgs, root],
+  cwd: root,
+  env: {
+    ...process.env,
+    PPT_SHARE_USER_DATA: tmp('soak-user-'),
+    PPT_OUTPUT_DUMP: tmp('soak-dump-'),
+    PPT_ENGINE_FAKE: '1',
+    PPT_OMT_FAKE: '1',
+    PPT_NDI_FAKE: '1',
+    PPT_SKIP_HOME: '1',
+    PPT_SKIP_TOUR: '1',
+    ELECTRON_RENDERER_URL: ''
+  }
+})
+const errors = []
+
+/** Per-process memory/CPU and per-window DOM counters; `gc` collects garbage first. */
+const sample = (gc = true) =>
+  app.evaluate(async ({ app: a, webContents }, doGc) => {
+    const procs = a.getAppMetrics()
+    const wins = []
+    for (const wc of webContents.getAllWebContents()) {
+      if (wc.isDestroyed()) continue
+      if (!wc.debugger.isAttached()) wc.debugger.attach('1.3')
+      // Twice: the first pass queues finalizers whose garbage only the second one frees.
+      if (doGc) {
+        await wc.debugger.sendCommand('HeapProfiler.collectGarbage')
+        await wc.debugger.sendCommand('HeapProfiler.collectGarbage')
+      }
+      const dom = await wc.debugger.sendCommand('Memory.getDOMCounters')
+      wins.push({
+        name: wc.getTitle(),
+        id: wc.id,
+        pid: wc.getOSProcessId(),
+        nodes: dom.nodes,
+        listeners: dom.jsEventListeners
+      })
+    }
+    return {
+      wins,
+      procs: procs.map((p) => ({
+        pid: p.pid,
+        type: p.name || p.serviceName || p.type,
+        mb: (p.memory.privateBytes ?? p.memory.workingSetSize) / 1024,
+        cpu: p.cpu.cumulativeCPUUsage ?? 0
+      }))
+    }
+  }, gc)
+
+const procName = (s, p) => {
+  const w = s.wins.find((x) => x.pid === p.pid)
+  return w ? `${w.name} #${w.id}` : p.type
+}
+
+try {
+  const win = await app.firstWindow()
+  win.on('pageerror', (e) => errors.push(String(e)))
+  win.setDefaultTimeout(8000)
+  await win.waitForSelector('.app')
+
+  // HDMI on a simulated second display (same as media.mjs), then OMT + NDI (offscreen window).
+  const p = await app.evaluate(({ screen }) => {
+    const d = screen.getPrimaryDisplay()
+    return { id: d.id, label: d.label, bounds: d.bounds }
+  })
+  const b = p.bounds
+  await app.evaluate(
+    (_e, l) => globalThis.__pptHdmiFakeDisplays(l),
+    [
+      {
+        id: p.id,
+        label: p.label || 'Display 1',
+        width: b.width,
+        height: b.height,
+        primary: true,
+        bounds: b
+      },
+      {
+        id: 515151,
+        label: 'E2E OUTPUT',
+        width: 1920,
+        height: 1080,
+        primary: false,
+        bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+      }
+    ]
+  )
+  await win.click('.newbtn')
+  await win.fill('[data-testid=new-event-name]', 'Soak')
+  await win.press('[data-testid=new-event-name]', 'Enter')
+  await win.locator('[role=tab][aria-selected=true]', { hasText: 'Soak' }).waitFor()
+  await win.setInputFiles('[data-testid=file-input]', [
+    path.join(root, 'fixtures/sample.pdf'),
+    ...clips
+  ])
+  const ready = win.locator('.deck:not(.busy):not(.err)')
+  for (let i = 0; i < 120 && (await ready.count()) < 3; i++) await sleep(1000)
+  check((await ready.count()) === 3, 'two clips and a PDF imported')
+  const deck = (n) => ready.filter({ has: win.locator('.name', { hasText: new RegExp(`^${n}$`) }) })
+
+  // Master volume 0: the audio graph runs, the machine stays quiet.
+  await win.evaluate(() =>
+    window.api.setAudio({ deviceId: null, muted: false, masterVolume: 0, route: 'both' })
+  )
+  const chip = win.getByTestId('output-chip-hdmi')
+  const pop = win.locator('[data-testid=output-popover][data-popover=hdmi]')
+  if (!(await pop.isVisible().catch(() => false))) await chip.click()
+  await pop.getByLabel('Target display').selectOption('515151')
+  await pop.getByTestId('hdmi-switch').click()
+  await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
+  await win.keyboard.press('Escape')
+  await win.evaluate(async () => {
+    await window.api.setOmt({ enabled: true, name: 'Bridgecast', fps: 30 })
+    await window.api.setNdi({ enabled: true, name: 'Bridgecast', fps: 30 })
+  })
+
+  await deck('clip').click()
+  await sleep(500)
+  if ((await win.getByTestId('tally').textContent()) !== 'LIVE') await win.keyboard.press('Space')
+
+  let takes = 0
+  const take = async () => {
+    await deck(takes % 2 ? 'clip' : 'clip2').click()
+    takes++
+    await sleep(500)
+  }
+  /** Every window that shows video must be playing one now, or the takes prove nothing. */
+  const checkPlaying = async () => {
+    const playing = await app.evaluate(async ({ webContents }) => {
+      const out = []
+      for (const wc of webContents.getAllWebContents()) {
+        out.push(
+          await wc.executeJavaScript(
+            `[...document.querySelectorAll('.output-layer video, .pgm-layer video')].some((v) => v.currentTime > 0)`
+          )
+        )
+      }
+      return out
+    })
+    check(
+      playing.length >= 3 && playing.every(Boolean),
+      `video plays in all ${playing.length} windows`
+    )
+  }
+
+  if (!MINUTES) {
+    for (let i = 0; i < WARMUP; i++) await take()
+    await checkPlaying()
+    await sleep(1000)
+    const before = await sample()
+    for (let i = 0; i < TAKES; i++) await take()
+    await checkPlaying()
+    await sleep(1000)
+    const after = await sample()
+    check(before.wins.length >= 3, 'operator, HDMI and offscreen windows are measured')
+    console.log(`\nper ${TAKES} video takes (after forced GC):`)
+    for (const proc of after.procs) {
+      const old = before.procs.find((x) => x.pid === proc.pid)
+      if (old) console.log(`  ${procName(after, proc)}: ${(proc.mb - old.mb).toFixed(1)} MB`)
+    }
+    const grown = []
+    for (const w of after.wins) {
+      const old = before.wins.find((x) => x.id === w.id)
+      const nodes = w.nodes - old.nodes
+      const listeners = w.listeners - old.listeners
+      console.log(
+        `  ${w.name} #${w.id}: nodes ${old.nodes} -> ${w.nodes}, listeners ${old.listeners} -> ${w.listeners}`
+      )
+      if (nodes > NODE_MARGIN || listeners > LISTENER_MARGIN) grown.push(`${w.name} #${w.id}`)
+    }
+    check(grown.length === 0, `DOM nodes and listeners stay flat (grew in: ${grown.join(', ')})`)
+  } else {
+    const t0 = Date.now()
+    let last = null
+    const report = async () => {
+      const s = await sample(false)
+      const t = (Date.now() - t0) / 1000
+      for (const proc of s.procs) {
+        const old = last?.s.procs.find((x) => x.pid === proc.pid)
+        const w = s.wins.find((x) => x.pid === proc.pid)
+        const cpu = old ? ((100 * (proc.cpu - old.cpu)) / (t - last.t)).toFixed(1) : '-'
+        console.log(
+          `| ${t.toFixed(0)} | ${takes} | ${procName(s, proc)} | ${proc.mb.toFixed(0)} | ${cpu} | ${w?.nodes ?? '-'} | ${w?.listeners ?? '-'} |`
+        )
+      }
+      last = { s, t }
+    }
+    console.log('| t s | takes | process | MB | CPU % of a core | nodes | listeners |')
+    console.log('|---|---|---|---|---|---|---|')
+    await report()
+    let next = Date.now() + 30_000
+    for (let i = 0; Date.now() - t0 < MINUTES * 60_000; i++) {
+      await take()
+      if (i % 5 === 4) {
+        await deck('sample').click()
+        await win.evaluate(() => document.activeElement?.blur())
+        for (const key of ['Space', 'ArrowLeft', 'b', 'b', 'k', 'k']) {
+          await win.keyboard.press(key)
+          await sleep(300)
+        }
+      }
+      if (Date.now() >= next) {
+        await report()
+        next = Date.now() + 30_000
+      }
+    }
+    await sample()
+    await report()
+  }
+  check(errors.length === 0, `no page errors ${errors.join(' | ')}`)
+} catch (e) {
+  console.error(e)
+  process.exitCode = 1
+} finally {
+  await app.close().catch(() => {})
+}

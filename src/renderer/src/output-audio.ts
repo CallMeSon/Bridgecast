@@ -48,7 +48,9 @@ const GAIN_TIME_CONSTANT = 0.015
 /**
  * The output window's video sound, routed through one GainNode so the deck and
  * master volume apply to all of it (and later sources can connect to the same
- * node). Each <video> is connected once; an element can only have one source node.
+ * node). An element can only ever have one source node, and Chromium keeps that
+ * node and its element alive as long as the context: detached elements are
+ * therefore reused (`reuse`), never dropped.
  *
  * Sound never depends on this working: without an AudioContext, or when an
  * element cannot be connected, that element falls back to `element.volume` and
@@ -64,6 +66,9 @@ export class OutputAudio {
   private sink = ''
   private readonly routed = new WeakMap<HTMLVideoElement, string>()
   private readonly sources = new Map<HTMLVideoElement, MediaElementAudioSourceNode | null>()
+  private elementNodes = new WeakMap<HTMLVideoElement, MediaElementAudioSourceNode>()
+  /** Detached elements, ready for the next video. */
+  private readonly spare: HTMLVideoElement[] = []
   private readonly streams = new Map<MediaStream, MediaStreamAudioSourceNode>()
 
   private plan: SoundPlan = { local: true, tap: false }
@@ -273,7 +278,8 @@ export class OutputAudio {
     if (!this.fallback && !this.ctx) this.open()
     if (this.ctx && this.node) {
       try {
-        const src = this.ctx.createMediaElementSource(v)
+        const src = this.elementNodes.get(v) ?? this.ctx.createMediaElementSource(v)
+        this.elementNodes.set(v, src)
         src.connect(this.node)
         this.sources.set(v, src)
         this.resume()
@@ -317,8 +323,15 @@ export class OutputAudio {
     this.streams.delete(stream)
   }
 
-  /** Forgets a video that is about to be removed. */
+  /** A detached element to use again, instead of creating (and so leaking) a new one. */
+  reuse(): HTMLVideoElement | undefined {
+    return this.spare.pop()
+  }
+
+  /** Disconnects a video that is about to be removed; the caller stops it right away. */
   detach(v: HTMLVideoElement): void {
+    if (!this.sources.has(v)) return
+    this.spare.push(v)
     try {
       this.sources.get(v)?.disconnect()
     } catch {
@@ -378,6 +391,9 @@ export class OutputAudio {
     this.removeTap()
     this.pcmPort = null
     this.removePcm()
+    // These elements are bound to the context that closes here.
+    this.spare.length = 0
+    this.elementNodes = new WeakMap()
     const ctx = this.ctx
     this.ctx = null
     this.node = null
@@ -444,7 +460,7 @@ export class OutputAudio {
     this.fallback = true
     // Elements already connected stay in the graph (disconnecting would silence
     // them for good); only the ones that cannot be connected use their volume.
-    if (this.sources.size === 0) {
+    if (this.sources.size === 0 && this.spare.length === 0) {
       this.node = null
       this.analyser = null
       this.ctx?.close().catch(() => undefined)
