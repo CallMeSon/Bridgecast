@@ -58,7 +58,9 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
   const [crop, setCrop] = useState<{ key: string; rect: CropRect | null } | null>(null)
 
   const cropKey = `${source}:${id}`
-  const cropped = cropStyle(crop && crop.key === cropKey ? crop.rect : null)
+  const cropped = cropStyle(crop && crop.key === cropKey ? crop.rect : null, props.canvas)
+  // A macOS slide show: its poster keeps the slides' shape too (the layer itself stretches).
+  const macSlides = source === 'desktop' && usesDisplayMedia(navigator.userAgent)
   const mediaStyle: React.CSSProperties | undefined = cropped
     ? { ...cropped, objectFit: 'fill' }
     : undefined
@@ -151,7 +153,14 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
         style={mediaStyle}
         data-shown={view.still ? '' : undefined}
       />
-      {view.poster && <img src={poster} alt="" draggable={false} />}
+      {view.poster && (
+        <img
+          src={poster}
+          alt=""
+          draggable={false}
+          style={macSlides ? { objectFit: 'contain' } : undefined}
+        />
+      )}
     </div>
   )
 }

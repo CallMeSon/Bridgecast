@@ -289,6 +289,15 @@ describe('SlideShowManager', () => {
     expect(engine.calls.filter((c) => /^(next|prev|goto):/.test(c))).toEqual(['goto:a:2', 'next:a'])
   })
 
+  it('gives the crop the aspect of the deck slides', async () => {
+    const open = engine.open.bind(engine)
+    const rect = { x: 0, y: 0.1, width: 1, height: 0.9 }
+    engine.open = async (...args) => ({ ...(await open(...args)), crop: rect })
+    decks[0] = { ...decks[0], width: 1440, height: 1080 }
+    await goLive('a')
+    expect(mgr.crop('a')).toEqual({ ...rect, aspect: 4 / 3 })
+  })
+
   it('navigation during a hang is abandoned and the engine is driven again after the restart', async () => {
     await goLive('a')
     engine.hang()

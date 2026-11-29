@@ -134,10 +134,13 @@ export class SlideShowManager {
     return e?.session && !e.closing ? e.session.windowId : null
   }
 
-  /** The slide's part of the captured window (macOS), null = the whole window. */
+  /** The slide's part of the captured window (macOS) with the slides' aspect, null = the whole window. */
   crop(deckId: string): CropRect | null {
     const e = this.entries.get(deckId)
-    return e?.session && !e.closing ? (e.session.crop ?? null) : null
+    const rect = e?.session && !e.closing ? e.session.crop : undefined
+    if (!rect) return null
+    const d = this.decks().find((x) => x.id === deckId)
+    return d?.width && d.height ? { ...rect, aspect: d.width / d.height } : rect
   }
 
   /** Opens the deck's working copy for editing in a normal window. */

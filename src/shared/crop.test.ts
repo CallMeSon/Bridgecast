@@ -7,7 +7,8 @@ describe('cropStyle', () => {
       width: '103.21%',
       height: '103.21%',
       left: '-1.61%',
-      top: '-3.21%'
+      top: '-3.21%',
+      clipPath: 'inset(3.11% 1.55% 0.00% 1.56%)'
     })
   })
 
@@ -16,7 +17,30 @@ describe('cropStyle', () => {
       width: '100.00%',
       height: '100.00%',
       left: '0.00%',
-      top: '0.00%'
+      top: '0.00%',
+      clipPath: 'inset(0.00% 0.00% 0.00% 0.00%)'
+    })
+  })
+
+  const canvas = { width: 1920, height: 1080 }
+  const rect = { x: 0, y: 0.1, width: 1, height: 0.9 }
+
+  it('pillarboxes a 4:3 slide on a 16:9 canvas and clips away the rest of the window', () => {
+    expect(cropStyle({ ...rect, aspect: 4 / 3 }, canvas)).toEqual({
+      width: '75.00%',
+      height: '111.11%',
+      left: '12.50%',
+      top: '-11.11%',
+      clipPath: 'inset(10.00% 0.00% 0.00% 0.00%)'
+    })
+  })
+
+  it('letterboxes a slide wider than the canvas', () => {
+    expect(cropStyle({ x: 0, y: 0, width: 1, height: 1, aspect: 32 / 9 }, canvas)).toMatchObject({
+      width: '100.00%',
+      height: '50.00%',
+      left: '0.00%',
+      top: '25.00%'
     })
   })
 
