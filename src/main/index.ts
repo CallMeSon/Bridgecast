@@ -43,6 +43,7 @@ import {
   detectEngine,
   macosMajorFromDarwin,
   needsX11Relaunch,
+  isBetaApp,
   probeLinux,
   x11CaptureEnv,
   childEnv,
@@ -1946,8 +1947,8 @@ if (process.env['PPT_SHARE_USER_DATA']) {
   // Development runs keep their own library, so test decks never show up in an installed
   // Bridgecast on the same PC (both would otherwise share one userData folder).
   app.setPath('userData', join(app.getPath('appData'), 'bridgecast-dev'))
-} else {
-  // Renamed from PPT Share: carry the old library over once.
+} else if (!isBetaApp(app.getName())) {
+  // Renamed from PPT Share: carry the old library over once (never into a Beta's own folder).
   migrateUserData(app.getPath('userData'), app.getPath('appData'))
 }
 
@@ -1969,7 +1970,9 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(async () => {
-  electronApp.setAppUserModelId('com.bridgecast.app')
+  electronApp.setAppUserModelId(
+    isBetaApp(app.getName()) ? 'com.bridgecast.app.beta' : 'com.bridgecast.app'
+  )
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)

@@ -159,6 +159,9 @@ export function childEnv(
   return out
 }
 
+/** A Bridgecast Beta test build (`app.getName()`: "Bridgecast Beta" or "bridgecast-beta"). */
+export const isBetaApp = (name: string): boolean => /\bbeta\b/i.test(name)
+
 /**
  * Whether this build can update itself: a packaged Windows build, a Linux AppImage, or a Linux
  * `.deb` install. `packageType` is the text of `resources/package-type`, which electron-builder
@@ -176,7 +179,7 @@ export function canSelfUpdate(o: {
   appName?: string
 }): boolean {
   if (!o.packaged || o.env['BRIDGECAST_NO_UPDATE_CHECK'] === '1') return false
-  if (o.appName && /\bbeta\b/i.test(o.appName)) return false
+  if (o.appName && isBetaApp(o.appName)) return false
   if (o.platform === 'win32') return true
   if (o.platform !== 'linux') return false
   return o.env['APPIMAGE'] !== undefined || o.packageType?.trim() === 'deb'

@@ -46,14 +46,15 @@ jobs:
       # typecheck + bundle only; tests run on the developer's PC.
       - run: npm run build
       - name: Package (Bridgecast Beta)
-        # Own app id, name, install folder and data folder, so it installs next to Bridgecast
-        # and never replaces it; the Beta never offers updates (canSelfUpdate is off for a Beta
+        # Own app id, name, exe name (= install folder) and data folder, so it installs next to
+        # Bridgecast and never replaces it; the Beta never offers updates (canSelfUpdate is off for a Beta
         # app name). Bash: npx.cmd under PowerShell may split the quoted name at the space.
         shell: bash
         run: >-
           npx electron-builder --win nsis --x64 --publish never
           -c.appId=com.bridgecast.app.beta
           -c.productName="Bridgecast Beta"
+          -c.win.executableName="Bridgecast Beta"
           -c.extraMetadata.name=bridgecast-beta
           -c.extraMetadata.productName="Bridgecast Beta"
       - name: Check the helpers are packaged
