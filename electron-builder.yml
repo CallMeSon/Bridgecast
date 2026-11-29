@@ -39,6 +39,12 @@ win:
         - Microsoft.Web.WebView2.Core.dll
         - WebView2Loader.dll
         - runtimes/**
+    # Keyboard hook helper for the clicker; build it first: npm run build:key-bridge (or :win)
+    - from: native/key-bridge/bin/Release/net48
+      to: key-bridge
+      filter:
+        - key-bridge.exe
+        - key-bridge.exe.config
   target:
     - nsis
 nsis:

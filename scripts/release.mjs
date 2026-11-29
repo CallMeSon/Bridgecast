@@ -143,11 +143,11 @@ if (
 ) {
   buildCommands.push(['npm', ['run', 'build:bridge']])
 }
-// The installer ships the WebView2 helper too. Rebuild it only when its output is older
-// than its sources: a stale exe must not ship, and rebuilding a running helper fails on
+// The installer ships the WebView2 and keyboard helpers too. Rebuild one only when its output is
+// older than its sources: a stale exe must not ship, and rebuilding a running helper fails on
 // Windows because the app keeps the exe locked.
-function helperIsStale() {
-  const exe = join(root, 'native/web-bridge/bin/Release/net48/web-bridge.exe')
+function helperIsStale(name, shared) {
+  const exe = join(root, `native/${name}/bin/Release/net48/${name}.exe`)
   if (!existsSync(exe)) return true
   const sources = []
   const walk = (dir) => {
@@ -159,18 +159,19 @@ function helperIsStale() {
       } else if (/\.(cs|csproj|manifest)$/i.test(entry.name)) sources.push(full)
     }
   }
-  walk(join(root, 'native/web-bridge'))
-  for (const shared of ['Audio.cs', 'PingPolicy.cs', 'Native.cs']) {
-    sources.push(join(root, 'native/ppt-bridge', shared))
-  }
+  walk(join(root, 'native', name))
+  for (const file of shared) sources.push(join(root, 'native/ppt-bridge', file))
   const built = statSync(exe).mtimeMs
   return sources.some((file) => statSync(file).mtimeMs > built)
 }
-if (platforms.includes('win') && helperIsStale()) {
-  buildCommands.push([
-    'npm',
-    ['run', process.platform === 'win32' ? 'build:web-bridge:win' : 'build:web-bridge']
-  ])
+for (const [name, shared] of [
+  ['web-bridge', ['Audio.cs', 'PingPolicy.cs', 'Native.cs']],
+  ['key-bridge', ['Json.cs']]
+]) {
+  if (platforms.includes('win') && helperIsStale(name, shared)) {
+    const script = process.platform === 'win32' ? `build:${name}:win` : `build:${name}`
+    buildCommands.push(['npm', ['run', script]])
+  }
 }
 for (const platform of platforms) {
   const target = platform === 'win' ? ['--win'] : ['--linux', 'AppImage', 'deb']
