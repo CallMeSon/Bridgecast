@@ -379,6 +379,9 @@ silently.
 - [ ] Transisi antar slide terlihat di output.
 - [ ] Video di slide bergerak dan suaranya keluar di Local, OMT, dan Both; volume deck x master berlaku.
 - [ ] Notifikasi WhatsApp/macOS saat show tidak terdengar di output; suara Bridgecast sendiri tidak dobel.
+- [ ] Suara PowerPoint tidak dobel: helper belum membisukan PowerPoint di Mac (Windows membisukannya). Dengan suara lokal menyala, dengarkan apakah ada gema; saat Black, KV atau mute, PowerPoint harus benar-benar diam.
+- [ ] Deck 4:3 pada Canvas 16:9: slide Native tidak melar (harus sama dengan PNG-nya, dengan bar kiri-kanan).
+- [ ] Windows: pasang Bridgecast Beta di PC yang sudah punya Bridgecast. Folder pasang `Programs\Bridgecast Beta`, Bridgecast lama tetap utuh.
 - [ ] Tidak ada title bar, pita hitam, atau bagian desktop di output, HDMI maupun monitor operator.
 - [ ] Klik terakhir di slide terakhir: output tetap di slide terakhir, tidak pernah layar "End of slide show".
 - [ ] Jendela slideshow PowerPoint tidak muncul di depan jendela operator dan keyboard tetap di Bridgecast setelah deck dibuka (kalau fokus pindah, catat; "Clicker in the background" tetap bekerja).
