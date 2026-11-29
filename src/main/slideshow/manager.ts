@@ -439,15 +439,21 @@ export class SlideShowManager {
       if (n === null || n === 0) return n
       return from.index === want.index || want.step > 0 || Math.abs(n) === 1 ? n : null
     }
-    if (!walked && walkable(cur, to) !== null) {
+    const first = walked ? null : walkable(cur, to)
+    // A fresh session (restart, resume) jumps: walking would put every slide before it on screen.
+    if (first !== null && !(e.settling && Math.abs(first) > 1)) {
       // Hold the engine's in-between positions back while walking (each would replace the
       // operator's newer target); the engine position is reported once the walk ends.
       e.settling = true
       let jump = false
+      // Our own count of where the engine is, so a position event arriving after the reply
+      // never makes us move twice.
+      let at: { index: number; step: number } | null = { index: cur.index, step: cur.step }
+      const key = (p: { index: number; step: number }): string =>
+        `${p.index}:${Math.min(p.step, clicks(p.index))}`
+      /** Positions our own moves have left. */
+      const passed = new Set<string>()
       try {
-        // Our own count of where the engine is, so a position event arriving after the reply
-        // never makes us move twice.
-        let at: { index: number; step: number } | null = { index: cur.index, step: cur.step }
         for (let guard = 0; guard < MAX_WALK * 2 && at; guard++) {
           if (gen !== this.gen) return
           const live = this.state.state.shown
@@ -461,12 +467,17 @@ export class SlideShowManager {
           if (n === 0) return
           const dir = n > 0 ? 1 : -1
           await call(dir > 0 ? e.session.next() : e.session.prev())
+          passed.add(key(at))
           at = stepOnce(walkSlides, at, dir)
         }
       } finally {
         if (!jump && this.entries.get(deckId) === e) {
           e.settling = false
-          if (e.pos) this.onPosition(deckId, e.pos.index, e.pos.step) // the engine position wins once settled
+          const p = e.pos
+          // A report still behind our own moves (lo-bridge reports after its reply) is not
+          // news: keep our count until the real one arrives.
+          if (at && p && passed.has(key(p))) e.pos = at
+          else if (p) this.onPosition(deckId, p.index, p.step) // the engine position wins once settled
         }
       }
       // The target left the operator's path (a jump): goto below, still settling.

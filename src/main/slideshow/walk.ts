@@ -17,7 +17,7 @@ export function walkSteps(
   slides: WalkSlide[],
   from: WalkPos,
   to: WalkPos,
-  max: number,
+  max: number
 ): number | null {
   const fromOrdinal = ordinal(slides, from)
   if (fromOrdinal === null) {

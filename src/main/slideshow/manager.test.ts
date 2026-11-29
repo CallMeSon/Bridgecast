@@ -262,6 +262,33 @@ describe('SlideShowManager', () => {
     expect(app.state.shown?.index).toBe(2) // through all of slide 1's animations to slide 2
   })
 
+  it('a move whose engine position arrives after the reply is not undone or repeated', async () => {
+    await goLive('a')
+    // lo-bridge replies first and reports the position afterwards.
+    const cbs = (engine as unknown as { posCbs: ((p: unknown) => void)[] }).posCbs
+    const real = cbs.splice(0)
+    cbs.push((p) => setTimeout(() => real.forEach((cb) => cb(p)), 50))
+    app.dispatch({ type: 'next' })
+    await flush()
+    expect(app.state.shown?.step).toBe(1) // not pulled back to the stale position
+    mgr.sync() // any other state change before the report arrives
+    await flush()
+    expect(engine.calls.filter((c) => c.startsWith('next:'))).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(app.state.shown?.step).toBe(1)
+  })
+
+  it('a restarted session jumps to the shown slide, not through the slides before it', async () => {
+    await goLive('a')
+    app.dispatch({ type: 'goto', index: 2 })
+    await flush()
+    engine.crash()
+    engine.calls.length = 0
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(app.state.shown?.playback).toBe('native')
+    expect(engine.calls.filter((c) => /^(next|prev|goto):/.test(c))).toEqual(['goto:a:2', 'next:a'])
+  })
+
   it('navigation during a hang is abandoned and the engine is driven again after the restart', async () => {
     await goLive('a')
     engine.hang()
