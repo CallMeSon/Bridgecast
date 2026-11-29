@@ -23,10 +23,11 @@ The user asked explicitly not to hand-build docking, because a custom build woul
 - Panels (except Program) can be **popped out** into an OS window that can be moved to another monitor, and docked back.
 - The layout saves itself and comes back after a restart, including pop-outs.
 - **Reset layout** in View returns to the default layout.
+- **Switch layouts in one click** (added 2026-11-29 by the user): built-in presets plus layouts the operator saves under a name, like Premiere's workspaces. See "Layouts".
+- **Every panel action has a visible button** (added 2026-11-29 by the user): pop out, dock back and close are buttons in the panel header, always visible and keyboard reachable, not only drag gestures or hover. See "Panel header buttons".
 
 ## Non-goals
 
-- Named workspaces (Premiere "Editing", "Audio"). The saved layout is JSON, so they can be added later; not in this work.
 - Floating panels inside the main window (dockview supports it; not needed now).
 - Moving the HDMI/OMT output windows into the layout. Those stay as they are.
 
@@ -109,18 +110,43 @@ Not proven: real OS key presses, closing a pop-out (`onWillClosePopoutWindow`), 
 - Reset layout changes only the layout. Program state, HOLD and what is on air are not touched.
 - Per-window code (`ResizeObserver`, `requestAnimationFrame`, document-level listeners, focus handling, `document.querySelector` calls) is checked in every panel component so it works in the pop-out document. Code that reaches `document` or `window` directly is changed to use the element's `ownerDocument` / `defaultView`.
 
+### Panel header buttons
+
+- Each group header shows buttons on the right (dockview `rightHeaderActionsComponent`) for its active panel:
+  - **Pop out** (in the main window): moves the panel into its own window.
+  - **Dock back** (in a pop-out window): returns the panel to the main window, at the place it came from when that place still exists, else its default place.
+  - **Close**: closes the panel (it can be reopened from View).
+- Program's group shows none of them (Program is locked).
+- The buttons are always visible, not hover-only. Each is a real `<button>` with an accessible name that includes the panel title ("Pop out Audio Mixer"), a tooltip with the same text, a visible focus ring, and Enter/Space activation. Tab order reaches them. Icons follow DESIGN.md.
+- The buttons and drag do the same thing; drag stays available.
+
+### Layouts (presets and saved)
+
+- **Built-in presets**, read-only, defined in the pure layout module:
+  - **Default**: today's arrangement (the default layout above).
+  - **Audio**: Program and the Audio Mixer side by side as the main area, strip under Program, decks and the right column panels grouped as tabs.
+  - **Compact**: for screens under 1280 px wide: fewer columns, decks / up-next / deck-settings / notes grouped as tabs, Program as large as possible.
+  The builder may adjust the exact arrangements of Audio and Compact after a visual check; their purpose stays as written. Presets have no pop-outs (the monitor setup is unknown).
+- **Saved layouts**: "Save current layout as..." asks for a name (1 to 40 characters, trimmed, unique, case-insensitive). Saved layouts can be renamed, deleted (with a confirm), and updated with the current arrangement ("Save changes"). A saved layout keeps its pop-outs and their positions.
+- **One active layout.** The working layout is the active preset or saved layout plus any changes since it was applied. When the working layout differs from its source, View shows it as modified ("Default (modified)").
+- **Switching**: choosing a layout applies it at once. If the working layout has unsaved changes, a confirm offers "Save as...", "Discard" and "Cancel". Switching closes pop-outs that the target does not have (their panels dock into the target) and opens the target's pop-outs (same off-display rule as restore).
+- Switching, saving and deleting change only the layout. Program state, HOLD, what is on air and sound are not touched (same rule as Reset).
+- **Reset layout** returns the working layout to its source (the active preset or saved layout as it was saved). Resetting a preset gives today's Reset behaviour.
+
 ### View menu
 
-- An entry in the header. Follow the existing menu pattern (`OutputMenu.tsx`, keyboard navigation in `menuNav.ts`).
-- Lists every panel with a check mark when it is open. Choosing a closed panel opens it at its default place. Choosing an open panel focuses it (it does not close it; the panel's own close button closes it).
-- Program is listed and always checked; it cannot be unchecked.
-- **Reset layout** at the bottom: confirms first, then closes pop-outs and restores the default.
+- An entry in the header. Follow the existing menu pattern (`OutputMenu.tsx`, keyboard navigation in `menuNav.ts`). Its button shows the active layout name in its tooltip.
+- **Layouts** section at the top: the presets, then saved layouts, as radio items (the active one checked, "(modified)" when changed). Below them: "Save current layout as...", "Save changes" (saved layouts only, enabled when modified), "Rename..." and "Delete..." (saved layouts only).
+- **Panels** section: lists every panel with a check mark when it is open. Choosing a closed panel opens it at its default place. Choosing an open panel focuses it (it does not close it; the panel's close button closes it). Program is listed and always checked; it cannot be unchecked.
+- **Reset layout** at the bottom: confirms first, then closes pop-outs and restores the source of the working layout.
+- Everything in View works from the keyboard (`menuNav.ts`).
 
 ### Persistence
 
-- `api.toJSON()` saved to localStorage under a new key, debounced, on every layout change.
-- On start: `fromJSON`. If it throws or the JSON lacks Program, use the default layout. Unknown panel ids from a newer or older version are dropped.
-- A pure module (no DOM) holds the default layout, the panel registry (id, title, locked) and the validate-and-repair step. It is unit tested.
+- The working layout (`api.toJSON()`) is saved to localStorage under a new key, debounced, on every layout change, together with the id of its source layout.
+- Saved layouts are stored under their own key as `{ id, name, layout }` entries, with a format version.
+- On start: `fromJSON` of the working layout. If it throws or the JSON lacks Program, use the source layout, then the Default preset. Unknown panel ids from a newer or older version are dropped. Saved layouts go through the same validate-and-repair step when applied; one that cannot be repaired is shown as broken and cannot be applied (it can still be deleted).
+- A pure module (no DOM) holds the panel registry (id, title, locked), the presets, the validate-and-repair step, and the saved-layout operations (name rules, save, rename, delete, modified check). It is unit tested.
 
 ## Constraints
 
@@ -141,8 +167,9 @@ Not proven: real OS key presses, closing a pop-out (`onWillClosePopoutWindow`), 
 
 1. Custom protocol loading (needed by pop-out in packaged builds; useful on its own).
 2. dockview with the panel registry, default layout, persistence, View and Reset.
-3. Pop-out with shortcuts, close handling and display recovery.
+3. Pop-out with shortcuts, close handling, display recovery and the panel header buttons.
 4. Audio Mixer as a panel (if it shipped earlier as a right-panel tab, it moves here).
+5. Layouts: presets, saved layouts, switching, and their View menu section.
 
 ## Left to the builder
 
