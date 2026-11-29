@@ -186,6 +186,38 @@ describe('repairLayout', () => {
     }
   })
 
+  it('rebuilds panel state from the registry', () => {
+    const json = copy(defaultFixture)
+    json.panels.program = {}
+    json.panels.audio = { id: 'x', title: { a: 1 }, tabComponent: 'locked', params: { a: 1 } }
+    const { panels } = repaired(json)
+    const preset = presetLayout('default', 1440, 900).panels
+    expect(panels).toEqual(preset)
+  })
+
+  it('never leaves Program hidden, behind a tab or under a maximized group', () => {
+    const json = copy(defaultFixture)
+    const stage = json.grid.root.data[1]
+    json.grid.root.visible = false
+    stage.visible = false
+    stage.data[0].visible = false
+    stage.data[0].data.views = ['program', 'notes']
+    stage.data[0].data.activeView = 'notes'
+    json.grid.maximizedNode = { location: [9, 9] }
+    const layout = repaired(json)
+    expect(JSON.stringify(layout)).not.toContain('"visible"')
+    expect(leafOf(layout, 'program').data.activeView).toBe('program')
+    expect(layout.grid.maximizedNode).toBeUndefined()
+  })
+
+  it('does not throw on absurdly deep input', () => {
+    let node: unknown = { type: 'leaf', size: 1, data: { id: '1', views: ['program'] } }
+    for (let i = 0; i < 20000; i++) node = { type: 'branch', size: 1, data: [node] }
+    const json = copy(defaultFixture)
+    json.grid.root = node
+    expect(repairLayout(json)).toEqual({ ok: false, reason: 'bad-shape' })
+  })
+
   it('does not add a panel the layout does not have', () => {
     const json = copy(defaultFixture)
     leafOf(json, 'audio').data.views = ['deck-settings', 'notes']

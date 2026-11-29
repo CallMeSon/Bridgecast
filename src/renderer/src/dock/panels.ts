@@ -46,6 +46,20 @@ type Orientation = SerializedDockview['grid']['orientation']
 type GridRoot = SerializedDockview['grid']['root']
 type PopoutGroup = NonNullable<SerializedDockview['popoutGroups']>[number]
 
+// Panel state always comes from the registry: a stored one may be old or corrupt.
+function panelState(id: PanelId): SerializedDockview['panels'][string] {
+  const { title, locked } = PANELS.find((p) => p.id === id)!
+  return {
+    id,
+    contentComponent: id,
+    title,
+    renderer: 'always',
+    minimumWidth: id === 'program' ? 420 : 200,
+    minimumHeight: 120,
+    ...(locked && { tabComponent: 'locked' })
+  }
+}
+
 export function presetLayout(
   id: PresetId,
   width: number,
@@ -92,19 +106,6 @@ export function presetLayout(
     ]
   }
 
-  const panels: SerializedDockview['panels'] = {}
-  for (const p of PANELS) {
-    panels[p.id] = {
-      id: p.id,
-      contentComponent: p.id,
-      title: p.title,
-      renderer: 'always',
-      minimumWidth: p.id === 'program' ? 420 : 200,
-      minimumHeight: 120,
-      ...(p.locked && { tabComponent: 'locked' })
-    }
-  }
-
   return {
     grid: {
       root: { type: 'branch', data: columns, size: height } as unknown as GridRoot,
@@ -112,7 +113,7 @@ export function presetLayout(
       height,
       orientation: 'HORIZONTAL' as Orientation
     },
-    panels,
+    panels: Object.fromEntries(PANELS.map((p) => [p.id, panelState(p.id)])),
     activeGroup: 'g-program'
   }
 }
@@ -140,11 +141,20 @@ const isGrid = (v: unknown): v is { root: Node & { type: 'branch' } } & Record<s
 const groupsOf = (node: Node): Group[] =>
   node.type === 'leaf' ? [node.data] : node.data.flatMap(groupsOf)
 
-export function repairLayout(
-  json: unknown
-):
+type Repaired =
   | { ok: true; layout: SerializedDockview }
-  | { ok: false; reason: 'bad-shape' | 'no-program' | 'program-in-popout' } {
+  | { ok: false; reason: 'bad-shape' | 'no-program' | 'program-in-popout' }
+
+// Never throws: absurdly deep input overflows the stack.
+export function repairLayout(json: unknown): Repaired {
+  try {
+    return repair(json)
+  } catch {
+    return { ok: false, reason: 'bad-shape' }
+  }
+}
+
+function repair(json: unknown): Repaired {
   if (!isObject(json) || !isGrid(json.grid) || !isObject(json.panels)) {
     return { ok: false, reason: 'bad-shape' }
   }
@@ -163,7 +173,11 @@ export function repairLayout(
     const out: Group = { ...g, views }
     if (!views.length) delete out.activeView
     else if (!views.includes(out.activeView as string)) out.activeView = views[0]
-    if (views.includes('program')) out.locked = 'no-drop-target'
+    if (views.includes('program')) {
+      // Never behind another tab.
+      out.activeView = 'program'
+      out.locked = 'no-drop-target'
+    }
     return out
   }
   const prune = (node: Node): Node | null => {
@@ -185,7 +199,9 @@ export function repairLayout(
     let next: Record<string, unknown> | null = null
     if (isGrid(p.grid)) {
       const root = prune(p.grid.root)
-      if (root) next = { ...p, grid: { ...p.grid, root } }
+      const grid: Record<string, unknown> = { ...p.grid, root }
+      delete grid.maximizedNode
+      if (root) next = { ...p, grid }
     } else if (isGroup(p.data)) {
       const data = group(p.data)
       if (data) next = { ...p, data }
@@ -200,18 +216,27 @@ export function repairLayout(
     return { ok: false, reason: 'no-program' }
   }
 
-  const panels: Record<string, unknown> = {}
-  for (const id of Object.keys(source)) {
-    if (!placed.has(id)) continue
-    panels[id] = {
-      ...(source[id] as object),
-      id,
-      renderer: 'always',
-      ...(id === 'program' && { tabComponent: 'locked' })
-    }
+  // Never hidden: neither Program's group nor a branch above it.
+  const reveal = (node: Node): boolean => {
+    const found =
+      node.type === 'leaf'
+        ? node.data.views.includes('program')
+        : node.data.map(reveal).includes(true)
+    if (found) delete node.visible
+    return found
   }
+  reveal(root)
 
-  const layout: Record<string, unknown> = { ...json, grid: { ...json.grid, root }, panels }
+  const panels = Object.fromEntries(
+    Object.keys(source)
+      .filter((id) => placed.has(id))
+      .map((id) => [id, panelState(id as PanelId)])
+  )
+  // A maximized group can cover Program, and a stale location makes fromJSON throw.
+  const grid: Record<string, unknown> = { ...json.grid, root }
+  delete grid.maximizedNode
+
+  const layout: Record<string, unknown> = { ...json, grid, panels }
   delete layout.floatingGroups
   delete layout.edgeGroups
   if (popouts.length) layout.popoutGroups = popouts
