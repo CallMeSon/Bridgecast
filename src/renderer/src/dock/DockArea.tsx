@@ -68,18 +68,23 @@ interface GridNode {
 // A window resize goes to Program, so the other panels keep their size (as the three columns
 // did). dockview 8.10.0 (pinned) has no public option for a group's splitview priority: these
 // are private fields, and layout.mjs checks the result.
+// A change in dockview's internals only skips the tweak: the console still works.
 function growProgram(api: DockviewApi): void {
-  const group = api.getPanel('program')?.group
-  if (!group) return
-  ;(group as unknown as { _priority: string })._priority = 'high'
-  // Branches cache their children's priority.
-  const forget = (node: GridNode): void => {
-    node._cachedPriority = undefined
-    node.children?.forEach(forget)
+  try {
+    const group = api.getPanel('program')?.group
+    if (!group) return
+    ;(group as unknown as { _priority: string })._priority = 'high'
+    // Branches cache their children's priority.
+    const forget = (node: GridNode): void => {
+      node._cachedPriority = undefined
+      node.children?.forEach(forget)
+    }
+    forget(
+      (api as unknown as { component: { gridview: { root: GridNode } } }).component.gridview.root
+    )
+  } catch (e) {
+    console.warn('Program priority tweak skipped', e)
   }
-  forget(
-    (api as unknown as { component: { gridview: { root: GridNode } } }).component.gridview.root
-  )
 }
 
 async function applyTo(api: DockviewApi, layout: SerializedDockview): Promise<void> {

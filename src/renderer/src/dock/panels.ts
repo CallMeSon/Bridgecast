@@ -39,6 +39,8 @@ interface Group {
   views: string[]
   activeView?: string
   locked?: 'no-drop-target'
+  // Program's group has no tab header (ruling R6): the monitor gets the 32 px back.
+  hideHeader?: boolean
 }
 
 type Node =
@@ -79,7 +81,10 @@ export function presetLayout(
       views,
       activeView: tab && views.includes(tab) ? tab : views[0]
     }
-    if (views[0] === 'program') data.locked = 'no-drop-target'
+    if (views[0] === 'program') {
+      data.locked = 'no-drop-target'
+      data.hideHeader = true
+    }
     return { type: 'leaf', data, size }
   }
   const column = (size: number, ...data: Node[]): Node => ({ type: 'branch', data, size })
@@ -90,7 +95,9 @@ export function presetLayout(
   let columns: Node[]
   if (id === 'default') {
     const { left, right, strip } = sizes
-    // Tall enough for the Up next card (16:9 of the padded column) and the deck buttons.
+    // Tall enough for the Up next card (16:9 of the column minus 40 px of side padding) plus
+    // 224 px: the group's tab bar (32) and what sits under the card (deck buttons and paddings),
+    // measured at 640 px high, where less clipped the buttons.
     const card = Math.round(((right - 40) * 9) / 16)
     const upper = Math.max(120, Math.min(224 + card, height - 200))
     columns = [
@@ -183,6 +190,7 @@ function repair(json: unknown): Repaired {
       // Never behind another tab.
       out.activeView = 'program'
       out.locked = 'no-drop-target'
+      out.hideHeader = true
     }
     return out
   }

@@ -66,6 +66,8 @@ describe('presets', () => {
         }
         expect(layout.panels.program.tabComponent).toBe('locked')
         expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
+        expect(leafOf(layout, 'program').data.hideHeader).toBe(true)
+        expect(leafOf(layout, 'strip').data.hideHeader).toBeUndefined()
       }
     })
   }
@@ -118,6 +120,7 @@ describe('repairLayout', () => {
       expect(layout.panels.audio.renderer).toBe('always')
       expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
     }
+    expect(leafOf(repaired(defaultFixture), 'program').data.hideHeader).toBe(true)
     expect(repaired(popoutFixture).popoutGroups).toEqual(popoutFixture.popoutGroups)
   })
 

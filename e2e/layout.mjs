@@ -854,7 +854,10 @@ try {
       )
       const hidden = []
       for (const [panel, root] of Object.entries(ROOTS)) {
-        await win.locator(`[data-tab-panel-id=${panel}]`).click({ timeout: SHORT_WAIT })
+        // Program has no tab (its header is hidden): it is always the one on screen.
+        if (panel !== 'program') {
+          await win.locator(`[data-tab-panel-id=${panel}]`).click({ timeout: SHORT_WAIT })
+        }
         await sleep(100)
         const shown = await win.evaluate((sel) => {
           const e = document.querySelector(sel)
@@ -874,15 +877,15 @@ try {
   // ---- Dock tabs: Program stays, and keys on a tab never reach the Program.
   await phase('dock keys', async () => {
     const tab = (id) => win.locator(`[data-tab-panel-id=${id}]`)
-    check(
-      'the Program tab has no close button',
-      (await tab('program').locator('.dv-default-tab-action').count()) === 0
-    )
+    // Program's tab header is hidden: no tab and no close control can be seen in its group.
+    const seen = await win.evaluate(() => {
+      const g = document.querySelector('[data-tab-panel-id=program]').closest('.dv-groupview')
+      const shown = (sel) => [...g.querySelectorAll(sel)].filter((e) => e.offsetParent).length
+      return { tabs: shown('.dv-tab'), close: shown('.dv-default-tab-action') }
+    })
+    check('Program has no tab and no close control', seen.tabs === 0 && seen.close === 0)
     const before = await prog()
-    await tab('program').focus()
-    for (const key of ['Delete', 'Backspace', 'Space', 'Enter', 'ArrowRight', 'ArrowDown']) {
-      await win.keyboard.press(key)
-    }
+    for (const key of ['Delete', 'Backspace']) await win.keyboard.press(key)
     await sleep(300)
     check('Delete does not close Program', (await tab('program').count()) === 1)
     await tab('deck-settings').focus()
@@ -896,12 +899,6 @@ try {
     await sleep(400)
     check('after a mouse click on a tab, Space still takes Next', (await prog()) !== before)
     await api('dispatch', { type: 'prev' })
-    // Program cannot be dragged out of its place.
-    const home = await tab('program').boundingBox()
-    await tab('program').dragTo(win.locator('[data-testid=right-panel]'), { timeout: SHORT_WAIT })
-    await sleep(300)
-    const after = await tab('program').boundingBox()
-    check('Program cannot be dragged away', after.x === home.x && after.y === home.y)
     await tab('deck-settings').click()
   })
 
