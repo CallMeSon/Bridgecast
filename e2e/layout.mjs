@@ -335,17 +335,13 @@ let eventId = ''
 let pdfId = ''
 let webId = ''
 
-/** Applies a preset layout (DockArea's e2e hook). */
+/** Applies a preset layout (window.__dock, on with PPT_OUTPUT_DUMP). */
 const preset = async (id) => {
-  await win.evaluate((p) => window.__pptDock.preset(p), id)
+  await win.evaluate((p) => window.__dock.preset(p), id)
   await sleep(400)
 }
 
 try {
-  await win.addInitScript(() => {
-    window.__pptDock = {}
-  })
-  await win.reload()
   await win.waitForSelector('[data-testid=home]', { timeout: 30000 })
   if (!(await setTheme('light'))) {
     failed++

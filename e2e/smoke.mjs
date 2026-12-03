@@ -2993,10 +2993,16 @@ try {
     !narrow.sideways && narrow.inside,
     `narrow Program (${Math.round(narrow.width)}px): all controls visible, no sideways scroll`
   )
-  // The layout is not saved yet: a reload brings the default one back.
+  // The layout is saved (400 ms after the change): a reload brings the same one back.
+  const saved = await widths()
+  await sleep(700)
   await win.reload()
   await win.waitForSelector('.th')
-  check(Math.abs((await widths()).left - w0.left) <= 1, 'a reload restores the default widths')
+  await sleep(500)
+  check(Math.abs((await widths()).left - saved.left) <= 2, 'a reload restores the saved widths')
+  // Back to the default widths for the rest of the run.
+  await dragDecks(w0.left - (await widths()).left)
+  check(Math.abs((await widths()).left - w0.left) <= 3, 'the Decks panel is back at its default')
   await win.locator('.stage-col').click({ position: { x: 40, y: 5 } })
 
   await win.screenshot({ path: shot })

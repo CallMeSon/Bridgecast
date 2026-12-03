@@ -1,6 +1,6 @@
 // The console's panel host. dockview does docking, tabs, sizes and serialisation; this file
 // applies the start layout and keeps Program locked.
-import { memo, useImperativeHandle, useRef } from 'react'
+import { memo, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import {
   DockviewReact,
   type DockviewApi,
@@ -8,6 +8,7 @@ import {
   type DockviewTheme,
   type SerializedDockview
 } from 'dockview-react'
+import { createLayoutSaver } from './layout-saver'
 import { PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
 import {
   legacyActiveTab,
@@ -15,16 +16,40 @@ import {
   panelState,
   placementFor,
   presetLayout,
+  PRESETS,
+  repairLayout,
+  sameLayout,
+  signature,
   type PanelId,
-  type PresetId
+  type PresetId,
+  type Signature
 } from './panels'
+import { LAYOUTS_KEY, parseStore, parseWorking, WORKING_KEY } from './saved-layouts'
+
+export interface DockSource {
+  id: string
+  modified: boolean
+}
 
 export interface DockHandle {
   api(): DockviewApi | null
   /** Shows a panel; a closed one reopens at its default place. */
   openPanel(id: PanelId): void
+  /** Puts a (repaired) layout on screen; the screen then counts as unmodified. */
   apply(layout: SerializedDockview): Promise<void>
+  /** Which layout the screen started from, and whether it moved away from it. */
+  source(): DockSource
+  /**
+   * Names the layout the screen now shows and rebaselines from it. `modified: true` instead
+   * leaves no baseline: the screen shows as modified until the next apply or setSource.
+   */
+  setSource(id: string, opts?: { modified?: boolean }): void
+  onSourceChange(cb: (source: DockSource) => void): () => void
 }
+
+const SAVE_DELAY_MS = 400
+// A window resize can change proportions (minimum sizes): it does not count as a change.
+const RESIZE_SETTLE_MS = 500
 
 const THEME: DockviewTheme = { name: 'bridgecast', className: 'dockview-theme-bridgecast' }
 
@@ -93,6 +118,19 @@ async function applyTo(api: DockviewApi, layout: SerializedDockview): Promise<vo
   await api.popoutRestorationPromise
 }
 
+// signature() throws on what is not a layout: only dockview's own output goes in, and a failure
+// still must not take the console down.
+function liveSignature(api: DockviewApi): Signature | null {
+  try {
+    return signature(api.toJSON())
+  } catch {
+    return null
+  }
+}
+
+const e2eOn = (): boolean =>
+  new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('e2e') === '1'
+
 export const DockArea = memo(function DockArea({
   handleRef,
   onOpenPanels
@@ -102,10 +140,49 @@ export const DockArea = memo(function DockArea({
 }): React.JSX.Element {
   const apiRef = useRef<DockviewApi | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
+  const disposeRef = useRef<(() => void) | null>(null)
+  // What the screen started from. baseline null: nothing to compare with, so it is modified.
+  const state = useRef({
+    ready: false,
+    sourceId: 'default',
+    baseline: null as Signature | null,
+    cleanAtResize: false,
+    resizeUntil: 0,
+    announced: { id: 'default', modified: false } as DockSource,
+    listeners: new Set<(s: DockSource) => void>(),
+    // Set below: the handle and onReady need each other.
+    announce: (): void => {},
+    save: (): void => {}
+  }).current
 
-  useImperativeHandle(
-    handleRef,
-    () => ({
+  const size = (): [number, number] => [hostRef.current!.clientWidth, hostRef.current!.clientHeight]
+
+  const isModified = (): boolean => {
+    const api = apiRef.current
+    const live = api && liveSignature(api)
+    return !live || !state.baseline || !sameLayout(live, state.baseline)
+  }
+
+  const handle = useMemo<DockHandle>(() => {
+    // Tells the listeners when the source or its modified state changed.
+    const announce = (): void => {
+      const now = { id: state.sourceId, modified: isModified() }
+      if (now.id === state.announced.id && now.modified === state.announced.modified) return
+      state.announced = now
+      state.listeners.forEach((cb) => cb(now))
+    }
+    const rebaseline = (): void => {
+      const api = apiRef.current
+      state.baseline = api ? liveSignature(api) : null
+    }
+    const applyLayout = async (layout: SerializedDockview): Promise<void> => {
+      if (!apiRef.current) return
+      await applyTo(apiRef.current, layout)
+      rebaseline()
+      announce()
+    }
+    state.announce = announce
+    return {
       api: () => apiRef.current,
       openPanel: (id) => {
         const api = apiRef.current
@@ -113,17 +190,32 @@ export const DockArea = memo(function DockArea({
         const panel = api.getPanel(id)
         if (panel) return panel.api.setActive()
         const open = new Set(api.panels.map((p) => p.id as PanelId))
-        const { contentComponent, ...state } = panelState(id)
-        api.addPanel({ ...state, component: contentComponent!, position: placementFor(id, open) })
+        const { contentComponent, ...panel0 } = panelState(id)
+        api.addPanel({ ...panel0, component: contentComponent!, position: placementFor(id, open) })
       },
-      apply: async (layout) => {
-        if (apiRef.current) await applyTo(apiRef.current, layout)
+      apply: applyLayout,
+      source: () => ({ id: state.sourceId, modified: state.ready ? isModified() : false }),
+      setSource: (id, opts) => {
+        state.sourceId = id
+        if (opts?.modified) state.baseline = null
+        else rebaseline()
+        announce()
+        state.save()
+      },
+      onSourceChange: (cb) => {
+        state.listeners.add(cb)
+        return () => void state.listeners.delete(cb)
       }
-    }),
-    []
-  )
+    }
+    // state and isModified only read refs: the handle never changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useImperativeHandle(handleRef, () => handle, [handle])
+  useEffect(() => () => disposeRef.current?.(), [])
 
   const onReady = ({ api }: DockviewReadyEvent): void => {
+    disposeRef.current?.()
     apiRef.current = api
     api.onWillDragPanel((e) => {
       if (e.panel.id === 'program') e.nativeEvent.preventDefault()
@@ -131,28 +223,149 @@ export const DockArea = memo(function DockArea({
     api.onWillDragGroup((e) => {
       if (e.group.panels.some((p) => p.id === 'program')) e.nativeEvent.preventDefault()
     })
-    api.onDidLayoutChange(() => {
-      growProgram(api)
-      onOpenPanels?.(new Set(api.panels.map((p) => p.id as PanelId)))
+
+    const saver = createLayoutSaver({
+      write: (json) => {
+        try {
+          localStorage.setItem(WORKING_KEY, json)
+        } catch {
+          // Storage full or blocked: the layout is just not remembered.
+        }
+      },
+      delayMs: SAVE_DELAY_MS
     })
+    const persist = (): void => {
+      if (!state.ready) return
+      saver.save(() =>
+        JSON.stringify({ sourceId: state.sourceId, layout: api.toJSON(), baseline: state.baseline })
+      )
+    }
+    state.save = persist
 
-    const size = (): [number, number] => [
-      hostRef.current!.clientWidth,
-      hostRef.current!.clientHeight
+    // A resize that began on an unmodified layout is not a change: the new proportions become
+    // the baseline. Never when there is no baseline (modified until applied).
+    const rebaselineAfterResize = (): void => {
+      if (state.cleanAtResize && state.baseline) state.baseline = liveSignature(api)
+    }
+    const changed = (): void => {
+      if (!state.ready) return
+      if (Date.now() < state.resizeUntil) rebaselineAfterResize()
+      state.announce()
+      persist()
+    }
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
+    // dockview does not always report a plain resize as a layout change: look once more at the end.
+    const settleResize = (): void => {
+      state.resizeUntil = Date.now() + RESIZE_SETTLE_MS
+      clearTimeout(settleTimer)
+      settleTimer = setTimeout(() => {
+        rebaselineAfterResize()
+        state.announce()
+        persist()
+      }, RESIZE_SETTLE_MS + 20)
+    }
+    const onResize = (): void => {
+      if (!state.ready) return
+      if (Date.now() >= state.resizeUntil) state.cleanAtResize = !isModified()
+      settleResize()
+    }
+    // Before the first apply: this listener must run before dockview's own pop-out teardown,
+    // which docks the pop-outs back when the window closes; that must not reach the store.
+    const onUnload = (): void => {
+      saver.flush()
+      saver.freeze()
+    }
+    window.addEventListener('beforeunload', onUnload)
+    window.addEventListener('pagehide', onUnload)
+    window.addEventListener('resize', onResize)
+    const subs = [
+      api.onDidLayoutChange(() => {
+        growProgram(api)
+        onOpenPanels?.(new Set(api.panels.map((p) => p.id as PanelId)))
+        changed()
+      }),
+      api.onDidPopoutGroupPositionChange(changed)
     ]
-    const [width, height] = size()
-    // Sizes and tab of the three-column console carry over.
-    void applyTo(
-      api,
-      presetLayout('default', width, height, {
-        sizes: legacySizes(stored('panel-layout'), width, height),
-        activeTab: legacyActiveTab(stored('panel-tab'))
-      })
-    )
+    disposeRef.current = () => {
+      window.removeEventListener('beforeunload', onUnload)
+      window.removeEventListener('pagehide', onUnload)
+      window.removeEventListener('resize', onResize)
+      subs.forEach((d) => d.dispose())
+      clearTimeout(settleTimer)
+      saver.flush()
+      disposeRef.current = null
+    }
 
-    // e2e hook (layout.mjs): applies a preset once a test has set `window.__pptDock = {}`.
-    const hook = (window as { __pptDock?: { preset?(id: PresetId): Promise<void> } }).__pptDock
-    if (hook) hook.preset = (id) => applyTo(api, presetLayout(id, ...size()))
+    const [width, height] = size()
+    const tryApply = async (layout: SerializedDockview): Promise<boolean> => {
+      try {
+        await applyTo(api, layout)
+        return true
+      } catch (e) {
+        console.warn('layout could not be applied', e)
+        return false
+      }
+    }
+    const restore = async (): Promise<void> => {
+      const working = parseWorking(stored(WORKING_KEY))
+      let source = 'default'
+      if (working) {
+        const repaired = repairLayout(working.layout)
+        if (repaired.ok && (await tryApply(repaired.layout))) {
+          // A layout equal to its baseline is rebaselined from the live one: sizes round off.
+          const saved = signature(repaired.layout)
+          // No stored baseline: it stays modified until the next apply (see setSource).
+          const keep = working.baseline && !sameLayout(saved, working.baseline)
+          state.sourceId = working.sourceId
+          state.baseline = working.baseline === null || keep ? working.baseline : liveSignature(api)
+          return
+        }
+        source = working.sourceId
+      }
+      // The layout it came from, then Default.
+      // Default is built below, with the old three-column sizes.
+      const preset = PRESETS.find((p) => p.id === source && p.id !== 'default')
+      let layout: SerializedDockview | null = preset ? presetLayout(preset.id, width, height) : null
+      if (!layout && working) {
+        const entry = parseStore(stored(LAYOUTS_KEY)).layouts.find((l) => l.id === source)
+        const repaired = entry ? repairLayout(entry.layout) : null
+        if (repaired?.ok) layout = repaired.layout
+      }
+      if (layout && (await tryApply(layout))) {
+        state.sourceId = source
+        state.baseline = liveSignature(api)
+        return
+      }
+      // Sizes and tab of the three-column console carry over.
+      await tryApply(
+        presetLayout('default', width, height, {
+          sizes: legacySizes(stored('panel-layout'), width, height),
+          activeTab: legacyActiveTab(stored('panel-tab'))
+        })
+      )
+      state.sourceId = 'default'
+      state.baseline = liveSignature(api)
+    }
+    void restore()
+      .catch((e) => console.warn('layout restore failed', e))
+      .then(() => {
+        // The first layout pass at the real size can shift proportions too.
+        state.cleanAtResize = !isModified()
+        settleResize()
+        state.ready = true
+        state.announced = { id: state.sourceId, modified: isModified() }
+        state.listeners.forEach((cb) => cb(state.announced))
+        persist()
+      })
+
+    // e2e only (PPT_OUTPUT_DUMP adds e2e=1 to the hash): the tests drive the dock through this.
+    if (e2eOn()) {
+      const preset = async (id: PresetId): Promise<void> => {
+        await handle.apply(presetLayout(id, ...size()))
+        handle.setSource(id)
+      }
+      ;(window as unknown as { __dock?: unknown }).__dock = { ...handle, preset }
+    }
   }
 
   return (

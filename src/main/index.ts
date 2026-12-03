@@ -1966,7 +1966,9 @@ function createWindow(onReady?: () => void): BrowserWindow {
   // PPT_OUTPUT_DUMP and PPT_SKIP_TOUR=1 (e2e) also skip the first-run tour (`skipTour=1`).
   const hashParams = [
     process.env['PPT_SKIP_HOME'] === '1' ? 'skipHome=1' : '',
-    process.env['PPT_OUTPUT_DUMP'] || process.env['PPT_SKIP_TOUR'] === '1' ? 'skipTour=1' : ''
+    process.env['PPT_OUTPUT_DUMP'] || process.env['PPT_SKIP_TOUR'] === '1' ? 'skipTour=1' : '',
+    // The dock's test hook (window.__dock) exists only with this.
+    process.env['PPT_OUTPUT_DUMP'] ? 'e2e=1' : ''
   ].filter(Boolean)
   const hash = hashParams.length ? `/?${hashParams.join('&')}` : ''
   void loadRenderer(mainWindow, hash)
