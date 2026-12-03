@@ -242,8 +242,9 @@ try {
   )
   await sleep(1500)
 
-  const newShows = () =>
-    pptWindows().filter((h) => !framesBefore.split(' ').some((f) => f.startsWith(`${h}:`)))
+  // A show is a PowerPoint frame that did not exist before, or one that did and was changed (stripped): a PowerPoint
+  // with no document (Home screen) turns its one blank frame into the show instead of opening a new window.
+  const newShows = () => pptWindows().filter((h) => !framesBefore.split(' ').includes(frameOf(h)))
   const out = Number(
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()

@@ -264,8 +264,9 @@ export class SlideShowManager {
         if (e.closing) return this.finishClose(e)
         this.afterOpen(deckId)
       },
-      () => {
+      (err) => {
         if (this.entries.get(deckId) !== e) return
+        console.warn('[slideshow] open failed:', deckId, err instanceof Error ? err.message : err)
         this.entries.delete(deckId)
         this.notifyGone(deckId)
         this.blocked.add(deckId)

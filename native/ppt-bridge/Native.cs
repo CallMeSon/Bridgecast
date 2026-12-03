@@ -40,12 +40,25 @@ namespace PptBridge
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
-        public const int SW_RESTORE = 9;
+        public const int SW_RESTORE = 9, SW_SHOWMINIMIZED = 2, SW_SHOWMAXIMIZED = 3, SW_SHOWNA = 8, SW_SHOWMINNOACTIVE = 7;
+        public const int WS_VISIBLE = 0x10000000;
         [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
         public static readonly IntPtr PER_MONITOR_AWARE_V2 = new IntPtr(-4);
         [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+        [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int attr, out int value, int size);
         public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1, DWMWA_BORDER_COLOR = 34,
-            DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
+            DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE), DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WINDOWPLACEMENT
+        {
+            public int length, flags, showCmd, ptMinX, ptMinY, ptMaxX, ptMaxY, left, top, right, bottom;
+        }
+        [DllImport("user32.dll")] public static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+        [DllImport("user32.dll")] public static extern bool SetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+        [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
+        public const uint GW_HWNDPREV = 3;
+        public static readonly IntPtr HWND_TOP = IntPtr.Zero;
 
         /// <summary>
         /// Visible top-level PPTFrameClass windows of the given processes (editing windows and window-mode
