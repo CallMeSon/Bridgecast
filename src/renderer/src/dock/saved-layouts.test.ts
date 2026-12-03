@@ -3,6 +3,7 @@ import { presetLayout, signature } from './panels'
 import {
   BACKUP_KEY,
   checkName,
+  hasSource,
   isBroken,
   parseStore,
   parseWorking,
@@ -199,5 +200,18 @@ describe('sourceLabel', () => {
     expect(sourceLabel(store, 'a', false)).toBe('Show')
     expect(sourceLabel(store, 'default', true)).toBe('Default (modified)')
     expect(sourceLabel(store, 'gone', false)).toBe('Default')
+  })
+})
+
+describe('hasSource', () => {
+  it('recognizes presets and saved layouts, rejects missing or unreadable stores', () => {
+    expect(hasSource(store, 'default')).toBe(true)
+    expect(hasSource(store, 'audio')).toBe(true)
+    expect(hasSource(store, 'a')).toBe(true)
+    expect(hasSource(store, 'gone')).toBe(false)
+    const newer = parseStore('{"version":2,"layouts":[{"id":"a","name":"Future","layout":{}}]}')
+    expect(hasSource(newer, 'a')).toBe(false)
+    expect(hasSource(newer, 'default')).toBe(true)
+    expect(hasSource(parseStore('{not json'), 'a')).toBe(false)
   })
 })

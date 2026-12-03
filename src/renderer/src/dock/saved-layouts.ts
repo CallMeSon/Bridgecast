@@ -146,6 +146,10 @@ export function parseWorking(raw: string | null): Working | null {
   return { sourceId, layout, baseline: isSignature(baseline) ? baseline : null }
 }
 
+export function hasSource(store: Store, id: string): boolean {
+  return PRESETS.some((p) => p.id === id) || store.layouts.some((l) => l.id === id)
+}
+
 export function sourceLabel(store: Store, sourceId: string, modified: boolean): string {
   const name = [...PRESETS, ...store.layouts].find((l) => l.id === sourceId)?.name ?? 'Default'
   return modified ? `${name} (modified)` : name

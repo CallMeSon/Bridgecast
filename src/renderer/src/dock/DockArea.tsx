@@ -29,6 +29,7 @@ import {
   presetLayout,
   PRESETS,
   repairLayout,
+  sameIds,
   sameLayout,
   signature,
   type PanelId,
@@ -36,7 +37,7 @@ import {
   type Signature
 } from './panels'
 import { rebaselineAfterResize } from './resize'
-import { LAYOUTS_KEY, parseStore, parseWorking, WORKING_KEY } from './saved-layouts'
+import { hasSource, LAYOUTS_KEY, parseStore, parseWorking, WORKING_KEY } from './saved-layouts'
 
 export interface DockSource {
   id: string
@@ -180,8 +181,10 @@ export const DockArea = memo(function DockArea({
     pending: 0,
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
+    openPanels: null as ReadonlySet<PanelId> | null,
     // Set below: the handle and onReady need each other.
     announce: (): void => {},
+    reportOpenPanels: (() => {}) as (force?: boolean) => void,
     save: (): void => {}
   }).current
 
@@ -220,10 +223,13 @@ export const DockArea = memo(function DockArea({
     const rebaseline = (): void => takeBaseline()
     const applyLayout = async (layout: SerializedDockview, to = state.sourceId): Promise<void> => {
       if (!apiRef.current) return
+      const before = state.openPanels
       await applyTo(apiRef.current, layout)
       state.sourceId = to
       rebaseline()
       announce()
+      // Keep the first call after a layout switch even if the open panel set matches.
+      if (state.openPanels === before) state.reportOpenPanels(true)
       state.save()
     }
     const switchTo = (id: string): Promise<void> =>
@@ -300,9 +306,17 @@ export const DockArea = memo(function DockArea({
   // The tab key rules (see tabKeyPolicy) on the main window and on every pop-out.
   useEffect(() => operatorWindows.each(installTabKeys), [])
 
-  const onReady = ({ api }: DockviewReadyEvent): void => {
+    const onReady = ({ api }: DockviewReadyEvent): void => {
     disposeRef.current?.()
     apiRef.current = api
+    state.openPanels = null
+    const reportOpenPanels = (force = false): void => {
+      const next = new Set(api.panels.map((p) => p.id as PanelId))
+      if (!force && state.openPanels && sameIds(state.openPanels, next)) return
+      state.openPanels = next
+      onOpenPanels(next)
+    }
+    state.reportOpenPanels = reportOpenPanels
     api.onWillDragPanel((e) => {
       if (e.panel.id === 'program') e.nativeEvent.preventDefault()
     })
@@ -421,7 +435,7 @@ export const DockArea = memo(function DockArea({
       }),
       api.onDidLayoutChange(() => {
         growProgram(api)
-        onOpenPanels(new Set(api.panels.map((p) => p.id as PanelId)))
+        reportOpenPanels()
         changed()
       }),
       api.onDidPopoutGroupPositionChange(changed),
@@ -471,13 +485,20 @@ export const DockArea = memo(function DockArea({
       if (working) {
         const repaired = repairLayout(working.layout)
         if (repaired.ok && (await tryApply(repaired.layout))) {
-          // A layout equal to its baseline is rebaselined from the live one: sizes round off.
-          const saved = signature(repaired.layout)
-          // No stored baseline: it stays modified until the next apply (see setSource).
-          const keep = working.baseline && !sameLayout(saved, working.baseline)
-          state.sourceId = working.sourceId
-          takeBaseline()
-          if (working.baseline === null || keep) state.baseline = working.baseline
+          if (hasSource(parseStore(stored(LAYOUTS_KEY)), working.sourceId)) {
+            // A layout equal to its baseline is rebaselined from the live one: sizes round off.
+            const saved = signature(repaired.layout)
+            // No stored baseline: it stays modified until the next apply (see setSource).
+            const keep = working.baseline && !sameLayout(saved, working.baseline)
+            state.sourceId = working.sourceId
+            takeBaseline()
+            if (working.baseline === null || keep) state.baseline = working.baseline
+          } else {
+            // The saved layout it came from is gone (unreadable or newer store): behave like deleting it.
+            state.sourceId = 'default'
+            takeBaseline()
+            state.baseline = null
+          }
           return
         }
         source = working.sourceId
@@ -512,7 +533,7 @@ export const DockArea = memo(function DockArea({
         state.announced = { id: state.sourceId, modified: isModified() }
         state.listeners.forEach((cb) => cb(state.announced))
         // A restored layout may have panels closed: the View menu must know at once.
-        onOpenPanels(new Set(api.panels.map((p) => p.id as PanelId)))
+        reportOpenPanels()
         persist()
       })
 

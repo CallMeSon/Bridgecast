@@ -10,6 +10,7 @@ import {
   presetLayout,
   PRESETS,
   repairLayout,
+  sameIds,
   sameLayout,
   signature
 } from './panels'
@@ -335,5 +336,14 @@ describe('legacy settings and placement', () => {
       referencePanel: 'program',
       direction: 'left'
     })
+  })
+
+  it('compares open panel id sets', () => {
+    expect(sameIds(new Set(['program', 'decks']), new Set(['program', 'decks']))).toBe(true)
+    expect(sameIds(new Set(['program', 'decks']), new Set(['decks', 'program']))).toBe(true)
+    expect(sameIds(new Set(['program']), new Set(['program', 'decks']))).toBe(false)
+    expect(sameIds(new Set(['program', 'decks']), new Set(['program']))).toBe(false)
+    expect(sameIds(new Set(), new Set())).toBe(true)
+    expect(sameIds(new Set(), new Set(['program']))).toBe(false)
   })
 })

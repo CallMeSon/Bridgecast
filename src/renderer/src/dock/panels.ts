@@ -356,6 +356,13 @@ export function sameLayout(a: Signature, b: Signature): boolean {
   return a.shape === b.shape && near(a.sizes, b.sizes, 0.01) && near(a.popouts, b.popouts, 8)
 }
 
+/** True when both sets name the exact same panel ids. */
+export function sameIds(a: ReadonlySet<PanelId>, b: ReadonlySet<PanelId>): boolean {
+  if (a.size !== b.size) return false
+  for (const id of a) if (!b.has(id)) return false
+  return true
+}
+
 export function legacySizes(stored: string | null, width: number, height: number): Sizes {
   return resolveLayout(parseStored(stored), width, height)
 }
