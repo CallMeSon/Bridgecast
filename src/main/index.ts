@@ -73,6 +73,7 @@ import {
   parseThumbUrl
 } from './slide-protocol'
 import { APP_ORIGIN, APP_SCHEME, appMime, resolveAppRequest, slideCorsOrigin } from './app-protocol'
+import { clampToDisplays, isPopoutUrl, popoutWindowOptions } from './popout-policy'
 import { loadRenderer } from './renderer-load'
 import { migrateLocalStorage } from './legacy-storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
@@ -1941,7 +1942,9 @@ function createWindow(onReady?: () => void): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      // Pop-outs are rendered by this window's React and timers: a hidden operator must not freeze them.
+      backgroundThrottling: false
     }
   })
 
@@ -1954,9 +1957,46 @@ function createWindow(onReady?: () => void): BrowserWindow {
     if (process.platform !== 'darwin') app.quit()
   })
 
+  const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   mainWindow.webContents.setWindowOpenHandler((details) => {
+    if (isPopoutUrl(details.url, devUrl)) {
+      const workAreas = screen.getAllDisplays().map((d) => d.workArea)
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: popoutWindowOptions(
+          details.features,
+          workAreas,
+          screen.getPrimaryDisplay().workArea
+        )
+      }
+    }
     if (/^https?:/.test(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+  mainWindow.webContents.on('did-create-window', (child) => {
+    const wc = child.webContents
+    popoutWebContents.add(wc)
+    // `child.webContents` throws once the window is destroyed: use the captured one.
+    child.once('closed', () => popoutWebContents.delete(wc))
+    // The frame is known now: keep the whole outer window on a display (restores must not drift).
+    const workAreas = screen.getAllDisplays().map((d) => d.workArea)
+    const b = child.getBounds()
+    const c = clampToDisplays(b, workAreas, screen.getPrimaryDisplay().workArea)
+    if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) {
+      child.setBounds(c)
+    }
+    // Pop-outs have no preload and no IPC: they only host what the operator window renders into them.
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    // will-navigate also fires for the pop-out's own first load: let that one through, nothing after.
+    let loaded = false
+    child.webContents.on('will-navigate', (e) => {
+      if (!loaded && isPopoutUrl(e.url, devUrl)) loaded = true
+      else e.preventDefault()
+    })
+    // Closing the operator window takes its pop-outs with it (macOS keeps the app alive otherwise).
+    mainWindow.once('closed', () => {
+      if (!child.isDestroyed()) child.destroy()
+    })
   })
   // The operator window never navigates away from the app (e.g. a stray file drop).
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -2005,6 +2045,8 @@ app.on('second-instance', () => {
 })
 
 let operatorOpened = false
+/** Pop-out windows' contents: they are Bridgecast's own, but get no permissions. */
+const popoutWebContents = new Set<Electron.WebContents>()
 
 app.whenReady().then(async () => {
   // Read before the first session use, which creates the folder (see migrateLocalStorage).
@@ -2020,11 +2062,15 @@ app.whenReady().then(async () => {
   // Audio output labels and setSinkId need media permissions; only the app's
   // own pages get them (the HDMI output window uses the default session).
   const devUrl = process.env['ELECTRON_RENDERER_URL']
-  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) =>
-    permissionAllowed(permission, origin, devUrl)
+  session.defaultSession.setPermissionCheckHandler(
+    (wc, permission, origin) =>
+      !(wc && popoutWebContents.has(wc)) && permissionAllowed(permission, origin, devUrl)
   )
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) =>
-    callback(permissionAllowed(permission, details.requestingUrl, devUrl))
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) =>
+    callback(
+      !(wc && popoutWebContents.has(wc)) &&
+        permissionAllowed(permission, details.requestingUrl, devUrl)
+    )
   )
   // macOS slide show capture uses getDisplayMedia so the mouse pointer stays out of the picture.
   if (process.platform === 'darwin') {

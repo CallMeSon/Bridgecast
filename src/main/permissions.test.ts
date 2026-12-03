@@ -4,6 +4,11 @@ import { isOwnOrigin, permissionAllowed } from './permissions'
 const DEV = 'http://localhost:5173'
 
 describe('isOwnOrigin', () => {
+  it('refuses the pop-out page', () => {
+    expect(permissionAllowed('media', 'app://bridgecast/popout.html', undefined)).toBe(false)
+    expect(permissionAllowed('media', `${DEV}/popout.html`, DEV)).toBe(false)
+  })
+
   it('accepts file: pages and the dev server origin only', () => {
     expect(isOwnOrigin('file:///', undefined)).toBe(true)
     expect(isOwnOrigin('file:///C:/app/out/renderer/index.html', '')).toBe(true)

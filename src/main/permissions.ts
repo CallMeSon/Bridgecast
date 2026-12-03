@@ -15,6 +15,7 @@ export function isOwnOrigin(origin: string, devUrl: string | undefined): boolean
   try {
     // An origin or a full page URL: the permission request handler passes the latter.
     const url = new URL(origin)
+    if (url.pathname === '/popout.html') return false
     if (url.protocol === `${APP_SCHEME}:`) {
       // `URL.origin` is "null" for a custom scheme. `host` includes any port.
       return url.host === APP_HOST && !url.username && !url.password
