@@ -664,6 +664,25 @@ try {
     await quit()
   })
 
+  await section('a switch while a pop-out is still opening leaves no stray window', async () => {
+    await launch(dir())
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.setActive())
+    // The click starts the window; the switch comes in the same frame, before it has opened.
+    await win.evaluate(() => {
+      document.querySelector('[aria-label="Pop out Notes"]').click()
+      window.__dock.switchTo('audio')
+    })
+    await sleep(3000)
+    check('no pop-out is left (Audio has none)', popouts().length === 0, `${popouts().length}`)
+    check('all seven panels are on screen', (await ids()).length === 7, (await ids()).join())
+    check(
+      'Notes is docked',
+      (await win.evaluate(() => window.__dock.api().getPanel('notes')?.group.api.location.type)) ===
+        'grid'
+    )
+    await quit()
+  })
+
   await section(
     'a saved pop-out off every display opens on screen after a layout switch',
     async () => {

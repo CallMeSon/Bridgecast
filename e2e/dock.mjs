@@ -626,6 +626,39 @@ try {
     }
     await close()
   }
+
+  // ---- Compact, Notes beside the Slide strip under Program, Close Notes: Program keeps its width.
+  {
+    await launch(dir())
+    await resize(1440, 850)
+    await win.evaluate(() => window.__dock.preset('compact'))
+    await sleep(400)
+    const programWidth = () =>
+      win.evaluate(() =>
+        Math.round(
+          document
+            .querySelector('[data-tab-panel-id=program]')
+            .closest('.dv-groupview')
+            .getBoundingClientRect().width
+        )
+      )
+    await win.evaluate(() => {
+      const api = window.__dock.api()
+      api.getPanel('notes').api.moveTo({ group: api.getPanel('strip').group, position: 'right' })
+    })
+    await sleep(500)
+    const before = await programWidth()
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.setActive())
+    await win.getByRole('button', { name: 'Close Notes' }).click()
+    await sleep(500)
+    const after = await programWidth()
+    check(
+      'Close Notes beside the strip keeps Program width (+-2 px)',
+      Math.abs(after - before) <= 2,
+      `${before} -> ${after}`
+    )
+    await close()
+  }
 } catch (e) {
   failed++
   console.log(`FAIL - crashed: ${String(e).split('\n').slice(0, 3).join(' | ')}`)

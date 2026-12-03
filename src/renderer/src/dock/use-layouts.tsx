@@ -96,7 +96,7 @@ export function useLayouts(p: {
   /** Names the screen's layout; `after` runs once saved. Returns the refusal text. */
   const saveNew = (name: string, after?: () => void): string | undefined => {
     const api = dock.current?.api()
-    if (!api) return NO_SAVE
+    if (!api || dock.current?.busy()) return NO_SAVE
     const made = saveAs(store, name, api.toJSON(), () => crypto.randomUUID())
     if ('error' in made) return made.error
     // A failed write keeps the dialog open with the name typed in.
@@ -129,10 +129,12 @@ export function useLayouts(p: {
       },
       sourceName: sourceLabel(store, source.id, source.modified),
       onSwitch: choose,
-      onSaveAs: () => setDialog({ kind: 'name', mode: 'save' }),
+      onSaveAs: () => {
+        if (!dock.current?.busy()) setDialog({ kind: 'name', mode: 'save' })
+      },
       onSaveChanges: () => {
         const api = dock.current?.api()
-        if (!api || !activeSaved) return
+        if (!api || !activeSaved || dock.current?.busy()) return
         if (persist(update(store, activeSaved.id, api.toJSON()))) {
           dock.current?.setSource(activeSaved.id)
         }

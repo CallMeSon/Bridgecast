@@ -13,7 +13,7 @@ import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
 import { HeaderActions } from './HeaderActions'
 import { NoCloseTab, PANEL_COMPONENTS } from './panel-components'
-import { forgetOrigins, isGrid, keepSizes, mirrorRootState, startSize } from './popout-window'
+import { forgetOrigins, isGrid, isOpening, keepSizes, mirrorRootState, startSize } from './popout-window'
 import {
   legacyActiveTab,
   legacySizes,
@@ -59,6 +59,8 @@ export interface DockHandle {
   switchTo(id: string): Promise<void>
   /** Puts the source layout back (switchTo of the current source). */
   reset(): Promise<void>
+  /** True while a step of the layout chain runs (a save then would store the wrong screen). */
+  busy(): boolean
 }
 
 const SAVE_DELAY_MS = 400
@@ -105,10 +107,9 @@ function growProgram(api: DockviewApi): void {
 // A pop-out the new layout also has would be dropped by fromJSON (its restore races the close of the
 // old window): close them first, their panels dock back, then the layout opens its own.
 async function closePopouts(api: DockviewApi): Promise<void> {
-  const open = api.getPopouts()
-  if (open.length === 0) return
-  open.forEach((p) => p.window.close())
-  for (let i = 0; i < 40 && api.getPopouts().length > 0; i++) {
+  // Also wait for a pop-out the operator is still opening: it would stay as a blank window.
+  for (let i = 0; i < 200 && (isOpening() || api.getPopouts().length > 0); i++) {
+    api.getPopouts().forEach((p) => p.window.close())
     await new Promise((r) => setTimeout(r, 25))
   }
 }
@@ -169,6 +170,7 @@ export const DockArea = memo(function DockArea({
     restoreGen: 0,
     // Layout changes run one after the other (a pop-out opens later than fromJSON returns).
     chain: Promise.resolve() as Promise<unknown>,
+    pending: 0,
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
     // Set below: the handle and onReady need each other.
@@ -178,8 +180,9 @@ export const DockArea = memo(function DockArea({
 
   // One failed step never blocks the next.
   const enqueue = <T,>(fn: () => Promise<T>): Promise<T> => {
+    state.pending++
     const run = state.chain.then(fn)
-    state.chain = run.catch(() => {})
+    state.chain = run.catch(() => {}).finally(() => state.pending--)
     return run
   }
 
@@ -275,6 +278,7 @@ export const DockArea = memo(function DockArea({
       },
       switchTo,
       reset: () => switchTo(state.sourceId),
+      busy: () => state.pending > 0,
       onSourceChange: (cb) => {
         state.listeners.add(cb)
         return () => void state.listeners.delete(cb)

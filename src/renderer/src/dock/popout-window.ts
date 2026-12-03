@@ -50,13 +50,16 @@ export const isGrid = (api: DockviewApi, panelId: string): boolean =>
  */
 export function keepSizes<T>(api: DockviewApi, fn: () => T): T {
   const program = api.getPanel('program')?.group
+  const p = program?.element.getBoundingClientRect()
   const kept = api.groups
     .filter((g) => g !== program && g.api.location.type === 'grid' && g.api.isVisible)
-    .map((g) => ({
-      g,
-      // In Program's column only the height can be kept; beside it only the width.
-      ...(g.api.width === program?.api.width ? { height: g.api.height } : { width: g.api.width })
-    }))
+    .map((g) => {
+      // In Program's column (it overlaps Program horizontally) only the height can be kept;
+      // beside it only the width.
+      const r = g.element.getBoundingClientRect()
+      const inColumn = !!p && r.left < p.right - 1 && r.right > p.left + 1
+      return { g, ...(inColumn ? { height: g.api.height } : { width: g.api.width }) }
+    })
   const result = fn()
   for (const { g, ...size } of kept) if (api.groups.includes(g)) g.api.setSize(size)
   return result
@@ -70,6 +73,8 @@ export function startSize(api: DockviewApi, id: PanelId): { width?: number; heig
 
 // Panels whose window is still opening: a second click would open a blank window.
 const opening = new Set<string>()
+
+export const isOpening = (): boolean => opening.size > 0
 
 /** Moves a panel into its own window and remembers where it came from. */
 export async function popOut(api: DockviewApi, panel: IDockviewPanel): Promise<boolean> {
