@@ -90,6 +90,7 @@ const api: Api = {
   onOutputSettings: (cb) => subscribe(Broadcast.outputSettings, cb),
   onOutputRepaint: (cb) => subscribe(Broadcast.outputRepaint, cb),
   outputReady: () => ipcRenderer.send(Send.outputReady),
+  outputSettled: (deckId) => ipcRenderer.send(Send.outputSettled, deckId),
   setOmt: (o) => invoke(Invoke.omtSet, o),
   getOmtStatus: () => invoke(Invoke.omtGetStatus),
   onOmtStatus: (cb) => subscribe(Broadcast.omtStatus, cb),

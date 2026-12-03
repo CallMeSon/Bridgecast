@@ -1,0 +1,468 @@
+// Windows only, PowerPoint may ALREADY be open (nothing here kills or closes it; native-real.mjs refuses
+// that state). Takes a native deck (fixtures/sample-anim.pptx, or DECK=<file>) to a fake second display and
+// checks the picture the output gets. Part 1 (Canvas 1920x1080 on a 960x540 display, so the capture is the output):
+// stream is the Canvas size, no scroll bar / frame / border / uncovered strip on any edge, the show stays under the
+// output. Part 2 (Canvas = display size): PowerPoint's own window is above the output window only while Program shows
+// that deck live; for Black, KV, Freeze, Zoom, another deck and HDMI off the output window is on top first. The
+// keyboard focus is never taken, and the operator's own PowerPoint windows are left as they were.
+// The test never moves the mouse. SECOND=<file> is the other deck of part 2 (fixtures/sample-anim.pptx).
+// Run: electron-vite build && node e2e/native-real-open.mjs
+import { _electron as electron } from 'playwright'
+import * as crypto from 'node:crypto'
+import * as fs from 'node:fs'
+import { createRequire } from 'node:module'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { linuxArgs } from './launch-args.mjs'
+
+if (process.platform !== 'win32') {
+  console.log('Windows only.')
+  process.exit(2)
+}
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const deckFile = process.env.DECK || path.join(root, 'fixtures', 'sample-anim.pptx')
+const outDir = process.env.OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'native-open-'))
+fs.mkdirSync(outDir, { recursive: true })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+let failed = 0
+const check = (cond, msg) => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} - ${msg}`)
+  if (!cond) failed++
+}
+// Window facts straight from user32: which windows there are, their order, and what is at a screen point.
+const koffi = createRequire(import.meta.url)('koffi')
+const u32 = koffi.load('user32.dll')
+koffi.struct('POINT', { x: 'long', y: 'long' })
+koffi.struct('RECT', { l: 'long', t: 'long', r: 'long', b: 'long' })
+const GetWindow = u32.func('intptr __stdcall GetWindow(intptr h, uint cmd)')
+const GetTopWindow = u32.func('intptr __stdcall GetTopWindow(intptr h)')
+const GetClassNameW = u32.func('int __stdcall GetClassNameW(intptr h, _Out_ uint16_t *s, int max)')
+const IsWindowVisible = u32.func('bool __stdcall IsWindowVisible(intptr h)')
+const GetWindowLongW = u32.func('long __stdcall GetWindowLongW(intptr h, int i)')
+const GetWindowRect = u32.func('bool __stdcall GetWindowRect(intptr h, _Out_ RECT *r)')
+const GetForegroundWindow = u32.func('intptr __stdcall GetForegroundWindow()')
+const WindowFromPoint = u32.func('intptr __stdcall WindowFromPoint(POINT p)')
+const GetAncestor = u32.func('intptr __stdcall GetAncestor(intptr h, uint f)')
+u32.func('bool __stdcall SetProcessDPIAware()')()
+/** All visible top-level windows, topmost first. */
+const order = () => {
+  const out = []
+  for (let h = GetTopWindow(0); h && out.length < 2000; h = GetWindow(h, 2))
+    if (IsWindowVisible(h)) out.push(Number(h))
+  return out
+}
+const className = (h) => {
+  const s = new Uint16Array(64)
+  const n = GetClassNameW(h, s, 64)
+  return String.fromCharCode(...s.slice(0, n))
+}
+const rect = (h) => {
+  const r = {}
+  GetWindowRect(h, r)
+  return `${r.l},${r.t},${r.r},${r.b}`
+}
+const frameOf = (h) => `${h}:${GetWindowLongW(h, -16)}:${GetWindowLongW(h, -20)}:${rect(h)}`
+const pptWindows = () => order().filter((h) => className(h) === 'PPTFrameClass')
+const frames = () => pptWindows().map(frameOf).sort().join(' ')
+const topmost = (h) => !!(GetWindowLongW(h, -20) & 8)
+
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-open-ud-'))
+const framesBefore = frames()
+console.log(`PowerPoint windows before: ${framesBefore || '(none)'}`)
+const app = await electron.launch({
+  args: [...linuxArgs, root],
+  cwd: root,
+  env: {
+    ...process.env,
+    PPT_SHARE_USER_DATA: userData,
+    PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'dump-')),
+    PPT_SKIP_HOME: '1',
+    ELECTRON_RENDERER_URL: ''
+  }
+})
+const win = await app.firstWindow()
+await win.waitForSelector('.app')
+const api = (fn, arg) => win.evaluate(fn, arg)
+const state = async () => (await api(() => window.api.getSession())).state
+const dispatch = async (a) => {
+  await api((x) => window.api.dispatch(x), a)
+  return state()
+}
+const status = () => api(() => window.api.slideshowStatus())
+async function until(fn, pred, what, t = 30000) {
+  const end = Date.now() + t
+  let v
+  while (Date.now() < end) {
+    v = await fn()
+    if (pred(v)) return v
+    await sleep(150)
+  }
+  throw new Error(`TIMEOUT ${what}: ${JSON.stringify(v)}`)
+}
+const hdmi = () =>
+  app.evaluate(async ({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find(
+      (x) => !x.isDestroyed() && x.getTitle() === 'Bridgecast HDMI'
+    )
+    if (!w) return null
+    const img = await w.webContents.capturePage()
+    const { width, height } = img.getSize()
+    const dom = await w.webContents.executeJavaScript(
+      `[...document.querySelectorAll('[data-state]')].map((l)=>({kind:l.dataset.kind||null,video:(()=>{const v=l.querySelector('video');return v?{w:v.videoWidth,h:v.videoHeight}:null})()}))`
+    )
+    return {
+      width,
+      height,
+      bmp: img.toBitmap().toString('base64'),
+      png: img.toPNG().toString('base64'),
+      layers: dom
+    }
+  })
+const top = (h) => h?.layers[h.layers.length - 1]
+const px = (h, bmp, x, y) => {
+  const i = (y * h.width + x) * 4
+  return [bmp[i + 2], bmp[i + 1], bmp[i]]
+}
+// Mean colour distance of the outermost pixel line to the line 4 px inside, per side.
+function edgeDiffs(h) {
+  const bmp = Buffer.from(h.bmp, 'base64')
+  const { width: w, height: ht } = h
+  const side = (at, inner, n) => {
+    let d = 0
+    for (let i = 0; i < n; i += 2) {
+      const a = at(i)
+      const b = inner(i)
+      d += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])
+    }
+    return d / (n / 2) / 3
+  }
+  // The 4 corner pixels (Windows 11 rounds window corners: they would be dark) against 4 px inside.
+  const corner = (x, y, ix, iy) => {
+    const a = px(h, bmp, x, y)
+    const b = px(h, bmp, ix, iy)
+    return (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2])) / 3
+  }
+  return {
+    corners: Math.max(
+      corner(0, 0, 4, 4),
+      corner(w - 1, 0, w - 5, 4),
+      corner(0, ht - 1, 4, ht - 5),
+      corner(w - 1, ht - 1, w - 5, ht - 5)
+    ),
+    top: side(
+      (x) => px(h, bmp, x, 0),
+      (x) => px(h, bmp, x, 4),
+      w
+    ),
+    bottom: side(
+      (x) => px(h, bmp, x, ht - 1),
+      (x) => px(h, bmp, x, ht - 5),
+      w
+    ),
+    left: side(
+      (y) => px(h, bmp, 0, y),
+      (y) => px(h, bmp, 4, y),
+      ht
+    ),
+    right: side(
+      (y) => px(h, bmp, w - 1, y),
+      (y) => px(h, bmp, w - 5, y),
+      ht
+    )
+  }
+}
+
+try {
+  const ev = await api(() => window.api.createEvent('Native open'))
+  await api((e) => window.api.selectEvent(e), ev.id)
+  const id = crypto.randomUUID()
+  await api(([e, i, p]) => window.api.importDecks(e, [{ id: i, path: p }]), [ev.id, id, deckFile])
+  const deck = await until(
+    async () => {
+      try {
+        const e = JSON.parse(fs.readFileSync(path.join(userData, 'events.json'), 'utf8')).find(
+          (x) => x.id === ev.id
+        )
+        return JSON.parse(
+          fs.readFileSync(path.join(userData, 'decks', e.deckIds[0], 'deck.json'), 'utf8')
+        )
+      } catch {
+        return null
+      }
+    },
+    (d) => !!d,
+    'import',
+    240000
+  )
+  check(deck.playback === 'native', 'the deck imports as Native')
+  const prim = await app.evaluate(({ screen }) => {
+    const d = screen.getPrimaryDisplay()
+    return { id: d.id, bounds: d.bounds }
+  })
+  const b = prim.bounds
+  await app.evaluate(
+    (_e, l) => globalThis.__pptHdmiFakeDisplays(l),
+    [
+      {
+        id: prim.id,
+        label: 'Display 1',
+        width: b.width,
+        height: b.height,
+        primary: true,
+        bounds: b
+      },
+      {
+        id: 515151,
+        label: 'E2E OUTPUT',
+        width: 960,
+        height: 540,
+        primary: false,
+        bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+      }
+    ]
+  )
+  await api(() => window.api.setHdmi({ enabled: true, displayId: 515151 }))
+  await until(
+    () => api(() => window.api.getHdmiStatus()),
+    (s) => s.state === 'showing',
+    'HDMI',
+    20000
+  )
+
+  await dispatch({ type: 'selectDeck', deckId: deck.id })
+  await until(status, (s) => s.decks[deck.id] === 'ready', 'engine ready', 120000)
+  check((await state()).shown?.playback === 'native', 'the take is Native (not the PNG fallback)')
+  await until(
+    hdmi,
+    (h) => top(h)?.kind === 'stream' && top(h).video?.w,
+    'stream on the output',
+    30000
+  )
+  await sleep(1500)
+
+  const newShows = () =>
+    pptWindows().filter((h) => !framesBefore.split(' ').some((f) => f.startsWith(`${h}:`)))
+  const out = Number(
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((x) => !x.isDestroyed() && x.getTitle() === 'Bridgecast HDMI')
+        .getNativeWindowHandle()
+        .readBigUInt64LE()
+        .toString()
+    )
+  )
+  const above = (a, c) => {
+    const o = order()
+    return o.includes(a) && o.indexOf(a) < (o.includes(c) ? o.indexOf(c) : Infinity)
+  }
+  const h1 = await hdmi()
+  check(
+    top(h1)?.video?.w === 1920 && top(h1)?.video?.h === 1080,
+    `stream is 1920x1080 (${JSON.stringify(top(h1)?.video)})`
+  )
+  // Edges, on every slide (hidden slides are skipped by Next; the deck is walked to its end).
+  const seen = new Set()
+  for (let i = 0; i < 12; i++) {
+    const h = await hdmi()
+    const st = await state()
+    const key = `${st.shown.index}:${st.shown.step ?? 0}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      fs.writeFileSync(
+        path.join(outDir, `slide-${key.replace(':', '-')}.png`),
+        Buffer.from(h.png, 'base64')
+      )
+      const e = edgeDiffs(h)
+      const worst = Math.max(e.top, e.bottom, e.left, e.right, e.corners)
+      check(
+        worst < 25,
+        `slide ${key}: edges are the slide (no bar/frame/strip), diffs ${JSON.stringify(
+          Object.fromEntries(Object.entries(e).map(([k, v]) => [k, Math.round(v)]))
+        )}`
+      )
+    }
+    const next = await dispatch({ type: 'next' })
+    await sleep(1500)
+    if (`${next.shown.index}:${next.shown.step ?? 0}` === key) break
+  }
+  check(seen.size >= 2, `walked ${seen.size} positions`)
+
+  check(
+    newShows().length > 0 && newShows().every((h) => above(out, h)),
+    'Canvas is not the display size: the output window stays above every show'
+  )
+
+  // ---- Part 2: Canvas = display size, so PowerPoint's own window is the HDMI picture.
+  const file2 = process.env.SECOND || path.join(root, 'fixtures', 'sample-anim.pptx')
+  const id2 = crypto.randomUUID()
+  await api(([e, i, p]) => window.api.importDecks(e, [{ id: i, path: p }]), [ev.id, id2, file2])
+  const deck2 = await until(
+    async () =>
+      JSON.parse(fs.readFileSync(path.join(userData, 'events.json'), 'utf8'))
+        .find((x) => x.id === ev.id)
+        .deckIds.find((d) => d !== deck.id),
+    (d) => !!d,
+    'second deck',
+    240000
+  )
+  const kvFile = path.join(outDir, 'kv.png')
+  fs.copyFileSync(path.join(userData, 'decks', deck.id, '001.png'), kvFile)
+  await api(([e, p]) => window.api.setKv(e, p), [ev.id, kvFile])
+  await dispatch({ type: 'offAir' })
+  await api((c) => window.api.setDefaultCanvas(c), { width: 960, height: 540 })
+  await sleep(1000)
+
+  // Which of our windows is in front, sampled all the time: every change with its time, and the focus.
+  const changes = []
+  const stolen = new Set()
+  const view = () => {
+    const o = order()
+    return o.find((h) => h === out || (newShows().includes(h) && topmost(h))) ?? 0
+  }
+  let last = null
+  const watch = setInterval(() => {
+    const v = view()
+    if (v !== last) changes.push({ t: Date.now(), v })
+    last = v
+    const fg = Number(GetForegroundWindow())
+    if (fg === out || newShows().includes(fg)) stolen.add(fg)
+  }, 10)
+  const at = { x: b.x + b.width - 480, y: b.y + b.height - 270 }
+  const rootAt = () => Number(GetAncestor(WindowFromPoint(at), 2))
+  let shot = 0
+  /** A real screen grab (without the pointer) of the output display. */
+  const grab = (name) => {
+    const f = path.join(outDir, `${name}-${shot++}.png`)
+    execFileSync('powershell', [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -AssemblyName System.Drawing; $b=New-Object Drawing.Bitmap 960,540; [Drawing.Graphics]::FromImage($b).CopyFromScreen(${b.x + b.width - 960},${b.y + b.height - 540},0,0,$b.Size); $b.Save('${f}')`
+    ])
+    return f
+  }
+  const hash = (f) => crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex')
+  const raised = async (what) => {
+    const t0 = Date.now()
+    await until(
+      async () => view(),
+      (v) => v !== out && v !== 0,
+      `PowerPoint on top (${what})`,
+      15000
+    )
+    const show = view()
+    const bars = order().filter((h) => className(h).startsWith('Shell_'))
+    check(
+      bars.every((h) => above(show, h) && above(out, h)),
+      `${what}: the taskbar is under both`
+    )
+    check(
+      rootAt() === show && above(show, out) && topmost(out),
+      `${what}: PowerPoint is on top after ${Date.now() - t0} ms, the output window directly under it stays topmost`
+    )
+    return show
+  }
+  /** Does `act`, and expects the output window on top from right after it until `hold` ms later. */
+  const covered = async (what, act, hold = 1500) => {
+    const t0 = Date.now()
+    await act()
+    const t1 = Date.now()
+    check(view() === out, `${what}: the output window is on top at once (${t1 - t0} ms)`)
+    if (!hold) return
+    await sleep(hold)
+    const late = changes.filter((c) => c.t > t1 && c.v !== out)
+    check(late.length === 0 && rootAt() === out, `${what}: it stays on top`)
+    grab(what.replace(/\W+/g, '-'))
+  }
+
+  await dispatch({ type: 'selectDeck', deckId: deck.id })
+  await until(status, (s) => s.decks[deck.id] === 'ready', 'engine ready', 120000)
+  const st0 = await state()
+  if (st0.shown?.playback !== 'native') await dispatch({ type: 'selectDeck', deckId: deck.id })
+  const show1 = await raised('take')
+  check(
+    rect(show1) ===
+      `${b.x + b.width - 960},${b.y + b.height - 540},${b.x + b.width},${b.y + b.height}`,
+    `the show covers the output display exactly (${rect(show1)})`
+  )
+  check(
+    newShows().every((h) => h === show1 || (!topmost(h) && above(out, h))),
+    `other shows stay at the bottom (${newShows().length} open)`
+  )
+  grab('raised')
+  await covered('Black', () => dispatch({ type: 'toggleBlack' }))
+  await dispatch({ type: 'toggleBlack' })
+  await raised('Black off')
+  await covered('KV', () => dispatch({ type: 'toggleKv' }))
+  await dispatch({ type: 'toggleKv' })
+  await raised('KV off')
+  await covered('Freeze', () => dispatch({ type: 'toggleFreeze' }))
+  await dispatch({ type: 'toggleFreeze' })
+  await raised('Freeze off')
+  await covered('Zoom', () => dispatch({ type: 'zoomSet', scale: 2, cx: 0.5, cy: 0.5 }))
+  await dispatch({ type: 'zoomReset' })
+  await raised('Zoom off')
+
+  // Moving slides: PowerPoint's own picture changes on the screen while it is on top.
+  for (let i = 0, key = ''; i < 12; i++) {
+    const s = await dispatch({ type: 'next' })
+    await sleep(1500)
+    const now = `${s.shown.index}:${s.shown.step ?? 0}`
+    if (now === key) break
+    key = now
+    const shots = []
+    for (let n = 0; n < 8; n++) shots.push(hash(grab(`next-${now.replace(':', '-')}`)))
+    const stay = view() === show1 && rootAt() === show1
+    check(
+      stay,
+      `position ${now}: PowerPoint stays on top, ${new Set(shots).size} of 8 grabs differ`
+    )
+  }
+
+  await dispatch({ type: 'setTransition', transition: 'fade' })
+  await until(status, (s) => s.decks[deck2] === 'ready', 'second deck ready', 120000)
+  await covered('take of another deck', () => dispatch({ type: 'selectDeck', deckId: deck2 }), 0)
+  const show2 = await raised('the other native deck')
+  check(
+    show2 !== show1 && (!newShows().includes(show1) || (!topmost(show1) && above(out, show1))),
+    'the first show went down'
+  )
+
+  await covered(
+    'HDMI off',
+    () => api(() => window.api.setHdmi({ enabled: false, displayId: 515151 })),
+    0
+  )
+  await until(
+    async () => newShows(),
+    (w) => w.every((h) => !topmost(h) && rect(h).startsWith('0,0,')),
+    'shows back at the origin',
+    5000
+  )
+  check(
+    !order().includes(out),
+    'the shows are back at the bottom of the desktop and the output window is gone'
+  )
+  const bad = changes.filter((c, i) => c.v === 0 && i > 0 && i < changes.length - 1)
+  check(bad.length === 0, 'the output display was never without the output window or a show')
+  clearInterval(watch)
+  check(stolen.size === 0, 'neither the show nor the output window ever had the keyboard focus')
+} catch (e) {
+  failed++
+  console.log('FAIL - exception:', e.message)
+} finally {
+  await app.close().catch(() => {})
+  await sleep(1500)
+  const after = frames()
+  console.log(`PowerPoint windows after: ${after || '(none)'}`)
+  // Every window that existed before is still there with the same style and rectangle.
+  const missing = framesBefore.split(' ').filter((f) => f && !after.split(' ').includes(f))
+  check(
+    missing.length === 0,
+    `the operator's PowerPoint windows are unchanged (${missing.join(' ') || 'ok'})`
+  )
+  console.log(`screenshots: ${outDir}`)
+  console.log(failed ? `${failed} FAILED` : 'ALL PASSED')
+  process.exit(failed ? 1 : 0)
+}

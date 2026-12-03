@@ -5,6 +5,7 @@ import type { ProgramState } from '../../shared/program'
 import type { DeckMeta } from '../../shared/types'
 import type { AppState } from '../state'
 import type { EngineSession, SlideShowEngine } from './engine'
+import type { UnderOutput } from './placement'
 import { stepOnce, walkSteps } from './walk'
 
 const HEARTBEAT_MS = 1000
@@ -127,6 +128,16 @@ export class SlideShowManager {
     this.fallen.delete(deckId)
     this.state.dispatch({ type: 'resumeNative', deckId })
     this.sync()
+  }
+
+  /** Places the show windows (engines that have one); false when that failed (they stay where they were). */
+  async setPlacement(x: number, y: number, live: UnderOutput | null): Promise<boolean> {
+    try {
+      await this.engine.setPlacement?.(x, y, live)
+      return true
+    } catch {
+      return false
+    }
   }
 
   windowId(deckId: string): string | null {

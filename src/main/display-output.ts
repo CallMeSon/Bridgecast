@@ -88,6 +88,11 @@ export class HdmiOutput {
   private operatorWin: BrowserWindow | null = null
   private operatorTimer: ReturnType<typeof setTimeout> | null = null
   private lastOperatorId: number | null = null
+  /** Tells whoever has windows that follow the output (native shows): its display, or null before it goes. */
+  private placeListener: ((target: ScreenDisplay | null) => Promise<void>) | null = null
+  private settledListener: ((deckId: string | null) => void) | null = null
+  /** Bumped by every show, so a hide that waited for the shows to move back is dropped when the output came back. */
+  private showSeq = 0
 
   /**
    * @param onRetarget called when the output display was re-matched under a
@@ -150,6 +155,50 @@ export class HdmiOutput {
       if (this.operatorWin === win) this.operatorWin = null
     })
     if (this.started) this.onScreen()
+  }
+
+  /** Windows: the native shows follow the output display and leave it before the output window hides. */
+  onPlacement(cb: (target: ScreenDisplay | null) => Promise<void>): void {
+    this.placeListener = cb
+  }
+
+  /** The native deck whose stream is complete on the output; null when the window was created again. */
+  onSettled(cb: (deckId: string | null) => void): void {
+    this.settledListener = cb
+  }
+
+  /** Native handle of the visible output window (Windows), or null. */
+  handle(): string | null {
+    const w = this.win
+    if (!w || w.isDestroyed() || !w.isVisible()) return null
+    return w.getNativeWindowHandle().readBigUInt64LE().toString()
+  }
+
+  /** Back above a raised slide show; only this window is touched, so it works while PowerPoint hangs. */
+  toTop(): void {
+    if (this.win && !this.win.isDestroyed()) this.win.moveTop()
+  }
+
+  private placeOn(bounds: Bounds): void {
+    const d = this.getDisplays().find((x) => sameRect(x.bounds, bounds))
+    if (d) void this.placeListener?.(d)
+  }
+
+  /** Waits (at most PLACE_WAIT_MS) for the listener, then runs `then` unless a show came in meanwhile. */
+  private leave(then: () => void): void {
+    const seq = this.showSeq
+    const cb = this.placeListener
+    if (!cb) return then()
+    let done = false
+    const finish = (): void => {
+      if (done) return
+      done = true
+      if (seq !== this.showSeq) return
+      then()
+      this.reconcile() // HDMI may have been turned on again while the shows were leaving
+    }
+    setTimeout(finish, PLACE_WAIT_MS)
+    cb(null).then(finish, finish)
   }
 
   getStatus(): HdmiStatus {
@@ -239,15 +288,18 @@ export class HdmiOutput {
         w.showInactive()
         // Windows may rescale on the first show on a display with other DPI.
         place(w, this.placeFor(a.bounds))
+        this.showSeq++
+        this.placeOn(a.bounds)
         return
       case 'setBounds':
         if (w) place(w, this.placeFor(a.bounds))
+        if (w?.isVisible()) this.placeOn(a.bounds)
         return
       case 'hide':
-        w?.hide()
+        this.leave(() => w?.hide())
         return
       case 'destroy':
-        this.destroyWindow()
+        this.leave(() => this.destroyWindow())
         return
       case 'none':
         return
@@ -270,6 +322,7 @@ export class HdmiOutput {
   private create(bounds: Bounds): void {
     this.creates++
     this.ready = false
+    this.settledListener?.(null)
     const win = new BrowserWindow({
       show: false,
       ...bounds,
@@ -307,6 +360,9 @@ export class HdmiOutput {
       this.ready = true
       this.reconcile()
     })
+    wc.ipc.on(Send.outputSettled, (_e, deckId: unknown) => {
+      if (this.win === win && typeof deckId === 'string') this.settledListener?.(deckId)
+    })
     win.on('close', (e) => {
       if (!this.quitting) e.preventDefault()
     })
@@ -342,6 +398,9 @@ export class HdmiOutput {
     if (w && !w.isDestroyed()) w.destroy()
   }
 }
+
+/** Longest the output window waits for the native shows to leave its display before it hides. */
+const PLACE_WAIT_MS = 1500
 
 const sameRect = (a: Bounds, b: Bounds): boolean =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height

@@ -15,8 +15,8 @@ namespace PptBridge
         // Caption, border, sizing frame, system menu buttons and scroll bars of a window-mode show.
         public const int WS_FRAME_BITS = 0x00C00000 | 0x00040000 | 0x00080000 | 0x00020000 | 0x00010000 | 0x00200000 | 0x00100000 | 0x00800000;
         public const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOZORDER = 0x0004,
-            SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020;
-        public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+            SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020, SWP_NOOWNERZORDER = 0x0200;
+        public static readonly IntPtr HWND_BOTTOM = new IntPtr(1), HWND_NOTOPMOST = new IntPtr(-2);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool DeleteFileW(string file);
@@ -38,31 +38,32 @@ namespace PptBridge
         public static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder sb, int max);
 
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder sb, int max);
+        [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+        public const int SW_RESTORE = 9;
+        [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+        public static readonly IntPtr PER_MONITOR_AWARE_V2 = new IntPtr(-4);
+        [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
+        public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_DONOTROUND = 1, DWMWA_BORDER_COLOR = 34,
+            DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
 
         /// <summary>
-        /// Visible top-level PPTFrameClass windows of the given processes, slide show windows first
-        /// (the title of a window-mode show starts with "PowerPoint Slide Show"; an editing window is the same class).
+        /// Visible top-level PPTFrameClass windows of the given processes (editing windows and window-mode
+        /// shows share the class and the title is localised, so callers tell them apart by what is new).
         /// </summary>
-        public static System.Collections.Generic.List<IntPtr> ShowWindows(System.Collections.Generic.ICollection<uint> pids)
+        public static System.Collections.Generic.HashSet<IntPtr> FrameWindows(System.Collections.Generic.ICollection<uint> pids)
         {
-            var shows = new System.Collections.Generic.List<IntPtr>();
-            var others = new System.Collections.Generic.List<IntPtr>();
+            var found = new System.Collections.Generic.HashSet<IntPtr>();
             EnumWindows((h, _) =>
             {
                 uint pid; GetWindowThreadProcessId(h, out pid);
                 if (!pids.Contains(pid) || !IsWindowVisible(h)) return true;
                 var sb = new System.Text.StringBuilder(64);
                 GetClassNameW(h, sb, 64);
-                if (sb.ToString() != "PPTFrameClass") return true;
-                var t = new System.Text.StringBuilder(160);
-                GetWindowTextW(h, t, 160);
-                (t.ToString().IndexOf("Slide Show", StringComparison.OrdinalIgnoreCase) >= 0 ? shows : others).Add(h);
+                if (sb.ToString() == "PPTFrameClass") found.Add(h);
                 return true;
             }, IntPtr.Zero);
-            shows.AddRange(others);
-            return shows;
+            return found;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)]
