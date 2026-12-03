@@ -104,6 +104,8 @@ import { ZOOM_OFF } from '../../shared/zoom'
 
 let importSeq = 0
 const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
+// What counts as a dialog being open (the shortcuts wait for it).
+const MODAL = '.modal-scrim, dialog[open]'
 
 /**
  * `skipHome` (PPT_SKIP_HOME=1, e2e only) opens the console instead of Home. `skipTour`
@@ -426,8 +428,8 @@ function App({
       if (handled.has(e)) return
       handled.add(e)
       const doc = docOf(e)
-      // A key in a pop-out does nothing while the main window shows a dialog (it owns the keys).
-      if (doc !== document && document.querySelector('.modal-scrim, dialog[open]')) return
+      // No shortcut while a dialog is open, in the main window or in the pop-out that has the key.
+      if (doc.querySelector(MODAL) || document.querySelector(MODAL)) return
       // Home pauses the console keys (a clicker does nothing while the operator browses).
       if (viewRef.current === 'home') return
       // The first-run tour owns the keys while it is open (nothing reaches the Program).

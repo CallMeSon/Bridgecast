@@ -477,6 +477,29 @@ try {
           await win.locator('.settings-dialog').press('Escape')
       }
     )
+    const openLayoutDialog = async () => {
+      await win.getByTestId('view-chip').click()
+      await win
+        .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Save current layout as' })
+        .click()
+      await win.getByTestId('layout-dialog').waitFor()
+    }
+    await blocked('Layout dialog', openLayoutDialog, () => win.keyboard.press('Escape'))
+    // Keys in the main window itself: a focused button of the dialog never steps the Program.
+    await openLayoutDialog()
+    const dialogBefore = await programKey()
+    await win.evaluate(() => document.activeElement?.blur())
+    for (const key of ['ArrowRight', 'b']) {
+      await win.keyboard.press(key)
+      await sleep(150)
+    }
+    check(
+      'Layout dialog open: keys in the main window do nothing to the Program',
+      (await programKey()) === dialogBefore,
+      `${dialogBefore} -> ${await programKey()}`
+    )
+    await win.getByTestId('layout-dialog').getByRole('button', { name: 'Cancel' }).click()
+    await sleep(300)
     const after = await step('ArrowRight', pop)
     check(
       'pop-out keys work again once everything is closed',
