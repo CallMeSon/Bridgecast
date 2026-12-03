@@ -32,7 +32,7 @@ export interface Sizes {
 type Tab = 'deck-settings' | 'notes' | 'audio'
 
 /** Height of a group's tab bar (--h-sm in dock.css). */
-const TAB_BAR = 32
+export const TAB_BAR = 32
 
 interface Group {
   id: string

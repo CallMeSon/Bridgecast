@@ -4,6 +4,7 @@ import { memo, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import {
   DockviewReact,
   type DockviewApi,
+  type DockviewGroupPanel,
   type DockviewReadyEvent,
   type DockviewTheme,
   type SerializedDockview
@@ -12,7 +13,7 @@ import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
 import { HeaderActions } from './HeaderActions'
 import { NoCloseTab, PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
-import { forgetOrigins, mirrorRootState } from './popout-window'
+import { forgetOrigins, isGrid, keepSizes, mirrorRootState, startSize } from './popout-window'
 import {
   legacyActiveTab,
   legacySizes,
@@ -200,10 +201,28 @@ export const DockArea = memo(function DockArea({
         const api = apiRef.current
         if (!api) return
         const panel = api.getPanel(id)
-        if (panel) return panel.api.setActive()
-        const open = new Set(api.panels.map((p) => p.id as PanelId))
+        if (panel) {
+          panel.api.setActive()
+          // A pop-out may be covered by the main window.
+          if (panel.api.location.type === 'popout') panel.api.getWindow().focus()
+          return
+        }
+        // A closed panel never reopens inside a pop-out window.
+        const open = new Set(
+          api.panels.filter((p) => isGrid(api, p.id)).map((p) => p.id as PanelId)
+        )
         const { contentComponent, ...panel0 } = panelState(id)
-        api.addPanel({ ...panel0, component: contentComponent!, position: placementFor(id, open) })
+        const size = startSize(api, id)
+        keepSizes(api, () =>
+          api.addPanel({
+            ...panel0,
+            component: contentComponent!,
+            // Decks is a column at the left edge; the others follow the default layout.
+            position: id === 'decks' ? { direction: 'left' } : placementFor(id, open),
+            initialWidth: size.width,
+            initialHeight: size.height
+          })
+        )
       },
       apply: applyLayout,
       source: () => ({ id: state.sourceId, modified: state.ready ? isModified() : false }),
@@ -341,9 +360,9 @@ export const DockArea = memo(function DockArea({
     window.addEventListener('pagehide', onUnload)
     window.addEventListener('resize', onResize)
     // A pop-out is an operator window while it is open: shortcuts, focus ring and tab keys follow.
-    const popouts = new Map<Window, () => void>()
+    const popouts = new Map<Window, { stop: () => void; group: DockviewGroupPanel }>()
     const leave = (w: Window): void => {
-      popouts.get(w)?.()
+      popouts.get(w)?.stop()
       popouts.delete(w)
     }
     const subs = [
@@ -351,9 +370,12 @@ export const DockArea = memo(function DockArea({
         leave(g.window)
         const remove = operatorWindows.add(g.window)
         const stopMirror = mirrorRootState(document, g.window.document)
-        popouts.set(g.window, () => {
-          remove()
-          stopMirror()
+        popouts.set(g.window, {
+          stop: () => {
+            remove()
+            stopMirror()
+          },
+          group: g.group
         })
         g.window.focus()
       }),
@@ -361,13 +383,11 @@ export const DockArea = memo(function DockArea({
         onNotice('Could not open the pop-out window. The panel stays where it is.')
       ),
       api.onWillClosePopoutWindow((e) => {
+        // dockview has already dropped its own link to the window: the group is kept here.
+        // Only this window's panels are forgotten, the others still know where they came from.
+        const ids = popouts.get(e.window)?.group.panels.map((p) => p.id) ?? []
         leave(e.window)
-        forgetOrigins(
-          api
-            .getPopouts()
-            .find((p) => p.window === e.window)
-            ?.group.panels.map((p) => p.id)
-        )
+        forgetOrigins(ids)
       }),
       api.onDidLayoutChange(() => {
         growProgram(api)

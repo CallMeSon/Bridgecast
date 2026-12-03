@@ -1,6 +1,6 @@
 // Pop-out windows: what a pop-out copies from the main window, and where a panel goes back to.
 import type { DockviewApi, IDockviewPanel } from 'dockview-react'
-import { placementFor, type PanelId } from './panels'
+import { legacySizes, placementFor, TAB_BAR, type PanelId } from './panels'
 
 const ATTRS = ['data-theme', 'data-accent', 'data-reduce-motion'] as const
 
@@ -40,8 +40,33 @@ export function forgetOrigins(panelIds?: Iterable<string>): void {
   else for (const id of panelIds) origins.delete(id)
 }
 
-const isGrid = (api: DockviewApi, panelId: string): boolean =>
+export const isGrid = (api: DockviewApi, panelId: string): boolean =>
   api.getPanel(panelId)?.group.api.location.type === 'grid'
+
+/**
+ * Runs a change that adds or removes a group (close, reopen, dock back). dockview shares the
+ * freed or needed space out equally between the siblings: the groups beside Program (or, in its
+ * column, above and below it) get their size back and Program takes the rest.
+ */
+export function keepSizes<T>(api: DockviewApi, fn: () => T): T {
+  const program = api.getPanel('program')?.group
+  const kept = api.groups
+    .filter((g) => g !== program && g.api.location.type === 'grid' && g.api.isVisible)
+    .map((g) => ({
+      g,
+      // In Program's column only the height can be kept; beside it only the width.
+      ...(g.api.width === program?.api.width ? { height: g.api.height } : { width: g.api.width })
+    }))
+  const result = fn()
+  for (const { g, ...size } of kept) if (api.groups.includes(g)) g.api.setSize(size)
+  return result
+}
+
+/** Where a reopened Decks or Slide strip starts: the default layout's size. */
+export function startSize(api: DockviewApi, id: PanelId): { width?: number; height?: number } {
+  const { left, strip } = legacySizes(null, api.width, api.height)
+  return id === 'decks' ? { width: left } : id === 'strip' ? { height: strip + TAB_BAR } : {}
+}
 
 /** Moves a panel into its own window and remembers where it came from. */
 export function popOut(api: DockviewApi, panel: IDockviewPanel): Promise<boolean> {
@@ -65,23 +90,29 @@ const POSITION = {
 export function dockBack(api: DockviewApi, panel: IDockviewPanel): void {
   const origin = origins.get(panel.id)
   const home = origin && api.groups.find((g) => g.id === origin.groupId)
-  if (origin && home && home.api.location.type === 'grid') {
-    // A panel that left its group empty: the group is hidden until its window closes, and dockview
-    // returns the panel to it itself.
-    if (!home.api.isVisible) panel.api.getWindow().close()
-    else panel.api.moveTo({ group: home, index: origin.index })
-  } else {
+  keepSizes(api, () => {
+    if (origin && home && home.api.location.type === 'grid') {
+      // A panel that left its group empty: the group is hidden until its window closes, and dockview
+      // returns the panel to it itself.
+      if (!home.api.isVisible) panel.api.getWindow().close()
+      else panel.api.moveTo({ group: home, index: origin.index })
+      return
+    }
     const open = new Set(
       api.panels.filter((p) => p.id !== panel.id && isGrid(api, p.id)).map((p) => p.id as PanelId)
     )
     const { referencePanel, direction } = placementFor(panel.id as PanelId, open)
     const target = api.getPanel(referencePanel)?.group
-    if (target) {
-      panel.api.moveTo({ group: target, position: POSITION[direction] })
-    } else {
+    if (!target) {
       // Nothing to anchor to (Program is always there, so this is unexpected): dockview's own return.
       panel.api.getWindow().close()
+      return
     }
-  }
+    // Decks gets a column of its own, at the left edge (moveTo has no root-edge form).
+    if (panel.id === 'decks') panel.api.moveTo({ group: api.addGroup({ direction: 'left' }) })
+    else panel.api.moveTo({ group: target, position: POSITION[direction] })
+    const size = startSize(api, panel.id as PanelId)
+    if (size.width !== undefined || size.height !== undefined) panel.group.api.setSize(size)
+  })
   origins.delete(panel.id)
 }

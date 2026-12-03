@@ -569,6 +569,59 @@ try {
     check('Tab closes the Reset question', (await menu.count()) === 0)
     await close()
   }
+
+  // ---- Close and reopen give the sizes back (the other panels keep theirs; Program takes the rest).
+  {
+    await launch(dir())
+    await resize(1440, 850)
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sleep(400)
+    const box = (id) =>
+      win.evaluate((p) => {
+        const r = document
+          .querySelector(`[data-tab-panel-id=${p}]`)
+          ?.closest('.dv-groupview')
+          ?.getBoundingClientRect()
+        return r ? [Math.round(r.width), Math.round(r.height)] : [0, 0]
+      }, id)
+    const all = async () => ({
+      program: await box('program'),
+      decks: await box('decks'),
+      strip: await box('strip'),
+      'up-next': await box('up-next')
+    })
+    const near = (a, b) =>
+      Object.keys(a).every((k) => a[k].every((v, i) => Math.abs(v - b[k][i]) <= 2))
+    const reopen = async (id) => {
+      await win.click('[data-testid=view-chip]')
+      await win.locator(`[data-testid=view-menu] [data-panel=${id}]`).click()
+      await sleep(500)
+    }
+    const start = await all()
+    for (const id of ['decks', 'strip']) {
+      await win.evaluate((p) => window.__dock.api().getPanel(p).api.setActive(), id)
+      await win
+        .getByRole('button', { name: `Close ${id === 'decks' ? 'Decks' : 'Slide strip'}` })
+        .click()
+      await sleep(500)
+      const mid = await all()
+      // Program's own column changes width with Program: only the side panels are compared.
+      const keep = id === 'decks' ? ['up-next'] : ['decks', 'up-next']
+      check(
+        `close ${id}: the other panels keep their size`,
+        near(Object.fromEntries(keep.map((k) => [k, mid[k]])), start),
+        JSON.stringify([start, mid])
+      )
+      await reopen(id)
+      const back = await all()
+      check(
+        `close and reopen ${id}: sizes return (+-2 px)`,
+        near(back, start),
+        JSON.stringify([start, back])
+      )
+    }
+    await close()
+  }
 } catch (e) {
   failed++
   console.log(`FAIL - crashed: ${String(e).split('\n').slice(0, 3).join(' | ')}`)

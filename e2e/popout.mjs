@@ -1160,6 +1160,103 @@ try {
     )
     await quit()
   })
+
+  await section('Dock back after a restart gives Decks its size back', async () => {
+    const d2 = dir()
+    await launch(d2)
+    const sizes = () =>
+      win.evaluate(() =>
+        Object.fromEntries(
+          ['program', 'decks', 'strip', 'up-next'].map((p) => {
+            const r = document
+              .querySelector(`[data-tab-panel-id=${p}]`)
+              ?.closest('.dv-groupview')
+              ?.getBoundingClientRect()
+            return [p, r ? [Math.round(r.width), Math.round(r.height)] : [0, 0]]
+          })
+        )
+      )
+    const near = (a, b) =>
+      Object.keys(a).every((k) => a[k].every((v, i) => Math.abs(v - b[k][i]) <= 2))
+    const start = await sizes()
+    await popOut('decks')
+    await sleep(500)
+    const out = await sizes()
+    check(
+      'pop out Decks: the other panels keep their size',
+      near({ 'up-next': out['up-next'] }, start),
+      JSON.stringify([start, out])
+    )
+    await sleep(700)
+    await quit()
+    await launch(d2)
+    const [pop] = await waitPopouts(1, 15000)
+    const restarted = await sizes()
+    await pop.getByRole('button', { name: 'Dock back Decks', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(600)
+    const back = await sizes()
+    // Compared with the restarted console (the window is resized after the restore): Decks has its
+    // width again and nothing else moved.
+    check(
+      'Dock back after a restart: Decks is as wide as at the start',
+      Math.abs(back.decks[0] - start.decks[0]) <= 2,
+      JSON.stringify([start, back])
+    )
+    check(
+      'Dock back after a restart: the other panels keep their size',
+      near(
+        { 'up-next': back['up-next'], strip: [back.strip[0], back.strip[1]] },
+        { 'up-next': restarted['up-next'], strip: [back.strip[0], restarted.strip[1]] }
+      ),
+      JSON.stringify([restarted, back])
+    )
+    await quit()
+  })
+
+  await section('two pop-outs docked back in turn: each goes to its own place', async () => {
+    await launch(dir())
+    const order = () =>
+      win.evaluate(() =>
+        window.__dock
+          .api()
+          .getPanel('notes')
+          .group.panels.map((p) => p.id)
+      )
+    const first = await order()
+    const popNotes = await popOut('notes')
+    const popAudio = await popOut('audio')
+    await popAudio.getByRole('button', { name: 'Dock back Audio', exact: true }).click()
+    await waitPopouts(1)
+    await sleep(400)
+    await popNotes.getByRole('button', { name: 'Dock back Notes', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(500)
+    const got = await order()
+    check(
+      'Notes returns to its tab position after Audio went back first',
+      JSON.stringify(got) === JSON.stringify(first),
+      JSON.stringify([first, got])
+    )
+    await quit()
+  })
+
+  await section('a closed panel reopens in the main window, never inside a pop-out', async () => {
+    await launch(dir())
+    await popOut('notes')
+    for (const id of ['deck-settings', 'audio']) {
+      await win.evaluate((p) => window.__dock.api().getPanel(p).api.close(), id)
+    }
+    await sleep(300)
+    await win.evaluate(() => window.__dock.openPanel('audio'))
+    await sleep(500)
+    check(
+      'Audio is back in the main window',
+      (await where('audio'))?.type === 'grid',
+      JSON.stringify(await where('audio'))
+    )
+    await quit()
+  })
 } catch (e) {
   failed++
   console.log(`FAIL - fatal: ${e?.stack ?? e}`)

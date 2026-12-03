@@ -2,7 +2,7 @@
 // Close in the main window, Dock back and Close in a pop-out. Program's group has none.
 import { ArrowSquareInIcon, ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react'
 import type { IDockviewHeaderActionsProps } from 'dockview-react'
-import { dockBack, popOut } from './popout-window'
+import { dockBack, keepSizes, popOut } from './popout-window'
 
 export function HeaderActions({
   activePanel,
@@ -53,7 +53,12 @@ export function HeaderActions({
             () => void popOut(containerApi, activePanel),
             'dock-pop-out'
           )}
-      {button('Close', <XIcon size={16} />, () => activePanel.api.close(), 'dock-close')}
+      {button(
+        'Close',
+        <XIcon size={16} />,
+        () => keepSizes(containerApi, () => activePanel.api.close()),
+        'dock-close'
+      )}
     </div>
   )
 }
