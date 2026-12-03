@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { listenOperatorWindows } from '../operator-windows'
 import {
   BroadcastIcon,
   FrameCornersIcon,
@@ -83,11 +84,11 @@ export function OutputMenu({
       if (root.current?.contains(e.target as Node)) return
       setOpen(null)
     }
-    addEventListener('keydown', keys, true)
-    addEventListener('pointerdown', away, true)
+    const offKeys = listenOperatorWindows('keydown', keys, true)
+    const offAway = listenOperatorWindows('pointerdown', away, true)
     return () => {
-      removeEventListener('keydown', keys, true)
-      removeEventListener('pointerdown', away, true)
+      offKeys()
+      offAway()
     }
   }, [open])
 
@@ -272,11 +273,7 @@ export function OutputMenu({
           tone: audio.muted ? 'off' : undefined,
           title: audio.muted ? 'Sound settings (muted)' : 'Sound settings',
           label: audio.muted ? 'Sound settings, muted' : 'Sound settings',
-          children: audio.muted ? (
-            <SpeakerSlashIcon size={16} />
-          ) : (
-            <SpeakerHighIcon size={16} />
-          )
+          children: audio.muted ? <SpeakerSlashIcon size={16} /> : <SpeakerHighIcon size={16} />
         })}
         {pop(
           'sound',
@@ -307,8 +304,7 @@ export function OutputMenu({
               <h3 className="pop-title">Canvas</h3>
             </div>
             <span className="hint">
-              Default size for events without their own. Set one for this event under Deck
-              settings.
+              Default size for events without their own. Set one for this event under Deck settings.
             </span>
             <CanvasSetting
               value={canvas}

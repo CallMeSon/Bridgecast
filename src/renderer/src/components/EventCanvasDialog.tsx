@@ -9,6 +9,7 @@ import { needsCanvasConfirm } from '../model'
 import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
 import { CanvasSetting } from './CanvasPicker'
+import { useAnchorBody } from './useAnchorBody'
 
 interface Props {
   event: EventMeta
@@ -28,6 +29,7 @@ const FOCUSABLE = 'input, select, button:not(:disabled), [href], [tabindex]:not(
 export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): React.JSX.Element {
   const api = window.api
   const box = useRef<HTMLDivElement>(null)
+  const [anchor, body] = useAnchorBody()
   const [hdmiDisplay, setHdmiDisplay] = useState<DisplayInfo | null>(null)
   const [machine, setMachine] = useState<Canvas | null>(null)
   const omt = useOmtStatus()
@@ -50,6 +52,9 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
   }, [api])
 
   useEffect(() => {
+    // The window the dialog is in (a pop-out has its own).
+    const win = body?.ownerDocument.defaultView
+    if (!win) return
     // The current choice; with a custom size, its Width field.
     const root = box.current
     const to =
@@ -67,25 +72,25 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
       e.preventDefault()
       onClose(true)
     }
-    addEventListener('keydown', onKey)
+    win.addEventListener('keydown', onKey)
     // Capture: the scrim stops pointerdown from reaching the right panel through the React tree.
-    addEventListener('pointerdown', onPointer, true)
+    win.addEventListener('pointerdown', onPointer, true)
     return () => {
-      removeEventListener('pointerdown', onPointer, true)
-      removeEventListener('keydown', onKey)
+      win.removeEventListener('pointerdown', onPointer, true)
+      win.removeEventListener('keydown', onKey)
     }
-  }, [onClose])
+  }, [onClose, body])
 
   // The rest of the app is inert while the dialog is open (as in AddWebDialog): no Tab and no
   // key reaches the console behind it; the cleanup also runs when the dialog unmounts abruptly.
   useEffect(() => {
-    const root = document.getElementById('root')
+    const root = body?.ownerDocument.getElementById('root')
     if (!root) return
     root.inert = true
     return () => {
       root.inert = false
     }
-  }, [])
+  }, [body])
 
   // Focus trap: Tab and Shift+Tab wrap inside the dialog; from the dialog itself (a click on
   // its text) they enter at the matching end.
@@ -95,7 +100,7 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
     if (items.length === 0) return
     const first = items[0]
     const last = items[items.length - 1]
-    const at = document.activeElement
+    const at = box.current.ownerDocument.activeElement
     if (!box.current.contains(at) || at === box.current) {
       e.preventDefault()
       ;(e.shiftKey ? last : first).focus()
@@ -110,53 +115,59 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
 
   // Portal events still bubble to the React parent (the Canvas row of the right panel).
   const contain = (e: React.SyntheticEvent): void => e.stopPropagation()
-  return createPortal(
-    <div
-      className="modal-scrim"
-      onClick={contain}
-      onKeyDown={(e) => {
-        // Escape goes on to the window listener above; other keys stay out of the right panel.
-        trap(e)
-        if (e.key !== 'Escape') e.stopPropagation()
-      }}
-      onKeyUp={contain}
-      onPointerDown={contain}
-    >
-      <div
-        ref={box}
-        className="popover modal canvas-modal canvas-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="event-canvas-title"
-        tabIndex={-1}
-        data-no-shortcuts
-        data-testid="event-canvas-dialog"
-      >
-        <section className="pop-section">
-          <div className="pop-head">
-            <h2 className="pop-title" id="event-canvas-title">
-              Canvas for this event
-            </h2>
-            <button className="btn sm" onClick={() => onClose(true)}>
-              <XIcon size={14} />
-              Close
-            </button>
-          </div>
-          <p className="hint">
-            {event.name}. Use default follows the canvas in the output settings.
-          </p>
-          <CanvasSetting
-            value={event.canvas ?? null}
-            allowDefault
-            hdmiDisplay={hdmiDisplay}
-            defaultCanvas={machine}
-            confirm={needsCanvasConfirm(program, event.id)}
-            networkReceivers={hasConnections(omt, ndi)}
-            apply={async (c) => onSaved(await api.setEventCanvas(event.id, c))}
-          />
-        </section>
-      </div>
-    </div>,
-    document.body
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {body &&
+        createPortal(
+          <div
+            className="modal-scrim"
+            onClick={contain}
+            onKeyDown={(e) => {
+              // Escape goes on to the window listener above; other keys stay out of the right panel.
+              trap(e)
+              if (e.key !== 'Escape') e.stopPropagation()
+            }}
+            onKeyUp={contain}
+            onPointerDown={contain}
+          >
+            <div
+              ref={box}
+              className="popover modal canvas-modal canvas-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="event-canvas-title"
+              tabIndex={-1}
+              data-no-shortcuts
+              data-testid="event-canvas-dialog"
+            >
+              <section className="pop-section">
+                <div className="pop-head">
+                  <h2 className="pop-title" id="event-canvas-title">
+                    Canvas for this event
+                  </h2>
+                  <button className="btn sm" onClick={() => onClose(true)}>
+                    <XIcon size={14} />
+                    Close
+                  </button>
+                </div>
+                <p className="hint">
+                  {event.name}. Use default follows the canvas in the output settings.
+                </p>
+                <CanvasSetting
+                  value={event.canvas ?? null}
+                  allowDefault
+                  hdmiDisplay={hdmiDisplay}
+                  defaultCanvas={machine}
+                  confirm={needsCanvasConfirm(program, event.id)}
+                  networkReceivers={hasConnections(omt, ndi)}
+                  apply={async (c) => onSaved(await api.setEventCanvas(event.id, c))}
+                />
+              </section>
+            </div>
+          </div>,
+          body
+        )}
+    </>
   )
 }

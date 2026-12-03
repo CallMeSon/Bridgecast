@@ -14,6 +14,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { NewEventDialog } from './components/NewEventDialog'
 import type { ImportRow } from './components/Library'
 import { DropOverlay } from './components/DropOverlay'
+import { docOf, listenOperatorWindows } from './operator-windows'
 import { keysClaimed } from './use-web-interact'
 import { Controls } from './components/Controls'
 import type { AudioRouteMode } from '../../shared/audio-levels'
@@ -428,7 +429,14 @@ function App({
 
   // Keyboard shortcuts (ignored while typing in an input).
   useEffect(() => {
+    // One press is one step: an event is handled once, however many listeners it passes.
+    const handled = new WeakSet<Event>()
     const onKey = (e: KeyboardEvent): void => {
+      if (handled.has(e)) return
+      handled.add(e)
+      const doc = docOf(e)
+      // A key in a pop-out does nothing while the main window shows a dialog (it owns the keys).
+      if (doc !== document && document.querySelector('.modal-scrim, dialog[open]')) return
       // Home pauses the console keys (a clicker does nothing while the operator browses).
       if (viewRef.current === 'home') return
       // The first-run tour owns the keys while it is open (nothing reaches the Program).
@@ -437,7 +445,7 @@ function App({
       if (keysClaimed()) return
       // A focused update button must not fire on a clicker press: Space stays Program's
       // Next, and Enter stays with the button for keyboard users. The banner never focuses.
-      if (isUpdateKeyTarget(document.activeElement)) {
+      if (isUpdateKeyTarget(doc.activeElement)) {
         if (e.key === 'Enter') return
         if (e.key === ' ') {
           // Never a click on the button; the usual guards (held key, modifiers) still apply.
@@ -452,8 +460,7 @@ function App({
       e.preventDefault()
       dispatch(a)
     }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    return listenOperatorWindows('keydown', onKey)
   }, [dispatch])
 
   const selectEvent = useCallback(

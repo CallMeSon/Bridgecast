@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowCounterClockwiseIcon, CheckIcon, LayoutIcon } from '@phosphor-icons/react'
 import { PANELS, type PanelId } from '../dock/panels'
+import { listenOperatorWindows } from '../operator-windows'
 import { onMenuKeyDown } from './menuNav'
 
 export interface ViewMenuProps {
@@ -39,15 +40,27 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
     const away = (e: PointerEvent): void => {
       if (!root.current?.contains(e.target as Node)) setState('closed')
     }
-    addEventListener('pointerdown', away, true)
-    return () => removeEventListener('pointerdown', away, true)
+    // Keys from anywhere else (a pop-out) go to this menu, not to Next / Black; Escape closes it.
+    const owns = (e: KeyboardEvent): void => {
+      if (e.key === 'Tab' || root.current?.contains(e.target as Node)) return
+      e.stopPropagation()
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setState('closed')
+    }
+    const offAway = listenOperatorWindows('pointerdown', away, true)
+    const offKeys = listenOperatorWindows('keydown', owns, true)
+    return () => {
+      offAway()
+      offKeys()
+    }
   }, [shown])
 
   // A mouse click leaves no focus behind (the next Space is still Next); the keyboard gets the chip.
   const done = (e: React.MouseEvent): void => {
     setState('closed')
     if (e.detail === 0) trigger.current?.focus()
-    else (document.activeElement as HTMLElement | null)?.blur()
+    else (e.currentTarget.ownerDocument.activeElement as HTMLElement | null)?.blur()
   }
 
   return (

@@ -8,6 +8,7 @@ import {
   type DockviewTheme,
   type SerializedDockview
 } from 'dockview-react'
+import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
 import { PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
 import {
@@ -55,30 +56,6 @@ const SAVE_DELAY_MS = 400
 const RESIZE_SETTLE_MS = 500
 
 const THEME: DockviewTheme = { name: 'bridgecast', className: 'dockview-theme-bridgecast' }
-
-/** Keys a dockview tab (or its close button) handles itself: none may also reach the Program. */
-const TAB_KEYS = new Set([
-  ' ',
-  'Enter',
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Home',
-  'End',
-  'Delete',
-  'Backspace'
-])
-
-const tabOf = (el: EventTarget | null): HTMLElement | null =>
-  el instanceof Element ? el.closest<HTMLElement>('.dv-tab') : null
-
-// A mouse click or drag must not leave focus on a tab: Space and the clicker's arrows there
-// would no longer take the next slide.
-function releaseTab(): void {
-  const el = document.activeElement
-  if (el instanceof HTMLElement && tabOf(el)) el.blur()
-}
 
 const stored = (key: string): string | null => {
   try {
@@ -249,6 +226,8 @@ export const DockArea = memo(function DockArea({
 
   useImperativeHandle(handleRef, () => handle, [handle])
   useEffect(() => () => disposeRef.current?.(), [])
+  // The tab key rules (see tabKeyPolicy) on the main window and on every pop-out.
+  useEffect(() => operatorWindows.each(installTabKeys), [])
 
   const onReady = ({ api }: DockviewReadyEvent): void => {
     disposeRef.current?.()
@@ -339,7 +318,18 @@ export const DockArea = memo(function DockArea({
     window.addEventListener('beforeunload', onUnload)
     window.addEventListener('pagehide', onUnload)
     window.addEventListener('resize', onResize)
+    // A pop-out is an operator window while it is open: shortcuts, focus ring and tab keys follow.
+    const popouts = new Map<Window, () => void>()
+    const leave = (w: Window): void => {
+      popouts.get(w)?.()
+      popouts.delete(w)
+    }
     const subs = [
+      api.onDidAddPopoutGroup((g) => {
+        leave(g.window)
+        popouts.set(g.window, operatorWindows.add(g.window))
+      }),
+      api.onWillClosePopoutWindow((e) => leave(e.window)),
       api.onDidLayoutChange(() => {
         growProgram(api)
         onOpenPanels?.(new Set(api.panels.map((p) => p.id as PanelId)))
@@ -358,6 +348,7 @@ export const DockArea = memo(function DockArea({
       window.removeEventListener('pagehide', onUnload)
       window.removeEventListener('resize', onResize)
       subs.forEach((d) => d.dispose())
+      ;[...popouts.keys()].forEach(leave)
       clearTimeout(settleTimer)
       host.removeEventListener('pointerdown', onPointerDown, true)
       observer.disconnect()
@@ -453,26 +444,7 @@ export const DockArea = memo(function DockArea({
   }
 
   return (
-    <div
-      ref={hostRef}
-      className="dock-host"
-      // Capture: dockview closes a tab on Delete; Program must never close.
-      onKeyDownCapture={(e) => {
-        if (
-          (e.key === 'Delete' || e.key === 'Backspace') &&
-          tabOf(e.target)?.dataset.tabPanelId === 'program'
-        ) {
-          e.preventDefault()
-          e.stopPropagation()
-        }
-      }}
-      // Bubble: dockview's tab handler has run; stop before the window's Next / Prev.
-      onKeyDown={(e) => {
-        if (TAB_KEYS.has(e.key) && tabOf(e.target)) e.stopPropagation()
-      }}
-      onPointerUp={releaseTab}
-      onDragEnd={releaseTab}
-    >
+    <div ref={hostRef} className="dock-host">
       <DockviewReact
         theme={THEME}
         components={PANEL_COMPONENTS}

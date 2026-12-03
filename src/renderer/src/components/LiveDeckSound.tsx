@@ -40,11 +40,12 @@ export function LiveDeckSound({
         // Mouse use must not keep focus, or the next Space or clicker press would act here and
         // not on the slides. Keyboard focus (Tab) is untouched.
         const group = e.currentTarget
+        const doc = group.ownerDocument
         const release = (): void => {
-          const el = document.activeElement
-          if (el instanceof HTMLElement && group.contains(el)) el.blur()
+          const el = doc.activeElement
+          if (el && group.contains(el)) (el as HTMLElement).blur()
         }
-        addEventListener('pointerup', release, { once: true })
+        doc.addEventListener('pointerup', release, { once: true })
       }}
       onKeyDown={(e) => {
         // The group owns the keyboard while focused; Escape gives it back to the transport.
