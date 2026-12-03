@@ -601,10 +601,11 @@ try {
         const cs = getComputedStyle(document.getElementById(i))
         return { border: cs.borderTopColor, bg: cs.backgroundColor }
       }, id)
+    const p0 = await css('p')
     await win.locator('#p').hover()
     await sleep(250)
     const p = await css('p')
-    check('primary keeps its border on hover', p.border === p.bg, JSON.stringify(p))
+    check('primary keeps its border on hover', p.border === p0.border, `${p0.border} -> ${p.border}`)
     const d0 = await css('d')
     await win.locator('#d').hover()
     await sleep(250)
