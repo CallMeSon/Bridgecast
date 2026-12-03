@@ -1,22 +1,38 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowCounterClockwiseIcon, CheckIcon, LayoutIcon } from '@phosphor-icons/react'
 import { PANELS, type PanelId } from '../dock/panels'
+import { NEWER } from '../dock/saved-layouts'
 import { listenOperatorWindows } from '../operator-windows'
 import { onMenuKeyDown } from './menuNav'
 
+export interface LayoutItem {
+  id: string
+  name: string
+  kind: 'preset' | 'saved'
+  broken: boolean
+}
+
 export interface ViewMenuProps {
+  layouts: { items: LayoutItem[]; activeId: string; modified: boolean; readOnly: boolean }
+  /** Choosing a layout (the caller asks about unsaved changes first). */
+  onSwitch(id: string): void
+  onSaveAs(): void
+  onSaveChanges(): void
+  onRename(): void
+  /** A broken layout row also lands here: it can only be deleted. */
+  onDelete(id: string): void
   /** Panels now on screen. */
   open: ReadonlySet<PanelId>
   /** Shows a panel: a closed one reopens at its default place, an open one comes to the front. */
   onChoosePanel(id: PanelId): void
-  /** The layout the screen started from (tooltip). */
+  /** The layout the screen started from, with "(modified)" when it moved away (tooltip). */
   sourceName: string
   /** Puts the layout it started from back (after the confirm). */
   onReset(): void
 }
 
 /**
- * Header chip: the View menu. Panels (a tick per open one) and Reset layout. While it is open it
+ * Header chip: the View menu. Layouts, Panels (a tick per open one) and Reset layout. While it is open it
  * owns the keyboard (`data-no-shortcuts`), so its keys never reach Next / Black; it never touches
  * the Program, HOLD, what is on air or sound.
  */
@@ -28,6 +44,9 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
   const cancel = useRef<HTMLButtonElement>(null)
   const id = useId()
   const shown = state !== 'closed'
+  const active = p.layouts.items.find((l) => l.id === p.layouts.activeId)
+  const saved = active?.kind === 'saved'
+  const newer = p.layouts.readOnly ? NEWER : undefined
 
   // Focus goes into the menu on open (arrows work at once) and to Cancel on the question.
   useEffect(() => {
@@ -109,6 +128,68 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
         >
           {state === 'menu' ? (
             <>
+              <span className="menu-label" aria-hidden="true">
+                Layouts
+              </span>
+              {p.layouts.items.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={l.id === p.layouts.activeId}
+                  data-layout={l.id}
+                  onClick={(e) => {
+                    p.onSwitch(l.id)
+                    done(e)
+                  }}
+                >
+                  <span className="chk">
+                    {l.id === p.layouts.activeId && <CheckIcon size={14} aria-hidden="true" />}
+                  </span>
+                  <span>
+                    {l.name}
+                    {l.broken && ' (broken)'}
+                    {l.id === p.layouts.activeId && p.layouts.modified && ' (modified)'}
+                  </span>
+                </button>
+              ))}
+              <hr />
+              <button
+                type="button"
+                role="menuitem"
+                disabled={p.layouts.readOnly}
+                title={newer}
+                onClick={(e) => {
+                  p.onSaveAs()
+                  done(e)
+                }}
+              >
+                <span className="chk" />
+                Save current layout as...
+              </button>
+              {(
+                [
+                  ['Save changes', !saved || !p.layouts.modified, p.onSaveChanges],
+                  ['Rename...', !saved, p.onRename],
+                  ['Delete...', !saved, () => p.onDelete(p.layouts.activeId)]
+                ] as const
+              ).map(([label, off, run]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="menuitem"
+                  disabled={off || p.layouts.readOnly}
+                  title={newer}
+                  onClick={(e) => {
+                    run()
+                    done(e)
+                  }}
+                >
+                  <span className="chk" />
+                  {label}
+                </button>
+              ))}
+              <hr />
               <span className="menu-label" aria-hidden="true">
                 Panels
               </span>

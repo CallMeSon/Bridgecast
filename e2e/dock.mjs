@@ -476,14 +476,18 @@ try {
       win.evaluate(
         () =>
           document.activeElement?.getAttribute('data-panel') ??
+          document.activeElement?.getAttribute('data-layout') ??
           document.activeElement?.textContent.trim()
       )
-    check('keyboard: Enter opens, first item focused', (await focused()) === 'program')
+    check('keyboard: Enter opens, first item focused', (await focused()) === 'default')
     await win.keyboard.press('ArrowDown')
-    check('keyboard: ArrowDown moves on', (await focused()) === 'decks')
+    check('keyboard: ArrowDown moves on', (await focused()) === 'audio')
     await win.keyboard.press('End')
     check('keyboard: End goes to Reset layout', (await focused()) === 'Reset layout')
     await win.keyboard.press('Home')
+    // Default, Audio, Compact, Save current layout as..., then the Panels.
+    for (let i = 0; i < 4; i++) await win.keyboard.press('ArrowDown')
+    check('keyboard: reached Program', (await focused()) === 'program')
     await win.keyboard.press(' ')
     await win.keyboard.press('Enter')
     await sleep(300)

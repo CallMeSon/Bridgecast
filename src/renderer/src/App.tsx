@@ -26,8 +26,8 @@ import { useMonitorSound } from './use-monitor-sound'
 import { networkRunning } from '../../shared/omt'
 import { ConsoleContext, type ConsoleProps } from './dock/ConsoleContext'
 import { DockArea, type DockHandle, type DockSource } from './dock/DockArea'
-import { PANELS, PRESETS, type PanelId } from './dock/panels'
-import { LAYOUTS_KEY, parseStore } from './dock/saved-layouts'
+import { PANELS, type PanelId } from './dock/panels'
+import { useLayouts } from './dock/use-layouts'
 import { ActionError, SaveNote } from './components/ActionError'
 import { OrphanDecksWarning } from './components/OrphanDecksWarning'
 import { CaptureWarning } from './components/CaptureWarning'
@@ -205,16 +205,6 @@ function App({
     setDockSource(dock.source())
     return dock.onSourceChange(setDockSource)
   }, [])
-  const sourceName = useMemo(() => {
-    const preset = PRESETS.find((p) => p.id === dockSource.id)
-    if (preset) return preset.name
-    try {
-      const saved = parseStore(localStorage.getItem(LAYOUTS_KEY)).layouts
-      return saved.find((l) => l.id === dockSource.id)?.name ?? 'Default'
-    } catch {
-      return 'Default'
-    }
-  }, [dockSource.id])
   // A failed Program action (shown next to the tally) and a short "saved" note.
   const [actionError, setActionError] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -228,6 +218,7 @@ function App({
     noteTimer.current = setTimeout(() => setNote(''), 3000)
   }, [])
   useEffect(() => () => clearTimeout(noteTimer.current), [])
+  const layouts = useLayouts({ dock: dockRef, source: dockSource, note: announce })
 
   const upsertImport = useCallback((p: ImportRow) => {
     setImports((xs) => {
@@ -1525,7 +1516,7 @@ function App({
         viewMenu={{
           open: dockPanels,
           onChoosePanel: (id) => dockRef.current?.openPanel(id),
-          sourceName,
+          ...layouts.menu,
           onReset: () => void dockRef.current?.reset()
         }}
         updateChip={updateUi.chip}
@@ -1595,6 +1586,7 @@ function App({
           <DockArea handleRef={dockRef} onOpenPanels={setDockPanels} onNotice={announce} />
         </ConsoleContext.Provider>
       </main>
+      {layouts.dialog}
       <SaveNote text={note} />
       <DropOverlay
         disabled={newEventOpen}

@@ -37,6 +37,8 @@ export interface DockSource {
 
 export interface DockHandle {
   api(): DockviewApi | null
+  /** Width and height of the dock area (presets are sized for it). */
+  size(): [number, number]
   /** Shows a panel; a closed one reopens at its default place. */
   openPanel(id: PanelId): void
   /** Puts a (repaired) layout on screen; the screen then counts as unmodified. */
@@ -94,9 +96,21 @@ function growProgram(api: DockviewApi): void {
   }
 }
 
+// A pop-out the new layout also has would be dropped by fromJSON (its restore races the close of the
+// old window): close them first, their panels dock back, then the layout opens its own.
+async function closePopouts(api: DockviewApi): Promise<void> {
+  const open = api.getPopouts()
+  if (open.length === 0) return
+  open.forEach((p) => p.window.close())
+  for (let i = 0; i < 40 && api.getPopouts().length > 0; i++) {
+    await new Promise((r) => setTimeout(r, 25))
+  }
+}
+
 async function applyTo(api: DockviewApi, layout: SerializedDockview): Promise<void> {
   // dockview reuses group ids: an origin from the old layout could name an unrelated group.
   forgetOrigins()
+  await closePopouts(api)
   api.fromJSON(layout, { reuseExistingPanels: true })
   growProgram(api)
   await api.popoutRestorationPromise
@@ -181,6 +195,7 @@ export const DockArea = memo(function DockArea({
     state.announce = announce
     return {
       api: () => apiRef.current,
+      size,
       openPanel: (id) => {
         const api = apiRef.current
         if (!api) return

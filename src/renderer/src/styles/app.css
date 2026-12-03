@@ -5080,3 +5080,12 @@ button > svg,
     min-width: 96px;
   }
 }
+
+/* Layouts in the View menu: a tall menu scrolls inside the window; the dialog text is short. */
+.menu.view-pop {
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+}
+.layout-dialog .layout-message {
+  margin: 0;
+}

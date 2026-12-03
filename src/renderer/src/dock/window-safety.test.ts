@@ -22,6 +22,8 @@ const FILES = [
     'ZoneMeter',
     'VolumeSlider',
     'AddWebDialog',
+    'LayoutDialog',
+    'ViewMenu',
     'EventCanvasDialog',
     'CanvasPicker',
     'Segmented',
