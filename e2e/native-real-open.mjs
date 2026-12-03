@@ -364,11 +364,16 @@ try {
     return show
   }
   /** Does `act`, and expects the output window on top from right after it until `hold` ms later. */
-  const covered = async (what, act, hold = 1500) => {
+  // `hiddenOk`: the output window may already be hidden by design (HDMI off); a show on top is still a failure.
+  const covered = async (what, act, hold = 1500, hiddenOk = false) => {
     const t0 = Date.now()
     await act()
     const t1 = Date.now()
-    check(view() === out, `${what}: the output window is on top at once (${t1 - t0} ms)`)
+    const v = view()
+    check(
+      v === out || (hiddenOk && v === 0 && !order().includes(out)),
+      `${what}: the output window is on top at once${hiddenOk ? ' (or already hidden)' : ''} (${t1 - t0} ms)`
+    )
     if (!hold) return
     await sleep(hold)
     const late = changes.filter((c) => c.t > t1 && c.v !== out)
@@ -432,7 +437,8 @@ try {
   await covered(
     'HDMI off',
     () => api(() => window.api.setHdmi({ enabled: false, displayId: 515151 })),
-    0
+    0,
+    true
   )
   await until(
     async () => newShows(),
