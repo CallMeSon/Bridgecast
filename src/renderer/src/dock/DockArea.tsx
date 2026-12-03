@@ -13,7 +13,14 @@ import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
 import { HeaderActions } from './HeaderActions'
 import { NoCloseTab, PANEL_COMPONENTS } from './panel-components'
-import { forgetOrigins, isGrid, isOpening, keepSizes, mirrorRootState, startSize } from './popout-window'
+import {
+  forgetOrigins,
+  isGrid,
+  isOpening,
+  keepSizes,
+  mirrorRootState,
+  startSize
+} from './popout-window'
 import {
   legacyActiveTab,
   legacySizes,
