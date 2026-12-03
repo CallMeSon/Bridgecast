@@ -640,6 +640,26 @@ try {
     })
   })
 
+  // ---- View menu at 1024x640: the chip fits the header and the menu stays on screen.
+  await phase('view menu', async () => {
+    await setSize(1024, 640)
+    await win.click('[data-testid=view-chip]')
+    await win.waitForSelector('[data-testid=view-menu]', { timeout: SHORT_WAIT })
+    const m = await win.evaluate(() => {
+      const h = document.querySelector('header')
+      const c = document.querySelector('[data-testid=view-chip]').getBoundingClientRect()
+      const r = document.querySelector('[data-testid=view-menu]').getBoundingClientRect()
+      return {
+        spill: h.scrollWidth - h.clientWidth,
+        chip: c.width,
+        inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+      }
+    })
+    check('View chip fits the header at 1024', m.spill <= 0 && m.chip === 32, JSON.stringify(m))
+    check('View menu stays inside the window at 1024x640', m.inside)
+    await win.keyboard.press('Escape')
+  })
+
   // ---- Popovers at 1024x640.
   await phase('popovers', async () => {
     await setSize(1024, 640)

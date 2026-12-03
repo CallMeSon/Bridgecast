@@ -24,7 +24,9 @@ import { useOutputSettings } from './components/useOutputSettings'
 import { useMonitorSound } from './use-monitor-sound'
 import { networkRunning } from '../../shared/omt'
 import { ConsoleContext, type ConsoleProps } from './dock/ConsoleContext'
-import { DockArea, type DockHandle } from './dock/DockArea'
+import { DockArea, type DockHandle, type DockSource } from './dock/DockArea'
+import { PANELS, PRESETS, type PanelId } from './dock/panels'
+import { LAYOUTS_KEY, parseStore } from './dock/saved-layouts'
 import { ActionError, SaveNote } from './components/ActionError'
 import { OrphanDecksWarning } from './components/OrphanDecksWarning'
 import { CaptureWarning } from './components/CaptureWarning'
@@ -191,6 +193,27 @@ function App({
     setOpenIds((ids) => keepAirTab(ids, program.airEvent, onAir))
   }, [program.airEvent, airTally, events])
   const dockRef = useRef<DockHandle>(null)
+  // What the dock shows, for the header's View menu.
+  const [dockPanels, setDockPanels] = useState<ReadonlySet<PanelId>>(
+    () => new Set(PANELS.map((p) => p.id))
+  )
+  const [dockSource, setDockSource] = useState<DockSource>({ id: 'default', modified: false })
+  useEffect(() => {
+    const dock = dockRef.current
+    if (!dock) return
+    setDockSource(dock.source())
+    return dock.onSourceChange(setDockSource)
+  }, [])
+  const sourceName = useMemo(() => {
+    const preset = PRESETS.find((p) => p.id === dockSource.id)
+    if (preset) return preset.name
+    try {
+      const saved = parseStore(localStorage.getItem(LAYOUTS_KEY)).layouts
+      return saved.find((l) => l.id === dockSource.id)?.name ?? 'Default'
+    } catch {
+      return 'Default'
+    }
+  }, [dockSource.id])
   // A failed Program action (shown next to the tally) and a short "saved" note.
   const [actionError, setActionError] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -1492,6 +1515,12 @@ function App({
         airName={events.find((e) => e.id === program.airEvent)?.name ?? ''}
         onOffAir={() => dispatch({ type: 'offAir' })}
         onOpenSettings={() => setSettingsOpen(true)}
+        viewMenu={{
+          open: dockPanels,
+          onChoosePanel: (id) => dockRef.current?.openPanel(id),
+          sourceName,
+          onReset: () => void dockRef.current?.reset()
+        }}
         updateChip={updateUi.chip}
         onUpdateChip={() => setBannerDismissedFor(null)}
       >
@@ -1556,7 +1585,7 @@ function App({
       {/* Stays mounted under Home (hidden by CSS): nothing in the dock is lost or reset. */}
       <main>
         <ConsoleContext.Provider value={consoleProps}>
-          <DockArea handleRef={dockRef} />
+          <DockArea handleRef={dockRef} onOpenPanels={setDockPanels} />
         </ConsoleContext.Provider>
       </main>
       <SaveNote text={note} />

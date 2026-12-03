@@ -276,6 +276,263 @@ try {
     )
     await close()
   }
+
+  // ---- View menu: Panels and Reset layout.
+  {
+    const d = dir()
+    await launch(d)
+    let chip, menu, ask
+    const bind = () => {
+      chip = win.locator('[data-testid=view-chip]')
+      menu = win.locator('[data-testid=view-menu]')
+      ask = win.locator('[data-testid=view-menu][role=alertdialog]')
+    }
+    bind()
+    const row = (id) => menu.locator(`[data-panel=${id}]`)
+    const openMenu = async () => {
+      if (!(await menu.count())) await chip.click()
+      await menu.waitFor({ timeout: 3000 })
+    }
+    const checked = async (id) => (await row(id).getAttribute('aria-checked')) === 'true'
+    const groupOf = (id) =>
+      win.evaluate(
+        (p) =>
+          window.__dock
+            .api()
+            .getPanel(p)
+            ?.group.panels.map((x) => x.id) ?? [],
+        id
+      )
+    const session = async () =>
+      JSON.stringify(await win.evaluate(() => window.api.getSession().then((s) => s.state)))
+
+    check(
+      'View chip: icon only, named View, 32px',
+      await win.evaluate(() => {
+        const b = document.querySelector('[data-testid=view-chip]')
+        return (
+          !!b &&
+          b.getAttribute('aria-label') === 'View' &&
+          b.textContent.trim() === '' &&
+          b.getBoundingClientRect().width === 32 &&
+          b.getBoundingClientRect().height === 32
+        )
+      })
+    )
+    check(
+      'View chip tooltip names the layout',
+      (await chip.getAttribute('title')) === 'View: Default'
+    )
+
+    // A deck on air and frozen: the menu must never touch any of it.
+    const ev = await win.evaluate(() => window.api.createEvent('View menu'))
+    await win.evaluate((id) => window.api.selectEvent(id), ev.id)
+    const vdeck = path.join(root, 'fixtures/video-deck')
+    await win.evaluate(
+      ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
+      [ev.id, vdeck]
+    )
+    await sleep(2500)
+    const decks = await win.evaluate((id) => window.api.listDecks(id), ev.id)
+    const deckId = (decks.decks ?? decks)[0]?.id
+    await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckId)
+    await sleep(500)
+    await win.evaluate(() => window.api.dispatch({ type: 'toggleFreeze' }))
+    await sleep(300)
+    const onAir = await session()
+    check('a deck is on air and frozen for the menu checks', onAir.includes('"frozen":true'), onAir)
+
+    await openMenu()
+    check(
+      'menu: role menu, no-shortcuts',
+      await menu.evaluate(
+        (m) => m.getAttribute('role') === 'menu' && m.hasAttribute('data-no-shortcuts')
+      )
+    )
+    check(
+      'menu: 7 panels, all checked',
+      (await menu.locator('[role=menuitemcheckbox]').count()) === 7 &&
+        (await menu.locator('[role=menuitemcheckbox][aria-checked=true]').count()) === 7
+    )
+    check(
+      'menu: Program checked and aria-disabled',
+      (await checked('program')) && (await row('program').getAttribute('aria-disabled')) === 'true'
+    )
+    check(
+      'menu: titles come from the registry',
+      (await row('audio').innerText()).trim() === 'Audio'
+    )
+
+    // Program row does nothing.
+    const before = JSON.stringify(await live())
+    await row('program').click({ force: true })
+    await sleep(300)
+    check('Program row does nothing', JSON.stringify(await live()) === before)
+    check(
+      'Program has no visible tab or close control',
+      await win.evaluate(() => {
+        const tab = document.querySelector('[data-tab-panel-id=program]')
+        const g = tab.closest('.dv-groupview')
+        const hidden = (e) => !e || e.offsetParent === null || e.getBoundingClientRect().width === 0
+        return (
+          hidden(tab) && [...g.querySelectorAll('.dv-default-tab-action, .dv-tab')].every(hidden)
+        )
+      })
+    )
+
+    // Close Notes: its row unchecked; choosing it brings it back to the Deck settings group.
+    await win.keyboard.press('Escape')
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
+    await sleep(300)
+    await openMenu()
+    check('closed Notes shows unchecked', !(await checked('notes')))
+    await row('notes').click()
+    await sleep(500)
+    check(
+      'choosing Notes puts it back in the Deck settings group',
+      (await groupOf('notes')).includes('deck-settings')
+    )
+    check('choosing closes the menu', (await menu.count()) === 0)
+    check('Notes is active again', await activeOf('notes'))
+    // Open and not active: choosing brings it to the front, never closes it.
+    await win.evaluate(() => window.__dock.api().getPanel('deck-settings').api.setActive())
+    await sleep(200)
+    await openMenu()
+    await row('notes').click()
+    await sleep(400)
+    check(
+      'choosing an open panel makes it active, still one',
+      (await activeOf('notes')) && (await ids()).filter((x) => x === 'notes').length === 1
+    )
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.setActive())
+
+    // Drag Slide strip into the Up next group; it survives a restart.
+    await win.dragAndDrop('[data-tab-panel-id=strip]', '[data-tab-panel-id=up-next]', {
+      targetPosition: { x: 20, y: 10 }
+    })
+    await sleep(600)
+    let moved = (await groupOf('strip')).includes('up-next')
+    if (!moved) {
+      await win.dragAndDrop('[data-tab-panel-id=strip]', '[data-tab-panel-id=up-next]')
+      await sleep(600)
+      moved = (await groupOf('strip')).includes('up-next')
+    }
+    check('dragging Slide strip into the Up next group works', moved)
+    check('...and the layout counts as modified', (await source()).modified)
+    await sleep(600)
+    await close()
+    await launch(d)
+    bind()
+    check(
+      'after a restart Slide strip is still in the Up next group',
+      (await groupOf('strip')).includes('up-next')
+    )
+    check('...still modified', (await source()).modified)
+
+    // Reset, with the show running.
+    const state0 = await session()
+    await openMenu()
+    await menu.locator('[role=menuitem]', { hasText: 'Reset layout' }).click()
+    await ask.waitFor({ timeout: 3000 })
+    check(
+      'Reset asks first',
+      (await ask.innerText()).includes(
+        'Reset the layout? Pop-out windows close and panels return to where this layout puts them.'
+      )
+    )
+    await ask.locator('button', { hasText: 'Cancel' }).click()
+    check(
+      'Cancel changes nothing',
+      (await groupOf('strip')).includes('up-next') && (await source()).modified
+    )
+    await openMenu()
+    await menu.locator('[role=menuitem]', { hasText: 'Reset layout' }).click()
+    await win.locator('[data-testid=view-reset-yes]').click()
+    await sleep(800)
+    const src2 = await source()
+    check(
+      'Reset puts the source layout back, unmodified',
+      src2.id === 'default' &&
+        !src2.modified &&
+        !(await groupOf('strip')).includes('up-next') &&
+        (await ids()).length === 7,
+      JSON.stringify(src2)
+    )
+    check('Reset leaves the Program state identical', (await session()) === state0)
+    check(
+      'nothing took focus after a mouse Reset',
+      await win.evaluate(() => document.activeElement === document.body)
+    )
+
+    // Keyboard only.
+    const k0 = await session()
+    await win.evaluate(() => window.__dock.api().getPanel('audio').api.close())
+    await sleep(300)
+    await win.focus('[data-testid=view-chip]')
+    await win.keyboard.press('Enter')
+    await menu.waitFor({ timeout: 3000 })
+    const focused = () =>
+      win.evaluate(
+        () =>
+          document.activeElement?.getAttribute('data-panel') ??
+          document.activeElement?.textContent.trim()
+      )
+    check('keyboard: Enter opens, first item focused', (await focused()) === 'program')
+    await win.keyboard.press('ArrowDown')
+    check('keyboard: ArrowDown moves on', (await focused()) === 'decks')
+    await win.keyboard.press('End')
+    check('keyboard: End goes to Reset layout', (await focused()) === 'Reset layout')
+    await win.keyboard.press('Home')
+    await win.keyboard.press(' ')
+    await win.keyboard.press('Enter')
+    await sleep(300)
+    check(
+      'keyboard: Space/Enter on Program do nothing',
+      (await menu.count()) === 1 && (await ids()).length === 6
+    )
+    for (let i = 0; i < 6; i++) await win.keyboard.press('ArrowDown')
+    check('keyboard: reached Audio', (await focused()) === 'audio')
+    await win.keyboard.press(' ')
+    await sleep(500)
+    check(
+      'keyboard: Space on Audio reopens it',
+      (await ids()).length === 7 && (await activeOf('audio'))
+    )
+    check(
+      'keyboard: menu closed, focus back on the chip',
+      (await menu.count()) === 0 &&
+        (await win.evaluate(() => document.activeElement?.getAttribute('data-testid'))) ===
+          'view-chip'
+    )
+    await win.keyboard.press('Enter')
+    await menu.waitFor({ timeout: 3000 })
+    await win.keyboard.press('Escape')
+    check(
+      'keyboard: Escape closes and returns to the chip',
+      (await menu.count()) === 0 &&
+        (await win.evaluate(() => document.activeElement?.getAttribute('data-testid'))) ===
+          'view-chip'
+    )
+    await win.keyboard.press('Enter')
+    await menu.waitFor({ timeout: 3000 })
+    await win.keyboard.press('End')
+    await win.keyboard.press('Enter')
+    await ask.waitFor({ timeout: 3000 })
+    check(
+      'keyboard: the question focuses Cancel',
+      (await win.evaluate(() => document.activeElement?.textContent.trim())) === 'Cancel'
+    )
+    await win.keyboard.press('Escape')
+    check('keyboard: Escape on the question closes it', (await menu.count()) === 0)
+    check('keyboard pass left the Program position and state alone', (await session()) === k0)
+    // Click outside closes.
+    await chip.click()
+    await menu.waitFor({ timeout: 3000 })
+    await win.mouse.click(700, 500)
+    await sleep(200)
+    check('a click outside closes the menu', (await menu.count()) === 0)
+    await close()
+  }
 } catch (e) {
   failed++
   console.log(`FAIL - crashed: ${String(e).split('\n').slice(0, 3).join(' | ')}`)

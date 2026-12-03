@@ -46,6 +46,8 @@ export interface DockHandle {
    */
   setSource(id: string, opts?: { modified?: boolean }): void
   onSourceChange(cb: (source: DockSource) => void): () => void
+  /** Puts the source layout back (a missing or broken one falls back to Default). */
+  reset(): Promise<void>
 }
 
 const SAVE_DELAY_MS = 400
@@ -137,7 +139,7 @@ export const DockArea = memo(function DockArea({
   onOpenPanels
 }: {
   handleRef: React.Ref<DockHandle>
-  onOpenPanels?(ids: ReadonlySet<PanelId>): void
+  onOpenPanels(ids: ReadonlySet<PanelId>): void
 }): React.JSX.Element {
   const apiRef = useRef<DockviewApi | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -212,6 +214,25 @@ export const DockArea = memo(function DockArea({
         else rebaseline()
         announce()
         state.save()
+      },
+      reset: async () => {
+        const [w, h] = size()
+        const id = state.sourceId
+        let layout: SerializedDockview | null = null
+        if (PRESETS.some((p) => p.id === id)) layout = presetLayout(id as PresetId, w, h)
+        else {
+          const entry = parseStore(stored(LAYOUTS_KEY)).layouts.find((l) => l.id === id)
+          const repaired = entry && repairLayout(entry.layout)
+          if (repaired?.ok) layout = repaired.layout
+        }
+        try {
+          if (!layout) throw new Error('no source layout')
+          await applyLayout(layout)
+        } catch (e) {
+          console.warn('source layout not applied, using Default', e)
+          state.sourceId = 'default'
+          await applyLayout(presetLayout('default', w, h))
+        }
       },
       onSourceChange: (cb) => {
         state.listeners.add(cb)

@@ -5021,3 +5021,56 @@ button > svg,
   border-radius: var(--r-round);
   background: var(--accent);
 }
+
+/* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
+.view-menu {
+  position: relative;
+  flex: none;
+}
+.view-chip {
+  width: var(--h-sm);
+  padding: 0;
+  justify-content: center;
+}
+.menu.view-pop {
+  left: auto;
+  right: 0;
+  min-width: 232px;
+  z-index: 20;
+}
+.view-pop [role='menuitemcheckbox'][aria-checked='true'] {
+  font-weight: 600;
+}
+.view-pop [aria-disabled='true'] {
+  color: var(--text-3);
+  cursor: default;
+}
+.view-pop [aria-disabled='true']:hover {
+  background: none;
+}
+.view-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  padding: 8px;
+}
+.view-confirm p {
+  margin: 0;
+}
+.view-confirm .actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+/* The View chip takes 36 px of the header: under 1280 it sits close to the clicker chip and an
+   event tab may shrink to 96 px (the tab list and the on-air tab still fit side by side). */
+@media (max-width: 1279px) {
+  .view-menu {
+    margin-left: -4px;
+  }
+  .otab {
+    min-width: 96px;
+  }
+}

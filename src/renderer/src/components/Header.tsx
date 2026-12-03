@@ -7,6 +7,7 @@ import { EventTabs } from './EventTabs'
 import type { Tally } from '../model'
 import { OffAirButton } from './OffAirButton'
 import { ClickerChip } from './ClickerChip'
+import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { OutputMenu } from './OutputMenu'
 import type { OutputSettingsState } from './useOutputSettings'
 
@@ -36,6 +37,8 @@ interface Props {
   updateChip?: { label: string } | null
   /** Reopens the update popover after it was closed with Later. */
   onUpdateChip?(): void
+  /** The View menu (console only). */
+  viewMenu: ViewMenuProps
   /** The update popover, rendered under the header; never in the stage's flow. */
   children?: React.ReactNode
 }
@@ -99,6 +102,7 @@ export function Header(p: Props): React.JSX.Element {
         onNew={p.onNewEvent}
       />
       <ClickerChip />
+      {p.view === 'console' && <ViewMenu {...p.viewMenu} />}
       <OutputMenu program={p.program} out={p.output} />
       {/* Console only: Home has its own Off air in the on-air banner. */}
       {p.view === 'console' && p.airState !== 'idle' && (

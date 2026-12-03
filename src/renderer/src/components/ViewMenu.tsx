@@ -1,0 +1,152 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import { ArrowCounterClockwiseIcon, CheckIcon, SquaresFourIcon } from '@phosphor-icons/react'
+import { PANELS, type PanelId } from '../dock/panels'
+import { onMenuKeyDown } from './menuNav'
+
+export interface ViewMenuProps {
+  /** Panels now on screen. */
+  open: ReadonlySet<PanelId>
+  /** Shows a panel: a closed one reopens at its default place, an open one comes to the front. */
+  onChoosePanel(id: PanelId): void
+  /** The layout the screen started from (tooltip). */
+  sourceName: string
+  /** Puts the layout it started from back (after the confirm). */
+  onReset(): void
+}
+
+/**
+ * Header chip: the View menu. Panels (a tick per open one) and Reset layout. While it is open it
+ * owns the keyboard (`data-no-shortcuts`), so its keys never reach Next / Black; it never touches
+ * the Program, HOLD, what is on air or sound.
+ */
+export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
+  const [state, setState] = useState<'closed' | 'menu' | 'confirm'>('closed')
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const pop = useRef<HTMLDivElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const shown = state !== 'closed'
+
+  // Focus goes into the menu on open (arrows work at once) and to Cancel on the question.
+  useEffect(() => {
+    if (state === 'menu') pop.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
+    if (state === 'confirm') cancel.current?.focus()
+  }, [state])
+
+  useEffect(() => {
+    if (!shown) return
+    const away = (e: PointerEvent): void => {
+      if (!root.current?.contains(e.target as Node)) setState('closed')
+    }
+    addEventListener('pointerdown', away, true)
+    return () => removeEventListener('pointerdown', away, true)
+  }, [shown])
+
+  // A mouse click leaves no focus behind (the next Space is still Next); the keyboard gets the chip.
+  const done = (e: React.MouseEvent): void => {
+    setState('closed')
+    if (e.detail === 0) trigger.current?.focus()
+    else (document.activeElement as HTMLElement | null)?.blur()
+  }
+
+  return (
+    <div ref={root} className="view-menu">
+      <button
+        ref={trigger}
+        type="button"
+        className="output-chip view-chip"
+        data-testid="view-chip"
+        aria-label="View"
+        title={`View: ${p.sourceName}`}
+        aria-haspopup="menu"
+        aria-expanded={shown}
+        aria-controls={shown ? id : undefined}
+        // A mouse press leaves no focus on the chip.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setState((s) => (s === 'closed' ? 'menu' : 'closed'))}
+      >
+        <SquaresFourIcon size={16} aria-hidden="true" />
+      </button>
+      {shown && (
+        <div
+          ref={pop}
+          id={id}
+          className="menu view-pop"
+          role={state === 'menu' ? 'menu' : 'alertdialog'}
+          aria-label={state === 'menu' ? 'View' : 'Reset layout'}
+          data-no-shortcuts
+          data-testid="view-menu"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              setState('closed')
+              trigger.current?.focus()
+              return
+            }
+            if (state === 'menu') onMenuKeyDown(e)
+          }}
+        >
+          {state === 'menu' ? (
+            <>
+              <span className="menu-label" aria-hidden="true">
+                Panels
+              </span>
+              {PANELS.map(({ id: panel, title, locked }) => (
+                <button
+                  key={panel}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={p.open.has(panel)}
+                  aria-disabled={locked || undefined}
+                  data-panel={panel}
+                  onClick={(e) => {
+                    if (locked) return
+                    p.onChoosePanel(panel)
+                    done(e)
+                  }}
+                >
+                  <span className="chk">
+                    {p.open.has(panel) && <CheckIcon size={14} aria-hidden="true" />}
+                  </span>
+                  {title}
+                </button>
+              ))}
+              <hr />
+              <button type="button" role="menuitem" onClick={() => setState('confirm')}>
+                <span className="chk">
+                  <ArrowCounterClockwiseIcon size={14} aria-hidden="true" />
+                </span>
+                Reset layout
+              </button>
+            </>
+          ) : (
+            <div className="view-confirm">
+              <p>
+                Reset the layout? Pop-out windows close and panels return to where this layout puts
+                them.
+              </p>
+              <span className="actions">
+                <button ref={cancel} type="button" className="btn" onClick={(e) => done(e)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  data-testid="view-reset-yes"
+                  onClick={(e) => {
+                    p.onReset()
+                    done(e)
+                  }}
+                >
+                  Reset
+                </button>
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
