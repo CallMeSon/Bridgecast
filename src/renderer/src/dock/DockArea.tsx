@@ -10,7 +10,9 @@ import {
 } from 'dockview-react'
 import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
+import { HeaderActions } from './HeaderActions'
 import { PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
+import { mirrorRootState } from './popout-window'
 import {
   legacyActiveTab,
   legacySizes,
@@ -113,10 +115,13 @@ const e2eOn = (): boolean =>
 
 export const DockArea = memo(function DockArea({
   handleRef,
-  onOpenPanels
+  onOpenPanels,
+  onNotice
 }: {
   handleRef: React.Ref<DockHandle>
   onOpenPanels(ids: ReadonlySet<PanelId>): void
+  /** A short note for the operator (a pop-out that could not open). */
+  onNotice(text: string): void
 }): React.JSX.Element {
   const apiRef = useRef<DockviewApi | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
@@ -327,8 +332,17 @@ export const DockArea = memo(function DockArea({
     const subs = [
       api.onDidAddPopoutGroup((g) => {
         leave(g.window)
-        popouts.set(g.window, operatorWindows.add(g.window))
+        const remove = operatorWindows.add(g.window)
+        const stopMirror = mirrorRootState(document, g.window.document)
+        popouts.set(g.window, () => {
+          remove()
+          stopMirror()
+        })
+        g.window.focus()
       }),
+      api.onDidOpenPopoutWindowFail(() =>
+        onNotice('Could not open the pop-out window. The panel stays where it is.')
+      ),
       api.onWillClosePopoutWindow((e) => leave(e.window)),
       api.onDidLayoutChange(() => {
         growProgram(api)
@@ -449,6 +463,7 @@ export const DockArea = memo(function DockArea({
         theme={THEME}
         components={PANEL_COMPONENTS}
         tabComponents={TAB_COMPONENTS}
+        rightHeaderActionsComponent={HeaderActions}
         defaultRenderer="always"
         proportionalLayout={false}
         disableFloatingGroups

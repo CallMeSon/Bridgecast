@@ -1,4 +1,4 @@
-import { useEffect, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from 'react'
 import { menuFocusTarget } from '../model'
 
 /** Enabled items of a menu (plain, radio and checkbox items, also inside groups), in DOM order. */
@@ -41,6 +41,13 @@ export function useContextMenu(
   rowSelector: string,
   onClose: () => void
 ): void {
+  // Before paint: a menu opened near the right edge of a narrow window (a pop-out) moves in.
+  useLayoutEffect(() => {
+    const menu = ref.current!
+    const left = parseFloat(menu.style.left)
+    if (!Number.isNaN(left))
+      menu.style.left = `${fitMenuTop(left, menu.offsetWidth, menu.ownerDocument.defaultView!.innerWidth)}px`
+  }, [ref])
   useEffect(() => {
     const menu = ref.current!
     // The window the menu is in (a pop-out has its own).

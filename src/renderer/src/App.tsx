@@ -1592,7 +1592,7 @@ function App({
       {/* Stays mounted under Home (hidden by CSS): nothing in the dock is lost or reset. */}
       <main>
         <ConsoleContext.Provider value={consoleProps}>
-          <DockArea handleRef={dockRef} onOpenPanels={setDockPanels} />
+          <DockArea handleRef={dockRef} onOpenPanels={setDockPanels} onNotice={announce} />
         </ConsoleContext.Provider>
       </main>
       <SaveNote text={note} />
