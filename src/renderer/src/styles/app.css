@@ -568,7 +568,7 @@ button.clicker-chip[data-state='taken']:hover {
 }
 .switch[aria-checked='true'] {
   background: var(--accent-fill);
-  border-color: var(--accent-fill);
+  border-color: var(--accent-edge);
 }
 .switch[aria-checked='true'] .knob {
   background: var(--on-accent);
@@ -1731,6 +1731,9 @@ main {
 .stag[data-kind='live'] {
   background: var(--accent-fill);
   color: var(--on-accent);
+}
+:root[data-theme='light'] .stag[data-kind='live'] {
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 .stag[data-kind='black'] {
   background: var(--text);
@@ -3015,14 +3018,14 @@ footer .empty {
   background: var(--panel);
 }
 .prepare-banner[data-state='live'] {
-  background: var(--tally);
-  border-bottom-color: var(--tally);
-  color: var(--on-tally);
+  background: var(--accent-fill);
+  border-bottom-color: var(--accent-edge);
+  color: var(--on-accent);
 }
 .prepare-banner[data-state='live'] .stag {
   background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--on-tally);
-  color: var(--on-tally);
+  box-shadow: inset 0 0 0 1.5px var(--on-accent);
+  color: var(--on-accent);
 }
 .prepare-banner[data-state='frozen'] {
   background: var(--accent-soft);
@@ -3432,6 +3435,7 @@ footer .empty {
   height: 20px;
   border-radius: var(--r-round);
   background: var(--sw);
+  box-shadow: inset 0 0 0 1px var(--sw-edge, transparent);
 }
 .custom-accent {
   display: flex;
@@ -3545,11 +3549,11 @@ footer .empty {
 .btn.primary {
   background: var(--accent-fill);
   color: var(--on-accent);
-  border-color: var(--accent-fill);
+  border-color: var(--accent-edge);
 }
 .btn.primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--accent-fill);
-  border-color: var(--accent-fill);
+  border-color: var(--accent-edge);
   filter: brightness(1.08);
 }
 .btn.sm kbd,

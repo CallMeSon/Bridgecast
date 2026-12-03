@@ -35,7 +35,7 @@ const NAMES: Record<AccentId, string> = {
   violet: 'Violet',
   blue: 'Blue',
   rose: 'Rose',
-  sand: 'Sand',
+  sand: 'Amber',
   custom: 'Custom'
 }
 
@@ -94,7 +94,13 @@ export function AppearanceSection(p: Props): React.JSX.Element {
             >
               <span
                 className="chip"
-                style={{ '--sw': tokens(id).fill, color: tokens(id).on } as React.CSSProperties}
+                style={
+                  {
+                    '--sw': tokens(id).fill,
+                    '--sw-edge': p.theme === 'light' ? tokens(id).accent : 'transparent',
+                    color: tokens(id).on
+                  } as React.CSSProperties
+                }
               >
                 {p.accent === id && <CheckIcon size={14} weight="bold" />}
               </span>

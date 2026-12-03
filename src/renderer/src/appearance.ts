@@ -50,31 +50,32 @@ const same = (accent: string, ink: string, on: string): AccentTokens => ({
 
 export const DEFAULT_ACCENT_HEX = '#2160d4'
 
-const BLUE: Record<Theme, AccentTokens> = {
-  light: same(DEFAULT_ACCENT_HEX, '#1c55bd', '#ffffff'),
-  dark: same('#82b2ff', '#98c0ff', '#08193a')
-}
-
 export const ACCENTS: Record<AccentId, Record<Theme, AccentTokens>> = {
   orange: {
-    light: { accent: '#e5600e', fill: '#c84f0c', ink: '#9a4208', on: '#ffffff' },
+    light: { accent: '#e5600e', fill: '#f58236', ink: '#9a4208', on: '#1a0a00' },
     dark: same('#f26f1c', '#ff9d5e', '#1a0a00')
   },
   violet: {
-    light: same('#5b4bd6', '#5342c9', '#ffffff'),
+    light: { accent: '#9a3fd0', fill: '#9333c8', ink: '#8226b5', on: '#ffffff' },
     dark: same('#a99cff', '#b9aeff', '#16112f')
   },
-  blue: BLUE,
+  blue: {
+    light: { accent: '#0a83a8', fill: '#087595', ink: '#086a87', on: '#ffffff' },
+    dark: same('#82b2ff', '#98c0ff', '#08193a')
+  },
   rose: {
-    light: same('#9a4586', '#8d3f7a', '#ffffff'),
+    light: { accent: '#c22a8f', fill: '#b92487', ink: '#a31c76', on: '#ffffff' },
     dark: same('#e3a3d2', '#ebb6dd', '#2b0f25')
   },
   sand: {
-    light: same('#85652a', '#77590f', '#ffffff'),
+    light: { accent: '#b87503', fill: '#f5b027', ink: '#7d4e00', on: '#1f1300' },
     dark: same('#dcc283', '#e5cf9d', '#241a07')
   },
   // Placeholder until a hex is stored; see deriveAccent.
-  custom: BLUE
+  custom: {
+    light: same(DEFAULT_ACCENT_HEX, '#1c55bd', '#ffffff'),
+    dark: same('#82b2ff', '#98c0ff', '#08193a')
+  }
 }
 
 function channel(n: number): number {
