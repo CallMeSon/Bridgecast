@@ -1730,8 +1730,10 @@ main {
 }
 .stag[data-kind='live'] {
   background: var(--accent-fill);
-  box-shadow: inset 0 0 0 1px var(--accent-edge);
   color: var(--on-accent);
+}
+:root[data-theme='light'] .stag[data-kind='live'] {
+  box-shadow: inset 0 0 0 1px var(--accent-edge);
 }
 .stag[data-kind='black'] {
   background: var(--text);
