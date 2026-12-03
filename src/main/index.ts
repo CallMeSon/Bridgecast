@@ -128,6 +128,8 @@ import { renderedDeckFields } from './import/rendered-fields'
 import { convertPptxToPdf, macConvertDeps } from './import/mac-convert'
 import { isPageZoom, sanitizeWebUrl, webDomain, type WebCaptureWarning } from '../shared/web'
 import { WebHost } from './web/web-host'
+import { ShowStage } from './slideshow/placement'
+import { placeBelow } from './slideshow/win-zorder'
 import { ElectronPageBackend } from './web/electron-page-backend'
 import { WebView2PageBackend } from './web/webview2-backend'
 import { WebBridgeEngine, webBridgeExePath, type WebPageEngine } from './web/web-engine'
@@ -2062,6 +2064,31 @@ Location: ${root}`
     }
   })
   const hdmi = createHdmiOutput(settings, desktopGuard)
+  if (process.platform === 'win32' && slideShow.engine instanceof PowerPointEngine) {
+    // The live native show sits on the output display: above the output window while it may be the
+    // Program picture itself, else right under it. It goes back before the output window hides.
+    const stage = new ShowStage({
+      state: () => state.state,
+      manager: slideShow.manager,
+      output: {
+        handle: () => hdmi.handle(),
+        toTop: () => hdmi.toTop(),
+        below: (windowId) => placeBelow(hdmi.handle(), windowId)
+      }
+    })
+    hdmi.onPlacement((d) =>
+      stage.setDisplay(
+        d && {
+          ...screen.dipToScreenPoint({ x: d.bounds.x, y: d.bounds.y }),
+          width: d.width,
+          height: d.height
+        }
+      )
+    )
+    hdmi.onSettled((deckId) => stage.setSettled(deckId))
+    state.onChange(() => stage.update())
+    slideShow.manager.onStatus(() => stage.update())
+  }
   // Presentation clicker: the picked keys while on air and Bridgecast is in the background.
   // They go through AppState.dispatch, the same path as the operator window's own keys (web
   // page key forwarding, engine gates and the native slide show all hang off that).

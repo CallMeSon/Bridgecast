@@ -59,6 +59,8 @@ interface Props {
   imgAttrs?: (key: number, src: string) => Record<string, string>
   /** A layer is now on screen (cut) or fading in; a video once its first frame is presented. */
   onShown?: (key: number, media: ShownMedia) => void
+  /** The newest layer covers everything: its transition is finished (null = black). */
+  onSettled?: (spec: LayerSpec | null) => void
   /**
    * Capture settings for stream media. The stream's sound goes through `audio`
    * when given (output windows); without it the capture is video only.
@@ -162,6 +164,7 @@ export function SlideLayers({
   layerClass,
   imgAttrs,
   onShown,
+  onSettled,
   stream
 }: Props): React.JSX.Element {
   const [layers, setLayers] = useState<Layer[]>([])
@@ -207,8 +210,10 @@ export function SlideLayers({
   const decoding = useRef(new Set<number>())
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const shown = useRef(onShown)
+  const settled = useRef(onSettled)
   useEffect(() => {
     shown.current = onShown
+    settled.current = onSettled
   })
 
   const alive = useRef(true)
@@ -286,6 +291,7 @@ export function SlideLayers({
           () => {
             timers.current.delete(t)
             commit(current.current.filter((l) => l.key >= key))
+            if (current.current.at(-1)?.key === key) settled.current?.(layer.spec)
           },
           layer.fade ? FADE_MS + 50 : 50
         )

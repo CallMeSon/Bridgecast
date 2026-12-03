@@ -13,6 +13,7 @@ import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 import { AUDIO_SETUP_MS, outputGateOpen, pickSink, useAudioOutputs } from './audio'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
+import type { LayerSpec } from './components/layers'
 import { WebPrecapture } from './components/WebPrecapture'
 import { useWebOutputs, useWebPages } from './web-pages'
 import { useDeckVersions } from './slideshow'
@@ -270,6 +271,19 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
     )
   }
 
+  // Windows: main may put the PowerPoint window above this one once this picture is complete (the
+  // stream itself, not the still that stands in for a failed capture).
+  const settledShow = useRef<string | null>(null)
+  const onSettled = (spec: LayerSpec | null): void => {
+    settledShow.current =
+      role === 'hdmi' && spec?.source === 'desktop' ? (spec.deckId ?? null) : null
+    // The newest layer: the one it replaced can still be in the DOM, with its capture ended.
+    const top = [...(root.current?.querySelectorAll('.stream-layer') ?? [])].at(-1)
+    if (settledShow.current && !top?.hasAttribute('data-poster')) {
+      window.api.outputSettled(settledShow.current)
+    }
+  }
+
   // Web deck pages: this window captures the live one (stream layer) and, while
   // main counts it as an active output, the pages not on air yet (ready gate).
   const pages = useWebPages()
@@ -298,8 +312,11 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
         onPaused: (id, source) => {
           if (source === 'tab') void window.api.webHeld(id).catch(() => undefined)
         },
-        onFailed: (id, failed) =>
+        onFailed: (id, failed) => {
+          // The slide show capture came after its still.
+          if (!failed && settledShow.current === id) window.api.outputSettled(id)
           void window.api.webCaptureFailed(id, failed).catch(() => undefined)
+        }
       }
     : undefined
 
@@ -337,6 +354,7 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
               layerClass="output-layer"
               imgAttrs={(key) => ({ elementtiming: timingId(key) })}
               onShown={onShown}
+              onSettled={onSettled}
               stream={streamOpts}
             />
           </div>

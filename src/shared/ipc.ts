@@ -120,6 +120,8 @@ export const Send = {
    * current program state (a slide, or black) is decoded, committed and painted.
    */
   outputReady: 'output:ready',
+  /** HDMI window: the native deck (id) whose slide show stream is on screen with its transition finished. */
+  outputSettled: 'output:settled',
   /** OMT output window: asks main for a fresh audio MessagePort (answered by `omt:audio-port`). */
   omtAudioPortRequest: 'omt:audio-port-request',
   /** OMT output window: its sound tap failed to load (payload 'no-sound'; anything else is ignored). */
@@ -536,6 +538,8 @@ export interface Api {
   onOutputRepaint(cb: () => void): () => void
   /** Output window only (HDMI): the first frame for the current program state is rendered. */
   outputReady(): void
+  /** Output window only (HDMI): this native deck's stream is on screen and its transition is finished. */
+  outputSettled(deckId: string): void
   setOmt(o: OmtSettings): Promise<Settings>
   getOmtStatus(): Promise<OmtStatus>
   onOmtStatus(cb: (s: OmtStatus) => void): () => void

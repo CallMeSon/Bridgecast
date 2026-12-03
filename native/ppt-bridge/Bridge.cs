@@ -40,6 +40,7 @@ namespace PptBridge
             public bool[] Hidden;
             public string Last = "";
             public int Fails;
+            public int W, H; // Canvas in px
         }
 
         static readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -162,9 +163,46 @@ namespace PptBridge
                 case "goto": return Move(Need(a), "goto", (int)Io.Num(a, "index", 0));
                 case "close": CloseSession(Io.Str(a, "deckId", ""), true); return null;
                 case "edit": return Edit(a);
+                case "move": return Move(a);
                 case "setVolume": return SetVolume(a);
                 default: throw new BridgeException("unknown", "Unknown command " + r.Cmd);
             }
+        }
+
+        /// <summary>
+        /// Moves every open show window to x, y (screen pixels) at its Canvas size. Used to put the shows on the
+        /// output display while it is on air and back before it goes away. Per-monitor DPI context so x, y are
+        /// physical pixels whatever the scale of the display they land on.
+        /// The show <c>windowId</c> goes directly below the output window <c>under</c> (that makes it topmost too,
+        /// without ever being seen above it; the app then swaps the two by moving its own window only). Every other
+        /// show goes to the bottom. Never activates anything.
+        /// </summary>
+        Dictionary<string, object> Move(Dictionary<string, object> a)
+        {
+            int x = (int)Io.Num(a, "x", 0), y = (int)Io.Num(a, "y", 0);
+            IntPtr old = Native.SetThreadDpiAwarenessContext(Native.PER_MONITOR_AWARE_V2);
+            try
+            {
+                string live = Io.Str(a, "windowId", "");
+                long under;
+                long.TryParse(Io.Str(a, "under", ""), out under);
+                // Without NOOWNERZORDER the call succeeds but a show that is at the bottom does not move in the Z order (measured).
+                const uint Z = Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER;
+                foreach (var s in sessions.Values)
+                {
+                    if (s.Hwnd == IntPtr.Zero || s.W <= 0) continue;
+                    bool isLive = under != 0 && ((long)s.Hwnd).ToString() == live;
+                    if (!isLive)
+                    {
+                        Native.SetWindowPos(s.Hwnd, Native.HWND_NOTOPMOST, 0, 0, 0, 0, Z);
+                        Native.SetWindowPos(s.Hwnd, Native.HWND_BOTTOM, 0, 0, 0, 0, Z);
+                    }
+                    Native.SetWindowPos(s.Hwnd, IntPtr.Zero, x, y, s.W, s.H, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+                    if (isLive) Native.SetWindowPos(s.Hwnd, new IntPtr(under), 0, 0, 0, 0, Z);
+                }
+            }
+            finally { if (old != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(old); }
+            return null;
         }
 
         Session Need(Dictionary<string, object> a)
@@ -206,20 +244,27 @@ namespace PptBridge
             }
         }
 
-        /// <summary>
-        /// SlideShowWindow has no HWND member in current PowerPoint, so the window is found by class
-        /// (PPTFrameClass) among the PowerPoint processes, skipping windows of other sessions. Opens are
-        /// serialized, so the one window not yet claimed is the new show (retried while it appears).
-        /// </summary>
-        IntPtr FindShowWindow()
+        static HashSet<uint> PowerPointPids()
         {
             var pids = new HashSet<uint>();
             foreach (var p in Process.GetProcessesByName("POWERPNT")) pids.Add((uint)p.Id);
-            var taken = new HashSet<IntPtr>();
+            return pids;
+        }
+
+        /// <summary>
+        /// SlideShowWindow has no HWND member in current PowerPoint, so the new show is the PPTFrameClass window
+        /// that did not exist before Run() (<paramref name="before"/>) and is not another session's. Titles are
+        /// localised and the operator's editing window is the same class, so it is never picked by name or as a
+        /// fallback: no new window means the open fails (still images) instead of capturing a wrong window.
+        /// </summary>
+        IntPtr FindShowWindow(HashSet<IntPtr> before)
+        {
+            var pids = PowerPointPids();
+            var taken = new HashSet<IntPtr>(before);
             foreach (var other in sessions.Values) if (other.Hwnd != IntPtr.Zero) taken.Add(other.Hwnd);
             for (int i = 0; i < 40; i++)
             {
-                foreach (var h in Native.ShowWindows(pids)) if (!taken.Contains(h)) return h;
+                foreach (var h in Native.FrameWindows(pids)) if (!taken.Contains(h)) return h;
                 System.Threading.Thread.Sleep(50);
             }
             throw new BridgeException("open", "The slide show window was not found.");
@@ -308,7 +353,7 @@ namespace PptBridge
                 throw new BridgeException("open", "PowerPoint could not open this file: " + Clean(e));
             }
 
-            var s = new Session { DeckId = deckId, Pres = pres };
+            var s = new Session { DeckId = deckId, Pres = pres, W = (int)Math.Round(wPx), H = (int)Math.Round(hPx) };
             try
             {
                 s.Slides = (int)pres.Slides.Count;
@@ -324,11 +369,16 @@ namespace PptBridge
                 if ((int)st.ShowType != PpShowTypeWindow)
                     throw new BridgeException("open", "PowerPoint did not accept the windowed slide show mode. Showing still slides.");
                 st.ShowPresenterView = 0;
+                try { st.ShowScrollbar = 0; } catch { } // the scroll bar is a child window (NUIScrollbar), not a window style
                 st.LoopUntilStopped = 0;
                 st.AdvanceMode = PpAdvanceUseSlideTimings; // After Previous and auto-advance exactly like PowerPoint
                 try { st.ShowWithAnimation = -1; } catch { }
+                var before = Native.FrameWindows(PowerPointPids());
                 s.Win = Alerts<object>(() => (object)st.Run());
                 s.Win.View.PointerType = PpPointerAlwaysHidden;
+                s.Hwnd = FindShowWindow(before);
+                // The show opens maximized when the operator's editor is: a maximized window cannot be sized.
+                if (Native.IsZoomed(s.Hwnd)) Native.ShowWindow(s.Hwnd, Native.SW_RESTORE);
 
                 // Window size = Canvas, converted from pixels to points with the screen DPI.
                 // A show that cannot be sized is useless as a Canvas capture: fail the open.
@@ -345,7 +395,6 @@ namespace PptBridge
                     throw new BridgeException("open", "The slide show window could not be sized to the Canvas: " + Clean(e));
                 }
 
-                s.Hwnd = FindShowWindow();
                 StripFrame(s.Hwnd, xPx, yPx, wPx, hPx);
                 ToolWindow(s.Hwnd, behind);
                 Watch(s.Hwnd, true);
@@ -406,6 +455,16 @@ namespace PptBridge
             Native.SetWindowLong(h, Native.GWL_EXSTYLE, ex & ~(Native.WS_EX_WINDOWEDGE | Native.WS_EX_CLIENTEDGE));
             Native.SetWindowPos(h, IntPtr.Zero, (int)Math.Round(xPx), (int)Math.Round(yPx), (int)Math.Round(wPx), (int)Math.Round(hPx),
                 Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
+            // Windows 11 draws a 1 px accent border around a top-level window, and window capture includes it.
+            int none = Native.DWMWA_COLOR_NONE;
+            Native.DwmSetWindowAttribute(h, Native.DWMWA_BORDER_COLOR, ref none, 4); // fails harmlessly before Windows 11
+            int square = Native.DWMWCP_DONOTROUND; // Windows 11 rounds window corners; the capture would show them dark
+            Native.DwmSetWindowAttribute(h, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref square, 4);
+            // PowerPoint lays its inner MDI client out with the frame size it had before the strip (16 px short
+            // on the right, 39 px at the bottom, slide off-centre). A second size change makes it re-measure.
+            int w = (int)Math.Round(wPx), hh = (int)Math.Round(hPx);
+            Native.SetWindowPos(h, IntPtr.Zero, (int)Math.Round(xPx), (int)Math.Round(yPx), w + 1, hh + 1, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
+            Native.SetWindowPos(h, IntPtr.Zero, (int)Math.Round(xPx), (int)Math.Round(yPx), w, hh, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
         }
 
         static void ToolWindow(IntPtr h, bool behind)

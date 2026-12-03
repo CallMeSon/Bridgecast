@@ -1,5 +1,6 @@
 import type { Canvas } from '../../shared/canvas'
 import type { CropRect } from '../../shared/crop'
+import type { UnderOutput } from './placement'
 
 /** Where the slideshow is: slide index, animation step inside it, and the slide's click count. */
 export interface EnginePosition {
@@ -33,6 +34,8 @@ export interface SlideShowEngine {
   on(ev: 'exited', cb: () => void): void
   /** Liveness check for the manager's heartbeat; never replies when the engine hangs. */
   ping(): Promise<void>
+  /** Windows: where show windows sit (physical px), and the one directly under the output window. */
+  setPlacement?(x: number, y: number, live: UnderOutput | null): Promise<void>
   /** Opens the deck's working copy in a normal (editing) window of the presentation program. */
   edit(file: string): Promise<void>
   /** Close everything and stop the engine process; a later `open` starts it again. */

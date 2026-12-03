@@ -7,6 +7,7 @@ type BridgeCmd =
   | 'close'
   | 'ping'
   | 'edit'
+  | 'move' // ppt-bridge: place the open show windows (x, y, the live one under the output window)
   | 'setVolume'
   | 'import' // lo-bridge only (the Linux PowerPoint import)
   | 'navigate'

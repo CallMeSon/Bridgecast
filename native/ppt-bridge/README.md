@@ -4,7 +4,9 @@
 `docs/superpowers/specs/2026-10-27-native-slideshow-design.md`, section 2). C#, .NET Framework 4.8
 (present on Windows 10/11), PowerPoint through late-bound COM (`dynamic`), no PIA needed.
 
-**Status: compiled on Linux only. It has NOT been run on Windows or against PowerPoint.** Every
+**Status: window handling (open, size, strip, scroll bar, border) is verified on Windows 11 with PowerPoint
+16.0 while the operator's own PowerPoint was already open (`e2e/native-real-open.mjs`), and so is `move` with a
+simulated output display. The rest below was written from the object model docs.** Every
 behaviour below is written from the PowerPoint object model docs and the spike notes and still has to
 be checked on a Windows device (`sample-anim.pptx`: steps, After Previous, trigger, Morph, video,
 hidden slide, Prev, kill `POWERPNT.EXE` while live).
@@ -33,6 +35,7 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 | `next` / `prev` | `deckId` | none; position is reported as an event |
 | `goto` | `deckId`, `index` (0-based) | none |
 | `close` | `deckId` | none |
+| `move` | `x`, `y` (screen px), optional `windowId`, `under` | none; moves every open show window there at its Canvas size (physical px, per-monitor DPI context). The show `windowId` goes directly below the window `under` (the app's output window), every other show to the bottom |
 | `edit` | `file` (`edit.<ext>`) | none; opens a normal editable window |
 | `setVolume` | `volume` 0..1 | `applied` (`session`/`ignored`/`none`) |
 | `ping` | none | `busy` |
@@ -79,10 +82,33 @@ running as still images meanwhile. The `app` event (pid, owned) is informational
 3. `ShowType = ppShowTypeWindow` (= 2; 1 is the full-screen Speaker show), read back and the open fails if it
    is not 2, `ShowPresenterView = false`, `LoopUntilStopped = false`,
    `AdvanceMode = ppSlideShowUseSlideTimings`, `View.PointerType = ppSlideShowPointerAlwaysHidden`.
-4. Window size = Canvas in points (a window that cannot be sized fails the open) (`px * 72 / dpi`). The tool-window style (no taskbar, no Alt+Tab, no
-   activation) is set, the window goes to the bottom of the Z order (`behind`; the spike decides whether
-   it should be off screen instead via `x`/`y`), and the focus goes back to the previous foreground window.
+4. `ShowScrollbar = false` (the scroll bar of a window-mode show is a child window, `NUIScrollbar`, not a window
+   style). The show window is the `PPTFrameClass` window that did not exist before `Run()` (set difference,
+   not title or class order, so the operator's editing window can never be picked; no new window = the open
+   fails and the app shows still images). A show that opened maximized (it inherits the editor's state) is
+   restored, because PowerPoint refuses to size a maximized window. Window size = Canvas in points (a window
+   that cannot be sized fails the open) (`px * 72 / dpi`). The frame is stripped, the DWM border colour is
+   set to none and the corners to square (Windows 11 draws a 1 px border and rounds the corners, and window
+   capture includes both), and the size is set a second
+   time so PowerPoint re-measures its inner client (after a strip it keeps the old frame size: 16 px short on
+   the right, 39 px at the bottom, slide off centre). The tool-window style (no taskbar, no Alt+Tab, no
+   activation) is set, the window goes to the bottom of the Z order (`behind`), and the focus goes back to the
+   previous foreground window.
 5. Next on the last click of the last shown slide is a no-op (it would end the show).
+
+## Who is on top on the output display
+
+The app decides this (`src/main/slideshow/placement.ts`). While HDMI is on air, `move` keeps the live show directly
+under the output window, which also makes it topmost. When Program shows that deck live and the Canvas equals the
+display's pixel size, the app puts its own window below the show; for anything else it puts its own window back on
+top. Only the app's window moves for that, so it works while PowerPoint hangs. The Z order calls in `move` need
+`SWP_NOOWNERZORDER`: without it `SetWindowPos` succeeds but a show at the bottom does not move.
+
+This keeps the pointer out of the HDMI picture. The pointer can still be in the captured picture (preview, OMT,
+NDI): Chromium 156 always asks Windows Graphics Capture to embed it (`set_prefer_cursor_embedded(true)` in
+`desktop_capture_device.cc`) and never reads the `cursor` constraint there. Measured with a moving pointer, it was in
+62 to 95% of the sampled frames of a PowerPoint show, also while other windows covered the show or the pointer was
+outside it.
 
 ## PowerPoint ownership
 

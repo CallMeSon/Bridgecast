@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Canvas } from '../../shared/canvas'
+import type { UnderOutput } from './placement'
 import { isCropRect } from '../../shared/crop'
 import { BridgeClient, BridgeError, type BridgeEvent } from './bridge-protocol'
 import type { EngineError, EnginePosition, EngineSession, SlideShowEngine } from './engine'
@@ -270,8 +271,8 @@ export class PowerPointEngine implements SlideShowEngine {
           width: canvas.width,
           height: canvas.height,
           dpi: this.opts.dpi?.() ?? 96,
-          x: 0,
-          y: 0,
+          x: this.at.x,
+          y: this.at.y,
           behind: true,
           ...(this.opts.workDir ? { workDir: this.opts.workDir } : {})
         },
@@ -339,6 +340,14 @@ export class PowerPointEngine implements SlideShowEngine {
 
   private reportAudio(): void {
     this.opts.onAudio?.({ mode: this.audioMode, pipe: this.audioPipe, note: this.audioNote })
+  }
+
+  private at = { x: 0, y: 0 }
+
+  /** Where show windows sit (physical px): later opens use it and open shows are placed now. */
+  async setPlacement(x: number, y: number, live: UnderOutput | null): Promise<void> {
+    this.at = { x, y }
+    if (this.live) await this.live.client.request('move', { x, y, ...live }, MOVE_MS)
   }
 
   /** Opens the deck's working copy (`edit.pptx`) in a normal PowerPoint window. */
