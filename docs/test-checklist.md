@@ -513,3 +513,21 @@ palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
 - [ ] Import PDF 200 halaman saat deck lain on air: output tidak tersendat, memori jendela operator
   (Task Manager) tidak melonjak ratusan MB.
 - [ ] Tile KV di Library: KV 4K tampil (thumbnail kecil), KV di output tetap penuh dan tajam.
+
+## Dockable layout dan pop-out (Windows)
+
+**BELUM DIJALANKAN oleh pengguna.** Diuji otomatis hanya di Electron biasa (`npm run test:e2e:dock`, `test:e2e:popout`, `test:e2e:layouts`) tanpa monitor kedua sungguhan, tanpa clicker fisik, dan tanpa PowerPoint atau perangkat audio asli. Rencana: `docs/superpowers/plans/2026-11-28-dockable-layout.md`.
+
+- [ ] Installer baru terpasang dan terbuka; tema dan warna aksen tetap seperti sebelum update. Layout awal sama dengan konsol lama (Decks kiri, Program dengan strip di bawahnya, Up next di atas Deck settings/Notes/Audio di kanan).
+- [ ] Program tidak punya header tab, tombol Pop out maupun Close; panel tidak bisa ditumpuk ke grup Program; Delete tidak menutup Program.
+- [ ] Tab panel tidak punya X; header grup punya Pop out dan satu Close. Close menutup panel aktif; panel kembali lewat chip View > Panels.
+- [ ] Chip View (ikon saja) ada di header pada lebar 1024, 1280 dan 1920; tab event masih muat (di bawah 1280 boleh menyusut sampai 96px).
+- [ ] Preset Default, Audio dan Compact berpindah dengan benar; Simpan layout sendiri, ganti nama, hapus. Hapus layout yang sedang aktif: layar tetap, sumbernya tampil "Default (modified)". Pindah layout dengan perubahan belum disimpan: muncul pertanyaan Save as / Discard.
+- [ ] Pop-out Audio ke monitor kedua: Space, panah, `F` `B` `K` `N` `D` dengan fokus di pop-out menggerakkan Program sungguhan; clicker fisik (dengan fokus di pop-out) maju satu slide per tekan.
+- [ ] Jendela utama diminimalkan: pop-out terus diperbarui dan meter bergerak.
+- [ ] Pop-out Audio mengubah level suara keluaran sungguhan (telinga atau meter perangkat).
+- [ ] Cabut monitor kedua lalu mulai ulang Bridgecast: pop-out muncul di layar yang masih ada, tidak hilang di luar layar.
+- [ ] HDMI, OMT dan NDI tidak terpengaruh saat drag panel, ganti layout dan Reset layout selagi on air (tidak ada hitam, tidak ada layar desktop, suara tidak putus, HOLD tetap).
+- [ ] Menutup pop-out mengembalikan panelnya ke jendela utama. Mulai ulang membuka kembali pop-out yang masih terbuka.
+- [ ] File dari Explorer dijatuhkan di pop-out diabaikan (tidak ada impor, tidak ada overlay).
+- [ ] macOS: capture native slide show tidak terganggu oleh ganti layout.
