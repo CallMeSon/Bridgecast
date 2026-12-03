@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   ACCENTS,
   ACCENT_IDS,
+  DEFAULT_ACCENT_HEX,
   PANEL,
   contrast,
   deriveAccent,
@@ -9,10 +13,46 @@ import {
   parseHex,
   parseThemePref,
   resolveTheme,
+  type AccentId,
+  type AccentTokens,
   type Theme
 } from './appearance'
 
 const THEMES: Theme[] = ['light', 'dark']
+const PRESET_IDS: readonly Exclude<AccentId, 'custom'>[] = [
+  'orange',
+  'violet',
+  'blue',
+  'rose',
+  'sand'
+]
+
+const PINNED_DARK: Record<AccentId, AccentTokens> = {
+  orange: { accent: '#f26f1c', fill: '#f26f1c', ink: '#ff9d5e', on: '#1a0a00' },
+  violet: { accent: '#a99cff', fill: '#a99cff', ink: '#b9aeff', on: '#16112f' },
+  blue: { accent: '#82b2ff', fill: '#82b2ff', ink: '#98c0ff', on: '#08193a' },
+  rose: { accent: '#e3a3d2', fill: '#e3a3d2', ink: '#ebb6dd', on: '#2b0f25' },
+  sand: { accent: '#dcc283', fill: '#dcc283', ink: '#e5cf9d', on: '#241a07' },
+  custom: { accent: '#82b2ff', fill: '#82b2ff', ink: '#98c0ff', on: '#08193a' }
+}
+
+function readTokensCss(): string {
+  const dir = dirname(fileURLToPath(import.meta.url))
+  return readFileSync(resolve(dir, 'styles/tokens.css'), 'utf8')
+}
+
+function cssBlock(css: string, selector: string): Record<string, string> {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g')
+  const vars: Record<string, string> = {}
+  for (const m of css.matchAll(match)) {
+    for (const line of m[1].split(';')) {
+      const prop = /^\s*(--[\w-]+)\s*:\s*(.+?)\s*$/.exec(line)
+      if (prop) vars[prop[1]] = prop[2]
+    }
+  }
+  return vars
+}
 
 describe('appearance parsing', () => {
   it('falls back for unknown values', () => {
@@ -63,8 +103,63 @@ describe('accent presets', () => {
     }
   }
 
+  it('keeps dark values pinned and unchanged', () => {
+    expect(PANEL.dark).toBe('#1c1d27')
+    for (const id of ACCENT_IDS) {
+      expect(ACCENTS[id].dark).toEqual(PINNED_DARK[id])
+    }
+  })
+
+  it('separates custom default from blue', () => {
+    expect(DEFAULT_ACCENT_HEX).toBe('#2160d4')
+    expect(ACCENTS.custom).not.toBe(ACCENTS.blue)
+    expect(ACCENTS.custom.light).toEqual({
+      accent: '#2160d4',
+      fill: '#2160d4',
+      ink: '#1c55bd',
+      on: '#ffffff'
+    })
+    expect(ACCENTS.blue.light).toEqual({
+      accent: '#0a83a8',
+      fill: '#087595',
+      ink: '#086a87',
+      on: '#ffffff'
+    })
+  })
+
+  it('matches tokens.css across all presets and themes', () => {
+    const css = readTokensCss()
+    const rootVars = cssBlock(css, ':root')
+    expect(rootVars['--accent-fill']).toBe('var(--accent)')
+    expect(rootVars['--accent-edge']).toBe('var(--accent-fill)')
+
+    for (const theme of THEMES) {
+      const themeVars = cssBlock(css, `:root[data-theme='${theme}']`)
+      expect(themeVars['--panel']).toBe(PANEL[theme])
+      if (theme === 'light') expect(themeVars['--accent-edge']).toBe('var(--accent)')
+      else expect(themeVars['--accent-edge']).toBeUndefined()
+
+      for (const id of PRESET_IDS) {
+        const vars = cssBlock(css, `:root[data-theme='${theme}'][data-accent='${id}']`)
+        const expected = ACCENTS[id][theme]
+        expect(vars['--accent']).toBe(expected.accent)
+        expect(vars['--accent-fill'] ?? vars['--accent']).toBe(expected.fill)
+        expect(vars['--accent-ink']).toBe(expected.ink)
+        expect(vars['--on-accent']).toBe(expected.on)
+      }
+    }
+  })
+
   it('derived custom colours pass AA, including extremes', () => {
-    for (const hex of ['#ff0000', '#00ff00', '#ffff00', '#000000', '#ffffff', '#808080', '#f26f1c']) {
+    for (const hex of [
+      '#ff0000',
+      '#00ff00',
+      '#ffff00',
+      '#000000',
+      '#ffffff',
+      '#808080',
+      '#f26f1c'
+    ]) {
       for (const theme of THEMES) {
         const t = deriveAccent(hex, theme)
         expect(contrast(t.ink, PANEL[theme])).toBeGreaterThanOrEqual(4.5)

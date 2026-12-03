@@ -23,13 +23,22 @@ colors:
   dark-text-2: '#adb2c2'
   dark-text-3: '#8a8fa6'
   accent-orange: '#e5600e'
-  accent-orange-fill: '#c84f0c'
+  accent-orange-fill: '#f58236'
   accent-orange-ink: '#9a4208'
-  accent-violet: '#5b4bd6'
-  accent-violet-ink: '#5342c9'
-  accent-blue: '#2160d4'
-  accent-rose: '#9a4586'
-  accent-sand: '#85652a'
+  accent-orange-on: '#1a0a00'
+  accent-violet: '#9a3fd0'
+  accent-violet-fill: '#9333c8'
+  accent-violet-ink: '#8226b5'
+  accent-blue: '#0a83a8'
+  accent-blue-fill: '#087595'
+  accent-blue-ink: '#086a87'
+  accent-rose: '#c22a8f'
+  accent-rose-fill: '#b92487'
+  accent-rose-ink: '#a31c76'
+  accent-sand: '#b87503'
+  accent-sand-fill: '#f5b027'
+  accent-sand-ink: '#7d4e00'
+  accent-sand-on: '#1f1300'
   dark-accent-orange: '#f26f1c'
   dark-accent-violet: '#a99cff'
   dark-accent-blue: '#82b2ff'
@@ -114,8 +123,8 @@ components:
     textColor: '{colors.accent-orange-ink}'
     rounded: '{rounded.r}'
   tag-on-air:
-    backgroundColor: '{colors.accent-orange}'
-    textColor: '#ffffff'
+    backgroundColor: '{colors.accent-orange-fill}'
+    textColor: '{colors.accent-orange-on}'
     typography: '{typography.tag}'
     rounded: '{rounded.sm}'
     padding: '0 8px'
@@ -145,7 +154,7 @@ components:
     width: '42px'
     height: '24px'
   switch-on:
-    backgroundColor: '{colors.accent-orange}'
+    backgroundColor: '{colors.accent-orange-fill}'
   deck-row:
     textColor: '{colors.light-text}'
     rounded: '{rounded.r}'
@@ -202,7 +211,7 @@ Cool, near-neutral greys (a faint blue cast is allowed) with one user-chosen acc
 
 ### Accent (the state colour)
 
-Five presets, exactly these ids: `orange` (default, a soft orange), `violet`, `blue`, `rose`, `sand`, plus `custom`: a native colour picker (the sixth cell in the swatch grid). For `custom` the app derives the four variables from the picked colour per theme: `--accent` is darkened (light) or lightened (dark) until it has 3:1 against the panel, `--accent-ink` until it has 4.5:1, and `--accent-fill` with `--on-accent` is white text on a darkened fill, or dark text when the colour is light (relative luminance above 0.45). Very dark or very light picks therefore show as a lighter or darker accent than the swatch. Each has a light and a dark value set: `--accent` (rings, bars, tints), `--accent-fill` (the surface that carries text or a knob: filled tags, the switch track, the primary button; equal to `--accent` except when the accent is too light for 4.5:1 text, as in light-theme orange where it is `#c84f0c` with white text), `--accent-ink` (accent as text), `--on-accent` (text on `--accent-fill`), plus two derived tints, `--accent-soft` (13%) and `--accent-soft-hi` (22%). The legacy names `--tally`, `--tally-ink` and `--on-tally` are aliases of the accent so state rules read the same. `--next-ring` is the accent at 45%.
+Five presets, exactly these ids: `orange` (default, a bright orange), `violet`, `blue`, `rose`, `sand` (labelled "Amber" in Settings; stored id stays `sand`), plus `custom` (default `#2160d4`): a native colour picker (the sixth cell in the swatch grid). For `custom` the app derives the four variables from the picked colour per theme: `--accent` is darkened (light) or lightened (dark) until it has 3:1 against the panel, `--accent-ink` until it has 4.5:1, and `--accent-fill` with `--on-accent` is white text on a darkened fill, or dark text when the colour is light (relative luminance above 0.45). Very dark or very light picks therefore show as a lighter or darker accent than the swatch. Each has a light and a dark value set: `--accent` (rings, bars, tints), `--accent-fill` (the surface that carries text or a knob: filled tags, the switch track, the primary button, the live Prepare banner; in the light theme, orange is `#f58236` with `#1a0a00` text and amber is `#f5b027` with `#1f1300` text, while violet, blue and rose pair a saturated fill with `#ffffff`), `--accent-ink` (accent as text), `--on-accent` (text on `--accent-fill`), `--accent-edge` (equal to `--accent` in the light theme so controls filled with `--accent-fill` keep a 1px edge against white/light surfaces where orange and amber fills are under 3:1, and equal to `--accent-fill` in the dark theme), plus two derived tints, `--accent-soft` (13%) and `--accent-soft-hi` (22%). The legacy names `--tally`, `--tally-ink` and `--on-tally` are aliases of the accent so state rules read the same. `--next-ring` is the accent at 45%.
 
 ### Named Rules
 
@@ -307,7 +316,7 @@ One place for every size, from the .pen's Design System frame. Heights come from
 
 - **Default:** Raised fill, 1px Line High border, 4px radius, 40px tall, 16px padding, 14px at 500-600; icons 16px with an 8px gap. **Small:** 32px, 12px padding.
 - **Hover:** Raised High fill. **Focus:** 2px Focus outline at 1px offset (inset by 2px on tabs, segments, menu items and header buttons so it is not clipped). The ring is hidden after a mouse click and returns on Tab, or on arrow, Home and End keys inside a tablist, radiogroup or menu. It is not cleared by arrows elsewhere because clickers send arrows during a show.
-- **Dialog primary** uses the accent fill (`--accent-fill`, `--on-accent`).
+- **Dialog primary** uses the accent fill (`--accent-fill`, `--on-accent`) with a 1px `--accent-edge` border.
 - **Icon button:** 32px square, transparent, hover Raised.
 - **Danger:** Text fill with Ground ink, for a destructive confirm (Delete deck). Never the accent.
 - **Alert:** A fixed red fill with white ink for ending the show (Off air, and its confirm). It is the same red in both themes and never follows the user's accent.
@@ -327,7 +336,7 @@ A single slim row, never two. Left to right: Prev chevron, `03 / 12` in mono, Ne
 
 A tag is a small rectangle, never a dot. Radius 3px. Two forms of the state tags (LIVE, FROZEN, BLACK, KV). Icon-only (the icon alone, `title` and `aria-label` with the word) in exactly three places: the Program head (a bare icon, 18px, no box, in the state's own colour: accent-ink for LIVE, `--tag-frozen`, Text for BLACK, `--tag-kv`), the strip thumbnails (20px tag, 3px side padding so it is square) and the on-air event tab (a bare icon, no box, same colours). Everywhere else the tag carries its word, icon plus word, 8px side padding, in two heights: 24px on Home (the on-air banner and event cards) and 20px (`sm`) in deck rows, Up next and the strip. NEXT and STANDBY always keep their word.
 
-- **LIVE:** accent fill, On-accent icon, 14px. **BLACK:** Text fill, Panel icon. **KV:** `--tag-kv` fill, `--on-tag-kv` icon. **FROZEN:** outline in `--tag-frozen` (1.5px ring, transparent fill, icon in the same colour), so held reads differently from on air. Icons: Broadcast, Snowflake, EyeSlash, Image. The Home status line adds the word in text next to the icon ("Live: Opening Keynote, slide 3").
+- **LIVE:** accent fill (`--accent-fill`), On-accent icon/word (`--on-accent`), 14px, with a 1px inset `--accent-edge`. **BLACK:** Text fill, Panel icon. **KV:** `--tag-kv` fill, `--on-tag-kv` icon. **FROZEN:** outline in `--tag-frozen` (1.5px ring, transparent fill, icon in the same colour), so held reads differently from on air. Icons: Broadcast, Snowflake, EyeSlash, Image. The Home status line adds the word in text next to the icon ("Live: Opening Keynote, slide 3").
 - **NEXT:** transparent, 1.5px accent ring, accent-ink word, arrow icon.
 - **STANDBY:** 1px Line High ring, Ink 2 word.
 - Tags show in the Program head, the live deck row (replacing its count), the live event card on Home and on the on-air thumbnail (top right).
@@ -340,7 +349,7 @@ A tag is a small rectangle, never a dot. Radius 3px. Two forms of the state tags
 
 ### Switch
 
-42×24px track, round, Raised High with a Control Edge ring; knob 16px, Ink 2. On: accent track, On-accent knob moved 18px (0.15s). The word On or Off always sits to its left.
+42×24px track, round, Raised High with a Control Edge ring; knob 16px, Ink 2. On: accent track (`--accent-fill`) with a 1px `--accent-edge` border, On-accent knob moved 18px (0.15s). The word On or Off always sits to its left.
 
 ### Deck rows
 
@@ -362,7 +371,7 @@ Thumbnails on top, a bar underneath, after Canva's page strip.
 
 ### Settings dialog
 
-Opened by the gear in the header. A centred 560px dialog, Panel fill, 1px Line High border, 6px radius, `--pop-shadow`, over a 45% dark scrim (`--scrim`, `#0e0f12` at 45% in both themes). Head 56px with a close button. Sections in code order: Appearance (Theme Auto, Light, Dark; Accent as a 3×2 grid of swatches with names and a check, the selected one with a 1px accent border; Reduce motion), Import (the format imported PowerPoint files are saved as: LibreOffice .odp or As imported), Sound and About (version, and "Show the tour again"). There is no "This computer" section; earlier mockups proposed General (open last event, confirm closing, default transition) and This computer (default canvas, source name, data folder), but none of that is built, and the canvas and network live in the right panel's Output tab. The Canvas dialog is centred like Settings. Closes with the close button, a click on the scrim, or Escape; focus returns to the gear.
+Opened by the gear in the header. A centred 560px dialog, Panel fill, 1px Line High border, 6px radius, `--pop-shadow`, over a 45% dark scrim (`--scrim`, `#0e0f12` at 45% in both themes). Head 56px with a close button. Sections in code order: Appearance (Theme Auto, Light, Dark; Accent as a 3×2 grid of swatches with names and a check, the selected one with a 1px accent border and each swatch chip with a 1px inset `--accent` edge in the light theme; Reduce motion), Import (the format imported PowerPoint files are saved as: LibreOffice .odp or As imported), Sound and About (version, and "Show the tour again"). There is no "This computer" section; earlier mockups proposed General (open last event, confirm closing, default transition) and This computer (default canvas, source name, data folder), but none of that is built, and the canvas and network live in the right panel's Output tab. The Canvas dialog is centred like Settings. Closes with the close button, a click on the scrim, or Escape; focus returns to the gear.
 
 ### First-run tour
 
