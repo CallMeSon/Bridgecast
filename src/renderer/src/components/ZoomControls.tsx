@@ -46,7 +46,7 @@ function PanPad({
     const a = active.current
     if (!a) return
     active.current = null
-    cancelAnimationFrame(a.raf)
+    cancelAnimationFrame(a.raf) // main-window-only: the zoom pad is part of Program, which cannot be popped out
     const d = tap ? a.press.release(nowMs()) : null
     if (d) live.current({ type: 'zoomPan', ...d })
   }
@@ -57,9 +57,9 @@ function PanPad({
     const loop = (now: number): void => {
       const d = press.tick(now)
       if (d) live.current({ type: 'zoomPan', ...d })
-      a.raf = requestAnimationFrame(loop)
+      a.raf = requestAnimationFrame(loop) // main-window-only: the zoom pad is part of Program, which cannot be popped out
     }
-    a.raf = requestAnimationFrame(loop)
+    a.raf = requestAnimationFrame(loop) // main-window-only: the zoom pad is part of Program, which cannot be popped out
     active.current = a
   }
   // A held arrow stops at its edge (the button turns disabled), and on unmount.

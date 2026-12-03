@@ -5,6 +5,8 @@
 export function createWindowRegistry<W>(): {
   add(w: W): () => void
   each(cb: (w: W) => void | (() => void)): () => void
+  /** Cleanups still held (tests: a disposed callback must leave none). */
+  held(): number
 } {
   const windows = new Map<W, Set<() => void>>()
   const subscribers = new Set<(w: W) => void>()
@@ -31,6 +33,7 @@ export function createWindowRegistry<W>(): {
           if (done) return
           done = true
           mine.delete(once)
+          windows.get(w)?.delete(once)
           cleanup()
         }
         mine.add(once)
@@ -42,7 +45,8 @@ export function createWindowRegistry<W>(): {
         subscribers.delete(visit)
         ;[...mine].forEach((c) => c())
       }
-    }
+    },
+    held: () => [...windows.values()].reduce((n, set) => n + set.size, 0)
   }
 }
 
@@ -118,8 +122,8 @@ export type TabKeyAction = 'block' | 'contain' | 'pass'
  * a tab uses itself must not also be Next (`contain`, after dockview); the rest goes on.
  */
 export function tabKeyPolicy(key: string, tabIsProgram: boolean, mod: boolean): TabKeyAction {
-  if (mod) return 'pass'
   if ((key === 'Delete' || key === 'Backspace') && tabIsProgram) return 'block'
+  if (mod) return 'pass'
   return ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' '].includes(key) ? 'contain' : 'pass'
 }
 

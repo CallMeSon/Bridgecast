@@ -64,6 +64,15 @@ describe('createWindowRegistry', () => {
     expect(seen).toEqual(['a'])
   })
 
+  it('a disposed callback leaves nothing held on its windows', () => {
+    const reg = createWindowRegistry<FakeWin>()
+    reg.add(fake('a'))
+    const stops = Array.from({ length: 5 }, () => reg.each(() => () => {}))
+    expect(reg.held()).toBe(5)
+    stops.forEach((s) => s())
+    expect(reg.held()).toBe(0)
+  })
+
   it('a window removed before a callback was registered is not visited', () => {
     const reg = createWindowRegistry<FakeWin>()
     reg.add(fake('a'))()
@@ -97,7 +106,9 @@ describe('tabKeyPolicy', () => {
     ['Delete', true, false, 'block'],
     ['Backspace', true, false, 'block'],
     ['Delete', false, false, 'pass'],
-    ['Delete', true, true, 'pass'],
+    ['Delete', true, true, 'block'],
+    ['Backspace', true, true, 'block'],
+    ['Delete', false, true, 'pass'],
     ['ArrowLeft', false, false, 'contain'],
     ['ArrowRight', true, false, 'contain'],
     ['Home', false, false, 'contain'],

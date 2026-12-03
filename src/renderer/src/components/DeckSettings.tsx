@@ -84,7 +84,10 @@ export function DeckSettings({
             onClose={(restoreFocus) => {
               setCanvasOpen(false)
               // The app behind the dialog is inert until it unmounts: focus after that.
-              if (restoreFocus) requestAnimationFrame(() => change.current?.focus())
+              if (restoreFocus)
+                change.current?.ownerDocument.defaultView?.requestAnimationFrame(() =>
+                  change.current?.focus()
+                )
             }}
           />
         )}

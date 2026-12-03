@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 /**
  * Where a dialog or popover portals to: the body of the window the anchor element is in, so
@@ -11,4 +11,35 @@ export function useAnchorBody(): [ref: (el: HTMLElement | null) => void, body: H
     if (el) setBody(el.ownerDocument.body)
   }, [])
   return [ref, body]
+}
+
+/**
+ * While a dialog is open, the rest of its window is inert (no Tab, no virtual cursor into it) and
+ * the dialog goes away with its window. `body` is the dialog's window body; `box` is inside the
+ * dialog's portal. A pop-out keeps its content beside an empty `#root`, so every other child of
+ * the body is made inert, not only `#root`.
+ */
+export function useDialogWindow(
+  body: HTMLElement | null,
+  box: React.RefObject<HTMLElement | null>,
+  onClose: () => void
+): void {
+  useEffect(() => {
+    if (!body) return
+    const mine = box.current?.closest('body > *')
+    const done: HTMLElement[] = []
+    for (const el of Array.from(body.children) as HTMLElement[]) {
+      if (el === mine || el.inert || /^(SCRIPT|STYLE|LINK)$/.test(el.tagName)) continue
+      el.inert = true
+      done.push(el)
+    }
+    const win = body.ownerDocument.defaultView
+    win?.addEventListener('pagehide', onClose)
+    return () => {
+      win?.removeEventListener('pagehide', onClose)
+      done.forEach((el) => (el.inert = false))
+    }
+    // onClose is read at pagehide only; a new function each render must not redo the inert pass.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [body])
 }

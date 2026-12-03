@@ -397,7 +397,7 @@ export function SlideLayers({
     if (!layer) return
     let v = videos.current.get(key)
     if (!v) {
-      v = audio?.reuse() ?? document.createElement('video')
+      v = audio?.reuse() ?? document.createElement('video') // main-window-only: a detached video element is adopted by whichever document it is appended to
       // A reused element still carries the last clip's settings.
       v.loop = false
       v.volume = 1

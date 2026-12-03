@@ -9,7 +9,7 @@ import { needsCanvasConfirm } from '../model'
 import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
 import { CanvasSetting } from './CanvasPicker'
-import { useAnchorBody } from './useAnchorBody'
+import { useAnchorBody, useDialogWindow } from './useAnchorBody'
 
 interface Props {
   event: EventMeta
@@ -81,16 +81,8 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
     }
   }, [onClose, body])
 
-  // The rest of the app is inert while the dialog is open (as in AddWebDialog): no Tab and no
-  // key reaches the console behind it; the cleanup also runs when the dialog unmounts abruptly.
-  useEffect(() => {
-    const root = body?.ownerDocument.getElementById('root')
-    if (!root) return
-    root.inert = true
-    return () => {
-      root.inert = false
-    }
-  }, [body])
+  // The rest of its window is inert while the dialog is open; it closes with its window.
+  useDialogWindow(body, box, () => onClose(false))
 
   // Focus trap: Tab and Shift+Tab wrap inside the dialog; from the dialog itself (a click on
   // its text) they enter at the matching end.

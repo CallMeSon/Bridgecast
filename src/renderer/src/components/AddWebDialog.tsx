@@ -4,7 +4,7 @@ import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import { DECK_NAME_MAX } from '../../../shared/types'
 import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
-import { useAnchorBody } from './useAnchorBody'
+import { useAnchorBody, useDialogWindow } from './useAnchorBody'
 
 interface Props {
   /** Edit mode: changes the page of this web deck (no name field). */
@@ -37,16 +37,8 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
   const checked = sanitizeWebUrl(url)
   const warning = 'warning' in checked ? checked.warning : undefined
 
-  // The rest of the app is inert while the dialog is open (no Tab, no virtual cursor into
-  // it); the cleanup also runs when the dialog unmounts abruptly.
-  useEffect(() => {
-    const root = body?.ownerDocument.getElementById('root')
-    if (!root) return
-    root.inert = true
-    return () => {
-      root.inert = false
-    }
-  }, [body])
+  // The rest of its window is inert while the dialog is open; it closes with its window.
+  useDialogWindow(body, box, () => onClose(false))
 
   useEffect(() => {
     if (!body) return
