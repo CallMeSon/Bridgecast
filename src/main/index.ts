@@ -1977,7 +1977,15 @@ function createWindow(onReady?: () => void): BrowserWindow {
     const wc = child.webContents
     popoutWebContents.add(wc)
     // `child.webContents` throws once the window is destroyed: use the captured one.
-    child.once('closed', () => popoutWebContents.delete(wc))
+    // Closing the operator window takes its pop-outs with it (macOS keeps the app alive otherwise).
+    const closeWithOperator = (): void => {
+      if (!child.isDestroyed()) child.destroy()
+    }
+    mainWindow.once('closed', closeWithOperator)
+    child.once('closed', () => {
+      popoutWebContents.delete(wc)
+      mainWindow.removeListener('closed', closeWithOperator)
+    })
     // The frame is known now: keep the whole outer window on a display (restores must not drift).
     const workAreas = screen.getAllDisplays().map((d) => d.workArea)
     const b = child.getBounds()
@@ -1993,10 +2001,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
       if (!loaded && isPopoutUrl(e.url, devUrl)) loaded = true
       else e.preventDefault()
     })
-    // Closing the operator window takes its pop-outs with it (macOS keeps the app alive otherwise).
-    mainWindow.once('closed', () => {
-      if (!child.isDestroyed()) child.destroy()
-    })
+    child.webContents.on('will-redirect', (e) => e.preventDefault())
   })
   // The operator window never navigates away from the app (e.g. a stray file drop).
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -2062,6 +2067,8 @@ app.whenReady().then(async () => {
   // Audio output labels and setSinkId need media permissions; only the app's
   // own pages get them (the HDMI output window uses the default session).
   const devUrl = process.env['ELECTRON_RENDERER_URL']
+  // A null wc (a check with no page behind it) is not refused here: it cannot be told from a
+  // pop-out, and the origin test below still applies to it.
   session.defaultSession.setPermissionCheckHandler(
     (wc, permission, origin) =>
       !(wc && popoutWebContents.has(wc)) && permissionAllowed(permission, origin, devUrl)
