@@ -5059,6 +5059,12 @@ button > svg,
 .view-confirm p {
   margin: 0;
 }
+.menu .view-confirm .btn {
+  width: auto;
+  min-height: var(--h-md);
+  padding: 0 16px;
+  justify-content: center;
+}
 .view-confirm .actions {
   display: flex;
   gap: 8px;

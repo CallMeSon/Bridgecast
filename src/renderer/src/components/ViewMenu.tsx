@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowCounterClockwiseIcon, CheckIcon, SquaresFourIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, CheckIcon, LayoutIcon } from '@phosphor-icons/react'
 import { PANELS, type PanelId } from '../dock/panels'
 import { onMenuKeyDown } from './menuNav'
 
@@ -66,7 +66,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setState((s) => (s === 'closed' ? 'menu' : 'closed'))}
       >
-        <SquaresFourIcon size={16} aria-hidden="true" />
+        <LayoutIcon size={16} aria-hidden="true" />
       </button>
       {shown && (
         <div
@@ -81,6 +81,12 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
             if (e.key === 'Escape') {
               e.preventDefault()
               e.stopPropagation()
+              setState('closed')
+              trigger.current?.focus()
+              return
+            }
+            // Tab leaves: the menu closes and the focus moves on from the chip.
+            if (e.key === 'Tab') {
               setState('closed')
               trigger.current?.focus()
               return

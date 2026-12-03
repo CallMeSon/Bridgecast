@@ -231,7 +231,11 @@ export const DockArea = memo(function DockArea({
         } catch (e) {
           console.warn('source layout not applied, using Default', e)
           state.sourceId = 'default'
-          await applyLayout(presetLayout('default', w, h))
+          try {
+            await applyLayout(presetLayout('default', w, h))
+          } catch (e2) {
+            console.warn('Default layout not applied', e2)
+          }
         }
       },
       onSourceChange: (cb) => {
@@ -433,6 +437,8 @@ export const DockArea = memo(function DockArea({
         state.ready = true
         state.announced = { id: state.sourceId, modified: isModified() }
         state.listeners.forEach((cb) => cb(state.announced))
+        // A restored layout may have panels closed: the View menu must know at once.
+        onOpenPanels(new Set(api.panels.map((p) => p.id as PanelId)))
         persist()
       })
 

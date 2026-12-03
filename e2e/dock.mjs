@@ -533,6 +533,37 @@ try {
     check('a click outside closes the menu', (await menu.count()) === 0)
     await close()
   }
+
+  // ---- View menu after a restart, and Tab.
+  {
+    const d = dir()
+    await launch(d)
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
+    await sleep(800)
+    await close()
+    await launch(d)
+    await win.click('[data-testid=view-chip]')
+    const menu = win.locator('[data-testid=view-menu]')
+    await menu.waitFor({ timeout: 3000 })
+    check(
+      'restored layout with Notes closed: Notes unchecked at once',
+      (await menu.locator('[data-panel=notes]').getAttribute('aria-checked')) === 'false' &&
+        (await menu.locator('[data-panel=decks]').getAttribute('aria-checked')) === 'true'
+    )
+    await win.keyboard.press('Tab')
+    await sleep(200)
+    check('Tab closes the menu', (await menu.count()) === 0)
+    await win.focus('[data-testid=view-chip]')
+    await win.keyboard.press('Enter')
+    await menu.waitFor({ timeout: 3000 })
+    await win.keyboard.press('End')
+    await win.keyboard.press('Enter')
+    await win.locator('[data-testid=view-reset-yes]').waitFor({ timeout: 3000 })
+    await win.keyboard.press('Tab')
+    await sleep(200)
+    check('Tab closes the Reset question', (await menu.count()) === 0)
+    await close()
+  }
 } catch (e) {
   failed++
   console.log(`FAIL - crashed: ${String(e).split('\n').slice(0, 3).join(' | ')}`)
