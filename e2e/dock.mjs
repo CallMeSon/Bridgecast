@@ -375,7 +375,8 @@ try {
         const g = tab.closest('.dv-groupview')
         const hidden = (e) => !e || e.offsetParent === null || e.getBoundingClientRect().width === 0
         return (
-          hidden(tab) && [...g.querySelectorAll('.dv-default-tab-action, .dv-tab')].every(hidden)
+          hidden(tab) &&
+          [...g.querySelectorAll('.dv-default-tab-action, .dv-tab, .dock-act')].every(hidden)
         )
       })
     )

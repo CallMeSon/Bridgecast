@@ -897,7 +897,7 @@ try {
     const seen = await win.evaluate(() => {
       const g = document.querySelector('[data-tab-panel-id=program]').closest('.dv-groupview')
       const shown = (sel) => [...g.querySelectorAll(sel)].filter((e) => e.offsetParent).length
-      return { tabs: shown('.dv-tab'), close: shown('.dv-default-tab-action') }
+      return { tabs: shown('.dv-tab'), close: shown('.dv-default-tab-action, .dock-act') }
     })
     check('Program has no tab and no close control', seen.tabs === 0 && seen.close === 0)
     const before = await prog()

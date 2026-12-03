@@ -206,6 +206,37 @@ try {
         JSON.stringify(info)
       )
     }
+    // One Close per panel: the tab has no X of its own, and a middle click closes nothing.
+    const tabX = await win.evaluate(
+      () =>
+        [...document.querySelectorAll('.dv-default-tab-action')].filter((e) => e.offsetParent)
+          .length
+    )
+    check('no tab shows its own close X', tabX === 0, String(tabX))
+    const closers = await win.evaluate(
+      () =>
+        [...document.querySelectorAll('button')].filter(
+          (b) => /^Close /.test(b.getAttribute('aria-label') ?? '') && b.offsetParent
+        ).length
+    )
+    check(
+      'one visible Close button per group (4 groups, none for Program)',
+      closers === 4,
+      String(closers)
+    )
+    await win.evaluate(() => {
+      for (const id of ['notes', 'program']) {
+        const tab = document.querySelector(`[data-tab-panel-id=${id}]`)
+        tab.dispatchEvent(new MouseEvent('mousedown', { button: 1, bubbles: true }))
+        tab.dispatchEvent(new MouseEvent('mouseup', { button: 1, bubbles: true }))
+        tab.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }))
+      }
+    })
+    await sleep(300)
+    check(
+      'a middle click on a tab (Program included) closes nothing',
+      (await win.evaluate(() => window.__dock.api().panels.length)) === 7
+    )
     // R6: Program's group header is hidden: no tab and no buttons at all.
     const prog = await win.evaluate(() => {
       const g = document.querySelector('[data-tab-panel-id=program]').closest('.dv-groupview')
@@ -355,13 +386,18 @@ try {
       (await pop.evaluate(() => document.documentElement.dataset.theme)) === flip
     )
     await win.evaluate((t) => (document.documentElement.dataset.theme = t), t0)
+    const accent0 = await win.evaluate(() => document.documentElement.dataset.accent ?? null)
     await win.evaluate(() => (document.documentElement.dataset.accent = 'blue'))
     await sleep(300)
     check(
       'pop-out accent follows',
       (await pop.evaluate(() => document.documentElement.dataset.accent)) === 'blue'
     )
-    await win.evaluate(() => delete document.documentElement.dataset.accent)
+    await win.evaluate((a) => {
+      if (a === null) delete document.documentElement.dataset.accent
+      else document.documentElement.dataset.accent = a
+    }, accent0)
+    await sleep(300)
 
     // Real keys in the pop-out.
     await pop.evaluate(() => window.focus())
@@ -812,8 +848,20 @@ try {
 
   // ---- Screenshots (dark per panel, Audio and Decks light) and the quit path.
   await section('every panel popped out once', async () => {
+    const theme0 = await win.evaluate(() => document.documentElement.dataset.theme)
     await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
     await sleep(300)
+    // What the accent computes to in a document: a probe element painted with var(--accent).
+    const accentOf = (page) =>
+      page.evaluate(() => {
+        const probe = document.createElement('i')
+        probe.style.background = 'var(--accent)'
+        document.body.append(probe)
+        const c = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return c
+      })
+    const accentMain = await accentOf(win)
     for (const id of Object.keys(TITLES)) {
       const pop = await popOut(id)
       const ok = await pop.evaluate(() => {
@@ -824,10 +872,45 @@ try {
         return th && over
       })
       check(`${TITLES[id]} pop-out renders`, ok)
+      check(
+        `${TITLES[id]}: accent in the pop-out equals the main window's`,
+        (await accentOf(pop)) === accentMain
+      )
+      const rule = await pop.evaluate(() => {
+        const tab = document.querySelector('.dv-tab.dv-active-tab')
+        const range = document.querySelector('.mfader-range')
+        return {
+          underline: tab ? getComputedStyle(tab).boxShadow : '',
+          // A pseudo-element has no computed style to read: the rule must have been copied
+          // into this document, painted with the accent.
+          thumb: range
+            ? [...document.styleSheets].some((sh) =>
+                [...sh.cssRules].some(
+                  (r) =>
+                    r.selectorText?.includes('mfader-range::-webkit-slider-thumb') &&
+                    r.style.background.includes('var(--accent)')
+                )
+              )
+            : null
+        }
+      })
+      check(
+        `${TITLES[id]}: active tab underline is the accent`,
+        rule.underline.includes(accentMain),
+        rule.underline
+      )
+      if (id === 'audio')
+        check(
+          'Audio: fader thumb rule (accent) is in the pop-out',
+          rule.thumb === true,
+          String(rule.thumb)
+        )
       if (shots) await pop.screenshot({ path: path.join(shots, `popout-${id}-dark.png`) })
       if (shots && (id === 'audio' || id === 'decks')) {
         await win.evaluate(() => (document.documentElement.dataset.theme = 'light'))
         await sleep(400)
+        const lightAccent = await accentOf(pop)
+        check(`${TITLES[id]}: light accent follows`, lightAccent === (await accentOf(win)))
         await pop.screenshot({ path: path.join(shots, `popout-${id}-light.png`) })
         await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
         await sleep(300)
@@ -836,6 +919,178 @@ try {
       await waitPopouts(0)
       await sleep(400)
     }
+    await win.evaluate((t) => (document.documentElement.dataset.theme = t), theme0)
+  })
+
+  await section('a pop-out opens in the operator theme (no flash)', async () => {
+    const t0 = await win.evaluate(() => document.documentElement.dataset.theme)
+    await win.evaluate(() => (document.documentElement.dataset.theme = 'light'))
+    await sleep(300)
+    const mainBg = await win.evaluate(() => getComputedStyle(document.body).backgroundColor)
+    const pop = await popOut('notes')
+    const native = await app.evaluate(({ BrowserWindow }, url) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith(url))
+      return w.getBackgroundColor()
+    }, POPOUT_URL)
+    const hex = (c) =>
+      '#' +
+      c
+        .match(/\d+/g)
+        .slice(0, 3)
+        .map((n) => Number(n).toString(16).padStart(2, '0'))
+        .join('')
+    check(
+      'window colour is the main window page colour',
+      native.toLowerCase().replace(/^#ff/, '#') === hex(mainBg) ||
+        native.toLowerCase() === hex(mainBg),
+      `${native} vs ${mainBg}`
+    )
+    check(
+      'the pop-out document is light',
+      (await pop.evaluate(() => document.documentElement.dataset.theme)) === 'light'
+    )
+    await pop.getByRole('button', { name: 'Dock back Notes', exact: true }).click()
+    await waitPopouts(0)
+    await win.evaluate((t) => (document.documentElement.dataset.theme = t), t0)
+    await sleep(300)
+  })
+
+  await section('pop-out buttons by keyboard', async () => {
+    const p0 = await programKey()
+    const focusBtn = (page, label) =>
+      page.evaluate((l) => {
+        for (const b of document.querySelectorAll('button'))
+          if (b.getAttribute('aria-label') === l) b.focus()
+        return document.activeElement?.getAttribute('aria-label')
+      }, label)
+    for (const key of ['Enter', ' ']) {
+      const pop = await popOut('notes')
+      check(
+        `focus on Dock back Notes (${JSON.stringify(key)})`,
+        (await focusBtn(pop, 'Dock back Notes')) === 'Dock back Notes'
+      )
+      // the window closing under the key press is the point
+      await pop.keyboard.press(key).catch(() => {})
+      await waitPopouts(0)
+      await sleep(400)
+      check(
+        `${JSON.stringify(key)} on Dock back docks the panel, Program unchanged`,
+        (await where('notes'))?.type === 'grid' && (await programKey()) === p0
+      )
+      const pop2 = await popOut('notes')
+      await focusBtn(pop2, 'Close Notes')
+      await pop2.keyboard.press(key).catch(() => {})
+      await waitPopouts(0)
+      await sleep(400)
+      check(
+        `${JSON.stringify(key)} on Close closes the panel, Program unchanged`,
+        !(await where('notes')) && (await programKey()) === p0
+      )
+      await win.evaluate(() => window.__dock.openPanel('notes'))
+      await sleep(400)
+    }
+  })
+
+  await section(
+    'sound level, Frozen and HOLD unchanged by pop-out, dock back, close, Reset',
+    async () => {
+      const level = () => win.evaluate(() => window.__monitorLevel?.() ?? null)
+      const state = async () =>
+        JSON.stringify((await win.evaluate(() => window.api.getSession())).state)
+      await win.evaluate(() => window.api.dispatch({ type: 'toggleFreeze' }))
+      await sleep(500)
+      const l0 = await level()
+      const s0 = await state()
+      check('the sound level can be read (e2e hook)', typeof l0 === 'number', String(l0))
+      check('Frozen is on for this check', s0.includes('"frozen":true'))
+      const same = async (what) =>
+        check(
+          `${what}: level, Frozen and HOLD unchanged`,
+          (await level()) === l0 && (await state()) === s0,
+          `${await level()} vs ${l0}`
+        )
+      const pa = await popOut('audio')
+      await sleep(500)
+      await same('Audio popped out')
+      await pa.getByRole('button', { name: 'Dock back Audio', exact: true }).click()
+      await waitPopouts(0)
+      await sleep(500)
+      await same('Audio docked back')
+      await popOut('notes')
+      await closeWindow()
+      await waitPopouts(0)
+      await sleep(500)
+      await same('a pop-out closed by its window')
+      await popOut('strip')
+      await win.getByTestId('view-chip').click()
+      await win
+        .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Reset layout' })
+        .click()
+      await win.locator('[data-testid=view-reset-yes]').click()
+      await waitPopouts(0)
+      await sleep(800)
+      await same('Reset with a pop-out open')
+      await win.evaluate(() => window.api.dispatch({ type: 'toggleFreeze' }))
+      await sleep(300)
+    }
+  )
+
+  await section('Dock back after a closed window and another layout: default place', async () => {
+    // Notes from the Up next group: that is its origin.
+    await win.evaluate(() => {
+      const api = window.__dock.api()
+      api.getPanel('notes').api.moveTo({ group: api.getPanel('up-next').group })
+    })
+    await sleep(400)
+    await popOut('notes')
+    const withNotesOut = await live()
+    await closeWindow()
+    await waitPopouts(0)
+    await sleep(500)
+    await win.evaluate(() => window.__dock.preset('audio'))
+    await sleep(800)
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sleep(800)
+    // The pop-out comes back from JSON: nothing recorded where it came from.
+    await win.evaluate((l) => window.__dock.apply(l), withNotesOut)
+    const [pop] = await waitPopouts(1, 10000)
+    check('the pop-out was restored from the layout', !!pop)
+    await pop.getByRole('button', { name: 'Dock back Notes', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(600)
+    const w = await where('notes')
+    check(
+      'Dock back puts Notes at its default place (with Deck settings), not in a stale group',
+      w?.type === 'grid' && w.panels.includes('deck-settings'),
+      JSON.stringify(w)
+    )
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sleep(600)
+  })
+
+  await section('Deck settings scrolls in a small pop-out', async () => {
+    const pop = await popOut('deck-settings')
+    await app.evaluate(({ BrowserWindow }, url) => {
+      BrowserWindow.getAllWindows()
+        .find((x) => x.webContents.getURL().startsWith(url))
+        .setContentSize(260, 180)
+    }, POPOUT_URL)
+    await sleep(800)
+    const r = await pop.evaluate(() => {
+      const root = document.querySelector('.dv-render-overlay')
+      const scrollers = [...root.querySelectorAll('*'), root].filter((e) => {
+        const o = getComputedStyle(e).overflowY
+        return (o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 4
+      })
+      const el = scrollers[0]
+      if (!el) return { found: false }
+      el.scrollTop = 60
+      return { found: true, moved: el.scrollTop > 0 }
+    })
+    check('a panel area scrolls when the pop-out is small', r.found && r.moved, JSON.stringify(r))
+    await pop.getByRole('button', { name: 'Dock back Deck settings', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(400)
   })
 
   await section('quit with a pop-out, relaunch x3, position kept', async () => {

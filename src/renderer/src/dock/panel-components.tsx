@@ -80,10 +80,11 @@ export const PANEL_COMPONENTS = {
   audio: AudioPanel
 } satisfies Record<PanelId, FunctionComponent<IDockviewPanelProps>>
 
-/** No close button and no middle-click close. */
-function LockedTab(props: IDockviewPanelHeaderProps): React.JSX.Element {
+/** No close button and no middle-click close: the header's Close button is the one way. */
+export function NoCloseTab(props: IDockviewPanelHeaderProps): React.JSX.Element {
   return <DockviewDefaultTab {...props} hideClose />
 }
+const LockedTab = NoCloseTab
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const TAB_COMPONENTS = { locked: LockedTab }

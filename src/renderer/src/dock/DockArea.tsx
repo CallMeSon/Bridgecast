@@ -11,8 +11,8 @@ import {
 import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
 import { HeaderActions } from './HeaderActions'
-import { PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
-import { mirrorRootState } from './popout-window'
+import { NoCloseTab, PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
+import { forgetOrigins, mirrorRootState } from './popout-window'
 import {
   legacyActiveTab,
   legacySizes,
@@ -95,6 +95,8 @@ function growProgram(api: DockviewApi): void {
 }
 
 async function applyTo(api: DockviewApi, layout: SerializedDockview): Promise<void> {
+  // dockview reuses group ids: an origin from the old layout could name an unrelated group.
+  forgetOrigins()
   api.fromJSON(layout, { reuseExistingPanels: true })
   growProgram(api)
   await api.popoutRestorationPromise
@@ -343,7 +345,15 @@ export const DockArea = memo(function DockArea({
       api.onDidOpenPopoutWindowFail(() =>
         onNotice('Could not open the pop-out window. The panel stays where it is.')
       ),
-      api.onWillClosePopoutWindow((e) => leave(e.window)),
+      api.onWillClosePopoutWindow((e) => {
+        leave(e.window)
+        forgetOrigins(
+          api
+            .getPopouts()
+            .find((p) => p.window === e.window)
+            ?.group.panels.map((p) => p.id)
+        )
+      }),
       api.onDidLayoutChange(() => {
         growProgram(api)
         onOpenPanels?.(new Set(api.panels.map((p) => p.id as PanelId)))
@@ -464,6 +474,7 @@ export const DockArea = memo(function DockArea({
         components={PANEL_COMPONENTS}
         tabComponents={TAB_COMPONENTS}
         rightHeaderActionsComponent={HeaderActions}
+        defaultTabComponent={NoCloseTab}
         defaultRenderer="always"
         proportionalLayout={false}
         disableFloatingGroups

@@ -115,19 +115,19 @@
   border-top: 1px solid var(--line);
 }
 
-/* Header buttons (HeaderActions): always visible, 28px, icon 16. */
+/* Header buttons (HeaderActions): always visible, 32px square as the icon button, icon 16. */
 .dockview-theme-bridgecast .dock-acts {
   display: flex;
   align-items: center;
   gap: 2px;
   height: 100%;
-  padding: 0 6px;
+  padding: 0 2px;
 }
 .dockview-theme-bridgecast .dock-act {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 4px;
   color: var(--text-3);
 }

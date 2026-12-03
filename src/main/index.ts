@@ -1993,6 +1993,27 @@ function createWindow(onReady?: () => void): BrowserWindow {
     if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) {
       child.setBounds(c)
     }
+    // First paint in the operator's theme: the window colour and the root attributes come from
+    // the operator window (it alone knows the theme), before the pop-out's own renderer mirrors it.
+    const look = mainWindow.webContents
+      .executeJavaScript(
+        `(() => { const r = document.documentElement; return { bg: getComputedStyle(document.body).backgroundColor, attrs: { 'data-theme': r.dataset.theme ?? null, 'data-accent': r.dataset.accent ?? null }, css: r.style.cssText } })()`
+      )
+      .then((v: { bg: string; attrs: Record<string, string | null>; css: string }) => v)
+      .catch(() => null)
+    void look.then((v) => {
+      if (v && !child.isDestroyed() && /^rgba?\(/.test(v.bg)) child.setBackgroundColor(v.bg)
+    })
+    wc.on('dom-ready', () => {
+      void look.then((v) => {
+        if (!v || wc.isDestroyed()) return
+        void wc
+          .executeJavaScript(
+            `(() => { const r = document.documentElement; const a = ${JSON.stringify(v.attrs)}; for (const k in a) a[k] === null ? r.removeAttribute(k) : r.setAttribute(k, a[k]); r.style.cssText = ${JSON.stringify(v.css)} })()`
+          )
+          .catch(() => {})
+      })
+    })
     // Pop-outs have no preload and no IPC: they only host what the operator window renders into them.
     child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     // will-navigate also fires for the pop-out's own first load: let that one through, nothing after.

@@ -131,7 +131,8 @@ export const UpNext = memo(function UpNext({
     <aside className="right side-panel" aria-label="Up next" data-testid="right-panel">
       <section aria-label={held ? 'Preview' : 'Up next'}>
         <div className="sb up-next">
-          <h2 className="ptl">{held ? 'Preview' : 'Up next'}</h2>
+          {/* Up next repeats the panel's tab: kept for screen readers only. */}
+          <h2 className={held ? 'ptl' : 'ptl visually-hidden'}>{held ? 'Preview' : 'Up next'}</h2>
           <div
             className="next-card"
             data-testid="next-card"

@@ -37,11 +37,9 @@ const FILES = [
 ]
 
 const RULES: [string, RegExp][] = [
-  [
-    'global document',
-    /\bdocument\??\.(activeElement|querySelector\w*|getElementById|getElementsBy\w+|body|documentElement|addEventListener|removeEventListener|createElement\w*|createRange|elementFromPoint|fonts|hasFocus)\b/
-  ],
-  ['document passed or assigned', /(?<![.\w'"])document\b(?![\w?]*\.)(?!\w)/],
+  // Any bare `document` (a property, a call argument, an assignment): the element's
+  // ownerDocument is the right one in a pop-out.
+  ['global document', /(?<![.\w'"])document\b(?!\w)/],
   [
     'getComputedStyle, matchMedia, getSelection',
     /(?<![.\w])(getComputedStyle|matchMedia|getSelection)\(/

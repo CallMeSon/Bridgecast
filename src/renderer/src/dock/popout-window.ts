@@ -34,6 +34,12 @@ interface Origin {
 // Where each popped-out panel came from. Not saved: after a restart the default place is used.
 const origins = new Map<string, Origin>()
 
+/** Forget where panels came from (their window closed, or the layout was replaced). */
+export function forgetOrigins(panelIds?: Iterable<string>): void {
+  if (!panelIds) origins.clear()
+  else for (const id of panelIds) origins.delete(id)
+}
+
 const isGrid = (api: DockviewApi, panelId: string): boolean =>
   api.getPanel(panelId)?.group.api.location.type === 'grid'
 

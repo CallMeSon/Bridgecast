@@ -151,9 +151,11 @@ const flag = (win) => win.evaluate(() => localStorage.getItem('app-tour'))
     check((await tour(win).count()) === 0, 'after a restart the tour stays closed (done)')
     // Settings > About: Show the tour again.
     // A closed Decks panel comes back: the tour's second spotlight needs its Add files button.
-    // (Home hides the console, so the close button is clicked in the page.)
+    // (Home hides the console, so the header's Close Decks button is clicked in the page.)
     await win.evaluate(() =>
-      document.querySelector('[data-tab-panel-id=decks] .dv-default-tab-action').click()
+      [...document.querySelectorAll('button')]
+        .find((b) => b.getAttribute('aria-label') === 'Close Decks')
+        .click()
     )
     await sleep(300)
     check((await win.locator('[data-testid=add-files]').count()) === 0, 'Decks closes')
