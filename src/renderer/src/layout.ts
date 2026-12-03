@@ -61,10 +61,6 @@ export function parseStored(raw: string | null): Stored {
   return out
 }
 
-export function serializeStored(s: Stored): string {
-  return JSON.stringify(s)
-}
-
 /** Effective sizes for a window: stored or default, clamped; the right panel gives way first. */
 export function resolveLayout(stored: Stored, width: number, height: number): Layout {
   const def = defaultLayout(width)

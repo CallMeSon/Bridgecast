@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
-import { useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
 
 interface Props {
   /** `name`: asks for a layout name. `confirm`: a question with up to three answers. */
@@ -19,8 +19,6 @@ interface Props {
   onExtra?(): void
   onCancel(): void
 }
-
-const FOCUSABLE = 'input, button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
 
 /**
  * A small modal for the View menu: a layout name, or a question. Same pattern as AddWebDialog:
@@ -60,22 +58,7 @@ export function LayoutDialog(p: Props): React.JSX.Element {
       p.onCancel()
       return
     }
-    if (e.key !== 'Tab') return
-    const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    if (items.length === 0) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    const active = box.current?.ownerDocument.activeElement
-    if (!box.current?.contains(active ?? null) || active === box.current) {
-      e.preventDefault()
-      ;(e.shiftKey ? last : first).focus()
-    } else if (e.shiftKey && active === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault()
-      first.focus()
-    }
+    trapTab(e, box)
   }
 
   const errorId = `${id}-error`

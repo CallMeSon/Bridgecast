@@ -179,8 +179,13 @@ export class HdmiOutput {
     if (this.win && !this.win.isDestroyed()) this.win.moveTop()
   }
 
+  /** The display with these bounds. */
+  private displayAt(bounds: Bounds): ScreenDisplay | undefined {
+    return this.getDisplays().find((x) => sameRect(x.bounds, bounds))
+  }
+
   private placeOn(bounds: Bounds): void {
-    const d = this.getDisplays().find((x) => sameRect(x.bounds, bounds))
+    const d = this.displayAt(bounds)
     if (d) void this.placeListener?.(d)
   }
 
@@ -308,8 +313,7 @@ export class HdmiOutput {
 
   /** The exact-cover rect of the display with these bounds (see placeRect). */
   private placeFor(bounds: Bounds): Bounds {
-    const d = this.getDisplays().find((x) => sameRect(x.bounds, bounds))
-    return d?.place ?? bounds
+    return this.displayAt(bounds)?.place ?? bounds
   }
 
   private setStatus(s: HdmiStatus): void {

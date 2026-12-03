@@ -64,7 +64,7 @@ describe('presets', () => {
           expect(p.minimumHeight).toBe(120)
           expect(p.minimumWidth).toBe(p.id === 'program' ? 420 : 200)
         }
-        expect(layout.panels.program.tabComponent).toBe('locked')
+        expect(layout.panels.program.tabComponent).toBeUndefined()
         expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
         expect(leafOf(layout, 'program').data.hideHeader).toBe(true)
         expect(leafOf(layout, 'strip').data.hideHeader).toBeUndefined()
@@ -116,7 +116,7 @@ describe('repairLayout', () => {
       const input = copy(fixture)
       const layout = repaired(input)
       expect(input).toEqual(fixture)
-      expect(layout.panels.program.tabComponent).toBe('locked')
+      expect(layout.panels.program.tabComponent).toBeUndefined()
       expect(layout.panels.audio.renderer).toBe('always')
       expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
     }

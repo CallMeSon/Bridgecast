@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  clampSize,
-  defaultLayout,
-  limits,
-  parseStored,
-  resolveLayout,
-  serializeStored
-} from './layout'
+import { clampSize, defaultLayout, limits, parseStored, resolveLayout } from './layout'
 
 const cur = { left: 256, right: 320, strip: 176 }
 
@@ -57,12 +50,6 @@ describe('parseStored', () => {
     expect(parseStored('not json')).toEqual({})
     expect(parseStored('[1,2]')).toEqual({})
     expect(parseStored('7')).toEqual({})
-  })
-  it('round-trips through serializeStored', () => {
-    expect(parseStored(serializeStored({ left: 300, strip: 176 }))).toEqual({
-      left: 300,
-      strip: 176
-    })
   })
 })
 

@@ -9,7 +9,7 @@ import { needsCanvasConfirm } from '../model'
 import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
 import { CanvasSetting } from './CanvasPicker'
-import { useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
 
 interface Props {
   event: EventMeta
@@ -18,8 +18,6 @@ interface Props {
   /** Closes the dialog; `restoreFocus` is false when the click went elsewhere. */
   onClose(restoreFocus: boolean): void
 }
-
-const FOCUSABLE = 'input, select, button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
 
 /**
  * "Canvas for this event": the event's own output size, or Use default to
@@ -84,26 +82,7 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
   // The rest of its window is inert while the dialog is open; it closes with its window.
   useDialogWindow(body, box, () => onClose(false))
 
-  // Focus trap: Tab and Shift+Tab wrap inside the dialog; from the dialog itself (a click on
-  // its text) they enter at the matching end.
-  const trap = (e: React.KeyboardEvent): void => {
-    if (e.key !== 'Tab' || !box.current) return
-    const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
-    if (items.length === 0) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    const at = box.current.ownerDocument.activeElement
-    if (!box.current.contains(at) || at === box.current) {
-      e.preventDefault()
-      ;(e.shiftKey ? last : first).focus()
-    } else if (e.shiftKey && at === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && at === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
+  const trap = (e: React.KeyboardEvent): void => trapTab(e, box)
 
   // Portal events still bubble to the React parent (the Canvas row of the right panel).
   const contain = (e: React.SyntheticEvent): void => e.stopPropagation()

@@ -5032,11 +5032,14 @@ button > svg,
   padding: 0;
   justify-content: center;
 }
+/* A tall menu scrolls inside the window. */
 .menu.view-pop {
   left: auto;
   right: 0;
   min-width: 232px;
   z-index: 20;
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
 }
 .view-pop [role='menuitemcheckbox'][aria-checked='true'] {
   font-weight: 600;
@@ -5081,11 +5084,7 @@ button > svg,
   }
 }
 
-/* Layouts in the View menu: a tall menu scrolls inside the window; the dialog text is short. */
-.menu.view-pop {
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-}
+/* Layouts dialog: the text is short. */
 .layout-dialog .layout-message {
   margin: 0;
 }

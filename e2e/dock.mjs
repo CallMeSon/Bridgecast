@@ -233,11 +233,15 @@ try {
     return n.data.map(find).find(Boolean) ?? null
   })(ghost.grid.root)
   notes.views.push('ghost')
+  // A layout saved before Program's tab lost its own component.
+  const oldTab = structuredClone(base)
+  oldTab.panels.program.tabComponent = 'locked'
   const working = (layout) => JSON.stringify({ sourceId: 'default', layout, baseline: null })
   const cases = {
     'stored layout "{"': '{',
     'stored layout without Program': working(noProgram),
     'stored layout with a ghost panel': working(ghost),
+    'stored layout with the old Program tab component': working(oldTab),
     'stored layout from a newer shape': JSON.stringify({ sourceId: 'x', layout: 42 })
   }
   for (const [name, value] of Object.entries(cases)) {

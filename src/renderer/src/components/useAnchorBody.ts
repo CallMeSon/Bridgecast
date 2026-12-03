@@ -55,3 +55,28 @@ export function useDialogWindow(
     }
   }, [body, box])
 }
+
+const FOCUSABLE = 'input, select, button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
+
+/**
+ * Focus trap of a dialog, on its keydown: Tab and Shift+Tab wrap inside `box`; from the dialog
+ * itself (a click on its text) they enter at the matching end.
+ */
+export function trapTab(e: React.KeyboardEvent, box: React.RefObject<HTMLElement | null>): void {
+  if (e.key !== 'Tab' || !box.current) return
+  const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+  if (items.length === 0) return
+  const first = items[0]
+  const last = items[items.length - 1]
+  const at = box.current.ownerDocument.activeElement
+  if (!box.current.contains(at) || at === box.current) {
+    e.preventDefault()
+    ;(e.shiftKey ? last : first).focus()
+  } else if (e.shiftKey && at === first) {
+    e.preventDefault()
+    last.focus()
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault()
+    first.focus()
+  }
+}

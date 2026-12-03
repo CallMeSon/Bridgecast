@@ -14,8 +14,7 @@ export const LEGACY_KEYS = [
   'home-guide',
   'prepare-view',
   'panel-layout',
-  'panel-tab',
-  'panel-open'
+  'panel-tab'
 ] as const
 
 export function pickLegacyKeys(all: Record<string, unknown>): Record<string, string> {

@@ -1,4 +1,3 @@
-import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebNavState } from '../../shared/web'
 import {
@@ -119,20 +118,14 @@ describe('mergeDisableFeatures', () => {
 })
 
 describe('isAppPageUrl', () => {
-  const file = '/opt/app/resources/app.asar/out/renderer/index.html'
-  const fileUrl = pathToFileURL(file).href
-  it('accepts the built renderer page with any hash or query', () => {
-    expect(isAppPageUrl(`${fileUrl}#/output`, { file })).toBe(true)
-    expect(isAppPageUrl(`${fileUrl}?x=1#/prepare?deck=a`, { file })).toBe(true)
-  })
   it('accepts the dev server origin only when one is set', () => {
-    expect(
-      isAppPageUrl('http://localhost:5173/#/output', { file, dev: 'http://localhost:5173' })
-    ).toBe(true)
-    expect(isAppPageUrl('http://localhost:5173/#/output', { file })).toBe(false)
+    expect(isAppPageUrl('http://localhost:5173/#/output', { dev: 'http://localhost:5173' })).toBe(
+      true
+    )
+    expect(isAppPageUrl('http://localhost:5173/#/output', {})).toBe(false)
   })
   it('accepts index.html on the app origin only', () => {
-    const app = { file, origin: 'app://bridgecast' }
+    const app = { origin: 'app://bridgecast' }
     expect(isAppPageUrl('app://bridgecast/index.html', app)).toBe(true)
     expect(isAppPageUrl('app://bridgecast/index.html?x=1#/prepare?deck=a', app)).toBe(true)
     for (const url of [
@@ -145,17 +138,17 @@ describe('isAppPageUrl', () => {
     ]) {
       expect(isAppPageUrl(url, app), url).toBe(false)
     }
-    expect(isAppPageUrl('app://bridgecast/index.html', { file })).toBe(false)
+    expect(isAppPageUrl('app://bridgecast/index.html', {})).toBe(false)
   })
   it('refuses popout.html on the dev server', () => {
     const dev = 'http://localhost:5173'
-    expect(isAppPageUrl(`${dev}/popout.html`, { file, dev })).toBe(false)
+    expect(isAppPageUrl(`${dev}/popout.html`, { dev })).toBe(false)
   })
   it('refuses web pages, other files and junk', () => {
-    expect(isAppPageUrl('https://evil.com/', { file, dev: 'http://localhost:5173' })).toBe(false)
-    expect(isAppPageUrl('file:///tmp/index.html', { file })).toBe(false)
-    expect(isAppPageUrl('', { file })).toBe(false)
-    expect(isAppPageUrl('not a url', { file })).toBe(false)
+    expect(isAppPageUrl('https://evil.com/', { dev: 'http://localhost:5173' })).toBe(false)
+    expect(isAppPageUrl('file:///tmp/index.html', {})).toBe(false)
+    expect(isAppPageUrl('', {})).toBe(false)
+    expect(isAppPageUrl('not a url', {})).toBe(false)
   })
 })
 

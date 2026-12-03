@@ -9,9 +9,9 @@ describe('isOwnOrigin', () => {
     expect(permissionAllowed('media', `${DEV}/popout.html`, DEV)).toBe(false)
   })
 
-  it('accepts file: pages and the dev server origin only', () => {
-    expect(isOwnOrigin('file:///', undefined)).toBe(true)
-    expect(isOwnOrigin('file:///C:/app/out/renderer/index.html', '')).toBe(true)
+  it('accepts the dev server origin, and refuses file: pages', () => {
+    expect(isOwnOrigin('file:///', undefined)).toBe(false)
+    expect(isOwnOrigin('file:///C:/app/out/renderer/index.html', '')).toBe(false)
     expect(isOwnOrigin('http://localhost:5173', DEV)).toBe(true)
     expect(isOwnOrigin('http://localhost:5173/#/output', DEV)).toBe(true)
   })
@@ -56,21 +56,25 @@ describe('isOwnOrigin', () => {
 
 describe('permissionAllowed', () => {
   it('allows media and speaker-selection for own origins only', () => {
-    expect(permissionAllowed('media', 'file:///', undefined)).toBe(true)
-    expect(permissionAllowed('speaker-selection', 'file:///', undefined)).toBe(true)
+    expect(permissionAllowed('media', 'app://bridgecast/index.html', undefined)).toBe(true)
+    expect(permissionAllowed('speaker-selection', 'app://bridgecast/index.html', undefined)).toBe(
+      true
+    )
     expect(permissionAllowed('media', 'https://example.com', DEV)).toBe(false)
     expect(permissionAllowed('speaker-selection', 'https://example.com', DEV)).toBe(false)
   })
 
   it('allows display-capture (tab capture of a web deck page) for own origins only', () => {
-    expect(permissionAllowed('display-capture', 'file:///', undefined)).toBe(true)
+    expect(permissionAllowed('display-capture', 'app://bridgecast/index.html', undefined)).toBe(
+      true
+    )
     expect(permissionAllowed('display-capture', 'http://localhost:5173/', DEV)).toBe(true)
     expect(permissionAllowed('display-capture', 'https://example.com', DEV)).toBe(false)
   })
 
   it('refuses every other permission, even for own origins', () => {
     for (const p of ['geolocation', 'notifications', 'clipboard-read', 'openExternal']) {
-      expect(permissionAllowed(p, 'file:///', undefined)).toBe(false)
+      expect(permissionAllowed(p, 'app://bridgecast/index.html', undefined)).toBe(false)
     }
   })
 })

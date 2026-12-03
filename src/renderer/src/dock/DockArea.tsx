@@ -12,7 +12,7 @@ import {
 import { installTabKeys, operatorWindows } from '../operator-windows'
 import { createLayoutSaver } from './layout-saver'
 import { HeaderActions } from './HeaderActions'
-import { NoCloseTab, PANEL_COMPONENTS, TAB_COMPONENTS } from './panel-components'
+import { NoCloseTab, PANEL_COMPONENTS } from './panel-components'
 import { forgetOrigins, isGrid, keepSizes, mirrorRootState, startSize } from './popout-window'
 import {
   legacyActiveTab,
@@ -410,7 +410,7 @@ export const DockArea = memo(function DockArea({
       }),
       api.onDidLayoutChange(() => {
         growProgram(api)
-        onOpenPanels?.(new Set(api.panels.map((p) => p.id as PanelId)))
+        onOpenPanels(new Set(api.panels.map((p) => p.id as PanelId)))
         changed()
       }),
       api.onDidPopoutGroupPositionChange(changed),
@@ -520,7 +520,6 @@ export const DockArea = memo(function DockArea({
       <DockviewReact
         theme={THEME}
         components={PANEL_COMPONENTS}
-        tabComponents={TAB_COMPONENTS}
         rightHeaderActionsComponent={HeaderActions}
         defaultTabComponent={NoCloseTab}
         defaultRenderer="always"

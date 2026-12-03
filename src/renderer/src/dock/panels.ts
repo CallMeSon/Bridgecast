@@ -54,15 +54,14 @@ type PopoutGroup = NonNullable<SerializedDockview['popoutGroups']>[number]
 
 // Panel state always comes from the registry: a stored one may be old or corrupt.
 export function panelState(id: PanelId): SerializedDockview['panels'][string] {
-  const { title, locked } = PANELS.find((p) => p.id === id)!
+  const { title } = PANELS.find((p) => p.id === id)!
   return {
     id,
     contentComponent: id,
     title,
     renderer: 'always',
     minimumWidth: id === 'program' ? 420 : 200,
-    minimumHeight: 120,
-    ...(locked && { tabComponent: 'locked' })
+    minimumHeight: 120
   }
 }
 

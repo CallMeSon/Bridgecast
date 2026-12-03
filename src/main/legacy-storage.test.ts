@@ -43,8 +43,7 @@ const KEYS = [
   'home-guide',
   'prepare-view',
   'panel-layout',
-  'panel-tab',
-  'panel-open'
+  'panel-tab'
 ]
 
 describe('pickLegacyKeys', () => {

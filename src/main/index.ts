@@ -293,7 +293,6 @@ function fromAppWindow(e: Pick<IpcMainInvokeEvent, 'senderFrame'>): boolean {
   const frame = e.senderFrame
   if (!frame || frame.parent !== null) return false
   return isAppPageUrl(frame.url, {
-    file: join(__dirname, '../renderer/index.html'),
     origin: APP_ORIGIN,
     dev: is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   })

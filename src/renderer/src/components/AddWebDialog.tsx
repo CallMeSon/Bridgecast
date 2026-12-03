@@ -4,7 +4,7 @@ import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import { DECK_NAME_MAX } from '../../../shared/types'
 import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
-import { useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
 
 interface Props {
   /** Edit mode: changes the page of this web deck (no name field). */
@@ -14,8 +14,6 @@ interface Props {
   /** Closes the dialog; `restoreFocus` is true when the keyboard closed it. */
   onClose(restoreFocus: boolean): void
 }
-
-const FOCUSABLE = 'input, button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
 
 /**
  * "Add web page" (URL and an optional name), also "Edit URL" of a web deck. A modal
@@ -77,24 +75,7 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
       close(true)
       return
     }
-    if (e.key !== 'Tab') return
-    // Focus trap: Tab and Shift+Tab wrap inside the dialog.
-    const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    if (items.length === 0) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    const active = box.current?.ownerDocument.activeElement
-    if (!box.current?.contains(active ?? null) || active === box.current) {
-      // Focus sits on the dialog itself (a click on its text): enter at the matching end.
-      e.preventDefault()
-      ;(e.shiftKey ? last : first).focus()
-    } else if (e.shiftKey && active === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && active === last) {
-      e.preventDefault()
-      first.focus()
-    }
+    trapTab(e, box)
   }
 
   const errorId = `${id}-error`

@@ -84,7 +84,3 @@ export const PANEL_COMPONENTS = {
 export function NoCloseTab(props: IDockviewPanelHeaderProps): React.JSX.Element {
   return <DockviewDefaultTab {...props} hideClose />
 }
-const LockedTab = NoCloseTab
-
-// eslint-disable-next-line react-refresh/only-export-components
-export const TAB_COMPONENTS = { locked: LockedTab }
