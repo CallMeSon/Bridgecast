@@ -92,6 +92,21 @@ async function waitDbg(app, pred, what, timeout = 15_000) {
   throw new Error(`ASSERT: ${what} (last: ${JSON.stringify(d)})`)
 }
 
+/** Waits for the 500 ms debug snapshot to advance `pick(d.frames)` and timestamps that edge. */
+async function nextSnap(app, pick, what, timeout = 8000) {
+  const first = await waitDbg(app, (d) => d.frames && pick(d.frames) > 0, what, timeout)
+  const base = pick(first.frames)
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    await sleep(30)
+    const d = await dbg(app)
+    if (d?.frames && pick(d.frames) !== base) {
+      return { t: Date.now(), v: pick(d.frames), frames: d.frames }
+    }
+  }
+  throw new Error(`ASSERT: ${what} (snapshot stayed at ${base})`)
+}
+
 const omtWindows = (app) =>
   app.evaluate(
     ({ BrowserWindow }, title) =>
@@ -226,15 +241,15 @@ async function fakeScenario() {
     await content(isBluePx, 'KV off: slide 2 returns')
 
     // ---- no Next for 3 s at 30 fps: about 90 frames (receivers must not time out)
-    const c0 = (await dbg(app)).frames.count
-    const t0 = Date.now()
+    // Align both ends to the 500 ms debug snapshot edge so we never divide 5 polls by 3.0 s.
+    const f0 = await nextSnap(app, (f) => f.count, 'OMT frame rate start')
     await sleep(3000)
-    const c1 = (await waitDbg(app, (d) => d.frames.count > c0, 'frame count advances')).frames.count
-    const secs = (Date.now() - t0) / 1000
-    const rate = (c1 - c0) / secs
+    const f1 = await nextSnap(app, (f) => f.count, 'OMT frame rate end')
+    const secs = (f1.t - f0.t) / 1000
+    const rate = (f1.v - f0.v) / secs
     check(
       rate > 26 && rate < 34,
-      `no Next for ${secs.toFixed(1)} s at 30 fps: ${c1 - c0} frames (${rate.toFixed(1)}/s, expected about 90 per 3 s)`
+      `no Next for ${secs.toFixed(1)} s at 30 fps: ${f1.v - f0.v} frames (${rate.toFixed(1)}/s, expected about 90 per 3 s)`
     )
 
     // ---- audio plan: exactly one window plays locally; route both taps
@@ -249,14 +264,13 @@ async function fakeScenario() {
       'HDMI off, route both: OMT local on, tap on, exactly one local window'
     )
     // ---- audio port: ~100 blocks/s, 960-element blocks
-    const a0 = (await dbg(app)).frames.audioBlocks
-    const ta = Date.now()
+    const a0 = await nextSnap(app, (f) => f.audioBlocks, 'audio blocks start')
     await sleep(2000)
-    const a1 = (await dbg(app)).frames
-    const ar = (a1.audioBlocks - a0) / ((Date.now() - ta) / 1000)
+    const a1 = await nextSnap(app, (f) => f.audioBlocks, 'audio blocks end')
+    const ar = (a1.v - a0.v) / ((a1.t - a0.t) / 1000)
     check(
-      ar > 70 && ar < 130 && a1.lastAudioLen === 960,
-      `audio port delivers blocks: ${ar.toFixed(0)}/s of ${a1.lastAudioLen} samples (expected about 100/s of 960)`
+      ar > 70 && ar < 130 && a1.frames.lastAudioLen === 960,
+      `audio port delivers blocks: ${ar.toFixed(0)}/s of ${a1.frames.lastAudioLen} samples (expected about 100/s of 960)`
     )
 
     await setAudio(win, { deviceId: null, muted: false, masterVolume: 100, route: 'local' })
@@ -622,36 +636,16 @@ async function bothScenario() {
     // The debug snapshot refreshes every 500 ms, so a pause cannot be seen tick by tick:
     // the frame deficit over a 4 s window around the switch must stay within two ticks
     // (plus 3 for snapshot timing jitter). The frame clock is not restarted by setTargets.
-    const snap = async () => {
-      const d = await waitDbg(app, (x) => x.frames?.count > 0, 'OMT snapshot')
-      return { t: Date.now(), c: d.frames.count }
-    }
-    let s0 = await snap()
-    for (;;) {
-      const x = await snap()
-      if (x.c !== s0.c) {
-        s0 = x
-        break
-      }
-      await sleep(30)
-    }
+    const s0 = await nextSnap(app, (f) => f.count, 'OMT snapshot start')
     await setNdi(win, NDI_OFF)
     await sleep(4000)
-    let s1 = await snap()
-    for (;;) {
-      await sleep(30)
-      const x = await snap()
-      if (x.c !== s1.c) {
-        s1 = x
-        break
-      }
-    }
+    const s1 = await nextSnap(app, (f) => f.count, 'OMT snapshot end')
     const expected = ((s1.t - s0.t) / 1000) * 30
-    const deficit = expected - (s1.c - s0.c)
-    check(s1.c > s0.c, `NDI off: OMT frame count keeps rising (${s0.c} -> ${s1.c})`)
+    const deficit = expected - (s1.v - s0.v)
+    check(s1.v > s0.v, `NDI off: OMT frame count keeps rising (${s0.v} -> ${s1.v})`)
     check(
       deficit <= 2 + 3,
-      `NDI off: OMT lost no more than two ticks (${s1.c - s0.c} frames in ${((s1.t - s0.t) / 1000).toFixed(2)} s, expected about ${expected.toFixed(0)})`
+      `NDI off: OMT lost no more than two ticks (${s1.v - s0.v} frames in ${((s1.t - s0.t) / 1000).toFixed(2)} s, expected about ${expected.toFixed(0)})`
     )
     const st = await waitNdiStatus(win, (s) => s.state === 'off', 'NDI status off')
     check(st.state === 'off', 'NDI off: status off')
