@@ -68,10 +68,19 @@ export function startSize(api: DockviewApi, id: PanelId): { width?: number; heig
   return id === 'decks' ? { width: left } : id === 'strip' ? { height: strip + TAB_BAR } : {}
 }
 
+// Panels whose window is still opening: a second click would open a blank window.
+const opening = new Set<string>()
+
 /** Moves a panel into its own window and remembers where it came from. */
-export function popOut(api: DockviewApi, panel: IDockviewPanel): Promise<boolean> {
+export async function popOut(api: DockviewApi, panel: IDockviewPanel): Promise<boolean> {
+  if (opening.has(panel.id)) return false
+  opening.add(panel.id)
   origins.set(panel.id, { groupId: panel.group.id, index: panel.group.panels.indexOf(panel) })
-  return api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+  try {
+    return await api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+  } finally {
+    opening.delete(panel.id)
+  }
 }
 
 const POSITION = {

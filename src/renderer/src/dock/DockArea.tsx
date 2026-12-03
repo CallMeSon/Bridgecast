@@ -52,7 +52,12 @@ export interface DockHandle {
    */
   setSource(id: string, opts?: { modified?: boolean }): void
   onSourceChange(cb: (source: DockSource) => void): () => void
-  /** Puts the source layout back (a missing or broken one falls back to Default). */
+  /**
+   * Shows a start layout (a preset or a saved one) and makes it the source, as one step. A layout
+   * that is missing, broken or refused by dockview gives Default and a note instead.
+   */
+  switchTo(id: string): Promise<void>
+  /** Puts the source layout back (switchTo of the current source). */
   reset(): Promise<void>
 }
 
@@ -127,6 +132,14 @@ function liveSignature(api: DockviewApi): Signature | null {
   }
 }
 
+/** The layout a source id stands for (a preset sized for w x h, or a repaired saved one), or null. */
+function sourceLayout(id: string, w: number, h: number): SerializedDockview | null {
+  if (PRESETS.some((p) => p.id === id)) return presetLayout(id as PresetId, w, h)
+  const entry = parseStore(stored(LAYOUTS_KEY)).layouts.find((l) => l.id === id)
+  const repaired = entry && repairLayout(entry.layout)
+  return repaired?.ok ? repaired.layout : null
+}
+
 const e2eOn = (): boolean =>
   new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('e2e') === '1'
 
@@ -154,12 +167,21 @@ export const DockArea = memo(function DockArea({
     // A window resize in progress: when it began, and whether the layout was unmodified then.
     resizeWin: null as { start: number; end: number; cleanBefore: boolean } | null,
     restoreGen: 0,
+    // Layout changes run one after the other (a pop-out opens later than fromJSON returns).
+    chain: Promise.resolve() as Promise<unknown>,
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
     // Set below: the handle and onReady need each other.
     announce: (): void => {},
     save: (): void => {}
   }).current
+
+  // One failed step never blocks the next.
+  const enqueue = <T,>(fn: () => Promise<T>): Promise<T> => {
+    const run = state.chain.then(fn)
+    state.chain = run.catch(() => {})
+    return run
+  }
 
   const size = (): [number, number] => [hostRef.current!.clientWidth, hostRef.current!.clientHeight]
 
@@ -186,13 +208,31 @@ export const DockArea = memo(function DockArea({
       state.listeners.forEach((cb) => cb(now))
     }
     const rebaseline = (): void => takeBaseline()
-    const applyLayout = async (layout: SerializedDockview): Promise<void> => {
+    const applyLayout = async (layout: SerializedDockview, to = state.sourceId): Promise<void> => {
       if (!apiRef.current) return
       await applyTo(apiRef.current, layout)
+      state.sourceId = to
       rebaseline()
       announce()
       state.save()
     }
+    const switchTo = (id: string): Promise<void> =>
+      enqueue(async () => {
+        const [w, h] = size()
+        try {
+          const layout = sourceLayout(id, w, h)
+          if (!layout) throw new Error('no source layout')
+          await applyLayout(layout, id)
+        } catch (e) {
+          console.warn('layout not applied, using Default', e)
+          onNotice('That layout could not be used. Default is on screen.')
+          try {
+            await applyLayout(presetLayout('default', w, h), 'default')
+          } catch (e2) {
+            console.warn('Default layout not applied', e2)
+          }
+        }
+      })
     state.announce = announce
     return {
       api: () => apiRef.current,
@@ -224,7 +264,7 @@ export const DockArea = memo(function DockArea({
           })
         )
       },
-      apply: applyLayout,
+      apply: (layout) => enqueue(() => applyLayout(layout)),
       source: () => ({ id: state.sourceId, modified: state.ready ? isModified() : false }),
       setSource: (id, opts) => {
         state.sourceId = id
@@ -233,29 +273,8 @@ export const DockArea = memo(function DockArea({
         announce()
         state.save()
       },
-      reset: async () => {
-        const [w, h] = size()
-        const id = state.sourceId
-        let layout: SerializedDockview | null = null
-        if (PRESETS.some((p) => p.id === id)) layout = presetLayout(id as PresetId, w, h)
-        else {
-          const entry = parseStore(stored(LAYOUTS_KEY)).layouts.find((l) => l.id === id)
-          const repaired = entry && repairLayout(entry.layout)
-          if (repaired?.ok) layout = repaired.layout
-        }
-        try {
-          if (!layout) throw new Error('no source layout')
-          await applyLayout(layout)
-        } catch (e) {
-          console.warn('source layout not applied, using Default', e)
-          state.sourceId = 'default'
-          try {
-            await applyLayout(presetLayout('default', w, h))
-          } catch (e2) {
-            console.warn('Default layout not applied', e2)
-          }
-        }
-      },
+      switchTo,
+      reset: () => switchTo(state.sourceId),
       onSourceChange: (cb) => {
         state.listeners.add(cb)
         return () => void state.listeners.delete(cb)
@@ -454,13 +473,7 @@ export const DockArea = memo(function DockArea({
       }
       // The layout it came from, then Default.
       // Default is built below, with the old three-column sizes.
-      const preset = PRESETS.find((p) => p.id === source && p.id !== 'default')
-      let layout: SerializedDockview | null = preset ? presetLayout(preset.id, width, height) : null
-      if (!layout && working) {
-        const entry = parseStore(stored(LAYOUTS_KEY)).layouts.find((l) => l.id === source)
-        const repaired = entry ? repairLayout(entry.layout) : null
-        if (repaired?.ok) layout = repaired.layout
-      }
+      const layout = source === 'default' ? null : sourceLayout(source, width, height)
       if (layout && (await tryApply(layout))) {
         state.sourceId = source
         takeBaseline()
@@ -476,7 +489,7 @@ export const DockArea = memo(function DockArea({
       state.sourceId = 'default'
       takeBaseline()
     }
-    void restore()
+    void enqueue(restore)
       .catch((e) => {
         if (!stale()) console.warn('layout restore failed', e)
       })

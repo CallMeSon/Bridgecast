@@ -124,6 +124,12 @@ describe('repairLayout', () => {
     expect(repaired(popoutFixture).popoutGroups).toEqual(popoutFixture.popoutGroups)
   })
 
+  it('drops tabGroups of a group (a junk one makes dockview throw, and the tabs are not needed)', () => {
+    const json = copy(defaultFixture)
+    leafOf(json, 'decks').data.tabGroups = [null]
+    expect('tabGroups' in leafOf(repaired(json), 'decks').data).toBe(false)
+  })
+
   it('drops unknown panels, emptied leaves, branches, pop-outs and floating groups', () => {
     const json = copy(popoutFixture)
     json.panels.ghost = { id: 'ghost', contentComponent: 'stub' }

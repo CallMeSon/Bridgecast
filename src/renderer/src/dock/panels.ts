@@ -41,6 +41,7 @@ interface Group {
   locked?: 'no-drop-target'
   // Program's group has no tab header (ruling R6): the monitor gets the 32 px back.
   hideHeader?: boolean
+  tabGroups?: unknown
 }
 
 type Node =
@@ -184,6 +185,8 @@ function repair(json: unknown): Repaired {
     views.forEach((v) => placed.add(v))
     if (!views.length && !homes.has(g.id)) return null
     const out: Group = { ...g, views }
+    // Junk in it makes dockview's fromJSON throw after it removed every panel; panels carry the tabs.
+    delete out.tabGroups
     if (!views.length) delete out.activeView
     else if (!views.includes(out.activeView as string)) out.activeView = views[0]
     if (views.includes('program')) {

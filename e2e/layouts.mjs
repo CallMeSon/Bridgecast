@@ -554,7 +554,7 @@ try {
     const d = dir()
     await launch(d)
     await goLive()
-    const pop = await popOut('notes', 'Notes')
+    await popOut('notes', 'Notes')
     const b0 = await popBounds()
     await saveAs('Pods')
     const podsId = await idOf('Pods')
@@ -577,7 +577,6 @@ try {
       `${JSON.stringify(b0)} vs ${JSON.stringify(b1)}`
     )
     check('the show is still frozen', (await session()).includes('"frozen":true') && (await kept()))
-    void pop
 
     // Reset returns a saved layout to its saved form.
     await win.evaluate(() => window.__dock.api().getPanel('decks').api.close())
@@ -598,6 +597,134 @@ try {
       popouts().length === 1,
       `windows ${popouts().length}, groups ${(await live()).popoutGroups?.length}, notes ${await win.evaluate(() => window.__dock.api().getPanel('notes')?.group.api.location.type)}`
     )
+    await quit()
+  })
+
+  await section('layout changes run one at a time; a refused layout gives Default', async () => {
+    const d = dir()
+    await launch(d)
+    await popOut('notes', 'Notes')
+    await saveAs('Pods')
+    const podsId = await idOf('Pods')
+    await pick('audio')
+    await waitPopouts(0)
+    // Pods (its pop-out is still opening) and at once Audio.
+    await win.evaluate(
+      (id) => Promise.all([window.__dock.switchTo(id), window.__dock.switchTo('audio')]),
+      podsId
+    )
+    await sleep(1500)
+    src = await source()
+    check(
+      'the last switch wins: Audio, unmodified',
+      src.id === 'audio' && !src.modified,
+      JSON.stringify(src)
+    )
+    check('...no pop-out is left over', popouts().length === 0, `${popouts().length} windows`)
+    check(
+      '...Notes is docked',
+      (await win.evaluate(() => window.__dock.api().getPanel('notes')?.group.api.location.type)) ===
+        'grid'
+    )
+    check('...and Save changes cannot hit Pods: it is not the source', src.id !== podsId)
+
+    // dockview refuses a layout once: Default, a note, and the source says so.
+    await win.evaluate(() => {
+      const api = window.__dock.api()
+      const real = api.fromJSON.bind(api)
+      api.fromJSON = () => {
+        api.fromJSON = real
+        throw new Error('refused')
+      }
+    })
+    await win.evaluate(() => window.__dock.switchTo('compact'))
+    await sleep(600)
+    src = await source()
+    check(
+      'a refused layout: Default, unmodified',
+      src.id === 'default' && !src.modified,
+      JSON.stringify(src)
+    )
+    check('...every panel is on screen', (await ids()).length === 7, (await ids()).join())
+    check(
+      '...the operator is told',
+      (await win.getByTestId('save-note').innerText()).includes('Default is on screen')
+    )
+    check('...the View button says Default', (await title()) === 'View: Default', await title())
+
+    // Two clicks on Pop out in one frame open one window.
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.setActive())
+    await win.evaluate(() => {
+      const b = document.querySelector('[aria-label="Pop out Notes"]')
+      b.click()
+      b.click()
+    })
+    await sleep(2500)
+    check('two fast clicks on Pop out: one window', popouts().length === 1, `${popouts().length}`)
+    await quit()
+  })
+
+  await section(
+    'a saved pop-out off every display opens on screen after a layout switch',
+    async () => {
+      await launch(dir())
+      await popOut('notes', 'Notes')
+      await saveAs('Far')
+      const farId = await idOf('Far')
+      await pick('compact')
+      await waitPopouts(0)
+      await win.evaluate((id) => {
+        const store = JSON.parse(localStorage.getItem('dock-layouts'))
+        const entry = store.layouts.find((l) => l.id === id)
+        for (const g of entry.layout.popoutGroups) {
+          g.position = { left: 12000, top: 9000, width: 520, height: 420 }
+        }
+        localStorage.setItem('dock-layouts', JSON.stringify(store))
+      }, farId)
+      await win.evaluate((id) => window.__dock.switchTo(id), farId)
+      await waitPopouts(1, 10000)
+      const b = popouts().length ? await popBounds() : null
+      const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+      check(
+        'the pop-out opens inside the primary work area',
+        !!b &&
+          b.x >= area.x - 2 &&
+          b.y >= area.y - 2 &&
+          b.x + b.width <= area.x + area.width + 2 &&
+          b.y + b.height <= area.y + area.height + 2,
+        JSON.stringify({ b, area })
+      )
+      await quit()
+    }
+  )
+
+  await section('a failed save keeps the name dialog open with the name', async () => {
+    await launch(dir())
+    await act('Save current layout as')
+    await nameDialog('Keep me')
+    await win.evaluate(() => {
+      window.__setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'dock-layouts') throw new Error('full')
+        return window.__setItem.call(this, k, v)
+      }
+    })
+    await btn('Save').click()
+    await sleep(400)
+    check('the dialog is still open', (await dlg().count()) === 1)
+    check(
+      '...it says what went wrong',
+      (await errorText()).includes('Could not save'),
+      await errorText()
+    )
+    check(
+      '...with the typed name',
+      (await win.inputValue('[data-testid=layout-name]')) === 'Keep me'
+    )
+    await win.evaluate(() => (Storage.prototype.setItem = window.__setItem))
+    await btn('Save').click()
+    await sleep(400)
+    check('saving again works', (await dlg().count()) === 0 && !!(await idOf('Keep me')))
     await quit()
   })
 

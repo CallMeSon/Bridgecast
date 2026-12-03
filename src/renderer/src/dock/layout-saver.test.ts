@@ -67,4 +67,22 @@ describe('createLayoutSaver', () => {
     fire()
     expect(writes).toEqual([])
   })
+
+  it('freeze still freezes when the last write throws', () => {
+    const writes: string[] = []
+    const saver = createLayoutSaver({
+      write: (json) => {
+        writes.push(json)
+        if (json === 'boom') throw new Error('disposed')
+      },
+      delayMs: 400,
+      schedule: () => 1,
+      cancel: () => {}
+    })
+    saver.save(() => 'boom')
+    expect(() => saver.freeze()).toThrow()
+    saver.save(() => 'later')
+    saver.flush()
+    expect(writes).toEqual(['boom'])
+  })
 })

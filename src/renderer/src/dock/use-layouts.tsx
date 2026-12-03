@@ -17,7 +17,7 @@ import {
   update,
   type Store
 } from './saved-layouts'
-import { PRESETS, presetLayout, repairLayout, type PresetId } from './panels'
+import { PRESETS } from './panels'
 
 type Dialog =
   | { kind: 'name'; mode: 'save' | 'rename'; error?: string; then?: () => void }
@@ -83,21 +83,7 @@ export function useLayouts(p: {
   }, [dialog])
 
   /** Applies the target layout and makes it the source. */
-  const go = async (target: string): Promise<void> => {
-    const handle = dock.current
-    if (!handle) return
-    const entry = saved(target)
-    let layout
-    if (entry) {
-      const repaired = repairLayout(entry.layout)
-      if (!repaired.ok) return
-      layout = repaired.layout
-    } else {
-      layout = presetLayout(target as PresetId, ...handle.size())
-    }
-    await handle.apply(layout)
-    handle.setSource(target)
-  }
+  const go = (target: string): Promise<void> => dock.current?.switchTo(target) ?? Promise.resolve()
 
   const choose = (target: string): void => {
     if (target === source.id) return
@@ -113,10 +99,10 @@ export function useLayouts(p: {
     if (!api) return NO_SAVE
     const made = saveAs(store, name, api.toJSON(), () => crypto.randomUUID())
     if ('error' in made) return made.error
-    if (persist(made.store)) {
-      dock.current?.setSource(made.id)
-      after?.()
-    }
+    // A failed write keeps the dialog open with the name typed in.
+    if (!persist(made.store)) return NO_SAVE
+    dock.current?.setSource(made.id)
+    after?.()
     return undefined
   }
 
@@ -175,7 +161,7 @@ export function useLayouts(p: {
           if (renaming && activeSaved) {
             const done = rename(store, activeSaved.id, name)
             if ('error' in done) error = done.error
-            else persist(done.store)
+            else if (!persist(done.store)) error = NO_SAVE
           } else error = saveNew(name, dialog.then)
           if (error) setDialog({ ...dialog, error })
           else close()

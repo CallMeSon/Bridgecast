@@ -35,8 +35,9 @@ export function createLayoutSaver(opts: {
     },
     flush,
     freeze() {
-      flush()
+      // Frozen first: a flush that throws must not leave the saver open.
       frozen = true
+      flush()
     }
   }
 }

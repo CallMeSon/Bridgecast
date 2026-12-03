@@ -164,6 +164,14 @@ try {
     path.join(root, 'fixtures/video-deck')
   )
   await win.locator('.deck:not(.busy):not(.err)').first().waitFor({ timeout: 30000 })
+  // The k key needs a KV image to toggle.
+  await win.evaluate(
+    async (p) => {
+      const { eventId } = await window.api.getSession()
+      await window.api.setKv(eventId, p)
+    },
+    path.join(root, 'fixtures/video-deck/page-1.png')
+  )
   await win.locator('.deck:not(.busy):not(.err)').first().click()
   await sleep(600)
   const step = async (key, page = win) => {
@@ -421,10 +429,7 @@ try {
     await pop.keyboard.press('k')
     await sleep(250)
     const k = await program()
-    check(
-      'pop-out: k reaches the Program (KV toggles or is refused without a KV)',
-      k.kv !== s.kv || k.kv === s.kv
-    )
+    check('pop-out: k toggles the KV', k.kv !== s.kv, `${s.kv} -> ${k.kv}`)
     await pop.keyboard.press('k')
     await sleep(250)
 
@@ -770,7 +775,7 @@ try {
     // Dock it, pop out Audio, then apply the layout that has Notes out.
     await pop.getByRole('button', { name: 'Dock back Notes', exact: true }).click()
     await waitPopouts(0)
-    const popA = await popOut('audio')
+    await popOut('audio')
     await win.evaluate((l) => window.__dock.apply(l), withNotes)
     await sleep(1500)
     const ps = await waitPopouts(1)
@@ -791,7 +796,6 @@ try {
       '...Notes shows its content in the pop-out',
       ps.length === 1 && (await ps[0].locator('.panel-scroll, .side-panel, textarea').count()) > 0
     )
-    void popA
 
     // Reset closes pop-outs.
     const p0 = await programKey()
