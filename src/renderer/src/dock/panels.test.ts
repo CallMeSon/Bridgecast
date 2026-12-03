@@ -220,6 +220,28 @@ describe('repairLayout', () => {
     expect(layout.grid.maximizedNode).toBeUndefined()
   })
 
+  it("moves other panels out of Program's group (its header is hidden)", () => {
+    const json = copy(defaultFixture)
+    const stage = json.grid.root.data[1]
+    stage.data[0].data.views = ['program', 'notes']
+    const layout = repaired(json)
+    expect(leafOf(layout, 'program').data.views).toEqual(['program'])
+    const places = leaves(layout.grid.root).filter((l) => l.data.views.includes('notes'))
+    expect(places).toHaveLength(1)
+    expect(places[0].data.views).not.toContain('program')
+    expect(Object.keys(layout.panels)).toContain('notes')
+  })
+
+  it('closes the extra panels when Program is alone in the layout', () => {
+    const json = copy(defaultFixture)
+    json.grid.root.data = [json.grid.root.data[1]]
+    json.grid.root.data[0].data = [json.grid.root.data[0].data[0]]
+    json.grid.root.data[0].data[0].data.views = ['program', 'notes']
+    const layout = repaired(json)
+    expect(leafOf(layout, 'program').data.views).toEqual(['program'])
+    expect(Object.keys(layout.panels)).toEqual(['program'])
+  })
+
   it('does not throw on absurdly deep input', () => {
     let node: unknown = { type: 'leaf', size: 1, data: { id: '1', views: ['program'] } }
     for (let i = 0; i < 20000; i++) node = { type: 'branch', size: 1, data: [node] }

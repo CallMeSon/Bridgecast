@@ -24,6 +24,7 @@ import {
   type PresetId,
   type Signature
 } from './panels'
+import { rebaselineAfterResize } from './resize'
 import { LAYOUTS_KEY, parseStore, parseWorking, WORKING_KEY } from './saved-layouts'
 
 export interface DockSource {
@@ -146,8 +147,12 @@ export const DockArea = memo(function DockArea({
     ready: false,
     sourceId: 'default',
     baseline: null as Signature | null,
-    cleanAtResize: false,
-    resizeUntil: 0,
+    // Size of the dock host when the baseline was taken, and the last user action since then.
+    baselineSize: [0, 0] as [number, number],
+    touchedAt: -1,
+    // A window resize in progress: when it began, and whether the layout was unmodified then.
+    resizeWin: null as { start: number; end: number; cleanBefore: boolean } | null,
+    restoreGen: 0,
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
     // Set below: the handle and onReady need each other.
@@ -156,6 +161,14 @@ export const DockArea = memo(function DockArea({
   }).current
 
   const size = (): [number, number] => [hostRef.current!.clientWidth, hostRef.current!.clientHeight]
+
+  // The live layout becomes what "modified" is measured against.
+  const takeBaseline = (): void => {
+    const api = apiRef.current
+    state.baseline = api ? liveSignature(api) : null
+    state.baselineSize = size()
+    state.touchedAt = -1
+  }
 
   const isModified = (): boolean => {
     const api = apiRef.current
@@ -171,15 +184,13 @@ export const DockArea = memo(function DockArea({
       state.announced = now
       state.listeners.forEach((cb) => cb(now))
     }
-    const rebaseline = (): void => {
-      const api = apiRef.current
-      state.baseline = api ? liveSignature(api) : null
-    }
+    const rebaseline = (): void => takeBaseline()
     const applyLayout = async (layout: SerializedDockview): Promise<void> => {
       if (!apiRef.current) return
       await applyTo(apiRef.current, layout)
       rebaseline()
       announce()
+      state.save()
     }
     state.announce = announce
     return {
@@ -242,33 +253,58 @@ export const DockArea = memo(function DockArea({
     }
     state.save = persist
 
-    // A resize that began on an unmodified layout is not a change: the new proportions become
-    // the baseline. Never when there is no baseline (modified until applied).
-    const rebaselineAfterResize = (): void => {
-      if (state.cleanAtResize && state.baseline) state.baseline = liveSignature(api)
+    // A resize of the dock that only changed proportions is not a change: the new ones become
+    // the baseline (see resize.ts). Works whether dockview or the window reports it first.
+    const settle = (): void => {
+      const live = liveSignature(api)
+      const win = state.resizeWin
+      const [w, h] = size()
+      if (
+        live &&
+        rebaselineAfterResize({
+          hasBaseline: state.baseline !== null,
+          cleanBefore: win ? win.cleanBefore : !state.announced.modified,
+          hostChanged: w !== state.baselineSize[0] || h !== state.baselineSize[1],
+          touchedInWindow: state.touchedAt >= (win?.start ?? 0),
+          sameShape: live.shape === state.baseline?.shape
+        })
+      ) {
+        takeBaseline()
+      }
     }
     const changed = (): void => {
       if (!state.ready) return
-      if (Date.now() < state.resizeUntil) rebaselineAfterResize()
+      settle()
       state.announce()
       persist()
     }
+    const touched = (): void => {
+      state.touchedAt = Date.now()
+    }
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     // dockview does not always report a plain resize as a layout change: look once more at the end.
-    const settleResize = (): void => {
-      state.resizeUntil = Date.now() + RESIZE_SETTLE_MS
+    const onResize = (): void => {
+      if (!state.ready) return
+      const now = Date.now()
+      if (!state.resizeWin || now > state.resizeWin.end) {
+        state.resizeWin = { start: now, end: 0, cleanBefore: !state.announced.modified }
+      }
+      state.resizeWin.end = now + RESIZE_SETTLE_MS
       clearTimeout(settleTimer)
       settleTimer = setTimeout(() => {
-        rebaselineAfterResize()
+        settle()
+        state.resizeWin = null
         state.announce()
         persist()
       }, RESIZE_SETTLE_MS + 20)
     }
-    const onResize = (): void => {
-      if (!state.ready) return
-      if (Date.now() >= state.resizeUntil) state.cleanAtResize = !isModified()
-      settleResize()
+    const host = hostRef.current!
+    const onPointerDown = (e: PointerEvent): void => {
+      if (e.target instanceof Element && e.target.closest('.dv-sash')) touched()
     }
+    host.addEventListener('pointerdown', onPointerDown, true)
+    const observer = new ResizeObserver(onResize)
+    observer.observe(host)
     // Before the first apply: this listener must run before dockview's own pop-out teardown,
     // which docks the pop-outs back when the window closes; that must not reach the store.
     const onUnload = (): void => {
@@ -284,7 +320,13 @@ export const DockArea = memo(function DockArea({
         onOpenPanels?.(new Set(api.panels.map((p) => p.id as PanelId)))
         changed()
       }),
-      api.onDidPopoutGroupPositionChange(changed)
+      api.onDidPopoutGroupPositionChange(changed),
+      // Any of these is the user's doing (or an apply, which rebaselines afterwards).
+      api.onDidAddPanel(touched),
+      api.onDidRemovePanel(touched),
+      api.onDidMovePanel(touched),
+      api.onDidAddGroup(touched),
+      api.onDidRemoveGroup(touched)
     ]
     disposeRef.current = () => {
       window.removeEventListener('beforeunload', onUnload)
@@ -292,19 +334,31 @@ export const DockArea = memo(function DockArea({
       window.removeEventListener('resize', onResize)
       subs.forEach((d) => d.dispose())
       clearTimeout(settleTimer)
-      saver.flush()
+      host.removeEventListener('pointerdown', onPointerDown, true)
+      observer.disconnect()
+      state.restoreGen++
+      try {
+        saver.freeze()
+      } catch {
+        // The disposed dockview cannot give its layout: nothing more is written.
+      }
       disposeRef.current = null
     }
 
     const [width, height] = size()
+    const gen = state.restoreGen
+    const stale = (): boolean => gen !== state.restoreGen
     const tryApply = async (layout: SerializedDockview): Promise<boolean> => {
+      let ok = true
       try {
         await applyTo(api, layout)
-        return true
       } catch (e) {
-        console.warn('layout could not be applied', e)
-        return false
+        if (!stale()) console.warn('layout could not be applied', e)
+        ok = false
       }
+      // A newer dock owns the state: stop the whole restore (caught below).
+      if (stale()) throw new Error('stale dock')
+      return ok
     }
     const restore = async (): Promise<void> => {
       const working = parseWorking(stored(WORKING_KEY))
@@ -317,7 +371,8 @@ export const DockArea = memo(function DockArea({
           // No stored baseline: it stays modified until the next apply (see setSource).
           const keep = working.baseline && !sameLayout(saved, working.baseline)
           state.sourceId = working.sourceId
-          state.baseline = working.baseline === null || keep ? working.baseline : liveSignature(api)
+          takeBaseline()
+          if (working.baseline === null || keep) state.baseline = working.baseline
           return
         }
         source = working.sourceId
@@ -333,7 +388,7 @@ export const DockArea = memo(function DockArea({
       }
       if (layout && (await tryApply(layout))) {
         state.sourceId = source
-        state.baseline = liveSignature(api)
+        takeBaseline()
         return
       }
       // Sizes and tab of the three-column console carry over.
@@ -344,14 +399,16 @@ export const DockArea = memo(function DockArea({
         })
       )
       state.sourceId = 'default'
-      state.baseline = liveSignature(api)
+      takeBaseline()
     }
     void restore()
-      .catch((e) => console.warn('layout restore failed', e))
+      .catch((e) => {
+        if (!stale()) console.warn('layout restore failed', e)
+      })
       .then(() => {
+        // A newer dock (StrictMode, unmount) owns the state now.
+        if (stale()) return
         // The first layout pass at the real size can shift proportions too.
-        state.cleanAtResize = !isModified()
-        settleResize()
         state.ready = true
         state.announced = { id: state.sourceId, modified: isModified() }
         state.listeners.forEach((cb) => cb(state.announced))

@@ -127,6 +127,11 @@ try {
   await resize(1440, 900)
   check('a window resize alone leaves it unmodified', !(await source()).modified)
 
+  // ---- An active tab change is not a change (and is saved all the same).
+  await win.evaluate(() => window.__dock.api().getPanel('audio').api.setActive())
+  await sleep(300)
+  check('an active tab change leaves it unmodified', (await source()).modified === false)
+
   // ---- A sash resize is a change, and survives a restart.
   const before = await width('decks')
   await win.evaluate(() => window.__dock.api().getPanel('decks').group.api.setSize({ width: 360 }))
@@ -134,10 +139,6 @@ try {
   const resized = await width('decks')
   check('the sash moved', Math.abs(resized - before) > 20, `${before} -> ${resized}`)
   check('moving a sash marks it modified', (await source()).modified)
-  // Active tab changes do not count; they are saved all the same.
-  const reset = await source()
-  await win.evaluate(() => window.__dock.api().getPanel('audio').api.setActive())
-  check('an active tab change is not a change', (await source()).modified === reset.modified)
   await sleep(700)
   await close()
   await launch(a)
@@ -168,6 +169,53 @@ try {
   await win.evaluate(() => window.__dock.preset('default'))
   check('applying a layout rebaselines', !(await source()).modified)
   await close()
+
+  // ---- A real change right after a window resize is still a change.
+  const sizeNow = (w, h) =>
+    app.evaluate(
+      ({ BrowserWindow }, [cw, ch]) => {
+        BrowserWindow.getAllWindows()
+          .find((x) => x.getTitle().startsWith('Bridgecast') && !x.getTitle().includes('HDMI'))
+          .setContentSize(cw, ch)
+      },
+      [w, h]
+    )
+  {
+    await launch(dir())
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sizeNow(1700, 1000)
+    await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
+    await sleep(1000)
+    check('resize, then at once a closed panel: modified', (await source()).modified)
+    await close()
+
+    await launch(dir())
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sizeNow(1700, 1000)
+    const at = await win.evaluate(() => {
+      const edge = document.querySelector('[data-tab-panel-id=decks]').closest('.dv-groupview')
+      const right = edge.getBoundingClientRect().right
+      const sash = [...document.querySelectorAll('.dv-sash')]
+        .map((e) => e.getBoundingClientRect())
+        .find((r) => r.height > r.width && Math.abs(r.x + r.width / 2 - right) <= 6)
+      return sash && { x: sash.x + sash.width / 2, y: sash.y + sash.height / 2 }
+    })
+    check('found the sash beside Decks', !!at)
+    await win.mouse.move(at.x, at.y)
+    await win.mouse.down()
+    await win.mouse.move(at.x + 90, at.y, { steps: 5 })
+    await win.mouse.up()
+    await sleep(1000)
+    check('resize, then at once a sash drag: modified', (await source()).modified)
+    await close()
+
+    await launch(dir())
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sizeNow(1700, 1000)
+    await sleep(1000)
+    check('a pure resize: not modified', !(await source()).modified)
+    await close()
+  }
 
   // ---- Stored working layout broken: a usable layout, Program present, no ghost.
   const base = await (async () => {

@@ -230,6 +230,20 @@ function repair(json: unknown): Repaired {
     return { ok: false, reason: 'no-program' }
   }
 
+  // Program's header is hidden, so a tab sharing its group could not be reached: each goes to
+  // its default place, or to the first other group; with no other group it is closed.
+  const all = groupsOf(root)
+  const home = all.find((g) => g.views.includes('program'))!
+  const others = all.filter((g) => g !== home)
+  for (const id of home.views.filter((v) => v !== 'program')) {
+    const open = new Set(all.flatMap((g) => g.views).filter((v) => v !== id) as PanelId[])
+    const { referencePanel } = placementFor(id as PanelId, open)
+    const target = others.find((g) => g.views.includes(referencePanel)) ?? others[0]
+    if (target) target.views.push(id)
+    else placed.delete(id)
+  }
+  home.views = ['program']
+
   // Never hidden: neither Program's group nor a branch above it.
   const reveal = (node: Node): boolean => {
     const found =
