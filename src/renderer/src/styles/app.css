@@ -3022,7 +3022,7 @@ footer .empty {
   border-bottom-color: var(--accent-edge);
   color: var(--on-accent);
 }
-.prepare-banner[data-state='live'] .stag {
+:root .prepare-banner[data-state='live'] .stag[data-kind] {
   background: transparent;
   box-shadow: inset 0 0 0 1.5px var(--on-accent);
   color: var(--on-accent);
