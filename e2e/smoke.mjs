@@ -3251,8 +3251,12 @@ try {
     (await win.getByRole('group', { name: 'Theme' }).count()) === 0,
     'the header has no theme switch'
   )
+  // The pointer still rests on the tab it clicked, and a click keeps the tip closed: leave first.
+  await win.mouse.move(640, 400)
   await win.locator('[role=tab]', { hasText: 'Smoke Event' }).hover()
-  await win.getByRole('tooltip').filter({ hasText: 'Smoke Event' }).waitFor({ timeout: 3000 })
+  await win
+    .locator('[data-slot=tooltip-content]', { hasText: 'Smoke Event' })
+    .waitFor({ timeout: 3000 })
   check(true, 'an event tab shows its full name in a tooltip')
   await win.click('button.gear')
   await win.click('[data-testid=settings-theme] >> text=Light')
