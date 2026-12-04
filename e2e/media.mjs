@@ -246,7 +246,7 @@ try {
         .textContent.match(/(\d+):(\d+)/)
       return Number(m[1]) * 60 + Number(m[2])
     })
-    const box = await win.locator('[data-testid=media-seek]').boundingBox()
+    const box = await win.locator('[data-testid=media-seek-bar]').boundingBox()
     await win.mouse.click(box.x + (box.width * to) / dur, box.y + box.height / 2)
   }
   await win.getByRole('button', { name: 'Pause video' }).click()
@@ -254,6 +254,12 @@ try {
   await seek(4)
   const sk = await waitOut((s) => s.video && Math.abs(s.video.t - 4) <= 0.6, 'output seeks to 4 s')
   check(true, `Seek to 4.0 s moves the output to ${sk.video.t.toFixed(2)} s`)
+  // A mouse click on the bar hands the keys back, so the arrows change slides again.
+  await sleep(200)
+  check(
+    await win.evaluate(() => !document.activeElement?.closest('[data-slot=slider]')),
+    'after a mouse click on the seek bar the slider no longer holds the focus'
+  )
   // The thumb keeps the released spot (never snaps back), and the arrow keys step 1 s.
   const thumb = win.locator('[aria-label="Seek video"]')
   check(Math.abs(Number(await thumb.getAttribute('aria-valuenow')) - 4) < 0.6, 'thumb at 4 s')
@@ -396,7 +402,8 @@ try {
   )
   await liveMute.click()
   await waitSound('sample', (a) => a?.muted === false, 'mouse click unmutes')
-  await level.click()
+  // A real mouse click on the slider (its bar: the input itself is under the thumb).
+  await level.locator('xpath=ancestor::*[@data-slot="slider-control"]').click()
   await win.keyboard.press('ArrowRight')
   await posIs('03 / 03')
   check(true, 'ArrowRight after a mouse use of the slider takes the next slide')

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Pause, Play, Repeat, RotateCcw } from 'lucide-react'
-import * as Slider from '@radix-ui/react-slider'
 import type { Action } from '../../../shared/program'
 import { formatTime, mediaEnded, mediaPosition, type MediaClock } from '../../../shared/media'
 import {
@@ -13,6 +12,7 @@ import {
   timeAtFraction,
   type SeekView
 } from '../../../shared/media-seek'
+import { Slider } from './ui/slider'
 
 /** Position readout refresh; the clock itself is exact, this only redraws. */
 const TICK_MS = 250
@@ -80,33 +80,37 @@ export function MediaBar({
       <span className="tpos" data-testid="media-time">
         {formatTime(pos)} <small>/ {formatTime(clock.duration)}</small>
       </span>
-      <Slider.Root
+      <Slider
+        variant="seek"
         className="mseek"
-        data-testid="media-seek"
+        testId="media-seek"
         min={0}
         max={dur}
         step={0.01}
-        value={[Math.min(pos, dur)]}
+        value={Math.min(pos, dur)}
         disabled={!(clock.duration > 0)}
-        onValueChange={([v]) => setView((s) => seekDrag(s, v))}
-        onValueCommit={([v]) => send(v)}
-        onKeyDown={(e) => {
-          // Arrows 1 s, PageUp/PageDown 10 s; Home/End are Radix's.
-          const to = keySeek(e.key, pos, clock.duration)
-          if (to === null) return
-          e.preventDefault()
-          send(to)
+        onValueChange={(v) => setView((s) => seekDrag(s, v))}
+        onValueCommitted={(v) => send(v)}
+        thumb={{
+          'aria-label': 'Seek video',
+          onKeyDown: (e) => {
+            // Arrows 1 s, PageUp/PageDown 10 s; Home/End are Base UI's.
+            const to = keySeek(e.key, pos, clock.duration)
+            if (to === null) return
+            e.preventDefault()
+            send(to)
+          }
         }}
-        onPointerMove={(e) => {
-          const b = e.currentTarget.getBoundingClientRect()
-          if (b.width > 0) setHover(timeAtFraction((e.clientX - b.left) / b.width, clock.duration))
+        controlProps={{
+          'data-testid': 'media-seek-bar',
+          onPointerMove: (e) => {
+            const b = e.currentTarget.getBoundingClientRect()
+            if (b.width > 0)
+              setHover(timeAtFraction((e.clientX - b.left) / b.width, clock.duration))
+          },
+          onPointerLeave: () => setHover(null)
         }}
-        onPointerLeave={() => setHover(null)}
       >
-        <Slider.Track className="mseek-track">
-          <Slider.Range className="mseek-range" />
-        </Slider.Track>
-        <Slider.Thumb className="mseek-thumb" aria-label="Seek video" />
         {tip !== null && (
           <span
             className="mseek-tip mono"
@@ -116,7 +120,7 @@ export function MediaBar({
             {formatTime(tip)}
           </span>
         )}
-      </Slider.Root>
+      </Slider>
       <button
         className="tbtn icon sound"
         aria-label="Loop video"

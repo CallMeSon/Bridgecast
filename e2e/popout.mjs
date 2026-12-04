@@ -903,27 +903,16 @@ try {
         `${TITLES[id]}: accent in the pop-out equals the main window's`,
         (await accentOf(pop)) === accentMain
       )
-      const rule = await pop.evaluate(() => {
+      const rule = await pop.evaluate((accent) => {
         const tab = document.querySelector('.dv-tab.dv-active-tab')
-        const range = document.querySelector('.mfader-range')
-        // Walk grouping rules (@layer, etc.) as well as top-level rules.
-        const allRules = (list) =>
-          [...list].flatMap((r) => (r.cssRules?.length ? [r, ...allRules(r.cssRules)] : [r]))
+        const thumbEl = document.querySelector('.mfader-range [data-slot=slider-thumb]')
         return {
           underline: tab ? getComputedStyle(tab).boxShadow : '',
-          // A pseudo-element has no computed style to read: the rule must have been copied
-          // into this document, painted with the accent.
-          thumb: range
-            ? [...document.styleSheets].some((sh) =>
-                allRules(sh.cssRules).some(
-                  (r) =>
-                    r.selectorText?.includes('mfader-range::-webkit-slider-thumb') &&
-                    r.style.background.includes('var(--accent)')
-                )
-              )
-            : null
+          // The utility rules must have been copied into this document: the thumb is painted
+          // with the accent.
+          thumb: thumbEl ? getComputedStyle(thumbEl).backgroundColor === accent : null
         }
-      })
+      }, accentMain)
       check(
         `${TITLES[id]}: active tab underline is the accent`,
         rule.underline.includes(accentMain),

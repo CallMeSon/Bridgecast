@@ -30,7 +30,10 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
   useEffect(() => {
     // The window the popover is in (a pop-out has its own).
     const win = ref.current!.ownerDocument.defaultView!
-    ref.current?.querySelector<HTMLElement>('input[type=range]')?.focus()
+    // The slider thumb is hidden until it is measured: focus on the next frame.
+    const focusing = win.requestAnimationFrame(() =>
+      ref.current?.querySelector<HTMLElement>('input[type=range]')?.focus()
+    )
     const outside = (e: PointerEvent): void => {
       if (!ref.current?.contains(e.target as Node)) onClose(false)
     }
@@ -40,6 +43,7 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
     win.addEventListener('blur', blur)
     win.addEventListener('resize', blur)
     return () => {
+      win.cancelAnimationFrame(focusing)
       win.removeEventListener('pointerdown', outside, true)
       win.removeEventListener('blur', blur)
       win.removeEventListener('resize', blur)

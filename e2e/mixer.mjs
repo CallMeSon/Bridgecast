@@ -201,7 +201,7 @@ try {
   )
 
   // --- Double-click resets; PageUp stays in the fader ---
-  await toneFader.dblclick()
+  await toneFader.locator('xpath=ancestor::*[@data-slot="slider-control"]').dblclick()
   await sleep(400)
   check((await savedVolume(toneId)) === 100, 'double-click resets the deck to 100')
   await kept('double-click')
@@ -220,7 +220,7 @@ try {
   }
   await sleep(400)
   await kept('keys in a fader')
-  await toneFader.dblclick()
+  await toneFader.locator('xpath=ancestor::*[@data-slot="slider-control"]').dblclick()
   await sleep(400)
 
   // --- Master ---
@@ -335,7 +335,7 @@ try {
     'a deck change clears CLIP'
   )
   check(true, 'changing the on-air deck clears CLIP')
-  await toneFader.dblclick()
+  await toneFader.locator('xpath=ancestor::*[@data-slot="slider-control"]').dblclick()
   await sleep(400)
 
   // --- Narrow panel: nothing clipped sideways ---

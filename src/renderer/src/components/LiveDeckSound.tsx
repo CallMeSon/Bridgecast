@@ -45,7 +45,10 @@ export function LiveDeckSound({
           const el = doc.activeElement
           if (el && group.contains(el)) (el as HTMLElement).blur()
         }
-        doc.addEventListener('pointerup', release, { once: true })
+        // A frame later: the slider takes its focus on release, after this listener.
+        doc.addEventListener('pointerup', () => doc.defaultView?.requestAnimationFrame(release), {
+          once: true
+        })
       }}
       onKeyDown={(e) => {
         // The group owns the keyboard while focused; Escape gives it back to the transport.
