@@ -187,6 +187,18 @@ async function scenario(omtOn) {
         'no output: the operator plays the sound'
       )
     }
+    // Muting moves nothing in the transport bar: every control keeps its box.
+    const boxes = () =>
+      win.evaluate(() =>
+        [...document.querySelectorAll('.transport *')]
+          .filter((el) => el.getClientRects().length && el.className !== 'ameter-note')
+          .map((el) => {
+            const r = el.getBoundingClientRect()
+            return [el.className, r.x, r.y, r.width, r.height].join(' ')
+          })
+          .join('|')
+      )
+    const boxesBefore = await boxes()
     await win.click('[data-testid=transport-mute]')
     const muted = await waitMeter((m) => m.state === 'muted')
     check(muted.state === 'muted', `${what}: muted shows the muted state on the meter`)
@@ -194,7 +206,12 @@ async function scenario(omtOn) {
       (await win.locator('[data-testid=audio-meter] .ameter-note').textContent()) === 'Muted',
       `${what}: the muted state says Muted in words`
     )
+    check(
+      (await boxes()) === boxesBefore,
+      `${what}: muting changes no width or position in the transport bar`
+    )
     await win.click('[data-testid=transport-mute]')
+    check((await boxes()) === boxesBefore, `${what}: unmuting puts the transport bar back`)
   } finally {
     await app.close().catch(() => {})
     fs.rmSync(userData, { recursive: true, force: true })

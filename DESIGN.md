@@ -333,6 +333,7 @@ A single slim row, never two. Left to right: Prev chevron, `03 / 12` in mono, Ne
 - **Hover:** Raised High, border goes to Control Edge. **Active (mouse down):** Line High fill.
 - **Pressed (the hold is on):** accent-soft fill (13%, 22% on hover), 1px accent border, accent-ink text and icon, key cap outlined in the accent. No dot.
 - **Disabled:** transparent, 1px solid Line border, Ink 3 text. Disabled buttons are solid, including `aria-disabled` ones such as Resume web. A dashed border only marks something still in progress (the opening pill); other dashes are drag-over and drop outlines and the disabled address field in the Prepare window. Freeze is disabled in STANDBY.
+- **Sound meter, muted:** the output meter keeps one size when the output is muted: the hatched track carries the word "Muted" on it (same cell, no extra width), so muting or unmuting (output or the deck on air) moves nothing in the bar at any width. The state is shape (hatching) plus the word, never colour alone.
 - Responsive tiers follow the Program column width, not the window: key caps hide under 640px, and under 520px the row goes tight (smaller gaps and padding).
 - Next is the chevron plus the Space key; the Up next panel says in words what it does.
 
