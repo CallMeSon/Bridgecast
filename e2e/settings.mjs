@@ -268,11 +268,10 @@ try {
   // Deck volume goes to 400% (boost); master stays at 100.
   await page.setInputFiles('[data-testid=file-input]', [path.join(root, 'fixtures/sample.pdf')])
   await page.locator('.deck .meta', { hasText: '3 slides' }).waitFor({ timeout: 60000 })
-  const deckVol = page.getByTestId('deck-volume')
-  if (!(await deckVol.isVisible()))
-    await page.click(
-      '[data-testid=deck-settings-section] summary, [data-testid=deck-settings-section] button'
-    )
+  // The deck's own level is set in "Sound..." of the deck menu (Deck settings has none).
+  await page.locator('.deck').first().click({ button: 'right' })
+  await page.getByTestId('deck-menu').getByRole('menuitem', { name: 'Sound…' }).click()
+  const deckVol = page.getByTestId('deck-sound').getByTestId('deck-volume')
   await deckVol.waitFor()
   check((await deckVol.getAttribute('max')) === '400', 'deck volume slider max is 400')
   await deckVol.fill('400')
@@ -283,6 +282,8 @@ try {
     return (r.decks ?? r)[0]?.audio?.volume
   })
   check(savedDeckVolume === 400, `deck volume 400 saved (${savedDeckVolume})`)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('deck-sound').waitFor({ state: 'detached' })
   // Master volume lives in the Sound chip popover and keeps max 100.
   await page.click('[data-testid=output-chip-sound]')
   await page.getByTestId('audio-master').waitFor()

@@ -89,7 +89,7 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
 
 /**
  * Volume and mute of one deck. Previews at once, saves 150 ms after the last change and
- * flushes on unmount, and follows changes made elsewhere. Shared by the deck menu popover and the Deck settings section;
+ * flushes on unmount, and follows changes made elsewhere. Used by the deck menu popover ("Sound...");
  * mount it with `key={deck.id}` so a different deck starts from its own level.
  */
 export function DeckSoundFields({

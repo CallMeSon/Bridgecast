@@ -1290,11 +1290,10 @@ function App({
         event={events.find((e) => e.id === eventId)}
         program={steady}
         onSetDeckFit={setDeckFit}
-        onSetDeckAudio={setDeckAudio}
         onEventUpdated={replaceEvent}
       />
     ),
-    [deck, events, eventId, steady, setDeckFit, setDeckAudio, replaceEvent]
+    [deck, events, eventId, steady, setDeckFit, replaceEvent]
   )
   const onAirDeckId = program.shown?.deckId ?? null
   const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
