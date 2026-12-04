@@ -1,14 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  FilmStripIcon,
-  DotsThreeIcon,
-  FunnelSimpleIcon,
-  GlobeIcon,
-  ListIcon,
-  MagnifyingGlassIcon,
-  PlusIcon,
-  SquaresFourIcon
-} from '@phosphor-icons/react'
+import { Ellipsis, Film, Funnel, Globe, LayoutGrid, List, Plus, Search } from 'lucide-react'
 import type { EventMeta, EventSummary } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
 import { thumbUrl } from '../../../shared/ipc'
@@ -273,7 +264,7 @@ export function Home(p: Props): React.JSX.Element {
 
         <div className="toolbar">
           <label className="bigsearch">
-            <MagnifyingGlassIcon size={16} aria-hidden="true" />
+            <Search size={16} aria-hidden="true" />
             <input
               ref={search}
               type="search"
@@ -287,7 +278,7 @@ export function Home(p: Props): React.JSX.Element {
             <Kbd aria-hidden="true">/</Kbd>
           </label>
           <Button variant="default" onClick={p.onNew} data-testid="home-new">
-            <PlusIcon size={16} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" />
             New event
             <Kbd>N</Kbd>
           </Button>
@@ -338,7 +329,7 @@ export function Home(p: Props): React.JSX.Element {
               onClick={() => setMenuOpen((o) => !o)}
               data-testid="home-filter"
             >
-              <FunnelSimpleIcon size={14} aria-hidden="true" />
+              <Funnel size={14} aria-hidden="true" />
               {FILTER_LABEL[prefs.filter]}
             </Button>
             <div className="seg vt" role="group" aria-label="View">
@@ -348,7 +339,7 @@ export function Home(p: Props): React.JSX.Element {
                 title="Grid view"
                 onClick={() => choose({ layout: 'grid' })}
               >
-                <SquaresFourIcon size={16} aria-hidden="true" />
+                <LayoutGrid size={16} aria-hidden="true" />
               </button>
               <button
                 aria-pressed={prefs.layout === 'list'}
@@ -356,7 +347,7 @@ export function Home(p: Props): React.JSX.Element {
                 title="List view"
                 onClick={() => choose({ layout: 'list' })}
               >
-                <ListIcon size={16} aria-hidden="true" />
+                <List size={16} aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -394,7 +385,7 @@ export function Home(p: Props): React.JSX.Element {
           {list.length === 0 ? (
             <div className="empty" data-testid="home-empty">
               <span className="empty-tile" aria-hidden="true">
-                {q ? <MagnifyingGlassIcon size={20} /> : <SquaresFourIcon size={20} />}
+                {q ? <Search size={20} /> : <LayoutGrid size={20} />}
               </span>
               <p>
                 {!hasEvents
@@ -441,12 +432,12 @@ export function Home(p: Props): React.JSX.Element {
                             draggable={false}
                           />
                           <span className="n">
-                            {s.hasWeb ? <GlobeIcon size={12} aria-hidden="true" /> : s.deckCount}
+                            {s.hasWeb ? <Globe size={12} aria-hidden="true" /> : s.deckCount}
                           </span>
                         </div>
                       ) : (
                         <span className="none">
-                          <FilmStripIcon size={32} aria-hidden="true" />
+                          <Film size={32} aria-hidden="true" />
                         </span>
                       )}
                     </div>
@@ -471,7 +462,7 @@ export function Home(p: Props): React.JSX.Element {
                     data-testid="home-more"
                     onClick={() => setMoreFor((m) => (m === ev.id ? null : ev.id))}
                   >
-                    <DotsThreeIcon size={20} weight="bold" aria-hidden="true" />
+                    <Ellipsis size={20} strokeWidth={2.5} aria-hidden="true" />
                   </button>
                   {moreFor === ev.id && (
                     <div

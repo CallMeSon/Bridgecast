@@ -1,4 +1,4 @@
-import { WarningCircleIcon } from '@phosphor-icons/react'
+import { CircleAlert } from 'lucide-react'
 import { captureWarningText, type WebCaptureWarning } from '../../../shared/web'
 import { Alert, AlertTitle } from './ui/alert'
 
@@ -25,7 +25,7 @@ export function CaptureWarning({
   ]
   return (
     <Alert variant="banner" className="action-error" role="alert" data-testid="capture-warning">
-      <WarningCircleIcon className="ph" size={20} />
+      <CircleAlert className="ph" size={20} />
       <div className="txt">
         {texts.map((t) => (
           <AlertTitle key={t}>{t}</AlertTitle>

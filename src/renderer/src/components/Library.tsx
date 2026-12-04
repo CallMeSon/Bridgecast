@@ -3,34 +3,33 @@ import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Progress } from './ui/progress'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { FilePdfIcon, FilePptIcon } from '@phosphor-icons/react'
 import {
-  DotsThreeVerticalIcon,
-  ArrowCounterClockwiseIcon,
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ArrowsClockwiseIcon,
-  BrowserIcon,
-  CheckIcon,
-  CircleNotchIcon,
-  FilePdfIcon,
-  FilmSlateIcon,
-  FilePptIcon,
-  GlobeIcon,
-  ImageIcon,
-  LinkIcon,
-  NotePencilIcon,
-  PauseIcon,
-  ListPlusIcon,
-  PencilSimpleIcon,
-  PlusIcon,
-  SpeakerHighIcon,
-  SpeakerLowIcon,
-  SpeakerSlashIcon,
-  TrashIcon,
-  UploadSimpleIcon,
-  WarningCircleIcon,
-  WarningIcon
-} from '@phosphor-icons/react'
+  AppWindow,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CircleAlert,
+  Clapperboard,
+  EllipsisVertical,
+  Globe,
+  Image,
+  Link,
+  ListPlus,
+  LoaderCircle,
+  Pause,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  SquarePen,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  Volume1,
+  Volume2,
+  VolumeX
+} from 'lucide-react'
 import {
   DECK_NAME_MAX,
   type DeckMeta,
@@ -243,16 +242,16 @@ function DeckMenu({
       {web && (
         <>
           <button role="menuitem" onClick={onPrepare}>
-            <BrowserIcon className="chk" size={16} />
+            <AppWindow className="chk" size={16} />
             Prepare…
           </button>
           <button role="menuitem" onClick={onEditUrl}>
-            <LinkIcon className="chk" size={16} />
+            <Link className="chk" size={16} />
             Edit URL
             {holdsFirst && <span className="menu-note">HOLD first</span>}
           </button>
           <button role="menuitem" onClick={onReload}>
-            <ArrowsClockwiseIcon className="chk" size={16} />
+            <RefreshCw className="chk" size={16} />
             Reload
             {holdsFirst && <span className="menu-note">HOLD first</span>}
           </button>
@@ -260,43 +259,43 @@ function DeckMenu({
         </>
       )}
       <button role="menuitem" onClick={onRename}>
-        <PencilSimpleIcon className="chk" size={16} />
+        <Pencil className="chk" size={16} />
         Rename…
         <Kbd className="opt">F2</Kbd>
       </button>
       <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
-        <ArrowUpIcon className="chk" size={16} />
+        <ArrowUp className="chk" size={16} />
         Move up
         <Kbd className="opt">Alt+↑</Kbd>
       </button>
       <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
-        <ArrowDownIcon className="chk" size={16} />
+        <ArrowDown className="chk" size={16} />
         Move down
         <Kbd className="opt">Alt+↓</Kbd>
       </button>
       <button role="menuitem" onClick={onAddSection}>
-        <ListPlusIcon className="chk" size={16} />
+        <ListPlus className="chk" size={16} />
         Add section above
       </button>
       <button role="menuitem" onClick={onSound}>
-        <SpeakerHighIcon className="chk" size={16} />
+        <Volume2 className="chk" size={16} />
         Sound…
       </button>
       {powerPoint && (
         <>
           <hr />
           <button role="menuitem" onClick={onEdit}>
-            <NotePencilIcon className="chk" size={16} />
+            <SquarePen className="chk" size={16} />
             Edit in {appName}
           </button>
           {editing && (
             <button role="menuitem" onClick={onEditDone}>
-              <CheckIcon className="chk" size={16} />
+              <Check className="chk" size={16} />
               Done editing
             </button>
           )}
           <button role="menuitem" disabled={edited !== true} onClick={onRevert}>
-            <ArrowCounterClockwiseIcon className="chk" size={16} />
+            <RotateCcw className="chk" size={16} />
             Revert to imported file
           </button>
         </>
@@ -316,11 +315,7 @@ function DeckMenu({
                 title={PLAYBACK_NAMES(appName)[o].hint}
                 onClick={() => onPlayback(o)}
               >
-                {playback === o ? (
-                  <CheckIcon className="chk" size={16} />
-                ) : (
-                  <span className="chk" />
-                )}
+                {playback === o ? <Check className="chk" size={16} /> : <span className="chk" />}
                 {PLAYBACK_NAMES(appName)[o].name}
               </button>
             ))}
@@ -343,7 +338,7 @@ function DeckMenu({
                 onClick={() => onFit(f)}
               >
                 {/* The check mark is the shape cue; the empty slot keeps the names aligned. */}
-                {fit === f ? <CheckIcon className="chk" size={16} /> : <span className="chk" />}
+                {fit === f ? <Check className="chk" size={16} /> : <span className="chk" />}
                 {FIT_NAMES[f].name}
               </button>
             ))}
@@ -352,7 +347,7 @@ function DeckMenu({
       )}
       <hr />
       <button role="menuitem" className="danger" onClick={onRemove}>
-        <TrashIcon className="chk" size={16} />
+        <Trash2 className="chk" size={16} />
         Remove deck…
       </button>
     </div>
@@ -387,15 +382,15 @@ function AddMenu({
       data-testid="add-menu"
     >
       <button role="menuitem" onClick={onFiles}>
-        <PlusIcon className="chk" size={16} />
+        <Plus className="chk" size={16} />
         Add files
       </button>
       <button role="menuitem" onClick={onWeb}>
-        <GlobeIcon className="chk" size={16} />
+        <Globe className="chk" size={16} />
         Add web page
       </button>
       <button role="menuitem" onClick={onSection}>
-        <ListPlusIcon className="chk" size={16} />
+        <ListPlus className="chk" size={16} />
         Add section
       </button>
     </div>
@@ -428,13 +423,13 @@ function DeckIcon({ deck }: { deck: DeckMeta }): React.JSX.Element {
   if (deck.source === 'image')
     return (
       <Tile>
-        <ImageIcon className="ph" size={20} />
+        <Image className="ph" size={20} />
       </Tile>
     )
   if (deck.source === 'web')
     return (
       <Tile>
-        <GlobeIcon className="ph" size={20} />
+        <Globe className="ph" size={20} />
       </Tile>
     )
   return (
@@ -445,10 +440,10 @@ function DeckIcon({ deck }: { deck: DeckMeta }): React.JSX.Element {
 }
 
 const CHIP_ICON: Record<WebChipKind, React.JSX.Element> = {
-  loading: <CircleNotchIcon size={12} />,
-  ready: <CheckIcon size={12} weight="bold" />,
-  error: <WarningIcon size={12} weight="fill" />,
-  hold: <PauseIcon size={12} weight="fill" />
+  loading: <LoaderCircle size={12} />,
+  ready: <Check size={12} strokeWidth={2.5} />,
+  error: <TriangleAlert size={12} strokeWidth={2.25} />,
+  hold: <Pause size={12} fill="currentColor" />
 }
 
 /**
@@ -492,7 +487,7 @@ function DeckSoundMark({ audio }: { audio: DeckAudio | undefined }): React.JSX.E
   const label = deckSoundLabel(audio)
   if (!label) return null
   const a = sanitizeDeckAudio(audio)
-  const Icon = a.muted ? SpeakerSlashIcon : SpeakerLowIcon
+  const Icon = a.muted ? VolumeX : Volume1
   return (
     <span className="snd" title={label} data-testid="deck-sound-mark">
       <Icon size={14} role="img" aria-label={label} />
@@ -610,7 +605,7 @@ function ConfirmRemove({
       }}
     >
       <Tile>
-        <TrashIcon className="ph" size={20} />
+        <Trash2 className="ph" size={20} />
       </Tile>
       <span className="name" title={deck.name}>
         Remove this deck?
@@ -657,7 +652,7 @@ function ConfirmEdit({
       }}
     >
       <Tile>
-        <NotePencilIcon className="ph" size={20} />
+        <SquarePen className="ph" size={20} />
       </Tile>
       <span className="name" title={deck.name}>
         {LO_EDIT_CONFIRM}
@@ -702,7 +697,7 @@ function ConfirmRevert({
       }}
     >
       <Tile>
-        <ArrowCounterClockwiseIcon className="ph" size={20} />
+        <RotateCcw className="ph" size={20} />
       </Tile>
       <span className="name" title={deck.name}>
         {REVERT_CONFIRM}
@@ -780,7 +775,7 @@ function KvBlock({
             <img src={kvUrl} alt="Event key visual" draggable={false} />
             <div className="kv-actions">
               <Button variant="outline" size="sm" disabled={!editable} onClick={browse}>
-                <UploadSimpleIcon size={14} />
+                <Upload size={14} />
                 Replace
               </Button>
               <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(onClear)}>
@@ -792,13 +787,13 @@ function KvBlock({
       ) : (
         <div className="kv-well" aria-disabled={!editable} onClick={browse} {...drag}>
           <div className="kv-thumb" data-testid="kv-thumb" data-empty={true}>
-            <ImageIcon size={18} />
+            <Image size={18} />
           </div>
           <div className="kv-head">Key visual (KV)</div>
           <div className="kv-sub">No KV yet. Drag and drop an image here or click to browse.</div>
           <div className="kv-note">PNG, JPG or WebP. Shown with K.</div>
           <Button variant="outline" size="sm" disabled={!editable}>
-            <UploadSimpleIcon size={14} />
+            <Upload size={14} />
             Select image
           </Button>
         </div>
@@ -1025,7 +1020,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             setAddMenu(addMenu ? null : { x: Math.max(8, r.right - 260), y: r.bottom + 4 })
           }}
         >
-          <PlusIcon size={18} />
+          <Plus size={18} />
         </button>
       </div>
       <div ref={decksRef} className="decks" data-testid="decks">
@@ -1215,7 +1210,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   setMenu({ deckId: d.id, x: Math.max(8, r.right - 200), y: r.bottom + 4 })
                 }}
               >
-                <DotsThreeVerticalIcon size={18} weight="bold" />
+                <EllipsisVertical size={18} strokeWidth={2.5} />
               </button>
             </div>
           )
@@ -1230,7 +1225,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               onClick={() => p.onDismissImport(x.id)}
             >
               <Tile>
-                <WarningCircleIcon className="ph" size={20} />
+                <CircleAlert className="ph" size={20} />
               </Tile>
               <span className="name" title={x.name}>
                 {x.name}
@@ -1249,9 +1244,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                 {fileKind(x.name) === 'pdf' ? (
                   <FilePdfIcon className="ph" size={20} />
                 ) : fileKind(x.name) === 'image' ? (
-                  <ImageIcon className="ph" size={20} />
+                  <Image className="ph" size={20} />
                 ) : fileKind(x.name) === 'video' ? (
-                  <FilmSlateIcon className="ph" size={20} />
+                  <Clapperboard className="ph" size={20} />
                 ) : (
                   <FilePptIcon className="ph" size={20} />
                 )}
@@ -1438,7 +1433,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               onClick={() => input.current?.click()}
               data-testid="add-files"
             >
-              <PlusIcon size={16} />
+              <Plus size={16} />
               Add files
             </Button>
             <Button
@@ -1454,7 +1449,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                 setWebDialog('add')
               }}
             >
-              <GlobeIcon size={16} />
+              <Globe size={16} />
               Web page
             </Button>
           </span>
@@ -1479,7 +1474,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                 )
               }}
             >
-              <PlusIcon size={16} />
+              <Plus size={16} />
               Add
             </Button>
           </span>

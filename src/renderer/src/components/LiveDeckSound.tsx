@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { SpeakerLowIcon, SpeakerSlashIcon } from '@phosphor-icons/react'
+import { Volume1, VolumeX } from 'lucide-react'
 import { DECK_VOLUME_MAX, DEFAULT_DECK_AUDIO, type DeckAudio } from '../../../shared/audio-levels'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { VolumeSlider } from './VolumeSlider'
@@ -61,9 +61,9 @@ export function LiveDeckSound({
         onClick={() => change({ ...audio, muted: !audio.muted })}
       >
         {target && audio.muted ? (
-          <SpeakerSlashIcon size={18} aria-hidden="true" />
+          <VolumeX size={18} aria-hidden="true" />
         ) : (
-          <SpeakerLowIcon size={18} aria-hidden="true" />
+          <Volume1 size={18} aria-hidden="true" />
         )}
       </button>
       <span title={target && boosted(audio.volume) ? BOOST_HINT : undefined}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CaretDownIcon, PlusIcon, SquaresFourIcon, XIcon } from '@phosphor-icons/react'
+import { ChevronDown, LayoutGrid, Plus, X } from 'lucide-react'
 import type { EventMeta } from '../../../shared/types'
 import type { Tally } from '../model'
 import { onMenuKeyDown, menuItems } from './menuNav'
@@ -175,7 +175,7 @@ export function EventTabs({
         data-testid="home-btn"
         onClick={onHome}
       >
-        <SquaresFourIcon size={18} />
+        <LayoutGrid size={18} />
       </button>
       <span className="hsep" />
       <div
@@ -230,7 +230,7 @@ export function EventTabs({
                   tabIndex={isStop ? 0 : -1}
                   onClick={() => onClose(ev.id)}
                 >
-                  <XIcon size={12} />
+                  <X size={12} />
                 </button>
               )}
             </div>
@@ -248,7 +248,7 @@ export function EventTabs({
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((o) => !o)}
         >
-          <CaretDownIcon size={16} />
+          <ChevronDown size={16} />
         </button>
       )}
       {menuOpen && overflowing && (
@@ -289,7 +289,7 @@ export function EventTabs({
         aria-haspopup="dialog"
         onClick={onNew}
       >
-        <PlusIcon size={16} />
+        <Plus size={16} />
         <span className="newbtn-word">New</span>
       </button>
     </div>

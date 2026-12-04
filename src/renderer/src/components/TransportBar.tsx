@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  CaretLeftIcon,
-  CaretRightIcon,
-  EyeSlashIcon,
-  HeadphonesIcon,
-  ImageIcon,
-  SnowflakeIcon,
-  SpeakerHighIcon,
-  SpeakerSlashIcon
-} from '@phosphor-icons/react'
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  Headphones,
+  Image,
+  Snowflake,
+  Volume2,
+  VolumeX
+} from 'lucide-react'
 import type { DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
@@ -84,7 +84,7 @@ export function TransportBar({
         disabled={!canPrev}
         onClick={() => onAction({ type: 'prev' })}
       >
-        <CaretLeftIcon size={18} weight="bold" aria-hidden="true" />
+        <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />
       </button>
       {deck?.source !== 'web' && (
         <span
@@ -109,7 +109,7 @@ export function TransportBar({
         disabled={!canNext}
         onClick={() => onAction({ type: 'next' })}
       >
-        <CaretRightIcon size={18} weight="bold" aria-hidden="true" />
+        <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" />
       </button>
       <span className="sepv" aria-hidden="true" />
       <button
@@ -118,7 +118,7 @@ export function TransportBar({
         disabled={!canFreeze}
         onClick={() => onAction({ type: 'toggleFreeze' })}
       >
-        <SnowflakeIcon size={16} aria-hidden="true" />
+        <Snowflake size={16} aria-hidden="true" />
         Freeze <Kbd>F</Kbd>
       </button>
       <button
@@ -128,7 +128,7 @@ export function TransportBar({
         title={state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined}
         onClick={() => onAction({ type: 'toggleKv' })}
       >
-        <ImageIcon size={16} aria-hidden="true" />
+        <Image size={16} aria-hidden="true" />
         KV <Kbd>K</Kbd>
       </button>
       <span className="sepv" aria-hidden="true" />
@@ -137,7 +137,7 @@ export function TransportBar({
         aria-pressed={state.black}
         onClick={() => onAction({ type: 'toggleBlack' })}
       >
-        <EyeSlashIcon size={16} aria-hidden="true" />
+        <EyeOff size={16} aria-hidden="true" />
         Black <Kbd>B</Kbd>
       </button>
       <span className="spacer" />
@@ -162,7 +162,7 @@ export function TransportBar({
           data-testid="transport-monitor"
           onClick={onToggleMonitor}
         >
-          <HeadphonesIcon size={18} weight={monitor ? 'fill' : 'regular'} aria-hidden="true" />
+          <Headphones size={18} strokeWidth={monitor ? 2.5 : 1.75} aria-hidden="true" />
         </button>
         <button
           className="tbtn icon sound"
@@ -174,9 +174,9 @@ export function TransportBar({
           onClick={onToggleMute}
         >
           {muted ? (
-            <SpeakerSlashIcon size={18} aria-hidden="true" />
+            <VolumeX size={18} aria-hidden="true" />
           ) : (
-            <SpeakerHighIcon size={18} aria-hidden="true" />
+            <Volume2 size={18} aria-hidden="true" />
           )}
         </button>
       </div>

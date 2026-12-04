@@ -1,4 +1,4 @@
-import { BellRingingIcon, GearSixIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
+import { BellRing, Moon, Settings, Sun } from 'lucide-react'
 import type { EventMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
 import type { Theme } from '../theme'
@@ -69,7 +69,7 @@ export function ThemeSwitch({
         title="Light"
         onClick={() => onSet('light')}
       >
-        <SunIcon size={16} />
+        <Sun size={16} />
         <span className="theme-word">Light</span>
       </button>
       <button
@@ -78,7 +78,7 @@ export function ThemeSwitch({
         title="Dark"
         onClick={() => onSet('dark')}
       >
-        <MoonIcon size={16} />
+        <Moon size={16} />
         <span className="theme-word">Dark</span>
       </button>
     </div>
@@ -118,7 +118,7 @@ export function Header(p: Props): React.JSX.Element {
           title="Show update"
           onClick={p.onUpdateChip}
         >
-          <BellRingingIcon size={12} aria-hidden="true" />
+          <BellRing size={12} aria-hidden="true" />
           {p.updateChip.label}
         </button>
       )}
@@ -130,7 +130,7 @@ export function Header(p: Props): React.JSX.Element {
         onClick={p.onOpenSettings}
         disabled={!p.onOpenSettings}
       >
-        <GearSixIcon size={18} />
+        <Settings size={18} />
       </button>
       {p.children}
     </header>

@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  DotsThreeVerticalIcon,
-  PencilSimpleIcon,
-  TrashIcon
-} from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, EllipsisVertical, Pencil, Trash2 } from 'lucide-react'
 import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
 import { onMenuKeyDown, useContextMenu } from './menuNav'
@@ -49,22 +43,22 @@ export function SectionMenu({
       data-testid="section-menu"
     >
       <button role="menuitem" onClick={onRename}>
-        <PencilSimpleIcon className="chk" size={16} />
+        <Pencil className="chk" size={16} />
         Rename…
         <Kbd className="opt">F2</Kbd>
       </button>
       <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
-        <ArrowUpIcon className="chk" size={16} />
+        <ArrowUp className="chk" size={16} />
         Move up
         <Kbd className="opt">Alt+↑</Kbd>
       </button>
       <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
-        <ArrowDownIcon className="chk" size={16} />
+        <ArrowDown className="chk" size={16} />
         Move down
         <Kbd className="opt">Alt+↓</Kbd>
       </button>
       <button role="menuitem" className="danger" onClick={onRemove}>
-        <TrashIcon className="chk" size={16} />
+        <Trash2 className="chk" size={16} />
         Remove section
       </button>
     </div>
@@ -217,7 +211,7 @@ export function SectionRow({
         data-testid="section-more"
         onClick={onOptions}
       >
-        <DotsThreeVerticalIcon size={18} weight="bold" />
+        <EllipsisVertical size={18} strokeWidth={2.5} />
       </button>
     </div>
   )

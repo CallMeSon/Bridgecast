@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowCounterClockwiseIcon, CheckIcon, LayoutIcon } from '@phosphor-icons/react'
+import { Check, PanelsTopLeft, RotateCcw } from 'lucide-react'
 import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
 import { listenOperatorWindows } from '../operator-windows'
@@ -99,7 +99,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setState((s) => (s === 'closed' ? 'menu' : 'closed'))}
       >
-        <LayoutIcon size={16} aria-hidden="true" />
+        <PanelsTopLeft size={16} aria-hidden="true" />
       </button>
       {shown && (
         <div
@@ -145,7 +145,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                   }}
                 >
                   <span className="chk">
-                    {l.id === p.layouts.activeId && <CheckIcon size={14} aria-hidden="true" />}
+                    {l.id === p.layouts.activeId && <Check size={14} aria-hidden="true" />}
                   </span>
                   <span>
                     {l.name}
@@ -209,7 +209,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                   }}
                 >
                   <span className="chk">
-                    {p.open.has(panel) && <CheckIcon size={14} aria-hidden="true" />}
+                    {p.open.has(panel) && <Check size={14} aria-hidden="true" />}
                   </span>
                   {title}
                 </button>
@@ -217,7 +217,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
               <hr />
               <button type="button" role="menuitem" onClick={() => setState('confirm')}>
                 <span className="chk">
-                  <ArrowCounterClockwiseIcon size={14} aria-hidden="true" />
+                  <RotateCcw size={14} aria-hidden="true" />
                 </span>
                 Reset layout
               </button>

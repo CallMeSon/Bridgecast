@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ClockCountdownIcon, PauseCircleIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { CircleAlert, CirclePause, Timer } from 'lucide-react'
 import type { DeckEditErrorEvent } from '../../../shared/ipc'
 import {
   APPLY_NOW_CONFIRM,
@@ -50,7 +50,7 @@ export function NativeFallbackWarning({
       role="alert"
       data-testid="native-warning"
     >
-      <PauseCircleIcon className="ph" size={20} />
+      <CirclePause className="ph" size={20} />
       <div className="txt">
         <AlertTitle>{textFor(notice, app, helperText)}</AlertTitle>
         {resumable && !canResume && (
@@ -113,7 +113,7 @@ export function PendingBanner({
         setAsking(false)
       }}
     >
-      <ClockCountdownIcon className="ph" size={20} />
+      <Timer className="ph" size={20} />
       <div className="txt">
         <AlertTitle role="status">{NATIVE_PENDING}</AlertTitle>
         <AlertDescription>{asking ? APPLY_NOW_CONFIRM : deckName}</AlertDescription>
@@ -162,7 +162,7 @@ export function EditErrorBanner({
 }): React.JSX.Element {
   return (
     <Alert variant="banner" className="action-error" role="alert" data-testid="edit-error">
-      <WarningCircleIcon className="ph" size={20} />
+      <CircleAlert className="ph" size={20} />
       <div className="txt">
         <AlertTitle>{error.message}</AlertTitle>
       </div>

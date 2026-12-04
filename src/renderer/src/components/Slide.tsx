@@ -1,4 +1,4 @@
-import { PlayIcon } from '@phosphor-icons/react'
+import { Play } from 'lucide-react'
 
 interface ImageProps {
   src: string
@@ -12,7 +12,7 @@ interface ImageProps {
 export function VideoMark(): React.JSX.Element {
   return (
     <span className="vmark" role="img" aria-label="Video slide">
-      <PlayIcon size={12} weight="fill" aria-hidden="true" />
+      <Play size={12} fill="currentColor" aria-hidden="true" />
     </span>
   )
 }

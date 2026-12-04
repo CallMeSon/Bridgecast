@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
+import { Check, Copy } from 'lucide-react'
 import type { Settings } from '../../../shared/settings'
 import { NDI_COPY, ndiBadge, type NdiSettings, type NdiStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
@@ -145,14 +145,14 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
               {status.address}
             </span>
             <Button variant="outline" size="sm" data-testid="ndi-copy" onClick={() => void copy()}>
-              <CopyIcon size={16} />
+              <Copy size={16} />
               Copy
             </Button>
           </div>
           <span className="hint" role="status" data-testid="ndi-copied">
             {copied ? (
               <>
-                <CheckIcon size={14} /> Copied
+                <Check size={14} /> Copied
               </>
             ) : (
               'Pick this source in vMix, OBS or another NDI receiver.'

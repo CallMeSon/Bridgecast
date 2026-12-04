@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { PauseCircleIcon } from '@phosphor-icons/react'
+import { CirclePause } from 'lucide-react'
 import { WEB_HOLD_NAVIGATING_TEXT, WEB_HOLD_TEXT } from '../model'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
 import { Button } from './ui/button'
@@ -27,7 +27,7 @@ export function HoldWarning({
       role="alert"
       data-testid="hold-warning"
     >
-      <PauseCircleIcon className="ph" size={20} />
+      <CirclePause className="ph" size={20} />
       <div className="txt">
         <AlertTitle>{lost ? WEB_HOLD_TEXT : WEB_HOLD_NAVIGATING_TEXT}</AlertTitle>
         {!canResume && (

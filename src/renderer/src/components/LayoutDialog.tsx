@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { CircleAlert, X } from 'lucide-react'
 import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
 import { Button } from './ui/button'
 
@@ -99,7 +99,7 @@ export function LayoutDialog(p: Props): React.JSX.Element {
                     {p.title}
                   </h2>
                   <Button variant="outline" size="sm" onClick={p.onCancel}>
-                    <XIcon size={14} />
+                    <X size={14} />
                     Close
                   </Button>
                 </div>
@@ -125,7 +125,7 @@ export function LayoutDialog(p: Props): React.JSX.Element {
                     />
                     {error ? (
                       <p id={errorId} className="pop-error" role="alert" data-testid="layout-error">
-                        <WarningCircleIcon size={16} />
+                        <CircleAlert size={16} />
                         {error}
                       </p>
                     ) : (

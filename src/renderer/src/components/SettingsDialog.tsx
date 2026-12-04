@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { XIcon } from '@phosphor-icons/react'
+import { X } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import digiohLogo from '../assets/digioh/digioh-logo.svg'
 import digiohLogoWhite from '../assets/digioh/digioh-logo-white.svg'
@@ -212,7 +212,7 @@ export function SettingsDialog(p: Props): React.JSX.Element | null {
             onClick={onClose}
             data-testid="settings-close"
           >
-            <XIcon size={14} />
+            <X size={14} />
             Close
           </Button>
         </div>

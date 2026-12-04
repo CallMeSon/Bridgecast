@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CheckIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { Check, CircleAlert } from 'lucide-react'
 import {
   CANVAS_DISPLAY_TOO_LARGE,
   CANVAS_INVALID,
@@ -140,7 +140,7 @@ export function CanvasPicker({
             data-testid={`canvas-opt-${o.key}`}
             onClick={() => choose(o)}
           >
-            <CheckIcon
+            <Check
               className="chk"
               size={16}
               style={{ visibility: o.key === checked ? 'visible' : 'hidden' }}
@@ -154,7 +154,7 @@ export function CanvasPicker({
 
       <div className="canvas-custom" role="group" aria-labelledby={`${id}-custom`}>
         <div className="canvas-custom-head" id={`${id}-custom`}>
-          <CheckIcon
+          <Check
             className="chk"
             size={16}
             style={{ visibility: checked === 'custom' ? 'visible' : 'hidden' }}
@@ -318,7 +318,7 @@ export function CanvasSetting({
             dismiss()
           }}
         >
-          <WarningCircleIcon className="ph" size={20} />
+          <CircleAlert className="ph" size={20} />
           <p>
             <strong>{canvasChangeConfirm(onAir, networkReceivers)}</strong>
             <span>

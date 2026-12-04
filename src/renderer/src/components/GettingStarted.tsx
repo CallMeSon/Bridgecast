@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react'
+import { Circle, CircleCheck } from 'lucide-react'
 import { currentStep, type GuideMode, type TutorialStep } from '../tutorial'
 import { Button } from './ui/button'
 
@@ -56,7 +56,7 @@ export function GettingStarted({
           {steps.map((s) => (
             <li key={s.id} className="guide-step" data-done={s.done} data-testid="guide-step">
               <span className="guide-icon" aria-hidden="true">
-                {s.done ? <CheckCircleIcon size={16} weight="fill" /> : <CircleIcon size={16} />}
+                {s.done ? <CircleCheck size={16} strokeWidth={2.25} /> : <Circle size={16} />}
               </span>
               <span className="visually-hidden">{s.done ? 'Done: ' : 'To do: '}</span>
               <div className="guide-body">

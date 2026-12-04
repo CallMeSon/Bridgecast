@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { UploadSimpleIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { CircleAlert, Upload, X } from 'lucide-react'
 import { displayCanvas, type Canvas } from '../../../shared/canvas'
 import { pickDisplay } from '../../../shared/displays'
 import type { EventOutputs, NewEventOptions } from '../../../shared/event-outputs'
@@ -238,7 +238,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
               New event
             </h2>
             <Button variant="outline" size="sm" onClick={() => close(true)}>
-              <XIcon size={14} />
+              <X size={14} />
               Close
             </Button>
           </div>
@@ -265,7 +265,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             />
             {error && (
               <p id={errorId} className="pop-error" role="alert" data-testid="new-event-error">
-                <WarningCircleIcon size={16} />
+                <CircleAlert size={16} />
                 {error}
               </p>
             )}
@@ -321,7 +321,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
                 role="alert"
                 data-testid="new-event-canvas-error"
               >
-                <WarningCircleIcon size={16} />
+                <CircleAlert size={16} />
                 {canvasError}
               </p>
             ) : (
@@ -359,7 +359,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
               Decks <span className="hint">(optional)</span>
             </label>
             <div className={over ? 'ne-drop over' : 'ne-drop'} data-testid="new-event-drop">
-              <UploadSimpleIcon size={20} aria-hidden="true" />
+              <Upload size={20} aria-hidden="true" />
               <p>Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.</p>
               <div className="ne-drop-actions">
                 <Button
@@ -417,7 +417,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
                       disabled={busy}
                       onClick={() => setFiles((xs) => xs.filter((x) => x !== f))}
                     >
-                      <XIcon size={12} />
+                      <X size={12} />
                     </button>
                   </li>
                 ))}

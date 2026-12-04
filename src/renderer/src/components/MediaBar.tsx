@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowCounterClockwiseIcon, PauseIcon, PlayIcon, RepeatIcon } from '@phosphor-icons/react'
+import { Pause, Play, Repeat, RotateCcw } from 'lucide-react'
 import * as Slider from '@radix-ui/react-slider'
 import type { Action } from '../../../shared/program'
 import { formatTime, mediaEnded, mediaPosition, type MediaClock } from '../../../shared/media'
@@ -64,14 +64,18 @@ export function MediaBar({
           onAction({ type: ended ? 'mediaRestart' : showPause ? 'mediaPause' : 'mediaPlay' })
         }
       >
-        {showPause ? <PauseIcon size={18} weight="fill" /> : <PlayIcon size={18} weight="fill" />}
+        {showPause ? (
+          <Pause size={18} fill="currentColor" />
+        ) : (
+          <Play size={18} fill="currentColor" />
+        )}
       </button>
       <button
         className="tbtn icon"
         aria-label="Restart video"
         onClick={() => onAction({ type: 'mediaRestart' })}
       >
-        <ArrowCounterClockwiseIcon size={18} />
+        <RotateCcw size={18} />
       </button>
       <span className="tpos" data-testid="media-time">
         {formatTime(pos)} <small>/ {formatTime(clock.duration)}</small>
@@ -119,7 +123,7 @@ export function MediaBar({
         aria-pressed={clock.loop}
         onClick={() => onAction({ type: 'mediaLoop', on: !clock.loop })}
       >
-        <RepeatIcon size={18} />
+        <Repeat size={18} />
       </button>
     </div>
   )

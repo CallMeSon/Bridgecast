@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react'
 import {
-  ArrowCounterClockwiseIcon,
-  CaretDownIcon,
-  CaretLeftIcon,
-  CaretRightIcon,
-  CaretUpIcon,
-  MagnifyingGlassMinusIcon,
-  MagnifyingGlassPlusIcon
-} from '@phosphor-icons/react'
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  RotateCcw,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react'
 import type { Action } from '../../../shared/program'
 import { panPress, type PanDir } from '../../../shared/pan-hold'
 import { ZOOM_MAX, isZoomed, panDisabled, type Zoom } from '../../../shared/zoom'
@@ -15,10 +15,10 @@ import { ZOOM_MAX, isZoomed, panDisabled, type Zoom } from '../../../shared/zoom
 const nowMs = (): number => performance.now()
 
 const ARROWS: { dir: PanDir; label: string; icon: React.ReactNode }[] = [
-  { dir: 'left', label: 'Pan left', icon: <CaretLeftIcon size={16} weight="bold" /> },
-  { dir: 'up', label: 'Pan up', icon: <CaretUpIcon size={16} weight="bold" /> },
-  { dir: 'down', label: 'Pan down', icon: <CaretDownIcon size={16} weight="bold" /> },
-  { dir: 'right', label: 'Pan right', icon: <CaretRightIcon size={16} weight="bold" /> }
+  { dir: 'left', label: 'Pan left', icon: <ChevronLeft size={16} strokeWidth={2.25} /> },
+  { dir: 'up', label: 'Pan up', icon: <ChevronUp size={16} strokeWidth={2.25} /> },
+  { dir: 'down', label: 'Pan down', icon: <ChevronDown size={16} strokeWidth={2.25} /> },
+  { dir: 'right', label: 'Pan right', icon: <ChevronRight size={16} strokeWidth={2.25} /> }
 ]
 
 /**
@@ -129,7 +129,7 @@ export function ZoomControls({
           disabled={disabled || !zoomed}
           onClick={() => onAction({ type: 'zoomOut' })}
         >
-          <MagnifyingGlassMinusIcon size={18} weight="bold" aria-hidden="true" />
+          <ZoomOut size={18} strokeWidth={2.5} aria-hidden="true" />
         </button>
         <span className="pgm-zoom-scale mono" aria-live="polite" data-testid="zoom-scale">
           {Number(zoom.scale.toFixed(2))}x
@@ -142,7 +142,7 @@ export function ZoomControls({
           disabled={disabled || zoom.scale >= ZOOM_MAX}
           onClick={() => onAction({ type: 'zoomIn' })}
         >
-          <MagnifyingGlassPlusIcon size={18} weight="bold" aria-hidden="true" />
+          <ZoomIn size={18} strokeWidth={2.5} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -152,7 +152,7 @@ export function ZoomControls({
           disabled={disabled || !zoomed}
           onClick={() => onAction({ type: 'zoomReset' })}
         >
-          <ArrowCounterClockwiseIcon size={18} weight="bold" aria-hidden="true" />
+          <RotateCcw size={18} strokeWidth={2.5} aria-hidden="true" />
         </button>
       </div>
       <PanPad zoom={zoom} disabled={disabled} onAction={onAction} />

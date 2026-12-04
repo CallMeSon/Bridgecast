@@ -1,4 +1,4 @@
-import { KeyboardIcon, ProhibitIcon } from '@phosphor-icons/react'
+import { Ban, Keyboard } from 'lucide-react'
 import { chipView } from './clicker-view'
 import { useClickerStatus } from './useClickerStatus'
 
@@ -10,7 +10,7 @@ export function ClickerChip(): React.JSX.Element | null {
   const { status, error, setOn } = useClickerStatus()
   if (!status) return null
   const view = chipView(status)
-  const Icon = view.state === 'off' ? ProhibitIcon : KeyboardIcon
+  const Icon = view.state === 'off' ? Ban : Keyboard
 
   return (
     <button

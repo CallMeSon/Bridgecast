@@ -1,4 +1,4 @@
-import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { CircleAlert, X } from 'lucide-react'
 import type { OrphanDeck } from '../../../shared/ipc'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
 import { Button } from './ui/button'
@@ -20,7 +20,7 @@ export function OrphanDecksWarning({
   if (orphans.length === 0) return null
   return (
     <Alert variant="banner" className="action-error" role="alert" data-testid="orphan-decks">
-      <WarningCircleIcon className="ph" size={20} />
+      <CircleAlert className="ph" size={20} />
       <div className="txt">
         <AlertTitle>
           {orphans.length === 1
@@ -54,7 +54,7 @@ export function OrphanDecksWarning({
       </div>
       <AlertAction>
         <Button variant="outline" size="sm" aria-label="Dismiss" onClick={onDismiss}>
-          <XIcon size={14} />
+          <X size={14} />
           Dismiss
         </Button>
       </AlertAction>

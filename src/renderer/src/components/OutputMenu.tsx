@@ -1,13 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { listenOperatorWindows } from '../operator-windows'
-import {
-  BroadcastIcon,
-  FrameCornersIcon,
-  MonitorIcon,
-  SpeakerHighIcon,
-  SpeakerSlashIcon,
-  WarningIcon
-} from '@phosphor-icons/react'
+import { Maximize, Monitor, Radio, TriangleAlert, Volume2, VolumeX } from 'lucide-react'
 import { pickDisplay } from '../../../shared/displays'
 import { hasConnections, ndiBadge, netShortText, omtBadge } from '../../../shared/omt'
 import type { ProgramState } from '../../../shared/program'
@@ -96,7 +89,7 @@ export function OutputMenu({
     return (
       <div className="output-menu">
         <span className="output-chip" data-tone="off">
-          <MonitorIcon size={16} />
+          <Monitor size={16} />
           <span>HDMI</span>
         </span>
       </div>
@@ -106,7 +99,7 @@ export function OutputMenu({
   const badge = hdmiBadge(out.status, hdmi)
   const omtTone = omtBadge(out.omtStatus)
   const ndiTone = ndiBadge(out.ndiStatus)
-  const StatusIcon = badge.tone === 'warn' || badge.tone === 'error' ? WarningIcon : MonitorIcon
+  const StatusIcon = badge.tone === 'warn' || badge.tone === 'error' ? TriangleAlert : Monitor
   const target = badge.tone === 'ok' ? displays.find((d) => d.id === hdmi.displayId) : undefined
   const canvasText = `${program.canvas.width}×${program.canvas.height}`
 
@@ -213,7 +206,7 @@ export function OutputMenu({
           label: omtTone.text,
           children: (
             <span className="ind" data-testid="omt-status" data-tone={omtTone.tone}>
-              {omtTone.tone === 'error' ? <WarningIcon size={16} /> : <BroadcastIcon size={16} />}
+              {omtTone.tone === 'error' ? <TriangleAlert size={16} /> : <Radio size={16} />}
               <NetText full={omtTone.text} short={netShortText('OMT', out.omtStatus)} />
             </span>
           )
@@ -244,7 +237,7 @@ export function OutputMenu({
           label: ndiTone.text,
           children: (
             <span className="ind" data-testid="ndi-status" data-tone={ndiTone.tone}>
-              {ndiTone.tone === 'error' ? <WarningIcon size={16} /> : <BroadcastIcon size={16} />}
+              {ndiTone.tone === 'error' ? <TriangleAlert size={16} /> : <Radio size={16} />}
               <NetText full={ndiTone.text} short={netShortText('NDI', out.ndiStatus)} />
             </span>
           )
@@ -273,7 +266,7 @@ export function OutputMenu({
           tone: audio.muted ? 'off' : undefined,
           title: audio.muted ? 'Sound settings (muted)' : 'Sound settings',
           label: audio.muted ? 'Sound settings, muted' : 'Sound settings',
-          children: audio.muted ? <SpeakerSlashIcon size={16} /> : <SpeakerHighIcon size={16} />
+          children: audio.muted ? <VolumeX size={16} /> : <Volume2 size={16} />
         })}
         {pop(
           'sound',
@@ -289,7 +282,7 @@ export function OutputMenu({
           label: `Canvas ${canvasText}`,
           children: (
             <>
-              <FrameCornersIcon size={16} className="canvas-chip-icon" aria-hidden="true" />
+              <Maximize size={16} className="canvas-chip-icon" aria-hidden="true" />
               <span className="canvas-tag" data-testid="canvas-badge">
                 {canvasText}
               </span>

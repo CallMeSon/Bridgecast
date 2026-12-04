@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
+import { Check, Copy } from 'lucide-react'
 import type { Settings } from '../../../shared/settings'
 import {
   OMT_DROPS,
@@ -154,14 +154,14 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
               {status.address}
             </span>
             <Button variant="outline" size="sm" data-testid="omt-copy" onClick={() => void copy()}>
-              <CopyIcon size={16} />
+              <Copy size={16} />
               Copy
             </Button>
           </div>
           <span className="hint" role="status" data-testid="omt-copied">
             {copied ? (
               <>
-                <CheckIcon size={14} /> Copied
+                <Check size={14} /> Copied
               </>
             ) : (
               'Paste it in a receiver to add Bridgecast by hand.'

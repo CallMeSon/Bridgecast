@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowClockwiseIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
-  CursorClickIcon,
-  DotsThreeVerticalIcon,
-  HouseSimpleIcon,
-  MinusIcon,
-  PlusIcon,
-  SignOutIcon,
-  WarningIcon,
-  XIcon
-} from '@phosphor-icons/react'
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  EllipsisVertical,
+  House,
+  LogOut,
+  Minus,
+  MousePointerClick,
+  Plus,
+  RotateCw,
+  TriangleAlert,
+  X
+} from 'lucide-react'
 import { slideUrl } from '../../shared/ipc'
 import type { ProgramState } from '../../shared/program'
 import type { DeckMeta } from '../../shared/types'
@@ -603,7 +603,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           disabled={live || !canBack}
           onClick={() => run(api.navWeb(deckId, 'back'))}
         >
-          <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
+          <ArrowLeft size={16} strokeWidth={2.25} aria-hidden="true" />
         </Button>
         <Button
           variant="outline"
@@ -614,7 +614,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           disabled={live || !canForward}
           onClick={() => run(api.navWeb(deckId, 'forward'))}
         >
-          <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />
+          <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />
         </Button>
         {loading ? (
           <Button
@@ -625,7 +625,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             title="Stop loading"
             onClick={() => run(api.stopWeb(deckId))}
           >
-            <XIcon size={16} weight="bold" aria-hidden="true" />
+            <X size={16} strokeWidth={2.25} aria-hidden="true" />
           </Button>
         ) : (
           <Button
@@ -636,7 +636,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             title={live ? 'Reload (on air: the output goes to HOLD first)' : 'Reload'}
             onClick={() => run(api.reloadWeb(deckId))}
           >
-            <ArrowClockwiseIcon size={16} weight="bold" aria-hidden="true" />
+            <RotateCw size={16} strokeWidth={2.25} aria-hidden="true" />
           </Button>
         )}
         <Button
@@ -654,7 +654,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           disabled={noHome}
           onClick={() => run(api.homeWeb(deckId))}
         >
-          <HouseSimpleIcon size={16} weight="bold" aria-hidden="true" />
+          <House size={16} strokeWidth={2.25} aria-hidden="true" />
         </Button>
         <form className="prepare-address" onSubmit={submitAddress}>
           <label className="visually-hidden" htmlFor="prepare-url">
@@ -707,7 +707,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((o) => !o)}
           >
-            <DotsThreeVerticalIcon size={16} weight="bold" aria-hidden="true" />
+            <EllipsisVertical size={16} strokeWidth={2.25} aria-hidden="true" />
           </Button>
           {menuOpen && (
             <div
@@ -753,7 +753,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
                     onClick={() => chooseZoom(z)}
                   >
                     <span className="chk">
-                      {zoom === z && <CheckIcon size={16} weight="bold" aria-hidden="true" />}
+                      {zoom === z && <Check size={16} strokeWidth={2.25} aria-hidden="true" />}
                     </span>
                     {Math.round(z * 100)}%
                   </button>
@@ -761,7 +761,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
               </div>
               <hr />
               <button type="button" role="menuitem" onClick={signOut}>
-                <SignOutIcon size={16} aria-hidden="true" />
+                <LogOut size={16} aria-hidden="true" />
                 Sign out of all websites
               </button>
             </div>
@@ -808,7 +808,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             disabled={shownZoom <= 0.25}
             onClick={() => stepBy(-1)}
           >
-            <MinusIcon size={16} weight="bold" aria-hidden="true" />
+            <Minus size={16} strokeWidth={2.25} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -827,7 +827,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             disabled={shownZoom >= 4}
             onClick={() => stepBy(1)}
           >
-            <PlusIcon size={16} weight="bold" aria-hidden="true" />
+            <Plus size={16} strokeWidth={2.25} aria-hidden="true" />
           </button>
         </div>
         <button
@@ -844,7 +844,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             className="prepare-zoomlabel"
             title="The zoom changes the page itself, so the output shows it too."
           >
-            <WarningIcon size={16} weight="bold" aria-hidden="true" />
+            <TriangleAlert size={16} strokeWidth={2.25} aria-hidden="true" />
             {zoomText}
             <span className="visually-hidden">. It changes the output.</span>
           </span>
@@ -863,7 +863,12 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           }
           onClick={toggleInteract}
         >
-          <CursorClickIcon size={16} weight={interact ? 'fill' : 'bold'} aria-hidden="true" />
+          <MousePointerClick
+            size={16}
+            fill={interact ? 'currentColor' : 'none'}
+            strokeWidth={2.25}
+            aria-hidden="true"
+          />
           Interact
           <span className="prepare-togglestate">{interact ? 'On' : 'Off'}</span>
         </button>

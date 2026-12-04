@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { CursorClickIcon, PauseIcon, WarningIcon } from '@phosphor-icons/react'
+import { MousePointerClick, Pause, TriangleAlert } from 'lucide-react'
 import type { DeckMeta } from '../../../shared/types'
 import { zoomApplies, type Action, type ProgramState } from '../../../shared/program'
 import type { PrepareInput } from '../../../shared/web'
@@ -101,7 +101,7 @@ export function Program({
         {/* HOLD: the live web page lost its connection (own shape and word). */}
         {state.webHold && shown?.web && (t === 'live' || t === 'frozen') && (
           <span className="tally t-hold" data-testid="tally-hold">
-            <PauseIcon size={14} weight="fill" />
+            <Pause size={14} fill="currentColor" />
             HOLD
           </span>
         )}
@@ -118,7 +118,12 @@ export function Program({
             }
             onClick={() => (monitor.on ? monitor.stop() : monitor.start())}
           >
-            <CursorClickIcon size={16} weight={monitor.on ? 'fill' : 'bold'} aria-hidden="true" />
+            <MousePointerClick
+              size={16}
+              fill={monitor.on ? 'currentColor' : 'none'}
+              strokeWidth={2.25}
+              aria-hidden="true"
+            />
             Interact
           </button>
         )}
@@ -206,13 +211,13 @@ export function Program({
       </div>
       {monitor.on && (
         <p className="pgm-interacting" role="status">
-          <CursorClickIcon size={16} weight="fill" aria-hidden="true" />
+          <MousePointerClick size={16} fill="currentColor" aria-hidden="true" />
           {INTERACTING_TEXT}
         </p>
       )}
       {monitor.note && (
         <p className="pgm-interact-note" role="alert">
-          <WarningIcon size={16} weight="bold" aria-hidden="true" />
+          <TriangleAlert size={16} strokeWidth={2.25} aria-hidden="true" />
           {monitor.note}
         </p>
       )}

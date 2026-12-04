@@ -1,10 +1,5 @@
 import { useState } from 'react'
-import {
-  CaretDownIcon,
-  CheckCircleIcon,
-  DownloadSimpleIcon,
-  WarningCircleIcon
-} from '@phosphor-icons/react'
+import { ChevronDown, CircleAlert, CircleCheck, Download } from 'lucide-react'
 import type { ReleaseNotesLine } from '../../../shared/update'
 import type { UpdateView } from '../update-ui'
 import { ReleaseNotes } from './ReleaseNotes'
@@ -34,10 +29,10 @@ export function UpdateBanner({
   if (!banner) return null
   const Icon =
     view.progress !== null
-      ? DownloadSimpleIcon
+      ? Download
       : banner.primary?.action === 'retry'
-        ? WarningCircleIcon
-        : CheckCircleIcon
+        ? CircleAlert
+        : CircleCheck
   return (
     <Alert
       variant="popover"
@@ -63,7 +58,7 @@ export function UpdateBanner({
               aria-expanded={showNotes}
               onClick={() => setShowNotes((v) => !v)}
             >
-              <CaretDownIcon size={12} aria-hidden="true" />
+              <ChevronDown size={12} aria-hidden="true" />
               What&apos;s new
             </button>
             {showNotes && <ReleaseNotes lines={notes} />}

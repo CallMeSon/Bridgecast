@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { WarningCircleIcon } from '@phosphor-icons/react'
+import { CircleAlert } from 'lucide-react'
 import type { Settings } from '../../../shared/settings'
 import { NETWORK_CHANGE_CONFIRM, hasConnections, type NetStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
@@ -112,7 +112,7 @@ export function NetworkSection({
             dismiss()
           }}
         >
-          <WarningCircleIcon className="ph" size={20} />
+          <CircleAlert className="ph" size={20} />
           <p>
             <strong>{NETWORK_CHANGE_CONFIRM}</strong>
             <span>

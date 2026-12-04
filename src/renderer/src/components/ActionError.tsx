@@ -1,4 +1,4 @@
-import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { CircleAlert, X } from 'lucide-react'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
 import { Button } from './ui/button'
 
@@ -17,14 +17,14 @@ export function ActionError({
   if (message === null) return null
   return (
     <Alert variant="banner" className="action-error" role="alert" data-testid="action-error">
-      <WarningCircleIcon className="ph" size={20} />
+      <CircleAlert className="ph" size={20} />
       <div className="txt">
         <AlertTitle>Action failed. Program did not change.</AlertTitle>
         <AlertDescription>{message}</AlertDescription>
       </div>
       <AlertAction>
         <Button variant="outline" size="sm" aria-label="Dismiss error" onClick={onDismiss}>
-          <XIcon size={14} />
+          <X size={14} />
           Dismiss
         </Button>
       </AlertAction>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { XIcon } from '@phosphor-icons/react'
+import { X } from 'lucide-react'
 import type { Canvas } from '../../../shared/canvas'
 import type { EventMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
@@ -119,7 +119,7 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
                     Canvas for this event
                   </h2>
                   <Button variant="outline" size="sm" onClick={() => onClose(true)}>
-                    <XIcon size={14} />
+                    <X size={14} />
                     Close
                   </Button>
                 </div>

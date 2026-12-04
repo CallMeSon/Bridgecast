@@ -1,6 +1,6 @@
 // The buttons at the right of a group's header, acting on the group's active panel: Pop out and
 // Close in the main window, Dock back and Close in a pop-out. Program's group has none.
-import { ArrowSquareInIcon, ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react'
+import { SquareArrowDownLeft, SquareArrowOutUpRight, X } from 'lucide-react'
 import type { IDockviewHeaderActionsProps } from 'dockview-react'
 import { dockBack, keepSizes, popOut } from './popout-window'
 
@@ -43,19 +43,19 @@ export function HeaderActions({
       {inPopout
         ? button(
             'Dock back',
-            <ArrowSquareInIcon size={16} />,
+            <SquareArrowDownLeft size={16} />,
             () => dockBack(containerApi, activePanel),
             'dock-back'
           )
         : button(
             'Pop out',
-            <ArrowSquareOutIcon size={16} />,
+            <SquareArrowOutUpRight size={16} />,
             () => void popOut(containerApi, activePanel),
             'dock-pop-out'
           )}
       {button(
         'Close',
-        <XIcon size={16} />,
+        <X size={16} />,
         () => keepSizes(containerApi, () => activePanel.api.close()),
         'dock-close'
       )}

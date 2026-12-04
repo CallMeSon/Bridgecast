@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { CheckIcon } from '@phosphor-icons/react'
+import { Check } from 'lucide-react'
 import {
   ACCENTS,
   ACCENT_IDS,
@@ -102,7 +102,7 @@ export function AppearanceSection(p: Props): React.JSX.Element {
                   } as React.CSSProperties
                 }
               >
-                {p.accent === id && <CheckIcon size={14} weight="bold" />}
+                {p.accent === id && <Check size={14} strokeWidth={2.5} />}
               </span>
               {NAMES[id]}
             </button>
