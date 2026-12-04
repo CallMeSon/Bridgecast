@@ -42,8 +42,9 @@ export function LiveDeckSound({
         const group = e.currentTarget
         const doc = group.ownerDocument
         const release = (): void => {
-          const el = doc.activeElement
-          if (el && group.contains(el)) (el as HTMLElement).blur()
+          const el = doc.activeElement as HTMLElement | null
+          // The number field was clicked on purpose: it keeps its focus until Enter or Escape.
+          if (el && group.contains(el) && !el.matches('input[type=text]')) el.blur()
         }
         // A frame later: the slider takes its focus on release, after this listener.
         doc.addEventListener('pointerup', () => doc.defaultView?.requestAnimationFrame(release), {

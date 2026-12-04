@@ -395,12 +395,6 @@ button.clicker-chip[data-state='taken']:hover {
   font-size: 12px;
   font-weight: 500;
 }
-/* Inside the right panel a setting row reads like the mock: 14px label in Ink 2. */
-.sb .row-label {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-2);
-}
 /* Switch + its visible state (components/Switch.tsx); the same markup everywhere. */
 .switch-ctl {
   flex: none;
@@ -442,10 +436,36 @@ button.clicker-chip[data-state='taken']:hover {
 }
 .level-num {
   flex: none;
-  min-width: 4ch;
-  text-align: right;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  width: 4ch;
   font: 600 14px var(--font-mono);
   color: var(--text);
+}
+/* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
+.level-num input {
+  flex: none;
+  box-sizing: content-box;
+  width: 3ch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: text;
+}
+.level-num input:focus-visible,
+.level-num input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--raised);
+}
+.level-num input:disabled {
+  cursor: not-allowed;
 }
 .field.vol.compact .level {
   gap: 8px;
@@ -471,26 +491,7 @@ button.clicker-chip[data-state='taken']:hover {
 .level-range[data-disabled] + .level-num {
   color: var(--text-3);
 }
-/* In the right panel the volume is one row: label left, slider and number right (mock). */
-.sb .field.vol {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: var(--h-md);
-}
-.sb .field.vol label {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-2);
-}
-.sb .field.vol .level {
-  gap: 8px;
-}
-.sb .field.vol .level-range {
-  flex: none;
-  width: 120px;
-}
+
 .deck-sound-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1714,8 +1715,12 @@ main {
   .transport .sepv {
     margin: 0 4px;
   }
+  /* Narrow: the % gives way and the bar stays as wide as it was. */
   .live-sound .level-num {
-    min-width: 3ch;
+    width: 3ch;
+  }
+  .live-sound .level-num > span {
+    display: none;
   }
   .live-sound .field.vol.compact .level {
     gap: 4px;
@@ -1858,14 +1863,6 @@ main {
   margin-left: auto;
   min-width: 0;
   font-size: 12px;
-}
-/* Output sections reused from the old popover: flat inside a panel. */
-.sb .pop-title {
-  font-size: 14px;
-}
-.sb .pop-section + .pop-section {
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
 }
 
 /* next */

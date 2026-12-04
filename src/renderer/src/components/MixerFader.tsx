@@ -1,5 +1,7 @@
 import { formatDeckDb } from '../../../shared/audio-meter'
+import { useRef } from 'react'
 import { faderStep } from '../mixer-model'
+import { useVolumeWheel } from './useVolumeWheel'
 import { Slider } from './ui/slider'
 
 interface Props {
@@ -20,7 +22,7 @@ interface Props {
 
 /**
  * A vertical fader on the library slider (a real input[type=range] inside the thumb). Arrows
- * step 1; PageUp/PageDown step 10 through `faderStep` (never a tenth of the range, 40 on 0-400). The level is always written out.
+ * step 1; PageUp/PageDown step 10 through `faderStep` (never a tenth of the range, 40 on 0-400); the wheel over the strip sets the level (5 per notch, 1 with Shift). The level is always written out.
  */
 export function MixerFader({
   label,
@@ -32,8 +34,10 @@ export function MixerFader({
   onReset,
   testId
 }: Props): React.JSX.Element {
+  const host = useRef<HTMLDivElement>(null)
+  useVolumeWheel(host, { value, max, onChange })
   return (
-    <div className="mfader">
+    <div className="mfader" ref={host}>
       <output className="mfader-num" aria-live="off">
         {value}%
       </output>
