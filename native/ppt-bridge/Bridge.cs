@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace PptBridge
 {
@@ -41,7 +42,7 @@ namespace PptBridge
             public string Last = "";
             public int Fails;
             public int W, H; // Canvas in px
-            public FrameState Saved; // only when the show took over a window of a PowerPoint that is not ours
+            public FrameState Saved; // the show window before the strip; only in a PowerPoint that is not ours
         }
 
         /// <summary>How a PowerPoint window looked before the bridge stripped it (see RestoreFrame).</summary>
@@ -50,7 +51,7 @@ namespace PptBridge
             public int Style, ExStyle, Corner = -1;
             public Native.WINDOWPLACEMENT Place;
             public bool HasPlace;
-            public IntPtr Above; // the window directly above it in the Z order (0 = it was on top)
+            public IntPtr Above; // the visible window directly above it in the Z order (0 = it was on top)
         }
 
         static readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -62,6 +63,11 @@ namespace PptBridge
         bool ownsApp;
         uint pptPid;
         uint ownedPid; // the process ownsApp is about, 0 when not owned
+        /// <summary>
+        /// The operator's blank (Home) window before a show took it. PowerPoint destroys that window when its show ends
+        /// while another one runs, and the window of the last show becomes the Home window: that one gets this state.
+        /// </summary>
+        FrameState home;
         bool appReported;
         readonly List<IntPtr> watched = new List<IntPtr>();
         Audio audio;
@@ -268,8 +274,19 @@ namespace PptBridge
             if (known || ownsApp) ReportApp(pid); // else the pid of the show window is reported by Open
         }
 
-        /// <summary>True when the process was started by COM activation (command line has -Embedding). Unknown = false.</summary>
+        /// <summary>
+        /// True when the process was started by COM activation (command line has -Embedding). Unknown = false, and so is
+        /// no answer in 3 s: a stuck WMI service must not stop the bridge.
+        /// </summary>
         static bool LaunchedForAutomation(uint pid)
+        {
+            var t = Task.Run(() => HasEmbeddingSwitch(pid));
+            if (t.Wait(3000)) return t.Result;
+            Io.Log("command line: no answer from WMI");
+            return false;
+        }
+
+        static bool HasEmbeddingSwitch(uint pid)
         {
             try
             {
@@ -296,18 +313,24 @@ namespace PptBridge
 
         /// <summary>
         /// SlideShowWindow has no HWND member in current PowerPoint, so the new show is the PPTFrameClass window
-        /// that did not exist before Run() (<paramref name="before"/>) and is not another session's. Titles are
-        /// localised and the operator's editing window is the same class, so it is never picked by name or as a
-        /// fallback: no new window means the open fails (still images) instead of capturing a wrong window.
+        /// that did not exist before Run() (not in <paramref name="before"/>). Only when there is none and PowerPoint was
+        /// <paramref name="blank"/> it is the one blank frame that Run() turned into the show. Titles are localised and
+        /// the operator's editing window is the same class, so it is never picked by name or as a fallback: no window, or
+        /// more than one (the operator opened a file at the same moment), means the open fails (still images, the app
+        /// tries again) instead of capturing a wrong window.
         /// </summary>
-        IntPtr FindShowWindow(HashSet<IntPtr> before)
+        IntPtr FindShowWindow(HashSet<IntPtr> before, bool blank)
         {
-            var pids = PowerPointPids();
-            var taken = new HashSet<IntPtr>(before);
-            foreach (var other in sessions.Values) if (other.Hwnd != IntPtr.Zero) taken.Add(other.Hwnd);
+            var pids = ownsApp ? new HashSet<uint> { ownedPid } : PowerPointPids();
             for (int i = 0; i < 40; i++)
             {
-                foreach (var h in Native.FrameWindows(pids)) if (!taken.Contains(h)) return h;
+                var all = Native.FrameWindows(pids);
+                foreach (var other in sessions.Values) all.Remove(other.Hwnd);
+                var found = new List<IntPtr>();
+                foreach (var h in all) if (!before.Contains(h)) found.Add(h);
+                if (found.Count == 0 && blank) found.AddRange(all);
+                if (found.Count == 1) return found[0];
+                if (found.Count > 1) break;
                 System.Threading.Thread.Sleep(50);
             }
             throw new BridgeException("open", "The slide show window was not found.");
@@ -396,6 +419,7 @@ namespace PptBridge
                 throw new BridgeException("open", "PowerPoint could not open this file: " + Clean(e));
             }
 
+            var saved = new Dictionary<IntPtr, FrameState>(); // the operator's blank window before Run() takes it
             var s = new Session { DeckId = deckId, Pres = pres, W = (int)Math.Round(wPx), H = (int)Math.Round(hPx) };
             try
             {
@@ -418,15 +442,37 @@ namespace PptBridge
                 try { st.ShowWithAnimation = -1; } catch { }
                 // With no document and no show open (Home screen, or after the last session closed) PowerPoint keeps one
                 // blank frame and Run() turns that same frame into the show: no new window appears.
+                // The process we thought we own may have been a short-lived one that handed over to a running PowerPoint.
+                if (ownsApp && !IsOurPowerPoint()) { Io.Log("PowerPoint " + ownedPid + " is gone: not ours"); ownsApp = false; ownedPid = 0; }
                 var frames = Native.FrameWindows(PowerPointPids());
                 bool blank = IsBlank();
-                var before = blank ? new HashSet<IntPtr>() : frames;
-                var saved = new Dictionary<IntPtr, FrameState>();
-                if (blank && !ownsApp) foreach (var f in frames) saved[f] = Capture(f);
+                if (blank && !ownsApp)
+                {
+                    foreach (var f in frames)
+                    {
+                        saved[f] = Capture(f);
+                        // Run() restores a minimized window and activates it, and the operator window would lose the keyboard for
+                        // good: restore it here without activation. First flags 0 while it stays minimized, so that it does not
+                        // come back maximized (that activates too).
+                        if (!Native.IsIconic(f)) continue;
+                        var p = saved[f].Place;
+                        p.flags = 0;
+                        p.showCmd = Native.SW_SHOWMINNOACTIVE;
+                        Native.SetWindowPlacement(f, ref p);
+                        Native.ShowWindow(f, Native.SW_SHOWNOACTIVATE);
+                    }
+                }
                 s.Win = Alerts<object>(() => (object)st.Run());
+                IntPtr hwnd = FindShowWindow(frames, blank);
+                // The operator opened a file between IsBlank and here: either window can be theirs. The next try is not blank.
+                if (blank && !NoDocument()) throw new BridgeException("open", "A file was opened in PowerPoint at the same moment.");
+                s.Hwnd = hwnd;
+                if (!ownsApp)
+                {
+                    s.Saved = Capture(hwnd);
+                    if (blank) saved.TryGetValue(hwnd, out home);
+                }
                 s.Win.View.PointerType = PpPointerAlwaysHidden;
-                s.Hwnd = FindShowWindow(before);
-                saved.TryGetValue(s.Hwnd, out s.Saved);
                 // The show opens maximized when the operator's editor is: a maximized window cannot be sized.
                 if (Native.IsZoomed(s.Hwnd)) Native.ShowWindow(s.Hwnd, Native.SW_RESTORE);
 
@@ -456,6 +502,9 @@ namespace PptBridge
                 try { s.Win?.View.Exit(); } catch { }
                 try { Alerts<object>(() => { pres.Close(); return null; }); } catch { }
                 RestoreFrame(s);
+                // Failed before the show window was known: the blank window is still the operator's, unless a file is in it now.
+                if (s.Hwnd == IntPtr.Zero && sessions.Count == 0 && NoDocument()) foreach (var f in saved) RestoreFrame(f.Key, f.Value);
+                Release(s.Win); Release(pres);
                 throw;
             }
             sessions[deckId] = s;
@@ -465,8 +514,6 @@ namespace PptBridge
             try
             {
                 uint pid; Native.GetWindowThreadProcessId(s.Hwnd, out pid);
-                // The process behind the show must be the one we think we own, or we own nothing.
-                if (ownsApp && pid != ownedPid) { Io.Log("show window belongs to " + pid + ", not " + ownedPid + ": not ours"); ownsApp = false; ownedPid = 0; }
                 ReportApp(pid);
                 if (!ownsApp)
                 {
@@ -606,7 +653,14 @@ namespace PptBridge
         /// <summary>No window, show or Protected View window in PowerPoint (unknown counts as not blank).</summary>
         bool IsBlank()
         {
-            try { return (int)app.Windows.Count == 0 && (int)app.SlideShowWindows.Count == 0 && (int)app.ProtectedViewWindows.Count == 0; }
+            try { return NoDocument() && (int)app.SlideShowWindows.Count == 0; }
+            catch { return false; }
+        }
+
+        /// <summary>No file is open in a window of its own (shows do not count).</summary>
+        bool NoDocument()
+        {
+            try { return (int)app.Windows.Count == 0 && (int)app.ProtectedViewWindows.Count == 0; }
             catch { return false; }
         }
 
@@ -618,6 +672,8 @@ namespace PptBridge
                 ExStyle = Native.GetWindowLong(h, Native.GWL_EXSTYLE),
                 Above = Native.GetWindow(h, Native.GW_HWNDPREV)
             };
+            // The windows directly above are PowerPoint's own hidden ones (IME), which move along with it.
+            while (f.Above != IntPtr.Zero && !Native.IsWindowVisible(f.Above)) f.Above = Native.GetWindow(f.Above, Native.GW_HWNDPREV);
             f.Place.length = Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT));
             f.HasPlace = Native.GetWindowPlacement(h, ref f.Place);
             int corner;
@@ -626,36 +682,56 @@ namespace PptBridge
         }
 
         /// <summary>
-        /// A show that reused a window of a PowerPoint that is not ours (its blank Home window) leaves that window
-        /// behind when the show ends: give it back the way it was. Style, extended style, placement, corners, and its
-        /// place in the Z order. The border colour cannot be read, so it goes back to the system default (the only
+        /// When the last show in a PowerPoint that is not ours ends and no file is open, its window stays as the
+        /// operator's blank Home window: give it back the way their Home window was (see home), else the way PowerPoint
+        /// made it. Style, extended style, placement, corners, and its place in the Z order. The border colour cannot be read, so it goes back to the system default (the only
         /// value PowerPoint itself uses). The keyboard focus is never taken.
         /// </summary>
-        static void RestoreFrame(Session s)
+        void RestoreFrame(Session s)
         {
             var f = s.Saved;
             s.Saved = null;
-            if (f == null || s.Hwnd == IntPtr.Zero || !Native.IsWindow(s.Hwnd)) return;
+            // The caller took s out of sessions already (or never put it in). The Home state belongs to the last window
+            // only, and is dropped with it even when that window is gone, so that it never lands on a later one.
+            bool last = sessions.Count == 0;
+            var h = home;
+            if (last) home = null;
+            if (f == null || !Native.IsWindow(s.Hwnd)) return;
+            RestoreFrame(s.Hwnd, last ? (h ?? f) : f);
+        }
+
+        static void RestoreFrame(IntPtr h, FrameState f)
+        {
             try
             {
+                // A handle can be reused by another program once the window is gone.
+                uint pid;
+                Native.GetWindowThreadProcessId(h, out pid);
+                if (!Native.IsWindow(h) || !PowerPointPids().Contains(pid)) return;
                 IntPtr fg = Native.GetForegroundWindow();
-                Native.SetWindowLong(s.Hwnd, Native.GWL_STYLE, f.Style);
-                Native.SetWindowLong(s.Hwnd, Native.GWL_EXSTYLE, f.ExStyle);
+                // Maximized and minimized are set by SetWindowPlacement: with the bits already there it does not move the window.
+                Native.SetWindowLong(h, Native.GWL_STYLE, f.Style & ~(Native.WS_MAXIMIZE | Native.WS_MINIMIZE));
+                Native.SetWindowLong(h, Native.GWL_EXSTYLE, f.ExStyle);
                 int border = Native.DWMWA_COLOR_DEFAULT;
-                Native.DwmSetWindowAttribute(s.Hwnd, Native.DWMWA_BORDER_COLOR, ref border, 4);
-                if (f.Corner >= 0) { int corner = f.Corner; Native.DwmSetWindowAttribute(s.Hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4); }
+                Native.DwmSetWindowAttribute(h, Native.DWMWA_BORDER_COLOR, ref border, 4);
+                if (f.Corner >= 0) { int corner = f.Corner; Native.DwmSetWindowAttribute(h, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, 4); }
                 if (f.HasPlace)
                 {
                     var p = f.Place;
                     // Normal (the common case) and minimized come back without activation; maximized needs SW_MAXIMIZE.
                     p.showCmd = p.showCmd == Native.SW_SHOWMAXIMIZED ? Native.SW_SHOWMAXIMIZED : p.showCmd == Native.SW_SHOWMINIMIZED ? Native.SW_SHOWMINNOACTIVE : Native.SW_SHOWNA;
-                    Native.SetWindowPlacement(s.Hwnd, ref p);
+                    Native.SetWindowPlacement(h, ref p);
                 }
-                if ((f.Style & Native.WS_VISIBLE) != 0 && !Native.IsWindowVisible(s.Hwnd)) Native.ShowWindow(s.Hwnd, Native.SW_SHOWNA);
-                const uint keep = Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE;
-                Native.SetWindowPos(s.Hwnd, IntPtr.Zero, 0, 0, 0, 0, keep | Native.SWP_NOZORDER | Native.SWP_FRAMECHANGED);
-                if (f.Above == IntPtr.Zero) Native.SetWindowPos(s.Hwnd, Native.HWND_TOP, 0, 0, 0, 0, keep);
-                else if (Native.IsWindow(f.Above)) Native.SetWindowPos(s.Hwnd, f.Above, 0, 0, 0, 0, keep);
+                if ((f.Style & Native.WS_VISIBLE) != 0 && !Native.IsWindowVisible(h)) Native.ShowWindow(h, Native.SW_SHOWNA);
+                const uint keep = Native.SWP_NOSIZE | Native.SWP_NOMOVE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER; // see Move
+                Native.SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, keep | Native.SWP_NOZORDER | Native.SWP_FRAMECHANGED);
+                // A window placed below a topmost one becomes topmost itself, and one placed below a normal one is not:
+                // so Above is used only while it exists and sits in the same band, else the window goes to the top of its band.
+                bool top = (f.ExStyle & Native.WS_EX_TOPMOST) != 0;
+                if (!top) Native.SetWindowPos(h, Native.HWND_NOTOPMOST, 0, 0, 0, 0, keep);
+                bool sameBand = f.Above != IntPtr.Zero && Native.IsWindow(f.Above)
+                    && ((Native.GetWindowLong(f.Above, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0) == top;
+                Native.SetWindowPos(h, sameBand ? f.Above : top ? Native.HWND_TOPMOST : Native.HWND_TOP, 0, 0, 0, 0, keep);
                 if (fg != IntPtr.Zero && Native.GetForegroundWindow() != fg) Native.SetForegroundWindow(fg);
             }
             catch (Exception e) { Io.Log("restore window: " + Clean(e)); }
@@ -716,6 +792,7 @@ namespace PptBridge
                             });
                             try { s.Pres.Close(); } catch { }
                             RestoreFrame(s);
+                            Release(s.Win); Release(s.Pres);
                         }
                     }
                 }
@@ -764,7 +841,8 @@ namespace PptBridge
             {
                 // Quit only the PowerPoint process that was started for this bridge, and only when nothing is open in it
                 // (the operator's own files, and the edit windows, keep it alive). Never a presentation we did not open.
-                if (ownsApp && IsOurPowerPoint() && (int)app.Presentations.Count == 0) app.Quit();
+                // A file in Protected View is not in Presentations: IsBlank sees it.
+                if (ownsApp && IsOurPowerPoint() && (int)app.Presentations.Count == 0 && IsBlank()) app.Quit();
             }
             catch (Exception e) { Io.Log("shutdown: " + Clean(e)); }
         }

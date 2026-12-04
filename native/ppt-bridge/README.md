@@ -87,9 +87,9 @@ running as still images meanwhile. The `app` event (pid, owned) is informational
    not title or class order, so the operator's editing window can never be picked; no new window = the open
    fails and the app shows still images). One exception: a PowerPoint with no window, show or Protected View
    window (its Home screen, or after the last session closed) keeps one blank frame and `Run()` turns that same
-   frame into the show, so in that state any frame that is not another session's is the show. When that PowerPoint
-   is not ours, the frame's style, extended style, placement, corner setting and Z-order place are saved before the
-   strip and put back when the show closes (the border colour cannot be read and goes back to the default). A show that opened maximized (it inherits the editor's state) is
+   frame into the show, so in that state, and only when no new frame appeared, the old one is the show. If a file was
+   opened in PowerPoint at the same moment the two cannot be told apart: the open fails before anything is changed and
+   the app's next try (3 s) sees a PowerPoint that is not blank. A show that opened maximized (it inherits the editor's state) is
    restored, because PowerPoint refuses to size a maximized window. Window size = Canvas in points (a window
    that cannot be sized fails the open) (`px * 72 / dpi`). The frame is stripped, the DWM border colour is
    set to none and the corners to square (Windows 11 draws a 1 px border and rounds the corners, and window
@@ -99,6 +99,23 @@ running as still images meanwhile. The `app` event (pid, owned) is informational
    activation) is set, the window goes to the bottom of the Z order (`behind`), and the focus goes back to the
    previous foreground window.
 5. Next on the last click of the last shown slide is a no-op (it would end the show).
+
+## Giving the operator's window back
+
+Only in a PowerPoint that is not ours. Style, extended style, placement, corner setting and Z-order place of the show
+window are saved before the strip and put back when the show closes and its window is still there (the border colour
+cannot be read and goes back to the default). PowerPoint keeps the window of the show that ends **last** as its blank
+Home window and destroys the others, also the one that was the Home window before. So the state of the original Home
+window belongs to the bridge, not to one show, and goes to whichever window stays: the operator gets their Home window
+back with the same look and place, maybe with another HWND. A minimized Home window is restored without activation
+before `Run()`, which would otherwise take the keyboard focus, and is minimized again afterwards.
+
+Known limits:
+
+- A bridge that is **killed** (or crashes) during a show on a foreign Home window cannot restore it: that window stays
+  without caption and taskbar button until the operator closes PowerPoint.
+- A bridge that starts while an **import is still converting** attaches to the importer's PowerPoint, so it is not
+  owned: its sound plays on the default device only, and the process can be left over after Bridgecast closes.
 
 ## Who is on top on the output display
 
@@ -118,10 +135,10 @@ outside it.
 
 PowerPoint is one process. The bridge sets `ownsApp` only if exactly one `POWERPNT.EXE` is new after it created
 the COM object (a process that is still shutting down, such as the importer's, does not count as "before"), that
-process was started for automation (command line has `-Embedding`, read through WMI), and the show window later
-turns out to belong to it. If the operator opens PowerPoint at that same moment, their process has no `-Embedding`
+process was started for automation (command line has `-Embedding`, read through WMI; no answer in 3 s = not owned),
+and it is still alive when a show opens (only its windows are then taken for the show). If the operator opens PowerPoint at that same moment, their process has no `-Embedding`
 and stays theirs; anything unclear (no command line, two new processes, another pid) means not owned. Quit is called
-only for an owned process that is still `POWERPNT`, with no presentation open, and only through COM `Quit()`.
+only for an owned process that is still `POWERPNT`, with no presentation and no Protected View file open, and only through COM `Quit()`.
 The bridge never kills a PowerPoint process. A foreign PowerPoint is used and left running;
 its own presentations are never closed, its alerts setting, volume and mute state are not changed, and its
 sound is neither captured nor changed (`open` replies `audio:"device"`, `setVolume` fails with

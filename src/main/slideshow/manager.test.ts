@@ -88,6 +88,25 @@ describe('SlideShowManager', () => {
     expect(mgr.windowId('a')).toMatch(/^\d+$/)
   })
 
+  it('logs a failing open once, until the message changes or the deck opened', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const open = engine.open.bind(engine)
+    const fail = vi.spyOn(engine, 'open').mockRejectedValue(new Error('one'))
+    decks = [deck('a', 'native', [0])]
+    mgr.sync()
+    app.dispatch({ type: 'selectDeck', deckId: 'a' })
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(fail.mock.calls.length).toBeGreaterThan(2)
+    expect(warn).toHaveBeenCalledTimes(1)
+    fail.mockRejectedValue(new Error('two'))
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(warn).toHaveBeenCalledTimes(2)
+    fail.mockImplementation(open)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(mgr.ready('a')).toBe(true)
+    warn.mockRestore()
+  })
+
   it('offAir from a live native deck goes to STANDBY without a fallback or a ready change', async () => {
     await goLive('a')
     expect(mgr.ready('a')).toBe(true)
