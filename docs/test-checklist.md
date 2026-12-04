@@ -533,3 +533,5 @@ palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
 - [ ] Menutup pop-out mengembalikan panelnya ke jendela utama. Mulai ulang membuka kembali pop-out yang masih terbuka.
 - [ ] File dari Explorer dijatuhkan di pop-out diabaikan (tidak ada impor, tidak ada overlay).
 - [ ] macOS: capture native slide show tidak terganggu oleh ganti layout.
+- [ ] Dengan Settings atau New event terbuka di jendela utama, tombol di pop-out (Space, panah) tidak memajukan Program; clicker tetap maju.
+- [ ] Batas yang diketahui (tidak diperbaiki, keputusan R18): pop-out di layar yang sama dengan target HDMI berada di belakang Program selagi HDMI on (tidak pernah menutupinya). Panel dibawa kembali lewat View > Panels.
