@@ -172,12 +172,42 @@ try {
     check(now === onAir, `${what} leaves the Program unchanged (${onAir} -> ${now})`)
   }
 
-  // --- A deck fader to 250 saves after the debounce; the readout; the gear popover follows ---
+  // --- A deck fader to 250 saves after the debounce; the field; the gear popover follows ---
   await toneFader.fill('250')
   await sleep(400)
   check((await savedVolume(toneId)) === 250, 'a fader at 250 saves audio.volume 250')
-  check((await toneStrip.locator('.mfader-num').innerText()).trim() === '250%', 'readout says 250%')
+  const toneNum = toneStrip.getByTestId('mixer-deck-fader-num')
+  check((await toneNum.inputValue()) === '250', 'field says 250')
   check((await toneStrip.locator('.mfader-db').innerText()).includes('+8 dB'), 'readout says +8 dB')
+  await toneNum.click()
+  check(
+    await toneNum.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length),
+    'clicking the fader number selects its text'
+  )
+  await win.keyboard.type('180')
+  await win.keyboard.press('Enter')
+  await sleep(400)
+  check(
+    (await savedVolume(toneId)) === 180 && (await toneNum.inputValue()) === '180',
+    'Enter on the fader field applies 180'
+  )
+  check(
+    await win.evaluate(() => document.activeElement?.dataset.testid !== 'mixer-deck-fader-num'),
+    'focus leaves the fader field after Enter'
+  )
+  await toneNum.click()
+  await win.keyboard.type('90')
+  await win.keyboard.press('Escape')
+  await sleep(400)
+  check(
+    (await savedVolume(toneId)) === 180 && (await toneNum.inputValue()) === '180',
+    'Escape restores the fader level'
+  )
+  await toneNum.click()
+  await win.keyboard.type('250')
+  await win.keyboard.press('Enter')
+  await sleep(400)
+  check((await savedVolume(toneId)) === 250, 'typing 250 restores 250 for the gear check')
   await kept('a deck fader')
   // The gear on a strip that is not on air, then on the on-air strip: popover only.
   const gearCheck = async (i, volume, what) => {

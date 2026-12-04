@@ -20,6 +20,7 @@ const FILES = [
     'AudioMixer',
     'MixerFader',
     'ZoneMeter',
+    'VolumeNumber',
     'VolumeSlider',
     'AddWebDialog',
     'LayoutDialog',

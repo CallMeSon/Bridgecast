@@ -4107,6 +4107,9 @@ button > svg,
   font: 600 14px/1 var(--font-mono);
   color: var(--text);
 }
+.mfader-num:has(input:disabled) {
+  color: var(--text-3);
+}
 .mfader-db {
   font: 400 12px/1 var(--font-mono);
   color: var(--text-3);

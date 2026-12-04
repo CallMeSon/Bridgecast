@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { faderStep } from '../mixer-model'
 import { Slider } from './ui/slider'
-import { parseVolume } from './volume-input'
 import { useVolumeWheel } from './useVolumeWheel'
+import { VolumeNumber } from './VolumeNumber'
 
 interface Props {
   id: string
@@ -42,28 +42,7 @@ export function VolumeSlider({
   muted = false
 }: Props): React.JSX.Element {
   const row = useRef<HTMLDivElement>(null)
-  // The typed text while the field is being edited, else null (the field shows the level).
-  const [text, setText] = useState<string | null>(null)
-  const editing = useRef(false)
-  useVolumeWheel(row, {
-    value,
-    max,
-    disabled,
-    onChange: (next) => {
-      editing.current = false
-      setText(null)
-      onChange(next)
-    }
-  })
-  const finish = (apply: boolean, typed: string): void => {
-    if (!editing.current) return
-    editing.current = false
-    setText(null)
-    if (apply) {
-      const next = parseVolume(typed, max, value)
-      if (next !== value) onChange(next)
-    }
-  }
+  useVolumeWheel(row, { value, max, disabled, onChange })
   return (
     <div
       className={['field vol', compact && 'compact', muted && 'muted'].filter(Boolean).join(' ')}
@@ -91,36 +70,15 @@ export function VolumeSlider({
             }
           }}
         />
-        <span className="level-num">
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={`${ariaLabel ?? label} (percent)`}
-            disabled={disabled}
-            value={text ?? String(value)}
-            data-testid={testId ? `${testId}-num` : undefined}
-            onFocus={(e) => {
-              editing.current = true
-              const el = e.currentTarget
-              el.select()
-              // A mouse click places the caret after focus; select again once it has.
-              el.ownerDocument.defaultView?.requestAnimationFrame(() => el.select())
-            }}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={(e) => finish(true, e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' && e.key !== 'Escape') return
-              e.preventDefault()
-              // The field keeps Enter and Escape; the group around it must not see them.
-              e.stopPropagation()
-              finish(e.key === 'Enter', e.currentTarget.value)
-              e.currentTarget.blur()
-            }}
-          />
-          <span aria-hidden="true">%</span>
-        </span>
+        <VolumeNumber
+          value={value}
+          max={max}
+          resetKey={id}
+          disabled={disabled}
+          ariaLabel={`${ariaLabel ?? label} (percent)`}
+          testId={testId}
+          onChange={onChange}
+        />
       </div>
     </div>
   )
