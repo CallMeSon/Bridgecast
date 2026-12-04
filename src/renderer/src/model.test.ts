@@ -21,7 +21,6 @@ import {
   toPrepareChar,
   importMeta,
   keyToAction,
-  menuFocusTarget,
   reorderTarget,
   slideLabel,
   slideRole,
@@ -302,7 +301,7 @@ describe('slide roles and labels', () => {
   })
 })
 
-describe('keyboard reorder and menu focus', () => {
+describe('keyboard reorder', () => {
   it('moves one step within bounds on the matching axis', () => {
     expect(reorderTarget('ArrowDown', 'vertical', 1, 3)).toBe(2)
     expect(reorderTarget('ArrowUp', 'vertical', 1, 3)).toBe(0)
@@ -311,15 +310,6 @@ describe('keyboard reorder and menu focus', () => {
     expect(reorderTarget('ArrowRight', 'horizontal', 0, 3)).toBe(1)
     expect(reorderTarget('ArrowLeft', 'horizontal', 2, 3)).toBe(1)
     expect(reorderTarget('ArrowRight', 'vertical', 0, 3)).toBeNull()
-  })
-  it('roves menu focus with wrap, Home and End', () => {
-    expect(menuFocusTarget('ArrowDown', 0, 3)).toBe(1)
-    expect(menuFocusTarget('ArrowDown', 2, 3)).toBe(0)
-    expect(menuFocusTarget('ArrowUp', 0, 3)).toBe(2)
-    expect(menuFocusTarget('Home', 2, 3)).toBe(0)
-    expect(menuFocusTarget('End', 0, 3)).toBe(2)
-    expect(menuFocusTarget('x', 0, 3)).toBeNull()
-    expect(menuFocusTarget('ArrowDown', 0, 0)).toBeNull()
   })
 })
 

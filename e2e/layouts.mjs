@@ -220,7 +220,7 @@ try {
 
     await openMenu()
     const order = await menu().evaluate((m) =>
-      [...m.querySelectorAll('[role^=menuitem], .menu-label')].map(
+      [...m.querySelectorAll('[role^=menuitem], [data-slot=menu-label]')].map(
         (e) => e.getAttribute('data-layout') ?? e.textContent.trim()
       )
     )

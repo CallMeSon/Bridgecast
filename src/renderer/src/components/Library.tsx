@@ -1,8 +1,7 @@
 import { useRenderCount } from '../render-count'
 import { Button } from './ui/button'
-import { Kbd } from './ui/kbd'
 import { Progress } from './ui/progress'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { FilePdfIcon, FilePptIcon } from '@phosphor-icons/react'
 import {
   AppWindow,
@@ -59,7 +58,15 @@ import {
   hasFiles
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
-import { fitMenuTop, onMenuKeyDown, useContextMenu } from './menuNav'
+import { ContextMenu } from './ui/context-menu'
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator
+} from './ui/dropdown-menu'
 import { DeckSound } from './DeckSound'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
@@ -220,138 +227,131 @@ function DeckMenu({
   onRemove(): void
   onClose(): void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  // Escape hands focus back to the deck the menu was opened on.
-  useContextMenu(ref, `.decks [data-deck-id="${CSS.escape(at.deckId)}"]`, onClose)
-  // Shift up when the menu would pass the bottom edge (before paint, so it never jumps).
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (el)
-      el.style.top = `${fitMenuTop(at.y, el.offsetHeight, el.ownerDocument.defaultView!.innerHeight)}px`
-  }, [at.y])
   return (
-    <div
-      ref={ref}
-      className="menu ctx-menu"
-      role="menu"
+    <ContextMenu
+      at={at}
+      onClose={onClose}
+      // Escape hands focus back to the deck the menu was opened on.
+      returnTo={(doc) =>
+        doc.querySelector<HTMLElement>(`.decks [data-deck-id="${CSS.escape(at.deckId)}"]`)
+      }
       aria-label="Deck menu"
-      data-no-shortcuts
-      onKeyDown={onMenuKeyDown}
-      style={{ left: at.x, top: at.y }}
       data-testid="deck-menu"
     >
       {web && (
         <>
-          <button role="menuitem" onClick={onPrepare}>
-            <AppWindow className="chk" size={16} />
+          <DropdownMenuItem icon={<AppWindow size={16} />} onClick={onPrepare}>
             Prepare…
-          </button>
-          <button role="menuitem" onClick={onEditUrl}>
-            <Link className="chk" size={16} />
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            icon={<Link size={16} />}
+            note={holdsFirst && 'HOLD first'}
+            onClick={onEditUrl}
+          >
             Edit URL
-            {holdsFirst && <span className="menu-note">HOLD first</span>}
-          </button>
-          <button role="menuitem" onClick={onReload}>
-            <RefreshCw className="chk" size={16} />
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            icon={<RefreshCw size={16} />}
+            note={holdsFirst && 'HOLD first'}
+            onClick={onReload}
+          >
             Reload
-            {holdsFirst && <span className="menu-note">HOLD first</span>}
-          </button>
-          <hr />
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
         </>
       )}
-      <button role="menuitem" onClick={onRename}>
-        <Pencil className="chk" size={16} />
+      <DropdownMenuItem icon={<Pencil size={16} />} shortcut="F2" onClick={onRename}>
         Rename…
-        <Kbd className="opt">F2</Kbd>
-      </button>
-      <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
-        <ArrowUp className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowUp size={16} />}
+        shortcut="Alt+↑"
+        disabled={!canUp}
+        onClick={() => onMove(-1)}
+      >
         Move up
-        <Kbd className="opt">Alt+↑</Kbd>
-      </button>
-      <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
-        <ArrowDown className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowDown size={16} />}
+        shortcut="Alt+↓"
+        disabled={!canDown}
+        onClick={() => onMove(1)}
+      >
         Move down
-        <Kbd className="opt">Alt+↓</Kbd>
-      </button>
-      <button role="menuitem" onClick={onAddSection}>
-        <ListPlus className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<ListPlus size={16} />} onClick={onAddSection}>
         Add section above
-      </button>
-      <button role="menuitem" onClick={onSound}>
-        <Volume2 className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<Volume2 size={16} />} onClick={onSound}>
         Sound…
-      </button>
+      </DropdownMenuItem>
       {powerPoint && (
         <>
-          <hr />
-          <button role="menuitem" onClick={onEdit}>
-            <SquarePen className="chk" size={16} />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem icon={<SquarePen size={16} />} onClick={onEdit}>
             Edit in {appName}
-          </button>
+          </DropdownMenuItem>
           {editing && (
-            <button role="menuitem" onClick={onEditDone}>
-              <Check className="chk" size={16} />
+            <DropdownMenuItem icon={<Check size={16} />} onClick={onEditDone}>
               Done editing
-            </button>
+            </DropdownMenuItem>
           )}
-          <button role="menuitem" disabled={edited !== true} onClick={onRevert}>
-            <RotateCcw className="chk" size={16} />
+          <DropdownMenuItem
+            icon={<RotateCcw size={16} />}
+            disabled={edited !== true}
+            onClick={onRevert}
+          >
             Revert to imported file
-          </button>
+          </DropdownMenuItem>
         </>
       )}
       {options.length > 0 && (
         <>
-          <hr />
-          <div role="group" aria-labelledby="deck-playback-label">
-            <span className="menu-label" id="deck-playback-label">
-              Playback
-            </span>
-            {options.map((o) => (
-              <button
-                key={o}
-                role="menuitemradio"
-                aria-checked={playback === o}
-                title={PLAYBACK_NAMES(appName)[o].hint}
-                onClick={() => onPlayback(o)}
-              >
-                {playback === o ? <Check className="chk" size={16} /> : <span className="chk" />}
-                {PLAYBACK_NAMES(appName)[o].name}
-              </button>
-            ))}
-          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup aria-labelledby="deck-playback-label">
+            <DropdownMenuLabel id="deck-playback-label">Playback</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={playback}>
+              {options.map((o) => (
+                <DropdownMenuRadioItem
+                  key={o}
+                  value={o}
+                  closeOnClick
+                  title={PLAYBACK_NAMES(appName)[o].hint}
+                  onClick={() => onPlayback(o)}
+                >
+                  {PLAYBACK_NAMES(appName)[o].name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
         </>
       )}
       {!web && (
         <>
-          <hr />
-          <div role="group" aria-labelledby="deck-fit-label">
-            <span className="menu-label" id="deck-fit-label">
-              Display mode
-            </span>
-            {DECK_FITS.map((f) => (
-              <button
-                key={f}
-                role="menuitemradio"
-                aria-checked={fit === f}
-                title={FIT_NAMES[f].hint}
-                onClick={() => onFit(f)}
-              >
-                {/* The check mark is the shape cue; the empty slot keeps the names aligned. */}
-                {fit === f ? <Check className="chk" size={16} /> : <span className="chk" />}
-                {FIT_NAMES[f].name}
-              </button>
-            ))}
-          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup aria-labelledby="deck-fit-label">
+            <DropdownMenuLabel id="deck-fit-label">Display mode</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={fit}>
+              {DECK_FITS.map((f) => (
+                <DropdownMenuRadioItem
+                  key={f}
+                  value={f}
+                  closeOnClick
+                  title={FIT_NAMES[f].hint}
+                  onClick={() => onFit(f)}
+                >
+                  {FIT_NAMES[f].name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
         </>
       )}
-      <hr />
-      <button role="menuitem" className="danger" onClick={onRemove}>
-        <Trash2 className="chk" size={16} />
+      <DropdownMenuSeparator />
+      <DropdownMenuItem icon={<Trash2 size={16} />} onClick={onRemove}>
         Remove deck…
-      </button>
-    </div>
+      </DropdownMenuItem>
+    </ContextMenu>
   )
 }
 
@@ -369,32 +369,26 @@ function AddMenu({
   onWeb(): void
   onSection(): void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useContextMenu(ref, '[data-testid="deck-add"], [data-testid="add-one"]', onClose)
   return (
-    <div
-      ref={ref}
-      className="menu ctx-menu"
-      role="menu"
+    <ContextMenu
+      at={at}
+      onClose={onClose}
+      returnTo={(doc) =>
+        doc.querySelector<HTMLElement>('[data-testid="deck-add"], [data-testid="add-one"]')
+      }
       aria-label="Add to this event"
-      data-no-shortcuts
-      onKeyDown={onMenuKeyDown}
-      style={{ left: at.x, top: at.y }}
       data-testid="add-menu"
     >
-      <button role="menuitem" onClick={onFiles}>
-        <Plus className="chk" size={16} />
+      <DropdownMenuItem icon={<Plus size={16} />} onClick={onFiles}>
         Add files
-      </button>
-      <button role="menuitem" onClick={onWeb}>
-        <Globe className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<Globe size={16} />} onClick={onWeb}>
         Add web page
-      </button>
-      <button role="menuitem" onClick={onSection}>
-        <ListPlus className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<ListPlus size={16} />} onClick={onSection}>
         Add section
-      </button>
-    </div>
+      </DropdownMenuItem>
+    </ContextMenu>
   )
 }
 

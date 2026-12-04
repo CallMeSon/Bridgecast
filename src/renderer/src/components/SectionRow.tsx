@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, EllipsisVertical, Pencil, Trash2 } from 'lucide-react'
 import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
-import { onMenuKeyDown, useContextMenu } from './menuNav'
-import { Kbd } from './ui/kbd'
+import { ContextMenu } from './ui/context-menu'
+import { DropdownMenuItem } from './ui/dropdown-menu'
 import { Input } from './ui/input'
 
 export interface SectionMenuAt {
@@ -30,39 +30,39 @@ export function SectionMenu({
   onRemove(): void
   onClose(): void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useContextMenu(ref, `.decks [data-section-id="${CSS.escape(at.sectionId)}"]`, onClose)
   return (
-    <div
-      ref={ref}
-      className="menu ctx-menu"
-      role="menu"
+    <ContextMenu
+      at={at}
+      onClose={onClose}
+      returnTo={(doc) =>
+        doc.querySelector<HTMLElement>(`.decks [data-section-id="${CSS.escape(at.sectionId)}"]`)
+      }
       aria-label="Section menu"
-      data-no-shortcuts
-      onKeyDown={onMenuKeyDown}
-      style={{ left: at.x, top: at.y }}
       data-testid="section-menu"
     >
-      <button role="menuitem" onClick={onRename}>
-        <Pencil className="chk" size={16} />
+      <DropdownMenuItem icon={<Pencil size={16} />} shortcut="F2" onClick={onRename}>
         Rename…
-        <Kbd className="opt">F2</Kbd>
-      </button>
-      <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
-        <ArrowUp className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowUp size={16} />}
+        shortcut="Alt+↑"
+        disabled={!canUp}
+        onClick={() => onMove(-1)}
+      >
         Move up
-        <Kbd className="opt">Alt+↑</Kbd>
-      </button>
-      <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
-        <ArrowDown className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowDown size={16} />}
+        shortcut="Alt+↓"
+        disabled={!canDown}
+        onClick={() => onMove(1)}
+      >
         Move down
-        <Kbd className="opt">Alt+↓</Kbd>
-      </button>
-      <button role="menuitem" className="danger" onClick={onRemove}>
-        <Trash2 className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<Trash2 size={16} />} onClick={onRemove}>
         Remove section
-      </button>
-    </div>
+      </DropdownMenuItem>
+    </ContextMenu>
   )
 }
 

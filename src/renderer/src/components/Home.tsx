@@ -25,7 +25,14 @@ import {
   saveGuideHidden,
   tutorialSteps
 } from '../tutorial'
-import { onMenuKeyDown } from './menuNav'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from './ui/dropdown-menu'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
@@ -78,12 +85,8 @@ export function Home(p: Props): React.JSX.Element {
   const [now] = useState(() => Date.now())
   const [menuOpen, setMenuOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
-  const filterBtn = useRef<HTMLButtonElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
   // The card whose More menu is open (one at a time).
   const [moreFor, setMoreFor] = useState<string | null>(null)
-  const moreMenu = useRef<HTMLDivElement>(null)
-  const moreBtns = useRef(new Map<string, HTMLButtonElement>())
   const choose = (next: Partial<HomePrefs>): void => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
@@ -107,41 +110,6 @@ export function Home(p: Props): React.JSX.Element {
     [p.events, p.summaries, prefs.tab, prefs.filter, query, p.airEvent, onAir]
   )
 
-  // The menu focuses its checked item, and closes on Esc (focus back to Filter) or a click away.
-  const closeMenu = (restore: boolean): void => {
-    setMenuOpen(false)
-    if (restore) filterBtn.current?.focus()
-  }
-  useEffect(() => {
-    if (!menuOpen) return
-    menuRef.current?.querySelector<HTMLElement>('[aria-checked=true]')?.focus()
-    const away = (e: PointerEvent): void => {
-      const t = e.target as Node
-      if (menuRef.current?.contains(t) || filterBtn.current?.contains(t)) return
-      setMenuOpen(false)
-    }
-    addEventListener('pointerdown', away, true)
-    return () => removeEventListener('pointerdown', away, true)
-  }, [menuOpen])
-
-  // The More menu focuses its first enabled item and closes on a click away.
-  useEffect(() => {
-    if (!moreFor) return
-    moreMenu.current?.querySelector<HTMLElement>('[role=menuitem]:not(:disabled)')?.focus()
-    const away = (e: PointerEvent): void => {
-      const t = e.target as Node
-      if (moreMenu.current?.contains(t) || moreBtns.current.get(moreFor)?.contains(t)) return
-      setMoreFor(null)
-    }
-    addEventListener('pointerdown', away, true)
-    return () => removeEventListener('pointerdown', away, true)
-  }, [moreFor])
-  const closeMore = (restore: boolean): void => {
-    const id = moreFor
-    setMoreFor(null)
-    if (restore && id) moreBtns.current.get(id)?.focus()
-  }
-
   const { onBack, onNew } = p
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -158,22 +126,8 @@ export function Home(p: Props): React.JSX.Element {
         }
         return
       }
-      if (moreFor && (moreMenu.current?.contains(el) || el === moreBtns.current.get(moreFor))) {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          setMoreFor(null)
-          moreBtns.current.get(moreFor)?.focus()
-        }
-        return
-      }
-      if (menuOpen && (menuRef.current?.contains(el) || el === filterBtn.current)) {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          setMenuOpen(false)
-          filterBtn.current?.focus()
-        }
-        return
-      }
+      // A menu owns the keyboard: its keys never reach N, / or Esc of this page.
+      if (el?.closest?.('[data-slot="menu-content"]')) return
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
       if (e.key === 'Escape') {
         e.preventDefault()
@@ -191,7 +145,7 @@ export function Home(p: Props): React.JSX.Element {
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [onBack, onNew, menuOpen, moreFor])
+  }, [onBack, onNew])
 
   const clearAll = (): void => {
     setQuery('')
@@ -292,20 +246,39 @@ export function Home(p: Props): React.JSX.Element {
                 Show the guide again
               </Button>
             )}
-            <Button
-              ref={filterBtn}
-              variant="outline"
-              size="sm"
-              id="home-filter"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-pressed={prefs.filter !== 'all'}
-              onClick={() => setMenuOpen((o) => !o)}
-              data-testid="home-filter"
-            >
-              <Funnel size={14} aria-hidden="true" />
-              {FILTER_LABEL[prefs.filter]}
-            </Button>
+            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    id="home-filter"
+                    aria-pressed={prefs.filter !== 'all'}
+                    data-testid="home-filter"
+                  />
+                }
+              >
+                <Funnel size={14} aria-hidden="true" />
+                {FILTER_LABEL[prefs.filter]}
+              </DropdownMenuTrigger>
+              {menuOpen && (
+                <DropdownMenuContent size="sm" aria-label="Filter events">
+                  <DropdownMenuRadioGroup value={prefs.filter}>
+                    {FILTERS.map((f) => (
+                      <DropdownMenuRadioItem
+                        key={f}
+                        value={f}
+                        mark="dot"
+                        closeOnClick
+                        onClick={() => choose({ filter: f })}
+                      >
+                        <span>{FILTER_ITEM[f]}</span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              )}
+            </DropdownMenu>
             <ToggleGroup
               aria-label="View"
               value={prefs.layout}
@@ -320,30 +293,6 @@ export function Home(p: Props): React.JSX.Element {
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
-          {menuOpen && (
-            <div
-              ref={menuRef}
-              className="menu"
-              role="menu"
-              aria-label="Filter events"
-              onKeyDown={onMenuKeyDown}
-            >
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  role="menuitemradio"
-                  aria-checked={prefs.filter === f}
-                  onClick={() => {
-                    choose({ filter: f })
-                    closeMenu(true)
-                  }}
-                >
-                  <span className="rd" />
-                  <span>{FILTER_ITEM[f]}</span>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         <div
@@ -418,70 +367,42 @@ export function Home(p: Props): React.JSX.Element {
                       <p>{eventSubLine(ev, s, now)}</p>
                     </div>
                   </button>
-                  <button
-                    ref={(el) => {
-                      if (el) moreBtns.current.set(ev.id, el)
-                      else moreBtns.current.delete(ev.id)
-                    }}
-                    className="evmore"
-                    aria-label={`More actions for ${ev.name}`}
-                    aria-haspopup="menu"
-                    aria-expanded={moreFor === ev.id}
-                    title="More actions"
-                    data-testid="home-more"
-                    onClick={() => setMoreFor((m) => (m === ev.id ? null : ev.id))}
+                  <DropdownMenu
+                    open={moreFor === ev.id}
+                    onOpenChange={(o) => setMoreFor(o ? ev.id : null)}
                   >
-                    <Ellipsis size={20} strokeWidth={2.5} aria-hidden="true" />
-                  </button>
-                  {moreFor === ev.id && (
-                    <div
-                      ref={moreMenu}
-                      className="menu evmenu"
-                      role="menu"
-                      aria-label={`Actions for ${ev.name}`}
-                      onKeyDown={onMenuKeyDown}
+                    <DropdownMenuTrigger
+                      className="evmore"
+                      aria-label={`More actions for ${ev.name}`}
+                      title="More actions"
+                      data-testid="home-more"
                     >
-                      <button
-                        role="menuitem"
-                        onClick={() => {
-                          closeMore(false)
-                          p.onOpen(ev.id)
-                        }}
-                      >
-                        Open
-                      </button>
-                      {ev.archived ? (
-                        <button
-                          role="menuitem"
-                          data-testid="home-unarchive"
-                          onClick={() => {
-                            closeMore(true)
-                            p.onArchive(ev.id, false)
-                          }}
-                        >
-                          Unarchive
-                        </button>
-                      ) : (
-                        <button
-                          role="menuitem"
-                          className={live ? 'has-note' : undefined}
-                          disabled={live}
-                          data-testid="home-archive"
-                          onClick={() => {
-                            closeMore(true)
-                            p.onArchive(ev.id, true)
-                          }}
-                        >
-                          Archive
-                          {live && (
-                            <span className="menu-note">
-                              On air. Take a slide of another event first.
-                            </span>
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  )}
+                      <Ellipsis size={20} strokeWidth={2.5} aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    {moreFor === ev.id && (
+                      <DropdownMenuContent aria-label={`Actions for ${ev.name}`}>
+                        <DropdownMenuItem onClick={() => p.onOpen(ev.id)}>Open</DropdownMenuItem>
+                        {ev.archived ? (
+                          <DropdownMenuItem
+                            data-testid="home-unarchive"
+                            onClick={() => p.onArchive(ev.id, false)}
+                          >
+                            Unarchive
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem
+                            disabled={live}
+                            note={live && 'On air. Take a slide of another event first.'}
+                            noteBelow
+                            data-testid="home-archive"
+                            onClick={() => p.onArchive(ev.id, true)}
+                          >
+                            Archive
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    )}
+                  </DropdownMenu>
                 </div>
               )
             })

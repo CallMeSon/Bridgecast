@@ -104,10 +104,11 @@ import { ZOOM_OFF } from '../../shared/zoom'
 
 let importSeq = 0
 const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
-// What counts as a dialog or an open list being open (the shortcuts wait for it). Not the
-// role=dialog popovers (Output, Deck sound): they own their keys and are not modal.
+// What counts as a dialog, a menu or an open list being open (the shortcuts wait for it). Not
+// the role=dialog popovers (Output, Deck sound): they own their keys and are not modal. Base UI
+// keeps closed popups in the DOM, so every selector needs data-open.
 const MODAL =
-  'dialog[open], [data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open], [data-slot="select-content"][data-open]'
+  'dialog[open], [data-slot="dialog-content"][data-open], [data-slot="select-content"][data-open], [data-slot="menu-content"][data-open]'
 
 /**
  * `skipHome` (PPT_SKIP_HOME=1, e2e only) opens the console instead of Home. `skipTour`

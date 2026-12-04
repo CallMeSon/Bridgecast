@@ -1,10 +1,19 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { Check, PanelsTopLeft, RotateCcw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { PanelsTopLeft, RotateCcw } from 'lucide-react'
 import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
-import { listenOperatorWindows } from '../operator-windows'
-import { onMenuKeyDown } from './menuNav'
 import { Button } from './ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from './ui/dropdown-menu'
 
 export interface LayoutItem {
   id: string
@@ -39,135 +48,72 @@ export interface ViewMenuProps {
  */
 export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
   const [state, setState] = useState<'closed' | 'menu' | 'confirm'>('closed')
-  const root = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const pop = useRef<HTMLDivElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
-  const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const shown = state !== 'closed'
   const active = p.layouts.items.find((l) => l.id === p.layouts.activeId)
   const saved = active?.kind === 'saved'
   const newer = p.layouts.readOnly ? NEWER : undefined
 
-  // Focus goes into the menu on open (arrows work at once) and to Cancel on the question.
+  // Focus goes to Cancel on the question (the menu focuses its own first item).
   useEffect(() => {
-    if (state === 'menu') pop.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
     if (state === 'confirm') cancel.current?.focus()
   }, [state])
 
-  useEffect(() => {
-    if (!shown) return
-    const away = (e: PointerEvent): void => {
-      if (!root.current?.contains(e.target as Node)) setState('closed')
-    }
-    // Keys from anywhere else (a pop-out) go to this menu, not to Next / Black; Escape closes it.
-    const owns = (e: KeyboardEvent): void => {
-      if (e.key === 'Tab' || root.current?.contains(e.target as Node)) return
-      e.stopPropagation()
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      setState('closed')
-    }
-    const offAway = listenOperatorWindows('pointerdown', away, true)
-    const offKeys = listenOperatorWindows('keydown', owns, true)
-    return () => {
-      offAway()
-      offKeys()
-    }
-  }, [shown])
-
-  // A mouse click leaves no focus behind (the next Space is still Next); the keyboard gets the chip.
-  const done = (e: React.MouseEvent): void => {
-    setState('closed')
-    if (e.detail === 0) trigger.current?.focus()
-    else (e.currentTarget.ownerDocument.activeElement as HTMLElement | null)?.blur()
-  }
+  const close = (): void => setState('closed')
 
   return (
-    <div ref={root} className="view-menu">
-      <button
+    <DropdownMenu open={shown} onOpenChange={(o) => setState(o ? 'menu' : 'closed')}>
+      <DropdownMenuTrigger
         ref={trigger}
-        type="button"
         className="output-chip view-chip"
         data-testid="view-chip"
         aria-label="View"
         title={`View: ${p.sourceName}`}
-        aria-haspopup="menu"
-        aria-expanded={shown}
-        aria-controls={shown ? id : undefined}
-        // A mouse press leaves no focus on the chip.
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setState((s) => (s === 'closed' ? 'menu' : 'closed'))}
       >
         <PanelsTopLeft size={16} aria-hidden="true" />
-      </button>
+      </DropdownMenuTrigger>
       {shown && (
-        <div
-          ref={pop}
-          id={id}
-          className="menu view-pop"
+        <DropdownMenuContent
           role={state === 'menu' ? 'menu' : 'alertdialog'}
           aria-label={state === 'menu' ? 'View' : 'Reset layout'}
-          data-no-shortcuts
           data-testid="view-menu"
+          // On the question Tab leaves: the menu closes and the focus moves on from the chip.
           onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              e.stopPropagation()
-              setState('closed')
-              trigger.current?.focus()
-              return
-            }
-            // Tab leaves: the menu closes and the focus moves on from the chip.
-            if (e.key === 'Tab') {
-              setState('closed')
-              trigger.current?.focus()
-              return
-            }
-            if (state === 'menu') onMenuKeyDown(e)
+            if (e.key !== 'Tab' || state !== 'confirm') return
+            setState('closed')
+            trigger.current?.focus()
           }}
         >
           {state === 'menu' ? (
             <>
-              <span className="menu-label" aria-hidden="true">
-                Layouts
-              </span>
-              {p.layouts.items.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={l.id === p.layouts.activeId}
-                  data-layout={l.id}
-                  onClick={(e) => {
-                    p.onSwitch(l.id)
-                    done(e)
-                  }}
-                >
-                  <span className="chk">
-                    {l.id === p.layouts.activeId && <Check size={14} aria-hidden="true" />}
-                  </span>
-                  <span>
-                    {l.name}
-                    {l.broken && ' (broken)'}
-                    {l.id === p.layouts.activeId && p.layouts.modified && ' (modified)'}
-                  </span>
-                </button>
-              ))}
-              <hr />
-              <button
-                type="button"
-                role="menuitem"
+              <DropdownMenuLabel aria-hidden="true">Layouts</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={p.layouts.activeId}>
+                {p.layouts.items.map((l) => (
+                  <DropdownMenuRadioItem
+                    key={l.id}
+                    value={l.id}
+                    data-layout={l.id}
+                    closeOnClick
+                    onClick={() => p.onSwitch(l.id)}
+                  >
+                    <span>
+                      {l.name}
+                      {l.broken && ' (broken)'}
+                      {l.id === p.layouts.activeId && p.layouts.modified && ' (modified)'}
+                    </span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                icon={null}
                 disabled={p.layouts.readOnly}
                 title={newer}
-                onClick={(e) => {
-                  p.onSaveAs()
-                  done(e)
-                }}
+                onClick={p.onSaveAs}
               >
-                <span className="chk" />
                 Save current layout as...
-              </button>
+              </DropdownMenuItem>
               {(
                 [
                   ['Save changes', !saved || !p.layouts.modified, p.onSaveChanges],
@@ -175,52 +121,38 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                   ['Delete...', !saved, () => p.onDelete(p.layouts.activeId)]
                 ] as const
               ).map(([label, off, run]) => (
-                <button
+                <DropdownMenuItem
                   key={label}
-                  type="button"
-                  role="menuitem"
+                  icon={null}
                   disabled={off || p.layouts.readOnly}
                   title={newer}
-                  onClick={(e) => {
-                    run()
-                    done(e)
-                  }}
+                  onClick={run}
                 >
-                  <span className="chk" />
                   {label}
-                </button>
+                </DropdownMenuItem>
               ))}
-              <hr />
-              <span className="menu-label" aria-hidden="true">
-                Panels
-              </span>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel aria-hidden="true">Panels</DropdownMenuLabel>
               {PANELS.map(({ id: panel, title, locked }) => (
-                <button
+                <DropdownMenuCheckboxItem
                   key={panel}
-                  type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={p.open.has(panel)}
-                  aria-disabled={locked || undefined}
+                  checked={p.open.has(panel)}
+                  disabled={locked}
+                  closeOnClick
                   data-panel={panel}
-                  onClick={(e) => {
-                    if (locked) return
-                    p.onChoosePanel(panel)
-                    done(e)
-                  }}
+                  onClick={() => p.onChoosePanel(panel)}
                 >
-                  <span className="chk">
-                    {p.open.has(panel) && <Check size={14} aria-hidden="true" />}
-                  </span>
                   {title}
-                </button>
+                </DropdownMenuCheckboxItem>
               ))}
-              <hr />
-              <button type="button" role="menuitem" onClick={() => setState('confirm')}>
-                <span className="chk">
-                  <RotateCcw size={14} aria-hidden="true" />
-                </span>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                icon={<RotateCcw size={14} aria-hidden="true" />}
+                closeOnClick={false}
+                onClick={() => setState('confirm')}
+              >
                 Reset layout
-              </button>
+              </DropdownMenuItem>
             </>
           ) : (
             <div className="view-confirm">
@@ -229,15 +161,15 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                 them.
               </p>
               <span className="actions">
-                <Button ref={cancel} variant="outline" onClick={(e) => done(e)}>
+                <Button ref={cancel} variant="outline" onClick={close}>
                   Cancel
                 </Button>
                 <Button
                   variant="outline"
                   data-testid="view-reset-yes"
-                  onClick={(e) => {
+                  onClick={() => {
                     p.onReset()
-                    done(e)
+                    close()
                   }}
                 >
                   Reset
@@ -245,8 +177,8 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
               </span>
             </div>
           )}
-        </div>
+        </DropdownMenuContent>
       )}
-    </div>
+    </DropdownMenu>
   )
 }

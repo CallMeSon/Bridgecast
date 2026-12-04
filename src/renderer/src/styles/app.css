@@ -153,15 +153,6 @@ header > .evtabs {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-/* .menu.tab-menu: outranks the later .menu rule; above Home (z 5), which covers the header. */
-.menu.tab-menu {
-  left: auto;
-  right: 0;
-  z-index: 20;
-  max-width: 320px;
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-}
 .tab-menu .tn {
   min-width: 0;
   overflow: hidden;
@@ -288,13 +279,6 @@ header > .evtabs {
 .menu button kbd {
   margin-left: auto;
 }
-/* Short consequence of a menu item (Reload on air: HOLD first). */
-.menu button .menu-note {
-  margin-left: auto;
-  padding-left: 12px;
-  font-size: 12px;
-  color: var(--text-3);
-}
 /* Name of a group of choices inside a menu (Display mode); the checked one is bold and ticked. */
 .menu .menu-label {
   display: block;
@@ -307,13 +291,6 @@ header > .evtabs {
 }
 .menu button:focus-visible {
   outline-offset: -2px;
-}
-.menu.ctx-menu {
-  position: fixed;
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  min-width: 180px;
-  z-index: 20;
 }
 
 /* inputs */
@@ -3088,23 +3065,6 @@ footer .empty {
   align-items: center;
   gap: 8px;
 }
-.lhead .menu {
-  left: auto;
-  right: 0;
-  top: 44px;
-  width: 200px;
-  min-width: 0;
-}
-.menu .rd {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: var(--r-round);
-  box-shadow: inset 0 0 0 1.5px var(--edge);
-}
-.menu [aria-checked='true'] .rd {
-  box-shadow: inset 0 0 0 4px var(--text);
-}
 .evgrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -3230,12 +3190,6 @@ footer .empty {
   background: var(--raised);
   color: var(--text);
 }
-.evc .evmenu {
-  top: calc(var(--h-sm) + 12px);
-  left: auto;
-  right: 8px;
-  width: 230px;
-}
 .menu button:disabled {
   color: var(--text-3);
   cursor: default;
@@ -3243,20 +3197,9 @@ footer .empty {
 .menu button:disabled:hover {
   background: transparent;
 }
-.menu button.has-note {
-  flex-wrap: wrap;
-}
-.menu button.has-note .menu-note {
-  flex-basis: 100%;
-  margin-left: 0;
-  padding-left: 0;
-}
 .evgrid.list .evmore {
   top: 50%;
   transform: translateY(-50%);
-}
-.evgrid.list .evc .evmenu {
-  top: calc(50% + var(--h-sm) / 2 + 4px);
 }
 .evgrid.list .evf {
   padding-right: calc(var(--h-sm) + 16px);
@@ -3592,8 +3535,7 @@ button > svg,
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
   /* The app's Reduce motion setting (data-reduce-motion) turns these off as well. */
-  :root:not([data-reduce-motion]) .menu,
-  :root:not([data-reduce-motion]) .ctx-menu {
+  :root:not([data-reduce-motion]) .menu {
     animation: pop-in 0.15s var(--ease-out) both;
   }
   :root:not([data-reduce-motion]) .toast {
@@ -4354,33 +4296,11 @@ button > svg,
 }
 
 /* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
-.view-menu {
-  position: relative;
-  flex: none;
-}
 .view-chip {
+  flex: none;
   width: var(--h-sm);
   padding: 0;
   justify-content: center;
-}
-/* A tall menu scrolls inside the window. */
-.menu.view-pop {
-  left: auto;
-  right: 0;
-  min-width: 232px;
-  z-index: 20;
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-}
-.view-pop [role='menuitemcheckbox'][aria-checked='true'] {
-  font-weight: 600;
-}
-.view-pop [aria-disabled='true'] {
-  color: var(--text-3);
-  cursor: default;
-}
-.view-pop [aria-disabled='true']:hover {
-  background: none;
 }
 .view-confirm {
   display: flex;
@@ -4393,11 +4313,6 @@ button > svg,
 .view-confirm p {
   margin: 0;
 }
-.menu .view-confirm [data-slot='button'] {
-  width: auto;
-  justify-content: center;
-  text-align: center;
-}
 .view-confirm .actions {
   display: flex;
   gap: 8px;
@@ -4406,7 +4321,7 @@ button > svg,
 /* The View chip takes 36 px of the header: under 1280 it sits close to the clicker chip and an
    event tab may shrink to 96 px (the tab list and the on-air tab still fit side by side). */
 @media (max-width: 1279px) {
-  .view-menu {
+  .view-chip {
     margin-left: -4px;
   }
   .otab {

@@ -853,11 +853,11 @@ async function behaviourChecks(win, tally, pos) {
     await dmenu.getByRole('menuitem', { name: /Move up/ }).isDisabled(),
     'Move up is disabled on the first deck'
   )
-  await win.keyboard.press('ArrowDown')
-  check(
-    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent)),
-    'ArrowDown goes from Rename to Move down'
-  )
+  // The disabled Move up is a stop too (it stays focusable, so its state is readable).
+  const onMoveDown = async () =>
+    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent))
+  for (let i = 0; i < 4 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
+  check(await onMoveDown(), 'ArrowDown goes down the menu to Move down')
   await dmenu.getByRole('menuitem', { name: /Move down/ }).click()
   await win.waitForFunction((id) => {
     const first = document.querySelector('[data-testid=decks] .deck[data-deck-id]')

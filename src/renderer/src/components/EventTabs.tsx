@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, LayoutGrid, Plus, X } from 'lucide-react'
 import type { EventMeta } from '../../../shared/types'
 import type { Tally } from '../model'
-import { onMenuKeyDown, menuItems } from './menuNav'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from './ui/dropdown-menu'
 import { StatusTag } from './StatusTag'
 import { stickyPadding } from './tab-overflow'
 
@@ -41,8 +47,6 @@ export function EventTabs({
   onNew
 }: Props): React.JSX.Element {
   const list = useRef<HTMLDivElement>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
-  const trigger = useRef<HTMLButtonElement>(null)
   const [overflowing, setOverflowing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -103,34 +107,6 @@ export function EventTabs({
       el.removeEventListener('scroll', measure)
     }
   }, [ids.length, events])
-
-  useEffect(() => {
-    if (!menuOpen || !overflowing) return
-    const items = menuRef.current ? menuItems(menuRef.current) : []
-    ;(items.find((i) => i.getAttribute('aria-checked') === 'true') ?? items[0])?.focus()
-    const doc = menuRef.current?.ownerDocument ?? document // main-window-only: header menu
-    const win = doc.defaultView!
-    const close = (e: Event): void => {
-      if (e.type === 'keydown') {
-        if ((e as KeyboardEvent).key !== 'Escape') return
-        trigger.current?.focus()
-      } else if (
-        // A resize targets the window, not a node: it falls through and closes the menu.
-        e.target instanceof Node &&
-        (menuRef.current?.contains(e.target) || trigger.current?.contains(e.target))
-      )
-        return
-      setMenuOpen(false)
-    }
-    doc.addEventListener('keydown', close)
-    doc.addEventListener('mousedown', close)
-    win.addEventListener('resize', close)
-    return () => {
-      doc.removeEventListener('keydown', close)
-      doc.removeEventListener('mousedown', close)
-      win.removeEventListener('resize', close)
-    }
-  }, [menuOpen, overflowing])
 
   // A vertical wheel over the list scrolls it sideways.
   const onWheel = (e: React.WheelEvent<HTMLDivElement>): void => {
@@ -238,49 +214,48 @@ export function EventTabs({
         })}
       </div>
       {overflowing && (
-        <button
-          ref={trigger}
-          className="tab-overflow"
-          data-testid="tab-overflow"
-          aria-label="All open events"
-          title="All open events"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-        >
-          <ChevronDown size={16} />
-        </button>
-      )}
-      {menuOpen && overflowing && (
-        <div
-          ref={menuRef}
-          className="menu tab-menu"
-          role="menu"
-          aria-label="All open events"
-          data-no-shortcuts
-          onKeyDown={onMenuKeyDown}
-        >
-          {tabs.map((ev) => {
-            const live = ev.id === airEvent && airState !== 'idle'
-            return (
-              <button
-                key={ev.id}
-                role="menuitemradio"
-                aria-checked={ev.id === selected}
-                aria-label={live ? `${ev.name}, on air` : ev.name}
-                onClick={() => {
-                  setMenuOpen(false)
-                  onSelect(ev.id)
-                }}
-              >
-                <span className="tn">{ev.name}</span>
-                {live && (
-                  <StatusTag kind={airState as Exclude<Tally, 'idle'>} variant="icon" size="sm" />
-                )}
-              </button>
-            )
-          })}
-        </div>
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} closeOnResize>
+          <DropdownMenuTrigger
+            className="tab-overflow"
+            data-testid="tab-overflow"
+            aria-label="All open events"
+            title="All open events"
+          >
+            <ChevronDown size={16} />
+          </DropdownMenuTrigger>
+          {menuOpen && (
+            <DropdownMenuContent
+              size="tabs"
+              className="tab-menu"
+              aria-label="All open events"
+              data-testid="tab-menu"
+            >
+              <DropdownMenuRadioGroup value={selected ?? ''}>
+                {tabs.map((ev) => {
+                  const live = ev.id === airEvent && airState !== 'idle'
+                  return (
+                    <DropdownMenuRadioItem
+                      key={ev.id}
+                      value={ev.id}
+                      closeOnClick
+                      aria-label={live ? `${ev.name}, on air` : ev.name}
+                      onClick={() => onSelect(ev.id)}
+                    >
+                      <span className="tn">{ev.name}</span>
+                      {live && (
+                        <StatusTag
+                          kind={airState as Exclude<Tally, 'idle'>}
+                          variant="icon"
+                          size="sm"
+                        />
+                      )}
+                    </DropdownMenuRadioItem>
+                  )
+                })}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          )}
+        </DropdownMenu>
       )}
       <button
         className="newbtn"

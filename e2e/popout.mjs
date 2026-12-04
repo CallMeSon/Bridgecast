@@ -738,6 +738,82 @@ try {
     check('...and no page error', pageErrors.length === errs0, pageErrors.slice(errs0).join(' | '))
   })
 
+  await section('Menus in a pop-out: keys, a 400x300 window, the window closing', async () => {
+    const pop = await popOut('decks')
+    await app.evaluate(({ BrowserWindow }, url) => {
+      BrowserWindow.getAllWindows()
+        .find((x) => x.webContents.getURL().startsWith(url))
+        ?.setSize(400, 300)
+    }, POPOUT_URL)
+    await sleep(600)
+    const p0 = await programKey()
+    await pop.locator('.deck').first().click({ button: 'right' })
+    const menu = pop.locator('[data-testid=deck-menu]')
+    await menu.waitFor({ timeout: 3000 })
+    await sleep(500)
+    const fit = await menu.evaluate((m) => {
+      const r = m.getBoundingClientRect()
+      return {
+        inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        // Too tall for the window: it scrolls inside, it is never cut off.
+        scrolls: m.scrollHeight > m.clientHeight,
+        w: innerWidth,
+        h: innerHeight
+      }
+    })
+    if (shots) await pop.screenshot({ path: path.join(shots, 'menu-popout-400x300.png') })
+    check('the window is 400x300', fit.w <= 400 && fit.h <= 300, JSON.stringify(fit))
+    check(
+      'a menu fits a 400x300 pop-out (and scrolls when it is taller)',
+      fit.inside,
+      JSON.stringify(fit)
+    )
+    check(
+      'no show shortcut fires through an open menu in a pop-out (keys in the menu)',
+      await (async () => {
+        for (const k of [' ', 'ArrowRight', 'ArrowLeft', 'f', 'b', 'k', 'n', 'd'])
+          await pop.keyboard.press(k)
+        return (await programKey()) === p0 && (await menu.count()) === 1
+      })()
+    )
+    // A key whose target is not the menu (focus elsewhere in the window) is held back as well.
+    await pop.evaluate(() => {
+      for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n', 'd'])
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+    await sleep(300)
+    check('...and a key aimed at the window body', (await programKey()) === p0)
+    // A menu in the main window holds back keys of the pop-out, and the other way round.
+    await pop.keyboard.press('Escape')
+    await sleep(200)
+    check('Escape closes the menu in the pop-out', (await menu.count()) === 0)
+    await win.locator('[data-testid=view-chip]').click()
+    await win.locator('[data-testid=view-menu]').waitFor({ timeout: 3000 })
+    await pop.evaluate(() => {
+      for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n', 'd'])
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+    await sleep(300)
+    check(
+      'a View menu open in main holds back the keys of the pop-out',
+      (await programKey()) === p0
+    )
+    await win.keyboard.press('Escape')
+    // The window closes with a menu open: nothing is left in main, the panel is back.
+    await pop.locator('.deck').first().click({ button: 'right' })
+    await menu.waitFor({ timeout: 3000 })
+    const errs = pageErrors.length
+    await closeWindow()
+    await waitPopouts(0)
+    await sleep(600)
+    check(
+      'a menu of a pop-out closes with its window: none in main, panel docked back',
+      (await win.locator('[data-slot=menu-content]').count()) === 0 &&
+        (await where('decks'))?.type === 'grid' &&
+        pageErrors.length === errs
+    )
+  })
+
   await section('Audio in a pop-out', async () => {
     const master0 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
     const pop = await popOut('audio')

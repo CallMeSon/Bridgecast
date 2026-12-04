@@ -39,3 +39,26 @@ export function useCloseOnWindowLeave(onClose: () => void): void {
     return operatorWindows.each((w) => (w === win ? () => close.current() : undefined))
   }, [container])
 }
+
+/**
+ * Close a menu when its window loses focus (W-B5), and optionally when it is resized (a point
+ * anchor would be stale). The window is the one the menu is in, a pop-out has its own.
+ */
+export function useCloseOnWindowEvents(open: boolean, onClose: () => void, resize = false): void {
+  const container = usePortalContainer()
+  const close = React.useRef(onClose)
+  React.useLayoutEffect(() => {
+    close.current = onClose
+  })
+  React.useEffect(() => {
+    const win = container?.ownerDocument.defaultView ?? window
+    if (!open) return
+    const off = (): void => close.current()
+    win.addEventListener('blur', off)
+    if (resize) win.addEventListener('resize', off)
+    return () => {
+      win.removeEventListener('blur', off)
+      win.removeEventListener('resize', off)
+    }
+  }, [open, container, resize])
+}

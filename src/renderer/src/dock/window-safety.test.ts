@@ -34,7 +34,6 @@ const FILES = [
     'SlideLayers',
     'ZoomControls'
   ].map((n) => `${n}.tsx`),
-  'menuNav.ts',
   join('..', 'dock', 'panel-components.tsx')
 ]
 
