@@ -1,3 +1,5 @@
+import { Switch as UiSwitch } from './ui/switch'
+
 interface Props {
   id: string
   /** Id of the element that names the switch (a visible label or title). */
@@ -12,7 +14,7 @@ interface Props {
 
 /**
  * The one on/off switch: the track with its knob plus the state spelled out, so the
- * state never rests on position or color alone. 40x24 px target.
+ * state never rests on position or color alone.
  */
 export function Switch({
   id,
@@ -25,23 +27,17 @@ export function Switch({
 }: Props): React.JSX.Element {
   return (
     <span className="switch-ctl">
-      <button
+      <UiSwitch
         id={id}
-        // Never a submit button: inside a form (New event) a click must only flip the switch.
-        type="button"
-        className="switch"
-        role="switch"
-        aria-checked={checked}
+        checked={checked}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         aria-disabled={disabled || undefined}
         data-testid={testId}
-        onClick={() => {
-          if (!disabled) onChange(!checked)
+        onCheckedChange={(next) => {
+          if (!disabled) onChange(next)
         }}
-      >
-        <span className="knob" />
-      </button>
+      />
       <span className="switch-label" aria-hidden="true">
         {checked ? 'On' : 'Off'}
       </span>

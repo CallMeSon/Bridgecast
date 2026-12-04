@@ -1,5 +1,7 @@
 import { useRenderCount } from '../render-count'
 import { Button } from './ui/button'
+import { Kbd } from './ui/kbd'
+import { Progress } from './ui/progress'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DotsThreeVerticalIcon,
@@ -260,17 +262,17 @@ function DeckMenu({
       <button role="menuitem" onClick={onRename}>
         <PencilSimpleIcon className="chk" size={16} />
         Rename…
-        <kbd className="opt">F2</kbd>
+        <Kbd className="opt">F2</Kbd>
       </button>
       <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
         <ArrowUpIcon className="chk" size={16} />
         Move up
-        <kbd className="opt">Alt+↑</kbd>
+        <Kbd className="opt">Alt+↑</Kbd>
       </button>
       <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
         <ArrowDownIcon className="chk" size={16} />
         Move down
-        <kbd className="opt">Alt+↓</kbd>
+        <Kbd className="opt">Alt+↓</Kbd>
       </button>
       <button role="menuitem" onClick={onAddSection}>
         <ListPlusIcon className="chk" size={16} />
@@ -1259,16 +1261,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               </span>
               <span className="n">{x.percent}%</span>
               <span className="meta">{importMeta(x.percent)}</span>
-              <span
-                className="bar"
-                role="progressbar"
-                aria-label={`Importing ${x.name}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={x.percent}
-              >
-                <i style={{ '--p': x.percent / 100 } as React.CSSProperties} />
-              </span>
+              <Progress className="bar" value={x.percent} aria-label={`Importing ${x.name}`} />
             </div>
           )
         )}

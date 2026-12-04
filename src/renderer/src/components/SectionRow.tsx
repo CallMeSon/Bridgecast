@@ -9,6 +9,7 @@ import {
 import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
 import { onMenuKeyDown, useContextMenu } from './menuNav'
+import { Kbd } from './ui/kbd'
 
 export interface SectionMenuAt {
   sectionId: string
@@ -50,17 +51,17 @@ export function SectionMenu({
       <button role="menuitem" onClick={onRename}>
         <PencilSimpleIcon className="chk" size={16} />
         Rename…
-        <kbd className="opt">F2</kbd>
+        <Kbd className="opt">F2</Kbd>
       </button>
       <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
         <ArrowUpIcon className="chk" size={16} />
         Move up
-        <kbd className="opt">Alt+↑</kbd>
+        <Kbd className="opt">Alt+↑</Kbd>
       </button>
       <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
         <ArrowDownIcon className="chk" size={16} />
         Move down
-        <kbd className="opt">Alt+↓</kbd>
+        <Kbd className="opt">Alt+↓</Kbd>
       </button>
       <button role="menuitem" className="danger" onClick={onRemove}>
         <TrashIcon className="chk" size={16} />

@@ -8,7 +8,9 @@ import {
 import type { ReleaseNotesLine } from '../../../shared/update'
 import type { UpdateView } from '../update-ui'
 import { ReleaseNotes } from './ReleaseNotes'
+import { Alert, AlertDescription, AlertTitle } from './ui/alert'
 import { Button } from './ui/button'
+import { Progress } from './ui/progress'
 
 /**
  * One banner per update version, shown under the header. It never takes focus:
@@ -37,11 +39,17 @@ export function UpdateBanner({
         ? WarningCircleIcon
         : CheckCircleIcon
   return (
-    <div className="update-banner" role="status" data-testid="update-banner" data-update-ui>
+    <Alert
+      variant="popover"
+      className="update-banner"
+      role="status"
+      data-testid="update-banner"
+      data-update-ui
+    >
       <Icon className="ph" size={20} aria-hidden="true" />
       <div className="update-copy">
-        <strong className="update-title">{banner.title}</strong>
-        <span className="update-detail">{banner.detail}</span>
+        <AlertTitle className="update-title">{banner.title}</AlertTitle>
+        <AlertDescription className="update-detail">{banner.detail}</AlertDescription>
         {banner.primaryDisabledReason && (
           <span className="update-reason" data-testid="update-on-air-reason">
             {banner.primaryDisabledReason}
@@ -63,16 +71,11 @@ export function UpdateBanner({
         )}
       </div>
       {view.progress !== null && (
-        <div
+        <Progress
           className="update-progress"
-          role="progressbar"
+          value={Math.max(0, Math.min(100, Math.round(view.progress)))}
           aria-label="Download progress"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.max(0, Math.min(100, Math.round(view.progress)))}
-        >
-          <span style={{ width: `${Math.max(0, Math.min(100, view.progress))}%` }} />
-        </div>
+        />
       )}
       <div className="update-actions">
         {banner.primary && (
@@ -110,6 +113,6 @@ export function UpdateBanner({
           </Button>
         )}
       </div>
-    </div>
+    </Alert>
   )
 }

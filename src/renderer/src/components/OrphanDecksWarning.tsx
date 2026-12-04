@@ -1,5 +1,6 @@
 import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import type { OrphanDeck } from '../../../shared/ipc'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
 import { Button } from './ui/button'
 
 /**
@@ -18,19 +19,19 @@ export function OrphanDecksWarning({
 }): React.JSX.Element | null {
   if (orphans.length === 0) return null
   return (
-    <div className="action-error" role="alert" data-testid="orphan-decks">
+    <Alert variant="banner" className="action-error" role="alert" data-testid="orphan-decks">
       <WarningCircleIcon className="ph" size={20} />
       <div className="txt">
-        <strong>
+        <AlertTitle>
           {orphans.length === 1
             ? '1 deck was found on disk but is missing from its event.'
             : `${orphans.length} decks were found on disk but are missing from their events.`}
-        </strong>
-        <span>
+        </AlertTitle>
+        <AlertDescription>
           It was not deleted. Put it back at the end of its event to use it again.
           {orphans.some((o) => o.eventId === null) &&
             ' A deck whose event no longer exists cannot be put back automatically.'}
-        </span>
+        </AlertDescription>
         <div className="actions orphan-decks-actions">
           {orphans.map((o) => (
             <Button
@@ -51,10 +52,12 @@ export function OrphanDecksWarning({
           ))}
         </div>
       </div>
-      <Button variant="outline" size="sm" aria-label="Dismiss" onClick={onDismiss}>
-        <XIcon size={14} />
-        Dismiss
-      </Button>
-    </div>
+      <AlertAction>
+        <Button variant="outline" size="sm" aria-label="Dismiss" onClick={onDismiss}>
+          <XIcon size={14} />
+          Dismiss
+        </Button>
+      </AlertAction>
+    </Alert>
   )
 }

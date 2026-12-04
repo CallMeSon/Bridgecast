@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { PauseCircleIcon } from '@phosphor-icons/react'
 import { WEB_HOLD_NAVIGATING_TEXT, WEB_HOLD_TEXT } from '../model'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
 import { Button } from './ui/button'
 
 /**
@@ -20,24 +21,35 @@ export function HoldWarning({
 }): React.JSX.Element {
   const hintId = useId()
   return (
-    <div className="action-error hold-warning" role="alert" data-testid="hold-warning">
+    <Alert
+      variant="banner"
+      className="action-error hold-warning"
+      role="alert"
+      data-testid="hold-warning"
+    >
       <PauseCircleIcon className="ph" size={20} />
       <div className="txt">
-        <strong>{lost ? WEB_HOLD_TEXT : WEB_HOLD_NAVIGATING_TEXT}</strong>
-        {!canResume && <span id={hintId}>Resume web is available when the page is ready.</span>}
+        <AlertTitle>{lost ? WEB_HOLD_TEXT : WEB_HOLD_NAVIGATING_TEXT}</AlertTitle>
+        {!canResume && (
+          <AlertDescription id={hintId}>
+            Resume web is available when the page is ready.
+          </AlertDescription>
+        )}
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-disabled={!canResume}
-        aria-describedby={canResume ? undefined : hintId}
-        data-testid="resume-web"
-        onClick={() => {
-          if (canResume) onResume()
-        }}
-      >
-        Resume web
-      </Button>
-    </div>
+      <AlertAction>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-disabled={!canResume}
+          aria-describedby={canResume ? undefined : hintId}
+          data-testid="resume-web"
+          onClick={() => {
+            if (canResume) onResume()
+          }}
+        >
+          Resume web
+        </Button>
+      </AlertAction>
+    </Alert>
   )
 }

@@ -5,6 +5,7 @@ import { NDI_COPY, ndiBadge, type NdiSettings, type NdiStatus } from '../../../s
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 
 interface Props {
@@ -109,9 +110,9 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
         {statusText(ndi, status)}
       </p>
       {warnings.map((w) => (
-        <p key={w} className="pop-status warn" role="status" data-testid="ndi-warning">
+        <Alert key={w} className="pop-status warn" role="status" data-testid="ndi-warning">
           {w}
-        </p>
+        </Alert>
       ))}
 
       <div className="field">
@@ -161,9 +162,9 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
       )}
 
       {error && (
-        <p className="pop-error" role="alert" data-testid="ndi-error">
+        <Alert className="pop-error" role="alert" data-testid="ndi-error">
           {error}
-        </p>
+        </Alert>
       )}
     </section>
   )

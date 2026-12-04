@@ -213,11 +213,6 @@ header > .evtabs {
 }
 .otab .stag[data-icon-only] {
   margin-left: 2px;
-  background: transparent;
-  box-shadow: none;
-  width: auto;
-  padding: 0;
-  color: var(--accent-ink);
 }
 .otab .x {
   flex: none;
@@ -533,38 +528,6 @@ button.clicker-chip[data-state='taken']:hover {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-2);
-}
-.switch {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 24px;
-  padding: 0;
-  border-radius: var(--r-round);
-  border: 1px solid var(--edge);
-  background: var(--raised-hi);
-}
-.switch .knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--r-round);
-  background: var(--text-2);
-  transition: transform 0.15s;
-}
-.switch[aria-checked='true'] {
-  background: var(--accent-fill);
-  border-color: var(--accent-edge);
-}
-.switch[aria-checked='true'] .knob {
-  background: var(--on-accent);
-  transform: translateX(18px);
-}
-.switch[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 .pop-status,
 .pop-error {
@@ -1237,25 +1200,7 @@ main {
 .deck .bar {
   grid-column: 2 / 4;
   grid-row: 3;
-  height: 4px;
   margin-top: 4px;
-  border-radius: var(--r-round);
-  background: var(--raised-hi);
-  overflow: hidden;
-}
-.deck .bar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--text-2);
-  border-radius: var(--r-round);
-}
-/* Compositor-only fill: the bar sets style="--p: 0..1" (scaleX from the left edge). */
-.deck .bar i[style*='--p'] {
-  width: 100%;
-  transform: scaleX(var(--p));
-  transform-origin: left;
-  transition: transform 0.2s linear;
 }
 .deck.err .tile {
   color: var(--text);
@@ -1617,85 +1562,6 @@ main {
   font: 700 12px/1 var(--font-mono);
   letter-spacing: 0.06em;
 }
-/* State tag (StatusTag.tsx). Fill = on air, outline = Next or held. State is never
-   colour alone: the icon and the word (visually hidden when icon-only) say it too. */
-.stag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  font: 700 12px/1 var(--font-sans);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.stag[data-size='sm'] {
-  height: 20px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-.stag[data-icon-only] {
-  width: 24px;
-  padding: 0;
-  justify-content: center;
-}
-.stag[data-icon-only][data-size='sm'] {
-  width: 20px;
-}
-.stag[data-kind='live'] {
-  background: var(--accent-fill);
-  color: var(--on-accent);
-}
-:root[data-theme='light'] .stag[data-kind='live'] {
-  box-shadow: inset 0 0 0 1px var(--accent-edge);
-}
-.stag[data-kind='black'] {
-  background: var(--text);
-  color: var(--panel);
-}
-.stag[data-kind='kv'] {
-  background: var(--tag-kv);
-  color: var(--on-tag-kv);
-}
-.stag[data-kind='frozen'] {
-  box-shadow: inset 0 0 0 1.5px var(--tag-frozen);
-  color: var(--tag-frozen);
-}
-.stag[data-kind='next'] {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-  color: var(--accent-ink);
-}
-.stag[data-kind='standby'] {
-  box-shadow: inset 0 0 0 1px var(--line-hi);
-  color: var(--text-2);
-}
-/* Bare icon tags (Program head, on-air event tab): the icon takes its state's own colour. */
-.ptitle .stag[data-icon-only][data-kind='frozen'],
-.otab .stag[data-icon-only][data-kind='frozen'] {
-  color: var(--tag-frozen);
-}
-.ptitle .stag[data-icon-only][data-kind='black'],
-.otab .stag[data-icon-only][data-kind='black'] {
-  color: var(--text);
-}
-.ptitle .stag[data-icon-only][data-kind='kv'],
-.otab .stag[data-icon-only][data-kind='kv'] {
-  color: var(--tag-kv);
-}
-/* Program head: the state icon stands alone, no box (STANDBY keeps its box). */
-.ptitle .stag[data-icon-only] {
-  background: transparent;
-  box-shadow: none;
-  width: auto;
-  padding: 0;
-  color: var(--accent-ink);
-}
-.ptitle .stag[data-icon-only] svg {
-  width: 18px;
-  height: 18px;
-}
 /* Title row: state tag, deck name (truncates), grey "/ Program". The tag never shrinks. */
 .ptitle {
   flex: none;
@@ -2003,10 +1869,6 @@ main {
 .tbtn.hold[aria-pressed='true']:hover:not(:disabled) {
   background: var(--accent-soft-hi);
 }
-.tbtn.hold[aria-pressed='true'] kbd {
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
 /* Sound button: muted = pressed, same tint, border and ink as the hold buttons, and a slashed icon. */
 .tbtn.sound {
   border: 1px solid transparent;
@@ -2025,12 +1887,8 @@ main {
   border: 1px solid var(--line);
   color: var(--text-3);
 }
-.tbtn.hold:disabled svg,
-.tbtn.hold:disabled kbd {
+.tbtn.hold:disabled svg {
   color: var(--text-3);
-}
-.tbtn.hold:disabled kbd {
-  border-color: var(--line);
 }
 .transport .tpos {
   margin: 0 4px;
@@ -2054,9 +1912,6 @@ main {
   flex: 1;
   min-width: 0;
 }
-.transport kbd {
-  background: transparent;
-}
 /* The sound end of the row (meter, deck on air, Monitor, mute) stays together, right-aligned. */
 .transport .tsound {
   flex: none;
@@ -2071,7 +1926,7 @@ main {
     padding: 0 12px;
   }
   .transport kbd {
-    display: none;
+    display: none !important;
   }
   .transport .sepv {
     margin: 0 4px;
@@ -2166,7 +2021,7 @@ main {
 }
 @container side (max-width: 319px) {
   .controls-extra kbd {
-    display: none;
+    display: none !important;
   }
   .side-panel .seg button {
     padding: 0 4px;
@@ -2186,19 +2041,6 @@ main {
     margin-left: 0;
     flex: 1;
   }
-}
-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  min-width: 20px;
-  padding: 0 6px;
-  font: 500 12px/1 var(--font-mono);
-  color: var(--text-3);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  background: transparent;
 }
 .cbtn {
   height: var(--h-sm);
@@ -2221,11 +2063,6 @@ kbd {
   border: 1px solid var(--line);
   color: var(--text-3);
   cursor: not-allowed;
-}
-.cbtn:disabled kbd {
-  background: transparent;
-  border-color: var(--line-hi);
-  color: var(--text-3);
 }
 
 /* Segmented control (mock): a raised track, the chosen segment lifts to the panel colour
@@ -2515,9 +2352,6 @@ footer .empty {
   margin: 0;
 }
 /* Hidden slide and click count: bottom-right, away from the number. */
-.th .tag .stag[data-kind='next'] {
-  background: var(--panel);
-}
 .th .tg {
   position: absolute;
   right: 6px;
@@ -2621,27 +2455,12 @@ footer .empty {
 /* Decorative UI motion only. The Fade the operator chose is the slide change itself
    (.pgm-layer here, .output-layer in output.css) and must keep running. */
 @media (prefers-reduced-motion: reduce) {
-  .switch .knob,
-  .deck .bar i,
   button {
     transition: none;
   }
 }
 
 /* behaviour wave: action error notice, save note, frozen on-air marks */
-.action-error {
-  flex: none;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin: 8px 16px 0;
-  padding: 12px 12px;
-  background: var(--raised-hi);
-  border: 1px solid var(--line-hi);
-  border-left: 4px solid var(--text);
-  border-radius: var(--r);
-  color: var(--text);
-}
 .action-error .ph {
   flex: none;
   margin-top: 1px;
@@ -2655,31 +2474,11 @@ footer .empty {
   font-size: 12px;
   line-height: 1.4;
 }
-.action-error .txt span {
-  color: var(--text-2);
-}
 .action-error [data-slot='button'] {
   flex: none;
 }
 
 /* Update popover: anchored under the header at the right edge. Compact, at most 420px. */
-.update-banner {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 8px;
-  z-index: 20;
-  width: min(420px, calc(100vw - 16px));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 12px;
-  padding: 12px 12px 14px;
-  background: var(--panel);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-  color: var(--text);
-}
 .update-banner > .ph {
   margin-top: 2px;
   color: var(--accent-ink);
@@ -2753,16 +2552,6 @@ footer .empty {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
-  background: var(--raised-hi);
-}
-.update-progress > span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.15s var(--ease-out);
 }
 /* The three controls stay on one row at normal widths; they only wrap when the popover
    itself becomes too narrow (a narrow right panel or a small window). */
@@ -2773,8 +2562,7 @@ footer .empty {
   align-items: center;
   gap: 8px;
 }
-:root[data-reduce-motion] .update-notes-toggle svg,
-:root[data-reduce-motion] .update-progress > span {
+:root[data-reduce-motion] .update-notes-toggle svg {
   transition: none;
 }
 .save-note {
@@ -2921,11 +2709,6 @@ footer .empty {
 .prepare-banner[data-state='live'] {
   background: var(--accent-fill);
   border-bottom-color: var(--accent-edge);
-  color: var(--on-accent);
-}
-:root .prepare-banner[data-state='live'] .stag[data-kind] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--on-accent);
   color: var(--on-accent);
 }
 .prepare-banner[data-state='frozen'] {
@@ -3159,9 +2942,6 @@ footer .empty {
 }
 
 /* HOLD: the live page lost its connection. Same band as the action error, a pause icon. */
-.hold-warning {
-  border-left-width: 6px;
-}
 .tallies {
   display: inline-flex;
   align-items: center;
@@ -3370,8 +3150,6 @@ footer .empty {
   font-size: 14px;
   color: var(--text-2);
 }
-:root[data-reduce-motion] .switch .knob,
-:root[data-reduce-motion] .deck .bar i,
 :root[data-reduce-motion] .swatch,
 :root[data-reduce-motion] .gear {
   transition: none;
@@ -3512,9 +3290,6 @@ footer .empty {
 .bigsearch:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
-}
-.bigsearch kbd {
-  color: var(--text-3);
 }
 .lhead {
   position: relative;

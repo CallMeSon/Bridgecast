@@ -5,6 +5,7 @@ import {
   SnowflakeIcon,
   BroadcastIcon
 } from '@phosphor-icons/react'
+import { Badge } from './ui/badge'
 
 export type StatusKind = 'live' | 'frozen' | 'black' | 'kv' | 'next' | 'standby'
 
@@ -54,7 +55,8 @@ export function StatusTag({
   const iconOnly = variant === 'icon' && kind !== 'next' && kind !== 'standby'
   const px = size === 'sm' ? 12 : 14
   return (
-    <span
+    <Badge
+      variant={kind}
       className="stag"
       data-kind={kind}
       data-size={size}
@@ -64,6 +66,6 @@ export function StatusTag({
     >
       {kind === 'live' && !iconOnly ? null : icon(kind, px)}
       <span className={iconOnly ? 'visually-hidden' : undefined}>{WORD[kind]}</span>
-    </span>
+    </Badge>
   )
 }

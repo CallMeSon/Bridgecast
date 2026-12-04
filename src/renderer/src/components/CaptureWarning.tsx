@@ -1,5 +1,6 @@
 import { WarningCircleIcon } from '@phosphor-icons/react'
 import { captureWarningText, type WebCaptureWarning } from '../../../shared/web'
+import { Alert, AlertTitle } from './ui/alert'
 
 /**
  * An output cannot capture the live web page or slide show and shows its still
@@ -23,16 +24,16 @@ export function CaptureWarning({
     )
   ]
   return (
-    <div className="action-error" role="alert" data-testid="capture-warning">
+    <Alert variant="banner" className="action-error" role="alert" data-testid="capture-warning">
       <WarningCircleIcon className="ph" size={20} />
       <div className="txt">
         {texts.map((t) => (
-          <strong key={t}>{t}</strong>
+          <AlertTitle key={t}>{t}</AlertTitle>
         ))}
         {[...new Set(extra)].map((t) => (
-          <strong key={t}>{t}</strong>
+          <AlertTitle key={t}>{t}</AlertTitle>
         ))}
       </div>
-    </div>
+    </Alert>
   )
 }

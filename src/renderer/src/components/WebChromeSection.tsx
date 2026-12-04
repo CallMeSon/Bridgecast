@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { WebChromeStatus } from '../../../shared/web'
 import { errorMessage } from '../model'
 import { Switch } from './Switch'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 
 /**
@@ -63,14 +64,14 @@ export function WebChromeSection(): React.JSX.Element | null {
         />
       </div>
       {status.enabled && status.problem && (
-        <p className="hint" role="status" data-testid="settings-chrome-problem">
+        <Alert role="status" data-testid="settings-chrome-problem">
           {status.problem}
-        </p>
+        </Alert>
       )}
       {status.restartNeeded && (
-        <p className="hint" role="status" data-testid="settings-chrome-restart">
+        <Alert role="status" data-testid="settings-chrome-restart">
           Applies the next time Bridgecast starts. Web pages on air are not changed.
-        </p>
+        </Alert>
       )}
       {usable && (
         <div className="set-row">
@@ -94,9 +95,9 @@ export function WebChromeSection(): React.JSX.Element | null {
         </div>
       )}
       {error && (
-        <p className="hint" role="alert" data-testid="settings-chrome-error">
+        <Alert role="alert" data-testid="settings-chrome-error">
           {error}
-        </p>
+        </Alert>
       )}
     </section>
   )

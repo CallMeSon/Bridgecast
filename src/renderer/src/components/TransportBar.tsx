@@ -17,6 +17,7 @@ import { AudioMeter } from './AudioMeter'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { LiveDeckSound } from './LiveDeckSound'
 import type { MonitorSound } from '../use-monitor-sound'
+import { Kbd } from './ui/kbd'
 
 /** How long the Black toast stays up. */
 const TOAST_MS = 4000
@@ -118,7 +119,7 @@ export function TransportBar({
         onClick={() => onAction({ type: 'toggleFreeze' })}
       >
         <SnowflakeIcon size={16} aria-hidden="true" />
-        Freeze <kbd>F</kbd>
+        Freeze <Kbd>F</Kbd>
       </button>
       <button
         className="tbtn hold"
@@ -128,7 +129,7 @@ export function TransportBar({
         onClick={() => onAction({ type: 'toggleKv' })}
       >
         <ImageIcon size={16} aria-hidden="true" />
-        KV <kbd>K</kbd>
+        KV <Kbd>K</Kbd>
       </button>
       <span className="sepv" aria-hidden="true" />
       <button
@@ -137,7 +138,7 @@ export function TransportBar({
         onClick={() => onAction({ type: 'toggleBlack' })}
       >
         <EyeSlashIcon size={16} aria-hidden="true" />
-        Black <kbd>B</kbd>
+        Black <Kbd>B</Kbd>
       </button>
       <span className="spacer" />
       <div className="tsound">
@@ -188,7 +189,7 @@ export function TransportBar({
               onAction({ type: 'toggleBlack' })
             }}
           >
-            Undo <kbd>B</kbd>
+            Undo <Kbd>B</Kbd>
           </button>
         </div>
       )}

@@ -13,6 +13,7 @@ import {
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
+import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 
 interface Props {
@@ -118,9 +119,9 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
         {statusText(omt, status)}
       </p>
       {warnings.map((w) => (
-        <p key={w} className="pop-status warn" role="status" data-testid="omt-warning">
+        <Alert key={w} className="pop-status warn" role="status" data-testid="omt-warning">
           {w}
-        </p>
+        </Alert>
       ))}
 
       <div className="field">
@@ -170,9 +171,9 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
       )}
 
       {error && (
-        <p className="pop-error" role="alert" data-testid="omt-error">
+        <Alert className="pop-error" role="alert" data-testid="omt-error">
           {error}
-        </p>
+        </Alert>
       )}
     </section>
   )

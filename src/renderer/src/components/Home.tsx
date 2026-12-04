@@ -36,6 +36,7 @@ import {
 } from '../tutorial'
 import { onMenuKeyDown } from './menuNav'
 import { Button } from './ui/button'
+import { Kbd } from './ui/kbd'
 
 interface Props {
   events: EventMeta[]
@@ -264,7 +265,7 @@ export function Home(p: Props): React.JSX.Element {
             </span>
             <Button variant="default" onClick={p.onBack} data-testid="home-back">
               Back to console
-              <kbd>Esc</kbd>
+              <Kbd>Esc</Kbd>
             </Button>
             <OffAirButton eventName={airName} onConfirm={p.onOffAir} testId="home-offair" />
           </div>
@@ -283,12 +284,12 @@ export function Home(p: Props): React.JSX.Element {
               onChange={(e) => setQuery(e.target.value)}
               data-testid="home-search"
             />
-            <kbd aria-hidden="true">/</kbd>
+            <Kbd aria-hidden="true">/</Kbd>
           </label>
           <Button variant="default" onClick={p.onNew} data-testid="home-new">
             <PlusIcon size={16} aria-hidden="true" />
             New event
-            <kbd>N</kbd>
+            <Kbd>N</Kbd>
           </Button>
         </div>
 
