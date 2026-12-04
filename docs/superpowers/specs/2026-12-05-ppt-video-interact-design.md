@@ -1,6 +1,6 @@
 # PPT native: video otomatis, Interact, dan gambar tanpa cursor
 
-Status: menunggu persetujuan user. Belum ada kode.
+Status: disetujui user 2026-12-05, dengan pilihan per deck antara otomatis dan Interact. Belum ada kode. Tes PowerPoint sungguhan diizinkan, dikerjakan di sesi berikutnya.
 
 ## Tujuan
 
@@ -8,8 +8,8 @@ Semua isi PPT berjalan baik di output tanpa operator membetulkan file di PowerPo
 
 Keputusan user (2026-12-05):
 
-- Video otomatis memakai switch per deck.
-- Operator juga boleh berinteraksi langsung dengan deck, seperti Interact pada web deck.
+- Per deck ada pilihan cara memulai video: otomatis, atau lewat Interact.
+- Interact bekerja langsung di gambar deck, seperti pada web deck.
 - Untuk cursor, pakai cara web deck bila bisa. Bila tidak bisa, show hanya di monitor tujuan.
 
 Di luar cakupan: pindah dari Electron, pause atau geser waktu video PPT lewat bar sendiri, dan rute suara saat PowerPoint milik user sudah terbuka.
@@ -23,13 +23,13 @@ Di luar cakupan: pindah dari Electron, pause atau geser waktu video PPT lewat ba
 
 ## 1. Video otomatis
 
-Saklar **Start videos automatically** di Deck settings, hanya untuk deck native. Awalnya nyala, juga untuk deck lama.
+Pilihan **Start videos** di Deck settings, hanya untuk deck native: **Automatically** atau **By Interact**. Awalnya Automatically, juga untuk deck lama (usulan kami, belum dikoreksi user).
 
-- Nyala: media on-click pertama di tiap slide mulai sendiri setelah animasi klik sebelum media itu selesai. Tanpa animasi sebelumnya, media mulai begitu slide masuk. Media on-click berikutnya di slide yang sama tetap menunggu Next.
-- Mati: persis seperti file.
+- Automatically: media on-click pertama di tiap slide mulai sendiri setelah animasi klik sebelum media itu selesai. Tanpa animasi sebelumnya, media mulai begitu slide masuk. Media on-click berikutnya di slide yang sama tetap menunggu Next.
+- By Interact: video menunggu sampai operator mengkliknya lewat Interact (bagian 2). Pemicu di file tidak diubah, jadi Next tetap bisa memulainya bila file memintanya (usulan kami).
 - Media yang dipicu dengan mengklik objek lain tidak berubah.
 - Deck yang dibuka di belakang tidak boleh memutar atau membunyikan video. Saat naik, video slide pertama mulai dari detik 0.
-- Mengganti saklar pada deck yang on air berlaku setelah deck itu turun, supaya gambar tidak terputus.
+- Mengganti pilihan pada deck yang on air berlaku setelah deck itu turun, supaya gambar tidak terputus.
 
 Pendekatan:
 
@@ -39,7 +39,7 @@ Pendekatan:
 
 ## 2. Interact
 
-Saklar **Interact** di monitor Program untuk deck native yang on air, dengan aturan dan kata yang sama seperti web deck. Klik di gambar diteruskan ke titik yang sama di jendela show: play atau pause video, link, tombol, dan trigger. Esc mematikannya.
+Tombol **Interact** di monitor Program untuk deck native yang on air, dengan aturan dan kata yang sama seperti web deck. Klik di gambar diteruskan ke titik yang sama di jendela show: play atau pause video, link, tombol, dan trigger. Esc mematikannya.
 
 - Klik dikirim ke jendela show tanpa menggerakkan cursor Windows dan tanpa memindahkan fokus dari konsol.
 - Klik di area kosong dapat memajukan show, seperti di PowerPoint. Posisi dari PowerPoint tetap menang atas posisi Bridgecast.
@@ -55,5 +55,5 @@ Diterima bila tidak ada cursor di preview, HDMI, OMT, dan NDI selama pointer ber
 
 ## Uji
 
-- Unit: jumlah klik sesudah perubahan, saklar dan nilai bawaannya, pemetaan titik klik, dan syarat Interact.
+- Unit: jumlah klik sesudah perubahan, pilihan dan nilai bawaannya, pemetaan titik klik, dan syarat Interact.
 - PowerPoint sungguhan, atas izin user: `Test bridgecast.pptx` (video slide 2 mulai sendiri, Next berikutnya ke slide 3, Prev kembali), video di slide pertama, dua video di satu slide, animasi klik sebelum video, deck yang dibuka di belakang tetap diam, serta file asli tidak berubah (hash sama).
