@@ -851,6 +851,44 @@ try {
     await quit()
   })
 
+  await section('a working layout whose saved source is gone', async () => {
+    let custom
+    {
+      const d0 = dir()
+      await launch(d0)
+      await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
+      await sleep(300)
+      custom = await live()
+      await quit()
+    }
+    const d = dir()
+    await seed(d, {
+      'dock-layouts': '{"version":2,"layouts":[{"id":"lost-id","name":"Future","layout":{"q":1}}]}',
+      'dock-working': JSON.stringify({
+        sourceId: 'lost-id',
+        layout: custom,
+        baseline: { shape: 'kept', sizes: [1], popouts: [] }
+      })
+    })
+    await launch(d)
+    src = await source()
+    check(
+      'lost source falls back to Default (modified)',
+      src.id === 'default' && src.modified === true,
+      JSON.stringify(src)
+    )
+    check('the layout on screen stays', !(await ids()).includes('notes'))
+    check('the tooltip says Default (modified)', (await title()) === 'View: Default (modified)')
+    await openMenu()
+    check(
+      'Default row is checked and says (modified)',
+      (await layoutRow('default').getAttribute('aria-checked')) === 'true' &&
+        (await rowLabel('default')).includes('Default (modified)')
+    )
+    await win.keyboard.press('Escape')
+    await quit()
+  })
+
   await section('the whole section by keyboard, Program unchanged', async () => {
     await launch(dir())
     await goLive()
