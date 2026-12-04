@@ -164,6 +164,8 @@ export function SettingsDialog(p: Props): React.JSX.Element | null {
   if (!open) return null
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    // A list opened from inside (a select) is portaled out of the box: its keys are its own.
+    if (!box.current?.contains(e.target as Node)) return
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()

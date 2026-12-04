@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { CircleAlert, X } from 'lucide-react'
 import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   /** `name`: asks for a layout name. `confirm`: a question with up to three answers. */
@@ -107,10 +108,9 @@ export function LayoutDialog(p: Props): React.JSX.Element {
                 {p.kind === 'name' && (
                   <div className="field">
                     <label htmlFor={`${id}-name`}>Layout name</label>
-                    <input
+                    <Input
                       ref={input}
                       id={`${id}-name`}
-                      className="text-input"
                       type="text"
                       value={name}
                       autoComplete="off"

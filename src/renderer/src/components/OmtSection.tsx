@@ -15,6 +15,7 @@ import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   omt: OmtSettings
@@ -126,9 +127,8 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
 
       <div className="field">
         <label htmlFor="omt-name">Source name</label>
-        <input
+        <Input
           id="omt-name"
-          className="text-input"
           data-testid="omt-name"
           value={name}
           maxLength={64}

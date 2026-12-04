@@ -14,6 +14,7 @@ import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
 import { errorMessage } from '../model'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface PickerProps {
   /** The canvas in force; null = "Use default" (an event without an override). */
@@ -172,9 +173,8 @@ export function CanvasPicker({
           ).map(([label, text, set], i) => (
             <div className="field" key={label}>
               <label htmlFor={`${id}-${i}`}>{label}</label>
-              <input
+              <Input
                 id={`${id}-${i}`}
-                className="text-input num"
                 type="number"
                 inputMode="numeric"
                 value={text}

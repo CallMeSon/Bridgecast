@@ -6,6 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { optionList, selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-'))
@@ -134,13 +135,13 @@ try {
   // Monitor device: its own picker, "Same as output device" first (saved as null).
   const monitor = page.getByTestId('settings-monitor-device')
   check(
-    (await monitor.locator('option').first().textContent()) === 'Same as output device',
+    (await optionList(monitor))[0]?.text === 'Same as output device',
     'Monitor picker starts with Same as output device'
   )
   await page.evaluate(() => window.api.patchAudio({ monitorDeviceId: 'gone-monitor' }))
   await page.getByTestId('settings-monitor-missing').waitFor()
   check(true, 'missing Monitor device warns in Settings')
-  await monitor.selectOption('')
+  await selectOption(monitor, '')
   await page.waitForFunction(
     async () => (await window.api.getSettings()).audio.monitorDeviceId === null
   )

@@ -66,6 +66,7 @@ import { AddWebDialog } from './AddWebDialog'
 import { StatusTag } from './StatusTag'
 import { webRowParts, type DeckRowTag } from './deck-row'
 import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from './SectionRow'
+import { Input } from './ui/input'
 
 /** An import row: main's progress, plus an optional label for the error meta. */
 export type ImportRow = ImportProgress & { meta?: string }
@@ -547,9 +548,8 @@ function RenameRow({
   return (
     <div className="deck rename" data-no-shortcuts data-testid="rename-deck">
       <DeckIcon deck={deck} />
-      <input
+      <Input
         ref={input}
-        className="text-input"
         aria-label={`New name for ${deck.name}`}
         value={value}
         maxLength={DECK_NAME_MAX}

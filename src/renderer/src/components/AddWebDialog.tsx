@@ -6,6 +6,7 @@ import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
 import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   /** Edit mode: changes the page of this web deck (no name field). */
@@ -128,10 +129,9 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
                 )}
                 <div className="field">
                   <label htmlFor={`${id}-url`}>Web address</label>
-                  <input
+                  <Input
                     ref={urlInput}
                     id={`${id}-url`}
-                    className="text-input"
                     type="text"
                     inputMode="url"
                     placeholder="https://www.canva.com/design/…"
@@ -167,9 +167,8 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
                 {!edit && (
                   <div className="field">
                     <label htmlFor={`${id}-name`}>Name (optional)</label>
-                    <input
+                    <Input
                       id={`${id}-name`}
-                      className="text-input"
                       type="text"
                       maxLength={DECK_NAME_MAX}
                       placeholder="Defaults to the page title"

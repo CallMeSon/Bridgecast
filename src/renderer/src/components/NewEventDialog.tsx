@@ -15,6 +15,9 @@ import {
 import { Switch } from './Switch'
 import type { OutputSettingsState } from './useOutputSettings'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 
 interface Props {
   /** Names of the existing events, to refuse a duplicate. */
@@ -173,6 +176,8 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    // A list opened from inside (a select) is portaled out of the box: its keys are its own.
+    if (!box.current?.contains(e.target as Node)) return
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()
@@ -244,10 +249,9 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
           </div>
           <div className="field">
             <label htmlFor={`${id}-name`}>Name</label>
-            <input
+            <Input
               ref={input}
               id={`${id}-name`}
-              className="text-input"
               type="text"
               maxLength={EVENT_NAME_MAX}
               placeholder="Annual gala"
@@ -271,31 +275,28 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             )}
           </div>
           <div className="field">
-            <label htmlFor={`${id}-canvas`}>Canvas</label>
-            <select
+            <Label htmlFor={`${id}-canvas`}>Canvas</Label>
+            <Select
               id={`${id}-canvas`}
-              className="text-input"
               value={canvasChoice}
               disabled={busy}
               data-testid="new-event-canvas"
-              onChange={(e) => {
-                setCanvasChoice(e.target.value)
+              onValueChange={(v) => {
+                setCanvasChoice(v)
                 setCanvasError(null)
               }}
-            >
-              {choices.map((c) => (
-                <option key={c.value} value={c.value} disabled={c.disabled}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              options={choices.map((c) => ({
+                value: c.value,
+                label: c.label,
+                disabled: c.disabled
+              }))}
+            />
             {canvasChoice === 'custom' && (
               <div className="ne-custom" role="group" aria-label="Custom size">
                 {(['width', 'height'] as const).map((side) => (
-                  <input
+                  <Input
                     key={side}
                     ref={side === 'width' ? customWidth : undefined}
-                    className="text-input num"
                     type="number"
                     inputMode="numeric"
                     aria-label={side === 'width' ? 'Width' : 'Height'}

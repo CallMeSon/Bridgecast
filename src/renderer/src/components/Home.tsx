@@ -28,6 +28,8 @@ import {
 import { onMenuKeyDown } from './menuNav'
 import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 interface Props {
   events: EventMeta[]
@@ -82,7 +84,6 @@ export function Home(p: Props): React.JSX.Element {
   const [moreFor, setMoreFor] = useState<string | null>(null)
   const moreMenu = useRef<HTMLDivElement>(null)
   const moreBtns = useRef(new Map<string, HTMLButtonElement>())
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
   const choose = (next: Partial<HomePrefs>): void => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
@@ -192,24 +193,6 @@ export function Home(p: Props): React.JSX.Element {
     return () => removeEventListener('keydown', onKey)
   }, [onBack, onNew, menuOpen, moreFor])
 
-  const onTabKey = (e: React.KeyboardEvent, at: number): void => {
-    const to =
-      e.key === 'ArrowRight'
-        ? (at + 1) % TABS.length
-        : e.key === 'ArrowLeft'
-          ? (at - 1 + TABS.length) % TABS.length
-          : e.key === 'Home'
-            ? 0
-            : e.key === 'End'
-              ? TABS.length - 1
-              : -1
-    if (to < 0) return
-    e.preventDefault()
-    e.stopPropagation()
-    choose({ tab: TABS[to].id })
-    tabRefs.current[to]?.focus()
-  }
-
   const clearAll = (): void => {
     setQuery('')
     choose({ filter: 'all' })
@@ -289,24 +272,15 @@ export function Home(p: Props): React.JSX.Element {
         )}
 
         <div className="lhead">
-          <div className="ltabs" role="tablist" aria-label="Event lists">
-            {TABS.map((t, i) => (
-              <button
-                key={t.id}
-                ref={(el) => {
-                  tabRefs.current[i] = el
-                }}
-                className="ltab"
-                role="tab"
-                aria-selected={prefs.tab === t.id}
-                tabIndex={prefs.tab === t.id ? 0 : -1}
-                onClick={() => choose({ tab: t.id })}
-                onKeyDown={(e) => onTabKey(e, i)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <Tabs value={prefs.tab} onValueChange={(t) => choose({ tab: t as HomeTab })}>
+            <TabsList aria-label="Event lists">
+              {TABS.map((t) => (
+                <TabsTrigger key={t.id} value={t.id}>
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
           <div className="lright">
             {mode === 'off' && guideHidden && currentStep(steps) !== null && (
               <Button
@@ -332,24 +306,19 @@ export function Home(p: Props): React.JSX.Element {
               <Funnel size={14} aria-hidden="true" />
               {FILTER_LABEL[prefs.filter]}
             </Button>
-            <div className="seg vt" role="group" aria-label="View">
-              <button
-                aria-pressed={prefs.layout === 'grid'}
-                aria-label="Grid view"
-                title="Grid view"
-                onClick={() => choose({ layout: 'grid' })}
-              >
+            <ToggleGroup
+              aria-label="View"
+              value={prefs.layout}
+              onValueChange={(v) => choose({ layout: v as HomePrefs['layout'] })}
+              look="tight"
+            >
+              <ToggleGroupItem value="grid" aria-label="Grid view" title="Grid view" icon>
                 <LayoutGrid size={16} aria-hidden="true" />
-              </button>
-              <button
-                aria-pressed={prefs.layout === 'list'}
-                aria-label="List view"
-                title="List view"
-                onClick={() => choose({ layout: 'list' })}
-              >
+              </ToggleGroupItem>
+              <ToggleGroupItem value="list" aria-label="List view" title="List view" icon>
                 <List size={16} aria-hidden="true" />
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
           {menuOpen && (
             <div

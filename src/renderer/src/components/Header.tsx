@@ -10,6 +10,7 @@ import { ClickerChip } from './ClickerChip'
 import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { OutputMenu } from './OutputMenu'
 import type { OutputSettingsState } from './useOutputSettings'
+import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
 interface Props {
   events: EventMeta[]
@@ -62,26 +63,24 @@ export function ThemeSwitch({
   onSet(theme: Theme): void
 }): React.JSX.Element {
   return (
-    <div className="theme" role="group" aria-label="Theme">
-      <button
-        aria-pressed={theme === 'light'}
-        aria-label="Light"
-        title="Light"
-        onClick={() => onSet('light')}
-      >
-        <Sun size={16} />
-        <span className="theme-word">Light</span>
-      </button>
-      <button
-        aria-pressed={theme === 'dark'}
-        aria-label="Dark"
-        title="Dark"
-        onClick={() => onSet('dark')}
-      >
-        <Moon size={16} />
-        <span className="theme-word">Dark</span>
-      </button>
-    </div>
+    <ToggleGroup
+      look="bare"
+      aria-label="Theme"
+      value={theme}
+      onValueChange={(t) => onSet(t as Theme)}
+    >
+      {(
+        [
+          ['light', 'Light', Sun],
+          ['dark', 'Dark', Moon]
+        ] as const
+      ).map(([id, name, Icon]) => (
+        <ToggleGroupItem key={id} value={id} aria-label={name} title={name} collapse>
+          <Icon size={16} />
+          <span data-word="">{name}</span>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   )
 }
 

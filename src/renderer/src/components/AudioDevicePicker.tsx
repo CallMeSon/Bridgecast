@@ -1,3 +1,5 @@
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 import { defaultDeviceLabel, pickSink, useAudioOutputs } from '../audio'
 
 interface Props {
@@ -42,27 +44,24 @@ export function AudioDevicePicker({
   const missing = outputs !== null && pickSink(deviceId, outputs).missing
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <select
+      <Label htmlFor={id}>{label}</Label>
+      <Select
         id={id}
-        className="text-input"
         data-testid={testId}
         value={deviceId ?? ''}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value || null)}
-      >
-        <option value="">{defaultLabel}</option>
-        {(outputs ?? []).map((d, i) => (
-          <option key={d.deviceId} value={d.deviceId}>
-            {d.label || `Audio device ${i + 1}`}
-          </option>
-        ))}
-        {missing && (
-          <option value={deviceId ?? ''} disabled>
-            Saved device (not connected)
-          </option>
-        )}
-      </select>
+        onValueChange={(v) => onChange(v || null)}
+        options={[
+          { value: '', label: defaultLabel },
+          ...(outputs ?? []).map((d, i) => ({
+            value: d.deviceId,
+            label: d.label || `Audio device ${i + 1}`
+          })),
+          ...(missing
+            ? [{ value: deviceId ?? '', label: 'Saved device (not connected)', disabled: true }]
+            : [])
+        ]}
+      />
       {missing && (
         <p className="pop-status warn" role="status" data-testid={missingTestId}>
           {missingText}

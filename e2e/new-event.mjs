@@ -6,6 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 let passed = 0
@@ -88,13 +89,13 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       (await win.getByTestId('new-event-out-omt').getAttribute('aria-checked')) === 'false',
       'the Outputs switches show what is on now'
     )
-    await win.getByTestId('new-event-canvas').selectOption('custom')
+    await selectOption(win.getByTestId('new-event-canvas'), 'custom')
     await win.getByRole('button', { name: 'Create event' }).click()
     check(
       (await win.getByTestId('new-event-canvas-error').innerText()).includes('320 to 7680'),
       'an empty custom size is refused with the reason'
     )
-    await win.getByTestId('new-event-canvas').selectOption('3840x2160')
+    await selectOption(win.getByTestId('new-event-canvas'), '3840x2160')
     await win.getByTestId('new-event-out-omt').click()
 
     await win.getByRole('button', { name: 'Create event' }).click()

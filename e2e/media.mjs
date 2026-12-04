@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { linuxArgs } from './launch-args.mjs'
+import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HDMI_TITLE = 'Bridgecast HDMI'
@@ -98,8 +99,8 @@ try {
   if (!(await pop.isVisible().catch(() => false))) await win.getByTestId('output-chip-hdmi').click()
   await pop.waitFor()
   const select = pop.getByLabel('Target display')
-  await select.locator(`option[value="${PROBE_ID}"]`).waitFor({ state: 'attached' })
-  await select.selectOption(String(PROBE_ID))
+  await waitForOption(select, (o) => o.value === String(PROBE_ID))
+  await selectOption(select, String(PROBE_ID))
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   check(true, 'HDMI output on a simulated second display')

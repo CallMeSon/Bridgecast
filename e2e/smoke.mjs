@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { linuxArgs } from './launch-args.mjs'
+import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const shot = path.join(root, '.superpowers/sdd/2026-10-06-ppt-share/task-6-smoke.png')
@@ -668,8 +669,8 @@ async function startProbe(win) {
   // Through the popover, like the operator: select the display, switch on.
   const pop = await openOutputPopover(win)
   const select = pop.getByLabel('Target display')
-  await select.locator(`option[value="${PROBE_ID}"]`).waitFor({ state: 'attached' })
-  await select.selectOption(String(PROBE_ID))
+  await waitForOption(select, (o) => o.value === String(PROBE_ID))
+  await selectOption(select, String(PROBE_ID))
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   check(true, 'HDMI output on a simulated second display for the Program checks')
@@ -1193,11 +1194,8 @@ async function hdmiChecks(win) {
       'main refuses to enable HDMI with one display (same message)'
     )
     check(
-      (await select.isDisabled()) &&
-        (await select.locator('option').allTextContents()).some((t) =>
-          t.endsWith('(main display, operator)')
-        ),
-      'display select is disabled and marks the primary as "(main display, operator)"'
+      await select.isDisabled(),
+      'display select is disabled with one display (its "(main display, operator)" mark is checked below, with the select enabled)'
     )
     await pop.screenshot({ path: path.join(path.dirname(shot), 'task-11-popover-single.png') })
   } else {
@@ -1255,7 +1253,7 @@ Add-Type -AssemblyName System.Windows.Forms
 async function realHdmiChecks(win, pop, real) {
   const section = pop.getByTestId('hdmi-section')
   const target = real.all.find((d) => d.id !== real.primary)
-  await section.getByLabel('Target display').selectOption(String(target.id))
+  await selectOption(section.getByLabel('Target display'), String(target.id))
   if ((await section.getByTestId('hdmi-switch').getAttribute('aria-checked')) !== 'true') {
     await section.getByTestId('hdmi-switch').click()
   }
@@ -1266,7 +1264,7 @@ async function realHdmiChecks(win, pop, real) {
     `HDMI window covers real display ${target.id} exactly: ${JSON.stringify(w?.bounds)} vs ${JSON.stringify(target.bounds)}`
   )
   check(!w.focusable && !w.focused, 'HDMI window is not focusable and not focused')
-  const shown = await section.getByLabel('Target display').locator('option:checked').textContent()
+  const shown = await selectedText(section.getByLabel('Target display'))
   check(
     (await section.getByTestId('hdmi-message').textContent()) === 'Live',
     `popover: Live on "${shown}"`
@@ -1336,10 +1334,12 @@ async function simulatedHdmiChecks(win, real) {
     const pop = await openOutputPopover(win)
     const section = pop.getByTestId('hdmi-section')
     const select = section.getByLabel('Target display')
-    await select
-      .locator('option', { hasText: 'E2E PROYEKTOR · 1280×720' })
-      .waitFor({ state: 'attached' })
-    const options = await select.locator('option').allTextContents()
+    await waitForOption(select, (o) => o.text.includes('E2E PROYEKTOR · 1280×720'))
+    const options = (await optionList(select)).map((o) => o.text)
+    check(
+      options.some((t) => t.endsWith('(main display, operator)')),
+      `display select marks the primary as "(main display, operator)": ${JSON.stringify(options)}`
+    )
     check(
       (await section.getByTestId('hdmi-message').textContent()) === 'Off',
       `a second display appears in the select (displays:changed): ${JSON.stringify(options)}`
@@ -1348,13 +1348,15 @@ async function simulatedHdmiChecks(win, real) {
       // A display chosen earlier (the real one) is not connected in this simulation.
       check(
         options.includes('Saved display (not connected)') &&
-          (await select.inputValue()) === String(savedHdmi().displayId),
+          (await selectedValue(select)) === String(savedHdmi().displayId),
         'the saved but missing display stays selected as "Saved display (not connected)"'
       )
-      await select.selectOption(String(proj.id))
-      await win.waitForFunction(() => document.querySelector('#hdmi-display')?.value)
+      await selectOption(select, String(proj.id))
+      await win.waitForFunction(() =>
+        document.querySelector('#hdmi-display')?.getAttribute('data-value')
+      )
     }
-    check((await select.inputValue()) === String(proj.id), 'the simulated display is selected')
+    check((await selectedValue(select)) === String(proj.id), 'the simulated display is selected')
     await section.getByTestId('hdmi-switch').click()
     await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
     const d1 = await hdmiDebug()
@@ -1771,12 +1773,8 @@ async function videoChecks(win, tally) {
   const devSel = apop.getByTestId('audio-device')
   // The device list arrives asynchronously (enumerateDevices); a machine without
   // any audio output only ever has the Default option.
-  await devSel
-    .locator('option')
-    .nth(1)
-    .waitFor({ state: 'attached', timeout: 3000 })
-    .catch(() => {})
-  const devOpts = await devSel.locator('option').allTextContents()
+  await waitForOption(devSel, (o) => o.value !== '', 3000).catch(() => {})
+  const devOpts = (await optionList(devSel)).map((o) => o.text)
   check(
     devOpts[0] === 'Default (Windows)',
     `audio device list starts with the Default option (${JSON.stringify(devOpts)})`
@@ -1826,7 +1824,7 @@ async function videoChecks(win, tally) {
         )
       }
     })()`)
-    const optValue = await devSel.locator('option').nth(1).getAttribute('value')
+    const optValue = (await optionList(devSel))[1].value
     // `since` is how many context calls existed before the step, so a record from an
     // earlier step cannot satisfy it. The elements' own sinkId is accepted only when
     // the context has no setSinkId at all. A refusal is not a route: elements in the
@@ -1855,14 +1853,14 @@ async function videoChecks(win, tally) {
     }
     const callsSoFar = async () => (await sinkOf()).calls.length
     let since = await callsSoFar()
-    await devSel.selectOption(optValue)
+    await selectOption(devSel, optValue)
     const sink = await waitSink(optValue, since)
     check(
       sink !== null && savedAudio().deviceId === optValue,
       `choosing an audio device routes the output sound to it via setSinkId (${realDevs[0]}: ${JSON.stringify(sink)})`
     )
     since = await callsSoFar()
-    await devSel.selectOption('')
+    await selectOption(devSel, '')
     const back = await waitSink('', since)
     check(
       back !== null && savedAudio().deviceId === null,
@@ -3373,21 +3371,15 @@ try {
   // saved device that is not connected.
   const mpop = await openOutputPopover(win, 'sound')
   const mdev = mpop.getByTestId('audio-device')
-  await mdev
-    .locator('option')
-    .nth(1)
-    .waitFor({ state: 'attached', timeout: 3000 })
-    .catch(() => {})
-  const realOpts = (
-    await mdev
-      .locator('option')
-      .evaluateAll((els) => els.map((e) => ({ v: e.value, off: e.disabled })))
-  ).filter((o) => o.v !== '' && !o.off)
+  await waitForOption(mdev, (o) => o.value !== '', 3000).catch(() => {})
+  const realOpts = (await optionList(mdev))
+    .map((o) => ({ v: o.value, off: o.disabled }))
+    .filter((o) => o.v !== '' && !o.off)
   const chosenDevice = realOpts[0]?.v ?? 'gone-device'
-  if (realOpts.length > 0) await mdev.selectOption(chosenDevice)
+  if (realOpts.length > 0) await selectOption(mdev, chosenDevice)
   else await win.evaluate((id) => window.api.setAudio({ deviceId: id, muted: false }), chosenDevice)
   await win.waitForFunction(
-    (id) => document.querySelector('[data-testid=audio-device]')?.value === id,
+    (id) => document.querySelector('[data-testid=audio-device]')?.getAttribute('data-value') === id,
     chosenDevice
   )
   check(
@@ -3413,12 +3405,12 @@ try {
   )
   const dev2 = win2.getByTestId('audio-device')
   await win2.waitForFunction(
-    (id) => document.querySelector('[data-testid=audio-device]')?.value === id,
+    (id) => document.querySelector('[data-testid=audio-device]')?.getAttribute('data-value') === id,
     chosenDevice
   )
-  const dev2Text = await dev2.locator('option:checked').textContent()
+  const dev2Text = await selectedText(dev2)
   check(
-    (await dev2.inputValue()) === chosenDevice &&
+    (await selectedValue(dev2)) === chosenDevice &&
       (realOpts.length > 0
         ? dev2Text !== 'Default (Windows)'
         : dev2Text === 'Saved device (not connected)'),

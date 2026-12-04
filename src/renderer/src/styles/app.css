@@ -318,27 +318,6 @@ header > .evtabs {
 }
 
 /* inputs */
-.text-input {
-  padding: 0 12px;
-  border-radius: var(--r);
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--edge);
-}
-.text-input {
-  height: var(--h-md);
-}
-.text-input::placeholder {
-  color: var(--text-3);
-}
-select.text-input {
-  cursor: pointer;
-}
-select.text-input:disabled {
-  cursor: default;
-  color: var(--text-3);
-}
 
 /* HDMI status + output popover */
 header > .output-menu {
@@ -641,14 +620,6 @@ button.clicker-chip[data-state='taken']:hover {
 }
 /* Icons only for Light / Dark when the header is tight. */
 @media (max-width: 1439px) {
-  .theme .theme-word {
-    display: none;
-  }
-  header .theme button {
-    padding: 0;
-    width: var(--h-sm);
-    justify-content: center;
-  }
 }
 .canvas-tag {
   font: 400 12px var(--font-mono);
@@ -765,11 +736,6 @@ button.clicker-chip[data-state='taken']:hover {
   color: var(--text-3);
   font: 400 12px var(--font-mono);
 }
-.text-input.num {
-  font-family: var(--font-mono);
-  width: 100%;
-  min-width: 0;
-}
 .omt-source {
   display: flex;
   align-items: center;
@@ -840,33 +806,6 @@ button.clicker-chip[data-state='taken']:hover {
 }
 
 /* theme switch: two labelled segments, the pressed one is the active theme */
-header > .theme {
-  gap: 4px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-.theme button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--h-sm);
-  padding: 0 12px;
-  border-radius: var(--r-sm);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.theme button:hover {
-  background: var(--raised-hi);
-  color: var(--text);
-}
-.theme button[aria-pressed='true'] {
-  background: var(--panel);
-  box-shadow: var(--shadow-0);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
 .gear {
   width: var(--h-sm);
   height: var(--h-sm);
@@ -1208,7 +1147,7 @@ main {
   background: var(--raised);
   cursor: default;
 }
-.deck.rename .text-input {
+.deck.rename [data-slot='input'] {
   grid-column: 2;
   grid-row: 1;
   width: 100%;
@@ -1289,7 +1228,7 @@ main {
   background: var(--raised);
   cursor: default;
 }
-.section.rename .text-input {
+.section.rename [data-slot='input'] {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -1951,13 +1890,6 @@ main {
   .controls-extra kbd {
     display: none !important;
   }
-  .side-panel .seg button {
-    padding: 0 4px;
-  }
-  /* .side-panel: outranks the later .seg.fill button rule */
-  .side-panel .seg.fill button {
-    flex: 1 1 auto;
-  }
   /* .side-panel: outranks the base .deck-canvas rules further down */
   .side-panel .deck-canvas {
     flex-wrap: wrap;
@@ -1995,51 +1927,6 @@ main {
 
 /* Segmented control (mock): a raised track, the chosen segment lifts to the panel colour
    with a ring, accent ink and a heavier weight, so it does not rest on colour alone. */
-.seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-.seg button {
-  height: var(--h-sm);
-  padding: 0 12px;
-  min-width: 0;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--r-sm);
-  font-weight: 500;
-  color: var(--text-2);
-  background: transparent;
-}
-.seg.fill {
-  display: flex;
-  width: 100%;
-}
-.seg.fill button {
-  flex: 1;
-}
-.seg button[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.seg button:hover {
-  background: var(--raised-hi);
-}
-.seg button:focus-visible {
-  outline-offset: -2px;
-}
-.seg button[aria-checked='true'] {
-  background: var(--panel);
-  color: var(--accent-ink);
-  font-weight: 600;
-  box-shadow: var(--shadow-0);
-}
 
 .sb {
   padding: 12px var(--pad) var(--pad);
@@ -3226,30 +3113,6 @@ footer .empty {
   gap: 12px;
   border-bottom: 1px solid var(--line);
 }
-.ltabs {
-  display: flex;
-  gap: 16px;
-}
-.ltab {
-  height: var(--h-md);
-  padding: 0 4px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 500;
-}
-.ltab:hover {
-  color: var(--text);
-}
-.ltab[aria-selected='true'] {
-  color: var(--accent-ink);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
 .lright {
   margin-left: auto;
   display: flex;
@@ -3272,24 +3135,6 @@ footer .empty {
 }
 .menu [aria-checked='true'] .rd {
   box-shadow: inset 0 0 0 4px var(--text);
-}
-.seg.vt {
-  height: var(--h-sm);
-  padding: 1px;
-  gap: 0;
-}
-.seg.vt button {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.seg.vt button[aria-pressed='true'] {
-  background: var(--panel);
-  box-shadow: var(--shadow-0);
-  color: var(--accent-ink);
 }
 .evgrid {
   display: grid;
@@ -3846,9 +3691,6 @@ button > svg,
 .seg.fill {
   position: relative;
 }
-.seg.fill[data-glide] button {
-  position: relative;
-}
 .seg.fill[data-glide]::before {
   content: '';
   position: absolute;
@@ -3861,10 +3703,6 @@ button > svg,
   border-radius: var(--r-sm);
   box-shadow: var(--shadow-0);
   pointer-events: none;
-}
-.seg.fill[data-glide] button[aria-checked='true'] {
-  background: transparent;
-  box-shadow: none;
 }
 
 /* Colour and state: hold buttons change fill in 120ms; deck rows change background in 120ms. */

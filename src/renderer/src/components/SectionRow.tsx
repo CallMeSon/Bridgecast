@@ -4,6 +4,7 @@ import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
 import { onMenuKeyDown, useContextMenu } from './menuNav'
 import { Kbd } from './ui/kbd'
+import { Input } from './ui/input'
 
 export interface SectionMenuAt {
   sectionId: string
@@ -113,9 +114,8 @@ export function SectionRenameRow({
   return (
     <div className="section rename" data-no-shortcuts data-testid="rename-section">
       <span className="tag">SECTION</span>
-      <input
+      <Input
         ref={input}
-        className="text-input"
         aria-label={`New name for section ${section.name}`}
         value={value}
         maxLength={DECK_NAME_MAX}

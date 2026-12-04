@@ -7,6 +7,7 @@ import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   ndi: NdiSettings
@@ -117,9 +118,8 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
 
       <div className="field">
         <label htmlFor="ndi-name">Source name</label>
-        <input
+        <Input
           id="ndi-name"
-          className="text-input"
           data-testid="ndi-name"
           value={name}
           maxLength={64}

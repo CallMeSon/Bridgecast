@@ -62,6 +62,11 @@ export function OutputMenu({
     // Capture on window: runs before Home's and the console's bubbling key listeners.
     const keys = (e: KeyboardEvent): void => {
       if (e.key === 'Tab') return
+      // A select inside owns its keys: its open list (in the body, outside this popover) takes
+      // all of them, its trigger all but Escape, which closes the popover as before.
+      const t = e.target as HTMLElement | null
+      if (t?.closest?.('[data-slot=select-content]')) return
+      if (e.key !== 'Escape' && t?.closest?.('[data-slot=select-trigger]')) return
       // A section inside (canvas or frame-rate question) handles its own Esc first.
       if (e.key !== 'Escape') {
         e.stopPropagation()
@@ -74,7 +79,9 @@ export function OutputMenu({
       restore.current?.focus()
     }
     const away = (e: PointerEvent): void => {
-      if (root.current?.contains(e.target as Node)) return
+      const t = e.target as HTMLElement | null
+      // The open list of a select is in the body, not in the popover, but it belongs to it.
+      if (root.current?.contains(t) || t?.closest?.('[data-slot=select-content]')) return
       setOpen(null)
     }
     const offKeys = listenOperatorWindows('keydown', keys, true)

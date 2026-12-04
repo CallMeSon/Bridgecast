@@ -140,7 +140,7 @@ const measure = () => {
   const sub = where?.querySelector('.sub')
   const kv = document.querySelector('[data-testid=kv-block]')
   const add = document.querySelector('.left > .add')
-  const spills = [...document.querySelectorAll('[role=radio], .seg button, .k')]
+  const spills = [...document.querySelectorAll('[role=radio], [data-slot=toggle], .k')]
     .filter(visible)
     .filter((e) => getComputedStyle(e).textOverflow !== 'ellipsis')
     .filter((e) => e.scrollWidth > e.clientWidth + 1)

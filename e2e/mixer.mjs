@@ -9,6 +9,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -90,8 +91,8 @@ try {
   if (!(await pop.isVisible().catch(() => false))) await win.getByTestId('output-chip-hdmi').click()
   await pop.waitFor()
   const select = pop.getByLabel('Target display')
-  await select.locator('option[value="515151"]').waitFor({ state: 'attached' })
-  await select.selectOption('515151')
+  await waitForOption(select, (o) => o.value === '515151')
+  await selectOption(select, '515151')
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   check(true, 'HDMI output on a simulated second display')
