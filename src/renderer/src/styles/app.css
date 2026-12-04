@@ -171,7 +171,9 @@ header > .evtabs {
 .otab[data-live] {
   /* The on-air tab keeps its width while the other tabs shrink. */
   flex: 0 0 auto;
-  min-width: 150px;
+  /* Never wider than the list minus one full 96px tab and the gap, so a neighbour stays reachable. */
+  min-width: min(150px, calc(100% - 98px));
+  max-width: min(210px, calc(100% - 98px));
   /* The on-air tab stays in view at either edge while the list is scrolled. */
   position: sticky;
   left: 0;

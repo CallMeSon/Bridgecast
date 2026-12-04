@@ -345,6 +345,31 @@ let pdfId = ''
 let webId = ''
 
 /** Applies a preset layout (window.__dock, on with PPT_OUTPUT_DUMP). */
+// Re-read a value for up to 2 s: hover and layout settle on a frame, and a busy window is late.
+const settle = async (read, ok) => {
+  let v = await read()
+  for (let i = 0; i < 10 && !ok(v); i++) {
+    await sleep(200)
+    v = await read()
+  }
+  return v
+}
+// LAYOUT_SHOTS=<dir>: save the window in both themes at the two common sizes (look-over only).
+const shots = async (name) => {
+  if (!process.env.LAYOUT_SHOTS) return
+  for (const th of ['dark', 'light']) {
+    await setTheme(th)
+    for (const [w, h] of [
+      [1440, 900],
+      [1024, 640]
+    ]) {
+      await setSize(w, h)
+      await sleep(500)
+      await win.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${name}-${th}-${w}x${h}.png` })
+    }
+  }
+  await setTheme('light')
+}
 const preset = async (id) => {
   await win.evaluate((p) => window.__dock.preset(p), id)
   await sleep(400)
@@ -648,6 +673,27 @@ try {
           zoomFree: !toast || !zoom || toast.bottom <= zoom.top + 1
         }
       })
+    if (process.env.LAYOUT_SHOTS) {
+      // The toast lasts 4 s: raise it again for each capture.
+      for (const th of ['dark', 'light']) {
+        await setTheme(th)
+        for (const [w, hh] of [
+          [1440, 900],
+          [1024, 640]
+        ]) {
+          await setSize(w, hh)
+          await api('dispatch', { type: 'toggleBlack' })
+          await api('dispatch', { type: 'toggleBlack' })
+          await sleep(500)
+          await win.screenshot({
+            path: `${process.env.LAYOUT_SHOTS}/black-toast-${th}-${w}x${hh}.png`
+          })
+        }
+      }
+      await setTheme('light')
+      await setSize(1440, 900)
+      await sleep(500)
+    }
     const a = await apart()
     check(
       'the Black toast covers neither "Audience sees black" nor the zoom controls',
@@ -675,7 +721,8 @@ try {
           const r = b?.getBoundingClientRect()
           return {
             size: [r?.width, r?.height],
-            fill: b && getComputedStyle(b).backgroundColor,
+            // A disabled button has no fill (Prev is disabled on the first slide).
+            fill: b && !b.disabled ? getComputedStyle(b).backgroundColor : '',
             text: (b?.textContent || '').trim(),
             icon: !!b?.querySelector('svg')
           }
@@ -688,13 +735,16 @@ try {
       [1024, 640]
     ]) {
       await setSize(w, hh)
+      // The page's mouse may rest on Next from an earlier step, and hover would fill it.
+      await win.mouse.move(2, 2)
       const b = await buttons()
       check(
         `Prev and Next are the same 40 px arrow button at ${w}x${hh}`,
         b.next.size[1] === 40 &&
           b.next.icon &&
           b.next.text === '' &&
-          JSON.stringify(b.next) === JSON.stringify(b.prev),
+          JSON.stringify({ ...b.next, fill: 0 }) === JSON.stringify({ ...b.prev, fill: 0 }) &&
+          (!b.prev.fill || b.prev.fill === b.next.fill),
         JSON.stringify(b)
       )
     }
@@ -711,12 +761,17 @@ try {
     await win.mouse.move(900, 600)
     await sleep(150)
     check('small window: zoom controls rest out of sight', (await zoomOpacity()) === '0')
-    await win.locator('.pgm-view').hover()
-    await sleep(150)
-    check(
-      'small window: zoom controls show while the pointer is over the monitor',
-      (await zoomOpacity()) === '1'
-    )
+    // Hover is applied on the next frame and a busy window can be late: look for up to 2 s,
+    // nudging the pointer inside the monitor each time (the page's mouse, not the OS pointer).
+    const view = win.locator('.pgm-view')
+    await view.hover()
+    let shown = false
+    for (let i = 0; i < 10 && !shown; i++) {
+      await sleep(200)
+      shown = (await zoomOpacity()) === '1'
+      if (!shown) await view.hover({ position: { x: 20 + i, y: 20 } })
+    }
+    check('small window: zoom controls show while the pointer is over the monitor', shown)
     await win.mouse.move(900, 600)
     await sleep(150)
     await win.getByRole('button', { name: 'Zoom in' }).focus()
@@ -768,8 +823,10 @@ try {
       JSON.stringify(rest)
     )
     await win.locator(`.deck[data-deck-id="${pdfId}"]`).hover()
-    await sleep(200)
-    const hov = await rowState(pdfId)
+    const hov = await settle(
+      () => rowState(pdfId),
+      (r) => r.more === 1
+    )
     check(
       'deck row: the LIVE tag stays visible and uncovered while the row is hovered',
       hov.tag && hov.uncovered && hov.more === 1,
@@ -863,6 +920,8 @@ try {
     const qLoc = win.getByTestId('guide-show')
     await qLoc.waitFor({ timeout: SHORT_WAIT })
     const q0 = await css(qLoc)
+    // The click left the pointer on this spot, so no hover starts: move away, then back.
+    await win.mouse.move(2, 2)
     await qLoc.hover()
     await sleep(250)
     const q1 = await css(qLoc)
@@ -1140,15 +1199,20 @@ try {
           await win.locator(`[data-tab-panel-id=${panel}]`).click({ timeout: SHORT_WAIT })
         }
         await sleep(100)
-        const shown = await win.evaluate((sel) => {
-          const e = document.querySelector(sel)
-          const r = e?.getBoundingClientRect()
-          if (!r || r.width < 100 || r.height < 40) return false
-          const x = r.left + r.width / 2
-          const y = r.top + Math.min(r.height, 80) / 2
-          return !!e.contains(document.elementFromPoint(x, y))
-        }, root)
-        if (!shown) hidden.push(panel)
+        const read = () =>
+          win.evaluate((sel) => {
+            const e = document.querySelector(sel)
+            const r = e?.getBoundingClientRect()
+            if (!r || r.width < 100 || r.height < 40) return 'size ' + r?.width + 'x' + r?.height
+            const x = r.left + r.width / 2
+            const y = r.top + Math.min(r.height, 80) / 2
+            const at = document.elementFromPoint(x, y)
+            return e.contains(at)
+              ? ''
+              : `covered at ${Math.round(x)},${Math.round(y)} by ${at?.tagName}.${at?.className}; rect ${[r.left, r.top, r.width, r.height].map(Math.round)}; win ${innerWidth}x${innerHeight}; scroll ${scrollY}`
+          }, root)
+        const shown = await settle(read, (v) => v === '')
+        if (shown) hidden.push(`${panel} (${shown})`)
       }
       check(`${id} preset shows every panel`, hidden.length === 0, hidden.join(', '))
     }
@@ -1544,6 +1608,7 @@ try {
       })
       check(`on-air tab is ${want} (${name.length} chars)`, pos === want, `${pos} ${dbg}`)
       await reach(`on-air tab ${pos}, ${name.length} chars`)
+      if (name.length === 76 && pos === 'last') await shots('tabs-long-onair')
     }
     // A resize alone (no new selection) keeps the selected tab in view.
     await setSize(1920, 1080)
