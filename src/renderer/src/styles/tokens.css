@@ -187,8 +187,6 @@
 /* Names kept so state rules keep their words. */
 :root {
   --tally: var(--accent);
-  --tally-ink: var(--accent-ink);
-  --on-tally: var(--on-accent);
   --next-ring: color-mix(in srgb, var(--accent) 45%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   --accent-soft-hi: color-mix(in srgb, var(--accent) 22%, transparent);

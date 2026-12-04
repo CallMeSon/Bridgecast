@@ -1222,12 +1222,6 @@ main {
 .kv-well.set:focus-within .kv-actions {
   opacity: 1;
 }
-.kv-hint {
-  margin-top: 8px;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.4;
-}
 .kv-error {
   margin-top: 8px;
   color: var(--text-2);
@@ -2621,11 +2615,6 @@ footer .empty {
 }
 
 /* HOLD: the live page lost its connection. Same band as the action error, a pause icon. */
-.tallies {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 .t-hold {
   background: var(--text);
   color: var(--bg);
@@ -2935,7 +2924,7 @@ footer .empty {
   gap: 12px;
   flex: 1;
   min-width: 0;
-  height: var(--h-md);
+  height: 36px; /* the Button's default height, beside it */
   padding: 0 12px;
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -3376,58 +3365,10 @@ button > svg,
   flex: none;
 }
 
-/* Off air (OffAirButton.tsx): the question replaces the button. Inline and flat, the same tone as
-   the canvas question. In the on-air banner it sits in the row; under the deck buttons in Controls
-   it is a column, full width. */
-.offair-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  background: var(--raised-hi);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-}
-.offair-confirm p {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-.offair-confirm .actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-/* Header: the button keeps its place, the question is a popover under its right edge. */
+/* Off air in the header (OffAirButton.tsx): apart from the output chips on its left. */
 .offair-pop {
-  position: relative;
   flex: none;
-}
-/* Off air stands apart from the output chips on its left; a rule separates it from the gear. */
-header > .offair-pop {
   margin-left: 12px;
-}
-.offair-pop > .offair-confirm {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 20;
-  width: 280px;
-  background: var(--panel);
-  box-shadow: var(--pop-shadow);
-}
-.onair .offair-confirm {
-  flex: 0 1 auto;
-  min-width: 0;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 8px 12px;
-}
-.onair .offair-confirm p {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 
 /* Motion: small, short, one easing. Menus, dialogs, toasts and tags ease in; the strip ring and

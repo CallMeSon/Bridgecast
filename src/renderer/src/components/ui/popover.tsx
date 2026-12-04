@@ -45,7 +45,10 @@ const SIZES = {
   /** The five header chips: 372 wide, the sections inside carry their own padding. */
   output: 'w-[372px] p-0',
   /** Deck sound: a small form. */
-  form: 'flex w-[340px] flex-col gap-3 p-4'
+  form: 'flex w-[340px] flex-col gap-3 p-4',
+  /** A question with two buttons (Off air). */
+  confirm:
+    'flex w-[280px] flex-col gap-2 p-3 [&_p]:m-0 [&_p]:text-sm [&_p]:leading-[1.3] [&_p]:font-medium [&_.actions]:flex [&_.actions]:justify-end [&_.actions]:gap-2'
 } as const
 
 interface PopoverContentProps extends PopoverPrimitive.Popup.Props {
