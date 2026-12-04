@@ -2,22 +2,29 @@
 
 Versions restart at 0.x because the app is in development.
 
-## [Unreleased]
+## [0.3.0] - 2026-12-04
 
 ### Added
 
+- Dockable layout: the console is now made of panels (Decks, Slide strip, Up next, Deck settings, Notes, Audio) that you can drag to another place, stack as tabs, resize, close, and open again from the new View button in the header. Program stays locked in place. The default layout looks like the old console.
+- Pop-out panels: open a panel in its own window, for example Audio on a second monitor. Space, the arrows, F, B, K, N, D and the clicker keep working there, and it keeps updating while the main window is minimized. Not yet tested by hand with a second monitor.
+- Layout presets (Default, Audio, Compact) and your own saved layouts, with rename, delete and Reset layout. The last layout and open pop-outs come back after a restart. Changing the layout never touches what is on air.
 - macOS: PowerPoint decks can play Native, like on Windows. With Microsoft PowerPoint installed (macOS 13 or later), an imported PowerPoint file plays as the real PowerPoint slide show in a window that is captured into every output, so animations step per clicker click, transitions play, and video inside slides moves with its sound. Only PowerPoint's sound is taken, never notifications or other apps. The first Native deck asks for Screen & System Audio Recording (System Settings > Privacy & Security); allow Bridgecast, then reopen it. Until then, and whenever PowerPoint fails, the output shows the slide's still image. Edit in PowerPoint is not available on Mac yet. Known limit: PowerPoint also still plays its sound directly on the Mac's default output, so volume, Mute and Black do not silence that copy. Not verified on a real Mac yet.
 - Audio Mixer: a new Audio tab in the right panel has one fader per deck, up to 400%, a Master strip (fader, Mute, Monitor) and a dBFS zone meter with a held peak and a CLIP light. CLIP latches when the sound is too loud and clears when you click it or change the deck on air.
 - Always-on limiter on every output (HDMI, OMT, NDI and the operator window): the sound never passes -1 dBFS, so boosting a quiet video does not clip.
 
 ### Fixed
 
+- Windows: OMT output is available in the installed app. The 0.2.4 installer did not contain the OMT libraries.
+- Windows, native PowerPoint decks: when PowerPoint was already open on its start screen, its window now comes back as it was after the show (title bar, taskbar button, size and position). A PowerPoint that Bridgecast did not start is left running.
+- Shortcuts such as Space, the arrows, B and K no longer act on the show while a dialog is open. The clicker still steps.
 - Windows, native PowerPoint decks: when PowerPoint was already open and maximized, the slide show window could not be sized, so the deck silently played as still images. The show window is now restored before it is sized. It is also found as the window that is new after the show starts, never by title, so the editing window can no longer be taken for the show.
 - Windows, native PowerPoint decks: the output showed a scroll bar, a black strip on the right and bottom, an off-centre slide, a 1 px border and dark rounded corners. The scroll bar is switched off in PowerPoint, the Windows 11 border is removed and the corners are made square, and the window is sized twice so PowerPoint re-lays out its slide area. Checked at pixel level on all four edges and corners of every slide of a 3-slide deck.
 - Windows, native PowerPoint decks: the mouse pointer no longer gets into the HDMI picture, unless the mouse is moved onto that display. When the Canvas size equals the output display's resolution, PowerPoint's own slide show window is now what the audience sees, on top of the output window, while the deck is live. For Black, KV, Freeze, Zoom, another deck, a PowerPoint failure and HDMI off, the output window goes back on top first. When the sizes differ, the output keeps the captured picture. Known limit: the pointer can still appear in a captured picture, so in the operator preview, OMT and NDI, and on HDMI when the sizes differ. Windows adds it to the capture, and Chromium 156 always asks for it and ignores `cursor: 'never'`. Tested with a simulated output display on a one-display PC only.
 
 ### Changed
 
+- The fixed columns and their splitters are replaced by the panels above, so resizing a splitter with the keyboard and the double-click reset are gone.
 - macOS: when Microsoft PowerPoint is installed, Bridgecast uses it first to turn an imported PowerPoint file into a PDF, so fonts and layout match what the speaker made. Keynote and then LibreOffice are still used when PowerPoint is missing or fails. The first import asks for permission to control PowerPoint (System Settings > Privacy & Security > Automation), and PowerPoint asks once to grant access to its working folder (Library/Application Support/bridgecast/PowerPoint export): choose Select…, then Grant Access. Without Native playback (older than macOS 13) it stays a Vector deck without animations. Not verified on a real Mac yet.
 - Native slide shows (Windows and macOS): quick Next/Prev presses step through the animations one at a time instead of jumping, and PowerPoint is no longer pulled back when a slide has more animations than Bridgecast knows about. Not verified with real PowerPoint on Windows yet.
 - Deck volume now goes from 0 to 400% (it was 0 to 200%). Saved decks keep their value. Boost above 100% does not apply to PowerPoint decks while their sound plays outside the app.
