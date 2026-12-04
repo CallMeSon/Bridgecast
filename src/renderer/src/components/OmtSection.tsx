@@ -13,6 +13,7 @@ import {
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
+import { Button } from './ui/button'
 
 interface Props {
   omt: OmtSettings
@@ -151,10 +152,10 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
             <span className="num" aria-labelledby="omt-source-title" data-testid="omt-address">
               {status.address}
             </span>
-            <button className="btn sm" data-testid="omt-copy" onClick={() => void copy()}>
+            <Button variant="outline" size="sm" data-testid="omt-copy" onClick={() => void copy()}>
               <CopyIcon size={16} />
               Copy
-            </button>
+            </Button>
           </div>
           <span className="hint" role="status" data-testid="omt-copied">
             {copied ? (

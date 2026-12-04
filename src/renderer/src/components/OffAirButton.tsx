@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { listenOperatorWindows } from '../operator-windows'
+import { Button } from './ui/button'
 
 interface Props {
   /** The event on air; named in the question so the operator knows which show ends. */
@@ -64,16 +65,16 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
   }, [asking])
 
   const trigger = (
-    <button
+    <Button
       ref={button}
-      type="button"
-      className="btn alert"
+      variant="destructive"
+      size={popover ? 'sm' : 'default'}
       aria-expanded={popover ? asking : undefined}
       onClick={() => setAsking((a) => !a)}
       data-testid={testId}
     >
       Off air
-    </button>
+    </Button>
   )
   if (!asking) return popover ? <span className="offair-pop">{trigger}</span> : trigger
 
@@ -97,9 +98,8 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
         {`Take ${eventName || 'this event'} off air? The output goes to STANDBY.`}
       </p>
       <span className="actions">
-        <button
-          type="button"
-          className="btn alert"
+        <Button
+          variant="destructive"
           onClick={() => {
             setAsking(false)
             onConfirm()
@@ -107,18 +107,17 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
           data-testid={`${testId}-yes`}
         >
           Off air
-        </button>
-        <button
+        </Button>
+        <Button
           ref={cancel}
-          type="button"
-          className="btn"
+          variant="outline"
           onClick={() => {
             restore.current = true
             setAsking(false)
           }}
         >
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )

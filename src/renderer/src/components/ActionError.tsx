@@ -1,4 +1,5 @@
 import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { Button } from './ui/button'
 
 /**
  * A failed Program action (Next, Freeze, ...) next to the tally. Persistent until
@@ -20,10 +21,10 @@ export function ActionError({
         <strong>Action failed. Program did not change.</strong>
         <span>{message}</span>
       </div>
-      <button className="btn sm" aria-label="Dismiss error" onClick={onDismiss}>
+      <Button variant="outline" size="sm" aria-label="Dismiss error" onClick={onDismiss}>
         <XIcon size={14} />
         Dismiss
-      </button>
+      </Button>
     </div>
   )
 }

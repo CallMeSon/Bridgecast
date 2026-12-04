@@ -579,70 +579,77 @@ try {
     await api('dispatch', { type: 'selectDeck', deckId: pdfId })
   })
 
-  // ---- Buttons: hover keeps primary/danger borders, disabled icon buttons look disabled.
+  // ---- Buttons: hover keeps primary/destructive borders, ghost reacts to hover, disabled buttons show the disabled border.
   await phase('buttons', async () => {
-    const r = await win.evaluate(() => {
-      const host = document.createElement('div')
-      host.id = 'btn-probe'
-      host.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;display:flex;gap:8px'
-      host.innerHTML =
-        '<button class="btn primary" id="p">P</button>' +
-        '<button class="btn danger" id="d">D</button>' +
-        '<button class="btn sm quiet" id="q">Q</button>' +
-        // .kv-actions covers its parent (position: absolute): static here, or it covers #p.
-        '<span class="kv-actions" style="position:static"><button class="btn sm icon" id="i" disabled>I</button></span>' +
-        '<button class="btn sm prepare-icon" id="x" disabled>X</button>'
-      document.body.appendChild(host)
-      const line = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
-      return { line }
-    })
-    const css = (id) =>
-      win.evaluate((i) => {
-        const cs = getComputedStyle(document.getElementById(i))
+    const css = (loc) =>
+      loc.evaluate((e) => {
+        const cs = getComputedStyle(e)
         return { border: cs.borderTopColor, bg: cs.backgroundColor }
-      }, id)
-    const p0 = await css('p')
-    await win.locator('#p').hover()
+      })
+    const lineColor = await win.evaluate(() => {
+      const c = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
+      const t = document.createElement('i')
+      t.style.cssText = `border:1px solid ${c};position:fixed;top:0;left:0`
+      t.id = 'line-probe'
+      document.body.appendChild(t)
+      const rgb = getComputedStyle(t).borderTopColor
+      t.remove()
+      return rgb
+    })
+
+    await win.click('[data-testid=home-btn]')
+    await win.getByTestId('home-back').waitFor({ timeout: SHORT_WAIT })
+
+    const pLoc = win.getByTestId('home-back')
+    const p0 = await css(pLoc)
+    await pLoc.hover()
     await sleep(250)
-    const p = await css('p')
+    const p = await css(pLoc)
     check(
       'primary keeps its border on hover',
       p.border === p0.border,
       `${p0.border} -> ${p.border}`
     )
-    const d0 = await css('d')
-    await win.locator('#d').hover()
+
+    const dLoc = win.getByTestId('home-offair')
+    const d0 = await css(dLoc)
+    await dLoc.hover()
     await sleep(250)
-    const d = await css('d')
-    check('danger keeps its border on hover', d.border === d0.border, `${d0.border} -> ${d.border}`)
-    const q0 = await css('q')
-    await win.locator('#q').hover()
+    const d = await css(dLoc)
+    check(
+      'destructive keeps its alert border on hover',
+      d.border === d.bg && d.bg !== d0.bg,
+      `${d0.border}/${d0.bg} -> ${d.border}/${d.bg}`
+    )
+
+    await win.getByTestId('guide-hide').click()
+    const qLoc = win.getByTestId('guide-show')
+    await qLoc.waitFor({ timeout: SHORT_WAIT })
+    const q0 = await css(qLoc)
+    await qLoc.hover()
     await sleep(250)
-    const q1 = await css('q')
+    const q1 = await css(qLoc)
     check('quiet button reacts to hover', q0.bg !== q1.bg, `${q0.bg} -> ${q1.bg}`)
-    const lineColor = await win.evaluate((c) => {
-      const t = document.createElement('i')
-      t.style.cssText = `border:1px solid ${c};position:fixed;top:0;left:0`
-      t.id = 'line-probe'
-      document.body.appendChild(t)
-      return getComputedStyle(t).borderTopColor
-    }, r.line)
-    const i = await css('i')
-    const x = await css('x')
-    check(
-      'disabled icon button has the disabled border',
-      i.border === lineColor,
-      `${i.border} vs ${lineColor}`
+    await qLoc.click()
+
+    await pLoc.click()
+    await win.getByTestId('transport').waitFor({ timeout: SHORT_WAIT })
+
+    await win.click('button.gear')
+    await win.getByTestId('settings-dialog').waitFor({ timeout: SHORT_WAIT })
+    await win.getByTestId('settings-global-clicker').click()
+    const disabledBtn = win.getByTestId('clicker-key-b')
+    await win.waitForFunction(
+      () => document.querySelector('[data-testid=clicker-key-b]')?.disabled === true
     )
+    const dis = await css(disabledBtn)
     check(
-      'disabled Prepare icon button has the disabled border',
-      x.border === lineColor,
-      `${x.border} vs ${lineColor}`
+      'disabled button has the disabled border',
+      dis.border === lineColor,
+      `${dis.border} vs ${lineColor}`
     )
-    await win.evaluate(() => {
-      document.getElementById('btn-probe')?.remove()
-      document.getElementById('line-probe')?.remove()
-    })
+    await win.getByTestId('settings-global-clicker').click()
+    await win.keyboard.press('Escape')
   })
 
   // ---- View menu at 1024x640: the chip fits the header and the menu stays on screen.

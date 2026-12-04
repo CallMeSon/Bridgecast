@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { WebChromeStatus } from '../../../shared/web'
 import { errorMessage } from '../model'
 import { Switch } from './Switch'
+import { Button } from './ui/button'
 
 /**
  * Settings > Web pages (Linux only): host web decks in the PC's own Chrome, and sign in to Google
@@ -81,14 +82,15 @@ export function WebChromeSection(): React.JSX.Element | null {
               sign-in.
             </p>
           </div>
-          <button
-            className="btn sm"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={busy || status.signInOpen}
             onClick={() => void run(() => window.api.signInGoogle())}
             data-testid="settings-chrome-signin"
           >
             {status.signInOpen ? 'Window open' : 'Sign in to Google'}
-          </button>
+          </Button>
         </div>
       )}
       {error && (

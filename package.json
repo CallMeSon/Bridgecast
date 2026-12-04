@@ -64,6 +64,7 @@
     "koffi": "3.3.6"
   },
   "devDependencies": {
+    "@base-ui/react": "1.9.0",
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/preload": "^3.0.2",

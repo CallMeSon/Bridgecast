@@ -12,6 +12,7 @@ import { ReleaseNotes } from './ReleaseNotes'
 import type { AudioSettings, PptImportFormat } from '../../../shared/settings'
 import { isUpdateSupported, type ReleaseNotesLine, type UpdateStatus } from '../../../shared/update'
 import type { AccentId, Theme, ThemePref } from '../appearance'
+import { Button } from './ui/button'
 
 interface Props {
   open: boolean
@@ -120,15 +121,15 @@ function AboutSection({
             <span className="about-update-status" role="status" aria-live="polite">
               {updateStatusLine(update, checkedIdle)}
             </span>
-            <button
-              type="button"
-              className="btn sm"
+            <Button
+              variant="outline"
+              size="sm"
               data-testid="update-check"
               disabled={update.kind === 'checking' || update.kind === 'downloading'}
               onClick={check}
             >
               Check for updates
-            </button>
+            </Button>
           </div>
           {updateNotes.length > 0 && (
             <div className="about-update-notes">
@@ -139,9 +140,9 @@ function AboutSection({
         </div>
       )}
       <div className="about-actions">
-        <button type="button" className="btn sm" onClick={onReplayTour} data-testid="show-tour">
+        <Button variant="outline" size="sm" onClick={onReplayTour} data-testid="show-tour">
           Show the tour again
-        </button>
+        </Button>
       </div>
     </section>
   )
@@ -204,10 +205,16 @@ export function SettingsDialog(p: Props): React.JSX.Element | null {
       >
         <div className="set-head">
           <h2 id="settings-title">Settings</h2>
-          <button ref={close} className="btn sm" onClick={onClose} data-testid="settings-close">
+          <Button
+            ref={close}
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            data-testid="settings-close"
+          >
             <XIcon size={14} />
             Close
-          </button>
+          </Button>
         </div>
         <div className="set-body">
           <AppearanceSection {...p} />

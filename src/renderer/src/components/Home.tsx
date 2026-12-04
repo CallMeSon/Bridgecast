@@ -35,6 +35,7 @@ import {
   tutorialSteps
 } from '../tutorial'
 import { onMenuKeyDown } from './menuNav'
+import { Button } from './ui/button'
 
 interface Props {
   events: EventMeta[]
@@ -261,10 +262,10 @@ export function Home(p: Props): React.JSX.Element {
               <b>{p.airHeadline ?? airName}</b>
               <i>{airName}</i>
             </span>
-            <button className="btn primary" onClick={p.onBack} data-testid="home-back">
+            <Button variant="default" onClick={p.onBack} data-testid="home-back">
               Back to console
               <kbd>Esc</kbd>
-            </button>
+            </Button>
             <OffAirButton eventName={airName} onConfirm={p.onOffAir} testId="home-offair" />
           </div>
         )}
@@ -284,11 +285,11 @@ export function Home(p: Props): React.JSX.Element {
             />
             <kbd aria-hidden="true">/</kbd>
           </label>
-          <button className="btn primary" onClick={p.onNew} data-testid="home-new">
+          <Button variant="default" onClick={p.onNew} data-testid="home-new">
             <PlusIcon size={16} aria-hidden="true" />
             New event
             <kbd>N</kbd>
-          </button>
+          </Button>
         </div>
 
         {mode !== 'off' && (
@@ -316,17 +317,19 @@ export function Home(p: Props): React.JSX.Element {
           </div>
           <div className="lright">
             {mode === 'off' && guideHidden && currentStep(steps) !== null && (
-              <button
-                className="btn sm quiet"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => hideGuide(false)}
                 data-testid="guide-show"
               >
                 Show the guide again
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               ref={filterBtn}
-              className="btn sm"
+              variant="outline"
+              size="sm"
               id="home-filter"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
@@ -336,7 +339,7 @@ export function Home(p: Props): React.JSX.Element {
             >
               <FunnelSimpleIcon size={14} aria-hidden="true" />
               {FILTER_LABEL[prefs.filter]}
-            </button>
+            </Button>
             <div className="seg vt" role="group" aria-label="View">
               <button
                 aria-pressed={prefs.layout === 'grid'}
@@ -403,13 +406,13 @@ export function Home(p: Props): React.JSX.Element {
               </p>
               <div className="row2">
                 {hasEvents && (q || prefs.filter !== 'all') && (
-                  <button className="btn sm" onClick={clearAll}>
+                  <Button variant="outline" size="sm" onClick={clearAll}>
                     Clear search and filter
-                  </button>
+                  </Button>
                 )}
-                <button className="btn primary sm" onClick={p.onNew}>
+                <Button variant="default" size="sm" onClick={p.onNew}>
                   New event
-                </button>
+                </Button>
               </div>
             </div>
           ) : (

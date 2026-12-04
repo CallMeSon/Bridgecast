@@ -1,4 +1,5 @@
 import { useRenderCount } from '../render-count'
+import { Button } from './ui/button'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   DotsThreeVerticalIcon,
@@ -616,12 +617,12 @@ function ConfirmRemove({
         {deck.name} · {countOf(deck.slides.length, 'slide')}. This cannot be undone.
       </span>
       <span className="actions">
-        <button className="btn sm danger" onClick={onConfirm}>
+        <Button variant="destructive" size="sm" onClick={onConfirm}>
           Remove
-        </button>
-        <button ref={cancel} className="btn sm" onClick={onCancel}>
+        </Button>
+        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )
@@ -661,12 +662,12 @@ function ConfirmEdit({
       </span>
       <span className="msg">{deck.name}</span>
       <span className="actions">
-        <button className="btn sm" data-testid="edit-yes" onClick={onConfirm}>
+        <Button variant="outline" size="sm" data-testid="edit-yes" onClick={onConfirm}>
           Edit in LibreOffice
-        </button>
-        <button ref={cancel} className="btn sm" onClick={onCancel}>
+        </Button>
+        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )
@@ -706,12 +707,12 @@ function ConfirmRevert({
       </span>
       <span className="msg">{deck.name}</span>
       <span className="actions">
-        <button className="btn sm danger" data-testid="revert-yes" onClick={onConfirm}>
+        <Button variant="destructive" size="sm" data-testid="revert-yes" onClick={onConfirm}>
           Revert
-        </button>
-        <button ref={cancel} className="btn sm" onClick={onCancel}>
+        </Button>
+        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )
@@ -776,13 +777,13 @@ function KvBlock({
           <div className="kv-thumb" data-testid="kv-thumb" data-empty={false}>
             <img src={kvUrl} alt="Event key visual" draggable={false} />
             <div className="kv-actions">
-              <button className="btn sm" disabled={!editable} onClick={browse}>
+              <Button variant="outline" size="sm" disabled={!editable} onClick={browse}>
                 <UploadSimpleIcon size={14} />
                 Replace
-              </button>
-              <button className="btn sm remove" disabled={busy} onClick={() => void run(onClear)}>
+              </Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(onClear)}>
                 Remove
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -794,10 +795,10 @@ function KvBlock({
           <div className="kv-head">Key visual (KV)</div>
           <div className="kv-sub">No KV yet. Drag and drop an image here or click to browse.</div>
           <div className="kv-note">PNG, JPG or WebP. Shown with K.</div>
-          <button className="btn sm" disabled={!editable}>
+          <Button variant="outline" size="sm" disabled={!editable}>
             <UploadSimpleIcon size={14} />
             Select image
-          </button>
+          </Button>
         </div>
       )}
       {error && (
@@ -1436,49 +1437,59 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
       <KvBlock kvUrl={p.kvUrl} canEdit={p.canImport} onSet={p.onSetKv} onClear={p.onClearKv} />
       <div className="add">
         <div className="add-row">
-          <button
-            className="btn sm"
-            disabled={!p.canImport}
-            onClick={() => input.current?.click()}
-            data-testid="add-files"
-          >
-            <PlusIcon size={16} />
-            Add files
-          </button>
-          <button
-            ref={addWebButton}
-            className="btn sm"
-            disabled={!p.canImport}
-            data-testid="add-web"
-            aria-label="Add web page"
-            onClick={() => {
-              setConfirm(null)
-              setMenu(null)
-              setWebDialog('add')
-            }}
-          >
-            <GlobeIcon size={16} />
-            Web page
-          </button>
-          <button
-            className="btn sm add-one"
-            disabled={!p.canImport}
-            aria-haspopup="menu"
-            aria-expanded={addMenu !== null}
-            data-testid="add-one"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              setConfirm(null)
-              setMenu(null)
-              setSectionMenu(null)
-              setAddMenu(
-                addMenu ? null : { x: Math.max(8, r.left), y: Math.max(8, r.top - 4 - ADD_MENU_H) }
-              )
-            }}
-          >
-            <PlusIcon size={16} />
-            Add
-          </button>
+          <span className="add-pair-slot">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!p.canImport}
+              onClick={() => input.current?.click()}
+              data-testid="add-files"
+            >
+              <PlusIcon size={16} />
+              Add files
+            </Button>
+            <Button
+              ref={addWebButton}
+              variant="outline"
+              size="sm"
+              disabled={!p.canImport}
+              data-testid="add-web"
+              aria-label="Add web page"
+              onClick={() => {
+                setConfirm(null)
+                setMenu(null)
+                setWebDialog('add')
+              }}
+            >
+              <GlobeIcon size={16} />
+              Web page
+            </Button>
+          </span>
+          <span className="add-one-slot">
+            <Button
+              variant="outline"
+              size="sm"
+              className="add-one"
+              disabled={!p.canImport}
+              aria-haspopup="menu"
+              aria-expanded={addMenu !== null}
+              data-testid="add-one"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setConfirm(null)
+                setMenu(null)
+                setSectionMenu(null)
+                setAddMenu(
+                  addMenu
+                    ? null
+                    : { x: Math.max(8, r.left), y: Math.max(8, r.top - 4 - ADD_MENU_H) }
+                )
+              }}
+            >
+              <PlusIcon size={16} />
+              Add
+            </Button>
+          </span>
         </div>
         {!p.canImport && <p>Create an event with New in the header to enable importing.</p>}
       </div>

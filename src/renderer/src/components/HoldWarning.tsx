@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { PauseCircleIcon } from '@phosphor-icons/react'
 import { WEB_HOLD_NAVIGATING_TEXT, WEB_HOLD_TEXT } from '../model'
+import { Button } from './ui/button'
 
 /**
  * The live web page lost its connection and the output holds its last good frame
@@ -25,8 +26,9 @@ export function HoldWarning({
         <strong>{lost ? WEB_HOLD_TEXT : WEB_HOLD_NAVIGATING_TEXT}</strong>
         {!canResume && <span id={hintId}>Resume web is available when the page is ready.</span>}
       </div>
-      <button
-        className="btn sm"
+      <Button
+        variant="outline"
+        size="sm"
         aria-disabled={!canResume}
         aria-describedby={canResume ? undefined : hintId}
         data-testid="resume-web"
@@ -35,7 +37,7 @@ export function HoldWarning({
         }}
       >
         Resume web
-      </button>
+      </Button>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import type { OrphanDeck } from '../../../shared/ipc'
+import { Button } from './ui/button'
 
 /**
  * Decks whose folder survived while their id was missing from the event list (two copies of the
@@ -32,10 +33,10 @@ export function OrphanDecksWarning({
         </span>
         <div className="actions orphan-decks-actions">
           {orphans.map((o) => (
-            <button
+            <Button
               key={o.deckId}
-              type="button"
-              className="btn sm"
+              variant="outline"
+              size="sm"
               data-testid="orphan-decks-restore"
               disabled={o.eventId === null}
               title={
@@ -46,14 +47,14 @@ export function OrphanDecksWarning({
               onClick={() => onRestore(o)}
             >
               Put back “{o.name}”
-            </button>
+            </Button>
           ))}
         </div>
       </div>
-      <button className="btn sm" aria-label="Dismiss" onClick={onDismiss}>
+      <Button variant="outline" size="sm" aria-label="Dismiss" onClick={onDismiss}>
         <XIcon size={14} />
         Dismiss
-      </button>
+      </Button>
     </div>
   )
 }

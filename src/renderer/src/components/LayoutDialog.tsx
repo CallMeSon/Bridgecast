@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
 import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { Button } from './ui/button'
 
 interface Props {
   /** `name`: asks for a layout name. `confirm`: a question with up to three answers. */
@@ -97,10 +98,10 @@ export function LayoutDialog(p: Props): React.JSX.Element {
                   <h2 className="pop-title" id={`${id}-title`}>
                     {p.title}
                   </h2>
-                  <button type="button" className="btn sm" onClick={p.onCancel}>
+                  <Button variant="outline" size="sm" onClick={p.onCancel}>
                     <XIcon size={14} />
                     Close
-                  </button>
+                  </Button>
                 </div>
                 {p.message && <p className="layout-message">{p.message}</p>}
                 {p.kind === 'name' && (
@@ -133,21 +134,21 @@ export function LayoutDialog(p: Props): React.JSX.Element {
                   </div>
                 )}
                 <div className="modal-actions">
-                  <button ref={cancel} type="button" className="btn" onClick={p.onCancel}>
+                  <Button ref={cancel} variant="outline" onClick={p.onCancel}>
                     Cancel
-                  </button>
+                  </Button>
                   {p.extraLabel && (
-                    <button type="button" className="btn" onClick={() => p.onExtra?.()}>
+                    <Button variant="outline" onClick={() => p.onExtra?.()}>
                       {p.extraLabel}
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
                     type={p.kind === 'name' ? 'submit' : 'button'}
-                    className="btn primary"
+                    variant="default"
                     onClick={p.kind === 'name' ? undefined : () => p.onConfirm()}
                   >
                     {p.confirmLabel}
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>

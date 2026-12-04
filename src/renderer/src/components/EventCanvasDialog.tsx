@@ -10,6 +10,7 @@ import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
 import { CanvasSetting } from './CanvasPicker'
 import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { Button } from './ui/button'
 
 interface Props {
   event: EventMeta
@@ -117,10 +118,10 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
                   <h2 className="pop-title" id="event-canvas-title">
                     Canvas for this event
                   </h2>
-                  <button className="btn sm" onClick={() => onClose(true)}>
+                  <Button variant="outline" size="sm" onClick={() => onClose(true)}>
                     <XIcon size={14} />
                     Close
-                  </button>
+                  </Button>
                 </div>
                 <p className="hint">
                   {event.name}. Use default follows the canvas in the output settings.

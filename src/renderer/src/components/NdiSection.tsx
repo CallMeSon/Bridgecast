@@ -5,6 +5,7 @@ import { NDI_COPY, ndiBadge, type NdiSettings, type NdiStatus } from '../../../s
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
+import { Button } from './ui/button'
 
 interface Props {
   ndi: NdiSettings
@@ -142,10 +143,10 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
             <span className="num" aria-labelledby="ndi-source-title" data-testid="ndi-address">
               {status.address}
             </span>
-            <button className="btn sm" data-testid="ndi-copy" onClick={() => void copy()}>
+            <Button variant="outline" size="sm" data-testid="ndi-copy" onClick={() => void copy()}>
               <CopyIcon size={16} />
               Copy
-            </button>
+            </Button>
           </div>
           <span className="hint" role="status" data-testid="ndi-copied">
             {copied ? (

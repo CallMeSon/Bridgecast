@@ -584,6 +584,22 @@ async function main() {
     const interactBtn = prep.getByRole('button', { name: /^Interact/ })
     const backBtn = prep.getByRole('button', { name: 'Back', exact: true })
     check(await backBtn.isDisabled(), 'Back is disabled on the fresh page')
+    const backDisabledBorder = await prep.evaluate(() => {
+      const btn = [...document.querySelectorAll('.prepare-bar .prepare-icon')].find(
+        (b) => b.getAttribute('aria-label') === 'Back'
+      )
+      const c = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
+      const probe = document.createElement('i')
+      probe.style.cssText = `border:1px solid ${c};position:fixed;top:0;left:0`
+      document.body.appendChild(probe)
+      const lineColor = getComputedStyle(probe).borderTopColor
+      probe.remove()
+      return { actual: getComputedStyle(btn).borderTopColor, expected: lineColor }
+    })
+    check(
+      backDisabledBorder.actual === backDisabledBorder.expected,
+      `disabled Prepare icon button has the disabled border (${backDisabledBorder.actual} vs ${backDisabledBorder.expected})`
+    )
     const PP = `${base}/prepare`
     const pg = (js) => pageEval(app, PP, js)
     // Page element centre -> client coordinates of the Prepare window, through the drawn page.

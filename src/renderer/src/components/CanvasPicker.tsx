@@ -13,6 +13,7 @@ import {
 import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
 import { errorMessage } from '../model'
+import { Button } from './ui/button'
 
 interface PickerProps {
   /** The canvas in force; null = "Use default" (an event without an override). */
@@ -332,8 +333,9 @@ export function CanvasSetting({
             </span>
           </p>
           <span className="actions">
-            <button
-              className="btn sm danger"
+            <Button
+              variant="destructive"
+              size="sm"
               data-testid="canvas-confirm-yes"
               onClick={() => {
                 const c = pending.canvas
@@ -342,10 +344,10 @@ export function CanvasSetting({
               }}
             >
               Change canvas
-            </button>
-            <button ref={cancel} className="btn sm" onClick={dismiss}>
+            </Button>
+            <Button ref={cancel} variant="outline" size="sm" onClick={dismiss}>
               Cancel
-            </button>
+            </Button>
           </span>
         </div>
       )}

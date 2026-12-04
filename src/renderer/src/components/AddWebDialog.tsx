@@ -5,6 +5,7 @@ import { DECK_NAME_MAX } from '../../../shared/types'
 import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
 import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { Button } from './ui/button'
 
 interface Props {
   /** Edit mode: changes the page of this web deck (no name field). */
@@ -115,10 +116,10 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
                   <h2 className="pop-title" id={`${id}-title`}>
                     {edit ? 'Edit URL' : 'Add web page'}
                   </h2>
-                  <button type="button" className="btn sm" onClick={() => close(true)}>
+                  <Button variant="outline" size="sm" onClick={() => close(true)}>
                     <XIcon size={14} />
                     Close
-                  </button>
+                  </Button>
                 </div>
                 {edit && (
                   <p className="hint deck-sound-name" title={edit.deckName}>
@@ -180,12 +181,12 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
                   </div>
                 )}
                 <div className="modal-actions">
-                  <button type="button" className="btn" onClick={() => close(true)}>
+                  <Button variant="outline" onClick={() => close(true)}>
                     Cancel
-                  </button>
-                  <button type="submit" className="btn primary" disabled={busy}>
+                  </Button>
+                  <Button type="submit" variant="default" disabled={busy}>
                     {edit ? 'Save' : 'Add web page'}
-                  </button>
+                  </Button>
                 </div>
               </form>
             </div>

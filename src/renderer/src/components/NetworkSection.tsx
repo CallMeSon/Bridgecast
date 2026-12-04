@@ -5,6 +5,7 @@ import { NETWORK_CHANGE_CONFIRM, hasConnections, type NetStatus } from '../../..
 import { errorMessage } from '../model'
 import { Segmented } from './Segmented'
 import { Switch } from './Switch'
+import { Button } from './ui/button'
 
 interface Props {
   fps: 30 | 60
@@ -119,8 +120,9 @@ export function NetworkSection({
             </span>
           </p>
           <span className="actions">
-            <button
-              className="btn sm danger"
+            <Button
+              variant="destructive"
+              size="sm"
               data-testid="network-confirm-yes"
               onClick={() => {
                 const next = pendingFps
@@ -129,10 +131,10 @@ export function NetworkSection({
               }}
             >
               Change frame rate
-            </button>
-            <button ref={cancel} className="btn sm" onClick={dismiss}>
+            </Button>
+            <Button ref={cancel} variant="outline" size="sm" onClick={dismiss}>
               Cancel
-            </button>
+            </Button>
           </span>
         </div>
       )}

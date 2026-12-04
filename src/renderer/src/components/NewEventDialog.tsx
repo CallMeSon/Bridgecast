@@ -14,6 +14,7 @@ import {
 } from '../new-event'
 import { Switch } from './Switch'
 import type { OutputSettingsState } from './useOutputSettings'
+import { Button } from './ui/button'
 
 interface Props {
   /** Names of the existing events, to refuse a duplicate. */
@@ -236,10 +237,10 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             <h2 className="pop-title" id={`${id}-title`}>
               New event
             </h2>
-            <button type="button" className="btn sm" onClick={() => close(true)}>
+            <Button variant="outline" size="sm" onClick={() => close(true)}>
               <XIcon size={14} />
               Close
-            </button>
+            </Button>
           </div>
           <div className="field">
             <label htmlFor={`${id}-name`}>Name</label>
@@ -361,23 +362,23 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
               <UploadSimpleIcon size={20} aria-hidden="true" />
               <p>Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.</p>
               <div className="ne-drop-actions">
-                <button
-                  type="button"
+                <Button
                   id={`${id}-files`}
-                  className="btn sm"
+                  variant="outline"
+                  size="sm"
                   disabled={busy}
                   onClick={() => filePicker.current?.click()}
                 >
                   Choose files
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   disabled={busy}
                   onClick={() => folderPicker.current?.click()}
                 >
                   Choose folder
-                </button>
+                </Button>
               </div>
             </div>
             <input
@@ -431,12 +432,12 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => close(true)}>
+            <Button variant="outline" onClick={() => close(true)}>
               Cancel
-            </button>
-            <button type="submit" className="btn primary" disabled={busy}>
+            </Button>
+            <Button type="submit" variant="default" disabled={busy}>
               Create event
-            </button>
+            </Button>
           </div>
         </form>
       </div>

@@ -9,6 +9,7 @@ import {
   NATIVE_PENDING,
   type NativeNotice
 } from '../model'
+import { Button } from './ui/button'
 
 type AppName = 'PowerPoint' | 'LibreOffice'
 
@@ -51,8 +52,9 @@ export function NativeFallbackWarning({
         )}
       </div>
       {resumable && (
-        <button
-          className="btn sm"
+        <Button
+          variant="outline"
+          size="sm"
           aria-disabled={!canResume}
           aria-describedby={canResume ? undefined : hintId}
           data-testid="resume-native"
@@ -61,7 +63,7 @@ export function NativeFallbackWarning({
           }}
         >
           Resume {app}
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -107,8 +109,9 @@ export function PendingBanner({
       </div>
       {asking ? (
         <span className="actions">
-          <button
-            className="btn sm danger"
+          <Button
+            variant="destructive"
+            size="sm"
             data-testid="apply-now-yes"
             onClick={() => {
               setAsking(false)
@@ -116,20 +119,21 @@ export function PendingBanner({
             }}
           >
             Apply now
-          </button>
-          <button ref={cancel} className="btn sm" onClick={() => setAsking(false)}>
+          </Button>
+          <Button ref={cancel} variant="outline" size="sm" onClick={() => setAsking(false)}>
             Cancel
-          </button>
+          </Button>
         </span>
       ) : (
-        <button
+        <Button
           ref={open}
-          className="btn sm"
+          variant="outline"
+          size="sm"
           data-testid="apply-now"
           onClick={() => setAsking(true)}
         >
           Apply now
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -149,9 +153,9 @@ export function EditErrorBanner({
       <div className="txt">
         <strong>{error.message}</strong>
       </div>
-      <button className="btn sm" onClick={onDismiss}>
+      <Button variant="outline" size="sm" onClick={onDismiss}>
         Dismiss
-      </button>
+      </Button>
     </div>
   )
 }

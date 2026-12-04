@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { TOUR_STEPS, isLastStep, nextStep, previousStep, spotNumber } from '../app-tour'
+import { Button } from './ui/button'
 
 /**
  * First-run tour: three cards over a scrim, then three spotlights on real controls. The
@@ -176,29 +177,18 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
             {step.body}
           </p>
           <div className="tour-actions">
-            <button
-              type="button"
-              className="btn sm quiet"
-              onClick={finish}
-              data-testid="app-tour-skip"
-            >
+            <Button variant="ghost" size="sm" onClick={finish} data-testid="app-tour-skip">
               Skip
-            </button>
+            </Button>
             <span className="tour-spacer" />
             {hasBack && (
-              <button type="button" className="btn sm" onClick={back}>
+              <Button variant="outline" size="sm" onClick={back}>
                 Back
-              </button>
+              </Button>
             )}
-            <button
-              ref={primary}
-              type="button"
-              className="btn primary"
-              onClick={advance}
-              data-testid="app-tour-next"
-            >
+            <Button ref={primary} variant="default" onClick={advance} data-testid="app-tour-next">
               {step.action}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -258,14 +248,9 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
           {step.body}
         </p>
         <div className="tour-actions">
-          <button
-            type="button"
-            className="btn sm quiet"
-            onClick={finish}
-            data-testid="app-tour-skip"
-          >
+          <Button variant="ghost" size="sm" onClick={finish} data-testid="app-tour-skip">
             Skip
-          </button>
+          </Button>
         </div>
       </div>
     </div>

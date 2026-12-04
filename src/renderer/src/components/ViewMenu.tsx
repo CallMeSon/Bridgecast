@@ -4,6 +4,7 @@ import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
 import { listenOperatorWindows } from '../operator-windows'
 import { onMenuKeyDown } from './menuNav'
+import { Button } from './ui/button'
 
 export interface LayoutItem {
   id: string
@@ -228,12 +229,11 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                 them.
               </p>
               <span className="actions">
-                <button ref={cancel} type="button" className="btn" onClick={(e) => done(e)}>
+                <Button ref={cancel} variant="outline" onClick={(e) => done(e)}>
                   Cancel
-                </button>
-                <button
-                  type="button"
-                  className="btn"
+                </Button>
+                <Button
+                  variant="outline"
                   data-testid="view-reset-yes"
                   onClick={(e) => {
                     p.onReset()
@@ -241,7 +241,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                   }}
                 >
                   Reset
-                </button>
+                </Button>
               </span>
             </div>
           )}

@@ -26,6 +26,7 @@ import {
   type WebStatus
 } from '../../shared/web'
 import { StatusTag } from './components/StatusTag'
+import { Button } from './components/ui/button'
 import { StreamLayer } from './components/StreamLayer'
 import {
   errorMessage,
@@ -593,50 +594,55 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   return (
     <main className="prepare">
       <div className="prepare-bar" role="toolbar" aria-label="Web page">
-        <button
-          type="button"
-          className="btn sm prepare-icon"
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="prepare-icon"
           aria-label="Back"
           title={live ? 'Locked while on air' : canBack ? 'Back' : 'No earlier page'}
           disabled={live || !canBack}
           onClick={() => run(api.navWeb(deckId, 'back'))}
         >
           <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="btn sm prepare-icon"
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="prepare-icon"
           aria-label="Forward"
           title={live ? 'Locked while on air' : canForward ? 'Forward' : 'No later page'}
           disabled={live || !canForward}
           onClick={() => run(api.navWeb(deckId, 'forward'))}
         >
           <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
+        </Button>
         {loading ? (
-          <button
-            type="button"
-            className="btn sm prepare-icon"
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="prepare-icon"
             aria-label="Stop loading"
             title="Stop loading"
             onClick={() => run(api.stopWeb(deckId))}
           >
             <XIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            className="btn sm prepare-icon"
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="prepare-icon"
             aria-label="Reload"
             title={live ? 'Reload (on air: the output goes to HOLD first)' : 'Reload'}
             onClick={() => run(api.reloadWeb(deckId))}
           >
             <ArrowClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className="btn sm prepare-icon"
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="prepare-icon"
           aria-label="Go to the deck address"
           title={
             noHome
@@ -649,7 +655,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           onClick={() => run(api.homeWeb(deckId))}
         >
           <HouseSimpleIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
+        </Button>
         <form className="prepare-address" onSubmit={submitAddress}>
           <label className="visually-hidden" htmlFor="prepare-url">
             Web address
@@ -690,10 +696,11 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           )}
         </form>
         <div className="prepare-more">
-          <button
+          <Button
             ref={menuButton}
-            type="button"
-            className="btn sm prepare-icon"
+            variant="outline"
+            size="icon-sm"
+            className="prepare-icon"
             aria-label="More"
             title="More"
             aria-haspopup="menu"
@@ -701,7 +708,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             onClick={() => setMenuOpen((o) => !o)}
           >
             <DotsThreeVerticalIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
+          </Button>
           {menuOpen && (
             <div
               className="menu prepare-menu"
@@ -930,9 +937,9 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
         </div>
       </div>
       <div className="prepare-footer">
-        <button type="button" className="btn primary" data-testid="prepare-done" onClick={done}>
+        <Button variant="default" data-testid="prepare-done" onClick={done}>
           Done
-        </button>
+        </Button>
       </div>
     </main>
   )

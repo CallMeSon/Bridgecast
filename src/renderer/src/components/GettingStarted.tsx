@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react'
 import { currentStep, type GuideMode, type TutorialStep } from '../tutorial'
+import { Button } from './ui/button'
 
 /**
  * Getting started on Home. Steps are ticked from the app's own state; only the first step that is
@@ -35,17 +36,18 @@ export function GettingStarted({
         {compact && next && <span className="guide-next">Next: {next.title}</span>}
         {compact && (
           <>
-            <button
-              className="btn sm"
+            <Button
+              variant="outline"
+              size="sm"
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
               data-testid="guide-steps-toggle"
             >
               {open ? 'Hide steps' : 'Show steps'}
-            </button>
-            <button className="btn sm" onClick={onHide} data-testid="guide-hide">
+            </Button>
+            <Button variant="outline" size="sm" onClick={onHide} data-testid="guide-hide">
               Hide
-            </button>
+            </Button>
           </>
         )}
       </div>

@@ -7,6 +7,7 @@ import { DeckSoundFields } from './DeckSound'
 import { EventCanvasDialog } from './EventCanvasDialog'
 import { FIT_NAMES } from './deck-fit'
 import { Segmented } from './Segmented'
+import { Button } from './ui/button'
 
 interface Props {
   /** The deck at the operator position; none in an empty event. */
@@ -65,17 +66,17 @@ export function DeckSettings({
         <span className="v mono" data-testid="panel-canvas">
           {canvasLabel(program.canvas)}
         </span>
-        <button
+        <Button
           ref={change}
-          type="button"
-          className="btn sm"
+          variant="outline"
+          size="sm"
           disabled={!event}
           aria-haspopup="dialog"
           aria-expanded={canvasOpen}
           onClick={() => setCanvasOpen(!canvasOpen)}
         >
           Change
-        </button>
+        </Button>
         {canvasOpen && event && (
           <EventCanvasDialog
             event={event}

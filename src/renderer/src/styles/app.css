@@ -433,20 +433,8 @@ button.clicker-chip[data-state='taken']:hover {
   font-weight: 500;
   color: var(--text-2);
 }
-.btn.clicker-key {
+.clicker-key {
   min-width: 56px;
-}
-.btn.clicker-key[aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.clicker-key:disabled {
-  border-color: var(--line);
-  color: var(--text-3);
-}
-.btn.clicker-key[aria-pressed='true']:disabled {
-  background: var(--raised);
 }
 /* Output popovers hang under their chip, 372 wide, never wider than the window. */
 .popover.output-pop {
@@ -870,11 +858,6 @@ button.clicker-chip[data-state='taken']:hover {
   overflow-wrap: anywhere;
   user-select: all;
 }
-.omt-source .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 .hint .ph,
 .hint svg {
   vertical-align: -2px;
@@ -1045,61 +1028,6 @@ main {
   margin-left: 12px;
   font: 600 12px/1 var(--font-mono);
   color: var(--text-3);
-}
-
-/* buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: var(--h-md);
-  padding: 0 16px;
-  border: 1px solid var(--line-hi);
-  background: var(--raised);
-  font-weight: 500;
-  transition:
-    background-color 0.12s,
-    border-color 0.12s;
-}
-.btn:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--raised-hi);
-  border-color: var(--edge);
-}
-.btn:active:not(:disabled):not([aria-disabled='true']) {
-  background: var(--line-hi);
-}
-/* Disabled: no fill, a solid hairline, dim text. The text colour is the second cue. */
-.btn:disabled {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.btn.sm {
-  height: var(--h-sm);
-  padding: 0 12px;
-  font-size: 14px;
-  border-radius: var(--r);
-}
-.btn.danger {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--bg);
-}
-.btn.danger:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--text-2);
-  border-color: var(--text);
-}
-/* Off air: a dedicated alert red, distinct from the user's accent in both themes. */
-.btn.alert {
-  background: var(--alert-fill);
-  border-color: var(--alert-fill);
-  color: var(--alert-ink);
-}
-.btn.alert:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--alert-fill-hi);
-  border-color: var(--alert-fill-hi);
 }
 
 /* library: soft rows, a 64x36 tile (first slide or source icon), name and sub line */
@@ -1504,7 +1432,7 @@ main {
   color: var(--text-3);
   font-size: 12px;
 }
-.kv-well > .btn {
+.kv-well > [data-slot='button'] {
   margin-top: 8px;
 }
 .kv-thumb {
@@ -1557,18 +1485,6 @@ main {
 .kv-well.set:focus-within .kv-actions {
   opacity: 1;
 }
-.kv-actions .btn {
-  white-space: nowrap;
-}
-.kv-actions .btn.icon {
-  width: var(--h-sm);
-  padding: 0;
-  border-color: var(--edge);
-}
-.kv-actions .btn.icon:disabled,
-.kv-actions .btn.icon[aria-disabled='true'] {
-  border-color: var(--line);
-}
 .kv-hint {
   margin-top: 8px;
   color: var(--text-3);
@@ -1591,7 +1507,10 @@ main {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-.add-row .add-one {
+.add-row > .add-pair-slot {
+  display: contents;
+}
+.add-row > .add-one-slot {
   display: none;
 }
 /* Too narrow for two buttons side by side: one Add button opens the Add menu. */
@@ -1599,17 +1518,14 @@ main {
   .add-row {
     grid-template-columns: 1fr;
   }
-  .add-row .btn:not(.add-one) {
+  .add-row > .add-pair-slot {
     display: none;
   }
-  .add-row .add-one {
-    display: inline-flex;
+  .add-row > .add-one-slot {
+    display: contents;
   }
 }
-.add .btn:not(.sm) {
-  width: 100%;
-}
-.add-row .btn {
+.add-row [data-slot='button'] {
   min-width: 0;
   justify-content: center;
   white-space: nowrap;
@@ -2707,8 +2623,7 @@ footer .empty {
 @media (prefers-reduced-motion: reduce) {
   .switch .knob,
   .deck .bar i,
-  button,
-  .btn {
+  button {
     transition: none;
   }
 }
@@ -2743,7 +2658,7 @@ footer .empty {
 .action-error .txt span {
   color: var(--text-2);
 }
-.action-error .btn {
+.action-error [data-slot='button'] {
   flex: none;
 }
 
@@ -2894,20 +2809,6 @@ footer .empty {
   padding: 8px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-}
-/* .btn.sm sets 12px side padding; the single-class rule lost to it and left an 8 px icon box. */
-.btn.sm.prepare-icon {
-  width: var(--h-sm);
-  border-color: var(--edge);
-  padding: 0;
-  flex: none;
-}
-.btn.sm.prepare-icon:disabled,
-.btn.sm.prepare-icon[aria-disabled='true'] {
-  border-color: var(--line);
-}
-.prepare-icon svg {
-  flex: none;
 }
 .prepare-address {
   position: relative;
@@ -3261,12 +3162,6 @@ footer .empty {
 .hold-warning {
   border-left-width: 6px;
 }
-.btn[aria-disabled='true'] {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
-}
 .tallies {
   display: inline-flex;
   align-items: center;
@@ -3546,25 +3441,6 @@ footer .empty {
   display: grid;
   gap: 24px;
 }
-.btn.primary {
-  background: var(--accent-fill);
-  color: var(--on-accent);
-  border-color: var(--accent-edge);
-}
-.btn.primary:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--accent-fill);
-  border-color: var(--accent-edge);
-  filter: brightness(1.08);
-}
-.btn.sm kbd,
-.btn kbd {
-  margin-left: 4px;
-}
-.btn.primary kbd {
-  border-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
-  background: transparent;
-  color: var(--on-accent);
-}
 .onair {
   display: flex;
   align-items: center;
@@ -3575,7 +3451,7 @@ footer .empty {
   border-radius: var(--r-lg);
   box-shadow: 0 0 0 1px var(--accent);
 }
-.onair .btn {
+.onair [data-slot='button'] {
   flex: none;
   white-space: nowrap;
 }
@@ -3605,7 +3481,7 @@ footer .empty {
   align-items: center;
   gap: 8px;
 }
-.toolbar .btn {
+.toolbar [data-slot='button'] {
   flex: none;
 }
 .bigsearch {
@@ -3693,10 +3569,6 @@ footer .empty {
 }
 .menu [aria-checked='true'] .rd {
   box-shadow: inset 0 0 0 4px var(--text);
-}
-#home-filter[aria-pressed='true'] {
-  border-color: var(--text);
-  color: var(--text);
 }
 .seg.vt {
   height: var(--h-sm);
@@ -4045,16 +3917,6 @@ footer .empty {
   margin-top: 0;
   padding: 12px 0 16px;
 }
-.btn.sm.quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-2);
-}
-.btn.sm.quiet:hover:not(:disabled):not([aria-disabled='true']) {
-  border-color: transparent;
-  background: var(--raised);
-  color: var(--text);
-}
 
 /* Interact on the operator monitor (Program.tsx). The toggle follows the Prepare switch; the
    2 px accent ring and the banner say the audience sees the clicks (accent = on air). */
@@ -4182,10 +4044,6 @@ button > svg,
 .offair-pop {
   position: relative;
   flex: none;
-}
-.offair-pop > .btn {
-  height: var(--h-sm);
-  padding: 0 12px;
 }
 .offair-pop > .offair-confirm {
   position: absolute;
@@ -4317,7 +4175,6 @@ button > svg,
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .btn,
   :root:not([data-reduce-motion]) .tbtn {
     transition:
       background-color 0.12s,
@@ -4326,7 +4183,6 @@ button > svg,
       transform 0.08s var(--ease-out);
   }
   /* Press: 0.98 over 80ms. */
-  :root:not([data-reduce-motion]) .btn:active:not(:disabled):not([aria-disabled='true']),
   :root:not([data-reduce-motion]) .tbtn:active:not(:disabled) {
     transform: scale(0.98);
   }
@@ -4433,7 +4289,7 @@ button > svg,
   gap: 12px;
   flex-wrap: wrap;
 }
-.about-update-row .btn {
+.about-update-row [data-slot='button'] {
   flex: none;
 }
 .about-update-status {
@@ -5066,11 +4922,10 @@ button > svg,
 .view-confirm p {
   margin: 0;
 }
-.menu .view-confirm .btn {
+.menu .view-confirm [data-slot='button'] {
   width: auto;
-  min-height: var(--h-md);
-  padding: 0 16px;
   justify-content: center;
+  text-align: center;
 }
 .view-confirm .actions {
   display: flex;

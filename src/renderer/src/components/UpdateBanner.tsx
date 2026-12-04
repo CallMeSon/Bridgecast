@@ -8,6 +8,7 @@ import {
 import type { ReleaseNotesLine } from '../../../shared/update'
 import type { UpdateView } from '../update-ui'
 import { ReleaseNotes } from './ReleaseNotes'
+import { Button } from './ui/button'
 
 /**
  * One banner per update version, shown under the header. It never takes focus:
@@ -75,38 +76,38 @@ export function UpdateBanner({
       )}
       <div className="update-actions">
         {banner.primary && (
-          <button
-            type="button"
-            className="btn sm primary"
+          <Button
+            variant="default"
+            size="sm"
             data-testid="update-primary"
             disabled={!!banner.primaryDisabledReason}
             title={banner.primaryDisabledReason ?? undefined}
             onClick={onAction}
           >
             {banner.primary.label}
-          </button>
+          </Button>
         )}
         {banner.showLater && (
-          <button
-            type="button"
-            className="btn sm"
+          <Button
+            variant="outline"
+            size="sm"
             data-testid="update-later"
             title="Hide this banner. The update stays ready and installs when you close Bridgecast with nothing on air."
             onClick={onLater}
           >
             Later
-          </button>
+          </Button>
         )}
         {banner.showSkip && (
-          <button
-            type="button"
-            className="btn sm"
+          <Button
+            variant="outline"
+            size="sm"
             data-testid="update-skip"
             title="Never install this version. Check for updates in Settings brings it back."
             onClick={onSkip}
           >
             Skip this version
-          </button>
+          </Button>
         )}
       </div>
     </div>
