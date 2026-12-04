@@ -5,6 +5,8 @@ import { errorMessage } from '../model'
 import { ContextMenu } from './ui/context-menu'
 import { DropdownMenuItem } from './ui/dropdown-menu'
 import { Input } from './ui/input'
+import * as m from 'motion/react-m'
+import { useReducedMotion } from './ui/motion-look'
 
 export interface SectionMenuAt {
   sectionId: string
@@ -177,8 +179,9 @@ export function SectionRow({
   onDragLeave(): void
   onDrop(e: React.DragEvent<HTMLButtonElement>): void
 }): React.JSX.Element {
+  const layout = useReducedMotion() ? false : 'position'
   return (
-    <div className="deck-row section-row">
+    <m.div layout={layout} className="deck-row section-row">
       <button
         className={'section' + (dragging ? ' dragging' : '') + (over ? ' over' : '')}
         data-section-id={section.id}
@@ -213,6 +216,6 @@ export function SectionRow({
       >
         <EllipsisVertical size={18} strokeWidth={2.5} />
       </button>
-    </div>
+    </m.div>
   )
 }

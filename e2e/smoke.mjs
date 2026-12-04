@@ -842,6 +842,122 @@ async function behaviourChecks(win, tally, pos) {
   )
   check(true, 'the confirmation clears by itself')
 
+  // Motion (UI library, Task 9): the deck list and the segmented thumb move, 120-200 ms, and the
+  // app's Reduce motion turns both off. The order is saved and the focus stays either way.
+  {
+    const rowOrder = () =>
+      win.evaluate(() =>
+        [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')].map(
+          (e) => e.dataset.deckId
+        )
+      )
+    // Sets a frame sampler that notes whether any deck row or the thumb was off its place.
+    const sample = () =>
+      win.evaluate(() => {
+        window.__sawRowMove = false
+        window.__sawThumbMove = false
+        let n = 0
+        const tick = () => {
+          for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
+            const t = getComputedStyle(r).transform
+            if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
+          }
+          const seg = document.querySelector('[data-testid=transition-section] [role=radiogroup]')
+          const thumb = seg?.querySelector('[data-slot=segment-thumb]')
+          const on = seg?.querySelector('[role=radio][aria-checked=true]')
+          if (
+            thumb &&
+            on &&
+            Math.abs(thumb.getBoundingClientRect().left - on.getBoundingClientRect().left) > 1
+          )
+            window.__sawThumbMove = true
+          if (++n < 60) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+    const moveTwice = async (key, ids) => {
+      const steps = Math.min(2, ids.length - 1)
+      await win.locator(`[data-deck-id="${ids[0]}"]`).focus()
+      for (let i = 0; i < steps; i++) {
+        await win.keyboard.press(key)
+        await sleep(40)
+      }
+      return steps
+    }
+    const start = await rowOrder()
+    for (const reduced of [false, true]) {
+      if (reduced) await win.evaluate(() => (document.documentElement.dataset.reduceMotion = ''))
+      await sleep(100)
+      await sample()
+      const steps = await moveTwice('Alt+ArrowDown', start)
+      const want = start.slice(1, steps + 1).concat(start[0], start.slice(steps + 1))
+      await win
+        .waitForFunction(
+          (w) =>
+            [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')]
+              .map((e) => e.dataset.deckId)
+              .join() === w.join(),
+          want,
+          { timeout: 4000 }
+        )
+        .catch(() => {})
+      check(
+        (await rowOrder()).join() === want.join(),
+        `${reduced ? 'reduced motion: ' : ''}a deck moved twice quickly with Alt+ArrowDown ends ${steps} place(s) down`
+      )
+      await sleep(600)
+      check(
+        (await focusedDeck()) === start[0],
+        `${reduced ? 'reduced motion: ' : ''}focus stays on the deck moved twice`
+      )
+      check(
+        (await win.evaluate(() => window.__sawRowMove)) === !reduced,
+        reduced ? 'reduced motion: deck rows do not animate' : 'deck rows animate when a deck moves'
+      )
+      await win.getByText('Order saved').waitFor({ timeout: 6000 })
+      check(true, `${reduced ? 'reduced motion: ' : ''}the new order is saved at once`)
+      // Back to the start order (also with reduced motion).
+      await moveTwice('Alt+ArrowUp', start)
+      await win
+        .waitForFunction(
+          (w) =>
+            [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')]
+              .map((e) => e.dataset.deckId)
+              .join() === w.join(),
+          start,
+          { timeout: 4000 }
+        )
+        .catch(() => {})
+      check((await rowOrder()).join() === start.join(), 'the decks are back in their first order')
+      await sleep(400)
+
+      // Segmented thumb: Transition moves it by Motion, and not at all with reduced motion.
+      const seg = win.getByTestId('transition-section').getByRole('radiogroup')
+      const other = seg.locator('[role=radio][aria-checked=false]').first()
+      const was = await seg.locator('[role=radio][aria-checked=true]').textContent()
+      await sample()
+      await other.click()
+      await sleep(500)
+      check(
+        (await win.evaluate(() => window.__sawThumbMove)) === !reduced,
+        reduced
+          ? 'reduced motion: the segmented thumb jumps to the chosen segment'
+          : 'the segmented thumb glides to the chosen segment'
+      )
+      const settled = await win.evaluate(() => {
+        const g = document.querySelector('[data-testid=transition-section] [role=radiogroup]')
+        const t = g.querySelector('[data-slot=segment-thumb]').getBoundingClientRect()
+        const on = g.querySelector('[role=radio][aria-checked=true]').getBoundingClientRect()
+        return Math.abs(t.left - on.left) <= 1 && Math.abs(t.width - on.width) <= 1
+      })
+      check(settled, `${reduced ? 'reduced motion: ' : ''}the thumb ends under the chosen segment`)
+      await seg.getByRole('radio', { name: was?.trim() ?? '' }).click()
+      await sleep(300)
+    }
+    await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
+    await sleep(100)
+  }
+
   // Deck context menu: arrows between items, Move down, disabled at the ends.
   await win.locator(`[data-deck-id="${idsBefore[0]}"]`).click({ button: 'right' })
   const dmenu = win.getByTestId('deck-menu')

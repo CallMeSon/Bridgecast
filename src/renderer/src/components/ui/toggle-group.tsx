@@ -5,6 +5,8 @@ import { Radio as RadioPrimitive } from '@base-ui/react/radio'
 import { cn } from '../../lib/cn'
 import { blurOnMouseUp } from '../../lib/blur-on-mouse-up'
 import { SEGMENT, Toggle } from './toggle'
+import * as m from 'motion/react-m'
+import { useReducedMotion } from './motion-look'
 
 /** The raised track the segments sit on. `fill` stretches it over the row. */
 const TRACK =
@@ -122,4 +124,23 @@ function RadioToggleItem({ className, ...props }: RadioPrimitive.Root.Props): Re
   )
 }
 
-export { ToggleGroup, ToggleGroupItem, RadioToggleGroup, RadioToggleItem }
+/**
+ * The chosen segment's fill and ring: one element that glides to `x` / `w` (px, measured by
+ * the caller). It sits first in the track, under the segments. Motion, so reduced motion stops it.
+ */
+function SegmentThumb({ x, w }: { x: number; w: number }): React.JSX.Element {
+  // Reduced motion: placed by style in the same frame (even a 0 ms animation starts a frame late).
+  const off = useReducedMotion()
+  return (
+    <m.span
+      aria-hidden="true"
+      data-slot="segment-thumb"
+      initial={false}
+      animate={off ? undefined : { x, width: w }}
+      style={off ? { x, width: w } : undefined}
+      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[var(--r-sm)] bg-[var(--panel)] shadow-[var(--shadow-0)]"
+    />
+  )
+}
+
+export { SegmentThumb, ToggleGroup, ToggleGroupItem, RadioToggleGroup, RadioToggleItem }

@@ -1,6 +1,9 @@
 import { CircleAlert } from 'lucide-react'
 import { captureWarningText, type WebCaptureWarning } from '../../../shared/web'
-import { Alert, AlertTitle } from './ui/alert'
+import { AlertTitle } from './ui/alert'
+import { AnimatePresence } from 'motion/react'
+import { MotionAlert } from './ui/motion'
+import { BANNER } from './ui/motion-look'
 
 /**
  * An output cannot capture the live web page or slide show and shows its still
@@ -14,7 +17,6 @@ export function CaptureWarning({
   /** Other web page warnings (a page window smaller than the canvas). */
   extra?: string[]
 }): React.JSX.Element | null {
-  if (warnings.length === 0 && extra.length === 0) return null
   const texts = [
     ...new Set(
       warnings
@@ -24,16 +26,27 @@ export function CaptureWarning({
     )
   ]
   return (
-    <Alert variant="banner" className="action-error" role="alert" data-testid="capture-warning">
-      <CircleAlert className="ph" size={20} />
-      <div className="txt">
-        {texts.map((t) => (
-          <AlertTitle key={t}>{t}</AlertTitle>
-        ))}
-        {[...new Set(extra)].map((t) => (
-          <AlertTitle key={t}>{t}</AlertTitle>
-        ))}
-      </div>
-    </Alert>
+    <AnimatePresence initial={false}>
+      {(warnings.length > 0 || extra.length > 0) && (
+        <MotionAlert
+          key="capture-warning"
+          {...BANNER}
+          variant="banner"
+          className="action-error"
+          role="alert"
+          data-testid="capture-warning"
+        >
+          <CircleAlert className="ph" size={20} />
+          <div className="txt">
+            {texts.map((t) => (
+              <AlertTitle key={t}>{t}</AlertTitle>
+            ))}
+            {[...new Set(extra)].map((t) => (
+              <AlertTitle key={t}>{t}</AlertTitle>
+            ))}
+          </div>
+        </MotionAlert>
+      )}
+    </AnimatePresence>
   )
 }

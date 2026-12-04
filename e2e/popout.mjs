@@ -1603,6 +1603,102 @@ try {
     await quit()
   })
 
+  await section('motion in a pop-out: deck order and the segmented thumb', async () => {
+    await launch(dir())
+    await win.click('.newbtn')
+    await win.fill('[data-testid=new-event-name]', 'Motion')
+    await win.press('[data-testid=new-event-name]', 'Enter')
+    await win.locator('[role=tab][aria-selected=true]', { hasText: 'Motion' }).waitFor()
+    await win.evaluate(
+      async (p) => {
+        const { eventId } = await window.api.getSession()
+        await window.api.importDecks(eventId, [
+          { id: 'm1', path: p },
+          { id: 'm2', path: p },
+          { id: 'm3', path: p }
+        ])
+      },
+      path.join(root, 'fixtures/video-deck')
+    )
+    await win.waitForFunction(
+      () => document.querySelectorAll('.deck:not(.busy):not(.err)').length === 3,
+      null,
+      { timeout: 60000 }
+    )
+    const pop = await popOut('decks')
+    const ids = () =>
+      pop.$$eval('[data-testid=decks] .deck[data-deck-id]', (e) => e.map((x) => x.dataset.deckId))
+    const start = await ids()
+    // A frame sampler in the pop-out's own document: did any row leave its place?
+    await pop.evaluate(() => {
+      window.__sawRowMove = false
+      let n = 0
+      const tick = () => {
+        for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
+          const t = getComputedStyle(r).transform
+          if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
+        }
+        if (++n < 60) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await pop.locator(`[data-deck-id="${start[0]}"]`).focus()
+    await pop.keyboard.press('Alt+ArrowDown')
+    await sleep(40)
+    await pop.keyboard.press('Alt+ArrowDown')
+    const want = [start[1], start[2], start[0]].join()
+    await pop
+      .waitForFunction(
+        (w) =>
+          [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')]
+            .map((e) => e.dataset.deckId)
+            .join() === w,
+        want,
+        { timeout: 4000 }
+      )
+      .catch(() => {})
+    await sleep(500)
+    check('pop-out: a deck moved twice quickly ends two places down', (await ids()).join() === want)
+    check(
+      '...with the focus on it',
+      (await pop.evaluate(() => document.activeElement?.dataset?.deckId)) === start[0]
+    )
+    check(
+      '...and the rows animated in the pop-out document',
+      await pop.evaluate(() => window.__sawRowMove)
+    )
+    check(
+      '...and no row is left displaced',
+      await pop.evaluate(() =>
+        [...document.querySelectorAll('[data-testid=decks] .deck-row')].every((r) => {
+          const t = getComputedStyle(r).transform
+          return t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'
+        })
+      )
+    )
+    await pop.getByRole('button', { name: 'Dock back Decks', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(400)
+
+    // The Transition thumb inside a pop-out of Deck settings.
+    const pop2 = await popOut('deck-settings')
+    const seg = pop2.locator('[data-testid=transition-section] [role=radiogroup]')
+    await seg.locator('[role=radio][aria-checked=false]').first().click()
+    await sleep(500)
+    const under = await pop2.evaluate(() => {
+      const g = document.querySelector('[data-testid=transition-section] [role=radiogroup]')
+      const t = g.querySelector('[data-slot=segment-thumb]').getBoundingClientRect()
+      const on = g.querySelector('[role=radio][aria-checked=true]').getBoundingClientRect()
+      return { dx: Math.abs(t.left - on.left), dw: Math.abs(t.width - on.width) }
+    })
+    check(
+      'pop-out: the thumb ends under the chosen segment',
+      under.dx <= 1 && under.dw <= 1,
+      JSON.stringify(under)
+    )
+    await quit()
+  })
+
   await section('a closed panel reopens in the main window, never inside a pop-out', async () => {
     await launch(dir())
     await popOut('notes')

@@ -3430,24 +3430,9 @@ button > svg,
    everyone; travel and scale only when the app's Reduce motion is off and the OS allows motion.
    Focus rings are never transitioned, so keyboard users see them at once. Never on the Program. */
 
-/* Segmented thumb: the chosen segment's Panel fill and ring is one element that glides between
-   segments (Segmented.tsx sets --seg-x, --seg-w and data-glide). Without data-glide the chosen
-   segment keeps its own fill, as before. */
+/* Segmented thumb: SegmentThumb (components/ui/toggle-group.tsx) glides with Motion. */
 .seg.fill {
   position: relative;
-}
-.seg.fill[data-glide]::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: var(--seg-w, 0px);
-  transform: translateX(var(--seg-x, 0px));
-  background: var(--panel);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-0);
-  pointer-events: none;
 }
 
 /* Colour and state: hold buttons change fill in 120ms; deck rows change background in 120ms. */
@@ -3471,9 +3456,6 @@ button > svg,
   /* Press: 0.98 over 80ms. */
   :root:not([data-reduce-motion]) .tbtn:active:not(:disabled) {
     transform: scale(0.98);
-  }
-  :root:not([data-reduce-motion]) .seg.fill[data-glide]::before {
-    transition: transform 0.15s var(--ease-out);
   }
 }
 

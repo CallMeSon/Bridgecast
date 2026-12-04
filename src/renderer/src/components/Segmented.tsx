@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
-import { RadioToggleGroup, RadioToggleItem } from './ui/toggle-group'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { RadioToggleGroup, RadioToggleItem, SegmentThumb } from './ui/toggle-group'
 
 interface Props<T extends string | number> {
   label: string
@@ -25,7 +25,8 @@ export function Segmented<T extends string | number>({
   onChange
 }: Props<T>): React.JSX.Element {
   const seg = useRef<HTMLDivElement>(null)
-  // The chosen segment's fill is a thumb that glides between segments (app.css: data-glide).
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null)
+  // The chosen segment's fill is a thumb that glides between segments (SegmentThumb; data-glide hands the fill to it).
   useLayoutEffect(() => {
     const group = seg.current
     if (!group) return
@@ -33,8 +34,11 @@ export function Segmented<T extends string | number>({
       const on = group.querySelector<HTMLElement>('[aria-checked=true]')
       if (!on) return
       group.dataset.glide = ''
-      group.style.setProperty('--seg-x', `${on.offsetLeft}px`)
-      group.style.setProperty('--seg-w', `${on.offsetWidth}px`)
+      setThumb((t) =>
+        t && t.x === on.offsetLeft && t.w === on.offsetWidth
+          ? t
+          : { x: on.offsetLeft, w: on.offsetWidth }
+      )
     }
     place()
     const ro = new ResizeObserver(place)
@@ -57,6 +61,7 @@ export function Segmented<T extends string | number>({
         if (o && !disabled) onChange(o.value)
       }}
     >
+      {thumb && <SegmentThumb x={thumb.x} w={thumb.w} />}
       {options.map((o) => (
         <RadioToggleItem
           key={keyOf(o.value)}

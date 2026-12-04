@@ -60,7 +60,8 @@
     "@ghostery/adblocker-electron": "^2.20.3",
     "dockview-react": "8.10.0",
     "electron-updater": "^6.8.11",
-    "koffi": "3.3.6"
+    "koffi": "3.3.6",
+    "motion": "14.14.0"
   },
   "devDependencies": {
     "@base-ui/react": "1.9.0",

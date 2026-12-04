@@ -3,7 +3,10 @@ import { ChevronDown, CircleAlert, CircleCheck, Download } from 'lucide-react'
 import type { ReleaseNotesLine } from '../../../shared/update'
 import type { UpdateView } from '../update-ui'
 import { ReleaseNotes } from './ReleaseNotes'
-import { Alert, AlertDescription, AlertTitle } from './ui/alert'
+import { AlertDescription, AlertTitle } from './ui/alert'
+import { AnimatePresence } from 'motion/react'
+import { MotionAlert } from './ui/motion'
+import { BANNER } from './ui/motion-look'
 import { Button } from './ui/button'
 import { Progress } from './ui/progress'
 
@@ -11,22 +14,33 @@ import { Progress } from './ui/progress'
  * One banner per update version, shown under the header. It never takes focus:
  * a clicker's Space still runs Program's Next (the global key guard handles it).
  */
-export function UpdateBanner({
-  view,
-  notes,
-  onAction,
-  onLater,
-  onSkip
-}: {
+interface Props {
   view: UpdateView
   notes: ReleaseNotesLine[]
   onAction(): void
   onLater(): void
   onSkip(): void
-}): React.JSX.Element | null {
+}
+
+export function UpdateBanner(props: Props): React.JSX.Element {
+  const banner = props.view.banner
+  // AnimatePresence keeps the leaving banner's last render, so its text stays while it fades.
+  return (
+    <AnimatePresence initial={false}>
+      {banner && <UpdateBannerBody key="update-banner" {...props} banner={banner} />}
+    </AnimatePresence>
+  )
+}
+
+function UpdateBannerBody({
+  view,
+  banner,
+  notes,
+  onAction,
+  onLater,
+  onSkip
+}: Props & { banner: NonNullable<UpdateView['banner']> }): React.JSX.Element {
   const [showNotes, setShowNotes] = useState(false)
-  const banner = view.banner
-  if (!banner) return null
   const Icon =
     view.progress !== null
       ? Download
@@ -34,7 +48,8 @@ export function UpdateBanner({
         ? CircleAlert
         : CircleCheck
   return (
-    <Alert
+    <MotionAlert
+      {...BANNER}
       variant="popover"
       className="update-banner"
       role="status"
@@ -108,6 +123,6 @@ export function UpdateBanner({
           </Button>
         )}
       </div>
-    </Alert>
+    </MotionAlert>
   )
 }

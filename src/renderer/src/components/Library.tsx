@@ -74,6 +74,8 @@ import { StatusTag } from './StatusTag'
 import { webRowParts, type DeckRowTag } from './deck-row'
 import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from './SectionRow'
 import { Input } from './ui/input'
+import * as m from 'motion/react-m'
+import { useReducedMotion } from './ui/motion-look'
 
 /** An import row: main's progress, plus an optional label for the error meta. */
 export type ImportRow = ImportProgress & { meta?: string }
@@ -832,6 +834,8 @@ const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
 
 export const Library = memo(function Library(p: Props): React.JSX.Element {
   useRenderCount('library')
+  // No layout animation at all with reduced motion: even a 0 ms one paints a frame mid-way.
+  const rowLayout = useReducedMotion() ? false : 'position'
   const input = useRef<HTMLInputElement>(null)
   // The rows' container: it says which window this panel is in.
   const decksRef = useRef<HTMLDivElement>(null)
@@ -1017,7 +1021,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           <Plus size={18} />
         </button>
       </div>
-      <div ref={decksRef} className="decks" data-testid="decks">
+      <m.div ref={decksRef} layoutScroll className="decks" data-testid="decks">
         {items.length === 0 && p.imports.length === 0 && (
           <div className="empty-lib">
             {p.canImport ? 'No decks in this event yet.' : NO_EVENT_YET('add files')}
@@ -1121,7 +1125,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               onCancel={() => setConfirm(null)}
             />
           ) : (
-            <div key={d.id} className="deck-row">
+            <m.div key={d.id} layout={rowLayout} className="deck-row">
               <button
                 className={
                   'deck' +
@@ -1206,7 +1210,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               >
                 <EllipsisVertical size={18} strokeWidth={2.5} />
               </button>
-            </div>
+            </m.div>
           )
         })}
         {p.imports.map((x) =>
@@ -1254,7 +1258,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             </div>
           )
         )}
-      </div>
+      </m.div>
       {menu && (
         <DeckMenu
           at={menu}
