@@ -535,3 +535,13 @@ palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
 - [ ] macOS: capture native slide show tidak terganggu oleh ganti layout.
 - [ ] Dengan Settings atau New event terbuka di jendela utama, tombol di pop-out (Space, panah) tidak memajukan Program; clicker tetap maju.
 - [ ] Batas yang diketahui (tidak diperbaiki, keputusan R18): pop-out di layar yang sama dengan target HDMI berada di belakang Program selagi HDMI on (tidak pernah menutupinya). Panel dibawa kembali lewat View > Panels.
+
+## UI library: pop-out, skala dan sentuh (Windows)
+
+**BELUM DIJALANKAN oleh pengguna.** Diuji otomatis hanya di Electron biasa tanpa monitor kedua sungguhan, tanpa skala layar 125% dan tanpa layar sentuh.
+
+- [ ] Pop-out ke monitor kedua: menu Select (Output, Sound to), menu titik tiga, tooltip dan popover (Deck sound) terbuka di jendela pop-out itu, bukan di belakang jendela utama; menutup pop-out saat daftar terbuka menutup daftar tanpa sisa.
+- [ ] Off air dari header: pertanyaan muncul di bawah tombol, Cancel berfokus, Esc dan klik di luar menutupnya tanpa mematikan output; "Take off air" mengakhiri show.
+- [ ] Skala Windows 125% (dan 150%): teks tombol, chip header, Switch, Slider, tab event dan dialog tidak terpotong atau bertumpuk; tinggi kotak cari Home sama dengan tombol New event; popover tidak keluar dari layar.
+- [ ] Sentuh: tombol, tab, Switch, Slider volume, Select dan menu bisa disentuh dengan jari (target cukup besar), geser slider berfungsi, sentuhan lama pada deck membuka menu, dan tidak ada tooltip yang tersangkut setelah sentuhan.
+- [ ] Tema gelap dan terang, tiap warna aksen: fokus keyboard terlihat, kontras tombol Off air dan Delete cukup, Reduce motion mematikan animasi menu dan dialog.
