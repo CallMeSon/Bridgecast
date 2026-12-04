@@ -906,13 +906,16 @@ try {
       const rule = await pop.evaluate(() => {
         const tab = document.querySelector('.dv-tab.dv-active-tab')
         const range = document.querySelector('.mfader-range')
+        // Walk grouping rules (@layer, etc.) as well as top-level rules.
+        const allRules = (list) =>
+          [...list].flatMap((r) => (r.cssRules?.length ? [r, ...allRules(r.cssRules)] : [r]))
         return {
           underline: tab ? getComputedStyle(tab).boxShadow : '',
           // A pseudo-element has no computed style to read: the rule must have been copied
           // into this document, painted with the accent.
           thumb: range
             ? [...document.styleSheets].some((sh) =>
-                [...sh.cssRules].some(
+                allRules(sh.cssRules).some(
                   (r) =>
                     r.selectorText?.includes('mfader-range::-webkit-slider-thumb') &&
                     r.style.background.includes('var(--accent)')

@@ -1,0 +1,63 @@
+@layer theme, base, legacy, components, utilities;
+
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@import 'tw-animate-css';
+@import './tokens.css' layer(base);
+@import 'dockview-react/dist/styles/dockview.css' layer(legacy);
+@import './app.css' layer(legacy);
+@import './output.css' layer(legacy);
+@import './dock.css' layer(legacy);
+
+@source '../components/ui';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  :root {
+    --radius: 0.625rem;
+  }
+}
+
+/* Font stacks (--font-sans, --font-mono) are already defined in tokens.css inside layer(base),
+   which overrides Tailwind's layer(theme) defaults without self-referencing var() cycles. */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent-fill);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--text-2);
+  --color-accent: var(--raised-hi);
+  --color-accent-foreground: var(--text);
+  --color-destructive: var(--alert-fill);
+  --color-border: var(--line-hi);
+  --color-input: var(--edge);
+  --color-ring: var(--focus);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  /* State colors kept by Bridgecast (tags, accent ink, Off air) */
+  --color-signal: var(--accent);
+  --color-ink: var(--accent-ink);
+  --color-soft: var(--accent-soft);
+  --color-fill: var(--accent-fill);
+  --color-on-accent: var(--on-accent);
+  --color-alert-hi: var(--alert-fill-hi);
+  --color-alert-ink: var(--alert-ink);
+  --color-tag-frozen: var(--tag-frozen);
+  --color-tag-kv: var(--tag-kv);
+  --color-on-tag-kv: var(--on-tag-kv);
+  --color-line-hi: var(--line-hi);
+  --color-text-2: var(--text-2);
+}
