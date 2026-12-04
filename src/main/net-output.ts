@@ -1,7 +1,6 @@
 import { BrowserWindow, MessageChannelMain, type MessagePortMain } from 'electron'
 import { join } from 'path'
 import { Worker } from 'worker_threads'
-import { is } from '@electron-toolkit/utils'
 import { Broadcast, OMT_AUDIO_PORT, Send } from '../shared/ipc'
 import type { NetStatus } from '../shared/omt'
 import type { ContentRect } from '../shared/canvas'
@@ -20,6 +19,7 @@ import {
 } from './omt/output'
 // Importing the worker path is what makes electron-vite emit out/main/worker-*.js.
 import { omtWorkerPath } from './omt/worker-path'
+import { loadRenderer } from './renderer-load'
 
 export type { OmtDebug } from './omt/output'
 
@@ -92,11 +92,7 @@ function createOmtWindow(
   wc.ipc.on(Send.omtAudioWarning, (_e, w: unknown) => h.onWarning(w))
   wc.once('did-finish-load', () => feed.request())
 
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#/output?role=omt`)
-  } else {
-    win.loadFile(join(__dirname, '../renderer/index.html'), { hash: '/output?role=omt' })
-  }
+  void loadRenderer(win, '/output?role=omt')
 
   return {
     resize: (w, hh) => {

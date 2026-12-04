@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { listenOperatorWindows } from '../operator-windows'
 
 interface Props {
   /** The event on air; named in the question so the operator knows which show ends. */
@@ -48,8 +49,7 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
       restore.current = true
       setAsking(false)
     }
-    addEventListener('keydown', owns, true)
-    return () => removeEventListener('keydown', owns, true)
+    return listenOperatorWindows('keydown', owns, true)
   }, [asking])
 
   useEffect(() => {
@@ -60,8 +60,7 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
       if (region.current?.contains(e.target as Node)) return
       setAsking(false)
     }
-    addEventListener('pointerdown', away, true)
-    return () => removeEventListener('pointerdown', away, true)
+    return listenOperatorWindows('pointerdown', away, true)
   }, [asking])
 
   const trigger = (

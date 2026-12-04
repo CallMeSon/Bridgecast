@@ -278,15 +278,16 @@ describe('mouseLeave and zoomAllowed', () => {
 
 describe('appTabCapture', () => {
   const DEV = 'http://localhost:5173'
-  it('allows display-capture asked by an app window (file: or dev server origin)', () => {
-    expect(appTabCapture('display-capture', 'file:///', undefined)).toBe(true)
+  it('allows display-capture asked by an app window (app:// or dev server origin)', () => {
+    expect(appTabCapture('display-capture', 'app://bridgecast/index.html', undefined)).toBe(true)
     expect(appTabCapture('display-capture', 'http://localhost:5173', DEV)).toBe(true)
   })
   it('refuses a page asking for screen capture, other permissions and a missing origin', () => {
     expect(appTabCapture('display-capture', 'https://www.canva.com', DEV)).toBe(false)
     expect(appTabCapture('display-capture', 'http://localhost:5173', undefined)).toBe(false)
     expect(appTabCapture('display-capture', undefined, undefined)).toBe(false)
-    expect(appTabCapture('media', 'file:///', undefined)).toBe(false)
+    expect(appTabCapture('display-capture', 'file:///', undefined)).toBe(false)
+    expect(appTabCapture('media', 'app://bridgecast/index.html', undefined)).toBe(false)
   })
 })
 

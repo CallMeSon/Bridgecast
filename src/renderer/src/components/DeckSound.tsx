@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef } from 'react'
 import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
@@ -28,27 +28,34 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    // The window the popover is in (a pop-out has its own).
+    const win = ref.current!.ownerDocument.defaultView!
     ref.current?.querySelector<HTMLElement>('input[type=range]')?.focus()
     const outside = (e: PointerEvent): void => {
       if (!ref.current?.contains(e.target as Node)) onClose(false)
     }
     // Leaving the window must not leave a stray popover behind.
     const blur = (): void => onClose(false)
-    addEventListener('pointerdown', outside, true)
-    addEventListener('blur', blur)
-    addEventListener('resize', blur)
+    win.addEventListener('pointerdown', outside, true)
+    win.addEventListener('blur', blur)
+    win.addEventListener('resize', blur)
     return () => {
-      removeEventListener('pointerdown', outside, true)
-      removeEventListener('blur', blur)
-      removeEventListener('resize', blur)
+      win.removeEventListener('pointerdown', outside, true)
+      win.removeEventListener('blur', blur)
+      win.removeEventListener('resize', blur)
     }
     // Registered once for the life of the popover.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const left = Math.max(8, Math.min(at.x, innerWidth - WIDTH - 8))
-  // Room for the popover including the two-line boost hint.
-  const top = Math.max(8, Math.min(at.y, innerHeight - 270))
+  // Before paint, in the window the popover is in.
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const win = el.ownerDocument.defaultView!
+    el.style.left = `${Math.max(8, Math.min(at.x, win.innerWidth - WIDTH - 8))}px`
+    // Room for the popover including the two-line boost hint.
+    el.style.top = `${Math.max(8, Math.min(at.y, win.innerHeight - 270))}px`
+  }, [at.x, at.y])
 
   return (
     <div
@@ -58,7 +65,7 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
       aria-label={`Sound of ${deck.name}`}
       data-no-shortcuts
       data-testid="deck-sound"
-      style={{ left, top, width: WIDTH }}
+      style={{ width: WIDTH }}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()

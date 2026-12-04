@@ -4,6 +4,7 @@ import type { DeckMeta } from '../../../shared/types'
 import { zoomApplies, type Action, type ProgramState } from '../../../shared/program'
 import type { PrepareInput } from '../../../shared/web'
 import { errorMessage, INTERACTING_TEXT, outputSource, tally } from '../model'
+import { listenOperatorWindows } from '../operator-windows'
 import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-interact'
 import { zoomTransform } from '../../../shared/zoom'
 import { useMonitorZoom } from '../use-monitor-zoom'
@@ -328,10 +329,10 @@ function useMonitorInteract(
       e.preventDefault()
       stop()
     }
-    window.addEventListener('keydown', onKey)
+    const offKey = listenOperatorWindows('keydown', onKey)
     capture.current?.focus()
     return () => {
-      window.removeEventListener('keydown', onKey)
+      offKey()
       releaseKeys()
     }
   }, [on, stop, capture])

@@ -223,7 +223,8 @@ function DeckMenu({
   // Shift up when the menu would pass the bottom edge (before paint, so it never jumps).
   useLayoutEffect(() => {
     const el = ref.current
-    if (el) el.style.top = `${fitMenuTop(at.y, el.offsetHeight, innerHeight)}px`
+    if (el)
+      el.style.top = `${fitMenuTop(at.y, el.offsetHeight, el.ownerDocument.defaultView!.innerHeight)}px`
   }, [at.y])
   return (
     <div
@@ -826,11 +827,11 @@ function KvBlock({
 const rowKey = (item: OrderItem): string =>
   'deck' in item ? `deck:${item.deck}` : `section:${item.section}`
 
-function focusRow(key: string): void {
+function focusRow(root: HTMLElement | null, key: string): void {
   const sep = key.indexOf(':')
   const attr = key.slice(0, sep) === 'deck' ? 'deckId' : 'sectionId'
   const id = key.slice(sep + 1)
-  ;[...document.querySelectorAll<HTMLElement>('.decks [data-deck-id], .decks [data-section-id]')]
+  ;[...(root?.querySelectorAll<HTMLElement>('[data-deck-id], [data-section-id]') ?? [])]
     .find((el) => el.dataset[attr] === id)
     ?.focus()
 }
@@ -840,6 +841,8 @@ const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
 export const Library = memo(function Library(p: Props): React.JSX.Element {
   useRenderCount('library')
   const input = useRef<HTMLInputElement>(null)
+  // The rows' container: it says which window this panel is in.
+  const decksRef = useRef<HTMLDivElement>(null)
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [sectionMenu, setSectionMenu] = useState<SectionMenuAt | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -874,7 +877,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     if (webDialog !== null || target === null) return
     webFocus.current = null
     if (target === 'add') addWebButton.current?.focus()
-    else focusRow(`deck:${target.deckId}`)
+    else focusRow(decksRef.current, `deck:${target.deckId}`)
   }, [webDialog])
   const [renamingSection, setRenamingSection] = useState<string | null>(null)
   const [dragging, setDragging] = useState<number | null>(null)
@@ -897,9 +900,10 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     const key = refocus.current
     if (renaming !== null || renamingSection !== null || key === null) return
     refocus.current = null
-    const active = document.activeElement
-    if (active && active !== document.body) return
-    focusRow(key)
+    const doc = decksRef.current?.ownerDocument
+    const active = doc?.activeElement
+    if (active && active !== doc?.body) return
+    focusRow(decksRef.current, key)
   }, [renaming, renamingSection, confirmRevert])
 
   // Row that takes focus again after a keyboard move (the DOM node is re-inserted).
@@ -908,7 +912,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     const key = movedFocus.current
     if (key === null) return
     movedFocus.current = null
-    focusRow(key)
+    focusRow(decksRef.current, key)
   }, [p.decks, p.sections])
   const moveRow = (from: number, to: number): void => {
     movedFocus.current = rowKey(items[from])
@@ -1021,7 +1025,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           <PlusIcon size={18} />
         </button>
       </div>
-      <div className="decks" data-testid="decks">
+      <div ref={decksRef} className="decks" data-testid="decks">
         {items.length === 0 && p.imports.length === 0 && (
           <div className="empty-lib">
             {p.canImport ? 'No decks in this event yet.' : NO_EVENT_YET('add files')}
@@ -1283,7 +1287,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           edited={menuEdited}
           playback={playbackOf(deckById.get(menu.deckId) ?? ({} as DeckMeta))}
           onEdit={() => {
-            focusRow(`deck:${menu.deckId}`)
+            focusRow(decksRef.current, `deck:${menu.deckId}`)
             const id = menu.deckId
             setMenu(null)
             // LibreOffice may rewrite the file when it saves: ask first.
@@ -1291,7 +1295,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             else p.onEditDeck(id)
           }}
           onEditDone={() => {
-            focusRow(`deck:${menu.deckId}`)
+            focusRow(decksRef.current, `deck:${menu.deckId}`)
             const id = menu.deckId
             setMenu(null)
             p.onEditDone(id)
@@ -1301,7 +1305,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             setMenu(null)
           }}
           onPlayback={(mode) => {
-            focusRow(`deck:${menu.deckId}`)
+            focusRow(decksRef.current, `deck:${menu.deckId}`)
             const id = menu.deckId
             setMenu(null)
             p.onSetPlayback(id, mode)
@@ -1316,7 +1320,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             setMenu(null)
           }}
           onReload={() => {
-            focusRow(`deck:${menu.deckId}`)
+            focusRow(decksRef.current, `deck:${menu.deckId}`)
             const id = menu.deckId
             setMenu(null)
             p.onReloadWeb(id)
@@ -1336,7 +1340,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           }}
           onFit={(fit) => {
             // The menu is about to unmount: hand focus back to the deck first.
-            focusRow(`deck:${menu.deckId}`)
+            focusRow(decksRef.current, `deck:${menu.deckId}`)
             setMenu(null)
             p.onSetDeckFit(menu.deckId, fit)
           }}
@@ -1359,7 +1363,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           onSave={(audio) => p.onSetDeckAudio(sound.deckId, audio)}
           onClose={(restoreFocus) => {
             setSound(null)
-            if (restoreFocus) focusRow(`deck:${sound.deckId}`)
+            if (restoreFocus) focusRow(decksRef.current, `deck:${sound.deckId}`)
           }}
         />
       )}

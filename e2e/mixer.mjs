@@ -340,9 +340,21 @@ try {
 
   // --- Narrow panel: nothing clipped sideways ---
   if (shots) {
-    await win.evaluate(() => {
-      document.querySelector('.app').style.setProperty('--right-w', '280px')
+    // Narrow the Audio panel to 280px with the sash on its left edge.
+    const at = await win.evaluate(() => {
+      const group = document
+        .querySelector('[data-tab-panel-id=audio]')
+        .closest('.dv-groupview')
+        .getBoundingClientRect()
+      const s = [...document.querySelectorAll('.dv-sash')]
+        .map((e) => e.getBoundingClientRect())
+        .find((r) => r.height > r.width && Math.abs(r.x + r.width / 2 - group.left) <= 6)
+      return { x: s.x + s.width / 2, y: group.top + 100, width: group.width }
     })
+    await win.mouse.move(at.x, at.y)
+    await win.mouse.down()
+    await win.mouse.move(at.x + at.width - 280, at.y, { steps: 5 })
+    await win.mouse.up()
     await sleep(300)
     await mixer.screenshot({ path: path.join(shots, 'audio-narrow.png') })
   }

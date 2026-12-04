@@ -32,6 +32,11 @@ export function useMonitorSound(
 ): MonitorSound {
   const [out] = useState(() => new OutputAudio(undefined, { pcmModuleUrl, limiterModuleUrl }))
   useEffect(() => () => out.close(), [out])
+  // e2e only (hash has e2e=1): lets a test read the gain the sound path was given.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('e2e') !== '1') return
+    ;(window as unknown as { __monitorLevel?: () => number }).__monitorLevel = () => out.level
+  }, [out])
   useSlideshowSound(out)
 
   // Silent until the settings and the HDMI state are known, so nothing starts doubled.

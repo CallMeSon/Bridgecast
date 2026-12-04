@@ -8,6 +8,7 @@ import {
   ipcMain,
   MessageChannelMain,
   nativeImage,
+  net,
   powerSaveBlocker,
   protocol,
   screen,
@@ -19,6 +20,7 @@ import * as path from 'path'
 import { join } from 'path'
 import * as fs from 'fs'
 import { Readable } from 'stream'
+import { pathToFileURL } from 'url'
 import * as os from 'os'
 import { randomUUID } from 'crypto'
 import { execFileSync, spawn } from 'child_process'
@@ -70,6 +72,10 @@ import {
   parseSlideUrl,
   parseThumbUrl
 } from './slide-protocol'
+import { APP_ORIGIN, APP_SCHEME, appMime, resolveAppRequest, slideCorsOrigin } from './app-protocol'
+import { clampToDisplays, isPopoutUrl, popoutWindowOptions } from './popout-policy'
+import { loadRenderer } from './renderer-load'
+import { migrateLocalStorage } from './legacy-storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { HdmiOutput, screenDisplays } from './display-output'
 import { createDesktopGuard, guardSupported, type DesktopGuard } from './desktop-guard'
@@ -224,6 +230,11 @@ protocol.registerSchemesAsPrivileged([
       stream: true,
       corsEnabled: true
     }
+  },
+  // The renderer itself (see app-protocol.ts).
+  {
+    scheme: APP_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true }
   }
 ])
 
@@ -282,7 +293,7 @@ function fromAppWindow(e: Pick<IpcMainInvokeEvent, 'senderFrame'>): boolean {
   const frame = e.senderFrame
   if (!frame || frame.parent !== null) return false
   return isAppPageUrl(frame.url, {
-    file: join(__dirname, '../renderer/index.html'),
+    origin: APP_ORIGIN,
     dev: is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   })
 }
@@ -342,7 +353,7 @@ async function videoResponse(
     'accept-ranges': 'bytes',
     'cache-control': 'no-store',
     // The output plays video through Web Audio, which needs a CORS-clean source (silent otherwise).
-    // `*` is safe: only the app's own renderer (file:// = Origin null, or http://localhost in dev)
+    // `*` is safe: only the app's own renderer (app://bridgecast, or http://localhost in dev)
     // loads slide:// URLs, nothing here carries credentials, and external web pages (planned
     // browser source) run in the separate `persist:web` session, which has no slide: protocol.
     'access-control-allow-origin': '*'
@@ -373,6 +384,21 @@ async function videoResponse(
 function videoMime(file: string): string | null {
   const ext = path.extname(file).slice(1).toLowerCase()
   return Object.prototype.hasOwnProperty.call(MEDIA_MIME, ext) ? MEDIA_MIME[ext] : null
+}
+
+function registerAppProtocol(root: string): void {
+  protocol.handle(APP_SCHEME, async (req) => {
+    const target = resolveAppRequest(req.url, root)
+    if ('status' in target) return new Response(null, { status: target.status })
+    try {
+      const res = await net.fetch(pathToFileURL(target.file).toString())
+      return new Response(res.body, {
+        headers: { 'content-type': appMime(target.file)!, 'cache-control': 'no-store' }
+      })
+    } catch {
+      return new Response('Not found', { status: 404 })
+    }
+  })
 }
 
 function registerSlideProtocol(root: string, lib: Library): void {
@@ -410,8 +436,17 @@ function registerSlideProtocol(root: string, lib: Library): void {
                 : 'image/png'
       if (!type) return new Response('Bad request', { status: 400 })
       const data = await fs.promises.readFile(file)
+      // pdf.js fetches source.pdf cross-origin from the renderer.
+      const cors = slideCorsOrigin(
+        req.headers.get('origin'),
+        is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
+      )
       return new Response(data, {
-        headers: { 'content-type': type, 'cache-control': 'no-store' }
+        headers: {
+          'content-type': type,
+          'cache-control': 'no-store',
+          ...(cors ? { 'access-control-allow-origin': cors } : {})
+        }
       })
     } catch {
       return new Response('Not found', { status: 404 })
@@ -1906,7 +1941,9 @@ function createWindow(onReady?: () => void): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      // Pop-outs are rendered by this window's React and timers: a hidden operator must not freeze them.
+      backgroundThrottling: false
     }
   })
 
@@ -1919,9 +1956,72 @@ function createWindow(onReady?: () => void): BrowserWindow {
     if (process.platform !== 'darwin') app.quit()
   })
 
+  const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   mainWindow.webContents.setWindowOpenHandler((details) => {
+    if (isPopoutUrl(details.url, devUrl)) {
+      const workAreas = screen.getAllDisplays().map((d) => d.workArea)
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: popoutWindowOptions(
+          details.features,
+          workAreas,
+          screen.getPrimaryDisplay().workArea
+        )
+      }
+    }
     if (/^https?:/.test(details.url)) shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+  mainWindow.webContents.on('did-create-window', (child) => {
+    const wc = child.webContents
+    popoutWebContents.add(wc)
+    // `child.webContents` throws once the window is destroyed: use the captured one.
+    // Closing the operator window takes its pop-outs with it (macOS keeps the app alive otherwise).
+    const closeWithOperator = (): void => {
+      if (!child.isDestroyed()) child.destroy()
+    }
+    mainWindow.once('closed', closeWithOperator)
+    child.once('closed', () => {
+      popoutWebContents.delete(wc)
+      mainWindow.removeListener('closed', closeWithOperator)
+    })
+    // The frame is known now: keep the whole outer window on a display (restores must not drift).
+    const workAreas = screen.getAllDisplays().map((d) => d.workArea)
+    const b = child.getBounds()
+    const c = clampToDisplays(b, workAreas, screen.getPrimaryDisplay().workArea)
+    if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) {
+      child.setBounds(c)
+    }
+    // First paint in the operator's theme: the window colour and the root attributes come from
+    // the operator window (it alone knows the theme), before the pop-out's own renderer mirrors it.
+    const look = mainWindow.webContents
+      .executeJavaScript(
+        `(() => { const r = document.documentElement; return { bg: getComputedStyle(document.body).backgroundColor, attrs: { 'data-theme': r.dataset.theme ?? null, 'data-accent': r.dataset.accent ?? null }, css: r.style.cssText } })()`
+      )
+      .then((v: { bg: string; attrs: Record<string, string | null>; css: string }) => v)
+      .catch(() => null)
+    void look.then((v) => {
+      if (v && !child.isDestroyed() && /^rgba?\(/.test(v.bg)) child.setBackgroundColor(v.bg)
+    })
+    wc.on('dom-ready', () => {
+      void look.then((v) => {
+        if (!v || wc.isDestroyed()) return
+        void wc
+          .executeJavaScript(
+            `(() => { const r = document.documentElement; const a = ${JSON.stringify(v.attrs)}; for (const k in a) a[k] === null ? r.removeAttribute(k) : r.setAttribute(k, a[k]); r.style.cssText = ${JSON.stringify(v.css)} })()`
+          )
+          .catch(() => {})
+      })
+    })
+    // Pop-outs have no preload and no IPC: they only host what the operator window renders into them.
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    // will-navigate also fires for the pop-out's own first load: let that one through, nothing after.
+    let loaded = false
+    child.webContents.on('will-navigate', (e) => {
+      if (!loaded && isPopoutUrl(e.url, devUrl)) loaded = true
+      else e.preventDefault()
+    })
+    child.webContents.on('will-redirect', (e) => e.preventDefault())
   })
   // The operator window never navigates away from the app (e.g. a stray file drop).
   mainWindow.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -1931,14 +2031,12 @@ function createWindow(onReady?: () => void): BrowserWindow {
   // PPT_OUTPUT_DUMP and PPT_SKIP_TOUR=1 (e2e) also skip the first-run tour (`skipTour=1`).
   const hashParams = [
     process.env['PPT_SKIP_HOME'] === '1' ? 'skipHome=1' : '',
-    process.env['PPT_OUTPUT_DUMP'] || process.env['PPT_SKIP_TOUR'] === '1' ? 'skipTour=1' : ''
+    process.env['PPT_OUTPUT_DUMP'] || process.env['PPT_SKIP_TOUR'] === '1' ? 'skipTour=1' : '',
+    // The dock's test hook (window.__dock) exists only with this.
+    process.env['PPT_OUTPUT_DUMP'] ? 'e2e=1' : ''
   ].filter(Boolean)
   const hash = hashParams.length ? `/?${hashParams.join('&')}` : ''
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'] + (hash ? `#${hash}` : ''))
-  } else {
-    mainWindow.loadFile(join(__dirname, '../renderer/index.html'), hash ? { hash } : undefined)
-  }
+  void loadRenderer(mainWindow, hash)
   return mainWindow
 }
 
@@ -1971,7 +2069,13 @@ app.on('second-instance', () => {
   win.focus()
 })
 
+let operatorOpened = false
+/** Pop-out windows' contents: they are Bridgecast's own, but get no permissions. */
+const popoutWebContents = new Set<Electron.WebContents>()
+
 app.whenReady().then(async () => {
+  // Read before the first session use, which creates the folder (see migrateLocalStorage).
+  const hadStorage = fs.existsSync(join(app.getPath('userData'), 'Local Storage'))
   electronApp.setAppUserModelId(
     isBetaApp(app.getName()) ? 'com.bridgecast.app.beta' : 'com.bridgecast.app'
   )
@@ -1983,11 +2087,17 @@ app.whenReady().then(async () => {
   // Audio output labels and setSinkId need media permissions; only the app's
   // own pages get them (the HDMI output window uses the default session).
   const devUrl = process.env['ELECTRON_RENDERER_URL']
-  session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) =>
-    permissionAllowed(permission, origin, devUrl)
+  // A null wc (a check with no page behind it) is not refused here: it cannot be told from a
+  // pop-out, and the origin test below still applies to it.
+  session.defaultSession.setPermissionCheckHandler(
+    (wc, permission, origin) =>
+      !(wc && popoutWebContents.has(wc)) && permissionAllowed(permission, origin, devUrl)
   )
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) =>
-    callback(permissionAllowed(permission, details.requestingUrl, devUrl))
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) =>
+    callback(
+      !(wc && popoutWebContents.has(wc)) &&
+        permissionAllowed(permission, details.requestingUrl, devUrl)
+    )
   )
   // macOS slide show capture uses getDisplayMedia so the mouse pointer stays out of the picture.
   if (process.platform === 'darwin') {
@@ -1996,10 +2106,17 @@ app.whenReady().then(async () => {
     )
   }
 
+  const rendererDir = join(__dirname, '../renderer')
+  registerAppProtocol(rendererDir)
+
   const root = app.getPath('userData')
   // First, so settings left off by a crash come back even if the rest of the start fails.
   const desktopGuard = createHdmiDesktopGuard(root)
   desktopGuard?.restore()
+  // Before any app window. Dev server runs are not migrated.
+  if (!(is.dev && process.env['ELECTRON_RENDERER_URL'])) {
+    await migrateLocalStorage(root, rendererDir, hadStorage)
+  }
   // Which program plays PowerPoint files here: by platform only (PowerPoint, LibreOffice, none).
   const engineInfo = detectEngine({
     platform: process.platform,
@@ -2366,6 +2483,7 @@ Location: ${root}`
     scheduleUpdateCheck()
   }
   operator = createWindow(onOperatorShown)
+  operatorOpened = true
   operatorWindowRef = () => operator
   hdmi.watchOperator(operator)
   operator.on('closed', () => clicker.sync())
@@ -2382,7 +2500,8 @@ Location: ${root}`
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  // Closing the storage migration's hidden window, before the operator window, is not a quit.
+  if (operatorOpened && process.platform !== 'darwin') {
     app.quit()
   }
 })

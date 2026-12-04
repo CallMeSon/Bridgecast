@@ -4,7 +4,8 @@
 // stream is the Canvas size, no scroll bar / frame / border / uncovered strip on any edge, the show stays under the
 // output. Part 2 (Canvas = display size): PowerPoint's own window is above the output window only while Program shows
 // that deck live; for Black, KV, Freeze, Zoom, another deck and HDMI off the output window is on top first. The
-// keyboard focus is never taken, and the operator's own PowerPoint windows are left as they were.
+// keyboard focus is never taken, and the operator's own PowerPoint windows are left as they were. PowerPoint may also
+// be on its Home screen without a file (normal, maximized or minimized): the first show takes that window.
 // The test never moves the mouse. SECOND=<file> is the other deck of part 2 (fixtures/sample-anim.pptx).
 // Run: electron-vite build && node e2e/native-real-open.mjs
 import { _electron as electron } from 'playwright'
@@ -39,6 +40,9 @@ koffi.struct('RECT', { l: 'long', t: 'long', r: 'long', b: 'long' })
 const GetWindow = u32.func('intptr __stdcall GetWindow(intptr h, uint cmd)')
 const GetTopWindow = u32.func('intptr __stdcall GetTopWindow(intptr h)')
 const GetClassNameW = u32.func('int __stdcall GetClassNameW(intptr h, _Out_ uint16_t *s, int max)')
+const GetWindowTextW = u32.func(
+  'int __stdcall GetWindowTextW(intptr h, _Out_ uint16_t *s, int max)'
+)
 const IsWindowVisible = u32.func('bool __stdcall IsWindowVisible(intptr h)')
 const GetWindowLongW = u32.func('long __stdcall GetWindowLongW(intptr h, int i)')
 const GetWindowRect = u32.func('bool __stdcall GetWindowRect(intptr h, _Out_ RECT *r)')
@@ -58,6 +62,11 @@ const className = (h) => {
   const n = GetClassNameW(h, s, 64)
   return String.fromCharCode(...s.slice(0, n))
 }
+// A document window is titled "<file> - PowerPoint"; the Home window is just "PowerPoint" (no " - " in either language).
+const onHome = (h) => {
+  const s = new Uint16Array(256)
+  return !String.fromCharCode(...s.slice(0, GetWindowTextW(h, s, 256))).includes(' - ')
+}
 const rect = (h) => {
   const r = {}
   GetWindowRect(h, r)
@@ -70,6 +79,7 @@ const topmost = (h) => !!(GetWindowLongW(h, -20) & 8)
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-open-ud-'))
 const framesBefore = frames()
+const homeBefore = pptWindows().length === 1 && onHome(pptWindows()[0])
 console.log(`PowerPoint windows before: ${framesBefore || '(none)'}`)
 const app = await electron.launch({
   args: [...linuxArgs, root],
@@ -242,8 +252,9 @@ try {
   )
   await sleep(1500)
 
-  const newShows = () =>
-    pptWindows().filter((h) => !framesBefore.split(' ').some((f) => f.startsWith(`${h}:`)))
+  // A show is a PowerPoint frame that did not exist before, or one that did and was changed (stripped): a PowerPoint
+  // with no document (Home screen) turns its one blank frame into the show instead of opening a new window.
+  const newShows = () => pptWindows().filter((h) => !framesBefore.split(' ').includes(frameOf(h)))
   const out = Number(
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()
@@ -357,18 +368,25 @@ try {
       bars.every((h) => above(show, h) && above(out, h)),
       `${what}: the taskbar is under both`
     )
+    const root = rootAt()
     check(
-      rootAt() === show && above(show, out) && topmost(out),
-      `${what}: PowerPoint is on top after ${Date.now() - t0} ms, the output window directly under it stays topmost`
+      root === show && above(show, out) && topmost(out),
+      `${what}: PowerPoint is on top after ${Date.now() - t0} ms, the output window directly under it stays topmost` +
+        ` [rootAt ${root} (show ${show}, out ${out}, class ${className(root)}), showAboveOut ${above(show, out)}, outTopmost ${topmost(out)}]`
     )
     return show
   }
   /** Does `act`, and expects the output window on top from right after it until `hold` ms later. */
-  const covered = async (what, act, hold = 1500) => {
+  // `hiddenOk`: the output window may already be hidden by design (HDMI off); a show on top is still a failure.
+  const covered = async (what, act, hold = 1500, hiddenOk = false) => {
     const t0 = Date.now()
     await act()
     const t1 = Date.now()
-    check(view() === out, `${what}: the output window is on top at once (${t1 - t0} ms)`)
+    const v = view()
+    check(
+      v === out || (hiddenOk && v === 0 && !order().includes(out)),
+      `${what}: the output window is on top at once${hiddenOk ? ' (or already hidden)' : ''} (${t1 - t0} ms)`
+    )
     if (!hold) return
     await sleep(hold)
     const late = changes.filter((c) => c.t > t1 && c.v !== out)
@@ -432,7 +450,8 @@ try {
   await covered(
     'HDMI off',
     () => api(() => window.api.setHdmi({ enabled: false, displayId: 515151 })),
-    0
+    0,
+    true
   )
   await until(
     async () => newShows(),
@@ -442,7 +461,7 @@ try {
   )
   check(
     !order().includes(out),
-    'the shows are back at the bottom of the desktop and the output window is gone'
+    `the shows are back at the bottom of the desktop and the output window is gone [out ${out} visible ${order().includes(out)}, shows ${newShows().map((h) => `${h}:${rect(h)}:${topmost(h)}`)}]`
   )
   const bad = changes.filter((c, i) => c.v === 0 && i > 0 && i < changes.length - 1)
   check(bad.length === 0, 'the output display was never without the output window or a show')
@@ -456,8 +475,14 @@ try {
   await sleep(1500)
   const after = frames()
   console.log(`PowerPoint windows after: ${after || '(none)'}`)
-  // Every window that existed before is still there with the same style and rectangle.
-  const missing = framesBefore.split(' ').filter((f) => f && !after.split(' ').includes(f))
+  // Every window that existed before is still there with the same style and rectangle. PowerPoint's blank Home window
+  // can be another HWND: the two decks of this test take it, and PowerPoint keeps the window of the show that ends last.
+  const was = framesBefore.split(' ').filter(Boolean)
+  const is = after.split(' ').filter(Boolean)
+  const bare = (f) => f.slice(f.indexOf(':') + 1)
+  const swapped = homeBefore && was.length === 1 && is.length === 1 && bare(was[0]) === bare(is[0])
+  const missing = swapped ? [] : was.filter((f) => !is.includes(f))
+  check(!was.length || is.length === was.length, `no window is left over (${is.length})`)
   check(
     missing.length === 0,
     `the operator's PowerPoint windows are unchanged (${missing.join(' ') || 'ok'})`

@@ -1,11 +1,11 @@
-import { useEffect, type KeyboardEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from 'react'
 import { menuFocusTarget } from '../model'
 
-/** Enabled items of a menu (plain and radio items, also inside groups), in DOM order. */
+/** Enabled items of a menu (plain, radio and checkbox items, also inside groups), in DOM order. */
 export function menuItems(menu: HTMLElement): HTMLElement[] {
   return [
     ...menu.querySelectorAll<HTMLElement>(
-      '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)'
+      '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)'
     )
   ]
 }
@@ -24,7 +24,7 @@ export function onMenuKeyDown(e: KeyboardEvent<HTMLElement>): void {
   const items = menuItems(e.currentTarget)
   const to = menuFocusTarget(
     e.key,
-    items.indexOf(document.activeElement as HTMLElement),
+    items.indexOf(e.currentTarget.ownerDocument.activeElement as HTMLElement),
     items.length
   )
   if (to === null) return
@@ -41,25 +41,35 @@ export function useContextMenu(
   rowSelector: string,
   onClose: () => void
 ): void {
+  // Before paint: a menu opened near the right edge of a narrow window (a pop-out) moves in.
+  useLayoutEffect(() => {
+    const menu = ref.current!
+    const left = parseFloat(menu.style.left)
+    if (!Number.isNaN(left))
+      menu.style.left = `${fitMenuTop(left, menu.offsetWidth, menu.ownerDocument.defaultView!.innerWidth)}px`
+  }, [ref])
   useEffect(() => {
-    menuItems(ref.current!)[0]?.focus()
+    const menu = ref.current!
+    // The window the menu is in (a pop-out has its own).
+    const win = menu.ownerDocument.defaultView!
+    menuItems(menu)[0]?.focus()
     const close = (e: Event): void => {
       if (e.type === 'keydown') {
         if ((e as globalThis.KeyboardEvent).key !== 'Escape') return
-        document.querySelector<HTMLElement>(rowSelector)?.focus()
+        menu.ownerDocument.querySelector<HTMLElement>(rowSelector)?.focus()
       }
       if (e.type === 'pointerdown' && ref.current?.contains(e.target as Node)) return
       onClose()
     }
-    addEventListener('pointerdown', close, true)
-    addEventListener('keydown', close, true)
-    addEventListener('blur', close)
-    addEventListener('resize', close)
+    win.addEventListener('pointerdown', close, true)
+    win.addEventListener('keydown', close, true)
+    win.addEventListener('blur', close)
+    win.addEventListener('resize', close)
     return () => {
-      removeEventListener('pointerdown', close, true)
-      removeEventListener('keydown', close, true)
-      removeEventListener('blur', close)
-      removeEventListener('resize', close)
+      win.removeEventListener('pointerdown', close, true)
+      win.removeEventListener('keydown', close, true)
+      win.removeEventListener('blur', close)
+      win.removeEventListener('resize', close)
     }
   }, [ref, rowSelector, onClose])
 }

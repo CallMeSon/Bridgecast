@@ -1,6 +1,5 @@
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
-import { is } from '@electron-toolkit/utils'
 import { toDisplayInfo, type DisplayInfo } from '../shared/displays'
 import { Send, type HdmiStatus } from '../shared/ipc'
 import type { HdmiSettings } from '../shared/settings'
@@ -12,6 +11,7 @@ import {
   type ScreenDisplay,
   type TargetMemo
 } from './hdmi-plan'
+import { loadRenderer } from './renderer-load'
 
 const RESTART_DELAY_MS = 1000
 
@@ -179,8 +179,13 @@ export class HdmiOutput {
     if (this.win && !this.win.isDestroyed()) this.win.moveTop()
   }
 
+  /** The display with these bounds. */
+  private displayAt(bounds: Bounds): ScreenDisplay | undefined {
+    return this.getDisplays().find((x) => sameRect(x.bounds, bounds))
+  }
+
   private placeOn(bounds: Bounds): void {
-    const d = this.getDisplays().find((x) => sameRect(x.bounds, bounds))
+    const d = this.displayAt(bounds)
     if (d) void this.placeListener?.(d)
   }
 
@@ -308,8 +313,7 @@ export class HdmiOutput {
 
   /** The exact-cover rect of the display with these bounds (see placeRect). */
   private placeFor(bounds: Bounds): Bounds {
-    const d = this.getDisplays().find((x) => sameRect(x.bounds, bounds))
-    return d?.place ?? bounds
+    return this.displayAt(bounds)?.place ?? bounds
   }
 
   private setStatus(s: HdmiStatus): void {
@@ -377,11 +381,7 @@ export class HdmiOutput {
     wc.on('will-navigate', (e) => e.preventDefault())
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
 
-    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-      win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#/output`)
-    } else {
-      win.loadFile(join(__dirname, '../renderer/index.html'), { hash: '/output' })
-    }
+    void loadRenderer(win, '/output')
   }
 
   private scheduleRestart(dead: BrowserWindow): void {

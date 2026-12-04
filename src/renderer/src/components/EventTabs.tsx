@@ -108,6 +108,8 @@ export function EventTabs({
     if (!menuOpen || !overflowing) return
     const items = menuRef.current ? menuItems(menuRef.current) : []
     ;(items.find((i) => i.getAttribute('aria-checked') === 'true') ?? items[0])?.focus()
+    const doc = menuRef.current?.ownerDocument ?? document // main-window-only: header menu
+    const win = doc.defaultView!
     const close = (e: Event): void => {
       if (e.type === 'keydown') {
         if ((e as KeyboardEvent).key !== 'Escape') return
@@ -120,13 +122,13 @@ export function EventTabs({
         return
       setMenuOpen(false)
     }
-    document.addEventListener('keydown', close)
-    document.addEventListener('mousedown', close)
-    window.addEventListener('resize', close)
+    doc.addEventListener('keydown', close)
+    doc.addEventListener('mousedown', close)
+    win.addEventListener('resize', close)
     return () => {
-      document.removeEventListener('keydown', close)
-      document.removeEventListener('mousedown', close)
-      window.removeEventListener('resize', close)
+      doc.removeEventListener('keydown', close)
+      doc.removeEventListener('mousedown', close)
+      win.removeEventListener('resize', close)
     }
   }, [menuOpen, overflowing])
 

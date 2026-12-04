@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  clampSize,
-  defaultLayout,
-  limits,
-  parseStored,
-  resolveLayout,
-  serializeStored,
-  STEP
-} from './layout'
+import { clampSize, defaultLayout, limits, parseStored, resolveLayout } from './layout'
 
 const cur = { left: 256, right: 320, strip: 176 }
 
@@ -42,7 +34,6 @@ describe('clampSize', () => {
     expect(clampSize('left', 300.4, cur, 1600, 900)).toBe(300)
     expect(clampSize('strip', 10, cur, 1600, 900)).toBe(120)
   })
-  it('exposes a 16px keyboard step', () => expect(STEP).toBe(16))
 })
 
 describe('parseStored', () => {
@@ -59,12 +50,6 @@ describe('parseStored', () => {
     expect(parseStored('not json')).toEqual({})
     expect(parseStored('[1,2]')).toEqual({})
     expect(parseStored('7')).toEqual({})
-  })
-  it('round-trips through serializeStored', () => {
-    expect(parseStored(serializeStored({ left: 300, strip: 176 }))).toEqual({
-      left: 300,
-      strip: 176
-    })
   })
 })
 

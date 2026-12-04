@@ -60,6 +60,8 @@ export class SlideShowManager {
   private down = false
   /** Decks whose open failed or errored; not reopened until the retry timer fires. */
   private blocked = new Set<string>()
+  /** Last open error logged per deck: the same failure comes back every RETRY_MS. */
+  private openErrors = new Map<string, string>()
   private lastOk: number
   private pingInFlight = false
   private heartbeat: unknown
@@ -259,13 +261,19 @@ export class SlideShowManager {
           void session.close().catch(() => {}) // engine restarted meanwhile
           return
         }
+        this.openErrors.delete(deckId)
         e.session = session
         e.pos = { index: 0, step: 0 }
         if (e.closing) return this.finishClose(e)
         this.afterOpen(deckId)
       },
-      () => {
+      (err) => {
         if (this.entries.get(deckId) !== e) return
+        const message = err instanceof Error ? err.message : String(err)
+        if (this.openErrors.get(deckId) !== message) {
+          this.openErrors.set(deckId, message)
+          console.warn('[slideshow] open failed:', deckId, message)
+        }
         this.entries.delete(deckId)
         this.notifyGone(deckId)
         this.blocked.add(deckId)

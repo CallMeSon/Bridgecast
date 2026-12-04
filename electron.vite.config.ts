@@ -12,6 +12,15 @@ export default defineConfig({
         '@renderer': resolve('src/renderer/src')
       }
     },
-    plugins: [react()]
+    plugins: [react()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/renderer/index.html'),
+          // Bare same-origin page: pop-out windows, and the one-time localStorage copy.
+          popout: resolve('src/renderer/popout.html')
+        }
+      }
+    }
   }
 })

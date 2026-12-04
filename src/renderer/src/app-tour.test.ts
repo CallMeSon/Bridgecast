@@ -10,7 +10,7 @@ import {
   spotNumber,
   tourDone
 } from './app-tour'
-import type { KeyValueStore } from './panel-sections'
+import type { KeyValueStore } from './app-tour'
 
 function memory(
   initial: Record<string, string> = {}

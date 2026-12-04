@@ -1,12 +1,15 @@
 import './styles/tokens.css'
+import 'dockview-react/dist/styles/dockview.css'
 import './styles/app.css'
 import './styles/output.css'
+import './styles/dock.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { OutputView } from './OutputView'
 import { PrepareView } from './PrepareView'
+import { installFocusRing, operatorWindows } from './operator-windows'
 import {
   applyAppearance,
   applyReduceMotion,
@@ -34,33 +37,8 @@ if (!isOutput) {
   applyReduceMotion(loadReduceMotion())
 }
 
-// Operator only: after a mouse press the focus ring stays off buttons, Tab brings it back.
-// Focus itself never moves (dialogs and the gear depend on it).
-if (!isOutput && !prepareDeck) {
-  const root = document.documentElement
-  window.addEventListener(
-    'pointerdown',
-    () => {
-      root.dataset.input = 'mouse'
-    },
-    true
-  )
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (e.key === 'Tab') delete root.dataset.input
-      // Arrow navigation inside a tablist, radiogroup or menu needs a visible position. Arrows
-      // elsewhere (a clicker during a show) leave the ring off.
-      else if (
-        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) &&
-        e.target instanceof Element &&
-        e.target.closest('[role=tablist], [role=radiogroup], [role=menu]')
-      )
-        delete root.dataset.input
-    },
-    true
-  )
-}
+// Operator only: the focus ring rules (see installFocusRing), on every operator window.
+if (!isOutput && !prepareDeck) operatorWindows.each(installFocusRing)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -8,8 +8,6 @@ export const SIDE_MIN = 200
 export const CENTER_MIN = 420
 export const STRIP_MIN = 120
 export const STRIP_MAX_RATIO = 0.4
-/** Keyboard step for a focused splitter. */
-export const STEP = 16
 const NARROW = 1179
 
 export function defaultLayout(width: number): Layout {
@@ -61,10 +59,6 @@ export function parseStored(raw: string | null): Stored {
     if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[k] = v
   }
   return out
-}
-
-export function serializeStored(s: Stored): string {
-  return JSON.stringify(s)
 }
 
 /** Effective sizes for a window: stored or default, clamped; the right panel gives way first. */
