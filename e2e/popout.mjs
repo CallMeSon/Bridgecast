@@ -793,16 +793,39 @@ try {
       fit.inside,
       JSON.stringify(fit)
     )
+    // What a failing run needs to name the cause: the highlighted item, whether the menu was already
+    // gone before the first key, which window had the focus, and the menu and Program after each key.
+    const popFacts = () =>
+      pop.evaluate(() => {
+        const m = document.querySelector('[data-testid=deck-menu]')
+        const on = document.activeElement
+        return {
+          menus: document.querySelectorAll('[data-testid=deck-menu][data-open]').length,
+          item: (m?.querySelector('[data-highlighted]') ?? (m?.contains(on) ? on : null))
+            ?.textContent,
+          popFocus: document.hasFocus()
+        }
+      })
+    const mainFocus = () => win.evaluate(() => document.hasFocus())
+    const first = await popFacts()
+    const trace = []
+    const keysOk = await (async () => {
+      for (const k of [' ', 'ArrowRight', 'ArrowLeft', 'f', 'b', 'k', 'n', 'd']) {
+        await pop.keyboard.press(k)
+        trace.push(
+          `${k.trim() || 'Space'}: menus ${(await popFacts()).menus}, index ${(await program()).index}`
+        )
+      }
+      return (await programKey()) === p0 && (await menu.count()) === 1
+    })()
     check(
       'no show shortcut fires through an open menu in a pop-out (keys in the menu)',
-      await (async () => {
-        for (const k of [' ', 'ArrowRight', 'ArrowLeft', 'f', 'b', 'k', 'n', 'd'])
-          await pop.keyboard.press(k)
-        return (await programKey()) === p0 && (await menu.count()) === 1
-      })(),
-      `${await programKey()} vs ${p0}, menus ${await menu.count()}`
+      keysOk,
+      `${await programKey()} vs ${p0}, menus ${await menu.count()}; before the first key: ${JSON.stringify(first)}, main hasFocus ${await mainFocus()}; after each key: ${trace.join(' | ')}`
     )
     // A key whose target is not the menu (focus elsewhere in the window) is held back as well.
+    const menusBody = (await popFacts()).menus
+    const p1 = await programKey()
     await pop.evaluate(() => {
       for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n', 'd'])
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
@@ -810,8 +833,8 @@ try {
     await sleep(300)
     check(
       '...and a key aimed at the window body',
-      (await programKey()) === p0,
-      `${await programKey()} vs ${p0}`
+      (await programKey()) === p1,
+      `${await programKey()} vs ${p1}; menus open when the keys were sent: ${menusBody}`
     )
     // A menu in the main window holds back keys of the pop-out, and the other way round.
     await pop.keyboard.press('Escape')
@@ -819,6 +842,7 @@ try {
     check('Escape closes the menu in the pop-out', (await menu.count()) === 0)
     await win.locator('[data-testid=view-chip]').click()
     await win.locator('[data-testid=view-menu]').waitFor({ timeout: 3000 })
+    const p2 = await programKey()
     await pop.evaluate(() => {
       for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n', 'd'])
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
@@ -826,8 +850,8 @@ try {
     await sleep(300)
     check(
       'a View menu open in main holds back the keys of the pop-out',
-      (await programKey()) === p0,
-      `${await programKey()} vs ${p0}`
+      (await programKey()) === p2,
+      `${await programKey()} vs ${p2}`
     )
     await win.keyboard.press('Escape')
     // The window closes with a menu open: nothing is left in main, the panel is back.
@@ -848,7 +872,7 @@ try {
   await section('Popovers and tooltips: one output popover, its keys, a pop-out', async () => {
     // One output popover at a time; the chip it came from takes the focus back on Escape.
     const p0 = await programKey()
-    const pops = win.locator('[data-testid=output-popover]')
+    const pops = win.locator('[data-testid=output-popover][data-open]')
     await win.getByTestId('output-chip-hdmi').click()
     await pops.first().waitFor({ timeout: 3000 })
     await win.getByTestId('output-chip-omt').click()
@@ -861,7 +885,9 @@ try {
     // A Select inside it (the Sound popover has the audio device): Escape with its list open
     // closes only the list; the next Escape closes the popover and the chip gets the focus back.
     await win.getByTestId('output-chip-sound').click()
-    await pops.first().waitFor({ timeout: 3000 })
+    await win
+      .locator('[data-testid=output-popover][data-popover=sound][data-open]')
+      .waitFor({ timeout: 3000 })
     const trigger = pops.first().locator('[data-slot=select-trigger]:not([disabled])').first()
     check(
       'the Sound popover has an enabled Select',

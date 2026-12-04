@@ -35,7 +35,7 @@ const check = (cond, msg) => {
 // Window facts straight from user32: which windows there are, their order, and what is at a screen point.
 const koffi = createRequire(import.meta.url)('koffi')
 const u32 = koffi.load('user32.dll')
-koffi.struct('POINT', { x: 'long', y: 'long' })
+const dwm = koffi.load('dwmapi.dll')
 koffi.struct('RECT', { l: 'long', t: 'long', r: 'long', b: 'long' })
 const GetWindow = u32.func('intptr __stdcall GetWindow(intptr h, uint cmd)')
 const GetTopWindow = u32.func('intptr __stdcall GetTopWindow(intptr h)')
@@ -47,8 +47,9 @@ const IsWindowVisible = u32.func('bool __stdcall IsWindowVisible(intptr h)')
 const GetWindowLongW = u32.func('long __stdcall GetWindowLongW(intptr h, int i)')
 const GetWindowRect = u32.func('bool __stdcall GetWindowRect(intptr h, _Out_ RECT *r)')
 const GetForegroundWindow = u32.func('intptr __stdcall GetForegroundWindow()')
-const WindowFromPoint = u32.func('intptr __stdcall WindowFromPoint(POINT p)')
-const GetAncestor = u32.func('intptr __stdcall GetAncestor(intptr h, uint f)')
+const DwmGetWindowAttribute = dwm.func(
+  'int __stdcall DwmGetWindowAttribute(intptr h, uint a, _Out_ int *v, uint n)'
+)
 u32.func('bool __stdcall SetProcessDPIAware()')()
 /** All visible top-level windows, topmost first. */
 const order = () => {
@@ -76,6 +77,11 @@ const frameOf = (h) => `${h}:${GetWindowLongW(h, -16)}:${GetWindowLongW(h, -20)}
 const pptWindows = () => order().filter((h) => className(h) === 'PPTFrameClass')
 const frames = () => pptWindows().map(frameOf).sort().join(' ')
 const topmost = (h) => !!(GetWindowLongW(h, -20) & 8)
+// DWMWA_CLOAKED (14): a window the shell hides (virtual desktops, UWP hosts) still counts as visible.
+const cloaked = (h) => {
+  const v = [0]
+  return DwmGetWindowAttribute(h, 14, v, 4) === 0 && v[0] !== 0
+}
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-open-ud-'))
 const framesBefore = frames()
@@ -341,7 +347,13 @@ try {
     if (fg === out || newShows().includes(fg)) stolen.add(fg)
   }, 10)
   const at = { x: b.x + b.width - 480, y: b.y + b.height - 270 }
-  const rootAt = () => Number(GetAncestor(WindowFromPoint(at), 2))
+  // The top window that really paints `at`: cloaked and click-through (WS_EX_TRANSPARENT) ones do not.
+  const rootAt = () =>
+    order().find((h) => {
+      if (cloaked(h) || GetWindowLongW(h, -20) & 0x20) return false
+      const r = {}
+      return GetWindowRect(h, r) && at.x >= r.l && at.x < r.r && at.y >= r.t && at.y < r.b
+    }) ?? 0
   let shot = 0
   /** A real screen grab (without the pointer) of the output display. */
   const grab = (name) => {
@@ -372,7 +384,7 @@ try {
     check(
       root === show && above(show, out) && topmost(out),
       `${what}: PowerPoint is on top after ${Date.now() - t0} ms, the output window directly under it stays topmost` +
-        ` [rootAt ${root} (show ${show}, out ${out}, class ${className(root)}), showAboveOut ${above(show, out)}, outTopmost ${topmost(out)}]`
+        ` [rootAt ${root} (show ${show}, out ${out}, class ${className(root)}, rect ${rect(root)}, cloaked ${cloaked(root)}, exstyle 0x${(GetWindowLongW(root, -20) >>> 0).toString(16)}), showAboveOut ${above(show, out)}, outTopmost ${topmost(out)}]`
     )
     return show
   }
@@ -454,9 +466,10 @@ try {
     true
   )
   await until(
-    async () => newShows(),
-    (w) => w.every((h) => !topmost(h) && rect(h).startsWith('0,0,')),
-    'shows back at the origin',
+    async () => ({ shows: newShows(), outShown: order().includes(out) }),
+    ({ shows, outShown }) =>
+      !outShown && shows.every((h) => !topmost(h) && rect(h).startsWith('0,0,')),
+    'shows back at the origin and the output window gone',
     5000
   )
   check(
