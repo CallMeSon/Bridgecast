@@ -145,3 +145,9 @@
 .dockview-theme-bridgecast.dv-popout-window .dv-overlay-render-container {
   z-index: 1;
 }
+
+/* Base UI marks everything outside an open dialog; dockview's split sash (z-index 99) would
+   still take the pointer through the scrim (W-B2). */
+[data-base-ui-inert] .dv-sash {
+  pointer-events: none;
+}

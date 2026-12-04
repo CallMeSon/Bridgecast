@@ -1,5 +1,5 @@
 /** Places where the keys belong to the control, so a slider keeps its focus there. */
-const KEEPS_FOCUS = 'dialog, [role=dialog], [role=alertdialog], .modal-scrim, [data-no-shortcuts]'
+const KEEPS_FOCUS = 'dialog, [role=dialog], [role=alertdialog], [data-no-shortcuts]'
 
 /** True when a mouse click on `host` should hand the keyboard back to the console. */
 export function releasesFocus(host: { closest(selector: string): unknown }): boolean {

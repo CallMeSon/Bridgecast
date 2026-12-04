@@ -707,16 +707,32 @@ try {
         const inside = []
         for (let i = 0; i < 30; i++) {
           await win.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab')
+          // Base UI parks the focus on a guard for a frame at an end of the dialog, then wraps it.
           inside.push(
             await win.evaluate(
               () =>
-                !!document.activeElement?.closest('[data-testid=event-canvas-dialog]') ||
-                document.activeElement ===
-                  document.querySelector('[data-testid=event-canvas-dialog]')
+                new Promise((resolve) =>
+                  requestAnimationFrame(() =>
+                    resolve(
+                      !!document.activeElement?.closest('[data-testid=event-canvas-dialog]') ||
+                        document.activeElement ===
+                          document.querySelector('[data-testid=event-canvas-dialog]')
+                    )
+                  )
+                )
             )
           )
         }
-        const rootInert = await win.evaluate(() => document.getElementById('root')?.inert === true)
+        // Base UI marks the app behind (data-base-ui-inert) and hides it from the virtual cursor
+        // (aria-hidden), except the live regions that announce; there is no `inert` property.
+        const rootInert = await win.evaluate(() => {
+          const r = document.getElementById('root')
+          return (
+            r?.inert === true ||
+            (r?.hasAttribute('data-base-ui-inert') &&
+              !!document.querySelector('header')?.closest('[aria-hidden="true"]'))
+          )
+        })
         keys = { same, stays: inside.every(Boolean), rootInert }
       } catch (e) {
         keys = { error: String(e).slice(0, 300) }

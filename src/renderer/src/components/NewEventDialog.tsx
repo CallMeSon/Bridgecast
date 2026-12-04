@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useId, useRef, useState } from 'react'
 import { CircleAlert, Upload, X } from 'lucide-react'
 import { displayCanvas, type Canvas } from '../../../shared/canvas'
 import { pickDisplay } from '../../../shared/displays'
@@ -15,6 +14,7 @@ import {
 import { Switch } from './Switch'
 import type { OutputSettingsState } from './useOutputSettings'
 import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Select } from './ui/select'
@@ -74,8 +74,6 @@ async function filesOfDrop(dt: DataTransfer): Promise<File[]> {
   return files
 }
 
-const FOCUSABLE = 'input, select, button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
-
 const OUTPUTS: readonly { key: keyof EventOutputs; label: string }[] = [
   { key: 'hdmi', label: 'HDMI' },
   { key: 'omt', label: 'OMT' },
@@ -85,11 +83,10 @@ const OUTPUTS: readonly { key: keyof EventOutputs; label: string }[] = [
 /**
  * "New event": a modal with a Name field, the event's Canvas and Outputs, and an optional list
  * of decks to import (files or a folder, dropped or chosen). Canvas and Outputs start from this
- * PC's settings, so an event created without touching them changes nothing. Focus stays inside (Tab wraps), Escape, the scrim
- * or Cancel closes it, Enter creates. The caller returns focus to the opener on `onClose(true)`.
+ * PC's settings, so an event created without touching them changes nothing. Focus stays inside
+ * (Tab wraps), Escape, the scrim or Cancel closes it, Enter creates. The caller returns focus to the opener on `onClose(true)`.
  */
 export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): React.JSX.Element {
-  const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [name, setName] = useState('')
@@ -132,20 +129,6 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     void filesOfDrop(e.dataTransfer).then(addFiles)
   }
 
-  // The rest of the app is inert while the dialog is open.
-  useEffect(() => {
-    const root = document.getElementById('root')
-    if (!root) return
-    root.inert = true
-    return () => {
-      root.inert = false
-    }
-  }, [])
-
-  useEffect(() => {
-    input.current?.focus()
-  }, [])
-
   const submit = async (): Promise<void> => {
     if (busy) return
     const checked = checkEventName(name, existing)
@@ -175,60 +158,32 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     if (!busy) onClose(restoreFocus)
   }
 
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    // A list opened from inside (a select) is portaled out of the box: its keys are its own.
-    if (!box.current?.contains(e.target as Node)) return
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close(true)
-      return
-    }
-    if (e.key !== 'Tab') return
-    const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    if (items.length === 0) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!box.current?.contains(document.activeElement) || document.activeElement === box.current) {
-      e.preventDefault()
-      ;(e.shiftKey ? last : first).focus()
-    } else if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
-
   const errorId = `${id}-error`
-  return createPortal(
-    <div
-      className="modal-scrim"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close(true)
-      }}
-      onDragOver={(e) => {
-        if (!hasFiles(e.dataTransfer.types)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'copy'
-        setOver(true)
-      }}
-      onDragLeave={(e) => {
-        if (e.target === e.currentTarget) setOver(false)
-      }}
-      onDrop={onDrop}
+  return (
+    <Dialog
+      open
+      onOpenChange={(_, reason) =>
+        reason === 'window' ? onClose(false) : close(reason !== 'other')
+      }
     >
-      <div
-        ref={box}
-        className="popover modal add-web"
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby={`${id}-title`}
-        data-no-shortcuts
+      <DialogContent
+        className="add-web"
         data-testid="new-event-dialog"
-        onKeyDown={onKeyDown}
+        initialFocus={input}
+        finalFocus={false}
+        // The whole window takes a drop, not only the dialog.
+        viewportProps={{
+          onDragOver: (e) => {
+            if (!hasFiles(e.dataTransfer.types)) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+            setOver(true)
+          },
+          onDragLeave: (e) => {
+            if (e.target === e.currentTarget) setOver(false)
+          },
+          onDrop
+        }}
       >
         <form
           className="pop-section"
@@ -239,9 +194,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
           }}
         >
           <div className="pop-head">
-            <h2 className="pop-title" id={`${id}-title`}>
-              New event
-            </h2>
+            <DialogTitle className="pop-title">New event</DialogTitle>
             <Button variant="outline" size="sm" onClick={() => close(true)}>
               <X size={14} />
               Close
@@ -441,8 +394,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             </Button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   )
 }

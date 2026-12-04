@@ -146,6 +146,16 @@ try {
     async () => (await window.api.getSettings()).audio.monitorDeviceId === null
   )
   check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')
+  // Escape with a list open inside the dialog closes only the list (Base UI, no guard of ours).
+  await monitor.click()
+  const openList = page.locator('[data-slot=select-content][data-open]')
+  await openList.waitFor()
+  await page.keyboard.press('Escape')
+  await openList.waitFor({ state: 'detached' })
+  check(
+    (await page.locator('[data-testid=settings-dialog]').count()) === 1,
+    'Escape with a select open closes only the list'
+  )
   // Tab reaches the select.
   await page.focus('[data-testid=settings-reduce-motion]')
   let hitSelect = false
@@ -158,8 +168,18 @@ try {
   check(hitSelect, 'Tab reaches the Output device select')
   for (let i = 0; i < 25; i++) {
     await page.keyboard.press('Tab')
-    const inside = await page.evaluate(() =>
-      document.querySelector('[data-testid=settings-dialog]').contains(document.activeElement)
+    // Base UI parks the focus on a guard for a frame when Tab leaves the last control, then wraps it.
+    const inside = await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            resolve(
+              document
+                .querySelector('[data-testid=settings-dialog]')
+                .contains(document.activeElement)
+            )
+          )
+        )
     )
     if (!inside)
       throw new Error(
@@ -177,7 +197,7 @@ try {
   await page.waitForFunction(() => window.innerHeight <= 640)
   const fit = await page.evaluate(() => {
     const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
-    const body = document.querySelector('.settings-dialog .set-body')
+    const body = document.querySelector('[data-testid=settings-dialog] .set-body')
     body.scrollTop = body.scrollHeight
     return {
       top: d.top,

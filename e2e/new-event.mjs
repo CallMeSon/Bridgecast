@@ -95,6 +95,16 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       (await win.getByTestId('new-event-canvas-error').innerText()).includes('320 to 7680'),
       'an empty custom size is refused with the reason'
     )
+    // Escape with the list open closes only the list (Base UI, no guard of ours).
+    await win.getByTestId('new-event-canvas').click()
+    const openList = win.locator('[data-slot=select-content][data-open]')
+    await openList.waitFor()
+    await win.keyboard.press('Escape')
+    await openList.waitFor({ state: 'detached' })
+    check(
+      (await win.getByTestId('new-event-dialog').count()) === 1,
+      'Escape with the Canvas list open closes only the list'
+    )
     await selectOption(win.getByTestId('new-event-canvas'), '3840x2160')
     await win.getByTestId('new-event-out-omt').click()
 

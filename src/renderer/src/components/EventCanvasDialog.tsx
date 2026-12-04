@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import type { Canvas } from '../../../shared/canvas'
 import type { EventMeta } from '../../../shared/types'
@@ -9,7 +8,7 @@ import { needsCanvasConfirm } from '../model'
 import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
 import { CanvasSetting } from './CanvasPicker'
-import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Button } from './ui/button'
 
 interface Props {
@@ -23,12 +22,12 @@ interface Props {
 /**
  * "Canvas for this event": the event's own output size, or Use default to
  * follow the machine canvas of the output settings. A centred modal like AddWebDialog,
- * in a portal so a short window cannot clip it; Escape, Close or a click outside closes it.
+ * in a portal so a short window cannot clip it; Escape, Close or a click outside closes it (a
+ * click outside does not take the focus back).
  */
 export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): React.JSX.Element {
   const api = window.api
   const box = useRef<HTMLDivElement>(null)
-  const [anchor, body] = useAnchorBody()
   const [hdmiDisplay, setHdmiDisplay] = useState<DisplayInfo | null>(null)
   const [machine, setMachine] = useState<Canvas | null>(null)
   const omt = useOmtStatus()
@@ -50,96 +49,53 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
     }
   }, [api])
 
-  useEffect(() => {
-    // The window the dialog is in (a pop-out has its own).
-    const win = body?.ownerDocument.defaultView
-    if (!win) return
-    // The current choice; with a custom size, its Width field.
-    const root = box.current
-    const to =
-      root?.querySelector<HTMLElement>('.canvas-opt[aria-pressed="true"]') ??
-      root?.querySelector<HTMLElement>('.canvas-custom input')
-    to?.focus()
-    // pointerdown, not click: the click that opened this dialog is already over.
-    const onPointer = (e: PointerEvent): void => {
-      if (!box.current?.contains(e.target as Node)) onClose(false)
-    }
-    // Bubble phase, as before: the confirmation's own Escape handler stops its key first,
-    // so that Escape only dismisses the question. Focus may be on the body after that.
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      onClose(true)
-    }
-    win.addEventListener('keydown', onKey)
-    // Capture: the scrim stops pointerdown from reaching the right panel through the React tree.
-    win.addEventListener('pointerdown', onPointer, true)
-    return () => {
-      win.removeEventListener('pointerdown', onPointer, true)
-      win.removeEventListener('keydown', onKey)
-    }
-  }, [onClose, body])
-
-  // The rest of its window is inert while the dialog is open; it closes with its window.
-  useDialogWindow(body, box, () => onClose(false))
-
-  const trap = (e: React.KeyboardEvent): void => trapTab(e, box)
-
   // Portal events still bubble to the React parent (the Canvas row of the right panel).
   const contain = (e: React.SyntheticEvent): void => e.stopPropagation()
   return (
-    <>
-      <span ref={anchor} hidden />
-      {body &&
-        createPortal(
-          <div
-            className="modal-scrim"
-            onClick={contain}
-            onKeyDown={(e) => {
-              // Escape goes on to the window listener above; other keys stay out of the right panel.
-              trap(e)
-              if (e.key !== 'Escape') e.stopPropagation()
-            }}
-            onKeyUp={contain}
-            onPointerDown={contain}
-          >
-            <div
-              ref={box}
-              className="popover modal canvas-modal canvas-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="event-canvas-title"
-              tabIndex={-1}
-              data-no-shortcuts
-              data-testid="event-canvas-dialog"
-            >
-              <section className="pop-section">
-                <div className="pop-head">
-                  <h2 className="pop-title" id="event-canvas-title">
-                    Canvas for this event
-                  </h2>
-                  <Button variant="outline" size="sm" onClick={() => onClose(true)}>
-                    <X size={14} />
-                    Close
-                  </Button>
-                </div>
-                <p className="hint">
-                  {event.name}. Use default follows the canvas in the output settings.
-                </p>
-                <CanvasSetting
-                  value={event.canvas ?? null}
-                  allowDefault
-                  hdmiDisplay={hdmiDisplay}
-                  defaultCanvas={machine}
-                  confirm={needsCanvasConfirm(program, event.id)}
-                  networkReceivers={hasConnections(omt, ndi)}
-                  apply={async (c) => onSaved(await api.setEventCanvas(event.id, c))}
-                />
-              </section>
-            </div>
-          </div>,
-          body
-        )}
-    </>
+    <Dialog open onOpenChange={(_, reason) => onClose(reason === 'escape' || reason === 'close')}>
+      <DialogContent
+        className="canvas-dialog"
+        data-testid="event-canvas-dialog"
+        // The current choice; with a custom size, its Width field.
+        initialFocus={() =>
+          box.current?.querySelector<HTMLElement>('.canvas-opt[aria-pressed="true"]') ??
+          box.current?.querySelector<HTMLElement>('.canvas-custom input') ??
+          true
+        }
+        finalFocus={false}
+        ref={box}
+        viewportProps={{
+          onClick: contain,
+          onKeyDown: (e) => {
+            // Escape goes on to Base UI; other keys stay out of the right panel.
+            if (e.key !== 'Escape') e.stopPropagation()
+          },
+          onKeyUp: contain,
+          onPointerDown: contain
+        }}
+      >
+        <section className="pop-section">
+          <div className="pop-head">
+            <DialogTitle className="pop-title">Canvas for this event</DialogTitle>
+            <Button variant="outline" size="sm" onClick={() => onClose(true)}>
+              <X size={14} />
+              Close
+            </Button>
+          </div>
+          <p className="hint">
+            {event.name}. Use default follows the canvas in the output settings.
+          </p>
+          <CanvasSetting
+            value={event.canvas ?? null}
+            allowDefault
+            hdmiDisplay={hdmiDisplay}
+            defaultCanvas={machine}
+            confirm={needsCanvasConfirm(program, event.id)}
+            networkReceivers={hasConnections(omt, ndi)}
+            apply={async (c) => onSaved(await api.setEventCanvas(event.id, c))}
+          />
+        </section>
+      </DialogContent>
+    </Dialog>
   )
 }

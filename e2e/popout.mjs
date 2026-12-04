@@ -592,11 +592,17 @@ try {
       (await win.locator('[data-testid=add-web-dialog]').count()) === 0
     )
     const inert = await pop.evaluate(() => {
-      const scrim = document.querySelector('.modal-scrim').closest('body > *')
+      const scrim = document.querySelector('[data-slot=dialog-content]').closest('body > *')
       const others = [...document.body.children].filter(
         (e) => e !== scrim && !/^(SCRIPT|STYLE|LINK)$/.test(e.tagName)
       )
-      return { others: others.length, inert: others.filter((e) => e.inert).length }
+      // Base UI hides the rest from the virtual cursor (aria-hidden) and marks it; it leaves the
+      // empty live regions of dockview readable, which is how screen readers hear announcements.
+      const isInert = (e) =>
+        e.inert ||
+        (e.hasAttribute('data-base-ui-inert') &&
+          (e.getAttribute('aria-hidden') === 'true' || e.hasAttribute('aria-live')))
+      return { others: others.length, inert: others.filter(isInert).length }
     })
     check(
       'dialog in a pop-out makes the pop-out content inert, not only #root',
@@ -605,15 +611,80 @@ try {
     )
     check(
       '...and the main window stays usable',
-      await win.evaluate(() => !document.getElementById('root').inert)
+      await win.evaluate(() => {
+        const r = document.getElementById('root')
+        return !r.inert && !r.hasAttribute('data-base-ui-inert')
+      })
     )
-    await pop.locator('.modal-scrim').click({ position: { x: 4, y: 4 } })
+    await pop.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
     await sleep(300)
     check('the dialog closes on an outside click there', (await dlg.count()) === 0)
     check(
       'inert is lifted again',
-      await pop.evaluate(() => [...document.body.children].every((e) => !e.inert))
+      await pop.evaluate(() =>
+        [...document.body.children].every((e) => !e.inert && !e.hasAttribute('data-base-ui-inert'))
+      )
     )
+
+    // Tab and Shift+Tab stay inside a dialog of a pop-out, and the main window stays usable.
+    await pop.locator('[data-testid=deck-add]').click()
+    await pop.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'Add web page' }).click()
+    await dlg.waitFor({ timeout: 3000 })
+    // Base UI parks the focus on a guard for a frame when Tab leaves an end, then wraps it.
+    const inDlg = () =>
+      pop.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              resolve(!!document.activeElement?.closest('[data-testid=add-web-dialog]'))
+            )
+          )
+      )
+    let trapped = true
+    for (let i = 0; i < 8; i++) {
+      await pop.keyboard.press('Tab')
+      trapped = trapped && (await inDlg())
+    }
+    check('Tab stays inside a dialog in a pop-out', trapped)
+    for (let i = 0; i < 8; i++) {
+      await pop.keyboard.press('Shift+Tab')
+      trapped = trapped && (await inDlg())
+    }
+    check('Shift+Tab stays inside a dialog in a pop-out', trapped)
+    const mainFree = await win.evaluate(async () => {
+      const probe = document.createElement('div')
+      probe.setAttribute('data-probe', '')
+      probe.style.cssText =
+        'position:fixed;left:40px;top:80px;width:120px;height:80px;overflow:auto;z-index:1'
+      probe.innerHTML = '<div style="height:600px">scroll</div>'
+      document.body.append(probe)
+      return { inert: !!document.getElementById('root')?.hasAttribute('data-base-ui-inert') }
+    })
+    await win.mouse.move(80, 120)
+    await win.mouse.wheel(0, 200)
+    await sleep(200)
+    const scrolled = await win.evaluate(() => {
+      const probe = document.querySelector('[data-probe]')
+      const top = probe.scrollTop
+      probe.remove()
+      return top
+    })
+    check(
+      'main window still scrolls while a pop-out dialog is open',
+      !mainFree.inert && scrolled > 0,
+      JSON.stringify({ ...mainFree, scrolled })
+    )
+    await win.getByTestId('view-chip').click()
+    check(
+      'main window still takes clicks while a pop-out dialog is open',
+      (await win.locator('[data-testid=view-menu]').count()) === 1
+    )
+    await win.keyboard.press('Escape')
+    await sleep(200)
+    check('the pop-out dialog is still open', (await dlg.count()) === 1)
+    await pop.keyboard.press('Escape')
+    await sleep(300)
+    check('Escape closes it there', (await dlg.count()) === 0)
 
     // Rename: Space types.
     const p0 = await programKey()
@@ -640,7 +711,11 @@ try {
     check(
       'closing the window with a dialog open: dialog gone, main not inert',
       (await win.locator('[data-testid=add-web-dialog]').count()) === 0 &&
-        (await win.evaluate(() => [...document.body.children].every((e) => !e.inert))) &&
+        (await win.evaluate(() =>
+          [...document.body.children].every(
+            (e) => !e.inert && !e.hasAttribute('data-base-ui-inert')
+          )
+        )) &&
         (await where('decks'))?.type === 'grid'
     )
     // The panel's own handlers still work in main after that.

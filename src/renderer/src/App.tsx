@@ -104,8 +104,10 @@ import { ZOOM_OFF } from '../../shared/zoom'
 
 let importSeq = 0
 const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
-// What counts as a dialog or an open list being open (the shortcuts wait for it).
-const MODAL = '.modal-scrim, dialog[open], [data-slot="select-content"][data-open]'
+// What counts as a dialog or an open list being open (the shortcuts wait for it). Not the
+// role=dialog popovers (Output, Deck sound): they own their keys and are not modal.
+const MODAL =
+  'dialog[open], [data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open], [data-slot="select-content"][data-open]'
 
 /**
  * `skipHome` (PPT_SKIP_HOME=1, e2e only) opens the console instead of Home. `skipTour`
