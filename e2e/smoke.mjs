@@ -3247,7 +3247,16 @@ try {
   check(true, 'switching back restores the position')
 
   // Theme toggle persists across reloads.
-  await win.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click()
+  check(
+    (await win.getByRole('group', { name: 'Theme' }).count()) === 0,
+    'the header has no theme switch'
+  )
+  await win.locator('[role=tab]', { hasText: 'Smoke Event' }).hover()
+  await win.getByRole('tooltip').filter({ hasText: 'Smoke Event' }).waitFor({ timeout: 3000 })
+  check(true, 'an event tab shows its full name in a tooltip')
+  await win.click('button.gear')
+  await win.click('[data-testid=settings-theme] >> text=Light')
+  await win.keyboard.press('Escape')
   check(
     (await win.evaluate(() => document.documentElement.dataset.theme)) === 'light',
     'theme toggles to light'
@@ -3674,6 +3683,13 @@ try {
     await win.getByTestId('header-offair').click()
     const headConfirm = win.getByTestId('header-offair-confirm')
     await headConfirm.waitFor()
+    check(
+      (await headConfirm.getByRole('button', { name: 'Take off air' }).count()) === 1 &&
+        (await headConfirm
+          .getByRole('button', { name: 'Cancel' })
+          .evaluate((el) => el === document.activeElement)),
+      'the header confirm says Take off air and opens with Cancel focused'
+    )
     await headConfirm.getByRole('button', { name: 'Cancel' }).click()
     await headConfirm.waitFor({ state: 'detached' })
     check(
@@ -3685,6 +3701,13 @@ try {
     await win.getByTestId('home-btn').click()
     await win.getByTestId('home').waitFor()
     check(await win.getByTestId('home-onair').isVisible(), 'Home shows the on-air banner')
+    // One solid accent button besides LIVE: Back to console. New event is outline while on air.
+    const solid = (id) =>
+      win.getByTestId(id).evaluate((el) => el.getAttribute('data-variant') === 'default')
+    check(
+      (await solid('home-back')) && !(await solid('home-new')),
+      'on air, Back to console is primary and New event is outline'
+    )
     await win.getByTestId('home-offair').click()
     const confirm = win.getByTestId('home-offair-confirm')
     await confirm.waitFor()

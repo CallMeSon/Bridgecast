@@ -1117,7 +1117,6 @@ function App({
     saveThemePref(p)
     setThemePref(p)
   }
-  const chooseTheme = (t: Theme): void => chooseThemePref(t)
   const chooseAccent = (a: AccentId): void => {
     saveAccent(a)
     setAccent(a)
@@ -1513,8 +1512,6 @@ function App({
         onNewEvent={openNewEvent}
         program={program}
         output={output}
-        theme={theme}
-        onSetTheme={chooseTheme}
         airName={events.find((e) => e.id === program.airEvent)?.name ?? ''}
         onOffAir={() => dispatch({ type: 'offAir' })}
         onOpenSettings={() => setSettingsOpen(true)}

@@ -106,7 +106,7 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
           }}
           data-testid={`${testId}-yes`}
         >
-          Off air
+          Take off air
         </Button>
         <Button
           ref={cancel}

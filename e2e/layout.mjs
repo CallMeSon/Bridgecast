@@ -97,7 +97,8 @@ async function setSize(w, h) {
 async function setTheme(t) {
   const cur = () => win.evaluate(() => document.documentElement.dataset.theme)
   if ((await cur()) === t) return true
-  await win.locator('header button', { hasText: t === 'dark' ? 'Dark' : 'Light' }).click()
+  // The header has no theme switch any more (Settings holds it); the sweep sets the attribute.
+  await win.evaluate((v) => (document.documentElement.dataset.theme = v), t)
   await sleep(250)
   return (await cur()) === t
 }
@@ -1262,7 +1263,7 @@ try {
     await win.keyboard.press('ArrowRight')
     await sleep(150)
     check('ring back on Arrow inside a tablist', (await ring()) !== 'none', await ring())
-    await win.getByRole('button', { name: 'Light', exact: true }).click({ timeout: SHORT_WAIT })
+    await win.locator('header .brand').click({ timeout: SHORT_WAIT })
     await win.keyboard.press('ArrowDown')
     await sleep(150)
     check('no ring on Arrow outside a tablist', (await ring()) === 'none', await ring())

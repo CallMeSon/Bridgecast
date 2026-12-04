@@ -214,7 +214,7 @@ export function Home(p: Props): React.JSX.Element {
             />
             <Kbd aria-hidden="true">/</Kbd>
           </label>
-          <Button variant="default" onClick={p.onNew} data-testid="home-new">
+          <Button variant={onAir ? 'outline' : 'default'} onClick={p.onNew} data-testid="home-new">
             <Plus size={16} aria-hidden="true" />
             New event
             <Kbd>N</Kbd>
@@ -320,7 +320,7 @@ export function Home(p: Props): React.JSX.Element {
                     Clear search and filter
                   </Button>
                 )}
-                <Button variant="default" size="sm" onClick={p.onNew}>
+                <Button variant={onAir ? 'outline' : 'default'} size="sm" onClick={p.onNew}>
                   New event
                 </Button>
               </div>

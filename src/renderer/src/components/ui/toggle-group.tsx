@@ -56,25 +56,17 @@ function ToggleGroup({
 interface ItemProps {
   /** An icon-only square segment. */
   icon?: boolean
-  /** Below 1440 px only the icon stays: the part marked `data-word` hides, the segment is square. */
-  collapse?: boolean
 }
 
 function ToggleGroupItem({
   icon,
-  collapse,
   className,
   ...props
 }: ItemProps & React.ComponentProps<typeof Toggle>): React.JSX.Element {
   return (
     <Toggle
       data-slot="toggle-group-item"
-      className={cn(
-        icon && 'size-7 p-0',
-        collapse &&
-          'text-sm max-[1439px]:w-[var(--h-sm)] max-[1439px]:px-0 max-[1439px]:**:data-[word]:hidden',
-        className
-      )}
+      className={cn(icon && 'size-7 p-0', className)}
       {...props}
     />
   )

@@ -162,12 +162,16 @@ header > .evtabs {
   display: flex;
   align-items: center;
   flex: 0 1 auto;
-  min-width: 112px;
+  min-width: 96px;
+  max-width: 210px;
   height: var(--h-sm);
   border-radius: var(--r);
   color: var(--text-2);
 }
 .otab[data-live] {
+  /* The on-air tab keeps its width while the other tabs shrink. */
+  flex: 0 0 auto;
+  min-width: 150px;
   /* The on-air tab stays in view at either edge while the list is scrolled. */
   position: sticky;
   left: 0;
@@ -295,7 +299,8 @@ button.clicker-chip[data-state='taken']:hover {
 }
 @media (max-width: 1599px) {
   /* The idle chip is its icon (its name stays on the button); the other states keep their words. */
-  .clicker-chip[data-state='ready'] .word {
+  .clicker-chip[data-state='ready'] .word,
+  .clicker-chip[data-state='free'] .word {
     display: none;
   }
 }
@@ -512,9 +517,6 @@ button.clicker-chip[data-state='taken']:hover {
   header .ind-short {
     display: none;
   }
-}
-/* Icons only for Light / Dark when the header is tight. */
-@media (max-width: 1439px) {
 }
 .canvas-tag {
   font: 400 12px var(--font-mono);
@@ -3402,6 +3404,10 @@ button > svg,
   position: relative;
   flex: none;
 }
+/* Off air stands apart from the output chips on its left; a rule separates it from the gear. */
+header > .offair-pop {
+  margin-left: 12px;
+}
 .offair-pop > .offair-confirm {
   position: absolute;
   top: calc(100% + 8px);
@@ -4212,9 +4218,6 @@ button > svg,
 @media (max-width: 1279px) {
   .view-chip {
     margin-left: -4px;
-  }
-  .otab {
-    min-width: 96px;
   }
 }
 

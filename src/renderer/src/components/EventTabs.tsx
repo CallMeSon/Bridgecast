@@ -11,6 +11,7 @@ import {
 } from './ui/dropdown-menu'
 import { StatusTag } from './StatusTag'
 import { stickyPadding } from './tab-overflow'
+import { Tip } from './ui/tooltip'
 
 interface Props {
   events: EventMeta[]
@@ -184,20 +185,24 @@ export function EventTabs({
                 if (!live) onClose(ev.id)
               }}
             >
-              <button
-                role="tab"
-                className="otab-main"
-                aria-selected={isSel}
-                aria-label={live ? `${ev.name}, on air` : ev.name}
-                title={live ? `${ev.name}, on air. Take it off air first.` : ev.name}
-                tabIndex={isStop ? 0 : -1}
-                onClick={() => onSelect(ev.id)}
+              <Tip
+                content={live ? `${ev.name}, on air. Take it off air first.` : ev.name}
+                side="bottom"
               >
-                <span className="tn">{ev.name}</span>
-                {live && (
-                  <StatusTag kind={airState as Exclude<Tally, 'idle'>} variant="icon" size="sm" />
-                )}
-              </button>
+                <button
+                  role="tab"
+                  className="otab-main"
+                  aria-selected={isSel}
+                  aria-label={live ? `${ev.name}, on air` : ev.name}
+                  tabIndex={isStop ? 0 : -1}
+                  onClick={() => onSelect(ev.id)}
+                >
+                  <span className="tn">{ev.name}</span>
+                  {live && (
+                    <StatusTag kind={airState as Exclude<Tally, 'idle'>} variant="icon" size="sm" />
+                  )}
+                </button>
+              </Tip>
               {!live && (
                 <button
                   className="x"
