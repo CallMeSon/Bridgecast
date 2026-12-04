@@ -18,7 +18,7 @@ function Switch({
       nativeButton={nativeButton}
       render={render}
       className={cn(
-        'peer group/switch relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors duration-150 outline-none select-none',
+        'peer group/switch relative inline-flex shrink-0 cursor-pointer items-center rounded-full border border-transparent p-0 transition-colors duration-150 outline-none select-none',
         'motion-reduce:transition-none [:root[data-reduce-motion]_&]:transition-none',
         'after:absolute after:-inset-x-3 after:-inset-y-2',
         'in-[:root:not([data-input=mouse])]:focus-visible:border-ring in-[:root:not([data-input=mouse])]:focus-visible:ring-3 in-[:root:not([data-input=mouse])]:focus-visible:ring-ring/50',

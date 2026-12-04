@@ -61,8 +61,35 @@ try {
     (await page.getAttribute('[data-testid=settings-global-clicker]', 'aria-checked')) === 'true',
     'global clicker is on by default'
   )
+  // Switch thumb stays inside its track: left when Off, right when On.
+  const thumbInside = async (on) => {
+    const b = await page.evaluate(() => {
+      const t = document.querySelector('[data-testid=settings-global-clicker]')
+      const r = t.getBoundingClientRect()
+      const k = t.querySelector('[data-slot=switch-thumb]').getBoundingClientRect()
+      return {
+        tl: r.left,
+        tr: r.right,
+        tt: r.top,
+        tb: r.bottom,
+        kl: k.left,
+        kr: k.right,
+        kt: k.top,
+        kb: k.bottom
+      }
+    })
+    const inside = b.kl >= b.tl && b.kr <= b.tr && b.kt >= b.tt && b.kb <= b.tb
+    const mid = (b.tl + b.tr) / 2
+    const side = on ? (b.kl + b.kr) / 2 > mid : (b.kl + b.kr) / 2 < mid
+    check(
+      inside && side,
+      `switch thumb inside track, ${on ? 'right' : 'left'} when ${on ? 'On' : 'Off'} ${JSON.stringify(b)}`
+    )
+  }
+  await thumbInside(true)
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
+  await thumbInside(false)
   check(
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker ===
       false,
