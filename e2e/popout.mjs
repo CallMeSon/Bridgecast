@@ -439,14 +439,23 @@ try {
       await sleep(300)
       const before = await programKey()
       await pop.evaluate(() => window.focus())
+      // What was open in main at each key (a failure then says whether the blocker was gone).
+      const open0 = () =>
+        win.evaluate(() =>
+          [...document.querySelectorAll('dialog[open], [data-slot][data-open]')]
+            .map((e) => e.getAttribute('data-slot') ?? e.tagName)
+            .join(',')
+        )
+      const seen = []
       for (const key of ['ArrowRight', ' ', 'b', 'f']) {
         await pop.keyboard.press(key)
+        seen.push(`${key.trim() || 'Space'}: [${await open0()}]`)
         await sleep(150)
       }
       check(
         `${name} open in main: pop-out keys do nothing`,
         (await programKey()) === before,
-        `${before} -> ${await programKey()}`
+        `${before} -> ${await programKey()}; open in main after each key: ${seen.join(' ')}`
       )
       await close()
       await sleep(300)
