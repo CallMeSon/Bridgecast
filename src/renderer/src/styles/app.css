@@ -39,8 +39,7 @@ h2 {
 }
 /* An operator console, not a document: a drag or a double click never selects labels, tabs or
    buttons. Inputs stay editable; speaker notes and values meant to be copied opt back in. */
-.app,
-.menu {
+.app {
   user-select: none;
 }
 .notes {
@@ -239,59 +238,6 @@ header > .evtabs {
   background: var(--raised);
   color: var(--text);
 }
-.menu {
-  position: absolute;
-  top: calc(100% + 1px);
-  left: 0;
-  min-width: 230px;
-  padding: 4px;
-  z-index: 5;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-}
-.menu button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 8px;
-  text-align: left;
-}
-.menu button:hover {
-  background: var(--raised);
-}
-.menu .chk {
-  width: 16px;
-  flex: none;
-  color: var(--text);
-}
-.menu .chk.muted {
-  color: var(--text-3);
-}
-.menu hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 4px 0;
-}
-.menu button kbd {
-  margin-left: auto;
-}
-/* Name of a group of choices inside a menu (Display mode); the checked one is bold and ticked. */
-.menu .menu-label {
-  display: block;
-  padding: 8px 12px 2px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-.menu [role='menuitemradio'][aria-checked='true'] {
-  font-weight: 600;
-}
-.menu button:focus-visible {
-  outline-offset: -2px;
-}
 
 /* inputs */
 
@@ -386,14 +332,7 @@ button.clicker-chip[data-state='taken']:hover {
 .clicker-key {
   min-width: 56px;
 }
-/* Output popovers hang under their chip, 372 wide, never wider than the window. */
-.popover.output-pop {
-  width: 372px;
-  max-width: calc(100vw - 16px);
-  z-index: 20;
-  padding: 0;
-  gap: 0;
-}
+/* Output popovers (ui/popover, size output): the sections inside carry their own padding. */
 .output-pop > .pop-section {
   padding: 16px;
 }
@@ -424,23 +363,6 @@ button.clicker-chip[data-state='taken']:hover {
 }
 .ind[data-tone='off'] {
   color: var(--text-3);
-}
-.popover {
-  position: absolute;
-  top: calc(100% + 1px);
-  right: 0;
-  width: 340px;
-  padding: 16px;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
 }
 .pop-section {
   display: flex;
@@ -557,13 +479,6 @@ button.clicker-chip[data-state='taken']:hover {
 .sb .field.vol .level-range {
   flex: none;
   width: 120px;
-}
-/* Deck sound popover: floats over the list at the menu it came from. */
-.popover.deck-sound {
-  position: fixed;
-  right: auto;
-  z-index: 20;
-  gap: 12px;
 }
 .deck-sound-name {
   overflow: hidden;
@@ -1809,40 +1724,6 @@ main {
     gap: 4px;
   }
 }
-.toast {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 12px);
-  transform: translateX(-50%);
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 0 8px 0 12px;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  box-shadow: var(--pop-shadow);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.toast button {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  background: var(--raised);
-  font-size: 12px;
-  font-weight: 600;
-}
-.toast button:hover {
-  background: var(--raised-hi);
-}
 
 /* Section and deck buttons under Up next. */
 .controls-extra {
@@ -2461,11 +2342,6 @@ footer .empty {
 .prepare-more {
   position: relative;
   flex: none;
-}
-.prepare-menu {
-  left: auto;
-  right: 0;
-  white-space: nowrap;
 }
 .prepare-note {
   margin: 0;
@@ -3190,13 +3066,6 @@ footer .empty {
   background: var(--raised);
   color: var(--text);
 }
-.menu button:disabled {
-  color: var(--text-3);
-  cursor: default;
-}
-.menu button:disabled:hover {
-  background: transparent;
-}
 .evgrid.list .evmore {
   top: 50%;
   transform: translateY(-50%);
@@ -3535,29 +3404,11 @@ button > svg,
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
   /* The app's Reduce motion setting (data-reduce-motion) turns these off as well. */
-  :root:not([data-reduce-motion]) .menu {
-    animation: pop-in 0.15s var(--ease-out) both;
-  }
-  :root:not([data-reduce-motion]) .toast {
-    animation: toast-in 0.18s var(--ease-out) both;
-  }
   :root:not([data-reduce-motion]) .stag {
     animation: tag-in 0.18s var(--ease-out) both;
   }
   :root:not([data-reduce-motion]) .th .im::after {
     transition: box-shadow 0.15s var(--ease-out);
-  }
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-      transform: scale(0.98);
-    }
-  }
-  @keyframes toast-in {
-    from {
-      opacity: 0;
-      transform: translateX(-50%) translateY(12px);
-    }
   }
   @keyframes tag-in {
     from {

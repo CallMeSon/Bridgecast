@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   EllipsisVertical,
   House,
   LogOut,
@@ -27,6 +26,17 @@ import {
 } from '../../shared/web'
 import { StatusTag } from './components/StatusTag'
 import { Button } from './components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from './components/ui/dropdown-menu'
+import { Tip } from './components/ui/tooltip'
 import { StreamLayer } from './components/StreamLayer'
 import {
   errorMessage,
@@ -138,8 +148,6 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   const stage = useRef<HTMLDivElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const urlField = useRef<HTMLInputElement>(null)
-  const menuButton = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
   const interactButton = useRef<HTMLButtonElement>(null)
   const prevBanner = useRef<PrepareBanner | null>(null)
   const releasedTimer = useRef(0)
@@ -338,6 +346,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
     const onKey = (e: KeyboardEvent): void => {
       // Space on a focused button presses that button; menu keys stay with the menu.
       const t = e.target as HTMLElement | null
+      if (t?.closest('[data-no-shortcuts]')) return
       if (t?.closest('button, [role="menuitem"]') && (e.key === ' ' || e.key === 'Enter')) return
       const a = keyToAction(e)
       if (!a) return
@@ -535,24 +544,9 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
     )
   }
 
-  const closeMenu = useCallback((refocus: boolean) => {
-    setMenuOpen(false)
-    if (refocus) menuButton.current?.focus()
-  }, [])
-  useEffect(() => {
-    if (!menuOpen) return
-    menu.current
-      ?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"], [role="menuitem"]')
-      ?.focus()
-    const onDown = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (!menu.current?.contains(t) && !menuButton.current?.contains(t)) setMenuOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    return () => window.removeEventListener('mousedown', onDown)
-  }, [menuOpen])
+  const closeMenu = (): void => setMenuOpen(false)
   const signOut = (): void => {
-    closeMenu(true)
+    closeMenu()
     if (!window.confirm(SIGN_OUT_CONFIRM)) return
     setAddressNote(null)
     run(api.signOutWeb())
@@ -561,7 +555,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   const zoom = nav?.zoom ?? deck?.web?.zoom ?? 1
   const zoomText = zoomLabel(zoom)
   const chooseZoom = (z: number): void => {
-    closeMenu(true)
+    closeMenu()
     setAddressNote(null)
     // Main decides (live and not frozen is refused); its message shows in the note.
     run(api.setWebZoom(deckId, z))
@@ -696,76 +690,37 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           )}
         </form>
         <div className="prepare-more">
-          <Button
-            ref={menuButton}
-            variant="outline"
-            size="icon-sm"
-            className="prepare-icon"
-            aria-label="More"
-            title="More"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((o) => !o)}
-          >
-            <EllipsisVertical size={16} strokeWidth={2.25} aria-hidden="true" />
-          </Button>
-          {menuOpen && (
-            <div
-              className="menu prepare-menu"
-              role="menu"
-              aria-label="More"
-              ref={menu}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  closeMenu(true)
-                } else if (e.key === 'Tab') closeMenu(false)
-                else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
-                  e.preventDefault()
-                  const items = [
-                    ...(menu.current?.querySelectorAll<HTMLElement>(
-                      '[role^="menuitem"]:not(:disabled)'
-                    ) ?? [])
-                  ]
-                  const at = items.indexOf(document.activeElement as HTMLElement)
-                  const next =
-                    e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? items.length - 1
-                        : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-                  items[next]?.focus()
-                }
-              }}
-            >
-              <span className="menu-label" id="prepare-zoom-label">
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <Tip content="More" side="bottom">
+              <DropdownMenuTrigger
+                render={<Button variant="outline" size="icon-sm" className="prepare-icon" />}
+                aria-label="More"
+              >
+                <EllipsisVertical size={16} strokeWidth={2.25} aria-hidden="true" />
+              </DropdownMenuTrigger>
+            </Tip>
+            <DropdownMenuContent role="menu" aria-label="More" size="sm" side="bottom" align="end">
+              <DropdownMenuLabel id="prepare-zoom-label">
                 Page zoom (changes the output)
-              </span>
-              <div role="group" aria-labelledby="prepare-zoom-label">
+              </DropdownMenuLabel>
+              {live && <DropdownMenuLabel>{ZOOM_LIVE_REFUSED}</DropdownMenuLabel>}
+              <DropdownMenuRadioGroup
+                value={String(zoom)}
+                aria-labelledby="prepare-zoom-label"
+                onValueChange={(v) => chooseZoom(Number(v))}
+              >
                 {PAGE_ZOOMS.map((z) => (
-                  <button
-                    key={z}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={zoom === z}
-                    disabled={live}
-                    title={live ? ZOOM_LIVE_REFUSED : undefined}
-                    onClick={() => chooseZoom(z)}
-                  >
-                    <span className="chk">
-                      {zoom === z && <Check size={16} strokeWidth={2.25} aria-hidden="true" />}
-                    </span>
+                  <DropdownMenuRadioItem key={z} value={String(z)} disabled={live} closeOnClick>
                     {Math.round(z * 100)}%
-                  </button>
+                  </DropdownMenuRadioItem>
                 ))}
-              </div>
-              <hr />
-              <button type="button" role="menuitem" onClick={signOut}>
-                <LogOut size={16} aria-hidden="true" />
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem icon={<LogOut size={16} aria-hidden="true" />} onClick={signOut}>
                 Sign out of all websites
-              </button>
-            </div>
-          )}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 

@@ -11,6 +11,7 @@ import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { OutputMenu } from './OutputMenu'
 import type { OutputSettingsState } from './useOutputSettings'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import { Tip } from './ui/tooltip'
 
 interface Props {
   events: EventMeta[]
@@ -121,16 +122,17 @@ export function Header(p: Props): React.JSX.Element {
           {p.updateChip.label}
         </button>
       )}
-      <button
-        className="gear"
-        aria-label="Settings"
-        title="Settings"
-        aria-haspopup="dialog"
-        onClick={p.onOpenSettings}
-        disabled={!p.onOpenSettings}
-      >
-        <Settings size={18} />
-      </button>
+      <Tip content="Settings" side="bottom">
+        <button
+          className="gear"
+          aria-label="Settings"
+          aria-haspopup="dialog"
+          onClick={p.onOpenSettings}
+          disabled={!p.onOpenSettings}
+        >
+          <Settings size={18} />
+        </button>
+      </Tip>
       {p.children}
     </header>
   )

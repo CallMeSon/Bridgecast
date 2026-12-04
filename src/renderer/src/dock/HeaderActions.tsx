@@ -3,6 +3,7 @@
 import { SquareArrowDownLeft, SquareArrowOutUpRight, X } from 'lucide-react'
 import type { IDockviewHeaderActionsProps } from 'dockview-react'
 import { dockBack, keepSizes, popOut } from './popout-window'
+import { Tip } from '../components/ui/tooltip'
 
 export function HeaderActions({
   activePanel,
@@ -20,22 +21,23 @@ export function HeaderActions({
     run: () => void,
     testId: string
   ): React.JSX.Element => (
-    <button
-      type="button"
-      className="dock-act"
-      aria-label={`${verb} ${title}`}
-      title={`${verb} ${title}`}
-      data-testid={testId}
-      // Enter and Space activate the button and nothing else: the shortcuts never see them.
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
-      }}
-      // A click leaves no focus behind (a later Space must still be Next).
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={run}
-    >
-      {icon}
-    </button>
+    <Tip content={`${verb} ${title}`} side="bottom">
+      <button
+        type="button"
+        className="dock-act"
+        aria-label={`${verb} ${title}`}
+        data-testid={testId}
+        // Enter and Space activate the button and nothing else: the shortcuts never see them.
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+        }}
+        // A click leaves no focus behind (a later Space must still be Next).
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={run}
+      >
+        {icon}
+      </button>
+    </Tip>
   )
 
   return (

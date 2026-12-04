@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { OutputView } from './OutputView'
 import { PrepareView } from './PrepareView'
+import { TooltipProvider } from './components/ui/tooltip'
 import { installFocusRing, operatorWindows } from './operator-windows'
 import {
   applyAppearance,
@@ -43,7 +44,9 @@ createRoot(document.getElementById('root')!).render(
     ) : prepareDeck ? (
       <PrepareView deckId={prepareDeck} />
     ) : (
-      <App skipHome={skipHome} skipTour={skipTour} />
+      <TooltipProvider>
+        <App skipHome={skipHome} skipTour={skipTour} />
+      </TooltipProvider>
     )}
   </StrictMode>
 )

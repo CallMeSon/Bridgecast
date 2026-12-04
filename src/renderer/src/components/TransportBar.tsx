@@ -17,7 +17,10 @@ import { AudioMeter } from './AudioMeter'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { LiveDeckSound } from './LiveDeckSound'
 import type { MonitorSound } from '../use-monitor-sound'
+import { Button } from './ui/button'
 import { Kbd } from './ui/kbd'
+import { Toast } from './ui/toast'
+import { Tip } from './ui/tooltip'
 
 /** How long the Black toast stays up. */
 const TOAST_MS = 4000
@@ -77,15 +80,16 @@ export function TransportBar({
   const [cur, total] = deck ? positionParts(state.index, deck.slides.length) : ['', '']
   return (
     <div className="transport" data-testid="transport">
-      <button
-        className="tbtn icon"
-        aria-label="Previous slide"
-        title="Previous (←)"
-        disabled={!canPrev}
-        onClick={() => onAction({ type: 'prev' })}
-      >
-        <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />
-      </button>
+      <Tip content="Previous (←)">
+        <button
+          className="tbtn icon"
+          aria-label="Previous slide"
+          disabled={!canPrev}
+          onClick={() => onAction({ type: 'prev' })}
+        >
+          <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      </Tip>
       {deck?.source !== 'web' && (
         <span
           className="tpos"
@@ -102,15 +106,16 @@ export function TransportBar({
           )}
         </span>
       )}
-      <button
-        className="tbtn icon next"
-        aria-label="Next slide"
-        title="Next (Space or →)"
-        disabled={!canNext}
-        onClick={() => onAction({ type: 'next' })}
-      >
-        <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" />
-      </button>
+      <Tip content="Next (Space or →)">
+        <button
+          className="tbtn icon next"
+          aria-label="Next slide"
+          disabled={!canNext}
+          onClick={() => onAction({ type: 'next' })}
+        >
+          <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" />
+        </button>
+      </Tip>
       <span className="sepv" aria-hidden="true" />
       <button
         className="tbtn hold"
@@ -149,49 +154,56 @@ export function TransportBar({
           name={liveDeckName}
           onSave={onSetLiveSound}
         />
-        <button
-          className="tbtn icon sound"
-          aria-label="Monitor on this PC"
-          aria-pressed={monitor === true}
-          disabled={monitor === null}
-          title={
+        <Tip
+          content={
             monitor
               ? 'Monitor on: this window plays the Program sound too. Click to stop.'
               : 'Monitor: also play the Program sound in this window (for headphones).'
           }
-          data-testid="transport-monitor"
-          onClick={onToggleMonitor}
         >
-          <Headphones size={18} strokeWidth={monitor ? 2.5 : 1.75} aria-hidden="true" />
-        </button>
-        <button
-          className="tbtn icon sound"
-          aria-label="Mute output sound"
-          aria-pressed={muted === true}
-          disabled={muted === null}
-          title={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
-          data-testid="transport-mute"
-          onClick={onToggleMute}
-        >
-          {muted ? (
-            <VolumeX size={18} aria-hidden="true" />
-          ) : (
-            <Volume2 size={18} aria-hidden="true" />
-          )}
-        </button>
+          <button
+            className="tbtn icon sound"
+            aria-label="Monitor on this PC"
+            aria-pressed={monitor === true}
+            disabled={monitor === null}
+            data-testid="transport-monitor"
+            onClick={onToggleMonitor}
+          >
+            <Headphones size={18} strokeWidth={monitor ? 2.5 : 1.75} aria-hidden="true" />
+          </button>
+        </Tip>
+        <Tip content={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}>
+          <button
+            className="tbtn icon sound"
+            aria-label="Mute output sound"
+            aria-pressed={muted === true}
+            disabled={muted === null}
+            data-testid="transport-mute"
+            onClick={onToggleMute}
+          >
+            {muted ? (
+              <VolumeX size={18} aria-hidden="true" />
+            ) : (
+              <Volume2 size={18} aria-hidden="true" />
+            )}
+          </button>
+        </Tip>
       </div>
       {toast && state.black && (
-        <div className="toast" role="status" data-testid="black-toast">
+        <Toast data-testid="black-toast">
           <span>Black on air. The audience sees black.</span>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs font-semibold"
             onClick={() => {
               setToast(false)
               onAction({ type: 'toggleBlack' })
             }}
           >
             Undo <Kbd>B</Kbd>
-          </button>
-        </div>
+          </Button>
+        </Toast>
       )}
     </div>
   )

@@ -201,8 +201,8 @@ try {
           const po = b('Pop out')
           const cl = b('Close')
           return {
-            pop: !!po && po.type === 'button' && po.title === `Pop out ${title}` && vis(po),
-            close: !!cl && cl.type === 'button' && cl.title === `Close ${title}` && vis(cl),
+            pop: !!po && po.type === 'button' && vis(po),
+            close: !!cl && cl.type === 'button' && vis(cl),
             dockBack: !!b('Dock back')
           }
         },
@@ -213,6 +213,19 @@ try {
         info.pop && info.close && !info.dockBack,
         JSON.stringify(info)
       )
+      // The hover name is a tooltip now (it was the title): the same words, in the body.
+      for (const verb of ['Pop out', 'Close']) {
+        await win.getByRole('button', { name: `${verb} ${t}`, exact: true }).hover()
+        const tip = win.locator('[data-slot=tooltip-content]')
+        await tip.waitFor({ timeout: 3000 })
+        check(
+          `${t}: ${verb} names itself in a tooltip`,
+          (await tip.innerText()) === `${verb} ${t}`,
+          await tip.innerText()
+        )
+        await win.mouse.move(2, 2)
+        await tip.waitFor({ state: 'detached', timeout: 3000 })
+      }
     }
     // One Close per panel: the tab has no X of its own, and a middle click closes nothing.
     const tabX = await win.evaluate(
@@ -821,6 +834,176 @@ try {
         (await where('decks'))?.type === 'grid' &&
         pageErrors.length === errs
     )
+  })
+
+  await section('Popovers and tooltips: one output popover, its keys, a pop-out', async () => {
+    // One output popover at a time; the chip it came from takes the focus back on Escape.
+    const p0 = await programKey()
+    const pops = win.locator('[data-testid=output-popover]')
+    await win.getByTestId('output-chip-hdmi').click()
+    await pops.first().waitFor({ timeout: 3000 })
+    await win.getByTestId('output-chip-omt').click()
+    await sleep(400)
+    check(
+      'one output popover at a time (the second chip replaces the first)',
+      (await pops.count()) === 1 && (await pops.first().getAttribute('data-popover')) === 'omt',
+      `${await pops.count()}`
+    )
+    // A Select inside it (the Sound popover has the audio device): Escape with its list open
+    // closes only the list; the next Escape closes the popover and the chip gets the focus back.
+    await win.getByTestId('output-chip-sound').click()
+    await pops.first().waitFor({ timeout: 3000 })
+    const trigger = pops.first().locator('[data-slot=select-trigger]:not([disabled])').first()
+    check('the Sound popover has an enabled Select', (await trigger.count()) === 1)
+    if (await trigger.count()) {
+      await trigger.click()
+      const list = win.locator('[data-slot=select-content][data-open]')
+      await list.waitFor({ timeout: 3000 })
+      check(
+        'a Select list opens inside the popover and the popover stays',
+        (await pops.count()) === 1
+      )
+      await win.keyboard.press('Escape')
+      await sleep(300)
+      check(
+        'Escape with the list open closes only the list',
+        (await list.count()) === 0 && (await pops.count()) === 1
+      )
+    }
+    await win.keyboard.press('Escape')
+    await sleep(300)
+    check('Escape closes the popover', (await pops.count()) === 0)
+    check(
+      'Escape returns the focus to the chip',
+      await win.evaluate(
+        () => document.activeElement?.getAttribute('data-testid') === 'output-chip-sound'
+      )
+    )
+    // Opened by the keyboard: Tab goes into the popover (it is in the body, not beside the chip).
+    await win.keyboard.press('Enter')
+    await pops.first().waitFor({ timeout: 3000 })
+    await win.keyboard.press('Tab')
+    check(
+      'Tab from the chip goes into its popover',
+      await win.evaluate(() => !!document.activeElement?.closest('[data-testid=output-popover]'))
+    )
+    for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n']) await win.keyboard.press(key)
+    await sleep(300)
+    check('keys typed in the popover never reach the Program', (await programKey()) === p0)
+    await win.keyboard.press('Escape')
+    await sleep(300)
+
+    // 1024x640: each popover stays inside the window and scrolls when it is taller.
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()
+        .find(
+          (x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI')
+        )
+        ?.setContentSize(1024, 640)
+    })
+    await sleep(700)
+    for (const chip of ['hdmi', 'omt', 'ndi', 'sound', 'canvas']) {
+      await win.getByTestId(`output-chip-${chip}`).click()
+      const pop = win.locator(`[data-testid=output-popover][data-popover=${chip}]`)
+      await pop.waitFor({ timeout: 3000 })
+      await sleep(400)
+      const fit = await pop.evaluate((m) => {
+        const r = m.getBoundingClientRect()
+        return {
+          inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          scrolls: m.scrollHeight > m.clientHeight
+        }
+      })
+      check(`${chip} popover inside a 1024x640 window`, fit.inside, JSON.stringify(fit))
+      if (shots) await win.screenshot({ path: path.join(shots, `popover-${chip}-1024x640.png`) })
+      await win.keyboard.press('Escape')
+      await sleep(250)
+    }
+
+    // A tooltip in a pop-out: in the pop-out's body, no focus, Escape only closes it.
+    const pop = await popOut('decks')
+    const dockBack = pop.getByRole('button', { name: 'Dock back Decks', exact: true })
+    const focusBefore = await pop.evaluate(() => document.activeElement?.tagName)
+    await dockBack.hover()
+    const tip = pop.locator('[data-slot=tooltip-content]')
+    await tip.waitFor({ timeout: 3000 })
+    check(
+      'a tooltip in a pop-out sits in the pop-out, not in main',
+      (await tip.innerText()) === 'Dock back Decks' &&
+        (await win.locator('[data-slot=tooltip-content]').count()) === 0
+    )
+    check(
+      'a tooltip takes no focus',
+      (await pop.evaluate(() => document.activeElement?.tagName)) === focusBefore &&
+        (await tip.evaluate((e) => !e.contains(document.activeElement)))
+    )
+    const win0 = (await waitPopouts(1)).length
+    await pop.keyboard.press('Escape')
+    await tip.waitFor({ state: 'detached', timeout: 3000 })
+    check(
+      'Escape on a tooltip closes it and does nothing else',
+      (await programKey()) === p0 &&
+        (await waitPopouts(1)).length === win0 &&
+        (await where('decks'))?.type === 'popout',
+      JSON.stringify(await where('decks'))
+    )
+    await pop.mouse.move(2, 2)
+    await pop.getByRole('button', { name: 'Dock back Decks', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(500)
+
+    // Deck sound popover in a 400x300 pop-out: in the pop-out, inside it, closes with its window.
+    const pop2 = await popOut('decks')
+    await app.evaluate(({ BrowserWindow }, url) => {
+      BrowserWindow.getAllWindows()
+        .find((x) => x.webContents.getURL().startsWith(url))
+        ?.setSize(400, 300)
+    }, POPOUT_URL)
+    await sleep(600)
+    await pop2.locator('.deck').first().click({ button: 'right' })
+    await pop2.locator('[data-testid=deck-menu]').waitFor({ timeout: 3000 })
+    await pop2.locator('[data-testid=deck-menu]').getByRole('menuitem', { name: 'Sound…' }).click()
+    const ds = pop2.locator('[data-testid=deck-sound]')
+    await ds.waitFor({ timeout: 3000 })
+    await sleep(400)
+    const dfit = await ds.evaluate((m) => {
+      const r = m.getBoundingClientRect()
+      return {
+        inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        slider: document.activeElement?.type === 'range'
+      }
+    })
+    if (shots) await pop2.screenshot({ path: path.join(shots, 'deck-sound-popout-400x300.png') })
+    check(
+      'Deck sound is inside a 400x300 pop-out and focuses the slider',
+      dfit.inside && dfit.slider,
+      JSON.stringify(dfit)
+    )
+    check(
+      'Deck sound is not in the main window',
+      (await win.locator('[data-testid=deck-sound]').count()) === 0
+    )
+    for (const key of ['ArrowRight', ' ', 'f', 'b']) await pop2.keyboard.press(key)
+    await sleep(300)
+    check('keys typed in Deck sound never step the Program', (await programKey()) === p0)
+    const errs = pageErrors.length
+    await closeWindow()
+    await waitPopouts(0)
+    await sleep(600)
+    check(
+      'Deck sound closes with its window: none in main, panel docked back',
+      (await win.locator('[data-testid=deck-sound]').count()) === 0 &&
+        (await where('decks'))?.type === 'grid' &&
+        pageErrors.length === errs
+    )
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()
+        .find(
+          (x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI')
+        )
+        ?.setContentSize(1440, 900)
+    })
+    await sleep(500)
   })
 
   await section('Audio in a pop-out', async () => {
