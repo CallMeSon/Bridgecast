@@ -1208,7 +1208,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   setMenu({ deckId: d.id, x: Math.max(8, r.right - 200), y: r.bottom + 4 })
                 }}
               >
-                <EllipsisVertical size={18} strokeWidth={2.5} />
+                <EllipsisVertical size={16} strokeWidth={2.5} />
               </button>
             </m.div>
           )

@@ -84,7 +84,7 @@ const OUTPUTS: readonly { key: keyof EventOutputs; label: string }[] = [
  * "New event": a modal with a Name field, the event's Canvas and Outputs, and an optional list
  * of decks to import (files or a folder, dropped or chosen). Canvas and Outputs start from this
  * PC's settings, so an event created without touching them changes nothing. Focus stays inside
- * (Tab wraps), Escape, the scrim or Cancel closes it, Enter creates. The caller returns focus to the opener on `onClose(true)`.
+ * (Tab wraps), Escape or Cancel closes it (the scrim too, until something is typed or chosen), Enter creates. The caller returns focus to the opener on `onClose(true)`.
  */
 export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null)
@@ -107,6 +107,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     omt: output.omt?.enabled ?? false,
     ndi: output.ndi?.enabled ?? false
   }))
+  const [outputs0] = useState(outputs)
   const hdmiDisplay = pickDisplay(output.displays, output.hdmi?.displayId ?? null)
   const display: Canvas | null = displayCanvas(hdmiDisplay)
   const choices = canvasChoices(output.canvas, display)
@@ -157,14 +158,22 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   const close = (restoreFocus: boolean): void => {
     if (!busy) onClose(restoreFocus)
   }
+  // A form with something typed or chosen survives a stray click outside (Escape and Cancel still close).
+  const dirty =
+    name !== '' ||
+    files.length > 0 ||
+    canvasChoice !== 'default' ||
+    OUTPUTS.some((o) => outputs[o.key] !== outputs0[o.key])
 
   const errorId = `${id}-error`
   return (
     <Dialog
       open
-      onOpenChange={(_, reason) =>
-        reason === 'window' ? onClose(false) : close(reason !== 'other')
-      }
+      onOpenChange={(_, reason) => {
+        if (reason === 'outside' && dirty) return
+        if (reason === 'window') onClose(false)
+        else close(reason !== 'other')
+      }}
     >
       <DialogContent
         className="add-web"
@@ -195,10 +204,6 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
         >
           <div className="pop-head">
             <DialogTitle className="pop-title">New event</DialogTitle>
-            <Button variant="outline" size="sm" onClick={() => close(true)}>
-              <X size={14} />
-              Close
-            </Button>
           </div>
           <div className="field">
             <label htmlFor={`${id}-name`}>Name</label>

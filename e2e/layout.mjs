@@ -260,6 +260,14 @@ function sizeChecks(m, size) {
     !!m.screen && Math.abs(m.screen.width / m.screen.height - 16 / 9) < 0.02,
     m.screen ? `${m.screen.width}x${m.screen.height}` : 'missing'
   )
+  // F3: the picture the operator watches must not shrink to a thumbnail in a small window.
+  if (size.startsWith('1024x640')) {
+    check(
+      'Program monitor is at least 320 px wide at 1024x640',
+      !!m.screen && m.screen.width >= 320,
+      m.screen ? `${Math.round(m.screen.width)}x${Math.round(m.screen.height)}` : 'missing'
+    )
+  }
   check(
     'program title keeps "/ Program"' + at,
     !!m.sub && !!m.where && m.sub.right <= m.where.right + 1 && m.sub.width > 0,
@@ -577,6 +585,234 @@ try {
       JSON.stringify(r)
     )
     await api('dispatch', { type: 'selectDeck', deckId: pdfId })
+  })
+
+  // ---- Task 9b (critique F1 F2 F3 F4 F8 F9): state words, Next and Prev, the small window, deck row tags.
+  await phase('status words, transport and small window', async () => {
+    await setSize(1440, 900)
+    await setTheme('dark')
+    await api('dispatch', { type: 'selectDeck', deckId: pdfId })
+    await sleep(600)
+    const head = () =>
+      win.evaluate(() => {
+        const t = document.querySelector('[data-testid=tally]')
+        const w = t?.querySelector('span')
+        const r = w?.getBoundingClientRect()
+        return {
+          text: (t?.textContent || '').trim(),
+          word: !!r && r.width > 1 && !w.classList.contains('visually-hidden'),
+          icon: !!t?.querySelector('svg')
+        }
+      })
+    const frame = () =>
+      win.evaluate(() => ({
+        label: (document.querySelector('.screen-state')?.textContent || '').trim(),
+        ring: getComputedStyle(document.querySelector('.screen'), '::after').borderTopStyle
+      }))
+    const live = await frame()
+    check(
+      'live: no state label in the monitor, a solid frame',
+      live.label === '' && live.ring === 'solid',
+      JSON.stringify(live)
+    )
+    await api('dispatch', { type: 'toggleFreeze' })
+    await sleep(300)
+    let h = await head()
+    let f = await frame()
+    check(
+      'frozen: icon and the word FROZEN in the Program title, the word FROZEN and a dashed frame on the monitor',
+      h.text === 'FROZEN' && h.word && h.icon && f.label === 'FROZEN' && f.ring === 'dashed',
+      JSON.stringify({ h, f })
+    )
+    await api('dispatch', { type: 'toggleFreeze' })
+    await api('dispatch', { type: 'toggleBlack' })
+    await sleep(500)
+    h = await head()
+    f = await frame()
+    check(
+      'black: icon and the word BLACK in the Program title and in the monitor',
+      h.text === 'BLACK' && h.word && h.icon && f.label === 'BLACK',
+      JSON.stringify({ h, f })
+    )
+    const apart = () =>
+      win.evaluate(() => {
+        const toast = document.querySelector('[data-testid=black-toast]')?.getBoundingClientRect()
+        const note = document.querySelector('.pgm-meta .note')?.getBoundingClientRect()
+        const zoom = document.querySelector('[data-testid=zoom-controls]')?.getBoundingClientRect()
+        return {
+          toast: !!toast,
+          note: note?.width ?? 0,
+          hit: !toast || !note || toast.bottom <= note.top + 1,
+          // Not over the zoom controls either (the toast rises above them).
+          zoomFree: !toast || !zoom || toast.bottom <= zoom.top + 1
+        }
+      })
+    const a = await apart()
+    check(
+      'the Black toast covers neither "Audience sees black" nor the zoom controls',
+      a.toast && a.note > 0 && a.hit && a.zoomFree,
+      JSON.stringify(a)
+    )
+    await win.getByTestId('black-toast').waitFor({ state: 'detached', timeout: 7000 })
+    h = await head()
+    check(
+      'black stays readable after the toast is gone (title word, monitor label, sentence)',
+      h.text === 'BLACK' &&
+        h.word &&
+        (await frame()).label === 'BLACK' &&
+        (await win.locator('.pgm-meta .note').innerText()) === 'Audience sees black'
+    )
+    await api('dispatch', { type: 'toggleBlack' })
+    await sleep(300)
+
+    // F2: Next 52 px with its label and the Space key cap, Prev 40 px.
+    const buttons = () =>
+      win.evaluate(() => {
+        const n = document.querySelector('[aria-label="Next slide"]')
+        const p = document.querySelector('[aria-label="Previous slide"]')
+        const k = n?.querySelector('kbd')
+        return {
+          next: n?.getBoundingClientRect().height,
+          prev: p?.getBoundingClientRect().height,
+          nextText: (n?.textContent || '').trim(),
+          kbdShown: !!k && k.getBoundingClientRect().width > 0
+        }
+      })
+    for (const [w, hh] of [
+      [1440, 900],
+      [1024, 640]
+    ]) {
+      await setSize(w, hh)
+      const b = await buttons()
+      check(
+        `Next is 52 px with its label and Prev is 40 px at ${w}x${hh}`,
+        b.next === 52 && b.prev === 40 && b.nextText.startsWith('Next'),
+        JSON.stringify(b)
+      )
+    }
+    await setSize(1920, 1080)
+    const wide = await buttons()
+    check(
+      'Next shows its Space key cap where the column is wide',
+      wide.kbdShown && wide.nextText === 'NextSpace',
+      JSON.stringify(wide)
+    )
+
+    // F3: in a small window the zoom controls show on hover or keyboard focus, the audience
+    // sentence leads the meta line and the canvas size is last.
+    const zoomOpacity = () =>
+      win.evaluate(
+        () => getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity
+      )
+    await setSize(1440, 900)
+    check('zoom controls are always shown in a tall window', (await zoomOpacity()) === '1')
+    await setSize(1024, 640)
+    await win.mouse.move(900, 600)
+    await sleep(150)
+    check('small window: zoom controls rest out of sight', (await zoomOpacity()) === '0')
+    await win.locator('.pgm-view').hover()
+    await sleep(150)
+    check(
+      'small window: zoom controls show while the pointer is over the monitor',
+      (await zoomOpacity()) === '1'
+    )
+    await win.mouse.move(900, 600)
+    await sleep(150)
+    await win.getByRole('button', { name: 'Zoom in' }).focus()
+    await sleep(150)
+    check('small window: zoom controls show on keyboard focus', (await zoomOpacity()) === '1')
+    await win.evaluate(() => document.activeElement?.blur())
+    const meta = await win.evaluate(() => {
+      const m = document.querySelector('.pgm-meta')
+      const mr = m.getBoundingClientRect()
+      const kids = [...m.children].map((c) => ({ c: c.className, r: c.getBoundingClientRect() }))
+      const note = kids.find((k) => k.c === 'note')
+      return {
+        noteFirst: m.firstElementChild.className === 'note',
+        canvasLast: m.lastElementChild.className === 'mono',
+        noteInside: !!note && note.r.right <= mr.right + 1 && note.r.bottom <= mr.bottom + 1,
+        text: m.firstElementChild.textContent
+      }
+    })
+    check(
+      'small window: the audience sentence comes first, whole, and the canvas size is last',
+      meta.noteFirst && meta.canvasLast && meta.noteInside && meta.text.startsWith('Audience sees'),
+      JSON.stringify(meta)
+    )
+
+    // F4 and F8: deck row tags stay on hover, the menu button is faint at rest, secondary text is --text-2.
+    await setSize(1440, 900)
+    const rowState = (id) =>
+      win.evaluate((deckId) => {
+        const row = document.querySelector(`.deck[data-deck-id="${deckId}"]`)
+        const tag = row.querySelector('.stag')
+        const more = row.parentElement.querySelector('.deck-more')
+        const b = tag?.getBoundingClientRect()
+        const at = b ? document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) : null
+        return {
+          tag: !!tag && getComputedStyle(tag).visibility !== 'hidden' && b.width > 0,
+          uncovered: !!at && (at === tag || tag.contains(at)),
+          more: parseFloat(getComputedStyle(more).opacity)
+        }
+      }, id)
+    await win
+      .locator('.deck-row')
+      .filter({ hasNot: win.locator(`.deck[data-deck-id="${pdfId}"]`) })
+      .first()
+      .hover()
+    const rest = await rowState(pdfId)
+    check(
+      'deck row: the menu button is faintly visible at rest (opacity between 0.3 and 0.8)',
+      rest.more >= 0.3 && rest.more <= 0.8,
+      JSON.stringify(rest)
+    )
+    await win.locator(`.deck[data-deck-id="${pdfId}"]`).hover()
+    await sleep(200)
+    const hov = await rowState(pdfId)
+    check(
+      'deck row: the LIVE tag stays visible and uncovered while the row is hovered',
+      hov.tag && hov.uncovered && hov.more === 1,
+      JSON.stringify(hov)
+    )
+    for (const th of ['dark', 'light']) {
+      await setTheme(th)
+      const c = await win.evaluate((id) => {
+        const sub = document.querySelector(`.deck[data-deck-id="${id}"] .sub`)
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--text-2)'
+        document.body.append(probe)
+        const want = getComputedStyle(probe).color
+        probe.remove()
+        return { got: getComputedStyle(sub).color, want }
+      }, pdfId)
+      check(
+        `the live deck row's secondary text is --text-2 (${th})`,
+        c.got === c.want,
+        JSON.stringify(c)
+      )
+    }
+    await setTheme('light')
+
+    // F10: an Add web page dialog with an address typed in survives a click outside.
+    await win.locator('[data-testid=deck-add]').click()
+    await win.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'Add web page' }).click()
+    const dlg = win.locator('[data-testid=add-web-dialog]')
+    await dlg.waitFor({ timeout: SHORT_WAIT })
+    check(
+      'Add web page has Cancel and no labelled Close',
+      (await dlg.getByRole('button', { name: 'Cancel' }).count()) === 1 &&
+        (await dlg.getByRole('button', { name: 'Close', exact: true }).count()) === 0
+    )
+    await dlg.locator('input').first().fill('https://example.com/x')
+    await win.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
+    await sleep(400)
+    check(
+      'a click outside does not close Add web page with an address typed in',
+      (await dlg.count()) === 1
+    )
+    await dlg.getByRole('button', { name: 'Cancel' }).click()
+    await dlg.waitFor({ state: 'detached' })
+    await setSize(1440, 900)
   })
 
   // ---- Buttons: hover keeps primary/destructive borders, ghost reacts to hover, disabled buttons show the disabled border.

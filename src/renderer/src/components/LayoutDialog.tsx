@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CircleAlert, X } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -41,7 +41,14 @@ export function LayoutDialog(p: Props): React.JSX.Element {
 
   const errorId = `${id}-error`
   return (
-    <Dialog open onOpenChange={() => p.onCancel()}>
+    // A layout name that was typed survives a stray click outside (Escape and Cancel still close).
+    <Dialog
+      open
+      onOpenChange={(_, reason) => {
+        if (reason === 'outside' && p.kind === 'name' && name !== (p.initial ?? '')) return
+        p.onCancel()
+      }}
+    >
       <DialogContent
         className="add-web layout-dialog"
         data-testid="layout-dialog"
@@ -65,10 +72,6 @@ export function LayoutDialog(p: Props): React.JSX.Element {
         >
           <div className="pop-head">
             <DialogTitle className="pop-title">{p.title}</DialogTitle>
-            <Button variant="outline" size="sm" onClick={p.onCancel}>
-              <X size={14} />
-              Close
-            </Button>
           </div>
           {p.message && <p className="layout-message">{p.message}</p>}
           {p.kind === 'name' && (

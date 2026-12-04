@@ -61,8 +61,49 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     check((await home.getAttribute('aria-pressed')) === 'true', 'the Home button stays active')
 
     await win.click('.evtabs .newbtn')
-    await win.getByTestId('new-event-dialog').waitFor()
+    const dialog = win.getByTestId('new-event-dialog')
+    await dialog.waitFor()
+    // F10: one way out. Cancel is there, a labelled Close is not; the title is 16px / 600.
+    check(
+      (await dialog.getByRole('button', { name: 'Cancel' }).count()) === 1 &&
+        (await dialog.getByRole('button', { name: 'Close', exact: true }).count()) === 0,
+      'New event has Cancel and no labelled Close'
+    )
+    const title = await dialog
+      .locator('[data-slot=dialog-title]')
+      .evaluate((e) => [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight])
+    check(title[0] === '16px' && title[1] === '600', 'the dialog title is 16px / 600', `${title}`)
+    // A click outside closes an untouched form ...
+    const outside = () =>
+      win.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
+    await outside()
+    await dialog.waitFor({ state: 'detached' })
+    check(true, 'a click outside closes an empty New event')
+    // A changed Outputs choice counts as filled in; put back, the form is untouched again.
+    await win.click('.evtabs .newbtn')
+    await dialog.waitFor()
+    await win.getByTestId('new-event-out-omt').click()
+    await outside()
+    await win.waitForTimeout(400)
+    check(
+      (await dialog.count()) === 1,
+      'a click outside does not close a New event with an Outputs switch changed'
+    )
+    await win.getByTestId('new-event-out-omt').click()
+    await outside()
+    await dialog.waitFor({ state: 'detached' })
+    check(true, 'a click outside closes it again once the Outputs switch is put back')
+    // ... and not one that has been filled in; the typed name is still there afterwards.
+    await win.click('.evtabs .newbtn')
+    await dialog.waitFor()
     await win.fill('[data-testid=new-event-name]', 'Gala')
+    await outside()
+    await win.waitForTimeout(400)
+    check(
+      (await dialog.count()) === 1 &&
+        (await win.inputValue('[data-testid=new-event-name]')) === 'Gala',
+      'a click outside does not close a New event with a name typed in'
+    )
     await win.setInputFiles('[data-testid=new-event-folder]', folder)
     const rows = win.locator('[data-testid=new-event-list] li')
     await rows.first().waitFor()

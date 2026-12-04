@@ -14,6 +14,7 @@ describe('buttonVariants', () => {
     expect(buttonVariants({ size: 'icon' })).toContain('size-9')
     expect(buttonVariants({ size: 'icon-sm' })).toContain('size-8')
     expect(buttonVariants({ size: 'transport' })).toContain('h-13')
+    expect(buttonVariants({ size: 'transport-sm' })).toContain('h-10')
   })
 
   it('keeps aria-disabled interactive (no pointer-events-none) while styling disabled states', () => {

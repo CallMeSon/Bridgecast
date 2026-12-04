@@ -1,14 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ChevronLeft,
-  ChevronRight,
-  EyeOff,
-  Headphones,
-  Image,
-  Snowflake,
-  Volume2,
-  VolumeX
-} from 'lucide-react'
+import { ChevronLeft, EyeOff, Headphones, Image, Snowflake, Volume2, VolumeX } from 'lucide-react'
 import type { DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
@@ -81,14 +72,17 @@ export function TransportBar({
   return (
     <div className="transport" data-testid="transport">
       <Tip content="Previous (←)">
-        <button
-          className="tbtn icon"
+        <Button
+          variant="outline"
+          size="transport-sm"
+          className="tprev"
           aria-label="Previous slide"
           disabled={!canPrev}
           onClick={() => onAction({ type: 'prev' })}
         >
           <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />
-        </button>
+          <span className="tlabel">Prev</span>
+        </Button>
       </Tip>
       {deck?.source !== 'web' && (
         <span
@@ -107,14 +101,17 @@ export function TransportBar({
         </span>
       )}
       <Tip content="Next (Space or →)">
-        <button
-          className="tbtn icon next"
+        <Button
+          variant="default"
+          size="transport"
+          className="tnext"
           aria-label="Next slide"
           disabled={!canNext}
           onClick={() => onAction({ type: 'next' })}
         >
-          <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" />
-        </button>
+          Next
+          <Kbd>Space</Kbd>
+        </Button>
       </Tip>
       <span className="sepv" aria-hidden="true" />
       <button
@@ -190,7 +187,10 @@ export function TransportBar({
         </Tip>
       </div>
       {toast && state.black && (
-        <Toast data-testid="black-toast">
+        <Toast
+          data-testid="black-toast"
+          style={{ bottom: 'calc(100% + var(--meta-h) + var(--zoom-h) + 8px)' }}
+        >
           <span>Black on air. The audience sees black.</span>
           <Button
             variant="outline"

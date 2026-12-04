@@ -378,6 +378,10 @@ button.clicker-chip[data-state='taken']:hover {
   flex: 1;
   font-weight: 600;
 }
+/* Dialog title: 16px/600 (DESIGN.md "Title"); the 12/14px titles below belong to popovers. */
+.add-web .pop-title {
+  font-size: 16px;
+}
 /* Label of a setting row in a popover section (same size as .field label). */
 .row-label {
   flex: 1;
@@ -876,11 +880,10 @@ main {
 }
 .deck-more {
   position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  width: var(--h-sm);
-  height: var(--h-sm);
+  top: 3px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   border-radius: var(--r-sm);
@@ -891,10 +894,10 @@ main {
   color: var(--text);
   background: var(--raised-hi);
 }
-/* Revealed on hover, keyboard focus or while its menu is open; it then covers the row's tag
-   or count. Right-click and F2 reach the same menu. */
+/* Faint at rest, full on hover, keyboard focus or while its menu is open. Right-click and F2
+   reach the same menu. */
 .deck-more {
-  opacity: 0;
+  opacity: 0.5;
 }
 .deck-row:hover .deck-more,
 .deck-more:focus-visible,
@@ -902,28 +905,13 @@ main {
   opacity: 1;
   background: var(--raised-hi);
 }
-.deck-row:hover > .deck > .row-end,
-.deck-row:hover > .deck > .stag,
-.deck-row:hover > .deck > .chip,
-.deck-row:hover > .deck > .meta,
-.deck-row:has(.deck-more:focus-visible) > .deck > .row-end,
-.deck-row:has(.deck-more:focus-visible) > .deck > .stag,
-.deck-row:has(.deck-more:focus-visible) > .deck > .chip,
-.deck-row:has(.deck-more:focus-visible) > .deck > .meta,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .row-end,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .stag,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .chip,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .meta {
-  visibility: hidden;
-}
 .deck-more:focus-visible {
   outline-offset: -2px;
 }
-/* The options button is as tall as the row: while it shows, the name stops before it. */
-.deck-row:hover > .deck > .name,
-.deck-row:has(.deck-more:focus-visible) > .deck > .name,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .name {
-  padding-right: 40px;
+/* The options button sits in the top right corner, above the row's status tag, chip and count
+   (row 2), which are never hidden for it; only the name stops before it. */
+.deck-row > .deck > .name {
+  padding-right: 24px;
 }
 /* Row 2: the sub line on the left (ellipsis), the tag, chip or count on the right. */
 .deck .sub {
@@ -967,8 +955,14 @@ main {
 .deck[aria-current='true'] .tile {
   color: var(--text);
 }
+/* On the Raised High wash --text-3 is 3.78:1 in the dark theme: these rows use --text-2. */
+.deck[aria-current='true'] .sub,
+.deck[aria-current='true'] .meta,
+.deck[aria-current='true'] .n,
 .deck.live .sub,
-.deck.frozen .sub {
+.deck.frozen .sub,
+.deck.live .meta,
+.deck.frozen .meta {
   color: var(--text-2);
 }
 .deck.busy {
@@ -1343,6 +1337,9 @@ main {
 
 /* program */
 .program {
+  /* Heights of the meta line and the zoom controls; the Black toast rises above both (inline style in TransportBar). */
+  --meta-h: var(--h-md);
+  --zoom-h: 48px;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1395,6 +1392,14 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The monitor and its zoom controls: one box, so a small window can show the controls on hover. */
+.pgm-monitor {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 /* The monitor; its width follows the free height so frame and meta line always fit. */
 .pgm-view {
   flex: 1;
@@ -1429,6 +1434,18 @@ main {
 .program:is([data-state='live'], [data-state='frozen'], [data-state='black'], [data-state='kv'])
   .screen::after {
   border: 2px solid var(--tally);
+}
+/* Frozen is a dashed frame: a shape, not another hue (one accent colour). */
+.program[data-state='frozen'] .screen::after {
+  border-style: dashed;
+}
+/* The word of a held state inside the operator monitor; the output never draws it. */
+.screen-state {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  pointer-events: none;
 }
 .screen .pgm-layer {
   position: absolute;
@@ -1502,30 +1519,30 @@ main {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  height: var(--h-md);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: var(--meta-h);
   padding: 0 var(--pad);
   overflow: hidden;
   color: var(--text-2);
   font-size: 14px;
   white-space: nowrap;
 }
+/* Whole items, never half words: what does not fit on the one line wraps below and is clipped. */
 .pgm-meta > * {
-  min-width: 0;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  flex: none;
+  line-height: var(--meta-h);
 }
 .pgm-meta .mono {
   color: var(--text-3);
-  font: 400 12px/1.5 var(--font-mono);
+  font: 400 12px/var(--meta-h) var(--font-mono);
 }
 .pgm-meta .note {
-  flex: 0 1 auto;
   font-size: 14px;
-  line-height: inherit;
-  color: inherit;
+  color: var(--text);
 }
 
-/* Transport bar (TransportBar.tsx): one 56px row under the monitor. */
+/* Transport bar (TransportBar.tsx): one 64px row under the monitor (Next is 52). */
 .transport {
   position: relative;
   flex: none;
@@ -1533,7 +1550,7 @@ main {
   align-items: center;
   flex-wrap: nowrap;
   gap: 4px;
-  height: 56px;
+  height: 64px;
   padding: 0 var(--pad);
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -1678,13 +1695,24 @@ main {
   gap: 4px;
   margin-left: auto;
 }
-/* Key caps only where they fit: a Program column under 960px drops them. */
+/* Key caps only where they fit: under 1100px the hold buttons drop theirs and Prev its word
+   (Next keeps Space); under 960px every key cap goes. */
+@container stage (max-width: 1099px) {
+  .transport .tbtn.hold kbd,
+  .transport .tprev .tlabel {
+    display: none !important;
+  }
+}
 @container stage (max-width: 959px) {
   .transport {
+    gap: 2px;
     padding: 0 12px;
   }
   .transport kbd {
     display: none !important;
+  }
+  .tbtn.hold {
+    padding: 0 8px;
   }
   .transport .sepv {
     margin: 0 4px;
@@ -1704,8 +1732,8 @@ main {
   .transport {
     flex-wrap: wrap;
     height: auto;
-    min-height: 56px;
-    padding-block: 4px;
+    min-height: 64px;
+    padding-block: 6px;
   }
 }
 /* Narrow Program column (under 520px): smaller gaps and hold padding so the row fits. */
@@ -3779,6 +3807,34 @@ button > svg,
 @media (max-width: 559px) {
   .pgm-zoom {
     flex-direction: column;
+  }
+}
+/* Short windows: the monitor takes the height. The zoom controls float over the bottom of the
+   picture and show on hover or keyboard focus (they stay clickable, a hand over the picture
+   has already revealed them); the chrome rows are one notch smaller. */
+@media (max-height: 760px) {
+  .ptitle {
+    height: 44px;
+  }
+  .program {
+    --meta-h: 32px;
+  }
+  .pgm-zoom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    padding: 6px var(--pad);
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    opacity: 0;
+  }
+  .pgm-monitor:hover .pgm-zoom,
+  .pgm-zoom:focus-within {
+    opacity: 1;
+  }
+  .pgm-zoom-hint {
+    display: none;
   }
 }
 

@@ -652,9 +652,11 @@ try {
     await pop.locator('[data-testid=deck-add]').click()
     await pop.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'Add web page' }).click()
     await dlg.waitFor({ timeout: 3000 })
-    // Base UI parks the focus on a guard for a frame when Tab leaves an end, then wraps it.
-    const inDlg = () =>
-      pop.evaluate(
+    // Base UI parks the focus on a guard when Tab leaves an end, then wraps it from a frame of
+    // the main window (not this one): wait for it to settle instead of racing two frame clocks.
+    const inDlg = async () => {
+      await sleep(80)
+      return pop.evaluate(
         () =>
           new Promise((resolve) =>
             requestAnimationFrame(() =>
@@ -662,6 +664,7 @@ try {
             )
           )
       )
+    }
     let trapped = true
     for (let i = 0; i < 8; i++) {
       await pop.keyboard.press('Tab')
@@ -796,7 +799,8 @@ try {
         for (const k of [' ', 'ArrowRight', 'ArrowLeft', 'f', 'b', 'k', 'n', 'd'])
           await pop.keyboard.press(k)
         return (await programKey()) === p0 && (await menu.count()) === 1
-      })()
+      })(),
+      `${await programKey()} vs ${p0}, menus ${await menu.count()}`
     )
     // A key whose target is not the menu (focus elsewhere in the window) is held back as well.
     await pop.evaluate(() => {
@@ -804,7 +808,11 @@ try {
         document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
     })
     await sleep(300)
-    check('...and a key aimed at the window body', (await programKey()) === p0)
+    check(
+      '...and a key aimed at the window body',
+      (await programKey()) === p0,
+      `${await programKey()} vs ${p0}`
+    )
     // A menu in the main window holds back keys of the pop-out, and the other way round.
     await pop.keyboard.press('Escape')
     await sleep(200)
@@ -818,7 +826,8 @@ try {
     await sleep(300)
     check(
       'a View menu open in main holds back the keys of the pop-out',
-      (await programKey()) === p0
+      (await programKey()) === p0,
+      `${await programKey()} vs ${p0}`
     )
     await win.keyboard.press('Escape')
     // The window closes with a menu open: nothing is left in main, the panel is back.
@@ -854,7 +863,11 @@ try {
     await win.getByTestId('output-chip-sound').click()
     await pops.first().waitFor({ timeout: 3000 })
     const trigger = pops.first().locator('[data-slot=select-trigger]:not([disabled])').first()
-    check('the Sound popover has an enabled Select', (await trigger.count()) === 1)
+    check(
+      'the Sound popover has an enabled Select',
+      (await trigger.count()) === 1,
+      await pops.evaluateAll((e) => e.map((x) => x.dataset.popover).join(','))
+    )
     if (await trigger.count()) {
       await trigger.click()
       const list = win.locator('[data-slot=select-content][data-open]')

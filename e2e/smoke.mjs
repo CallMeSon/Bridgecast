@@ -2614,6 +2614,12 @@ async function canvasAndLevelsChecks(win, tally) {
   await blur()
   await win.keyboard.press('k')
   await waitTally('KV')
+  // F1: a held state has its word in the Program title and in the operator monitor (not on the output).
+  check(
+    (await win.locator('.screen-state').innerText()) === 'KV' &&
+      (await win.locator('[data-testid=tally] .visually-hidden').count()) === 0,
+    'KV: the word KV shows in the Program title and in the monitor'
+  )
   await waitFrame(GRID, (px) => px.every(isKv), 'KV on the output while the deck is Stretch')
   await waitOut(OUT_FIT, 'fit', 'the KV layer is always Fit')
   check(true, 'KV on: the top layer is data-fit="fit" though the deck is Stretch')
@@ -3176,7 +3182,7 @@ try {
   const waitPos = (p) =>
     win.waitForFunction((x) => document.querySelector('[data-testid=pos]')?.textContent === x, p)
   const autoSw = win.getByTestId('auto-advance')
-  const nextBtn = win.locator('.tbtn.next')
+  const nextBtn = win.getByRole('button', { name: 'Next slide', exact: true })
   const savedAuto = () =>
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).autoAdvance
   check((await autoSw.getAttribute('aria-checked')) === 'false', 'auto advance is off by default')

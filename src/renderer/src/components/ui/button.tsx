@@ -34,7 +34,8 @@ const buttonVariants = cva(
         'icon-sm':
           'size-8 p-0 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-md',
         transport:
-          'h-13 gap-2 px-4 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3'
+          'h-13 gap-2 px-4 font-semibold in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3',
+        'transport-sm': 'h-10 gap-1.5 px-3 font-semibold'
       }
     },
     defaultVariants: {

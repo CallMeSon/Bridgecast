@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { CircleAlert, X } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import { DECK_NAME_MAX } from '../../../shared/types'
 import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
@@ -58,14 +58,18 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
     if (!busy) onClose(restoreFocus)
   }
 
+  // An address or name that was changed survives a stray click outside (Escape and Cancel still close).
+  const dirty = url !== (edit?.url ?? '') || name !== ''
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   return (
     <Dialog
       open
-      onOpenChange={(_, reason) =>
-        reason === 'window' ? onClose(false) : close(reason !== 'other')
-      }
+      onOpenChange={(_, reason) => {
+        if (reason === 'outside' && dirty) return
+        if (reason === 'window') onClose(false)
+        else close(reason !== 'other')
+      }}
     >
       <DialogContent
         className="add-web"
@@ -86,10 +90,6 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
         >
           <div className="pop-head">
             <DialogTitle className="pop-title">{edit ? 'Edit URL' : 'Add web page'}</DialogTitle>
-            <Button variant="outline" size="sm" onClick={() => close(true)}>
-              <X size={14} />
-              Close
-            </Button>
           </div>
           {edit && (
             <p className="hint deck-sound-name" title={edit.deckName}>
