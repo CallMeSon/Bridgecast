@@ -255,7 +255,7 @@ A fixed desktop console, minimum window 1024 x 640px. Under 1180px the side colu
   1. Title row, 56px, centred: the state tag, then the deck name in ink with "/ Program" in Ink 3 after it (16px, name 600). No separate "Program" heading.
   2. The monitor, 16:9, centred in the free height, black, 4px radius (`--r`), with a 1px ring that becomes a 2px accent ring when anything is on air.
   3. Meta line, 40px: canvas size, transition, one sentence about what the audience sees.
-  4. Transport bar, 56px, panel, top rule: Prev, position, a Next chevron icon button (32px, accent-ink, no label; the user chose the minimal icon), a seam, Freeze and KV, a second seam, Black alone, and a sound icon pushed to the right. Black sits apart so it is not hit by mistake. Turning Black on shows a 4-second toast above the bar ("Black on air. The audience sees black." with an Undo button and the B key cap). The toast is 44px tall with a 4px radius, 12px gap and 12/8px side padding, and its Undo button is 28px (Raised fill, 1px Line High border, 12px at 600).
+  4. Transport bar, 56px, panel, top rule: Prev, position, Next (Prev and Next are the same 40px outline button with a chevron and no label; the user chose the matching arrows, 2026-12-05), a seam, Freeze and KV, a second seam, Black alone, and a sound icon pushed to the right. Black sits apart so it is not hit by mistake. Turning Black on shows a 4-second toast above the bar ("Black on air. The audience sees black." with an Undo button and the B key cap). The toast is 44px tall with a 4px radius, 12px gap and 12/8px side padding, and its Undo button is 28px (Raised fill, 1px Line High border, 12px at 600).
   5. Strip (timeline), 176px: a row of thumbnails with a 48px bar under it.
 - **Right column** (default layout): Up next on top (or Preview while frozen, not collapsible), under it one group with the tabs Deck settings, Notes and Audio. Deck settings holds Transition and the deck options as collapsible sections (48px heads, 20px inset), both open at start; a closed head shows its current value in Ink 3 ("Cut"); an open head stays pinned at the top of the scroll area. Notes is the notes text. Audio is the mixer. Output settings are not here since 2026-11-19: they live in the header output chips (see Header bar).
 - **Home view** replaces the console body: filter chips, a search field, three actions, the event list as grid or list.
@@ -327,7 +327,7 @@ One place for every size, from the .pen's Design System frame. Heights come from
 
 ### Transport bar
 
-A single slim row, never two. Left to right: Prev chevron, `03 / 12` in mono, Next chevron (accent ink), a 1px seam, then Freeze, KV and Black as hold buttons, a flexible gap, a sound icon.
+A single slim row, never two. Left to right: Prev chevron, `03 / 12` in mono, Next chevron (the same outline button), a 1px seam, then Freeze, KV and Black as hold buttons, a flexible gap, a sound icon.
 
 - **Hold button:** 32px, Raised fill, 1px Control Edge border (4:1; the state controls and text inputs use Edge, labelled secondary buttons keep Line High), 4px radius, ink label at 600, icon in Ink 2, key cap (mono 12px, 1px Line High border).
 - **Hover:** Raised High, border goes to Control Edge. **Active (mouse down):** Line High fill.

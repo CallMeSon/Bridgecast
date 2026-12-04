@@ -1538,7 +1538,7 @@ main {
   color: var(--text);
 }
 
-/* Transport bar (TransportBar.tsx): one 64px row under the monitor (Next is 52). */
+/* Transport bar (TransportBar.tsx): one 56px row under the monitor. */
 .transport {
   position: relative;
   flex: none;
@@ -1546,7 +1546,7 @@ main {
   align-items: center;
   flex-wrap: nowrap;
   gap: 4px;
-  height: 64px;
+  height: 56px;
   padding: 0 var(--pad);
   background: var(--panel);
   border-top: 1px solid var(--line);
@@ -1691,11 +1691,10 @@ main {
   gap: 4px;
   margin-left: auto;
 }
-/* Key caps only where they fit: under 1100px the hold buttons drop theirs and Prev its word
-   (Next keeps Space); under 960px every key cap goes. */
+/* Key caps only where they fit: under 1100px the hold buttons drop theirs; under 960px every
+   key cap goes. */
 @container stage (max-width: 1099px) {
-  .transport .tbtn.hold kbd,
-  .transport .tprev .tlabel {
+  .transport .tbtn.hold kbd {
     display: none !important;
   }
 }
@@ -1728,7 +1727,7 @@ main {
   .transport {
     flex-wrap: wrap;
     height: auto;
-    min-height: 64px;
+    min-height: 56px;
     padding-block: 6px;
   }
 }

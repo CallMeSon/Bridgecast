@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, EyeOff, Headphones, Image, Snowflake, Volume2, VolumeX } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  Headphones,
+  Image,
+  Snowflake,
+  Volume2,
+  VolumeX
+} from 'lucide-react'
 import type { DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
@@ -74,14 +83,12 @@ export function TransportBar({
       <Tip content="Previous (←)">
         <Button
           variant="outline"
-          size="transport-sm"
-          className="tprev"
+          size="transport"
           aria-label="Previous slide"
           disabled={!canPrev}
           onClick={() => onAction({ type: 'prev' })}
         >
           <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />
-          <span className="tlabel">Prev</span>
         </Button>
       </Tip>
       {deck?.source !== 'web' && (
@@ -102,15 +109,13 @@ export function TransportBar({
       )}
       <Tip content="Next (Space or →)">
         <Button
-          variant="default"
+          variant="outline"
           size="transport"
-          className="tnext"
           aria-label="Next slide"
           disabled={!canNext}
           onClick={() => onAction({ type: 'next' })}
         >
-          Next
-          <Kbd>Space</Kbd>
+          <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" />
         </Button>
       </Tip>
       <span className="sepv" aria-hidden="true" />

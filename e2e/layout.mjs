@@ -666,38 +666,38 @@ try {
     await api('dispatch', { type: 'toggleBlack' })
     await sleep(300)
 
-    // F2: Next 52 px with its label and the Space key cap, Prev 40 px.
+    // Prev and Next are a matching pair of 40 px arrow buttons.
     const buttons = () =>
       win.evaluate(() => {
         const n = document.querySelector('[aria-label="Next slide"]')
         const p = document.querySelector('[aria-label="Previous slide"]')
-        const k = n?.querySelector('kbd')
-        return {
-          next: n?.getBoundingClientRect().height,
-          prev: p?.getBoundingClientRect().height,
-          nextText: (n?.textContent || '').trim(),
-          kbdShown: !!k && k.getBoundingClientRect().width > 0
+        const look = (b) => {
+          const r = b?.getBoundingClientRect()
+          return {
+            size: [r?.width, r?.height],
+            fill: b && getComputedStyle(b).backgroundColor,
+            text: (b?.textContent || '').trim(),
+            icon: !!b?.querySelector('svg')
+          }
         }
+        return { next: look(n), prev: look(p) }
       })
     for (const [w, hh] of [
+      [1920, 1080],
       [1440, 900],
       [1024, 640]
     ]) {
       await setSize(w, hh)
       const b = await buttons()
       check(
-        `Next is 52 px with its label and Prev is 40 px at ${w}x${hh}`,
-        b.next === 52 && b.prev === 40 && b.nextText.startsWith('Next'),
+        `Prev and Next are the same 40 px arrow button at ${w}x${hh}`,
+        b.next.size[1] === 40 &&
+          b.next.icon &&
+          b.next.text === '' &&
+          JSON.stringify(b.next) === JSON.stringify(b.prev),
         JSON.stringify(b)
       )
     }
-    await setSize(1920, 1080)
-    const wide = await buttons()
-    check(
-      'Next shows its Space key cap where the column is wide',
-      wide.kbdShown && wide.nextText === 'NextSpace',
-      JSON.stringify(wide)
-    )
 
     // F3: in a small window the zoom controls show on hover or keyboard focus, the audience
     // sentence leads the meta line and the canvas size is last.
