@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
+import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { cn } from '../../lib/cn'
 import { dialogLook } from './dialog-look'
 import { useCloseOnWindowLeave, usePortalContainer } from './portal'
@@ -18,16 +19,19 @@ interface DialogProps {
   open: boolean
   /** Only ever asks to close (`open` is false): every dialog here is opened by its owner. */
   onOpenChange(open: boolean, reason: DialogCloseReason): void
+  /** A question that needs an answer: role alertdialog, and a click outside does not close it. */
+  alert?: boolean
   children: React.ReactNode
 }
 
 /** A modal dialog in the window of the panel that renders it (see `PortalContainer`). */
-function Dialog({ open, onOpenChange, children }: DialogProps): React.JSX.Element {
+function Dialog({ open, onOpenChange, alert, children }: DialogProps): React.JSX.Element {
   useCloseOnWindowLeave(() => onOpenChange(false, 'window'))
+  const Root = alert ? AlertDialogPrimitive.Root : DialogPrimitive.Root
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(o, d) => onOpenChange(o, reasonOf(d.reason))}>
+    <Root open={open} onOpenChange={(o, d) => onOpenChange(o, reasonOf(d.reason))}>
       {children}
-    </DialogPrimitive.Root>
+    </Root>
   )
 }
 
@@ -79,4 +83,18 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props): Reac
   )
 }
 
-export { Dialog, DialogContent, DialogTitle }
+/** The text under the title (`aria-describedby` is wired by Base UI). */
+function DialogDescription({
+  className,
+  ...props
+}: DialogPrimitive.Description.Props): React.JSX.Element {
+  return (
+    <DialogPrimitive.Description
+      data-slot="dialog-description"
+      className={cn('m-0 text-sm text-[var(--text-2)]', className)}
+      {...props}
+    />
+  )
+}
+
+export { Dialog, DialogContent, DialogTitle, DialogDescription }

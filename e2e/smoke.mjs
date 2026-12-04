@@ -3694,6 +3694,15 @@ try {
           .evaluate((el) => el === document.activeElement)),
       'the header confirm says Take off air and opens with Cancel focused'
     )
+    // The alert is modal: a show key does nothing, and a click outside does not close it.
+    const idxOpen = (await session()).state.index
+    await win.keyboard.press('ArrowRight')
+    await win.mouse.click(5, 5)
+    await sleep(150)
+    check(
+      (await session()).state.index === idxOpen && (await headConfirm.count()) === 1,
+      'the Off air alert blocks show keys and ignores a click outside'
+    )
     await headConfirm.getByRole('button', { name: 'Cancel' }).click()
     await headConfirm.waitFor({ state: 'detached' })
     check(
@@ -3715,12 +3724,32 @@ try {
     await win.getByTestId('home-offair').click()
     const confirm = win.getByTestId('home-offair-confirm')
     await confirm.waitFor()
+    const confirmText = await confirm.textContent()
     check(
-      (await confirm.textContent()).includes(
-        'Take Off Air Event off air? The output goes to STANDBY.'
-      ),
+      confirmText.includes('Take Off Air Event off air?') &&
+        confirmText.includes('The output goes to STANDBY.'),
       'the confirm names the event and says the output goes to STANDBY'
     )
+    check(
+      (await confirm.getAttribute('role')) === 'alertdialog',
+      'the Off air question is a modal alert dialog'
+    )
+    // Modal alert: a click outside does nothing, keys never reach Home, Escape cancels and the
+    // focus goes back to the Off air button.
+    await win.mouse.click(5, 5)
+    await win.keyboard.press('n')
+    await win.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached' })
+    check(
+      (await win.getByTestId('home').isVisible()) &&
+        (await win.getByTestId('new-event-name').count()) === 0 &&
+        (await win.getByTestId('home-offair').evaluate((el) => el === document.activeElement)),
+      'Off air alert: Escape cancels, Home keys stayed out, focus is back on the button'
+    )
+    await win.getByTestId('home-offair').click()
+    await confirm.waitFor()
+    await win.mouse.click(5, 5)
+    check((await confirm.count()) === 1, 'a click outside the Off air alert does not close it')
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await confirm.waitFor({ state: 'detached' })
     check(

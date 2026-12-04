@@ -114,8 +114,8 @@ export function Home(p: Props): React.JSX.Element {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
-      // A dialog (Settings, Add web page) owns the keyboard while it is open.
-      if (document.querySelector('[role=dialog], dialog[open]')) return
+      // A dialog (Settings, Add web page, the Off air alert) owns the keyboard while it is open.
+      if (document.querySelector('[role=dialog], [role=alertdialog], dialog[open]')) return
       // The target, not the active element: a field that closes on this very key has already lost focus.
       const el = e.target as HTMLElement | null
       if (el === search.current) {
