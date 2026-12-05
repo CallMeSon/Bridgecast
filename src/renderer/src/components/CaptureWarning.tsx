@@ -25,9 +25,10 @@ export function CaptureWarning({
         .map((w) => captureWarningText(w.output, w.kind === 'slides' ? 'slides' : 'web'))
     )
   ]
+  const extraTexts = [...new Set(extra.filter(Boolean))]
   return (
     <AnimatePresence initial={false}>
-      {(warnings.length > 0 || extra.length > 0) && (
+      {(texts.length > 0 || extraTexts.length > 0) && (
         <MotionAlert
           key="capture-warning"
           {...BANNER}
@@ -41,7 +42,7 @@ export function CaptureWarning({
             {texts.map((t) => (
               <AlertTitle key={t}>{t}</AlertTitle>
             ))}
-            {[...new Set(extra)].map((t) => (
+            {extraTexts.map((t) => (
               <AlertTitle key={t}>{t}</AlertTitle>
             ))}
           </div>

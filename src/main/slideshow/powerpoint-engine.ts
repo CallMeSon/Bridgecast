@@ -268,9 +268,12 @@ export class PowerPointEngine implements SlideShowEngine {
     }
     if (e.event === 'mirrorClosed') {
       const deckId = (e as Record<string, unknown>).deckId
-      if (typeof deckId === 'string') {
+      if (typeof deckId === 'string' && !live.stopping) {
         const s = live.sessions.get(deckId)
-        if (s && s.captureId !== undefined) s.captureId = null
+        if (s) {
+          if (s.captureId !== undefined) s.captureId = null
+          for (const cb of this.mirrorFailedCbs) cb(deckId)
+        }
       }
       return
     }

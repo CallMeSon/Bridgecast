@@ -24,14 +24,18 @@ interface DialogProps {
   children: React.ReactNode
 }
 
+const AlertContext = React.createContext(false)
+
 /** A modal dialog in the window of the panel that renders it (see `PortalContainer`). */
-function Dialog({ open, onOpenChange, alert, children }: DialogProps): React.JSX.Element {
+function Dialog({ open, onOpenChange, alert = false, children }: DialogProps): React.JSX.Element {
   useCloseOnWindowLeave(() => onOpenChange(false, 'window'))
   const Root = alert ? AlertDialogPrimitive.Root : DialogPrimitive.Root
   return (
-    <Root open={open} onOpenChange={(o, d) => onOpenChange(o, reasonOf(d.reason))}>
-      {children}
-    </Root>
+    <AlertContext.Provider value={alert}>
+      <Root open={open} onOpenChange={(o, d) => onOpenChange(o, reasonOf(d.reason))}>
+        {children}
+      </Root>
+    </AlertContext.Provider>
   )
 }
 
@@ -51,35 +55,35 @@ function DialogContent({
   ...props
 }: DialogContentProps): React.JSX.Element {
   const container = usePortalContainer()
+  const alert = React.useContext(AlertContext)
+  const Primitive = alert ? AlertDialogPrimitive : DialogPrimitive
   return (
-    <DialogPrimitive.Portal container={container}>
-      <DialogPrimitive.Backdrop data-slot="dialog-overlay" className={dialogLook.backdrop} />
-      <DialogPrimitive.Viewport
+    <Primitive.Portal container={container}>
+      <Primitive.Backdrop data-slot="dialog-overlay" className={dialogLook.backdrop} />
+      <Primitive.Viewport
         data-slot="dialog-viewport"
         {...viewportProps}
         className={dialogLook.viewport}
       >
-        <DialogPrimitive.Popup
+        <Primitive.Popup
           data-slot="dialog-content"
           data-no-shortcuts=""
           className={cn(dialogLook.popup, size === 'lg' && dialogLook.popupLg, className)}
           {...props}
         >
           {children}
-        </DialogPrimitive.Popup>
-      </DialogPrimitive.Viewport>
-    </DialogPrimitive.Portal>
+        </Primitive.Popup>
+      </Primitive.Viewport>
+    </Primitive.Portal>
   )
 }
 
 /** Names the dialog (`aria-labelledby` is wired by Base UI). */
 function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props): React.JSX.Element {
+  const alert = React.useContext(AlertContext)
+  const Title = alert ? AlertDialogPrimitive.Title : DialogPrimitive.Title
   return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn('flex-1 font-semibold', className)}
-      {...props}
-    />
+    <Title data-slot="dialog-title" className={cn('flex-1 font-semibold', className)} {...props} />
   )
 }
 
@@ -88,8 +92,10 @@ function DialogDescription({
   className,
   ...props
 }: DialogPrimitive.Description.Props): React.JSX.Element {
+  const alert = React.useContext(AlertContext)
+  const Description = alert ? AlertDialogPrimitive.Description : DialogPrimitive.Description
   return (
-    <DialogPrimitive.Description
+    <Description
       data-slot="dialog-description"
       className={cn('m-0 text-sm text-[var(--text-2)]', className)}
       {...props}

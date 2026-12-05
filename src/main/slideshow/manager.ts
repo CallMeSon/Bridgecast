@@ -98,6 +98,8 @@ export class SlideShowManager {
     })
     engine.on('exited', () => this.engineDown())
     engine.on('mirrorFailed', (deckId) => {
+      const e = this.entries.get(deckId)
+      if (!e || e.closing) return
       this.mirrorFailedDecks.add(deckId)
       this.notifyStatus()
     })

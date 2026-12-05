@@ -553,13 +553,31 @@ describe('PowerPointEngine', () => {
       })
     })
 
-    it('clears captureId to null when bridge emits mirrorClosed', async () => {
+    it('clears captureId to null and emits mirrorFailed when bridge emits mirrorClosed for an open session', async () => {
       make({ platform: 'win32' })
+      const failed: string[] = []
+      engine.on('mirrorFailed', (id) => failed.push(id))
       child.reply = openReply({ captureId: '9999' })
       const s = await engine.open('d1', 'f.pptx', canvas)
       expect(s.captureId).toBe('9999')
       child.send({ event: 'mirrorClosed', deckId: 'd1' })
       expect(s.captureId).toBeNull()
+      expect(failed).toEqual(['d1'])
+    })
+
+    it('does not emit mirrorFailed on mirrorClosed when the session is closing or unknown', async () => {
+      make({ platform: 'win32' })
+      const failed: string[] = []
+      engine.on('mirrorFailed', (id) => failed.push(id))
+      child.reply = openReply({ captureId: '9999' })
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      child.reply = () => undefined
+      const closing = s.close()
+      child.send({ event: 'mirrorClosed', deckId: 'd1' })
+      child.send({ event: 'mirrorClosed', deckId: 'unknown' })
+      expect(failed).toEqual([])
+      child.send({ id: child.written.at(-1)?.id, ok: true })
+      await closing
     })
 
     it('emits mirrorFailed when bridge reports mirrorFailed', async () => {
