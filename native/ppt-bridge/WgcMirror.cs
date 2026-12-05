@@ -127,7 +127,10 @@ namespace PptBridge
                 session = pool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
                 if (ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired"))
-                    session.IsBorderRequired = false;
+                {
+                    try { session.IsBorderRequired = false; }
+                    catch (Exception e) { Io.Log("wgc IsBorderRequired=false failed: " + e.Message); }
+                }
 
                 getBuffer = Method<GetBufferFn>(sc, 9);
                 present = Method<PresentFn>(sc, 8);
