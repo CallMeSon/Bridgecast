@@ -40,6 +40,8 @@ export interface SlideshowStatus {
   resumable: string[]
   /** The helper could not start (operator copy), or null. */
   helperError: string | null
+  /** Both DWM thumbnail and WGC mirror failed: capture is unavailable (operator copy), or null. */
+  mirrorWarning?: string | null
   /** The program that plays PowerPoint decks here (labels: Edit in ..., Resume ...). */
   engine: EngineKind
 }

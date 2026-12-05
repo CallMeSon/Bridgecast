@@ -34,6 +34,7 @@ export interface SlideShowEngine {
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
   on(ev: 'exited', cb: () => void): void
+  on(ev: 'mirrorFailed', cb: (deckId: string) => void): void
   /** Liveness check for the manager's heartbeat; never replies when the engine hangs. */
   ping(): Promise<void>
   /** Windows: where show windows sit (physical px), and the one directly under the output window. */

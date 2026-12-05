@@ -561,6 +561,15 @@ describe('PowerPointEngine', () => {
       child.send({ event: 'mirrorClosed', deckId: 'd1' })
       expect(s.captureId).toBeNull()
     })
+
+    it('emits mirrorFailed when bridge reports mirrorFailed', async () => {
+      make({ platform: 'win32' })
+      const failed: string[] = []
+      engine.on('mirrorFailed', (id) => failed.push(id))
+      await engine.open('d1', 'f.pptx', canvas)
+      child.send({ event: 'mirrorFailed', deckId: 'd1' })
+      expect(failed).toEqual(['d1'])
+    })
   })
 })
 

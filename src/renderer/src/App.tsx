@@ -1404,9 +1404,11 @@ function App({
       )}
       <CaptureWarning
         warnings={visibleCaptureWarnings(captureWarnings, program)}
-        extra={
-          slideNote ? [...Object.values(pages.warnings), slideNote] : Object.values(pages.warnings)
-        }
+        extra={[
+          ...Object.values(pages.warnings),
+          slideNote,
+          slideshow.status.mirrorWarning ?? null
+        ].filter((x): x is string => !!x)}
       />
     </>
   )

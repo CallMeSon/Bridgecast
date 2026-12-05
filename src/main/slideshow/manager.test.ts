@@ -3,7 +3,7 @@ import { AppState } from '../state'
 import type { Library } from '../library'
 import type { DeckMeta } from '../../shared/types'
 import { FakeEngine } from './fake-engine'
-import { SlideShowManager } from './manager'
+import { MIRROR_CAPTURE_FAILED, SlideShowManager } from './manager'
 import { slideshowSourceId, SOURCE_NOT_FOUND } from './capture'
 
 function deck(id: string, playback: DeckMeta['playback'], clicks: number[]): DeckMeta {
@@ -484,6 +484,15 @@ describe('SlideShowManager', () => {
     it('returns windowId when session.captureId is undefined (FakeEngine / non-Windows)', async () => {
       await goLive('a')
       expect(mgr.captureWindowId('a')).toBe(mgr.windowId('a'))
+    })
+
+    it('reports mirrorWarning when mirrorFailed fires and clears when deck closes', async () => {
+      await goLive('a')
+      expect(mgr.mirrorWarning()).toBeNull()
+      engine.emitMirrorFailed('a')
+      expect(mgr.mirrorWarning()).toBe(MIRROR_CAPTURE_FAILED)
+      await mgr.suspend('a')
+      expect(mgr.mirrorWarning()).toBeNull()
     })
   })
 })

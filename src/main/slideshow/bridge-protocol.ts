@@ -33,6 +33,7 @@ export type BridgeEvent = {
     | 'exited'
     | 'app'
     | 'mirrorClosed'
+    | 'mirrorFailed'
     | 'nav'
     | 'status'
     | 'crashed'
@@ -46,6 +47,7 @@ const KNOWN_EVENTS = new Set([
   'exited',
   'app',
   'mirrorClosed',
+  'mirrorFailed',
   'nav',
   'status',
   'crashed',

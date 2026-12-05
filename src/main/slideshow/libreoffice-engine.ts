@@ -82,10 +82,11 @@ export class LibreOfficeEngine implements SlideShowEngine {
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
   on(ev: 'exited', cb: () => void): void
-  on(ev: 'position' | 'error' | 'exited', cb: never): void {
+  on(ev: 'mirrorFailed', cb: (deckId: string) => void): void
+  on(ev: 'position' | 'error' | 'exited' | 'mirrorFailed', cb: never): void {
     if (ev === 'position') this.posCbs.push(cb)
     else if (ev === 'error') this.errCbs.push(cb)
-    else this.exitCbs.push(cb)
+    else if (ev === 'exited') this.exitCbs.push(cb)
   }
 
   get running(): boolean {

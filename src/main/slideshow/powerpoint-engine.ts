@@ -114,6 +114,7 @@ export class PowerPointEngine implements SlideShowEngine {
   private posCbs: ((p: EnginePosition) => void)[] = []
   private errCbs: ((e: EngineError) => void)[] = []
   private exitCbs: (() => void)[] = []
+  private mirrorFailedCbs: ((deckId: string) => void)[] = []
   private live: Live | null = null
   private startError: string | null = null
   /** Named pipe of the PowerPoint audio (48 kHz stereo float), when the loopback capture works. */
@@ -137,9 +138,11 @@ export class PowerPointEngine implements SlideShowEngine {
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
   on(ev: 'exited', cb: () => void): void
-  on(ev: 'position' | 'error' | 'exited', cb: never): void {
+  on(ev: 'mirrorFailed', cb: (deckId: string) => void): void
+  on(ev: 'position' | 'error' | 'exited' | 'mirrorFailed', cb: never): void {
     if (ev === 'position') this.posCbs.push(cb)
     else if (ev === 'error') this.errCbs.push(cb)
+    else if (ev === 'mirrorFailed') this.mirrorFailedCbs.push(cb)
     else this.exitCbs.push(cb)
   }
 
@@ -268,6 +271,13 @@ export class PowerPointEngine implements SlideShowEngine {
       if (typeof deckId === 'string') {
         const s = live.sessions.get(deckId)
         if (s && s.captureId !== undefined) s.captureId = null
+      }
+      return
+    }
+    if (e.event === 'mirrorFailed') {
+      const deckId = (e as Record<string, unknown>).deckId
+      if (typeof deckId === 'string') {
+        for (const cb of this.mirrorFailedCbs) cb(deckId)
       }
       return
     }

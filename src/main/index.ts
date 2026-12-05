@@ -1842,6 +1842,7 @@ function createSlideShow(
         (engine instanceof PowerPointEngine || engine instanceof LibreOfficeEngine
           ? engine.helperError
           : null) ?? (e2eFake ? null : (info.message ?? null)),
+      mirrorWarning: manager.mirrorWarning(),
       engine: e2eFake ? 'powerpoint' : info.engine
     }
   }

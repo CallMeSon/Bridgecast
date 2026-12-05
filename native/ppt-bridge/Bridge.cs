@@ -565,6 +565,7 @@ namespace PptBridge
                 { "audio", audioMode }
             };
             if (s.MirrorHwnd != IntPtr.Zero) res["captureId"] = ((long)s.MirrorHwnd).ToString();
+            else Io.Event("mirrorFailed", new Dictionary<string, object> { { "deckId", deckId } });
             if (pipe != null) res["audioPipe"] = pipe;
             return res;
         }
