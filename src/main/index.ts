@@ -37,6 +37,7 @@ import { LibreOfficeEngine, loBridgePath } from './slideshow/libreoffice-engine'
 import { PulseSink } from './slideshow/pulse-sink'
 import { slideshowSourceId } from './slideshow/capture'
 import { createDisplayMediaRoute, installDisplayMediaHandler } from './slideshow/display-media'
+import { parkAt } from './park'
 import { importPptx, configureImport, importEngine } from './import'
 import { importPptxPowerPoint } from './import/pptx'
 import { pptxClicks, unzipPart } from './import/pptx-clicks'
@@ -1319,12 +1320,11 @@ function createWebPageBackend(o: {
     // Park the page window outside every display: Windows capture draws the mouse pointer
     // into the frame when it is inside the window, and the operator's pointer lives on the
     // operator display. Verified: frames keep arriving from a parked window.
-    parkAt: (canvas) => {
-      const bounds = screen.getAllDisplays().map((d) => d.bounds)
-      const left = Math.min(...bounds.map((b) => b.x))
-      const top = Math.min(...bounds.map((b) => b.y))
-      return { x: left - canvas.width - 200, y: top }
-    }
+    parkAt: (canvas) =>
+      parkAt(
+        screen.getAllDisplays().map((d) => d.bounds),
+        canvas.width
+      )
   })
   supervisor.onPagesReopened = (pages) => backend.applyReopened(pages)
   if (o.env['PPT_OUTPUT_DUMP']) {
@@ -1525,7 +1525,7 @@ function registerSlideshowIpc(
     assertString(deckId, 'Deck ID')
     // Prepare windows never show a slide show; the operator and outputs do.
     if (roleOf(e.sender) === 'prepare') throw new Error(NOT_APP_WINDOW)
-    return slideshowSourceId(host.manager.windowId(deckId), (types) =>
+    return slideshowSourceId(host.manager.captureWindowId(deckId), (types) =>
       desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } })
     ).then((id) => {
       if (process.platform === 'darwin') displayRoute.remember(e.sender.id, id)
@@ -1778,6 +1778,14 @@ function createSlideShow(
             appPath: app.getAppPath()
           }),
           dpi: () => screen.getPrimaryDisplay().scaleFactor * 96,
+          ...(process.platform === 'win32'
+            ? {
+                mirrorAt: parkAt(
+                  screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds)),
+                  state.state.canvas.width
+                )
+              }
+            : {}),
           // macOS: PowerPoint opens decks from the folder it already has access to (import folder)
           ...(process.platform === 'darwin'
             ? { workDir: join(app.getPath('userData'), 'PowerPoint export') }
@@ -2205,6 +2213,19 @@ Location: ${root}`
     hdmi.onSettled((deckId) => stage.setSettled(deckId))
     state.onChange(() => stage.update())
     slideShow.manager.onStatus(() => stage.update())
+    const repark = (): void => {
+      const { x, y } = parkAt(
+        screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds)),
+        state.state.canvas.width
+      )
+      void slideShow.manager.setMirrorAt(x, y)
+    }
+    screen.on('display-added', repark)
+    screen.on('display-metrics-changed', repark)
+    app.on('will-quit', () => {
+      screen.removeListener('display-added', repark)
+      screen.removeListener('display-metrics-changed', repark)
+    })
   }
   // Presentation clicker: the picked keys while on air and Bridgecast is in the background.
   // They go through AppState.dispatch, the same path as the operator window's own keys (web
