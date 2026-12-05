@@ -530,11 +530,27 @@ describe('PowerPointEngine', () => {
       expect(s.captureId).toBeUndefined()
     })
 
-    it('setMirrorAt updates open and sends move with mirrorX/mirrorY', async () => {
+    it('setMirrorAt sends moveMirror without touching show placement or Z-order, and setPlacement sends move', async () => {
       make({ platform: 'win32' })
       await engine.open('d1', 'f.pptx', canvas)
       await engine.setMirrorAt(-4040, 20)
-      expect(child.written.at(-1)).toMatchObject({ cmd: 'move', mirrorX: -4040, mirrorY: 20 })
+      expect(child.written.at(-1)).toEqual({
+        id: child.written.at(-1)?.id,
+        cmd: 'moveMirror',
+        mirrorX: -4040,
+        mirrorY: 20
+      })
+      await engine.setPlacement(1920, 0, { windowId: '1049870', under: '8888' })
+      expect(child.written.at(-1)).toEqual({
+        id: child.written.at(-1)?.id,
+        cmd: 'move',
+        x: 1920,
+        y: 0,
+        windowId: '1049870',
+        under: '8888',
+        mirrorX: -4040,
+        mirrorY: 20
+      })
     })
   })
 })

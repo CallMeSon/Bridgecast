@@ -36,6 +36,7 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 | `goto` | `deckId`, `index` (0-based) | none |
 | `close` | `deckId` | none |
 | `move` | `x`, `y` (screen px), optional `windowId`, `under`, optional `mirrorX`, `mirrorY` (px) | none; moves every open show window there at its Canvas size (physical px, per-monitor DPI context). The show `windowId` goes directly below the window `under` (the app's output window), every other show to the bottom. When `mirrorX`/`mirrorY` are present, moves each open mirror window there |
+| `moveMirror` | `mirrorX`, `mirrorY` (px), optional `deckId` | none; moves only the parked mirror window(s) without touching show position or Z order |
 | `edit` | `file` (`edit.<ext>`) | none; opens a normal editable window |
 | `setVolume` | `volume` 0..1 | `applied` (`session`/`ignored`/`none`) |
 | `ping` | none | `busy` |

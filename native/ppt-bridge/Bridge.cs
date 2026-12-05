@@ -183,6 +183,7 @@ namespace PptBridge
                 case "close": CloseSession(Io.Str(a, "deckId", ""), true); return null;
                 case "edit": return Edit(a);
                 case "move": return Move(a);
+                case "moveMirror": return MoveMirror(a);
                 case "setVolume": return SetVolume(a);
                 default: throw new BridgeException("unknown", "Unknown command " + r.Cmd);
             }
@@ -225,6 +226,21 @@ namespace PptBridge
                 }
             }
             finally { if (old != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(old); }
+            return null;
+        }
+
+        /// <summary>Moves only the parked mirror window(s) without touching any show window's position or Z order.</summary>
+        Dictionary<string, object> MoveMirror(Dictionary<string, object> a)
+        {
+            if (!a.ContainsKey("mirrorX") || !a.ContainsKey("mirrorY")) return null;
+            int mirrorX = (int)Math.Round(Io.Num(a, "mirrorX", 0));
+            int mirrorY = (int)Math.Round(Io.Num(a, "mirrorY", 0));
+            string deckId = Io.Str(a, "deckId", "");
+            foreach (var s in sessions.Values)
+            {
+                if (deckId != "" && s.DeckId != deckId) continue;
+                if (s.MirrorHwnd != IntPtr.Zero && s.W > 0) mirrors.Move(s.MirrorHwnd, mirrorX, mirrorY, s.W, s.H);
+            }
             return null;
         }
 

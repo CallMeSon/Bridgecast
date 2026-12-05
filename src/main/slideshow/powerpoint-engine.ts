@@ -383,7 +383,7 @@ export class PowerPointEngine implements SlideShowEngine {
   async setMirrorAt(x: number, y: number): Promise<void> {
     this.mirrorAt = { x, y }
     if (this.live && !this.live.exited) {
-      await this.live.client.request('move', { ...this.at, mirrorX: x, mirrorY: y }, MOVE_MS)
+      await this.live.client.request('moveMirror', { mirrorX: x, mirrorY: y }, MOVE_MS)
     }
   }
 
