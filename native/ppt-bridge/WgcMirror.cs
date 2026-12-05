@@ -239,8 +239,11 @@ namespace PptBridge
                 try { pool?.Dispose(); } catch { }
                 try { (winrtDevice as IDisposable)?.Dispose(); } catch { }
             });
-            if (!winrtDone.Wait(500)) Io.Log("teardown: WgcMirror WinRT dispose timed out");
-            if (System.Threading.Monitor.TryEnter(gate, 500))
+            if (!winrtDone.Wait(500))
+            {
+                Io.Log("teardown: WgcMirror WinRT dispose timed out, skipping COM release");
+            }
+            else if (System.Threading.Monitor.TryEnter(gate, 500))
             {
                 try
                 {

@@ -2222,9 +2222,11 @@ Location: ${root}`
       void slideShow.manager.setMirrorAt(x, y)
     }
     screen.on('display-added', repark)
+    screen.on('display-removed', repark)
     screen.on('display-metrics-changed', repark)
     app.on('will-quit', () => {
       screen.removeListener('display-added', repark)
+      screen.removeListener('display-removed', repark)
       screen.removeListener('display-metrics-changed', repark)
     })
   }

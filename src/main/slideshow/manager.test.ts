@@ -494,5 +494,13 @@ describe('SlideShowManager', () => {
       await mgr.suspend('a')
       expect(mgr.mirrorWarning()).toBeNull()
     })
+
+    it('ignores mirrorFailed for a closed or unknown deck', async () => {
+      await goLive('a')
+      await mgr.suspend('a')
+      engine.emitMirrorFailed('a')
+      engine.emitMirrorFailed('unknown')
+      expect(mgr.mirrorWarning()).toBeNull()
+    })
   })
 })
