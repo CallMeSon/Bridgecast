@@ -2,6 +2,29 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- Volume levels in the transport bar and on the Audio Mixer faders can now be adjusted with the mouse wheel or by clicking the percentage and typing a number.
+- Subtle motion for lists, thumbnails and banners (honouring Reduce motion in Settings).
+
+### Fixed
+
+- Windows, native PowerPoint decks: the Program picture (HDMI, OMT, NDI and the operator preview) no longer contains the mouse pointer. Bridgecast now captures a hidden mirror of the PowerPoint slide show (a DWM thumbnail) parked outside every display, never the show window itself. When that mirror cannot be created, it falls back to Windows Graphics Capture with the cursor turned off; if both fail, the output shows the slide images and the operator gets a warning. This replaces the known pointer limit noted in 0.3.0. Verified with real PowerPoint on one Windows 11 PC (a sample deck and a deck with video and a 3D model); a monitor hot-plug while live is not verified by hand yet.
+- Web decks: the hidden helper window is also re-parked outside all displays when displays are added or change layout.
+- Transport bar: muting the live deck no longer changes the width of the transport bar.
+- Layout: the on-air event tab leaves room for at least one full tab alongside it, with layout fixes for status tags, transport controls, small windows and dialogs.
+
+### Changed
+
+- Console controls (buttons, switches, sliders, toggles, tabs, inputs, selects, menus, dialogs, popovers, tooltips, badges and alerts) are rebuilt on Base UI and Tailwind 4 with Lucide icons for consistent keyboard navigation, focus rings and tooltips.
+- Off air now asks for confirmation in a centred modal alert instead of a popover.
+- Deck settings no longer repeats the deck volume control (use the transport bar or the Audio Mixer).
+- Transport bar and header: Prev and Next are matching arrow buttons, and the clicker chip uses a presenter remote icon.
+- Home and header: when a show is on air, New event steps back to a secondary button so the live controls stay primary, and the header is calmer with the theme toggle left in Settings.
+- Light theme: brighter accent colours (orange, violet, blue, rose and amber) with crisp edges on light surfaces.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
