@@ -147,6 +147,19 @@ export class SlideShowManager {
     return e?.session && !e.closing ? e.session.windowId : null
   }
 
+  /** Window handle to capture for this deck: mirror HWND on Windows (or null if mirror failed), else windowId. */
+  captureWindowId(deckId: string): string | null {
+    const e = this.entries.get(deckId)
+    if (!e?.session || e.closing) return null
+    if (e.session.captureId !== undefined) return e.session.captureId
+    return e.session.windowId
+  }
+
+  /** Updates the parked mirror window coordinates (physical px). */
+  async setMirrorAt(x: number, y: number): Promise<void> {
+    await this.engine.setMirrorAt?.(x, y)
+  }
+
   /** The slide's part of the captured window (macOS) with the slides' aspect, null = the whole window. */
   crop(deckId: string): CropRect | null {
     const e = this.entries.get(deckId)

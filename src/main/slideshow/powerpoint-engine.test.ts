@@ -505,6 +505,37 @@ describe('PowerPointEngine', () => {
       await engine.edit('C:\\lib\\edit.pptx')
       expect(child.written.at(-1)).toMatchObject({ cmd: 'edit', file: 'C:\\lib\\edit.pptx' })
     })
+
+    it('open on win32 carries captureId and sends mirrorX/mirrorY', async () => {
+      make({ platform: 'win32', mirrorAt: { x: -3000, y: -100 } })
+      child.reply = openReply({ captureId: '9999' })
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.windowId).toBe('1049870')
+      expect(s.captureId).toBe('9999')
+      expect(child.written[0]).toMatchObject({ cmd: 'open', mirrorX: -3000, mirrorY: -100 })
+    })
+
+    it('open on win32 without captureId sets captureId to null (never windowId)', async () => {
+      make({ platform: 'win32' })
+      child.reply = openReply()
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.windowId).toBe('1049870')
+      expect(s.captureId).toBeNull()
+    })
+
+    it('open on non-win32 leaves captureId undefined', async () => {
+      make({ platform: 'darwin' })
+      child.reply = openReply()
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.captureId).toBeUndefined()
+    })
+
+    it('setMirrorAt updates open and sends move with mirrorX/mirrorY', async () => {
+      make({ platform: 'win32' })
+      await engine.open('d1', 'f.pptx', canvas)
+      await engine.setMirrorAt(-4040, 20)
+      expect(child.written.at(-1)).toMatchObject({ cmd: 'move', mirrorX: -4040, mirrorY: 20 })
+    })
   })
 })
 

@@ -68,6 +68,10 @@ interface PowerPointEngineOptions {
   exists?: (file: string) => boolean
   /** Screen DPI (96 = 100 %) used to turn Canvas pixels into points. */
   dpi?: () => number
+  /** Initial parking coordinates (physical px) for the Windows DWM mirror window. */
+  mirrorAt?: { x: number; y: number }
+  /** Override `process.platform` in tests. */
+  platform?: NodeJS.Platform
   /** macOS: folder the helper copies each deck into before PowerPoint opens it (PowerPoint's sandbox asks once per folder). */
   workDir?: string
   /** Called when the helper cannot start. */
@@ -119,8 +123,15 @@ export class PowerPointEngine implements SlideShowEngine {
   private restoredAtStart = false
   /** Why the app cannot control the PowerPoint sound (copy for the operator), or null. */
   audioNote: string | null = null
+  private mirrorAt: { x: number; y: number }
 
-  constructor(private opts: PowerPointEngineOptions) {}
+  constructor(private opts: PowerPointEngineOptions) {
+    this.mirrorAt = opts.mirrorAt ?? { x: -2120, y: 0 }
+  }
+
+  private isWin(): boolean {
+    return (this.opts.platform ?? process.platform) === 'win32'
+  }
 
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
@@ -274,6 +285,7 @@ export class PowerPointEngine implements SlideShowEngine {
           x: this.at.x,
           y: this.at.y,
           behind: true,
+          ...(this.isWin() ? { mirrorX: this.mirrorAt.x, mirrorY: this.mirrorAt.y } : {}),
           ...(this.opts.workDir ? { workDir: this.opts.workDir } : {})
         },
         OPEN_MS
@@ -304,9 +316,15 @@ export class PowerPointEngine implements SlideShowEngine {
       }
       await live.client.request(cmd, { deckId, ...args }, MOVE_MS)
     }
+    const captureId = this.isWin()
+      ? typeof res.captureId === 'string' && res.captureId
+        ? res.captureId
+        : null
+      : undefined
     return {
       deckId,
       windowId,
+      ...(captureId !== undefined ? { captureId } : {}),
       ...(isCropRect(res.crop) ? { crop: res.crop } : {}),
       next: () => call('next', {}),
       prev: () => call('prev', {}),
@@ -347,7 +365,26 @@ export class PowerPointEngine implements SlideShowEngine {
   /** Where show windows sit (physical px): later opens use it and open shows are placed now. */
   async setPlacement(x: number, y: number, live: UnderOutput | null): Promise<void> {
     this.at = { x, y }
-    if (this.live) await this.live.client.request('move', { x, y, ...live }, MOVE_MS)
+    if (this.live && !this.live.exited) {
+      await this.live.client.request(
+        'move',
+        {
+          x,
+          y,
+          ...live,
+          ...(this.isWin() ? { mirrorX: this.mirrorAt.x, mirrorY: this.mirrorAt.y } : {})
+        },
+        MOVE_MS
+      )
+    }
+  }
+
+  /** Updates the parked mirror window coordinates (physical px) for future opens and live shows. */
+  async setMirrorAt(x: number, y: number): Promise<void> {
+    this.mirrorAt = { x, y }
+    if (this.live && !this.live.exited) {
+      await this.live.client.request('move', { ...this.at, mirrorX: x, mirrorY: y }, MOVE_MS)
+    }
   }
 
   /** Opens the deck's working copy (`edit.pptx`) in a normal PowerPoint window. */

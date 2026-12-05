@@ -453,4 +453,33 @@ describe('SlideShowManager', () => {
     // The take stays on images (the engine gate refuses a native take).
     expect(app.state.shown?.playback).toBe('images')
   })
+
+  describe('captureWindowId', () => {
+    it('returns captureId when session.captureId is a string', async () => {
+      const origOpen = engine.open.bind(engine)
+      vi.spyOn(engine, 'open').mockImplementation(async (id, file, c) => {
+        const s = await origOpen(id, file, c)
+        return { ...s, captureId: '9999' }
+      })
+      await goLive('a')
+      expect(mgr.windowId('a')).not.toBeNull()
+      expect(mgr.captureWindowId('a')).toBe('9999')
+    })
+
+    it('returns null when session.captureId is null (never falls back to windowId)', async () => {
+      const origOpen = engine.open.bind(engine)
+      vi.spyOn(engine, 'open').mockImplementation(async (id, file, c) => {
+        const s = await origOpen(id, file, c)
+        return { ...s, captureId: null }
+      })
+      await goLive('a')
+      expect(mgr.windowId('a')).not.toBeNull()
+      expect(mgr.captureWindowId('a')).toBeNull()
+    })
+
+    it('returns windowId when session.captureId is undefined (FakeEngine / non-Windows)', async () => {
+      await goLive('a')
+      expect(mgr.captureWindowId('a')).toBe(mgr.windowId('a'))
+    })
+  })
 })
