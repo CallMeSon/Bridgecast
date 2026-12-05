@@ -804,6 +804,11 @@ namespace PptBridge
             {
                 foreach (var s in new List<Session>(sessions.Values))
                 {
+                    if (s.MirrorHwnd != IntPtr.Zero && !Native.IsWindow(s.MirrorHwnd))
+                    {
+                        s.MirrorHwnd = IntPtr.Zero;
+                        Io.Event("mirrorClosed", new Dictionary<string, object> { { "deckId", s.DeckId } });
+                    }
                     try { Emit(s); s.Fails = 0; }
                     catch (Exception e)
                     {

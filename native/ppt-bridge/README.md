@@ -51,6 +51,7 @@ Events (no `id`):
   command and by a poll every 50 ms (After Previous, triggers, auto-advance; late-bound COM cannot hook
   `SlideShowNextSlide`/`SlideShowNextClick`, so the position is polled and verified after every command).
 - `{"event":"error","deckId","message"}`: the show of that deck closed or broke.
+- `{"event":"mirrorClosed","deckId"}`: the mirror window for that deck was closed by its WinEvent hook; `captureId` is now invalid.
 - `{"event":"app","pid","owned"}`: the PowerPoint process the bridge uses; `owned` is true only when the
   bridge's COM object started that process (see "PowerPoint ownership"). Sent once, after creating/attaching the COM object.
 - `{"event":"exited"}`: PowerPoint died (RPC disconnected). The bridge exits right after.

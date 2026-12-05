@@ -96,6 +96,7 @@ const EDIT_MS = 30_000
 interface Live {
   child: BridgeChild
   client: BridgeClient
+  sessions: Map<string, EngineSession>
   /** `shutdown()` asked for this exit: no `exited` event. */
   stopping: boolean
   exited: boolean
@@ -172,6 +173,7 @@ export class PowerPointEngine implements SlideShowEngine {
     const live: Live = {
       child,
       client,
+      sessions: new Map(),
       stopping: false,
       exited: false,
       heard: false
@@ -261,6 +263,14 @@ export class PowerPointEngine implements SlideShowEngine {
       }
       return
     }
+    if (e.event === 'mirrorClosed') {
+      const deckId = (e as Record<string, unknown>).deckId
+      if (typeof deckId === 'string') {
+        const s = live.sessions.get(deckId)
+        if (s && s.captureId !== undefined) s.captureId = null
+      }
+      return
+    }
     if (e.event === 'error') {
       const err: EngineError = {
         message: typeof e.message === 'string' ? e.message : 'The slide show reported an error.',
@@ -311,6 +321,7 @@ export class PowerPointEngine implements SlideShowEngine {
     this.reportAudio()
     if (this.audioMode === 'fallback') void this.setVolume(this.volume).catch(() => {})
     const call = async (cmd: 'next' | 'prev' | 'goto' | 'close', args: object): Promise<void> => {
+      if (cmd === 'close') live.sessions.delete(deckId)
       if (this.live !== live || live.exited) {
         throw new BridgeError('exited', 'The slide show helper stopped.')
       }
@@ -321,7 +332,7 @@ export class PowerPointEngine implements SlideShowEngine {
         ? res.captureId
         : null
       : undefined
-    return {
+    const session: EngineSession = {
       deckId,
       windowId,
       ...(captureId !== undefined ? { captureId } : {}),
@@ -331,6 +342,8 @@ export class PowerPointEngine implements SlideShowEngine {
       goto: (index) => call('goto', { index }),
       close: () => call('close', {})
     }
+    live.sessions.set(deckId, session)
+    return session
   }
 
   /** Liveness check; an unanswered ping makes the manager fall back. Resolves at once when nothing runs. */

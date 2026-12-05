@@ -552,6 +552,15 @@ describe('PowerPointEngine', () => {
         mirrorY: 20
       })
     })
+
+    it('clears captureId to null when bridge emits mirrorClosed', async () => {
+      make({ platform: 'win32' })
+      child.reply = openReply({ captureId: '9999' })
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.captureId).toBe('9999')
+      child.send({ event: 'mirrorClosed', deckId: 'd1' })
+      expect(s.captureId).toBeNull()
+    })
   })
 })
 
