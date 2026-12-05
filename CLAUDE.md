@@ -16,7 +16,7 @@ Bridgecast is an Electron + React + TypeScript operator console for live events.
 - `npm run build:bridge`: compiles `native/ppt-bridge` (C# net48, builds on Linux with `dotnet build`, runs only on Windows). `npm run build:web-bridge` (or `build:web-bridge:win` on a Windows shell without bash) compiles `native/web-bridge` the same way. `build:win|mac|linux|unpack` package with electron-builder.
 - OMT needs native libraries that are not committed (`README.md` explains how to build and where to put them). NDI is never bundled; it is loaded at run time through koffi.
 - Unpackaged runs (`npm run dev`, e2e without `PPT_SHARE_USER_DATA`) store the library in `<appData>/bridgecast-dev`; packaged builds use `<appData>/bridgecast`.
-- Test env flags: `PPT_OUTPUT_DUMP` (e2e state dump), `PPT_OMT_FAKE=1`, `PPT_NDI_FAKE=1|missing`, `PPT_ENGINE_FAKE=1` (FakeEngine instead of PowerPoint, and FakeWebEngine instead of web-bridge), `PPT_WEB_BACKEND=electron` (keep web pages in Electron on Windows), `PPT_SHARE_USER_DATA` (data dir), `PPT_LIBOMT_DIR`.
+- Test env flags: `PPT_OUTPUT_DUMP` (e2e state dump), `PPT_OMT_FAKE=1`, `PPT_NDI_FAKE=1|missing`, `PPT_ENGINE_FAKE=1` (FakeEngine instead of PowerPoint, and FakeWebEngine instead of web-bridge), `PPT_WEB_BACKEND=electron` (keep web pages in Electron on Windows), `PPT_BRIDGE_FORCE_WGC=1` (force WGC mirror fallback in `ppt-bridge`), `PPT_SHARE_USER_DATA` (data dir), `PPT_LIBOMT_DIR`.
 
 ## Architecture
 
