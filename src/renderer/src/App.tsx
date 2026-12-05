@@ -104,8 +104,11 @@ import { ZOOM_OFF } from '../../shared/zoom'
 
 let importSeq = 0
 const newImportId = (): string => `imp-${Date.now()}-${importSeq++}`
-// What counts as a dialog being open (the shortcuts wait for it).
-const MODAL = '.modal-scrim, dialog[open]'
+// What counts as a dialog, a menu or an open list being open (the shortcuts wait for it). Not
+// the role=dialog popovers (Output, Deck sound): they own their keys and are not modal. Base UI
+// keeps closed popups in the DOM, so every selector needs data-open.
+const MODAL =
+  'dialog[open], [data-slot="dialog-content"][data-open], [data-slot="select-content"][data-open], [data-slot="menu-content"][data-open]'
 
 /**
  * `skipHome` (PPT_SKIP_HOME=1, e2e only) opens the console instead of Home. `skipTour`
@@ -1114,7 +1117,6 @@ function App({
     saveThemePref(p)
     setThemePref(p)
   }
-  const chooseTheme = (t: Theme): void => chooseThemePref(t)
   const chooseAccent = (a: AccentId): void => {
     saveAccent(a)
     setAccent(a)
@@ -1288,11 +1290,10 @@ function App({
         event={events.find((e) => e.id === eventId)}
         program={steady}
         onSetDeckFit={setDeckFit}
-        onSetDeckAudio={setDeckAudio}
         onEventUpdated={replaceEvent}
       />
     ),
-    [deck, events, eventId, steady, setDeckFit, setDeckAudio, replaceEvent]
+    [deck, events, eventId, steady, setDeckFit, replaceEvent]
   )
   const onAirDeckId = program.shown?.deckId ?? null
   const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
@@ -1403,9 +1404,11 @@ function App({
       )}
       <CaptureWarning
         warnings={visibleCaptureWarnings(captureWarnings, program)}
-        extra={
-          slideNote ? [...Object.values(pages.warnings), slideNote] : Object.values(pages.warnings)
-        }
+        extra={[
+          ...Object.values(pages.warnings),
+          slideNote,
+          slideshow.status.mirrorWarning ?? null
+        ].filter((x): x is string => !!x)}
       />
     </>
   )
@@ -1510,8 +1513,6 @@ function App({
         onNewEvent={openNewEvent}
         program={program}
         output={output}
-        theme={theme}
-        onSetTheme={chooseTheme}
         airName={events.find((e) => e.id === program.airEvent)?.name ?? ''}
         onOffAir={() => dispatch({ type: 'offAir' })}
         onOpenSettings={() => setSettingsOpen(true)}

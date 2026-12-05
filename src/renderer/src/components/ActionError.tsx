@@ -1,4 +1,9 @@
-import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { CircleAlert, X } from 'lucide-react'
+import { AlertAction, AlertDescription, AlertTitle } from './ui/alert'
+import { Button } from './ui/button'
+import { AnimatePresence } from 'motion/react'
+import { MotionAlert } from './ui/motion'
+import { BANNER } from './ui/motion-look'
 
 /**
  * A failed Program action (Next, Freeze, ...) next to the tally. Persistent until
@@ -12,19 +17,31 @@ export function ActionError({
   message: string | null
   onDismiss(): void
 }): React.JSX.Element | null {
-  if (message === null) return null
   return (
-    <div className="action-error" role="alert" data-testid="action-error">
-      <WarningCircleIcon className="ph" size={20} />
-      <div className="txt">
-        <strong>Action failed. Program did not change.</strong>
-        <span>{message}</span>
-      </div>
-      <button className="btn sm" aria-label="Dismiss error" onClick={onDismiss}>
-        <XIcon size={14} />
-        Dismiss
-      </button>
-    </div>
+    <AnimatePresence initial={false}>
+      {message !== null && (
+        <MotionAlert
+          key="action-error"
+          {...BANNER}
+          variant="banner"
+          className="action-error"
+          role="alert"
+          data-testid="action-error"
+        >
+          <CircleAlert className="ph" size={20} />
+          <div className="txt">
+            <AlertTitle>Action failed. Program did not change.</AlertTitle>
+            <AlertDescription>{message}</AlertDescription>
+          </div>
+          <AlertAction>
+            <Button variant="outline" size="sm" aria-label="Dismiss error" onClick={onDismiss}>
+              <X size={14} />
+              Dismiss
+            </Button>
+          </AlertAction>
+        </MotionAlert>
+      )}
+    </AnimatePresence>
   )
 }
 

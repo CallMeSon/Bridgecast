@@ -15,6 +15,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MINUTES = Number(process.env.SOAK_MINUTES ?? 0)
@@ -162,7 +163,7 @@ try {
   const chip = win.getByTestId('output-chip-hdmi')
   const pop = win.locator('[data-testid=output-popover][data-popover=hdmi]')
   if (!(await pop.isVisible().catch(() => false))) await chip.click()
-  await pop.getByLabel('Target display').selectOption('515151')
+  await selectOption(pop.getByLabel('Target display'), '515151')
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   await win.keyboard.press('Escape')

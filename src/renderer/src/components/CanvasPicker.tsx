@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CheckIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { Check, CircleAlert } from 'lucide-react'
 import {
   CANVAS_DISPLAY_TOO_LARGE,
   CANVAS_INVALID,
@@ -13,6 +13,8 @@ import {
 import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
 import { errorMessage } from '../model'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface PickerProps {
   /** The canvas in force; null = "Use default" (an event without an override). */
@@ -139,7 +141,7 @@ export function CanvasPicker({
             data-testid={`canvas-opt-${o.key}`}
             onClick={() => choose(o)}
           >
-            <CheckIcon
+            <Check
               className="chk"
               size={16}
               style={{ visibility: o.key === checked ? 'visible' : 'hidden' }}
@@ -153,7 +155,7 @@ export function CanvasPicker({
 
       <div className="canvas-custom" role="group" aria-labelledby={`${id}-custom`}>
         <div className="canvas-custom-head" id={`${id}-custom`}>
-          <CheckIcon
+          <Check
             className="chk"
             size={16}
             style={{ visibility: checked === 'custom' ? 'visible' : 'hidden' }}
@@ -171,9 +173,8 @@ export function CanvasPicker({
           ).map(([label, text, set], i) => (
             <div className="field" key={label}>
               <label htmlFor={`${id}-${i}`}>{label}</label>
-              <input
+              <Input
                 id={`${id}-${i}`}
-                className="text-input num"
                 type="number"
                 inputMode="numeric"
                 value={text}
@@ -317,7 +318,7 @@ export function CanvasSetting({
             dismiss()
           }}
         >
-          <WarningCircleIcon className="ph" size={20} />
+          <CircleAlert className="ph" size={20} />
           <p>
             <strong>{canvasChangeConfirm(onAir, networkReceivers)}</strong>
             <span>
@@ -332,8 +333,9 @@ export function CanvasSetting({
             </span>
           </p>
           <span className="actions">
-            <button
-              className="btn sm danger"
+            <Button
+              variant="destructive"
+              size="sm"
               data-testid="canvas-confirm-yes"
               onClick={() => {
                 const c = pending.canvas
@@ -342,10 +344,10 @@ export function CanvasSetting({
               }}
             >
               Change canvas
-            </button>
-            <button ref={cancel} className="btn sm" onClick={dismiss}>
+            </Button>
+            <Button ref={cancel} variant="outline" size="sm" onClick={dismiss}>
               Cancel
-            </button>
+            </Button>
           </span>
         </div>
       )}

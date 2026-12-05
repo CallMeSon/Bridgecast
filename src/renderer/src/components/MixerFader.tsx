@@ -1,5 +1,9 @@
 import { formatDeckDb } from '../../../shared/audio-meter'
+import { useRef } from 'react'
 import { faderStep } from '../mixer-model'
+import { useVolumeWheel } from './useVolumeWheel'
+import { VolumeNumber } from './VolumeNumber'
+import { Slider } from './ui/slider'
 
 interface Props {
   id: string
@@ -11,6 +15,7 @@ interface Props {
   detent?: number
   /** Show the gain in dB under the percentage (deck faders; the master is a plain 0-100). */
   db?: boolean
+  disabled?: boolean
   onChange(next: number): void
   /** Double-click: back to the unity level. */
   onReset?(): void
@@ -18,9 +23,9 @@ interface Props {
 }
 
 /**
- * A vertical fader: a native range turned upright, so focus, screen readers and the pointer
- * come for free. Arrows step 1; PageUp/PageDown step 10 through `faderStep` (a native range
- * would page by a tenth of the range, 40 on a 0-400 fader). The level is always written out.
+ * A vertical fader on the library slider (a real input[type=range] inside the thumb). Arrows
+ * step 1; PageUp/PageDown step 10 through `faderStep` (never a tenth of the range, 40 on 0-400); the wheel over the strip sets the level (5 per notch, 1 with Shift). The level is a field:
+ * click selects it, Enter or blur applies, Escape restores.
  */
 export function MixerFader({
   id,
@@ -29,15 +34,25 @@ export function MixerFader({
   max,
   detent,
   db = false,
+  disabled,
   onChange,
   onReset,
   testId
 }: Props): React.JSX.Element {
+  const host = useRef<HTMLDivElement>(null)
+  useVolumeWheel(host, { value, max, disabled, onChange })
   return (
-    <div className="mfader">
-      <output className="mfader-num" htmlFor={id} aria-live="off">
-        {value}%
-      </output>
+    <div className="mfader" ref={host}>
+      <VolumeNumber
+        value={value}
+        max={max}
+        resetKey={id}
+        disabled={disabled}
+        ariaLabel={`${label} (percent)`}
+        testId={testId}
+        className="mfader-num"
+        onChange={onChange}
+      />
       {db && <span className="mfader-db">{formatDeckDb(value)}</span>}
       <div className="mfader-rail">
         {detent !== undefined && (
@@ -48,32 +63,25 @@ export function MixerFader({
             style={{ bottom: `calc(8px + (100% - 16px) * ${detent / max})` }}
           />
         )}
-        <input
-          id={id}
+        <Slider
+          variant="fader"
           className="mfader-range"
-          type="range"
-          aria-label={label}
-          aria-orientation="vertical"
-          min={0}
           max={max}
-          step={1}
+          disabled={disabled}
           value={value}
-          aria-valuetext={db ? `${value}%, ${formatDeckDb(value)}` : `${value}%`}
-          data-testid={testId}
-          style={{ '--p': `${(value / max) * 100}%` } as React.CSSProperties}
+          testId={testId}
           title={onReset ? 'Double-click to reset to 100%' : undefined}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onValueChange={onChange}
           onDoubleClick={onReset}
-          onKeyDown={(e) => {
-            if (
-              e.key !== 'ArrowUp' &&
-              e.key !== 'ArrowDown' &&
-              e.key !== 'PageUp' &&
-              e.key !== 'PageDown'
-            )
-              return
-            e.preventDefault()
-            onChange(faderStep(value, e.key, max))
+          thumb={{
+            'aria-label': label,
+            'aria-valuetext': db ? `${value}%, ${formatDeckDb(value)}` : `${value}%`,
+            onKeyDown: (e) => {
+              // Base UI pages by its own step; the fader pages by 10 through `faderStep`.
+              if (e.key !== 'PageUp' && e.key !== 'PageDown') return
+              e.preventDefault()
+              onChange(faderStep(value, e.key, max))
+            }
           }}
         />
       </div>

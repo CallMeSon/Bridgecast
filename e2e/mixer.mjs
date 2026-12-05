@@ -9,6 +9,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -90,8 +91,8 @@ try {
   if (!(await pop.isVisible().catch(() => false))) await win.getByTestId('output-chip-hdmi').click()
   await pop.waitFor()
   const select = pop.getByLabel('Target display')
-  await select.locator('option[value="515151"]').waitFor({ state: 'attached' })
-  await select.selectOption('515151')
+  await waitForOption(select, (o) => o.value === '515151')
+  await selectOption(select, '515151')
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   check(true, 'HDMI output on a simulated second display')
@@ -171,12 +172,42 @@ try {
     check(now === onAir, `${what} leaves the Program unchanged (${onAir} -> ${now})`)
   }
 
-  // --- A deck fader to 250 saves after the debounce; the readout; the gear popover follows ---
+  // --- A deck fader to 250 saves after the debounce; the field; the gear popover follows ---
   await toneFader.fill('250')
   await sleep(400)
   check((await savedVolume(toneId)) === 250, 'a fader at 250 saves audio.volume 250')
-  check((await toneStrip.locator('.mfader-num').innerText()).trim() === '250%', 'readout says 250%')
+  const toneNum = toneStrip.getByTestId('mixer-deck-fader-num')
+  check((await toneNum.inputValue()) === '250', 'field says 250')
   check((await toneStrip.locator('.mfader-db').innerText()).includes('+8 dB'), 'readout says +8 dB')
+  await toneNum.click()
+  check(
+    await toneNum.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length),
+    'clicking the fader number selects its text'
+  )
+  await win.keyboard.type('180')
+  await win.keyboard.press('Enter')
+  await sleep(400)
+  check(
+    (await savedVolume(toneId)) === 180 && (await toneNum.inputValue()) === '180',
+    'Enter on the fader field applies 180'
+  )
+  check(
+    await win.evaluate(() => document.activeElement?.dataset.testid !== 'mixer-deck-fader-num'),
+    'focus leaves the fader field after Enter'
+  )
+  await toneNum.click()
+  await win.keyboard.type('90')
+  await win.keyboard.press('Escape')
+  await sleep(400)
+  check(
+    (await savedVolume(toneId)) === 180 && (await toneNum.inputValue()) === '180',
+    'Escape restores the fader level'
+  )
+  await toneNum.click()
+  await win.keyboard.type('250')
+  await win.keyboard.press('Enter')
+  await sleep(400)
+  check((await savedVolume(toneId)) === 250, 'typing 250 restores 250 for the gear check')
   await kept('a deck fader')
   // The gear on a strip that is not on air, then on the on-air strip: popover only.
   const gearCheck = async (i, volume, what) => {
@@ -201,7 +232,7 @@ try {
   )
 
   // --- Double-click resets; PageUp stays in the fader ---
-  await toneFader.dblclick()
+  await toneFader.locator('xpath=ancestor::*[@data-slot="slider-control"]').dblclick()
   await sleep(400)
   check((await savedVolume(toneId)) === 100, 'double-click resets the deck to 100')
   await kept('double-click')
@@ -220,7 +251,7 @@ try {
   }
   await sleep(400)
   await kept('keys in a fader')
-  await toneFader.dblclick()
+  await toneFader.locator('xpath=ancestor::*[@data-slot="slider-control"]').dblclick()
   await sleep(400)
 
   // --- Master ---
@@ -335,7 +366,7 @@ try {
     'a deck change clears CLIP'
   )
   check(true, 'changing the on-air deck clears CLIP')
-  await toneFader.dblclick()
+  await toneFader.locator('xpath=ancestor::*[@data-slot="slider-control"]').dblclick()
   await sleep(400)
 
   // --- Narrow panel: nothing clipped sideways ---

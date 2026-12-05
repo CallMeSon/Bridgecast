@@ -211,16 +211,18 @@ try {
     check('a deck is on air and frozen', s0.includes('"frozen":true'), s0)
     check('the sound level can be read', typeof l0 === 'number', String(l0))
     const same = async (what) => {
+      // One read of the three, so a failure names which one moved (state, level or element).
+      const [s1, l1, k1] = [await session(), await level(), await kept()]
       check(
         `${what}: state, level and the Program element unchanged`,
-        (await session()) === s0 && (await level()) === l0 && (await kept()),
-        `${await level()} vs ${l0}`
+        s1 === s0 && l1 === l0 && k1,
+        `level ${l1} vs ${l0}, element kept: ${k1}, ${s1 === s0 ? 'state same' : `state ${s1} vs ${s0}`}`
       )
     }
 
     await openMenu()
     const order = await menu().evaluate((m) =>
-      [...m.querySelectorAll('[role^=menuitem], .menu-label')].map(
+      [...m.querySelectorAll('[role^=menuitem], [data-slot=menu-label]')].map(
         (e) => e.getAttribute('data-layout') ?? e.textContent.trim()
       )
     )

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { WarningCircleIcon } from '@phosphor-icons/react'
+import { CircleAlert } from 'lucide-react'
 import type { Settings } from '../../../shared/settings'
 import { NETWORK_CHANGE_CONFIRM, hasConnections, type NetStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
 import { Segmented } from './Segmented'
 import { Switch } from './Switch'
+import { Button } from './ui/button'
 
 interface Props {
   fps: 30 | 60
@@ -111,7 +112,7 @@ export function NetworkSection({
             dismiss()
           }}
         >
-          <WarningCircleIcon className="ph" size={20} />
+          <CircleAlert className="ph" size={20} />
           <p>
             <strong>{NETWORK_CHANGE_CONFIRM}</strong>
             <span>
@@ -119,8 +120,9 @@ export function NetworkSection({
             </span>
           </p>
           <span className="actions">
-            <button
-              className="btn sm danger"
+            <Button
+              variant="destructive"
+              size="sm"
               data-testid="network-confirm-yes"
               onClick={() => {
                 const next = pendingFps
@@ -129,10 +131,10 @@ export function NetworkSection({
               }}
             >
               Change frame rate
-            </button>
-            <button ref={cancel} className="btn sm" onClick={dismiss}>
+            </Button>
+            <Button ref={cancel} variant="outline" size="sm" onClick={dismiss}>
               Cancel
-            </button>
+            </Button>
           </span>
         </div>
       )}

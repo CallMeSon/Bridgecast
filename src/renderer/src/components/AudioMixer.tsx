@@ -1,10 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import {
-  GearSixIcon,
-  HeadphonesIcon,
-  SpeakerHighIcon,
-  SpeakerSlashIcon
-} from '@phosphor-icons/react'
+import { Headphones, Settings, Volume2, VolumeX } from 'lucide-react'
 import {
   DECK_VOLUME_MAX,
   MASTER_VOLUME_MAX,
@@ -117,7 +112,7 @@ export function AudioMixer({
               data-testid="mixer-monitor"
               onClick={onToggleMonitor}
             >
-              <HeadphonesIcon size={18} weight={monitor ? 'fill' : 'regular'} aria-hidden="true" />
+              <Headphones size={18} strokeWidth={monitor ? 2.5 : 1.75} aria-hidden="true" />
             </button>
             <button
               className="tbtn icon sound"
@@ -129,9 +124,9 @@ export function AudioMixer({
               onClick={onToggleMute}
             >
               {muted ? (
-                <SpeakerSlashIcon size={18} aria-hidden="true" />
+                <VolumeX size={18} aria-hidden="true" />
               ) : (
-                <SpeakerHighIcon size={18} aria-hidden="true" />
+                <Volume2 size={18} aria-hidden="true" />
               )}
             </button>
           </div>
@@ -249,7 +244,7 @@ function DeckStrip({
             onOpenSound(strip.deckId, { x: r.left, y: r.bottom + 4 })
           }}
         >
-          <GearSixIcon size={16} aria-hidden="true" />
+          <Settings size={16} aria-hidden="true" />
         </button>
       </div>
       {strip.boostBlocked && (

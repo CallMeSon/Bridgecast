@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { linuxArgs } from './launch-args.mjs'
+import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HDMI_TITLE = 'Bridgecast HDMI'
@@ -98,8 +99,8 @@ try {
   if (!(await pop.isVisible().catch(() => false))) await win.getByTestId('output-chip-hdmi').click()
   await pop.waitFor()
   const select = pop.getByLabel('Target display')
-  await select.locator(`option[value="${PROBE_ID}"]`).waitFor({ state: 'attached' })
-  await select.selectOption(String(PROBE_ID))
+  await waitForOption(select, (o) => o.value === String(PROBE_ID))
+  await selectOption(select, String(PROBE_ID))
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   check(true, 'HDMI output on a simulated second display')
@@ -246,7 +247,7 @@ try {
         .textContent.match(/(\d+):(\d+)/)
       return Number(m[1]) * 60 + Number(m[2])
     })
-    const box = await win.locator('[data-testid=media-seek]').boundingBox()
+    const box = await win.locator('[data-testid=media-seek-bar]').boundingBox()
     await win.mouse.click(box.x + (box.width * to) / dur, box.y + box.height / 2)
   }
   await win.getByRole('button', { name: 'Pause video' }).click()
@@ -254,6 +255,12 @@ try {
   await seek(4)
   const sk = await waitOut((s) => s.video && Math.abs(s.video.t - 4) <= 0.6, 'output seeks to 4 s')
   check(true, `Seek to 4.0 s moves the output to ${sk.video.t.toFixed(2)} s`)
+  // A mouse click on the bar hands the keys back, so the arrows change slides again.
+  await sleep(200)
+  check(
+    await win.evaluate(() => !document.activeElement?.closest('[data-slot=slider]')),
+    'after a mouse click on the seek bar the slider no longer holds the focus'
+  )
   // The thumb keeps the released spot (never snaps back), and the arrow keys step 1 s.
   const thumb = win.locator('[aria-label="Seek video"]')
   check(Math.abs(Number(await thumb.getAttribute('aria-valuenow')) - 4) < 0.6, 'thumb at 4 s')
@@ -329,32 +336,112 @@ try {
   const level = win.getByTestId('live-volume')
   await level.fill('150')
   await waitSound('clip', (a) => a?.volume === 150, 'transport slider saves 150 to the deck on air')
-  // Deck settings follows the transport, and its Mute keeps the live level.
-  const panel = win.getByTestId('deck-sound-fields')
+  // Deck settings has no sound controls (the level of the deck on air is in the transport bar).
+  check(
+    (await win.getByTestId('deck-settings-section').count()) === 1 &&
+      (await win.getByTestId('deck-settings-section').getByTestId('deck-volume').count()) === 0 &&
+      (await win.getByTestId('deck-settings-section').getByTestId('deck-mute').count()) === 0,
+    'Deck settings has no volume or mute control'
+  )
+  // "Sound..." in the deck menu follows the transport, and its Mute keeps the live level.
+  await deck('clip').click({ button: 'right' })
+  await win.getByTestId('deck-menu').getByRole('menuitem', { name: 'Sound…' }).click()
+  const panel = win.getByTestId('deck-sound')
+  await panel.waitFor()
   const panelLevel = panel.getByTestId('deck-volume')
   await level.fill('160')
   await waitSound('clip', (a) => a?.volume === 160, 'transport slider saves 160')
+  check(
+    (
+      (await win.getByTestId('live-sound').locator('span[title]').first().getAttribute('title')) ??
+      ''
+    ).startsWith('Above 100% boosts'),
+    'the boost hint is on the transport level above 100%'
+  )
   await win.waitForFunction(
-    () => document.querySelector('[data-testid=deck-volume]')?.value === '160',
+    () =>
+      document.querySelector('[data-testid=deck-sound] [data-testid=deck-volume]')?.value === '160',
     null,
     { timeout: 5000 }
   )
-  check(true, 'Deck settings shows the level set on the transport')
+  check(true, 'Sound... shows the level set on the transport')
   await panel.getByTestId('deck-mute').click()
-  await waitSound('clip', (a) => a?.muted === true, 'Deck settings mute is saved')
-  check((await savedSound('clip')).volume === 160, 'Deck settings mute keeps volume 160')
+  await waitSound('clip', (a) => a?.muted === true, 'Sound... mute is saved')
+  check((await savedSound('clip')).volume === 160, 'Sound... mute keeps volume 160')
   check(
     (await level.inputValue()) === '160' && (await panelLevel.inputValue()) === '160',
-    'transport and Deck settings still show 160'
+    'transport and Sound... still show 160'
   )
   const dimmed = (loc) => loc.evaluate((el) => !!el.closest('.vol.muted'))
   check((await dimmed(level)) && (await dimmed(panelLevel)), 'muted levels are dimmed')
   check(await level.isEnabled(), 'a muted slider stays usable')
   await panel.getByTestId('deck-mute').click()
-  await waitSound('clip', (a) => a?.muted === false, 'Deck settings unmute is saved')
+  await waitSound('clip', (a) => a?.muted === false, 'Sound... unmute is saved')
   await win.waitForFunction(() => !document.querySelector('.vol.muted'), null, { timeout: 5000 })
+  await win.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
   await level.fill('150')
   await waitSound('clip', (a) => a?.volume === 150, 'transport slider back to 150')
+  // --- Wheel and the number field of the transport level ---
+  const num = win.getByTestId('live-volume-num')
+  const bar = level.locator('xpath=ancestor::*[@data-slot="slider-control"]')
+  const box = await bar.boundingBox()
+  await win.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await win.mouse.wheel(0, -100)
+  await waitSound('clip', (a) => a?.volume === 155, 'wheel up one notch is +5')
+  await win.keyboard.down('Shift')
+  await win.mouse.wheel(0, -100)
+  await win.keyboard.up('Shift')
+  await waitSound('clip', (a) => a?.volume === 156, 'Shift+wheel up one notch is +1')
+  await win.mouse.wheel(0, 200)
+  await waitSound('clip', (a) => a?.volume === 146, 'wheel down two notches is -10')
+  await win.keyboard.down('Control')
+  await win.mouse.wheel(0, -100)
+  await win.keyboard.up('Control')
+  await sleep(400)
+  check((await savedSound('clip')).volume === 146, 'Ctrl+wheel does not change the level')
+  const typeIn = async (text) => {
+    await num.click()
+    await win.keyboard.type(text)
+  }
+  await num.click()
+  check(
+    await num.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length),
+    'a click on the number selects its text'
+  )
+  check(
+    await win.evaluate(() => document.activeElement?.dataset.testid === 'live-volume-num'),
+    'the number field keeps its focus after the click (pointerup does not close it)'
+  )
+  await win.keyboard.type(' 90 ')
+  await win.keyboard.press('Enter')
+  await waitSound('clip', (a) => a?.volume === 90, 'Enter applies the typed percentage')
+  check(
+    await win.evaluate(() => document.activeElement?.dataset.testid !== 'live-volume-num'),
+    'Enter leaves the field'
+  )
+  await typeIn('20')
+  await win.keyboard.press('Escape')
+  await sleep(400)
+  check(
+    (await savedSound('clip')).volume === 90 && (await num.inputValue()) === '90',
+    'Escape restores the old level'
+  )
+  await typeIn('abc')
+  await win.keyboard.press('Enter')
+  await sleep(400)
+  check(
+    (await savedSound('clip')).volume === 90 && (await num.inputValue()) === '90',
+    'non-numeric text restores the old level'
+  )
+  await typeIn('1000')
+  await win.keyboard.press('Enter')
+  await waitSound('clip', (a) => a?.volume === 400, 'a number above the maximum is clamped to 400')
+  await typeIn('60')
+  await win.keyboard.press('Tab')
+  await waitSound('clip', (a) => a?.volume === 60, 'leaving the field applies it')
+  await level.fill('150')
+  await waitSound('clip', (a) => a?.volume === 150, 'transport level back to 150')
   // A 3-slide deck, so a key that leaked to the transport would move the position.
   await win.locator('.deck', { has: win.locator('.name', { hasText: /^sample$/ }) }).click()
   await media$.waitFor({ state: 'detached', timeout: 5000 })
@@ -396,10 +483,38 @@ try {
   )
   await liveMute.click()
   await waitSound('sample', (a) => a?.muted === false, 'mouse click unmutes')
-  await level.click()
+  // The number field: digits and Space stay in it; after Enter the next Space is Next again.
+  await win.getByTestId('live-volume-num').click()
+  await win.keyboard.type(' 70 ')
+  await win.keyboard.press('ArrowLeft')
+  await sleep(200)
+  check(
+    (await win.getByTestId('pos').textContent()) === '02 / 03',
+    'typing in the field keeps the slide'
+  )
+  await win.keyboard.press('Enter')
+  await waitSound('sample', (a) => a?.volume === 70, 'the typed level is saved to the deck on air')
+  await win.keyboard.press('Space')
+  await posIs('03 / 03')
+  await win.keyboard.press('ArrowLeft')
+  await posIs('02 / 03')
+  check(true, 'Space and arrows are Next and Prev again after Enter')
+  // A real mouse click on the slider (its bar: the input itself is under the thumb).
+  await level.locator('xpath=ancestor::*[@data-slot="slider-control"]').click()
   await win.keyboard.press('ArrowRight')
   await posIs('03 / 03')
   check(true, 'ArrowRight after a mouse use of the slider takes the next slide')
+  // A typed level that is not entered is never applied to another deck: it goes to the deck it was
+  // typed on when the field loses focus, and the next deck starts from its own level.
+  await num.click()
+  await win.keyboard.type('33')
+  await deck('clip').click()
+  await media$.waitFor()
+  await sleep(500)
+  check(
+    (await savedSound('clip')).volume === 150 && (await num.inputValue()) === '150',
+    'a typed level is not applied to the deck that comes on air next'
+  )
   await win.screenshot({ path: process.env.PPT_E2E_SHOT || path.join(userData, 'transport.png') })
   await deck('clip').click()
   await media$.waitFor()
@@ -411,6 +526,14 @@ try {
   check(
     (await level.isDisabled()) && (await liveMute.isDisabled()),
     'Off air disables the transport deck sound'
+  )
+  const offBox = await bar.boundingBox()
+  await win.mouse.move(offBox.x + offBox.width / 2, offBox.y + offBox.height / 2)
+  await win.mouse.wheel(0, -300)
+  await sleep(400)
+  check(
+    (await savedSound('clip')).volume === 150 && (await num.isDisabled()),
+    'a disabled level ignores the wheel and its number is not editable'
   )
 
   check(errors.length === 0, `no page errors (${errors.join(' | ')})`)

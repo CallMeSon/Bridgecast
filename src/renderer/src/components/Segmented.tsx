@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { RadioToggleGroup, RadioToggleItem, SegmentThumb } from './ui/toggle-group'
 
 interface Props<T extends string | number> {
   label: string
@@ -10,9 +11,10 @@ interface Props<T extends string | number> {
 }
 
 /**
- * Radio group of buttons (the .seg look of Transition): one tab stop, the arrows
- * move and choose inside it. The chosen segment also carries a bar, not fill alone.
- * A mouse click on the console gives the focus back, so the arrows stay with the slides.
+ * Radio group of buttons (the segmented look of Transition): one tab stop, the arrows
+ * move and choose inside it, wrap around, never empty. The chosen segment also carries a
+ * bold weight, not fill alone. A mouse click on the console gives the focus back, so the
+ * arrows stay with the slides.
  */
 export function Segmented<T extends string | number>({
   label,
@@ -23,7 +25,8 @@ export function Segmented<T extends string | number>({
   onChange
 }: Props<T>): React.JSX.Element {
   const seg = useRef<HTMLDivElement>(null)
-  // The chosen segment's fill is a thumb that glides between segments (app.css: data-glide).
+  const [thumb, setThumb] = useState<{ x: number; w: number } | null>(null)
+  // The chosen segment's fill is a thumb that glides between segments (SegmentThumb; data-glide hands the fill to it).
   useLayoutEffect(() => {
     const group = seg.current
     if (!group) return
@@ -31,58 +34,43 @@ export function Segmented<T extends string | number>({
       const on = group.querySelector<HTMLElement>('[aria-checked=true]')
       if (!on) return
       group.dataset.glide = ''
-      group.style.setProperty('--seg-x', `${on.offsetLeft}px`)
-      group.style.setProperty('--seg-w', `${on.offsetWidth}px`)
+      setThumb((t) =>
+        t && t.x === on.offsetLeft && t.w === on.offsetWidth
+          ? t
+          : { x: on.offsetLeft, w: on.offsetWidth }
+      )
     }
     place()
     const ro = new ResizeObserver(place)
     ro.observe(group)
     return () => ro.disconnect()
   }, [value, options.length])
-  const onKey = (e: React.KeyboardEvent): void => {
-    const dir =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown'
-        ? 1
-        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-          ? -1
-          : 0
-    if (!dir || disabled) return
-    e.preventDefault()
-    e.stopPropagation()
-    const at = options.findIndex((o) => o.value === value)
-    const to = (at + dir + options.length) % options.length
-    onChange(options[to].value)
-    seg.current?.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus()
-  }
+  // The library group speaks strings; the options may be numbers.
+  const keyOf = (v: T): string => String(v)
   return (
-    <div
+    <RadioToggleGroup
       ref={seg}
-      className="seg fill"
-      role="radiogroup"
+      fill
       aria-label={label}
       data-testid={testId}
-      onKeyDown={onKey}
+      value={keyOf(value)}
+      // A disabled group stays focusable and says why elsewhere; a press changes nothing.
+      readOnly={disabled}
+      onValueChange={(k) => {
+        const o = options.find((x) => keyOf(x.value) === k)
+        if (o && !disabled) onChange(o.value)
+      }}
     >
+      {thumb && <SegmentThumb x={thumb.x} w={thumb.w} />}
       {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
+        <RadioToggleItem
+          key={keyOf(o.value)}
+          value={keyOf(o.value)}
           aria-disabled={disabled || undefined}
-          tabIndex={value === o.value ? 0 : -1}
-          onClick={(e) => {
-            if (!disabled && o.value !== value) onChange(o.value)
-            // A mouse click (detail > 0) must not leave the focus here: on the console the
-            // next arrow key is Next/Prev slide, not a move inside this group. Keyboard users
-            // (Tab, then arrows) keep it, and so do dialogs and popovers, which own their keys.
-            if (e.detail > 0 && !e.currentTarget.closest('[role=dialog], [data-no-shortcuts]'))
-              e.currentTarget.blur()
-          }}
         >
           {o.label}
-        </button>
+        </RadioToggleItem>
       ))}
-    </div>
+    </RadioToggleGroup>
   )
 }

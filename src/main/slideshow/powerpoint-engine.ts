@@ -68,6 +68,10 @@ interface PowerPointEngineOptions {
   exists?: (file: string) => boolean
   /** Screen DPI (96 = 100 %) used to turn Canvas pixels into points. */
   dpi?: () => number
+  /** Initial parking coordinates (physical px) for the Windows DWM mirror window. */
+  mirrorAt?: { x: number; y: number }
+  /** Override `process.platform` in tests. */
+  platform?: NodeJS.Platform
   /** macOS: folder the helper copies each deck into before PowerPoint opens it (PowerPoint's sandbox asks once per folder). */
   workDir?: string
   /** Called when the helper cannot start. */
@@ -92,6 +96,7 @@ const EDIT_MS = 30_000
 interface Live {
   child: BridgeChild
   client: BridgeClient
+  sessions: Map<string, EngineSession>
   /** `shutdown()` asked for this exit: no `exited` event. */
   stopping: boolean
   exited: boolean
@@ -109,6 +114,7 @@ export class PowerPointEngine implements SlideShowEngine {
   private posCbs: ((p: EnginePosition) => void)[] = []
   private errCbs: ((e: EngineError) => void)[] = []
   private exitCbs: (() => void)[] = []
+  private mirrorFailedCbs: ((deckId: string) => void)[] = []
   private live: Live | null = null
   private startError: string | null = null
   /** Named pipe of the PowerPoint audio (48 kHz stereo float), when the loopback capture works. */
@@ -119,15 +125,24 @@ export class PowerPointEngine implements SlideShowEngine {
   private restoredAtStart = false
   /** Why the app cannot control the PowerPoint sound (copy for the operator), or null. */
   audioNote: string | null = null
+  private mirrorAt: { x: number; y: number }
 
-  constructor(private opts: PowerPointEngineOptions) {}
+  constructor(private opts: PowerPointEngineOptions) {
+    this.mirrorAt = opts.mirrorAt ?? { x: -2120, y: 0 }
+  }
+
+  private isWin(): boolean {
+    return (this.opts.platform ?? process.platform) === 'win32'
+  }
 
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
   on(ev: 'exited', cb: () => void): void
-  on(ev: 'position' | 'error' | 'exited', cb: never): void {
+  on(ev: 'mirrorFailed', cb: (deckId: string) => void): void
+  on(ev: 'position' | 'error' | 'exited' | 'mirrorFailed', cb: never): void {
     if (ev === 'position') this.posCbs.push(cb)
     else if (ev === 'error') this.errCbs.push(cb)
+    else if (ev === 'mirrorFailed') this.mirrorFailedCbs.push(cb)
     else this.exitCbs.push(cb)
   }
 
@@ -161,6 +176,7 @@ export class PowerPointEngine implements SlideShowEngine {
     const live: Live = {
       child,
       client,
+      sessions: new Map(),
       stopping: false,
       exited: false,
       heard: false
@@ -250,6 +266,21 @@ export class PowerPointEngine implements SlideShowEngine {
       }
       return
     }
+    if (e.event === 'mirrorClosed') {
+      const deckId = (e as Record<string, unknown>).deckId
+      if (typeof deckId === 'string') {
+        const s = live.sessions.get(deckId)
+        if (s && s.captureId !== undefined) s.captureId = null
+      }
+      return
+    }
+    if (e.event === 'mirrorFailed') {
+      const deckId = (e as Record<string, unknown>).deckId
+      if (typeof deckId === 'string') {
+        for (const cb of this.mirrorFailedCbs) cb(deckId)
+      }
+      return
+    }
     if (e.event === 'error') {
       const err: EngineError = {
         message: typeof e.message === 'string' ? e.message : 'The slide show reported an error.',
@@ -274,6 +305,7 @@ export class PowerPointEngine implements SlideShowEngine {
           x: this.at.x,
           y: this.at.y,
           behind: true,
+          ...(this.isWin() ? { mirrorX: this.mirrorAt.x, mirrorY: this.mirrorAt.y } : {}),
           ...(this.opts.workDir ? { workDir: this.opts.workDir } : {})
         },
         OPEN_MS
@@ -299,20 +331,29 @@ export class PowerPointEngine implements SlideShowEngine {
     this.reportAudio()
     if (this.audioMode === 'fallback') void this.setVolume(this.volume).catch(() => {})
     const call = async (cmd: 'next' | 'prev' | 'goto' | 'close', args: object): Promise<void> => {
+      if (cmd === 'close') live.sessions.delete(deckId)
       if (this.live !== live || live.exited) {
         throw new BridgeError('exited', 'The slide show helper stopped.')
       }
       await live.client.request(cmd, { deckId, ...args }, MOVE_MS)
     }
-    return {
+    const captureId = this.isWin()
+      ? typeof res.captureId === 'string' && res.captureId
+        ? res.captureId
+        : null
+      : undefined
+    const session: EngineSession = {
       deckId,
       windowId,
+      ...(captureId !== undefined ? { captureId } : {}),
       ...(isCropRect(res.crop) ? { crop: res.crop } : {}),
       next: () => call('next', {}),
       prev: () => call('prev', {}),
       goto: (index) => call('goto', { index }),
       close: () => call('close', {})
     }
+    live.sessions.set(deckId, session)
+    return session
   }
 
   /** Liveness check; an unanswered ping makes the manager fall back. Resolves at once when nothing runs. */
@@ -347,7 +388,26 @@ export class PowerPointEngine implements SlideShowEngine {
   /** Where show windows sit (physical px): later opens use it and open shows are placed now. */
   async setPlacement(x: number, y: number, live: UnderOutput | null): Promise<void> {
     this.at = { x, y }
-    if (this.live) await this.live.client.request('move', { x, y, ...live }, MOVE_MS)
+    if (this.live && !this.live.exited) {
+      await this.live.client.request(
+        'move',
+        {
+          x,
+          y,
+          ...live,
+          ...(this.isWin() ? { mirrorX: this.mirrorAt.x, mirrorY: this.mirrorAt.y } : {})
+        },
+        MOVE_MS
+      )
+    }
+  }
+
+  /** Updates the parked mirror window coordinates (physical px) for future opens and live shows. */
+  async setMirrorAt(x: number, y: number): Promise<void> {
+    this.mirrorAt = { x, y }
+    if (this.live && !this.live.exited) {
+      await this.live.client.request('moveMirror', { mirrorX: x, mirrorY: y }, MOVE_MS)
+    }
   }
 
   /** Opens the deck's working copy (`edit.pptx`) in a normal PowerPoint window. */

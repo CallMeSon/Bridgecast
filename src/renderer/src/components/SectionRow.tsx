@@ -1,14 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  DotsThreeVerticalIcon,
-  PencilSimpleIcon,
-  TrashIcon
-} from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, EllipsisVertical, Pencil, Trash2 } from 'lucide-react'
 import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
-import { onMenuKeyDown, useContextMenu } from './menuNav'
+import { ContextMenu } from './ui/context-menu'
+import { DropdownMenuItem } from './ui/dropdown-menu'
+import { Input } from './ui/input'
+import * as m from 'motion/react-m'
+import { useReducedMotion } from './ui/motion-look'
 
 export interface SectionMenuAt {
   sectionId: string
@@ -34,39 +32,39 @@ export function SectionMenu({
   onRemove(): void
   onClose(): void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useContextMenu(ref, `.decks [data-section-id="${CSS.escape(at.sectionId)}"]`, onClose)
   return (
-    <div
-      ref={ref}
-      className="menu ctx-menu"
-      role="menu"
+    <ContextMenu
+      at={at}
+      onClose={onClose}
+      returnTo={(doc) =>
+        doc.querySelector<HTMLElement>(`.decks [data-section-id="${CSS.escape(at.sectionId)}"]`)
+      }
       aria-label="Section menu"
-      data-no-shortcuts
-      onKeyDown={onMenuKeyDown}
-      style={{ left: at.x, top: at.y }}
       data-testid="section-menu"
     >
-      <button role="menuitem" onClick={onRename}>
-        <PencilSimpleIcon className="chk" size={16} />
+      <DropdownMenuItem icon={<Pencil size={16} />} shortcut="F2" onClick={onRename}>
         Rename…
-        <kbd className="opt">F2</kbd>
-      </button>
-      <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
-        <ArrowUpIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowUp size={16} />}
+        shortcut="Alt+↑"
+        disabled={!canUp}
+        onClick={() => onMove(-1)}
+      >
         Move up
-        <kbd className="opt">Alt+↑</kbd>
-      </button>
-      <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
-        <ArrowDownIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowDown size={16} />}
+        shortcut="Alt+↓"
+        disabled={!canDown}
+        onClick={() => onMove(1)}
+      >
         Move down
-        <kbd className="opt">Alt+↓</kbd>
-      </button>
-      <button role="menuitem" className="danger" onClick={onRemove}>
-        <TrashIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<Trash2 size={16} />} onClick={onRemove}>
         Remove section
-      </button>
-    </div>
+      </DropdownMenuItem>
+    </ContextMenu>
   )
 }
 
@@ -118,9 +116,8 @@ export function SectionRenameRow({
   return (
     <div className="section rename" data-no-shortcuts data-testid="rename-section">
       <span className="tag">SECTION</span>
-      <input
+      <Input
         ref={input}
-        className="text-input"
         aria-label={`New name for section ${section.name}`}
         value={value}
         maxLength={DECK_NAME_MAX}
@@ -182,8 +179,9 @@ export function SectionRow({
   onDragLeave(): void
   onDrop(e: React.DragEvent<HTMLButtonElement>): void
 }): React.JSX.Element {
+  const layout = useReducedMotion() ? false : 'position'
   return (
-    <div className="deck-row section-row">
+    <m.div layout={layout} className="deck-row section-row">
       <button
         className={'section' + (dragging ? ' dragging' : '') + (over ? ' over' : '')}
         data-section-id={section.id}
@@ -216,8 +214,8 @@ export function SectionRow({
         data-testid="section-more"
         onClick={onOptions}
       >
-        <DotsThreeVerticalIcon size={18} weight="bold" />
+        <EllipsisVertical size={18} strokeWidth={2.5} />
       </button>
-    </div>
+    </m.div>
   )
 }

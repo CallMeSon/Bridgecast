@@ -489,8 +489,12 @@ try {
     await win.keyboard.press('End')
     check('keyboard: End goes to Reset layout', (await focused()) === 'Reset layout')
     await win.keyboard.press('Home')
-    // Default, Audio, Compact, Save current layout as..., then the Panels.
-    for (let i = 0; i < 4; i++) await win.keyboard.press('ArrowDown')
+    // Arrow down to a panel row (a disabled row is a stop too: it keeps its reason readable).
+    const arrowTo = async (name) => {
+      for (let i = 0; i < 14 && (await focused()) !== name; i++)
+        await win.keyboard.press('ArrowDown')
+    }
+    await arrowTo('program')
     check('keyboard: reached Program', (await focused()) === 'program')
     await win.keyboard.press(' ')
     await win.keyboard.press('Enter')
@@ -499,7 +503,7 @@ try {
       'keyboard: Space/Enter on Program do nothing',
       (await menu.count()) === 1 && (await ids()).length === 6
     )
-    for (let i = 0; i < 6; i++) await win.keyboard.press('ArrowDown')
+    await arrowTo('audio')
     check('keyboard: reached Audio', (await focused()) === 'audio')
     await win.keyboard.press(' ')
     await sleep(500)

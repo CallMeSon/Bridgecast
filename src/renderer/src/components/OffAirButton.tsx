@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { listenOperatorWindows } from '../operator-windows'
+import { useRef, useState } from 'react'
+import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 
 interface Props {
   /** The event on air; named in the question so the operator knows which show ends. */
@@ -7,127 +8,82 @@ interface Props {
   /** Takes the show off air (the reducer's offAir action). */
   onConfirm(): void
   testId: string
-  /**
-   * Header: the button stays and the question drops under it as a popover (the 52px bar has
-   * no room for an inline question).
-   */
+  /** Header: the button gets a margin on its left, apart from the output chips. */
   popover?: boolean
 }
 
 /**
- * Off air: a secondary button that asks before it ends the show. The question is an inline
- * region that replaces the button (no modal); in the header (`popover`) it drops under it. While it is open it owns the keyboard: Esc
- * cancels it, and no other key reaches Home or the console shortcuts.
+ * Off air: a button that asks before it ends the show. The question is a centred modal alert
+ * (Base UI AlertDialog, the look of every dialog). While it is open the console and Home
+ * shortcuts stand aside (`MODAL` in App.tsx, Home's own guard); Esc and Cancel close it, a click
+ * outside does nothing, and focus goes back to the button.
  */
 export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): React.JSX.Element {
   const [asking, setAsking] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
-  // Focus goes back to the button only when the question is dismissed, not when it is confirmed.
+  // Focus goes back to the button only when the question is dismissed, not when it is confirmed
+  // (the button leaves with the show).
   const restore = useRef(false)
-  const region = useRef<HTMLElement>(null)
-  const questionId = useId()
-
-  useEffect(() => {
-    if (asking) {
-      cancel.current?.focus()
-      return
-    }
-    if (restore.current) {
-      restore.current = false
-      button.current?.focus()
-    }
-  }, [asking])
-
-  useEffect(() => {
-    if (!asking) return
-    // Capture on window: this runs before Home's and the console's bubbling key listeners.
-    const owns = (e: KeyboardEvent): void => {
-      e.stopPropagation()
-      if (e.key !== 'Escape') return
-      e.preventDefault()
-      restore.current = true
-      setAsking(false)
-    }
-    return listenOperatorWindows('keydown', owns, true)
-  }, [asking])
-
-  useEffect(() => {
-    if (!asking) return
-    // A click outside the question closes it without dispatching, so the console keys come back
-    // at once. Focus is not moved back to the button in that case.
-    const away = (e: PointerEvent): void => {
-      if (region.current?.contains(e.target as Node)) return
-      setAsking(false)
-    }
-    return listenOperatorWindows('pointerdown', away, true)
-  }, [asking])
 
   const trigger = (
-    <button
+    <Button
       ref={button}
-      type="button"
-      className="btn alert"
-      aria-expanded={popover ? asking : undefined}
-      onClick={() => setAsking((a) => !a)}
+      variant="destructive"
+      size={popover ? 'sm' : 'default'}
       data-testid={testId}
-    >
-      Off air
-    </button>
-  )
-  if (!asking) return popover ? <span className="offair-pop">{trigger}</span> : trigger
-
-  const question = (
-    <div
-      ref={popover ? undefined : (region as React.RefObject<HTMLDivElement>)}
-      className="offair-confirm"
-      role="alertdialog"
-      aria-labelledby={questionId}
-      data-no-shortcuts
-      data-testid={`${testId}-confirm`}
-      // Focus moving out of the question (Tab past it, or a click on something unfocusable that
-      // drops focus) closes it, as a click outside does; focus is left where the operator put it.
-      onBlur={(e) => {
-        const keep = popover ? region.current : e.currentTarget
-        if (keep?.contains(e.relatedTarget as Node | null)) return
-        setAsking(false)
+      onClick={() => {
+        restore.current = false
+        setAsking(true)
       }}
     >
-      <p id={questionId}>
-        {`Take ${eventName || 'this event'} off air? The output goes to STANDBY.`}
-      </p>
-      <span className="actions">
-        <button
-          type="button"
-          className="btn alert"
-          onClick={() => {
-            setAsking(false)
-            onConfirm()
-          }}
-          data-testid={`${testId}-yes`}
-        >
-          Off air
-        </button>
-        <button
-          ref={cancel}
-          type="button"
-          className="btn"
-          onClick={() => {
-            restore.current = true
-            setAsking(false)
-          }}
-        >
-          Cancel
-        </button>
-      </span>
-    </div>
+      Off air
+    </Button>
   )
-  if (!popover) return question
-  // The wrapper is the region: a press on the button itself is not "outside".
   return (
-    <span ref={region as React.RefObject<HTMLSpanElement>} className="offair-pop">
-      {trigger}
-      {question}
-    </span>
+    <>
+      {popover ? <span className="offair-pop">{trigger}</span> : trigger}
+      <Dialog
+        alert
+        open={asking}
+        onOpenChange={(open) => {
+          if (open) return
+          restore.current = true
+          setAsking(false)
+        }}
+      >
+        <DialogContent
+          initialFocus={cancel}
+          finalFocus={() => (restore.current ? button.current : false)}
+          data-testid={`${testId}-confirm`}
+        >
+          <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>
+          <DialogDescription>The output goes to STANDBY.</DialogDescription>
+          <div className="modal-actions">
+            <Button
+              ref={cancel}
+              variant="outline"
+              onClick={() => {
+                restore.current = true
+                setAsking(false)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                restore.current = false
+                setAsking(false)
+                onConfirm()
+              }}
+              data-testid={`${testId}-yes`}
+            >
+              Take off air
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

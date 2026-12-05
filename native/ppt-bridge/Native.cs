@@ -51,6 +51,33 @@ namespace PptBridge
             DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE), DWMWA_COLOR_DEFAULT = unchecked((int)0xFFFFFFFF);
 
         [StructLayout(LayoutKind.Sequential)]
+        public struct RECT
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
+        public struct THUMBNAIL_PROPERTIES
+        {
+            public int dwFlags;
+            public RECT rcDestination, rcSource;
+            public byte opacity;
+            public int fVisible, fSourceClientAreaOnly;
+        }
+
+        public const int DWM_TNP_RECTDESTINATION = 0x1, DWM_TNP_OPACITY = 0x4, DWM_TNP_VISIBLE = 0x8, DWM_TNP_SOURCECLIENTAREAONLY = 0x10;
+
+        [DllImport("dwmapi.dll")] public static extern int DwmRegisterThumbnail(IntPtr dst, IntPtr src, out IntPtr id);
+        [DllImport("dwmapi.dll")] public static extern int DwmUnregisterThumbnail(IntPtr id);
+        [DllImport("dwmapi.dll")] public static extern int DwmUpdateThumbnailProperties(IntPtr id, ref THUMBNAIL_PROPERTIES props);
+
+        public delegate void WinEventProc(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+        [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc, WinEventProc lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+        [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hWinEventHook);
+        public const uint EVENT_OBJECT_DESTROY = 0x8001, EVENT_OBJECT_HIDE = 0x8003;
+        public const int OBJID_WINDOW = 0, WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
+
+        [StructLayout(LayoutKind.Sequential)]
         public struct WINDOWPLACEMENT
         {
             public int length, flags, showCmd, ptMinX, ptMinY, ptMaxX, ptMaxY, left, top, right, bottom;

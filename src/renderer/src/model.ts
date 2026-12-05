@@ -467,23 +467,6 @@ export function reorderTarget(
   return to !== null && to >= 0 && to < count ? to : null
 }
 
-/** Roving focus inside a menu: the index to focus for a key, or null for other keys. */
-export function menuFocusTarget(key: string, current: number, count: number): number | null {
-  if (count <= 0) return null
-  switch (key) {
-    case 'ArrowDown':
-      return (current + 1) % count
-    case 'ArrowUp':
-      return (current - 1 + count) % count
-    case 'Home':
-      return 0
-    case 'End':
-      return count - 1
-    default:
-      return null
-  }
-}
-
 /**
  * Words for a deck whose sound is not the default (shown on its row, so the
  * operator sees it without opening the menu); null while it plays at full volume.

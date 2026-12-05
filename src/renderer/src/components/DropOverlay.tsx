@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { UploadSimpleIcon } from '@phosphor-icons/react'
+import { Upload } from 'lucide-react'
 import { hasFiles } from '../model'
 
 export interface DroppedItems {
@@ -112,7 +112,7 @@ export function DropOverlay({
       aria-hidden={!on || disabled}
     >
       <span>
-        <UploadSimpleIcon className="ph" size={22} />
+        <Upload className="ph" size={22} />
         Drop files to add them as decks
       </span>
     </div>

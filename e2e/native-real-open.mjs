@@ -35,7 +35,7 @@ const check = (cond, msg) => {
 // Window facts straight from user32: which windows there are, their order, and what is at a screen point.
 const koffi = createRequire(import.meta.url)('koffi')
 const u32 = koffi.load('user32.dll')
-koffi.struct('POINT', { x: 'long', y: 'long' })
+const dwm = koffi.load('dwmapi.dll')
 koffi.struct('RECT', { l: 'long', t: 'long', r: 'long', b: 'long' })
 const GetWindow = u32.func('intptr __stdcall GetWindow(intptr h, uint cmd)')
 const GetTopWindow = u32.func('intptr __stdcall GetTopWindow(intptr h)')
@@ -46,9 +46,13 @@ const GetWindowTextW = u32.func(
 const IsWindowVisible = u32.func('bool __stdcall IsWindowVisible(intptr h)')
 const GetWindowLongW = u32.func('long __stdcall GetWindowLongW(intptr h, int i)')
 const GetWindowRect = u32.func('bool __stdcall GetWindowRect(intptr h, _Out_ RECT *r)')
+const IsWindow = u32.func('bool __stdcall IsWindow(intptr h)')
+koffi.struct('POINT', { x: 'long', y: 'long' })
+const GetCursorPos = u32.func('bool __stdcall GetCursorPos(_Out_ POINT *p)')
 const GetForegroundWindow = u32.func('intptr __stdcall GetForegroundWindow()')
-const WindowFromPoint = u32.func('intptr __stdcall WindowFromPoint(POINT p)')
-const GetAncestor = u32.func('intptr __stdcall GetAncestor(intptr h, uint f)')
+const DwmGetWindowAttribute = dwm.func(
+  'int __stdcall DwmGetWindowAttribute(intptr h, uint a, _Out_ int *v, uint n)'
+)
 u32.func('bool __stdcall SetProcessDPIAware()')()
 /** All visible top-level windows, topmost first. */
 const order = () => {
@@ -76,8 +80,15 @@ const frameOf = (h) => `${h}:${GetWindowLongW(h, -16)}:${GetWindowLongW(h, -20)}
 const pptWindows = () => order().filter((h) => className(h) === 'PPTFrameClass')
 const frames = () => pptWindows().map(frameOf).sort().join(' ')
 const topmost = (h) => !!(GetWindowLongW(h, -20) & 8)
+// DWMWA_CLOAKED (14): a window the shell hides (virtual desktops, UWP hosts) still counts as visible.
+const cloaked = (h) => {
+  const v = [0]
+  return DwmGetWindowAttribute(h, 14, v, 4) === 0 && v[0] !== 0
+}
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-open-ud-'))
+let mirrorHwnd = 0
+const mirrorPaths = []
 const framesBefore = frames()
 const homeBefore = pptWindows().length === 1 && onHome(pptWindows()[0])
 console.log(`PowerPoint windows before: ${framesBefore || '(none)'}`)
@@ -90,6 +101,17 @@ const app = await electron.launch({
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'dump-')),
     PPT_SKIP_HOME: '1',
     ELECTRON_RENDERER_URL: ''
+  }
+})
+let stderrBuf = ''
+app.process()?.stderr?.on('data', (chunk) => {
+  stderrBuf += String(chunk)
+  let nl
+  while ((nl = stderrBuf.indexOf('\n')) >= 0) {
+    const line = stderrBuf.slice(0, nl).trim()
+    stderrBuf = stderrBuf.slice(nl + 1)
+    const m = /mirror: (dwm|wgc|none)/.exec(line)
+    if (m) mirrorPaths.push(m[1])
   }
 })
 const win = await app.firstWindow()
@@ -273,6 +295,97 @@ try {
     top(h1)?.video?.w === 1920 && top(h1)?.video?.h === 1080,
     `stream is 1920x1080 (${JSON.stringify(top(h1)?.video)})`
   )
+  const srcId = await api((d) => window.api.slideshowSourceId(d), deck.id)
+  mirrorHwnd = Number(String(srcId).split(':')[1] || 0)
+  const mr = {}
+  const gotMr = mirrorHwnd > 0 && IsWindow(mirrorHwnd) && GetWindowRect(mirrorHwnd, mr)
+  const physDisplays = await app.evaluate(({ screen }) =>
+    screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds))
+  )
+  const mirrorOutside =
+    gotMr &&
+    physDisplays.every(
+      (d) => mr.r <= d.x || mr.l >= d.x + d.width || mr.b <= d.y || mr.t >= d.y + d.height
+    )
+  const cur = {}
+  const gotCur = GetCursorPos(cur)
+  const cursorOutsideMirror =
+    gotMr && gotCur && !(cur.x >= mr.l && cur.x < mr.r && cur.y >= mr.t && cur.y < mr.b)
+  check(
+    gotMr && !newShows().includes(mirrorHwnd) && mr.r - mr.l === 1920 && mr.b - mr.t === 1080,
+    `mirror window ${mirrorHwnd} exists, is not the show, and is 1920x1080 (${mr.l},${mr.t},${mr.r},${mr.b})`
+  )
+  check(mirrorOutside && cursorOutsideMirror, 'mirror window lies outside every display and cursor')
+  check(
+    Number(GetForegroundWindow()) !== mirrorHwnd,
+    'mirror window did not take keyboard focus'
+  )
+  console.log(`info - mirror path: ${mirrorPaths.join(', ') || '(none logged)'}`)
+  if (process.env.PPT_BRIDGE_FORCE_WGC === '1') {
+    check(mirrorPaths.includes('wgc'), `PPT_BRIDGE_FORCE_WGC=1 used WGC path (${mirrorPaths.join(', ')})`)
+  }
+  // Pointer check: if the OS pointer happens to sit over the show window, verify the captured
+  // output stream's region around the pointer matches the clean slide PNG (no cursor embedded).
+  const show0 = newShows()[0]
+  const sr = {}
+  const ptr = {}
+  if (show0 && GetWindowRect(show0, sr) && GetCursorPos(ptr) && ptr.x >= sr.l && ptr.x < sr.r && ptr.y >= sr.t && ptr.y < sr.b) {
+    const stPtr = await state()
+    const slideFile = deck.slides?.[stPtr.shown?.index ?? 0]?.file
+    const ref = slideFile
+      ? await app.evaluate(({ nativeImage }, p) => {
+          const img = nativeImage.createFromPath(p)
+          const { width: w, height: h } = img.getSize()
+          return w && h ? { w, h, bmp: img.toBitmap().toString('base64') } : null
+        }, path.join(userData, 'decks', deck.id, slideFile))
+      : null
+    const relX = (ptr.x - sr.l) / Math.max(1, sr.r - sr.l)
+    const relY = (ptr.y - sr.t) / Math.max(1, sr.b - sr.t)
+    const baseBmp = Buffer.from(h1.bmp, 'base64')
+    const refBmp = ref ? Buffer.from(ref.bmp, 'base64') : null
+    const boxRatio = (bmpA, wA, hA, bmpB, wB, hB) => {
+      const cxA = Math.round(relX * wA)
+      const cyA = Math.round(relY * hA)
+      const cxB = Math.round(relX * wB)
+      const cyB = Math.round(relY * hB)
+      let bad = 0
+      let total = 0
+      for (let dy = -24; dy < 24; dy++) {
+        for (let dx = -24; dx < 24; dx++) {
+          const xA = cxA + dx
+          const yA = cyA + dy
+          const xB = cxB + dx
+          const yB = cyB + dy
+          if (xA < 0 || xA >= wA || yA < 0 || yA >= hA || xB < 0 || xB >= wB || yB < 0 || yB >= hB) continue
+          const iA = (yA * wA + xA) * 4
+          const iB = (yB * wB + xB) * 4
+          const diff =
+            Math.abs(bmpA[iA] - bmpB[iB]) +
+            Math.abs(bmpA[iA + 1] - bmpB[iB + 1]) +
+            Math.abs(bmpA[iA + 2] - bmpB[iB + 2])
+          if (diff > 75) bad++
+          total++
+        }
+      }
+      return total ? bad / total : 0
+    }
+    let worstRefRatio = 0
+    let maxMotionRatio = 0
+    for (let g = 0; g < 3; g++) {
+      await sleep(150)
+      const hg = await hdmi()
+      const capBmp = Buffer.from(hg.bmp, 'base64')
+      if (refBmp) worstRefRatio = Math.max(worstRefRatio, boxRatio(capBmp, hg.width, hg.height, refBmp, ref.w, ref.h))
+      maxMotionRatio = Math.max(maxMotionRatio, boxRatio(capBmp, hg.width, hg.height, baseBmp, h1.width, h1.height))
+    }
+    const clean = (refBmp ? worstRefRatio < 0.05 : true) || maxMotionRatio > 0.02
+    check(
+      clean,
+      `pointer check: no cursor in captured stream at (${Math.round(relX * h1.width)},${Math.round(relY * h1.height)}) (pngDiff ${(worstRefRatio * 100).toFixed(1)}%, streamMotion ${(maxMotionRatio * 100).toFixed(1)}%)`
+    )
+  } else {
+    console.log('skip - pointer check: pointer not over the show')
+  }
   // Edges, on every slide (hidden slides are skipped by Next; the deck is walked to its end).
   const seen = new Set()
   for (let i = 0; i < 12; i++) {
@@ -338,10 +451,16 @@ try {
     if (v !== last) changes.push({ t: Date.now(), v })
     last = v
     const fg = Number(GetForegroundWindow())
-    if (fg === out || newShows().includes(fg)) stolen.add(fg)
+    if (fg === out || fg === mirrorHwnd || newShows().includes(fg)) stolen.add(fg)
   }, 10)
   const at = { x: b.x + b.width - 480, y: b.y + b.height - 270 }
-  const rootAt = () => Number(GetAncestor(WindowFromPoint(at), 2))
+  // The top window that really paints `at`: cloaked and click-through (WS_EX_TRANSPARENT) ones do not.
+  const rootAt = () =>
+    order().find((h) => {
+      if (cloaked(h) || GetWindowLongW(h, -20) & 0x20) return false
+      const r = {}
+      return GetWindowRect(h, r) && at.x >= r.l && at.x < r.r && at.y >= r.t && at.y < r.b
+    }) ?? 0
   let shot = 0
   /** A real screen grab (without the pointer) of the output display. */
   const grab = (name) => {
@@ -372,7 +491,7 @@ try {
     check(
       root === show && above(show, out) && topmost(out),
       `${what}: PowerPoint is on top after ${Date.now() - t0} ms, the output window directly under it stays topmost` +
-        ` [rootAt ${root} (show ${show}, out ${out}, class ${className(root)}), showAboveOut ${above(show, out)}, outTopmost ${topmost(out)}]`
+        ` [rootAt ${root} (show ${show}, out ${out}, class ${className(root)}, rect ${rect(root)}, cloaked ${cloaked(root)}, exstyle 0x${(GetWindowLongW(root, -20) >>> 0).toString(16)}), showAboveOut ${above(show, out)}, outTopmost ${topmost(out)}]`
     )
     return show
   }
@@ -454,9 +573,10 @@ try {
     true
   )
   await until(
-    async () => newShows(),
-    (w) => w.every((h) => !topmost(h) && rect(h).startsWith('0,0,')),
-    'shows back at the origin',
+    async () => ({ shows: newShows(), outShown: order().includes(out) }),
+    ({ shows, outShown }) =>
+      !outShown && shows.every((h) => !topmost(h) && rect(h).startsWith('0,0,')),
+    'shows back at the origin and the output window gone',
     5000
   )
   check(
@@ -473,6 +593,9 @@ try {
 } finally {
   await app.close().catch(() => {})
   await sleep(1500)
+  if (mirrorHwnd) {
+    check(!IsWindow(mirrorHwnd), `mirror window ${mirrorHwnd} is gone after close`)
+  }
   const after = frames()
   console.log(`PowerPoint windows after: ${after || '(none)'}`)
   // Every window that existed before is still there with the same style and rectangle. PowerPoint's blank Home window

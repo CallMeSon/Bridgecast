@@ -5,14 +5,17 @@ const frame = (n: number): Frame => ({ width: 1, height: 1, data: new ArrayBuffe
 
 /** Virtual time. `step`: timers only fire on multiples of it (Windows: 15.625 ms). */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test rig: the inferred type is the point
-function fakeTime(step = 0) {
+function fakeTime(step = 0, lateEvery = 0) {
   let now = 0
+  let n = 0
   let pending: { at: number; fn: () => void } | null = null
   const timers = {
     now: () => now,
     setTimeout: vi.fn((fn: () => void, ms: number) => {
+      n++
       const at = now + Math.max(1, ms)
-      pending = { at: step ? Math.ceil(at / step) * step : at, fn }
+      const extra = step && lateEvery && n % lateEvery === 0 ? step : 0
+      pending = { at: (step ? Math.ceil(at / step) * step : at) + extra, fn }
       return 1 as unknown as ReturnType<typeof setTimeout>
     }),
     clearTimeout: vi.fn(() => {
@@ -43,8 +46,8 @@ function fakeTime(step = 0) {
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type -- test rig: the inferred type is the point
-function setup(fps = 30, step = 0) {
-  const time = fakeTime(step)
+function setup(fps = 30, step = 0, lateEvery = 0) {
+  const time = fakeTime(step, lateEvery)
   const sent: Frame[] = []
   const at: number[] = []
   const clock = new FrameClock(
@@ -59,12 +62,20 @@ function setup(fps = 30, step = 0) {
 }
 
 describe('FrameClock', () => {
-  it.each([30, 50, 60])('averages %i fps on 15.625 ms timer steps', (fps) => {
+  it.each([25, 29.97, 30, 50, 60])('averages %s fps on 15.625 ms timer steps', (fps) => {
     const { clock, sent, time } = setup(fps, 15.625)
     clock.start()
     clock.push(frame(1))
     time.run(10_000)
     expect(Math.abs(sent.length / 10 - fps)).toBeLessThan(fps / 100)
+  })
+
+  it('averages 30 fps with occasional late ticks on 15.625 ms steps', () => {
+    const { clock, sent, time } = setup(30, 15.625, 5)
+    clock.start()
+    clock.push(frame(1))
+    time.run(10_000)
+    expect(Math.abs(sent.length / 10 - 30)).toBeLessThan(0.3)
   })
 
   it('does not burst after a 500 ms stall', () => {

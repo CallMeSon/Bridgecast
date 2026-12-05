@@ -201,8 +201,8 @@ try {
           const po = b('Pop out')
           const cl = b('Close')
           return {
-            pop: !!po && po.type === 'button' && po.title === `Pop out ${title}` && vis(po),
-            close: !!cl && cl.type === 'button' && cl.title === `Close ${title}` && vis(cl),
+            pop: !!po && po.type === 'button' && vis(po),
+            close: !!cl && cl.type === 'button' && vis(cl),
             dockBack: !!b('Dock back')
           }
         },
@@ -213,6 +213,19 @@ try {
         info.pop && info.close && !info.dockBack,
         JSON.stringify(info)
       )
+      // The hover name is a tooltip now (it was the title): the same words, in the body.
+      for (const verb of ['Pop out', 'Close']) {
+        await win.getByRole('button', { name: `${verb} ${t}`, exact: true }).hover()
+        const tip = win.locator('[data-slot=tooltip-content]')
+        await tip.waitFor({ timeout: 3000 })
+        check(
+          `${t}: ${verb} names itself in a tooltip`,
+          (await tip.innerText()) === `${verb} ${t}`,
+          await tip.innerText()
+        )
+        await win.mouse.move(2, 2)
+        await tip.waitFor({ state: 'detached', timeout: 3000 })
+      }
     }
     // One Close per panel: the tab has no X of its own, and a middle click closes nothing.
     const tabX = await win.evaluate(
@@ -439,14 +452,23 @@ try {
       await sleep(300)
       const before = await programKey()
       await pop.evaluate(() => window.focus())
+      // What was open in main at each key (a failure then says whether the blocker was gone).
+      const open0 = () =>
+        win.evaluate(() =>
+          [...document.querySelectorAll('dialog[open], [data-slot][data-open]')]
+            .map((e) => e.getAttribute('data-slot') ?? e.tagName)
+            .join(',')
+        )
+      const seen = []
       for (const key of ['ArrowRight', ' ', 'b', 'f']) {
         await pop.keyboard.press(key)
+        seen.push(`${key.trim() || 'Space'}: [${await open0()}]`)
         await sleep(150)
       }
       check(
         `${name} open in main: pop-out keys do nothing`,
         (await programKey()) === before,
-        `${before} -> ${await programKey()}`
+        `${before} -> ${await programKey()}; open in main after each key: ${seen.join(' ')}`
       )
       await close()
       await sleep(300)
@@ -592,11 +614,17 @@ try {
       (await win.locator('[data-testid=add-web-dialog]').count()) === 0
     )
     const inert = await pop.evaluate(() => {
-      const scrim = document.querySelector('.modal-scrim').closest('body > *')
+      const scrim = document.querySelector('[data-slot=dialog-content]').closest('body > *')
       const others = [...document.body.children].filter(
         (e) => e !== scrim && !/^(SCRIPT|STYLE|LINK)$/.test(e.tagName)
       )
-      return { others: others.length, inert: others.filter((e) => e.inert).length }
+      // Base UI hides the rest from the virtual cursor (aria-hidden) and marks it; it leaves the
+      // empty live regions of dockview readable, which is how screen readers hear announcements.
+      const isInert = (e) =>
+        e.inert ||
+        (e.hasAttribute('data-base-ui-inert') &&
+          (e.getAttribute('aria-hidden') === 'true' || e.hasAttribute('aria-live')))
+      return { others: others.length, inert: others.filter(isInert).length }
     })
     check(
       'dialog in a pop-out makes the pop-out content inert, not only #root',
@@ -605,15 +633,83 @@ try {
     )
     check(
       '...and the main window stays usable',
-      await win.evaluate(() => !document.getElementById('root').inert)
+      await win.evaluate(() => {
+        const r = document.getElementById('root')
+        return !r.inert && !r.hasAttribute('data-base-ui-inert')
+      })
     )
-    await pop.locator('.modal-scrim').click({ position: { x: 4, y: 4 } })
+    await pop.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
     await sleep(300)
     check('the dialog closes on an outside click there', (await dlg.count()) === 0)
     check(
       'inert is lifted again',
-      await pop.evaluate(() => [...document.body.children].every((e) => !e.inert))
+      await pop.evaluate(() =>
+        [...document.body.children].every((e) => !e.inert && !e.hasAttribute('data-base-ui-inert'))
+      )
     )
+
+    // Tab and Shift+Tab stay inside a dialog of a pop-out, and the main window stays usable.
+    await pop.locator('[data-testid=deck-add]').click()
+    await pop.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'Add web page' }).click()
+    await dlg.waitFor({ timeout: 3000 })
+    // Base UI parks the focus on a guard when Tab leaves an end, then wraps it from a frame of
+    // the main window (not this one): wait for it to settle instead of racing two frame clocks.
+    const inDlg = async () => {
+      await sleep(80)
+      return pop.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              resolve(!!document.activeElement?.closest('[data-testid=add-web-dialog]'))
+            )
+          )
+      )
+    }
+    let trapped = true
+    for (let i = 0; i < 8; i++) {
+      await pop.keyboard.press('Tab')
+      trapped = trapped && (await inDlg())
+    }
+    check('Tab stays inside a dialog in a pop-out', trapped)
+    for (let i = 0; i < 8; i++) {
+      await pop.keyboard.press('Shift+Tab')
+      trapped = trapped && (await inDlg())
+    }
+    check('Shift+Tab stays inside a dialog in a pop-out', trapped)
+    const mainFree = await win.evaluate(async () => {
+      const probe = document.createElement('div')
+      probe.setAttribute('data-probe', '')
+      probe.style.cssText =
+        'position:fixed;left:40px;top:80px;width:120px;height:80px;overflow:auto;z-index:1'
+      probe.innerHTML = '<div style="height:600px">scroll</div>'
+      document.body.append(probe)
+      return { inert: !!document.getElementById('root')?.hasAttribute('data-base-ui-inert') }
+    })
+    await win.mouse.move(80, 120)
+    await win.mouse.wheel(0, 200)
+    await sleep(200)
+    const scrolled = await win.evaluate(() => {
+      const probe = document.querySelector('[data-probe]')
+      const top = probe.scrollTop
+      probe.remove()
+      return top
+    })
+    check(
+      'main window still scrolls while a pop-out dialog is open',
+      !mainFree.inert && scrolled > 0,
+      JSON.stringify({ ...mainFree, scrolled })
+    )
+    await win.getByTestId('view-chip').click()
+    check(
+      'main window still takes clicks while a pop-out dialog is open',
+      (await win.locator('[data-testid=view-menu]').count()) === 1
+    )
+    await win.keyboard.press('Escape')
+    await sleep(200)
+    check('the pop-out dialog is still open', (await dlg.count()) === 1)
+    await pop.keyboard.press('Escape')
+    await sleep(300)
+    check('Escape closes it there', (await dlg.count()) === 0)
 
     // Rename: Space types.
     const p0 = await programKey()
@@ -640,7 +736,11 @@ try {
     check(
       'closing the window with a dialog open: dialog gone, main not inert',
       (await win.locator('[data-testid=add-web-dialog]').count()) === 0 &&
-        (await win.evaluate(() => [...document.body.children].every((e) => !e.inert))) &&
+        (await win.evaluate(() =>
+          [...document.body.children].every(
+            (e) => !e.inert && !e.hasAttribute('data-base-ui-inert')
+          )
+        )) &&
         (await where('decks'))?.type === 'grid'
     )
     // The panel's own handlers still work in main after that.
@@ -663,6 +763,288 @@ try {
     check('...and no page error', pageErrors.length === errs0, pageErrors.slice(errs0).join(' | '))
   })
 
+  await section('Menus in a pop-out: keys, a 400x300 window, the window closing', async () => {
+    const pop = await popOut('decks')
+    await app.evaluate(({ BrowserWindow }, url) => {
+      BrowserWindow.getAllWindows()
+        .find((x) => x.webContents.getURL().startsWith(url))
+        ?.setSize(400, 300)
+    }, POPOUT_URL)
+    await sleep(600)
+    const p0 = await programKey()
+    await pop.locator('.deck').first().click({ button: 'right' })
+    const menu = pop.locator('[data-testid=deck-menu]')
+    await menu.waitFor({ timeout: 3000 })
+    await sleep(500)
+    const fit = await menu.evaluate((m) => {
+      const r = m.getBoundingClientRect()
+      return {
+        inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        // Too tall for the window: it scrolls inside, it is never cut off.
+        scrolls: m.scrollHeight > m.clientHeight,
+        w: innerWidth,
+        h: innerHeight
+      }
+    })
+    if (shots) await pop.screenshot({ path: path.join(shots, 'menu-popout-400x300.png') })
+    check('the window is 400x300', fit.w <= 400 && fit.h <= 300, JSON.stringify(fit))
+    check(
+      'a menu fits a 400x300 pop-out (and scrolls when it is taller)',
+      fit.inside,
+      JSON.stringify(fit)
+    )
+    // What a failing run needs to name the cause: the highlighted item, whether the menu was already
+    // gone before the first key, which window had the focus, and the menu and Program after each key.
+    const popFacts = () =>
+      pop.evaluate(() => {
+        const m = document.querySelector('[data-testid=deck-menu]')
+        const on = document.activeElement
+        return {
+          menus: document.querySelectorAll('[data-testid=deck-menu][data-open]').length,
+          item: (m?.querySelector('[data-highlighted]') ?? (m?.contains(on) ? on : null))
+            ?.textContent,
+          popFocus: document.hasFocus()
+        }
+      })
+    const mainFocus = () => win.evaluate(() => document.hasFocus())
+    const first = await popFacts()
+    const trace = []
+    const keysOk = await (async () => {
+      for (const k of [' ', 'ArrowRight', 'ArrowLeft', 'f', 'b', 'k', 'n', 'd']) {
+        await pop.keyboard.press(k)
+        trace.push(
+          `${k.trim() || 'Space'}: menus ${(await popFacts()).menus}, index ${(await program()).index}`
+        )
+      }
+      return (await programKey()) === p0 && (await menu.count()) === 1
+    })()
+    check(
+      'no show shortcut fires through an open menu in a pop-out (keys in the menu)',
+      keysOk,
+      `${await programKey()} vs ${p0}, menus ${await menu.count()}; before the first key: ${JSON.stringify(first)}, main hasFocus ${await mainFocus()}; after each key: ${trace.join(' | ')}`
+    )
+    // A key whose target is not the menu (focus elsewhere in the window) is held back as well.
+    const menusBody = (await popFacts()).menus
+    const p1 = await programKey()
+    await pop.evaluate(() => {
+      for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n', 'd'])
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+    await sleep(300)
+    check(
+      '...and a key aimed at the window body',
+      (await programKey()) === p1,
+      `${await programKey()} vs ${p1}; menus open when the keys were sent: ${menusBody}`
+    )
+    // A menu in the main window holds back keys of the pop-out, and the other way round.
+    await pop.keyboard.press('Escape')
+    await sleep(200)
+    check('Escape closes the menu in the pop-out', (await menu.count()) === 0)
+    await win.locator('[data-testid=view-chip]').click()
+    await win.locator('[data-testid=view-menu]').waitFor({ timeout: 3000 })
+    const p2 = await programKey()
+    await pop.evaluate(() => {
+      for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n', 'd'])
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    })
+    await sleep(300)
+    check(
+      'a View menu open in main holds back the keys of the pop-out',
+      (await programKey()) === p2,
+      `${await programKey()} vs ${p2}`
+    )
+    await win.keyboard.press('Escape')
+    // The window closes with a menu open: nothing is left in main, the panel is back.
+    await pop.locator('.deck').first().click({ button: 'right' })
+    await menu.waitFor({ timeout: 3000 })
+    const errs = pageErrors.length
+    await closeWindow()
+    await waitPopouts(0)
+    await sleep(600)
+    check(
+      'a menu of a pop-out closes with its window: none in main, panel docked back',
+      (await win.locator('[data-slot=menu-content]').count()) === 0 &&
+        (await where('decks'))?.type === 'grid' &&
+        pageErrors.length === errs
+    )
+  })
+
+  await section('Popovers and tooltips: one output popover, its keys, a pop-out', async () => {
+    // One output popover at a time; the chip it came from takes the focus back on Escape.
+    const p0 = await programKey()
+    const pops = win.locator('[data-testid=output-popover][data-open]')
+    await win.getByTestId('output-chip-hdmi').click()
+    await pops.first().waitFor({ timeout: 3000 })
+    await win.getByTestId('output-chip-omt').click()
+    await sleep(400)
+    check(
+      'one output popover at a time (the second chip replaces the first)',
+      (await pops.count()) === 1 && (await pops.first().getAttribute('data-popover')) === 'omt',
+      `${await pops.count()}`
+    )
+    // A Select inside it (the Sound popover has the audio device): Escape with its list open
+    // closes only the list; the next Escape closes the popover and the chip gets the focus back.
+    await win.getByTestId('output-chip-sound').click()
+    await win
+      .locator('[data-testid=output-popover][data-popover=sound][data-open]')
+      .waitFor({ timeout: 3000 })
+    const trigger = pops.first().locator('[data-slot=select-trigger]:not([disabled])').first()
+    check(
+      'the Sound popover has an enabled Select',
+      (await trigger.count()) === 1,
+      await pops.evaluateAll((e) => e.map((x) => x.dataset.popover).join(','))
+    )
+    if (await trigger.count()) {
+      await trigger.click()
+      const list = win.locator('[data-slot=select-content][data-open]')
+      await list.waitFor({ timeout: 3000 })
+      check(
+        'a Select list opens inside the popover and the popover stays',
+        (await pops.count()) === 1
+      )
+      await win.keyboard.press('Escape')
+      await sleep(300)
+      check(
+        'Escape with the list open closes only the list',
+        (await list.count()) === 0 && (await pops.count()) === 1
+      )
+    }
+    await win.keyboard.press('Escape')
+    await sleep(300)
+    check('Escape closes the popover', (await pops.count()) === 0)
+    check(
+      'Escape returns the focus to the chip',
+      await win.evaluate(
+        () => document.activeElement?.getAttribute('data-testid') === 'output-chip-sound'
+      )
+    )
+    // Opened by the keyboard: Tab goes into the popover (it is in the body, not beside the chip).
+    await win.keyboard.press('Enter')
+    await pops.first().waitFor({ timeout: 3000 })
+    await win.keyboard.press('Tab')
+    check(
+      'Tab from the chip goes into its popover',
+      await win.evaluate(() => !!document.activeElement?.closest('[data-testid=output-popover]'))
+    )
+    for (const key of [' ', 'ArrowRight', 'f', 'b', 'k', 'n']) await win.keyboard.press(key)
+    await sleep(300)
+    check('keys typed in the popover never reach the Program', (await programKey()) === p0)
+    await win.keyboard.press('Escape')
+    await sleep(300)
+
+    // 1024x640: each popover stays inside the window and scrolls when it is taller.
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()
+        .find(
+          (x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI')
+        )
+        ?.setContentSize(1024, 640)
+    })
+    await sleep(700)
+    for (const chip of ['hdmi', 'omt', 'ndi', 'sound', 'canvas']) {
+      await win.getByTestId(`output-chip-${chip}`).click()
+      const pop = win.locator(`[data-testid=output-popover][data-popover=${chip}]`)
+      await pop.waitFor({ timeout: 3000 })
+      await sleep(400)
+      const fit = await pop.evaluate((m) => {
+        const r = m.getBoundingClientRect()
+        return {
+          inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          scrolls: m.scrollHeight > m.clientHeight
+        }
+      })
+      check(`${chip} popover inside a 1024x640 window`, fit.inside, JSON.stringify(fit))
+      if (shots) await win.screenshot({ path: path.join(shots, `popover-${chip}-1024x640.png`) })
+      await win.keyboard.press('Escape')
+      await sleep(250)
+    }
+
+    // A tooltip in a pop-out: in the pop-out's body, no focus, Escape only closes it.
+    const pop = await popOut('decks')
+    const dockBack = pop.getByRole('button', { name: 'Dock back Decks', exact: true })
+    const focusBefore = await pop.evaluate(() => document.activeElement?.tagName)
+    await dockBack.hover()
+    const tip = pop.locator('[data-slot=tooltip-content]')
+    await tip.waitFor({ timeout: 3000 })
+    check(
+      'a tooltip in a pop-out sits in the pop-out, not in main',
+      (await tip.innerText()) === 'Dock back Decks' &&
+        (await win.locator('[data-slot=tooltip-content]').count()) === 0
+    )
+    check(
+      'a tooltip takes no focus',
+      (await pop.evaluate(() => document.activeElement?.tagName)) === focusBefore &&
+        (await tip.evaluate((e) => !e.contains(document.activeElement)))
+    )
+    const win0 = (await waitPopouts(1)).length
+    await pop.keyboard.press('Escape')
+    await tip.waitFor({ state: 'detached', timeout: 3000 })
+    check(
+      'Escape on a tooltip closes it and does nothing else',
+      (await programKey()) === p0 &&
+        (await waitPopouts(1)).length === win0 &&
+        (await where('decks'))?.type === 'popout',
+      JSON.stringify(await where('decks'))
+    )
+    await pop.mouse.move(2, 2)
+    await pop.getByRole('button', { name: 'Dock back Decks', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(500)
+
+    // Deck sound popover in a 400x300 pop-out: in the pop-out, inside it, closes with its window.
+    const pop2 = await popOut('decks')
+    await app.evaluate(({ BrowserWindow }, url) => {
+      BrowserWindow.getAllWindows()
+        .find((x) => x.webContents.getURL().startsWith(url))
+        ?.setSize(400, 300)
+    }, POPOUT_URL)
+    await sleep(600)
+    await pop2.locator('.deck').first().click({ button: 'right' })
+    await pop2.locator('[data-testid=deck-menu]').waitFor({ timeout: 3000 })
+    await pop2.locator('[data-testid=deck-menu]').getByRole('menuitem', { name: 'Sound…' }).click()
+    const ds = pop2.locator('[data-testid=deck-sound]')
+    await ds.waitFor({ timeout: 3000 })
+    await sleep(400)
+    const dfit = await ds.evaluate((m) => {
+      const r = m.getBoundingClientRect()
+      return {
+        inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+        slider: document.activeElement?.type === 'range'
+      }
+    })
+    if (shots) await pop2.screenshot({ path: path.join(shots, 'deck-sound-popout-400x300.png') })
+    check(
+      'Deck sound is inside a 400x300 pop-out and focuses the slider',
+      dfit.inside && dfit.slider,
+      JSON.stringify(dfit)
+    )
+    check(
+      'Deck sound is not in the main window',
+      (await win.locator('[data-testid=deck-sound]').count()) === 0
+    )
+    for (const key of ['ArrowRight', ' ', 'f', 'b']) await pop2.keyboard.press(key)
+    await sleep(300)
+    check('keys typed in Deck sound never step the Program', (await programKey()) === p0)
+    const errs = pageErrors.length
+    await closeWindow()
+    await waitPopouts(0)
+    await sleep(600)
+    check(
+      'Deck sound closes with its window: none in main, panel docked back',
+      (await win.locator('[data-testid=deck-sound]').count()) === 0 &&
+        (await where('decks'))?.type === 'grid' &&
+        pageErrors.length === errs
+    )
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()
+        .find(
+          (x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI')
+        )
+        ?.setContentSize(1440, 900)
+    })
+    await sleep(500)
+  })
+
   await section('Audio in a pop-out', async () => {
     const master0 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
     const pop = await popOut('audio')
@@ -677,6 +1059,23 @@ try {
     } while (master1 !== 60 && Date.now() - t0 < 4000)
     console.log(`  (master saved after ${Date.now() - t0} ms)`)
     check('the fader works from the pop-out', master1 === 60, `${master0} -> ${master1}`)
+    // The wheel over a fader works in the pop-out's own window: +5 a notch, and no scroll.
+    const fb = await fader.locator('xpath=ancestor::*[@class="mfader"]').boundingBox()
+    await pop.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2)
+    await pop.mouse.wheel(0, 100)
+    let master3
+    const t1 = Date.now()
+    do {
+      await sleep(100)
+      master3 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
+    } while (master3 !== 55 && Date.now() - t1 < 4000)
+    check(
+      'the wheel over the fader lowers the level by 5 in the pop-out',
+      master3 === 55,
+      `${master3}`
+    )
+    await fader.fill('60')
+    await sleep(500)
     await pop.getByRole('button', { name: 'Dock back Audio', exact: true }).click()
     await waitPopouts(0)
     await sleep(500)
@@ -903,24 +1302,16 @@ try {
         `${TITLES[id]}: accent in the pop-out equals the main window's`,
         (await accentOf(pop)) === accentMain
       )
-      const rule = await pop.evaluate(() => {
+      const rule = await pop.evaluate((accent) => {
         const tab = document.querySelector('.dv-tab.dv-active-tab')
-        const range = document.querySelector('.mfader-range')
+        const thumbEl = document.querySelector('.mfader-range [data-slot=slider-thumb]')
         return {
           underline: tab ? getComputedStyle(tab).boxShadow : '',
-          // A pseudo-element has no computed style to read: the rule must have been copied
-          // into this document, painted with the accent.
-          thumb: range
-            ? [...document.styleSheets].some((sh) =>
-                [...sh.cssRules].some(
-                  (r) =>
-                    r.selectorText?.includes('mfader-range::-webkit-slider-thumb') &&
-                    r.style.background.includes('var(--accent)')
-                )
-              )
-            : null
+          // The utility rules must have been copied into this document: the thumb is painted
+          // with the accent.
+          thumb: thumbEl ? getComputedStyle(thumbEl).backgroundColor === accent : null
         }
-      })
+      }, accentMain)
       check(
         `${TITLES[id]}: active tab underline is the accent`,
         rule.underline.includes(accentMain),
@@ -1264,6 +1655,102 @@ try {
       'Notes returns to its tab position after Audio went back first',
       JSON.stringify(got) === JSON.stringify(first),
       JSON.stringify([first, got])
+    )
+    await quit()
+  })
+
+  await section('motion in a pop-out: deck order and the segmented thumb', async () => {
+    await launch(dir())
+    await win.click('.newbtn')
+    await win.fill('[data-testid=new-event-name]', 'Motion')
+    await win.press('[data-testid=new-event-name]', 'Enter')
+    await win.locator('[role=tab][aria-selected=true]', { hasText: 'Motion' }).waitFor()
+    await win.evaluate(
+      async (p) => {
+        const { eventId } = await window.api.getSession()
+        await window.api.importDecks(eventId, [
+          { id: 'm1', path: p },
+          { id: 'm2', path: p },
+          { id: 'm3', path: p }
+        ])
+      },
+      path.join(root, 'fixtures/video-deck')
+    )
+    await win.waitForFunction(
+      () => document.querySelectorAll('.deck:not(.busy):not(.err)').length === 3,
+      null,
+      { timeout: 60000 }
+    )
+    const pop = await popOut('decks')
+    const ids = () =>
+      pop.$$eval('[data-testid=decks] .deck[data-deck-id]', (e) => e.map((x) => x.dataset.deckId))
+    const start = await ids()
+    // A frame sampler in the pop-out's own document: did any row leave its place?
+    await pop.evaluate(() => {
+      window.__sawRowMove = false
+      let n = 0
+      const tick = () => {
+        for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
+          const t = getComputedStyle(r).transform
+          if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
+        }
+        if (++n < 60) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    })
+    await pop.locator(`[data-deck-id="${start[0]}"]`).focus()
+    await pop.keyboard.press('Alt+ArrowDown')
+    await sleep(40)
+    await pop.keyboard.press('Alt+ArrowDown')
+    const want = [start[1], start[2], start[0]].join()
+    await pop
+      .waitForFunction(
+        (w) =>
+          [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')]
+            .map((e) => e.dataset.deckId)
+            .join() === w,
+        want,
+        { timeout: 4000 }
+      )
+      .catch(() => {})
+    await sleep(500)
+    check('pop-out: a deck moved twice quickly ends two places down', (await ids()).join() === want)
+    check(
+      '...with the focus on it',
+      (await pop.evaluate(() => document.activeElement?.dataset?.deckId)) === start[0]
+    )
+    check(
+      '...and the rows animated in the pop-out document',
+      await pop.evaluate(() => window.__sawRowMove)
+    )
+    check(
+      '...and no row is left displaced',
+      await pop.evaluate(() =>
+        [...document.querySelectorAll('[data-testid=decks] .deck-row')].every((r) => {
+          const t = getComputedStyle(r).transform
+          return t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'
+        })
+      )
+    )
+    await pop.getByRole('button', { name: 'Dock back Decks', exact: true }).click()
+    await waitPopouts(0)
+    await sleep(400)
+
+    // The Transition thumb inside a pop-out of Deck settings.
+    const pop2 = await popOut('deck-settings')
+    const seg = pop2.locator('[data-testid=transition-section] [role=radiogroup]')
+    await seg.locator('[role=radio][aria-checked=false]').first().click()
+    await sleep(500)
+    const under = await pop2.evaluate(() => {
+      const g = document.querySelector('[data-testid=transition-section] [role=radiogroup]')
+      const t = g.querySelector('[data-slot=segment-thumb]').getBoundingClientRect()
+      const on = g.querySelector('[role=radio][aria-checked=true]').getBoundingClientRect()
+      return { dx: Math.abs(t.left - on.left), dw: Math.abs(t.width - on.width) }
+    })
+    check(
+      'pop-out: the thumb ends under the chosen segment',
+      under.dx <= 1 && under.dw <= 1,
+      JSON.stringify(under)
     )
     await quit()
   })

@@ -1,10 +1,5 @@
-import {
-  ArrowRightIcon,
-  EyeSlashIcon,
-  ImageIcon,
-  SnowflakeIcon,
-  BroadcastIcon
-} from '@phosphor-icons/react'
+import { ArrowRight, EyeOff, Image, Radio, Snowflake } from 'lucide-react'
+import { Badge } from './ui/badge'
 
 export type StatusKind = 'live' | 'frozen' | 'black' | 'kv' | 'next' | 'standby'
 
@@ -20,15 +15,15 @@ const WORD: Record<StatusKind, string> = {
 function icon(kind: StatusKind, px: number): React.JSX.Element | null {
   switch (kind) {
     case 'live':
-      return <BroadcastIcon size={px} weight="bold" aria-hidden="true" />
+      return <Radio size={px} strokeWidth={2.25} aria-hidden="true" />
     case 'frozen':
-      return <SnowflakeIcon size={px} aria-hidden="true" />
+      return <Snowflake size={px} aria-hidden="true" />
     case 'black':
-      return <EyeSlashIcon size={px} aria-hidden="true" />
+      return <EyeOff size={px} aria-hidden="true" />
     case 'kv':
-      return <ImageIcon size={px} aria-hidden="true" />
+      return <Image size={px} aria-hidden="true" />
     case 'next':
-      return <ArrowRightIcon size={px} weight="bold" aria-hidden="true" />
+      return <ArrowRight size={px} strokeWidth={2.25} aria-hidden="true" />
     case 'standby':
       return null
   }
@@ -54,7 +49,8 @@ export function StatusTag({
   const iconOnly = variant === 'icon' && kind !== 'next' && kind !== 'standby'
   const px = size === 'sm' ? 12 : 14
   return (
-    <span
+    <Badge
+      variant={kind}
       className="stag"
       data-kind={kind}
       data-size={size}
@@ -64,6 +60,6 @@ export function StatusTag({
     >
       {kind === 'live' && !iconOnly ? null : icon(kind, px)}
       <span className={iconOnly ? 'visually-hidden' : undefined}>{WORD[kind]}</span>
-    </span>
+    </Badge>
   )
 }

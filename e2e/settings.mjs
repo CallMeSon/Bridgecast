@@ -6,6 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { optionList, selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-'))
@@ -61,8 +62,35 @@ try {
     (await page.getAttribute('[data-testid=settings-global-clicker]', 'aria-checked')) === 'true',
     'global clicker is on by default'
   )
+  // Switch thumb stays inside its track: left when Off, right when On.
+  const thumbInside = async (on) => {
+    const b = await page.evaluate(() => {
+      const t = document.querySelector('[data-testid=settings-global-clicker]')
+      const r = t.getBoundingClientRect()
+      const k = t.querySelector('[data-slot=switch-thumb]').getBoundingClientRect()
+      return {
+        tl: r.left,
+        tr: r.right,
+        tt: r.top,
+        tb: r.bottom,
+        kl: k.left,
+        kr: k.right,
+        kt: k.top,
+        kb: k.bottom
+      }
+    })
+    const inside = b.kl >= b.tl && b.kr <= b.tr && b.kt >= b.tt && b.kb <= b.tb
+    const mid = (b.tl + b.tr) / 2
+    const side = on ? (b.kl + b.kr) / 2 > mid : (b.kl + b.kr) / 2 < mid
+    check(
+      inside && side,
+      `switch thumb inside track, ${on ? 'right' : 'left'} when ${on ? 'On' : 'Off'} ${JSON.stringify(b)}`
+    )
+  }
+  await thumbInside(true)
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
+  await thumbInside(false)
   check(
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker ===
       false,
@@ -107,17 +135,27 @@ try {
   // Monitor device: its own picker, "Same as output device" first (saved as null).
   const monitor = page.getByTestId('settings-monitor-device')
   check(
-    (await monitor.locator('option').first().textContent()) === 'Same as output device',
+    (await optionList(monitor))[0]?.text === 'Same as output device',
     'Monitor picker starts with Same as output device'
   )
   await page.evaluate(() => window.api.patchAudio({ monitorDeviceId: 'gone-monitor' }))
   await page.getByTestId('settings-monitor-missing').waitFor()
   check(true, 'missing Monitor device warns in Settings')
-  await monitor.selectOption('')
+  await selectOption(monitor, '')
   await page.waitForFunction(
     async () => (await window.api.getSettings()).audio.monitorDeviceId === null
   )
   check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')
+  // Escape with a list open inside the dialog closes only the list (Base UI, no guard of ours).
+  await monitor.click()
+  const openList = page.locator('[data-slot=select-content][data-open]')
+  await openList.waitFor()
+  await page.keyboard.press('Escape')
+  await openList.waitFor({ state: 'detached' })
+  check(
+    (await page.locator('[data-testid=settings-dialog]').count()) === 1,
+    'Escape with a select open closes only the list'
+  )
   // Tab reaches the select.
   await page.focus('[data-testid=settings-reduce-motion]')
   let hitSelect = false
@@ -130,8 +168,18 @@ try {
   check(hitSelect, 'Tab reaches the Output device select')
   for (let i = 0; i < 25; i++) {
     await page.keyboard.press('Tab')
-    const inside = await page.evaluate(() =>
-      document.querySelector('[data-testid=settings-dialog]').contains(document.activeElement)
+    // Base UI parks the focus on a guard for a frame when Tab leaves the last control, then wraps it.
+    const inside = await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() =>
+            resolve(
+              document
+                .querySelector('[data-testid=settings-dialog]')
+                .contains(document.activeElement)
+            )
+          )
+        )
     )
     if (!inside)
       throw new Error(
@@ -149,7 +197,7 @@ try {
   await page.waitForFunction(() => window.innerHeight <= 640)
   const fit = await page.evaluate(() => {
     const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
-    const body = document.querySelector('.settings-dialog .set-body')
+    const body = document.querySelector('[data-testid=settings-dialog] .set-body')
     body.scrollTop = body.scrollHeight
     return {
       top: d.top,
@@ -220,11 +268,10 @@ try {
   // Deck volume goes to 400% (boost); master stays at 100.
   await page.setInputFiles('[data-testid=file-input]', [path.join(root, 'fixtures/sample.pdf')])
   await page.locator('.deck .meta', { hasText: '3 slides' }).waitFor({ timeout: 60000 })
-  const deckVol = page.getByTestId('deck-volume')
-  if (!(await deckVol.isVisible()))
-    await page.click(
-      '[data-testid=deck-settings-section] summary, [data-testid=deck-settings-section] button'
-    )
+  // The deck's own level is set in "Sound..." of the deck menu (Deck settings has none).
+  await page.locator('.deck').first().click({ button: 'right' })
+  await page.getByTestId('deck-menu').getByRole('menuitem', { name: 'Sound…' }).click()
+  const deckVol = page.getByTestId('deck-sound').getByTestId('deck-volume')
   await deckVol.waitFor()
   check((await deckVol.getAttribute('max')) === '400', 'deck volume slider max is 400')
   await deckVol.fill('400')
@@ -235,6 +282,8 @@ try {
     return (r.decks ?? r)[0]?.audio?.volume
   })
   check(savedDeckVolume === 400, `deck volume 400 saved (${savedDeckVolume})`)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('deck-sound').waitFor({ state: 'detached' })
   // Master volume lives in the Sound chip popover and keeps max 100.
   await page.click('[data-testid=output-chip-sound]')
   await page.getByTestId('audio-master').waitFor()
