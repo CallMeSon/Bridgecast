@@ -308,6 +308,59 @@ try {
     Number(GetForegroundWindow()) !== mirrorHwnd,
     'mirror window did not take keyboard focus'
   )
+  // Pointer check: if the OS pointer happens to sit over the show window, verify the captured
+  // output stream's region around the pointer matches the clean slide PNG (no cursor embedded).
+  const show0 = newShows()[0]
+  const sr = {}
+  const ptr = {}
+  if (show0 && GetWindowRect(show0, sr) && GetCursorPos(ptr) && ptr.x >= sr.l && ptr.x < sr.r && ptr.y >= sr.t && ptr.y < sr.b) {
+    const stPtr = await state()
+    const slideFile = deck.slides?.[stPtr.shown?.index ?? 0]?.file
+    const refBmpB64 = slideFile
+      ? await app.evaluate(
+          ({ nativeImage }, { p, w, ht }) =>
+            nativeImage.createFromPath(p).resize({ width: w, height: ht }).toBitmap().toString('base64'),
+          { p: path.join(userData, 'decks', deck.id, slideFile), w: h1.width, ht: h1.height }
+        )
+      : null
+    if (refBmpB64) {
+      const refBmp = Buffer.from(refBmpB64, 'base64')
+      const ox = Math.round(((ptr.x - sr.l) * h1.width) / (sr.r - sr.l))
+      const oy = Math.round(((ptr.y - sr.t) * h1.height) / (sr.b - sr.t))
+      const x0 = Math.max(0, ox - 24)
+      const y0 = Math.max(0, oy - 24)
+      const x1 = Math.min(h1.width, ox + 24)
+      const y1 = Math.min(h1.height, oy + 24)
+      let worstRatio = 0
+      for (let g = 0; g < 3; g++) {
+        if (g > 0) await sleep(150)
+        const hg = await hdmi()
+        const capBmp = Buffer.from(hg.bmp, 'base64')
+        let bad = 0
+        let total = 0
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const idx = (y * h1.width + x) * 4
+            const diff =
+              Math.abs(capBmp[idx] - refBmp[idx]) +
+              Math.abs(capBmp[idx + 1] - refBmp[idx + 1]) +
+              Math.abs(capBmp[idx + 2] - refBmp[idx + 2])
+            if (diff > 75) bad++
+            total++
+          }
+        }
+        worstRatio = Math.max(worstRatio, total ? bad / total : 0)
+      }
+      check(
+        worstRatio < 0.05,
+        `pointer check: no cursor in captured stream at (${ox},${oy}) (diff ratio ${(worstRatio * 100).toFixed(1)}%)`
+      )
+    } else {
+      console.log('skip - pointer check: slide PNG unavailable')
+    }
+  } else {
+    console.log('skip - pointer check: pointer not over the show')
+  }
   // Edges, on every slide (hidden slides are skipped by Next; the deck is walked to its end).
   const seen = new Set()
   for (let i = 0; i < 12; i++) {
