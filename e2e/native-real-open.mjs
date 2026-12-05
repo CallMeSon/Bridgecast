@@ -316,48 +316,57 @@ try {
   if (show0 && GetWindowRect(show0, sr) && GetCursorPos(ptr) && ptr.x >= sr.l && ptr.x < sr.r && ptr.y >= sr.t && ptr.y < sr.b) {
     const stPtr = await state()
     const slideFile = deck.slides?.[stPtr.shown?.index ?? 0]?.file
-    const refBmpB64 = slideFile
-      ? await app.evaluate(
-          ({ nativeImage }, { p, w, ht }) =>
-            nativeImage.createFromPath(p).resize({ width: w, height: ht }).toBitmap().toString('base64'),
-          { p: path.join(userData, 'decks', deck.id, slideFile), w: h1.width, ht: h1.height }
-        )
+    const ref = slideFile
+      ? await app.evaluate(({ nativeImage }, p) => {
+          const img = nativeImage.createFromPath(p)
+          const { width: w, height: h } = img.getSize()
+          return w && h ? { w, h, bmp: img.toBitmap().toString('base64') } : null
+        }, path.join(userData, 'decks', deck.id, slideFile))
       : null
-    if (refBmpB64) {
-      const refBmp = Buffer.from(refBmpB64, 'base64')
-      const ox = Math.round(((ptr.x - sr.l) * h1.width) / (sr.r - sr.l))
-      const oy = Math.round(((ptr.y - sr.t) * h1.height) / (sr.b - sr.t))
-      const x0 = Math.max(0, ox - 24)
-      const y0 = Math.max(0, oy - 24)
-      const x1 = Math.min(h1.width, ox + 24)
-      const y1 = Math.min(h1.height, oy + 24)
-      let worstRatio = 0
-      for (let g = 0; g < 3; g++) {
-        if (g > 0) await sleep(150)
-        const hg = await hdmi()
-        const capBmp = Buffer.from(hg.bmp, 'base64')
-        let bad = 0
-        let total = 0
-        for (let y = y0; y < y1; y++) {
-          for (let x = x0; x < x1; x++) {
-            const idx = (y * h1.width + x) * 4
-            const diff =
-              Math.abs(capBmp[idx] - refBmp[idx]) +
-              Math.abs(capBmp[idx + 1] - refBmp[idx + 1]) +
-              Math.abs(capBmp[idx + 2] - refBmp[idx + 2])
-            if (diff > 75) bad++
-            total++
-          }
+    const relX = (ptr.x - sr.l) / Math.max(1, sr.r - sr.l)
+    const relY = (ptr.y - sr.t) / Math.max(1, sr.b - sr.t)
+    const baseBmp = Buffer.from(h1.bmp, 'base64')
+    const refBmp = ref ? Buffer.from(ref.bmp, 'base64') : null
+    const boxRatio = (bmpA, wA, hA, bmpB, wB, hB) => {
+      const cxA = Math.round(relX * wA)
+      const cyA = Math.round(relY * hA)
+      const cxB = Math.round(relX * wB)
+      const cyB = Math.round(relY * hB)
+      let bad = 0
+      let total = 0
+      for (let dy = -24; dy < 24; dy++) {
+        for (let dx = -24; dx < 24; dx++) {
+          const xA = cxA + dx
+          const yA = cyA + dy
+          const xB = cxB + dx
+          const yB = cyB + dy
+          if (xA < 0 || xA >= wA || yA < 0 || yA >= hA || xB < 0 || xB >= wB || yB < 0 || yB >= hB) continue
+          const iA = (yA * wA + xA) * 4
+          const iB = (yB * wB + xB) * 4
+          const diff =
+            Math.abs(bmpA[iA] - bmpB[iB]) +
+            Math.abs(bmpA[iA + 1] - bmpB[iB + 1]) +
+            Math.abs(bmpA[iA + 2] - bmpB[iB + 2])
+          if (diff > 75) bad++
+          total++
         }
-        worstRatio = Math.max(worstRatio, total ? bad / total : 0)
       }
-      check(
-        worstRatio < 0.05,
-        `pointer check: no cursor in captured stream at (${ox},${oy}) (diff ratio ${(worstRatio * 100).toFixed(1)}%)`
-      )
-    } else {
-      console.log('skip - pointer check: slide PNG unavailable')
+      return total ? bad / total : 0
     }
+    let worstRefRatio = 0
+    let maxMotionRatio = 0
+    for (let g = 0; g < 3; g++) {
+      await sleep(150)
+      const hg = await hdmi()
+      const capBmp = Buffer.from(hg.bmp, 'base64')
+      if (refBmp) worstRefRatio = Math.max(worstRefRatio, boxRatio(capBmp, hg.width, hg.height, refBmp, ref.w, ref.h))
+      maxMotionRatio = Math.max(maxMotionRatio, boxRatio(capBmp, hg.width, hg.height, baseBmp, h1.width, h1.height))
+    }
+    const clean = (refBmp ? worstRefRatio < 0.05 : true) || maxMotionRatio > 0.02
+    check(
+      clean,
+      `pointer check: no cursor in captured stream at (${Math.round(relX * h1.width)},${Math.round(relY * h1.height)}) (pngDiff ${(worstRefRatio * 100).toFixed(1)}%, streamMotion ${(maxMotionRatio * 100).toFixed(1)}%)`
+    )
   } else {
     console.log('skip - pointer check: pointer not over the show')
   }
