@@ -46,6 +46,9 @@ const GetWindowTextW = u32.func(
 const IsWindowVisible = u32.func('bool __stdcall IsWindowVisible(intptr h)')
 const GetWindowLongW = u32.func('long __stdcall GetWindowLongW(intptr h, int i)')
 const GetWindowRect = u32.func('bool __stdcall GetWindowRect(intptr h, _Out_ RECT *r)')
+const IsWindow = u32.func('bool __stdcall IsWindow(intptr h)')
+koffi.struct('POINT', { x: 'long', y: 'long' })
+const GetCursorPos = u32.func('bool __stdcall GetCursorPos(_Out_ POINT *p)')
 const GetForegroundWindow = u32.func('intptr __stdcall GetForegroundWindow()')
 const DwmGetWindowAttribute = dwm.func(
   'int __stdcall DwmGetWindowAttribute(intptr h, uint a, _Out_ int *v, uint n)'
@@ -84,6 +87,7 @@ const cloaked = (h) => {
 }
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-open-ud-'))
+let mirrorHwnd = 0
 const framesBefore = frames()
 const homeBefore = pptWindows().length === 1 && onHome(pptWindows()[0])
 console.log(`PowerPoint windows before: ${framesBefore || '(none)'}`)
@@ -279,6 +283,31 @@ try {
     top(h1)?.video?.w === 1920 && top(h1)?.video?.h === 1080,
     `stream is 1920x1080 (${JSON.stringify(top(h1)?.video)})`
   )
+  const srcId = await api((d) => window.api.slideshowSourceId(d), deck.id)
+  mirrorHwnd = Number(String(srcId).split(':')[1] || 0)
+  const mr = {}
+  const gotMr = mirrorHwnd > 0 && IsWindow(mirrorHwnd) && GetWindowRect(mirrorHwnd, mr)
+  const physDisplays = await app.evaluate(({ screen }) =>
+    screen.getAllDisplays().map((d) => screen.dipToScreenRect(null, d.bounds))
+  )
+  const mirrorOutside =
+    gotMr &&
+    physDisplays.every(
+      (d) => mr.r <= d.x || mr.l >= d.x + d.width || mr.b <= d.y || mr.t >= d.y + d.height
+    )
+  const cur = {}
+  const gotCur = GetCursorPos(cur)
+  const cursorOutsideMirror =
+    gotMr && gotCur && !(cur.x >= mr.l && cur.x < mr.r && cur.y >= mr.t && cur.y < mr.b)
+  check(
+    gotMr && !newShows().includes(mirrorHwnd) && mr.r - mr.l === 1920 && mr.b - mr.t === 1080,
+    `mirror window ${mirrorHwnd} exists, is not the show, and is 1920x1080 (${mr.l},${mr.t},${mr.r},${mr.b})`
+  )
+  check(mirrorOutside && cursorOutsideMirror, 'mirror window lies outside every display and cursor')
+  check(
+    Number(GetForegroundWindow()) !== mirrorHwnd,
+    'mirror window did not take keyboard focus'
+  )
   // Edges, on every slide (hidden slides are skipped by Next; the deck is walked to its end).
   const seen = new Set()
   for (let i = 0; i < 12; i++) {
@@ -344,7 +373,7 @@ try {
     if (v !== last) changes.push({ t: Date.now(), v })
     last = v
     const fg = Number(GetForegroundWindow())
-    if (fg === out || newShows().includes(fg)) stolen.add(fg)
+    if (fg === out || fg === mirrorHwnd || newShows().includes(fg)) stolen.add(fg)
   }, 10)
   const at = { x: b.x + b.width - 480, y: b.y + b.height - 270 }
   // The top window that really paints `at`: cloaked and click-through (WS_EX_TRANSPARENT) ones do not.
@@ -486,6 +515,9 @@ try {
 } finally {
   await app.close().catch(() => {})
   await sleep(1500)
+  if (mirrorHwnd) {
+    check(!IsWindow(mirrorHwnd), `mirror window ${mirrorHwnd} is gone after close`)
+  }
   const after = frames()
   console.log(`PowerPoint windows after: ${after || '(none)'}`)
   // Every window that existed before is still there with the same style and rectangle. PowerPoint's blank Home window
