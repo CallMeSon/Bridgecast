@@ -37,6 +37,7 @@ namespace PptBridge
             public string DeckId;
             public dynamic Pres, Win;
             public IntPtr Hwnd;
+            public IntPtr MirrorHwnd;
             public int Slides;
             public bool[] Hidden;
             public string Last = "";
@@ -72,6 +73,7 @@ namespace PptBridge
         readonly List<IntPtr> watched = new List<IntPtr>();
         Audio audio;
         double volume = 1.0;
+        readonly MirrorHost mirrors = new MirrorHost();
 
         // Busy tracking for ping (written by the main thread, read by the reader thread).
         // One packed value so the reader thread never sees a stale pair: (startMs << 1) | isLong, 0 when idle.
@@ -197,6 +199,9 @@ namespace PptBridge
         Dictionary<string, object> Move(Dictionary<string, object> a)
         {
             int x = (int)Io.Num(a, "x", 0), y = (int)Io.Num(a, "y", 0);
+            bool hasMirror = a.ContainsKey("mirrorX") && a.ContainsKey("mirrorY");
+            int mirrorX = hasMirror ? (int)Math.Round(Io.Num(a, "mirrorX", 0)) : 0;
+            int mirrorY = hasMirror ? (int)Math.Round(Io.Num(a, "mirrorY", 0)) : 0;
             IntPtr old = Native.SetThreadDpiAwarenessContext(Native.PER_MONITOR_AWARE_V2);
             try
             {
@@ -216,6 +221,7 @@ namespace PptBridge
                     }
                     Native.SetWindowPos(s.Hwnd, IntPtr.Zero, x, y, s.W, s.H, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
                     if (isLive) Native.SetWindowPos(s.Hwnd, new IntPtr(under), 0, 0, 0, 0, Z);
+                    if (hasMirror && s.MirrorHwnd != IntPtr.Zero) mirrors.Move(s.MirrorHwnd, mirrorX, mirrorY, s.W, s.H);
                 }
             }
             finally { if (old != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(old); }
@@ -493,11 +499,15 @@ namespace PptBridge
 
                 StripFrame(s.Hwnd, xPx, yPx, wPx, hPx);
                 ToolWindow(s.Hwnd, behind);
+                int mirrorX = (int)Math.Round(Io.Num(a, "mirrorX", -wPx - 200));
+                int mirrorY = (int)Math.Round(Io.Num(a, "mirrorY", 0));
+                s.MirrorHwnd = mirrors.Create(s.Hwnd, s.W, s.H, mirrorX, mirrorY);
                 Watch(s.Hwnd, true);
                 if (prevFg != IntPtr.Zero) Native.SetForegroundWindow(prevFg); // focus back to the operator window
             }
             catch
             {
+                if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
                 if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
                 try { s.Win?.View.Exit(); } catch { }
                 try { Alerts<object>(() => { pres.Close(); return null; }); } catch { }
@@ -538,6 +548,7 @@ namespace PptBridge
                 { "slides", s.Slides },
                 { "audio", audioMode }
             };
+            if (s.MirrorHwnd != IntPtr.Zero) res["captureId"] = ((long)s.MirrorHwnd).ToString();
             if (pipe != null) res["audioPipe"] = pipe;
             return res;
         }
@@ -643,6 +654,7 @@ namespace PptBridge
             Session s;
             if (!sessions.TryGetValue(deckId, out s)) return;
             sessions.Remove(deckId);
+            if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
             if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
             try { Alerts<object>(() => { s.Win.View.Exit(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("exit: " + Clean(e)); }
             try { Alerts<object>(() => { s.Pres.Close(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("close: " + Clean(e)); }
@@ -784,6 +796,7 @@ namespace PptBridge
                         if (e is BridgeException || ++s.Fails >= 3)
                         {
                             sessions.Remove(s.DeckId);
+                            if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
                             if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
                             Io.Event("error", new Dictionary<string, object>
                             {
@@ -835,6 +848,7 @@ namespace PptBridge
                 try { CloseSession(id, true); }
                 catch (Exception e) { if (IsDead(e)) break; }
             }
+            try { mirrors.Dispose(); } catch { }
             try { audio?.Dispose(); } catch { }
             if (app == null) return;
             try
