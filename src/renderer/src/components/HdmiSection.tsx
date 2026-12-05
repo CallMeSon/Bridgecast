@@ -4,6 +4,8 @@ import type { HdmiSettings, Settings } from '../../../shared/settings'
 import { NO_SECOND_DISPLAY, displayText, type DisplayInfo } from '../../../shared/displays'
 import { errorMessage, hdmiBadge, hdmiStatusText } from '../model'
 import { Switch } from './Switch'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 
 interface Props {
   hdmi: HdmiSettings
@@ -69,28 +71,32 @@ export function HdmiSection({ hdmi, displays, status, onSaved }: Props): React.J
       </p>
 
       <div className="field">
-        <label htmlFor="hdmi-display">Target display</label>
-        <select
+        <Label htmlFor="hdmi-display">Target display</Label>
+        <Select
           id="hdmi-display"
-          className="text-input"
           value={selected === null ? '' : String(selected)}
           disabled={busy || !hasSecond}
-          onChange={(e) => void save({ enabled: hdmi.enabled, displayId: Number(e.target.value) })}
-        >
-          {selected === null && (
-            <option value="">{hasSecond ? 'No usable display' : 'No second display'}</option>
-          )}
-          {displays.map((d) => (
-            <option key={d.id} value={String(d.id)} disabled={unusable(d)}>
-              {displayText(d)}
-            </option>
-          ))}
-          {savedMissing && (
-            <option value={String(hdmi.displayId)} disabled>
-              Saved display (not connected)
-            </option>
-          )}
-        </select>
+          onValueChange={(v) => void save({ enabled: hdmi.enabled, displayId: Number(v) })}
+          options={[
+            ...(selected === null
+              ? [{ value: '', label: hasSecond ? 'No usable display' : 'No second display' }]
+              : []),
+            ...displays.map((d) => ({
+              value: String(d.id),
+              label: displayText(d),
+              disabled: unusable(d)
+            })),
+            ...(savedMissing
+              ? [
+                  {
+                    value: String(hdmi.displayId),
+                    label: 'Saved display (not connected)',
+                    disabled: true
+                  }
+                ]
+              : [])
+          ]}
+        />
         <span className="hint">
           Program shows fullscreen on this display. HDMI changes apply immediately.
         </span>

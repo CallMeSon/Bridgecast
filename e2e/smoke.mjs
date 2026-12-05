@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { linuxArgs } from './launch-args.mjs'
+import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const shot = path.join(root, '.superpowers/sdd/2026-10-06-ppt-share/task-6-smoke.png')
@@ -668,8 +669,8 @@ async function startProbe(win) {
   // Through the popover, like the operator: select the display, switch on.
   const pop = await openOutputPopover(win)
   const select = pop.getByLabel('Target display')
-  await select.locator(`option[value="${PROBE_ID}"]`).waitFor({ state: 'attached' })
-  await select.selectOption(String(PROBE_ID))
+  await waitForOption(select, (o) => o.value === String(PROBE_ID))
+  await selectOption(select, String(PROBE_ID))
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
   check(true, 'HDMI output on a simulated second display for the Program checks')
@@ -841,6 +842,122 @@ async function behaviourChecks(win, tally, pos) {
   )
   check(true, 'the confirmation clears by itself')
 
+  // Motion (UI library, Task 9): the deck list and the segmented thumb move, 120-200 ms, and the
+  // app's Reduce motion turns both off. The order is saved and the focus stays either way.
+  {
+    const rowOrder = () =>
+      win.evaluate(() =>
+        [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')].map(
+          (e) => e.dataset.deckId
+        )
+      )
+    // Sets a frame sampler that notes whether any deck row or the thumb was off its place.
+    const sample = () =>
+      win.evaluate(() => {
+        window.__sawRowMove = false
+        window.__sawThumbMove = false
+        let n = 0
+        const tick = () => {
+          for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
+            const t = getComputedStyle(r).transform
+            if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
+          }
+          const seg = document.querySelector('[data-testid=transition-section] [role=radiogroup]')
+          const thumb = seg?.querySelector('[data-slot=segment-thumb]')
+          const on = seg?.querySelector('[role=radio][aria-checked=true]')
+          if (
+            thumb &&
+            on &&
+            Math.abs(thumb.getBoundingClientRect().left - on.getBoundingClientRect().left) > 1
+          )
+            window.__sawThumbMove = true
+          if (++n < 60) requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+    const moveTwice = async (key, ids) => {
+      const steps = Math.min(2, ids.length - 1)
+      await win.locator(`[data-deck-id="${ids[0]}"]`).focus()
+      for (let i = 0; i < steps; i++) {
+        await win.keyboard.press(key)
+        await sleep(40)
+      }
+      return steps
+    }
+    const start = await rowOrder()
+    for (const reduced of [false, true]) {
+      if (reduced) await win.evaluate(() => (document.documentElement.dataset.reduceMotion = ''))
+      await sleep(100)
+      await sample()
+      const steps = await moveTwice('Alt+ArrowDown', start)
+      const want = start.slice(1, steps + 1).concat(start[0], start.slice(steps + 1))
+      await win
+        .waitForFunction(
+          (w) =>
+            [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')]
+              .map((e) => e.dataset.deckId)
+              .join() === w.join(),
+          want,
+          { timeout: 4000 }
+        )
+        .catch(() => {})
+      check(
+        (await rowOrder()).join() === want.join(),
+        `${reduced ? 'reduced motion: ' : ''}a deck moved twice quickly with Alt+ArrowDown ends ${steps} place(s) down`
+      )
+      await sleep(600)
+      check(
+        (await focusedDeck()) === start[0],
+        `${reduced ? 'reduced motion: ' : ''}focus stays on the deck moved twice`
+      )
+      check(
+        (await win.evaluate(() => window.__sawRowMove)) === !reduced,
+        reduced ? 'reduced motion: deck rows do not animate' : 'deck rows animate when a deck moves'
+      )
+      await win.getByText('Order saved').waitFor({ timeout: 6000 })
+      check(true, `${reduced ? 'reduced motion: ' : ''}the new order is saved at once`)
+      // Back to the start order (also with reduced motion).
+      await moveTwice('Alt+ArrowUp', start)
+      await win
+        .waitForFunction(
+          (w) =>
+            [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]')]
+              .map((e) => e.dataset.deckId)
+              .join() === w.join(),
+          start,
+          { timeout: 4000 }
+        )
+        .catch(() => {})
+      check((await rowOrder()).join() === start.join(), 'the decks are back in their first order')
+      await sleep(400)
+
+      // Segmented thumb: Transition moves it by Motion, and not at all with reduced motion.
+      const seg = win.getByTestId('transition-section').getByRole('radiogroup')
+      const other = seg.locator('[role=radio][aria-checked=false]').first()
+      const was = await seg.locator('[role=radio][aria-checked=true]').textContent()
+      await sample()
+      await other.click()
+      await sleep(500)
+      check(
+        (await win.evaluate(() => window.__sawThumbMove)) === !reduced,
+        reduced
+          ? 'reduced motion: the segmented thumb jumps to the chosen segment'
+          : 'the segmented thumb glides to the chosen segment'
+      )
+      const settled = await win.evaluate(() => {
+        const g = document.querySelector('[data-testid=transition-section] [role=radiogroup]')
+        const t = g.querySelector('[data-slot=segment-thumb]').getBoundingClientRect()
+        const on = g.querySelector('[role=radio][aria-checked=true]').getBoundingClientRect()
+        return Math.abs(t.left - on.left) <= 1 && Math.abs(t.width - on.width) <= 1
+      })
+      check(settled, `${reduced ? 'reduced motion: ' : ''}the thumb ends under the chosen segment`)
+      await seg.getByRole('radio', { name: was?.trim() ?? '' }).click()
+      await sleep(300)
+    }
+    await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
+    await sleep(100)
+  }
+
   // Deck context menu: arrows between items, Move down, disabled at the ends.
   await win.locator(`[data-deck-id="${idsBefore[0]}"]`).click({ button: 'right' })
   const dmenu = win.getByTestId('deck-menu')
@@ -852,11 +969,11 @@ async function behaviourChecks(win, tally, pos) {
     await dmenu.getByRole('menuitem', { name: /Move up/ }).isDisabled(),
     'Move up is disabled on the first deck'
   )
-  await win.keyboard.press('ArrowDown')
-  check(
-    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent)),
-    'ArrowDown goes from Rename to Move down'
-  )
+  // The disabled Move up is a stop too (it stays focusable, so its state is readable).
+  const onMoveDown = async () =>
+    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent))
+  for (let i = 0; i < 4 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
+  check(await onMoveDown(), 'ArrowDown goes down the menu to Move down')
   await dmenu.getByRole('menuitem', { name: /Move down/ }).click()
   await win.waitForFunction((id) => {
     const first = document.querySelector('[data-testid=decks] .deck[data-deck-id]')
@@ -1193,11 +1310,8 @@ async function hdmiChecks(win) {
       'main refuses to enable HDMI with one display (same message)'
     )
     check(
-      (await select.isDisabled()) &&
-        (await select.locator('option').allTextContents()).some((t) =>
-          t.endsWith('(main display, operator)')
-        ),
-      'display select is disabled and marks the primary as "(main display, operator)"'
+      await select.isDisabled(),
+      'display select is disabled with one display (its "(main display, operator)" mark is checked below, with the select enabled)'
     )
     await pop.screenshot({ path: path.join(path.dirname(shot), 'task-11-popover-single.png') })
   } else {
@@ -1255,7 +1369,7 @@ Add-Type -AssemblyName System.Windows.Forms
 async function realHdmiChecks(win, pop, real) {
   const section = pop.getByTestId('hdmi-section')
   const target = real.all.find((d) => d.id !== real.primary)
-  await section.getByLabel('Target display').selectOption(String(target.id))
+  await selectOption(section.getByLabel('Target display'), String(target.id))
   if ((await section.getByTestId('hdmi-switch').getAttribute('aria-checked')) !== 'true') {
     await section.getByTestId('hdmi-switch').click()
   }
@@ -1266,7 +1380,7 @@ async function realHdmiChecks(win, pop, real) {
     `HDMI window covers real display ${target.id} exactly: ${JSON.stringify(w?.bounds)} vs ${JSON.stringify(target.bounds)}`
   )
   check(!w.focusable && !w.focused, 'HDMI window is not focusable and not focused')
-  const shown = await section.getByLabel('Target display').locator('option:checked').textContent()
+  const shown = await selectedText(section.getByLabel('Target display'))
   check(
     (await section.getByTestId('hdmi-message').textContent()) === 'Live',
     `popover: Live on "${shown}"`
@@ -1336,10 +1450,12 @@ async function simulatedHdmiChecks(win, real) {
     const pop = await openOutputPopover(win)
     const section = pop.getByTestId('hdmi-section')
     const select = section.getByLabel('Target display')
-    await select
-      .locator('option', { hasText: 'E2E PROYEKTOR · 1280×720' })
-      .waitFor({ state: 'attached' })
-    const options = await select.locator('option').allTextContents()
+    await waitForOption(select, (o) => o.text.includes('E2E PROYEKTOR · 1280×720'))
+    const options = (await optionList(select)).map((o) => o.text)
+    check(
+      options.some((t) => t.endsWith('(main display, operator)')),
+      `display select marks the primary as "(main display, operator)": ${JSON.stringify(options)}`
+    )
     check(
       (await section.getByTestId('hdmi-message').textContent()) === 'Off',
       `a second display appears in the select (displays:changed): ${JSON.stringify(options)}`
@@ -1348,13 +1464,15 @@ async function simulatedHdmiChecks(win, real) {
       // A display chosen earlier (the real one) is not connected in this simulation.
       check(
         options.includes('Saved display (not connected)') &&
-          (await select.inputValue()) === String(savedHdmi().displayId),
+          (await selectedValue(select)) === String(savedHdmi().displayId),
         'the saved but missing display stays selected as "Saved display (not connected)"'
       )
-      await select.selectOption(String(proj.id))
-      await win.waitForFunction(() => document.querySelector('#hdmi-display')?.value)
+      await selectOption(select, String(proj.id))
+      await win.waitForFunction(() =>
+        document.querySelector('#hdmi-display')?.getAttribute('data-value')
+      )
     }
-    check((await select.inputValue()) === String(proj.id), 'the simulated display is selected')
+    check((await selectedValue(select)) === String(proj.id), 'the simulated display is selected')
     await section.getByTestId('hdmi-switch').click()
     await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
     const d1 = await hdmiDebug()
@@ -1771,12 +1889,8 @@ async function videoChecks(win, tally) {
   const devSel = apop.getByTestId('audio-device')
   // The device list arrives asynchronously (enumerateDevices); a machine without
   // any audio output only ever has the Default option.
-  await devSel
-    .locator('option')
-    .nth(1)
-    .waitFor({ state: 'attached', timeout: 3000 })
-    .catch(() => {})
-  const devOpts = await devSel.locator('option').allTextContents()
+  await waitForOption(devSel, (o) => o.value !== '', 3000).catch(() => {})
+  const devOpts = (await optionList(devSel)).map((o) => o.text)
   check(
     devOpts[0] === 'Default (Windows)',
     `audio device list starts with the Default option (${JSON.stringify(devOpts)})`
@@ -1826,7 +1940,7 @@ async function videoChecks(win, tally) {
         )
       }
     })()`)
-    const optValue = await devSel.locator('option').nth(1).getAttribute('value')
+    const optValue = (await optionList(devSel))[1].value
     // `since` is how many context calls existed before the step, so a record from an
     // earlier step cannot satisfy it. The elements' own sinkId is accepted only when
     // the context has no setSinkId at all. A refusal is not a route: elements in the
@@ -1855,14 +1969,14 @@ async function videoChecks(win, tally) {
     }
     const callsSoFar = async () => (await sinkOf()).calls.length
     let since = await callsSoFar()
-    await devSel.selectOption(optValue)
+    await selectOption(devSel, optValue)
     const sink = await waitSink(optValue, since)
     check(
       sink !== null && savedAudio().deviceId === optValue,
       `choosing an audio device routes the output sound to it via setSinkId (${realDevs[0]}: ${JSON.stringify(sink)})`
     )
     since = await callsSoFar()
-    await devSel.selectOption('')
+    await selectOption(devSel, '')
     const back = await waitSink('', since)
     check(
       back !== null && savedAudio().deviceId === null,
@@ -2500,6 +2614,12 @@ async function canvasAndLevelsChecks(win, tally) {
   await blur()
   await win.keyboard.press('k')
   await waitTally('KV')
+  // F1: a held state has its word in the Program title and in the operator monitor (not on the output).
+  check(
+    (await win.locator('.screen-state').innerText()) === 'KV' &&
+      (await win.locator('[data-testid=tally] .visually-hidden').count()) === 0,
+    'KV: the word KV shows in the Program title and in the monitor'
+  )
   await waitFrame(GRID, (px) => px.every(isKv), 'KV on the output while the deck is Stretch')
   await waitOut(OUT_FIT, 'fit', 'the KV layer is always Fit')
   check(true, 'KV on: the top layer is data-fit="fit" though the deck is Stretch')
@@ -3062,7 +3182,7 @@ try {
   const waitPos = (p) =>
     win.waitForFunction((x) => document.querySelector('[data-testid=pos]')?.textContent === x, p)
   const autoSw = win.getByTestId('auto-advance')
-  const nextBtn = win.locator('.tbtn.next')
+  const nextBtn = win.getByRole('button', { name: 'Next slide', exact: true })
   const savedAuto = () =>
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).autoAdvance
   check((await autoSw.getAttribute('aria-checked')) === 'false', 'auto advance is off by default')
@@ -3127,7 +3247,20 @@ try {
   check(true, 'switching back restores the position')
 
   // Theme toggle persists across reloads.
-  await win.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light' }).click()
+  check(
+    (await win.getByRole('group', { name: 'Theme' }).count()) === 0,
+    'the header has no theme switch'
+  )
+  // The pointer still rests on the tab it clicked, and a click keeps the tip closed: leave first.
+  await win.mouse.move(640, 400)
+  await win.locator('[role=tab]', { hasText: 'Smoke Event' }).hover()
+  await win
+    .locator('[data-slot=tooltip-content]', { hasText: 'Smoke Event' })
+    .waitFor({ timeout: 3000 })
+  check(true, 'an event tab shows its full name in a tooltip')
+  await win.click('button.gear')
+  await win.click('[data-testid=settings-theme] >> text=Light')
+  await win.keyboard.press('Escape')
   check(
     (await win.evaluate(() => document.documentElement.dataset.theme)) === 'light',
     'theme toggles to light'
@@ -3373,21 +3506,15 @@ try {
   // saved device that is not connected.
   const mpop = await openOutputPopover(win, 'sound')
   const mdev = mpop.getByTestId('audio-device')
-  await mdev
-    .locator('option')
-    .nth(1)
-    .waitFor({ state: 'attached', timeout: 3000 })
-    .catch(() => {})
-  const realOpts = (
-    await mdev
-      .locator('option')
-      .evaluateAll((els) => els.map((e) => ({ v: e.value, off: e.disabled })))
-  ).filter((o) => o.v !== '' && !o.off)
+  await waitForOption(mdev, (o) => o.value !== '', 3000).catch(() => {})
+  const realOpts = (await optionList(mdev))
+    .map((o) => ({ v: o.value, off: o.disabled }))
+    .filter((o) => o.v !== '' && !o.off)
   const chosenDevice = realOpts[0]?.v ?? 'gone-device'
-  if (realOpts.length > 0) await mdev.selectOption(chosenDevice)
+  if (realOpts.length > 0) await selectOption(mdev, chosenDevice)
   else await win.evaluate((id) => window.api.setAudio({ deviceId: id, muted: false }), chosenDevice)
   await win.waitForFunction(
-    (id) => document.querySelector('[data-testid=audio-device]')?.value === id,
+    (id) => document.querySelector('[data-testid=audio-device]')?.getAttribute('data-value') === id,
     chosenDevice
   )
   check(
@@ -3413,12 +3540,12 @@ try {
   )
   const dev2 = win2.getByTestId('audio-device')
   await win2.waitForFunction(
-    (id) => document.querySelector('[data-testid=audio-device]')?.value === id,
+    (id) => document.querySelector('[data-testid=audio-device]')?.getAttribute('data-value') === id,
     chosenDevice
   )
-  const dev2Text = await dev2.locator('option:checked').textContent()
+  const dev2Text = await selectedText(dev2)
   check(
-    (await dev2.inputValue()) === chosenDevice &&
+    (await selectedValue(dev2)) === chosenDevice &&
       (realOpts.length > 0
         ? dev2Text !== 'Default (Windows)'
         : dev2Text === 'Saved device (not connected)'),
@@ -3560,6 +3687,22 @@ try {
     await win.getByTestId('header-offair').click()
     const headConfirm = win.getByTestId('header-offair-confirm')
     await headConfirm.waitFor()
+    check(
+      (await headConfirm.getByRole('button', { name: 'Take off air' }).count()) === 1 &&
+        (await headConfirm
+          .getByRole('button', { name: 'Cancel' })
+          .evaluate((el) => el === document.activeElement)),
+      'the header confirm says Take off air and opens with Cancel focused'
+    )
+    // The alert is modal: a show key does nothing, and a click outside does not close it.
+    const idxOpen = (await session()).state.index
+    await win.keyboard.press('ArrowRight')
+    await win.mouse.click(5, 5)
+    await sleep(150)
+    check(
+      (await session()).state.index === idxOpen && (await headConfirm.count()) === 1,
+      'the Off air alert blocks show keys and ignores a click outside'
+    )
     await headConfirm.getByRole('button', { name: 'Cancel' }).click()
     await headConfirm.waitFor({ state: 'detached' })
     check(
@@ -3571,15 +3714,42 @@ try {
     await win.getByTestId('home-btn').click()
     await win.getByTestId('home').waitFor()
     check(await win.getByTestId('home-onair').isVisible(), 'Home shows the on-air banner')
+    // One solid accent button besides LIVE: Back to console. New event is outline while on air.
+    const solid = (id) =>
+      win.getByTestId(id).evaluate((el) => el.getAttribute('data-variant') === 'default')
+    check(
+      (await solid('home-back')) && !(await solid('home-new')),
+      'on air, Back to console is primary and New event is outline'
+    )
     await win.getByTestId('home-offair').click()
     const confirm = win.getByTestId('home-offair-confirm')
     await confirm.waitFor()
+    const confirmText = await confirm.textContent()
     check(
-      (await confirm.textContent()).includes(
-        'Take Off Air Event off air? The output goes to STANDBY.'
-      ),
+      confirmText.includes('Take Off Air Event off air?') &&
+        confirmText.includes('The output goes to STANDBY.'),
       'the confirm names the event and says the output goes to STANDBY'
     )
+    check(
+      (await confirm.getAttribute('role')) === 'alertdialog',
+      'the Off air question is a modal alert dialog'
+    )
+    // Modal alert: a click outside does nothing, keys never reach Home, Escape cancels and the
+    // focus goes back to the Off air button.
+    await win.mouse.click(5, 5)
+    await win.keyboard.press('n')
+    await win.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached' })
+    check(
+      (await win.getByTestId('home').isVisible()) &&
+        (await win.getByTestId('new-event-name').count()) === 0 &&
+        (await win.getByTestId('home-offair').evaluate((el) => el === document.activeElement)),
+      'Off air alert: Escape cancels, Home keys stayed out, focus is back on the button'
+    )
+    await win.getByTestId('home-offair').click()
+    await confirm.waitFor()
+    await win.mouse.click(5, 5)
+    check((await confirm.count()) === 1, 'a click outside the Off air alert does not close it')
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await confirm.waitFor({ state: 'detached' })
     check(

@@ -1,7 +1,6 @@
-import { BellRingingIcon, GearSixIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
+import { BellRing, Settings } from 'lucide-react'
 import type { EventMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
-import type { Theme } from '../theme'
 import { BrandMark } from './BrandMark'
 import { EventTabs } from './EventTabs'
 import type { Tally } from '../model'
@@ -10,6 +9,7 @@ import { ClickerChip } from './ClickerChip'
 import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { OutputMenu } from './OutputMenu'
 import type { OutputSettingsState } from './useOutputSettings'
+import { Tip } from './ui/tooltip'
 
 interface Props {
   events: EventMeta[]
@@ -25,8 +25,6 @@ interface Props {
   onNewEvent(): void
   program: ProgramState
   output: OutputSettingsState
-  theme: Theme
-  onSetTheme(theme: Theme): void
   /** The on-air event's name, for the Off air question. */
   airName: string
   /** Takes the show off air; asked for first by the header's Off air button. */
@@ -53,38 +51,6 @@ function Brand(): React.JSX.Element {
   )
 }
 
-/** Light / Dark, each with icon and label. There is no Auto here; Auto lives in Settings. */
-export function ThemeSwitch({
-  theme,
-  onSet
-}: {
-  theme: Theme
-  onSet(theme: Theme): void
-}): React.JSX.Element {
-  return (
-    <div className="theme" role="group" aria-label="Theme">
-      <button
-        aria-pressed={theme === 'light'}
-        aria-label="Light"
-        title="Light"
-        onClick={() => onSet('light')}
-      >
-        <SunIcon size={16} />
-        <span className="theme-word">Light</span>
-      </button>
-      <button
-        aria-pressed={theme === 'dark'}
-        aria-label="Dark"
-        title="Dark"
-        onClick={() => onSet('dark')}
-      >
-        <MoonIcon size={16} />
-        <span className="theme-word">Dark</span>
-      </button>
-    </div>
-  )
-}
-
 export function Header(p: Props): React.JSX.Element {
   return (
     <header>
@@ -106,9 +72,16 @@ export function Header(p: Props): React.JSX.Element {
       <OutputMenu program={p.program} out={p.output} />
       {/* Console only: Home has its own Off air in the on-air banner. */}
       {p.view === 'console' && p.airState !== 'idle' && (
-        <OffAirButton eventName={p.airName} onConfirm={p.onOffAir} testId="header-offair" popover />
+        <>
+          <OffAirButton
+            eventName={p.airName}
+            onConfirm={p.onOffAir}
+            testId="header-offair"
+            popover
+          />
+          <span className="hsep" aria-hidden="true" />
+        </>
       )}
-      <ThemeSwitch theme={p.theme} onSet={p.onSetTheme} />
       {p.updateChip && (
         <button
           type="button"
@@ -118,20 +91,21 @@ export function Header(p: Props): React.JSX.Element {
           title="Show update"
           onClick={p.onUpdateChip}
         >
-          <BellRingingIcon size={12} aria-hidden="true" />
+          <BellRing size={12} aria-hidden="true" />
           {p.updateChip.label}
         </button>
       )}
-      <button
-        className="gear"
-        aria-label="Settings"
-        title="Settings"
-        aria-haspopup="dialog"
-        onClick={p.onOpenSettings}
-        disabled={!p.onOpenSettings}
-      >
-        <GearSixIcon size={18} />
-      </button>
+      <Tip content="Settings" side="bottom">
+        <button
+          className="gear"
+          aria-label="Settings"
+          aria-haspopup="dialog"
+          onClick={p.onOpenSettings}
+          disabled={!p.onOpenSettings}
+        >
+          <Settings size={18} />
+        </button>
+      </Tip>
       {p.children}
     </header>
   )

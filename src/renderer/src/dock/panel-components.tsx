@@ -1,6 +1,12 @@
 // One dockview component per panel id. Each reads App's props from ConsoleContext; the bodies
 // stay memoised, so a context change re-renders only what its own props changed.
-import { useCallback, useMemo, useSyncExternalStore, type FunctionComponent } from 'react'
+import {
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+  type ComponentType,
+  type FunctionComponent
+} from 'react'
 import {
   DockviewDefaultTab,
   type IDockviewPanelHeaderProps,
@@ -13,6 +19,7 @@ import { NotesPanel } from '../components/NotesPanel'
 import { Program } from '../components/Program'
 import { Strip } from '../components/Strip'
 import { UpNext } from '../components/UpNext'
+import { PortalContainer } from '../components/ui/portal'
 import { useConsole } from './ConsoleContext'
 import type { PanelId } from './panels'
 
@@ -70,14 +77,38 @@ function AudioPanel({ api }: IDockviewPanelProps): React.JSX.Element {
   return <div className="panel-scroll">{mixer}</div>
 }
 
+/** The body of the window the panel is in: overlays of the panel open there (a pop-out too). */
+function useWindowBody(api: IDockviewPanelProps['api']): HTMLElement {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const sub = api.onDidLocationChange(changed)
+      return () => sub.dispose()
+    },
+    [api]
+  )
+  return useSyncExternalStore(subscribe, () => api.getWindow().document.body)
+}
+
+function inWindow(
+  Panel: ComponentType<IDockviewPanelProps>
+): FunctionComponent<IDockviewPanelProps> {
+  return function PanelInWindow(props: IDockviewPanelProps) {
+    return (
+      <PortalContainer.Provider value={useWindowBody(props.api)}>
+        <Panel {...props} />
+      </PortalContainer.Provider>
+    )
+  }
+}
+
 export const PANEL_COMPONENTS = {
-  program: ProgramPanel,
-  decks: DecksPanel,
-  strip: StripPanel,
-  'up-next': UpNextPanel,
-  'deck-settings': DeckSettingsPanel,
-  notes: NotesDockPanel,
-  audio: AudioPanel
+  program: inWindow(ProgramPanel),
+  decks: inWindow(DecksPanel),
+  strip: inWindow(StripPanel),
+  'up-next': inWindow(UpNextPanel),
+  'deck-settings': inWindow(DeckSettingsPanel),
+  notes: inWindow(NotesDockPanel),
+  audio: inWindow(AudioPanel)
 } satisfies Record<PanelId, FunctionComponent<IDockviewPanelProps>>
 
 /** No close button and no middle-click close: the header's Close button is the one way. */

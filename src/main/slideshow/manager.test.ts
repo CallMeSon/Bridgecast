@@ -3,7 +3,8 @@ import { AppState } from '../state'
 import type { Library } from '../library'
 import type { DeckMeta } from '../../shared/types'
 import { FakeEngine } from './fake-engine'
-import { SlideShowManager } from './manager'
+import { MIRROR_CAPTURE_FAILED, SlideShowManager } from './manager'
+import { slideshowSourceId, SOURCE_NOT_FOUND } from './capture'
 
 function deck(id: string, playback: DeckMeta['playback'], clicks: number[]): DeckMeta {
   return {
@@ -452,5 +453,54 @@ describe('SlideShowManager', () => {
     expect(mgr.sessionOpen('a')).toBe(false)
     // The take stays on images (the engine gate refuses a native take).
     expect(app.state.shown?.playback).toBe('images')
+  })
+
+  describe('captureWindowId', () => {
+    it('returns captureId when session.captureId is a string', async () => {
+      const origOpen = engine.open.bind(engine)
+      vi.spyOn(engine, 'open').mockImplementation(async (id, file, c) => {
+        const s = await origOpen(id, file, c)
+        return { ...s, captureId: '9999' }
+      })
+      await goLive('a')
+      expect(mgr.windowId('a')).not.toBeNull()
+      expect(mgr.captureWindowId('a')).toBe('9999')
+    })
+
+    it('returns null when session.captureId is null (never falls back to windowId)', async () => {
+      const origOpen = engine.open.bind(engine)
+      vi.spyOn(engine, 'open').mockImplementation(async (id, file, c) => {
+        const s = await origOpen(id, file, c)
+        return { ...s, captureId: null }
+      })
+      await goLive('a')
+      expect(mgr.windowId('a')).not.toBeNull()
+      expect(mgr.captureWindowId('a')).toBeNull()
+      await expect(slideshowSourceId(mgr.captureWindowId('a'), async () => [])).rejects.toThrow(
+        SOURCE_NOT_FOUND
+      )
+    })
+
+    it('returns windowId when session.captureId is undefined (FakeEngine / non-Windows)', async () => {
+      await goLive('a')
+      expect(mgr.captureWindowId('a')).toBe(mgr.windowId('a'))
+    })
+
+    it('reports mirrorWarning when mirrorFailed fires and clears when deck closes', async () => {
+      await goLive('a')
+      expect(mgr.mirrorWarning()).toBeNull()
+      engine.emitMirrorFailed('a')
+      expect(mgr.mirrorWarning()).toBe(MIRROR_CAPTURE_FAILED)
+      await mgr.suspend('a')
+      expect(mgr.mirrorWarning()).toBeNull()
+    })
+
+    it('ignores mirrorFailed for a closed or unknown deck', async () => {
+      await goLive('a')
+      await mgr.suspend('a')
+      engine.emitMirrorFailed('a')
+      engine.emitMirrorFailed('unknown')
+      expect(mgr.mirrorWarning()).toBeNull()
+    })
   })
 })

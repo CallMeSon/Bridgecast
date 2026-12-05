@@ -1,18 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ArrowClockwiseIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  CheckIcon,
-  CursorClickIcon,
-  DotsThreeVerticalIcon,
-  HouseSimpleIcon,
-  MinusIcon,
-  PlusIcon,
-  SignOutIcon,
-  WarningIcon,
-  XIcon
-} from '@phosphor-icons/react'
+  ArrowLeft,
+  ArrowRight,
+  EllipsisVertical,
+  House,
+  LogOut,
+  Minus,
+  MousePointerClick,
+  Plus,
+  RotateCw,
+  TriangleAlert,
+  X
+} from 'lucide-react'
 import { slideUrl } from '../../shared/ipc'
 import type { ProgramState } from '../../shared/program'
 import type { DeckMeta } from '../../shared/types'
@@ -26,6 +25,18 @@ import {
   type WebStatus
 } from '../../shared/web'
 import { StatusTag } from './components/StatusTag'
+import { Button } from './components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from './components/ui/dropdown-menu'
+import { Tip } from './components/ui/tooltip'
 import { StreamLayer } from './components/StreamLayer'
 import {
   errorMessage,
@@ -137,8 +148,6 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   const stage = useRef<HTMLDivElement>(null)
   const page = useRef<HTMLDivElement>(null)
   const urlField = useRef<HTMLInputElement>(null)
-  const menuButton = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
   const interactButton = useRef<HTMLButtonElement>(null)
   const prevBanner = useRef<PrepareBanner | null>(null)
   const releasedTimer = useRef(0)
@@ -337,6 +346,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
     const onKey = (e: KeyboardEvent): void => {
       // Space on a focused button presses that button; menu keys stay with the menu.
       const t = e.target as HTMLElement | null
+      if (t?.closest('[data-no-shortcuts]')) return
       if (t?.closest('button, [role="menuitem"]') && (e.key === ' ' || e.key === 'Enter')) return
       const a = keyToAction(e)
       if (!a) return
@@ -534,24 +544,9 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
     )
   }
 
-  const closeMenu = useCallback((refocus: boolean) => {
-    setMenuOpen(false)
-    if (refocus) menuButton.current?.focus()
-  }, [])
-  useEffect(() => {
-    if (!menuOpen) return
-    menu.current
-      ?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"], [role="menuitem"]')
-      ?.focus()
-    const onDown = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (!menu.current?.contains(t) && !menuButton.current?.contains(t)) setMenuOpen(false)
-    }
-    window.addEventListener('mousedown', onDown)
-    return () => window.removeEventListener('mousedown', onDown)
-  }, [menuOpen])
+  const closeMenu = (): void => setMenuOpen(false)
   const signOut = (): void => {
-    closeMenu(true)
+    closeMenu()
     if (!window.confirm(SIGN_OUT_CONFIRM)) return
     setAddressNote(null)
     run(api.signOutWeb())
@@ -560,7 +555,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   const zoom = nav?.zoom ?? deck?.web?.zoom ?? 1
   const zoomText = zoomLabel(zoom)
   const chooseZoom = (z: number): void => {
-    closeMenu(true)
+    closeMenu()
     setAddressNote(null)
     // Main decides (live and not frozen is refused); its message shows in the note.
     run(api.setWebZoom(deckId, z))
@@ -593,50 +588,55 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   return (
     <main className="prepare">
       <div className="prepare-bar" role="toolbar" aria-label="Web page">
-        <button
-          type="button"
-          className="btn sm prepare-icon"
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="prepare-icon"
           aria-label="Back"
           title={live ? 'Locked while on air' : canBack ? 'Back' : 'No earlier page'}
           disabled={live || !canBack}
           onClick={() => run(api.navWeb(deckId, 'back'))}
         >
-          <ArrowLeftIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="btn sm prepare-icon"
+          <ArrowLeft size={16} strokeWidth={2.25} aria-hidden="true" />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="prepare-icon"
           aria-label="Forward"
           title={live ? 'Locked while on air' : canForward ? 'Forward' : 'No later page'}
           disabled={live || !canForward}
           onClick={() => run(api.navWeb(deckId, 'forward'))}
         >
-          <ArrowRightIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
+          <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />
+        </Button>
         {loading ? (
-          <button
-            type="button"
-            className="btn sm prepare-icon"
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="prepare-icon"
             aria-label="Stop loading"
             title="Stop loading"
             onClick={() => run(api.stopWeb(deckId))}
           >
-            <XIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
+            <X size={16} strokeWidth={2.25} aria-hidden="true" />
+          </Button>
         ) : (
-          <button
-            type="button"
-            className="btn sm prepare-icon"
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="prepare-icon"
             aria-label="Reload"
             title={live ? 'Reload (on air: the output goes to HOLD first)' : 'Reload'}
             onClick={() => run(api.reloadWeb(deckId))}
           >
-            <ArrowClockwiseIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
+            <RotateCw size={16} strokeWidth={2.25} aria-hidden="true" />
+          </Button>
         )}
-        <button
-          type="button"
-          className="btn sm prepare-icon"
+        <Button
+          variant="outline"
+          size="icon-sm"
+          className="prepare-icon"
           aria-label="Go to the deck address"
           title={
             noHome
@@ -648,8 +648,8 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           disabled={noHome}
           onClick={() => run(api.homeWeb(deckId))}
         >
-          <HouseSimpleIcon size={16} weight="bold" aria-hidden="true" />
-        </button>
+          <House size={16} strokeWidth={2.25} aria-hidden="true" />
+        </Button>
         <form className="prepare-address" onSubmit={submitAddress}>
           <label className="visually-hidden" htmlFor="prepare-url">
             Web address
@@ -690,75 +690,37 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           )}
         </form>
         <div className="prepare-more">
-          <button
-            ref={menuButton}
-            type="button"
-            className="btn sm prepare-icon"
-            aria-label="More"
-            title="More"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((o) => !o)}
-          >
-            <DotsThreeVerticalIcon size={16} weight="bold" aria-hidden="true" />
-          </button>
-          {menuOpen && (
-            <div
-              className="menu prepare-menu"
-              role="menu"
-              aria-label="More"
-              ref={menu}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  closeMenu(true)
-                } else if (e.key === 'Tab') closeMenu(false)
-                else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
-                  e.preventDefault()
-                  const items = [
-                    ...(menu.current?.querySelectorAll<HTMLElement>(
-                      '[role^="menuitem"]:not(:disabled)'
-                    ) ?? [])
-                  ]
-                  const at = items.indexOf(document.activeElement as HTMLElement)
-                  const next =
-                    e.key === 'Home'
-                      ? 0
-                      : e.key === 'End'
-                        ? items.length - 1
-                        : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-                  items[next]?.focus()
-                }
-              }}
-            >
-              <span className="menu-label" id="prepare-zoom-label">
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <Tip content="More" side="bottom">
+              <DropdownMenuTrigger
+                render={<Button variant="outline" size="icon-sm" className="prepare-icon" />}
+                aria-label="More"
+              >
+                <EllipsisVertical size={16} strokeWidth={2.25} aria-hidden="true" />
+              </DropdownMenuTrigger>
+            </Tip>
+            <DropdownMenuContent role="menu" aria-label="More" size="sm" side="bottom" align="end">
+              <DropdownMenuLabel id="prepare-zoom-label">
                 Page zoom (changes the output)
-              </span>
-              <div role="group" aria-labelledby="prepare-zoom-label">
+              </DropdownMenuLabel>
+              {live && <DropdownMenuLabel>{ZOOM_LIVE_REFUSED}</DropdownMenuLabel>}
+              <DropdownMenuRadioGroup
+                value={String(zoom)}
+                aria-labelledby="prepare-zoom-label"
+                onValueChange={(v) => chooseZoom(Number(v))}
+              >
                 {PAGE_ZOOMS.map((z) => (
-                  <button
-                    key={z}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={zoom === z}
-                    disabled={live}
-                    title={live ? ZOOM_LIVE_REFUSED : undefined}
-                    onClick={() => chooseZoom(z)}
-                  >
-                    <span className="chk">
-                      {zoom === z && <CheckIcon size={16} weight="bold" aria-hidden="true" />}
-                    </span>
+                  <DropdownMenuRadioItem key={z} value={String(z)} disabled={live} closeOnClick>
                     {Math.round(z * 100)}%
-                  </button>
+                  </DropdownMenuRadioItem>
                 ))}
-              </div>
-              <hr />
-              <button type="button" role="menuitem" onClick={signOut}>
-                <SignOutIcon size={16} aria-hidden="true" />
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem icon={<LogOut size={16} aria-hidden="true" />} onClick={signOut}>
                 Sign out of all websites
-              </button>
-            </div>
-          )}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -801,7 +763,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             disabled={shownZoom <= 0.25}
             onClick={() => stepBy(-1)}
           >
-            <MinusIcon size={16} weight="bold" aria-hidden="true" />
+            <Minus size={16} strokeWidth={2.25} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -820,7 +782,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             disabled={shownZoom >= 4}
             onClick={() => stepBy(1)}
           >
-            <PlusIcon size={16} weight="bold" aria-hidden="true" />
+            <Plus size={16} strokeWidth={2.25} aria-hidden="true" />
           </button>
         </div>
         <button
@@ -837,7 +799,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             className="prepare-zoomlabel"
             title="The zoom changes the page itself, so the output shows it too."
           >
-            <WarningIcon size={16} weight="bold" aria-hidden="true" />
+            <TriangleAlert size={16} strokeWidth={2.25} aria-hidden="true" />
             {zoomText}
             <span className="visually-hidden">. It changes the output.</span>
           </span>
@@ -856,7 +818,12 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           }
           onClick={toggleInteract}
         >
-          <CursorClickIcon size={16} weight={interact ? 'fill' : 'bold'} aria-hidden="true" />
+          <MousePointerClick
+            size={16}
+            fill={interact ? 'currentColor' : 'none'}
+            strokeWidth={2.25}
+            aria-hidden="true"
+          />
           Interact
           <span className="prepare-togglestate">{interact ? 'On' : 'Off'}</span>
         </button>
@@ -930,9 +897,9 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
         </div>
       </div>
       <div className="prepare-footer">
-        <button type="button" className="btn primary" data-testid="prepare-done" onClick={done}>
+        <Button variant="default" data-testid="prepare-done" onClick={done}>
           Done
-        </button>
+        </Button>
       </div>
     </main>
   )

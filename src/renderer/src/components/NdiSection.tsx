@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
+import { Check, Copy } from 'lucide-react'
 import type { Settings } from '../../../shared/settings'
 import { NDI_COPY, ndiBadge, type NdiSettings, type NdiStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   ndi: NdiSettings
@@ -108,16 +111,15 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
         {statusText(ndi, status)}
       </p>
       {warnings.map((w) => (
-        <p key={w} className="pop-status warn" role="status" data-testid="ndi-warning">
+        <Alert key={w} className="pop-status warn" role="status" data-testid="ndi-warning">
           {w}
-        </p>
+        </Alert>
       ))}
 
       <div className="field">
         <label htmlFor="ndi-name">Source name</label>
-        <input
+        <Input
           id="ndi-name"
-          className="text-input"
           data-testid="ndi-name"
           value={name}
           maxLength={64}
@@ -142,15 +144,15 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
             <span className="num" aria-labelledby="ndi-source-title" data-testid="ndi-address">
               {status.address}
             </span>
-            <button className="btn sm" data-testid="ndi-copy" onClick={() => void copy()}>
-              <CopyIcon size={16} />
+            <Button variant="outline" size="sm" data-testid="ndi-copy" onClick={() => void copy()}>
+              <Copy size={16} />
               Copy
-            </button>
+            </Button>
           </div>
           <span className="hint" role="status" data-testid="ndi-copied">
             {copied ? (
               <>
-                <CheckIcon size={14} /> Copied
+                <Check size={14} /> Copied
               </>
             ) : (
               'Pick this source in vMix, OBS or another NDI receiver.'
@@ -160,9 +162,9 @@ export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
       )}
 
       {error && (
-        <p className="pop-error" role="alert" data-testid="ndi-error">
+        <Alert className="pop-error" role="alert" data-testid="ndi-error">
           {error}
-        </p>
+        </Alert>
       )}
     </section>
   )

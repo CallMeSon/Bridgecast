@@ -8,6 +8,7 @@ type BridgeCmd =
   | 'ping'
   | 'edit'
   | 'move' // ppt-bridge: place the open show windows (x, y, the live one under the output window)
+  | 'moveMirror' // ppt-bridge: move only the parked mirror window(s)
   | 'setVolume'
   | 'import' // lo-bridge only (the Linux PowerPoint import)
   | 'navigate'
@@ -26,7 +27,18 @@ type BridgeCmd =
 
 /** Events of the helpers; each engine reads the ones it knows. */
 export type BridgeEvent = {
-  event: 'position' | 'error' | 'exited' | 'app' | 'nav' | 'status' | 'crashed' | 'hung' | 'key'
+  event:
+    | 'position'
+    | 'error'
+    | 'exited'
+    | 'app'
+    | 'mirrorClosed'
+    | 'mirrorFailed'
+    | 'nav'
+    | 'status'
+    | 'crashed'
+    | 'hung'
+    | 'key'
 } & Record<string, unknown>
 
 const KNOWN_EVENTS = new Set([
@@ -34,6 +46,8 @@ const KNOWN_EVENTS = new Set([
   'error',
   'exited',
   'app',
+  'mirrorClosed',
+  'mirrorFailed',
   'nav',
   'status',
   'crashed',

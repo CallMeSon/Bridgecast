@@ -2,6 +2,7 @@ import { CLICKER_KEYS, type ClickerKeyId } from '../../../shared/clicker'
 import { keyNotes } from './clicker-view'
 import { Switch } from './Switch'
 import { useClickerStatus } from './useClickerStatus'
+import { Button } from './ui/button'
 
 const ROWS = [
   { label: 'Next', type: 'next' },
@@ -43,17 +44,18 @@ export function ClickerSection(): React.JSX.Element | null {
             {row.label}
           </span>
           {CLICKER_KEYS.filter((k) => k.action.type === row.type).map((k) => (
-            <button
+            <Button
               key={k.id}
-              type="button"
-              className="btn sm clicker-key"
+              variant="hold"
+              size="sm"
+              className="clicker-key"
               data-testid={`clicker-key-${k.id}`}
               aria-pressed={status.keys.includes(k.id)}
               disabled={!status.enabled}
               onClick={() => toggle(k.id)}
             >
               {k.label}
-            </button>
+            </Button>
           ))}
         </div>
       ))}

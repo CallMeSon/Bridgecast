@@ -505,6 +505,89 @@ describe('PowerPointEngine', () => {
       await engine.edit('C:\\lib\\edit.pptx')
       expect(child.written.at(-1)).toMatchObject({ cmd: 'edit', file: 'C:\\lib\\edit.pptx' })
     })
+
+    it('open on win32 carries captureId and sends mirrorX/mirrorY', async () => {
+      make({ platform: 'win32', mirrorAt: { x: -3000, y: -100 } })
+      child.reply = openReply({ captureId: '9999' })
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.windowId).toBe('1049870')
+      expect(s.captureId).toBe('9999')
+      expect(child.written[0]).toMatchObject({ cmd: 'open', mirrorX: -3000, mirrorY: -100 })
+    })
+
+    it('open on win32 without captureId sets captureId to null (never windowId)', async () => {
+      make({ platform: 'win32' })
+      child.reply = openReply()
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.windowId).toBe('1049870')
+      expect(s.captureId).toBeNull()
+    })
+
+    it('open on non-win32 leaves captureId undefined', async () => {
+      make({ platform: 'darwin' })
+      child.reply = openReply()
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.captureId).toBeUndefined()
+    })
+
+    it('setMirrorAt sends moveMirror without touching show placement or Z-order, and setPlacement sends move', async () => {
+      make({ platform: 'win32' })
+      await engine.open('d1', 'f.pptx', canvas)
+      await engine.setMirrorAt(-4040, 20)
+      expect(child.written.at(-1)).toEqual({
+        id: child.written.at(-1)?.id,
+        cmd: 'moveMirror',
+        mirrorX: -4040,
+        mirrorY: 20
+      })
+      await engine.setPlacement(1920, 0, { windowId: '1049870', under: '8888' })
+      expect(child.written.at(-1)).toEqual({
+        id: child.written.at(-1)?.id,
+        cmd: 'move',
+        x: 1920,
+        y: 0,
+        windowId: '1049870',
+        under: '8888',
+        mirrorX: -4040,
+        mirrorY: 20
+      })
+    })
+
+    it('clears captureId to null and emits mirrorFailed when bridge emits mirrorClosed for an open session', async () => {
+      make({ platform: 'win32' })
+      const failed: string[] = []
+      engine.on('mirrorFailed', (id) => failed.push(id))
+      child.reply = openReply({ captureId: '9999' })
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      expect(s.captureId).toBe('9999')
+      child.send({ event: 'mirrorClosed', deckId: 'd1' })
+      expect(s.captureId).toBeNull()
+      expect(failed).toEqual(['d1'])
+    })
+
+    it('does not emit mirrorFailed on mirrorClosed when the session is closing or unknown', async () => {
+      make({ platform: 'win32' })
+      const failed: string[] = []
+      engine.on('mirrorFailed', (id) => failed.push(id))
+      child.reply = openReply({ captureId: '9999' })
+      const s = await engine.open('d1', 'f.pptx', canvas)
+      child.reply = () => undefined
+      const closing = s.close()
+      child.send({ event: 'mirrorClosed', deckId: 'd1' })
+      child.send({ event: 'mirrorClosed', deckId: 'unknown' })
+      expect(failed).toEqual([])
+      child.send({ id: child.written.at(-1)?.id, ok: true })
+      await closing
+    })
+
+    it('emits mirrorFailed when bridge reports mirrorFailed', async () => {
+      make({ platform: 'win32' })
+      const failed: string[] = []
+      engine.on('mirrorFailed', (id) => failed.push(id))
+      await engine.open('d1', 'f.pptx', canvas)
+      child.send({ event: 'mirrorFailed', deckId: 'd1' })
+      expect(failed).toEqual(['d1'])
+    })
   })
 })
 

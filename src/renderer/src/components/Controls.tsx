@@ -1,4 +1,5 @@
 import type { Action } from '../../../shared/program'
+import { Kbd } from './ui/kbd'
 
 interface Props {
   /** The event has sections: the section buttons show. */
@@ -32,14 +33,14 @@ export function Controls({
             disabled={!canPrevSection}
             onClick={() => onAction({ type: 'prevSection' })}
           >
-            Prev section <kbd>⇧N</kbd>
+            Prev section <Kbd>⇧N</Kbd>
           </button>
           <button
             className="cbtn"
             disabled={!canNextSection}
             onClick={() => onAction({ type: 'nextSection' })}
           >
-            Next section <kbd>N</kbd>
+            Next section <Kbd>N</Kbd>
           </button>
         </div>
       )}
@@ -49,14 +50,14 @@ export function Controls({
           disabled={!canPrevDeck}
           onClick={() => onAction({ type: 'prevDeck' })}
         >
-          Prev deck <kbd>⇧D</kbd>
+          Prev deck <Kbd>⇧D</Kbd>
         </button>
         <button
           className="cbtn"
           disabled={!canNextDeck}
           onClick={() => onAction({ type: 'nextDeck' })}
         >
-          Next deck <kbd>D</kbd>
+          Next deck <Kbd>D</Kbd>
         </button>
       </div>
     </div>

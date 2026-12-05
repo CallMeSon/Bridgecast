@@ -1,6 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { UploadSimpleIcon, WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { useId, useRef, useState } from 'react'
+import { CircleAlert, Upload, X } from 'lucide-react'
 import { displayCanvas, type Canvas } from '../../../shared/canvas'
 import { pickDisplay } from '../../../shared/displays'
 import type { EventOutputs, NewEventOptions } from '../../../shared/event-outputs'
@@ -14,6 +13,11 @@ import {
 } from '../new-event'
 import { Switch } from './Switch'
 import type { OutputSettingsState } from './useOutputSettings'
+import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
 
 interface Props {
   /** Names of the existing events, to refuse a duplicate. */
@@ -70,8 +74,6 @@ async function filesOfDrop(dt: DataTransfer): Promise<File[]> {
   return files
 }
 
-const FOCUSABLE = 'input, select, button:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'
-
 const OUTPUTS: readonly { key: keyof EventOutputs; label: string }[] = [
   { key: 'hdmi', label: 'HDMI' },
   { key: 'omt', label: 'OMT' },
@@ -81,11 +83,10 @@ const OUTPUTS: readonly { key: keyof EventOutputs; label: string }[] = [
 /**
  * "New event": a modal with a Name field, the event's Canvas and Outputs, and an optional list
  * of decks to import (files or a folder, dropped or chosen). Canvas and Outputs start from this
- * PC's settings, so an event created without touching them changes nothing. Focus stays inside (Tab wraps), Escape, the scrim
- * or Cancel closes it, Enter creates. The caller returns focus to the opener on `onClose(true)`.
+ * PC's settings, so an event created without touching them changes nothing. Focus stays inside
+ * (Tab wraps), Escape or Cancel closes it (the scrim too, until something is typed or chosen), Enter creates. The caller returns focus to the opener on `onClose(true)`.
  */
 export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): React.JSX.Element {
-  const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [name, setName] = useState('')
@@ -106,6 +107,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     omt: output.omt?.enabled ?? false,
     ndi: output.ndi?.enabled ?? false
   }))
+  const [outputs0] = useState(outputs)
   const hdmiDisplay = pickDisplay(output.displays, output.hdmi?.displayId ?? null)
   const display: Canvas | null = displayCanvas(hdmiDisplay)
   const choices = canvasChoices(output.canvas, display)
@@ -127,20 +129,6 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     if (busy) return
     void filesOfDrop(e.dataTransfer).then(addFiles)
   }
-
-  // The rest of the app is inert while the dialog is open.
-  useEffect(() => {
-    const root = document.getElementById('root')
-    if (!root) return
-    root.inert = true
-    return () => {
-      root.inert = false
-    }
-  }, [])
-
-  useEffect(() => {
-    input.current?.focus()
-  }, [])
 
   const submit = async (): Promise<void> => {
     if (busy) return
@@ -170,59 +158,41 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   const close = (restoreFocus: boolean): void => {
     if (!busy) onClose(restoreFocus)
   }
-
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close(true)
-      return
-    }
-    if (e.key !== 'Tab') return
-    const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    if (items.length === 0) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    if (!box.current?.contains(document.activeElement) || document.activeElement === box.current) {
-      e.preventDefault()
-      ;(e.shiftKey ? last : first).focus()
-    } else if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
+  // A form with something typed or chosen survives a stray click outside (Escape and Cancel still close).
+  const dirty =
+    name !== '' ||
+    files.length > 0 ||
+    canvasChoice !== 'default' ||
+    OUTPUTS.some((o) => outputs[o.key] !== outputs0[o.key])
 
   const errorId = `${id}-error`
-  return createPortal(
-    <div
-      className="modal-scrim"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) close(true)
+  return (
+    <Dialog
+      open
+      onOpenChange={(_, reason) => {
+        if (reason === 'outside' && dirty) return
+        if (reason === 'window') onClose(false)
+        else close(reason !== 'other')
       }}
-      onDragOver={(e) => {
-        if (!hasFiles(e.dataTransfer.types)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'copy'
-        setOver(true)
-      }}
-      onDragLeave={(e) => {
-        if (e.target === e.currentTarget) setOver(false)
-      }}
-      onDrop={onDrop}
     >
-      <div
-        ref={box}
-        className="popover modal add-web"
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
-        aria-labelledby={`${id}-title`}
-        data-no-shortcuts
+      <DialogContent
+        className="add-web"
         data-testid="new-event-dialog"
-        onKeyDown={onKeyDown}
+        initialFocus={input}
+        finalFocus={false}
+        // The whole window takes a drop, not only the dialog.
+        viewportProps={{
+          onDragOver: (e) => {
+            if (!hasFiles(e.dataTransfer.types)) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = 'copy'
+            setOver(true)
+          },
+          onDragLeave: (e) => {
+            if (e.target === e.currentTarget) setOver(false)
+          },
+          onDrop
+        }}
       >
         <form
           className="pop-section"
@@ -233,20 +203,13 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
           }}
         >
           <div className="pop-head">
-            <h2 className="pop-title" id={`${id}-title`}>
-              New event
-            </h2>
-            <button type="button" className="btn sm" onClick={() => close(true)}>
-              <XIcon size={14} />
-              Close
-            </button>
+            <DialogTitle className="pop-title">New event</DialogTitle>
           </div>
           <div className="field">
             <label htmlFor={`${id}-name`}>Name</label>
-            <input
+            <Input
               ref={input}
               id={`${id}-name`}
-              className="text-input"
               type="text"
               maxLength={EVENT_NAME_MAX}
               placeholder="Annual gala"
@@ -264,37 +227,34 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             />
             {error && (
               <p id={errorId} className="pop-error" role="alert" data-testid="new-event-error">
-                <WarningCircleIcon size={16} />
+                <CircleAlert size={16} />
                 {error}
               </p>
             )}
           </div>
           <div className="field">
-            <label htmlFor={`${id}-canvas`}>Canvas</label>
-            <select
+            <Label htmlFor={`${id}-canvas`}>Canvas</Label>
+            <Select
               id={`${id}-canvas`}
-              className="text-input"
               value={canvasChoice}
               disabled={busy}
               data-testid="new-event-canvas"
-              onChange={(e) => {
-                setCanvasChoice(e.target.value)
+              onValueChange={(v) => {
+                setCanvasChoice(v)
                 setCanvasError(null)
               }}
-            >
-              {choices.map((c) => (
-                <option key={c.value} value={c.value} disabled={c.disabled}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+              options={choices.map((c) => ({
+                value: c.value,
+                label: c.label,
+                disabled: c.disabled
+              }))}
+            />
             {canvasChoice === 'custom' && (
               <div className="ne-custom" role="group" aria-label="Custom size">
                 {(['width', 'height'] as const).map((side) => (
-                  <input
+                  <Input
                     key={side}
                     ref={side === 'width' ? customWidth : undefined}
-                    className="text-input num"
                     type="number"
                     inputMode="numeric"
                     aria-label={side === 'width' ? 'Width' : 'Height'}
@@ -320,7 +280,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
                 role="alert"
                 data-testid="new-event-canvas-error"
               >
-                <WarningCircleIcon size={16} />
+                <CircleAlert size={16} />
                 {canvasError}
               </p>
             ) : (
@@ -358,26 +318,26 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
               Decks <span className="hint">(optional)</span>
             </label>
             <div className={over ? 'ne-drop over' : 'ne-drop'} data-testid="new-event-drop">
-              <UploadSimpleIcon size={20} aria-hidden="true" />
+              <Upload size={20} aria-hidden="true" />
               <p>Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.</p>
               <div className="ne-drop-actions">
-                <button
-                  type="button"
+                <Button
                   id={`${id}-files`}
-                  className="btn sm"
+                  variant="outline"
+                  size="sm"
                   disabled={busy}
                   onClick={() => filePicker.current?.click()}
                 >
                   Choose files
-                </button>
-                <button
-                  type="button"
-                  className="btn sm"
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   disabled={busy}
                   onClick={() => folderPicker.current?.click()}
                 >
                   Choose folder
-                </button>
+                </Button>
               </div>
             </div>
             <input
@@ -416,7 +376,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
                       disabled={busy}
                       onClick={() => setFiles((xs) => xs.filter((x) => x !== f))}
                     >
-                      <XIcon size={12} />
+                      <X size={12} />
                     </button>
                   </li>
                 ))}
@@ -431,16 +391,15 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn" onClick={() => close(true)}>
+            <Button variant="outline" onClick={() => close(true)}>
               Cancel
-            </button>
-            <button type="submit" className="btn primary" disabled={busy}>
+            </Button>
+            <Button type="submit" variant="default" disabled={busy}>
               Create event
-            </button>
+            </Button>
           </div>
         </form>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   )
 }

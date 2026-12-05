@@ -37,6 +37,7 @@ namespace PptBridge
             public string DeckId;
             public dynamic Pres, Win;
             public IntPtr Hwnd;
+            public IntPtr MirrorHwnd;
             public int Slides;
             public bool[] Hidden;
             public string Last = "";
@@ -72,6 +73,7 @@ namespace PptBridge
         readonly List<IntPtr> watched = new List<IntPtr>();
         Audio audio;
         double volume = 1.0;
+        readonly MirrorHost mirrors = new MirrorHost();
 
         // Busy tracking for ping (written by the main thread, read by the reader thread).
         // One packed value so the reader thread never sees a stale pair: (startMs << 1) | isLong, 0 when idle.
@@ -181,6 +183,7 @@ namespace PptBridge
                 case "close": CloseSession(Io.Str(a, "deckId", ""), true); return null;
                 case "edit": return Edit(a);
                 case "move": return Move(a);
+                case "moveMirror": return MoveMirror(a);
                 case "setVolume": return SetVolume(a);
                 default: throw new BridgeException("unknown", "Unknown command " + r.Cmd);
             }
@@ -197,6 +200,9 @@ namespace PptBridge
         Dictionary<string, object> Move(Dictionary<string, object> a)
         {
             int x = (int)Io.Num(a, "x", 0), y = (int)Io.Num(a, "y", 0);
+            bool hasMirror = a.ContainsKey("mirrorX") && a.ContainsKey("mirrorY");
+            int mirrorX = hasMirror ? (int)Math.Round(Io.Num(a, "mirrorX", 0)) : 0;
+            int mirrorY = hasMirror ? (int)Math.Round(Io.Num(a, "mirrorY", 0)) : 0;
             IntPtr old = Native.SetThreadDpiAwarenessContext(Native.PER_MONITOR_AWARE_V2);
             try
             {
@@ -216,9 +222,25 @@ namespace PptBridge
                     }
                     Native.SetWindowPos(s.Hwnd, IntPtr.Zero, x, y, s.W, s.H, Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
                     if (isLive) Native.SetWindowPos(s.Hwnd, new IntPtr(under), 0, 0, 0, 0, Z);
+                    if (hasMirror && s.MirrorHwnd != IntPtr.Zero) mirrors.Move(s.MirrorHwnd, mirrorX, mirrorY, s.W, s.H);
                 }
             }
             finally { if (old != IntPtr.Zero) Native.SetThreadDpiAwarenessContext(old); }
+            return null;
+        }
+
+        /// <summary>Moves only the parked mirror window(s) without touching any show window's position or Z order.</summary>
+        Dictionary<string, object> MoveMirror(Dictionary<string, object> a)
+        {
+            if (!a.ContainsKey("mirrorX") || !a.ContainsKey("mirrorY")) return null;
+            int mirrorX = (int)Math.Round(Io.Num(a, "mirrorX", 0));
+            int mirrorY = (int)Math.Round(Io.Num(a, "mirrorY", 0));
+            string deckId = Io.Str(a, "deckId", "");
+            foreach (var s in sessions.Values)
+            {
+                if (deckId != "" && s.DeckId != deckId) continue;
+                if (s.MirrorHwnd != IntPtr.Zero && s.W > 0) mirrors.Move(s.MirrorHwnd, mirrorX, mirrorY, s.W, s.H);
+            }
             return null;
         }
 
@@ -493,11 +515,15 @@ namespace PptBridge
 
                 StripFrame(s.Hwnd, xPx, yPx, wPx, hPx);
                 ToolWindow(s.Hwnd, behind);
+                int mirrorX = (int)Math.Round(Io.Num(a, "mirrorX", -wPx - 200));
+                int mirrorY = (int)Math.Round(Io.Num(a, "mirrorY", 0));
+                s.MirrorHwnd = mirrors.Create(s.Hwnd, s.W, s.H, mirrorX, mirrorY);
                 Watch(s.Hwnd, true);
                 if (prevFg != IntPtr.Zero) Native.SetForegroundWindow(prevFg); // focus back to the operator window
             }
             catch
             {
+                if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
                 if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
                 try { s.Win?.View.Exit(); } catch { }
                 try { Alerts<object>(() => { pres.Close(); return null; }); } catch { }
@@ -538,6 +564,8 @@ namespace PptBridge
                 { "slides", s.Slides },
                 { "audio", audioMode }
             };
+            if (s.MirrorHwnd != IntPtr.Zero) res["captureId"] = ((long)s.MirrorHwnd).ToString();
+            else Io.Event("mirrorFailed", new Dictionary<string, object> { { "deckId", deckId } });
             if (pipe != null) res["audioPipe"] = pipe;
             return res;
         }
@@ -643,11 +671,14 @@ namespace PptBridge
             Session s;
             if (!sessions.TryGetValue(deckId, out s)) return;
             sessions.Remove(deckId);
+            Io.Log("teardown: CloseSession " + deckId + " mirror=" + s.MirrorHwnd);
+            if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
             if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
             try { Alerts<object>(() => { s.Win.View.Exit(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("exit: " + Clean(e)); }
             try { Alerts<object>(() => { s.Pres.Close(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("close: " + Clean(e)); }
             RestoreFrame(s);
             Release(s.Win); Release(s.Pres);
+            Io.Log("teardown: CloseSession done " + deckId);
         }
 
         /// <summary>No window, show or Protected View window in PowerPoint (unknown counts as not blank).</summary>
@@ -776,6 +807,11 @@ namespace PptBridge
             {
                 foreach (var s in new List<Session>(sessions.Values))
                 {
+                    if (s.MirrorHwnd != IntPtr.Zero && !Native.IsWindow(s.MirrorHwnd))
+                    {
+                        s.MirrorHwnd = IntPtr.Zero;
+                        Io.Event("mirrorClosed", new Dictionary<string, object> { { "deckId", s.DeckId } });
+                    }
                     try { Emit(s); s.Fails = 0; }
                     catch (Exception e)
                     {
@@ -784,6 +820,7 @@ namespace PptBridge
                         if (e is BridgeException || ++s.Fails >= 3)
                         {
                             sessions.Remove(s.DeckId);
+                            if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
                             if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
                             Io.Event("error", new Dictionary<string, object>
                             {
@@ -828,6 +865,7 @@ namespace PptBridge
 
         void Shutdown()
         {
+            Io.Log("teardown: Bridge.Shutdown start");
             // Give the sound settings back first: closing the shows ends the audio sessions.
             if (ownsApp) Guarded(() => Audio.RestoreSessions(pptPid));
             foreach (var id in new List<string>(sessions.Keys))
@@ -835,16 +873,22 @@ namespace PptBridge
                 try { CloseSession(id, true); }
                 catch (Exception e) { if (IsDead(e)) break; }
             }
+            try { mirrors.Dispose(); } catch { }
             try { audio?.Dispose(); } catch { }
-            if (app == null) return;
+            if (app == null) { Io.Log("teardown: Bridge.Shutdown done (no app)"); return; }
             try
             {
                 // Quit only the PowerPoint process that was started for this bridge, and only when nothing is open in it
                 // (the operator's own files, and the edit windows, keep it alive). Never a presentation we did not open.
                 // A file in Protected View is not in Presentations: IsBlank sees it.
-                if (ownsApp && IsOurPowerPoint() && (int)app.Presentations.Count == 0 && IsBlank()) app.Quit();
+                if (ownsApp && IsOurPowerPoint() && (int)app.Presentations.Count == 0 && IsBlank())
+                {
+                    Io.Log("teardown: calling app.Quit()");
+                    app.Quit();
+                }
             }
             catch (Exception e) { Io.Log("shutdown: " + Clean(e)); }
+            Io.Log("teardown: Bridge.Shutdown done");
         }
 
         bool IsOurPowerPoint()

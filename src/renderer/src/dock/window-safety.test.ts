@@ -20,6 +20,7 @@ const FILES = [
     'AudioMixer',
     'MixerFader',
     'ZoneMeter',
+    'VolumeNumber',
     'VolumeSlider',
     'AddWebDialog',
     'LayoutDialog',
@@ -34,7 +35,6 @@ const FILES = [
     'SlideLayers',
     'ZoomControls'
   ].map((n) => `${n}.tsx`),
-  'menuNav.ts',
   join('..', 'dock', 'panel-components.tsx')
 ]
 

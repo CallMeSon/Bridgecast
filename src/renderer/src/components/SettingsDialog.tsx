@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { XIcon } from '@phosphor-icons/react'
+import { X } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import digiohLogo from '../assets/digioh/digioh-logo.svg'
 import digiohLogoWhite from '../assets/digioh/digioh-logo-white.svg'
@@ -12,6 +12,8 @@ import { ReleaseNotes } from './ReleaseNotes'
 import type { AudioSettings, PptImportFormat } from '../../../shared/settings'
 import { isUpdateSupported, type ReleaseNotesLine, type UpdateStatus } from '../../../shared/update'
 import type { AccentId, Theme, ThemePref } from '../appearance'
+import { Button } from './ui/button'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
 interface Props {
   open: boolean
@@ -36,15 +38,6 @@ interface Props {
   /** Plain release-note lines of the announced version. */
   updateNotes: ReleaseNotesLine[]
 }
-
-// Roving-tabindex radios (tabindex -1) are not tab stops, so they are not trap ends.
-const FOCUSABLE = [
-  'button:not(:disabled):not([tabindex="-1"])',
-  'input:not(:disabled):not([tabindex="-1"])',
-  'select:not(:disabled)',
-  'textarea:not(:disabled)',
-  '[tabindex]:not([tabindex="-1"])'
-].join(', ')
 
 function updateStatusLine(status: UpdateStatus, checkedIdle: boolean): string {
   switch (status.kind) {
@@ -120,15 +113,15 @@ function AboutSection({
             <span className="about-update-status" role="status" aria-live="polite">
               {updateStatusLine(update, checkedIdle)}
             </span>
-            <button
-              type="button"
-              className="btn sm"
+            <Button
+              variant="outline"
+              size="sm"
               data-testid="update-check"
               disabled={update.kind === 'checking' || update.kind === 'downloading'}
               onClick={check}
             >
               Check for updates
-            </button>
+            </Button>
           </div>
           {updateNotes.length > 0 && (
             <div className="about-update-notes">
@@ -139,75 +132,33 @@ function AboutSection({
         </div>
       )}
       <div className="about-actions">
-        <button type="button" className="btn sm" onClick={onReplayTour} data-testid="show-tour">
+        <Button variant="outline" size="sm" onClick={onReplayTour} data-testid="show-tour">
           Show the tour again
-        </button>
+        </Button>
       </div>
     </section>
   )
 }
 
-export function SettingsDialog(p: Props): React.JSX.Element | null {
+export function SettingsDialog(p: Props): React.JSX.Element {
   const { open, onClose } = p
-  const box = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
-
-  // Focus the close button on open; hand focus back to the opener (the gear) on close.
-  useEffect(() => {
-    if (!open) return
-    const opener = document.activeElement as HTMLElement | null
-    close.current?.focus()
-    return () => opener?.focus()
-  }, [open])
-
-  if (!open) return null
-
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      onClose()
-      return
-    }
-    if (e.key !== 'Tab') return
-    const items = [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-    if (!items.length) return
-    const first = items[0]
-    const last = items[items.length - 1]
-    const at = document.activeElement
-    const outside = !box.current?.contains(at)
-    if (e.shiftKey && (at === first || outside)) {
-      e.preventDefault()
-      last.focus()
-    } else if (!e.shiftKey && (at === last || outside)) {
-      e.preventDefault()
-      first.focus()
-    }
-  }
-
+  // Escape, a click on the scrim and Close all close it; the focus goes back to the gear.
   return (
-    <div
-      className="modal-scrim"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div
-        ref={box}
-        className="settings-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-        data-no-shortcuts
-        data-testid="settings-dialog"
-        onKeyDown={onKeyDown}
-      >
+    <Dialog open={open} onOpenChange={() => onClose()}>
+      <DialogContent size="lg" data-testid="settings-dialog" initialFocus={close}>
         <div className="set-head">
-          <h2 id="settings-title">Settings</h2>
-          <button ref={close} className="btn sm" onClick={onClose} data-testid="settings-close">
-            <XIcon size={14} />
+          <DialogTitle>Settings</DialogTitle>
+          <Button
+            ref={close}
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            data-testid="settings-close"
+          >
+            <X size={14} />
             Close
-          </button>
+          </Button>
         </div>
         <div className="set-body">
           <AppearanceSection {...p} />
@@ -230,7 +181,7 @@ export function SettingsDialog(p: Props): React.JSX.Element | null {
             updateNotes={p.updateNotes}
           />
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

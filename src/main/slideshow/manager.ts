@@ -16,6 +16,9 @@ const MAX_SESSIONS = 2
 /** Farther than this in show order, the engine jumps (goto) instead of stepping. */
 const MAX_WALK = 8
 
+export const MIRROR_CAPTURE_FAILED =
+  "PowerPoint can't be captured without the pointer on this PC. The output shows the slide images."
+
 interface ManagerTimers {
   setInterval: (fn: () => void, ms: number) => unknown
   clearInterval: (h: unknown) => void
@@ -72,6 +75,8 @@ export class SlideShowManager {
   private gen = 0
   /** Decks whose file is being replaced: no session is opened for them until `resume`. */
   private held = new Set<string>()
+  /** Decks whose DWM and WGC mirrors both failed on open. */
+  private mirrorFailedDecks = new Set<string>()
   /** Callers of `suspend` waiting for a deck's session to be gone. */
   private goneWaiters = new Map<string, (() => void)[]>()
 
@@ -92,6 +97,12 @@ export class SlideShowManager {
       if (e.deckId) this.failDeck(e.deckId)
     })
     engine.on('exited', () => this.engineDown())
+    engine.on('mirrorFailed', (deckId) => {
+      const e = this.entries.get(deckId)
+      if (!e || e.closing) return
+      this.mirrorFailedDecks.add(deckId)
+      this.notifyStatus()
+    })
     state.onChange(() => this.sync())
     this.heartbeat = timers.setInterval(() => this.tick(), HEARTBEAT_MS)
   }
@@ -147,6 +158,24 @@ export class SlideShowManager {
     return e?.session && !e.closing ? e.session.windowId : null
   }
 
+  /** Window handle to capture for this deck: mirror HWND on Windows (or null if mirror failed), else windowId. */
+  captureWindowId(deckId: string): string | null {
+    const e = this.entries.get(deckId)
+    if (!e?.session || e.closing) return null
+    if (e.session.captureId !== undefined) return e.session.captureId
+    return e.session.windowId
+  }
+
+  /** Updates the parked mirror window coordinates (physical px). */
+  async setMirrorAt(x: number, y: number): Promise<void> {
+    await this.engine.setMirrorAt?.(x, y)
+  }
+
+  /** Operator warning when both DWM thumbnail and WGC mirror failed for an open deck. */
+  mirrorWarning(): string | null {
+    return this.mirrorFailedDecks.size > 0 ? MIRROR_CAPTURE_FAILED : null
+  }
+
   /** The slide's part of the captured window (macOS) with the slides' aspect, null = the whole window. */
   crop(deckId: string): CropRect | null {
     const e = this.entries.get(deckId)
@@ -187,6 +216,7 @@ export class SlideShowManager {
   }
 
   private notifyGone(deckId: string): void {
+    this.mirrorFailedDecks.delete(deckId)
     const waiters = this.goneWaiters.get(deckId)
     if (!waiters) return
     this.goneWaiters.delete(deckId)
@@ -262,6 +292,7 @@ export class SlideShowManager {
           return
         }
         this.openErrors.delete(deckId)
+        if (session.captureId !== null) this.mirrorFailedDecks.delete(deckId)
         e.session = session
         e.pos = { index: 0, step: 0 }
         if (e.closing) return this.finishClose(e)
@@ -352,6 +383,7 @@ export class SlideShowManager {
     const live = this.liveNative(this.state.state, this.decks())
     const gone = [...this.entries.keys()]
     this.entries.clear()
+    this.mirrorFailedDecks.clear()
     for (const id of gone) this.notifyGone(id)
     if (live) this.fallBack(live)
     this.notifyStatus()

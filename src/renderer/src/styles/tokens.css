@@ -121,29 +121,33 @@
    on-accent = text on the fill. */
 :root[data-theme='light'][data-accent='orange'] {
   --accent: #e5600e;
-  --accent-fill: #c84f0c;
+  --accent-fill: #f58236;
   --accent-ink: #9a4208;
-  --on-accent: #ffffff;
+  --on-accent: #1a0a00;
 }
 :root[data-theme='light'][data-accent='violet'] {
-  --accent: #5b4bd6;
-  --accent-ink: #5342c9;
+  --accent: #9a3fd0;
+  --accent-fill: #9333c8;
+  --accent-ink: #8226b5;
   --on-accent: #ffffff;
 }
 :root[data-theme='light'][data-accent='blue'] {
-  --accent: #2160d4;
-  --accent-ink: #1c55bd;
+  --accent: #0a83a8;
+  --accent-fill: #087595;
+  --accent-ink: #086a87;
   --on-accent: #ffffff;
 }
 :root[data-theme='light'][data-accent='rose'] {
-  --accent: #9a4586;
-  --accent-ink: #8d3f7a;
+  --accent: #c22a8f;
+  --accent-fill: #b92487;
+  --accent-ink: #a31c76;
   --on-accent: #ffffff;
 }
 :root[data-theme='light'][data-accent='sand'] {
-  --accent: #85652a;
-  --accent-ink: #77590f;
-  --on-accent: #ffffff;
+  --accent: #b87503;
+  --accent-fill: #f5b027;
+  --accent-ink: #7d4e00;
+  --on-accent: #1f1300;
 }
 :root[data-theme='dark'][data-accent='orange'] {
   --accent: #f26f1c;
@@ -170,16 +174,19 @@
   --accent-ink: #e5cf9d;
   --on-accent: #241a07;
 }
-/* Default fill follows the accent; the light orange preset sets its own. A custom colour
-   sets all four inline. */
+/* Default fill follows the accent; the light presets set their own. A custom colour sets all
+   four inline. Light controls filled with --accent-fill get a 1px --accent edge because orange
+   and amber fills are under 3:1 on white; dark stays equal to the fill. */
 :root {
   --accent-fill: var(--accent);
+  --accent-edge: var(--accent-fill);
+}
+:root[data-theme='light'] {
+  --accent-edge: var(--accent);
 }
 /* Names kept so state rules keep their words. */
 :root {
   --tally: var(--accent);
-  --tally-ink: var(--accent-ink);
-  --on-tally: var(--on-accent);
   --next-ring: color-mix(in srgb, var(--accent) 45%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
   --accent-soft-hi: color-mix(in srgb, var(--accent) 22%, transparent);

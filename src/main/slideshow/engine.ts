@@ -19,6 +19,8 @@ export interface EngineError {
 export interface EngineSession {
   deckId: string
   windowId: string
+  /** Windows: mirror HWND for cursor-free capture; null = mirror failed (never fall back to windowId); undefined = no separate mirror. */
+  captureId?: string | null
   /** macOS: the slide inside the captured window (the capture includes the title bar); absent = whole window. */
   crop?: CropRect
   next(): Promise<void>
@@ -32,10 +34,13 @@ export interface SlideShowEngine {
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
   on(ev: 'exited', cb: () => void): void
+  on(ev: 'mirrorFailed', cb: (deckId: string) => void): void
   /** Liveness check for the manager's heartbeat; never replies when the engine hangs. */
   ping(): Promise<void>
   /** Windows: where show windows sit (physical px), and the one directly under the output window. */
   setPlacement?(x: number, y: number, live: UnderOutput | null): Promise<void>
+  /** Windows: where the parked DWM mirror window sits (physical px). */
+  setMirrorAt?(x: number, y: number): Promise<void>
   /** Opens the deck's working copy in a normal (editing) window of the presentation program. */
   edit(file: string): Promise<void>
   /** Close everything and stop the engine process; a later `open` starts it again. */

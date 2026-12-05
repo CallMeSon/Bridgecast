@@ -1,14 +1,12 @@
-import './styles/tokens.css'
-import 'dockview-react/dist/styles/dockview.css'
-import './styles/app.css'
-import './styles/output.css'
-import './styles/dock.css'
+import './styles/main.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { OutputView } from './OutputView'
 import { PrepareView } from './PrepareView'
+import { MotionProvider } from './components/ui/motion'
+import { TooltipProvider } from './components/ui/tooltip'
 import { installFocusRing, operatorWindows } from './operator-windows'
 import {
   applyAppearance,
@@ -47,7 +45,11 @@ createRoot(document.getElementById('root')!).render(
     ) : prepareDeck ? (
       <PrepareView deckId={prepareDeck} />
     ) : (
-      <App skipHome={skipHome} skipTour={skipTour} />
+      <MotionProvider>
+        <TooltipProvider>
+          <App skipHome={skipHome} skipTour={skipTour} />
+        </TooltipProvider>
+      </MotionProvider>
     )}
   </StrictMode>
 )

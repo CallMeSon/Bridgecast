@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { WarningCircleIcon, XIcon } from '@phosphor-icons/react'
+import { useId, useRef, useState } from 'react'
+import { CircleAlert } from 'lucide-react'
 import { DECK_NAME_MAX } from '../../../shared/types'
 import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
-import { trapTab, useAnchorBody, useDialogWindow } from './useAnchorBody'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   /** Edit mode: changes the page of this web deck (no name field). */
@@ -17,14 +18,12 @@ interface Props {
 
 /**
  * "Add web page" (URL and an optional name), also "Edit URL" of a web deck. A modal
- * dialog: focus stays inside (Tab wraps), Escape or Cancel closes it, Enter submits.
+ * dialog: focus stays inside (Tab wraps), Escape, a click outside or Cancel closes it, Enter submits.
  * `sanitizeWebUrl` shows its message under the field, and the http warning while
  * typing; main's refusal shows in the same place. Focus goes back to the opener
  * (the caller's job, on `onClose(true)`).
  */
 export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Element {
-  const box = useRef<HTMLDivElement>(null)
-  const [anchor, body] = useAnchorBody()
   const urlInput = useRef<HTMLInputElement>(null)
   const id = useId()
   const [url, setUrl] = useState(edit?.url ?? '')
@@ -34,15 +33,6 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
   const [busy, setBusy] = useState(false)
   const checked = sanitizeWebUrl(url)
   const warning = 'warning' in checked ? checked.warning : undefined
-
-  // The rest of its window is inert while the dialog is open; it closes with its window.
-  useDialogWindow(body, box, () => onClose(false))
-
-  useEffect(() => {
-    if (!body) return
-    urlInput.current?.focus()
-    urlInput.current?.select()
-  }, [body])
 
   const submit = async (): Promise<void> => {
     if (busy) return
@@ -68,130 +58,106 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
     if (!busy) onClose(restoreFocus)
   }
 
-  const onKeyDown = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      close(true)
-      return
-    }
-    trapTab(e, box)
-  }
-
+  // An address or name that was changed survives a stray click outside (Escape and Cancel still close).
+  const dirty = url !== (edit?.url ?? '') || name !== ''
   const errorId = `${id}-error`
   const hintId = `${id}-hint`
   return (
-    <>
-      <span ref={anchor} hidden />
-      {body &&
-        createPortal(
-          <div
-            className="modal-scrim"
-            // On click, not pointerdown: the press itself would take focus away again after the restore.
-            onClick={(e) => {
-              if (e.target === e.currentTarget) close(true)
-            }}
-          >
-            <div
-              ref={box}
-              className="popover modal add-web"
-              role="dialog"
-              aria-modal="true"
-              tabIndex={-1}
-              aria-labelledby={`${id}-title`}
-              data-no-shortcuts
-              data-testid="add-web-dialog"
-              onKeyDown={onKeyDown}
-            >
-              <form
-                className="pop-section"
-                noValidate
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  void submit()
-                }}
-              >
-                <div className="pop-head">
-                  <h2 className="pop-title" id={`${id}-title`}>
-                    {edit ? 'Edit URL' : 'Add web page'}
-                  </h2>
-                  <button type="button" className="btn sm" onClick={() => close(true)}>
-                    <XIcon size={14} />
-                    Close
-                  </button>
-                </div>
-                {edit && (
-                  <p className="hint deck-sound-name" title={edit.deckName}>
-                    {edit.deckName}
-                  </p>
-                )}
-                <div className="field">
-                  <label htmlFor={`${id}-url`}>Web address</label>
-                  <input
-                    ref={urlInput}
-                    id={`${id}-url`}
-                    className="text-input"
-                    type="text"
-                    inputMode="url"
-                    placeholder="https://www.canva.com/design/…"
-                    value={url}
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={error !== null}
-                    aria-describedby={error ? errorId : warning ? hintId : undefined}
-                    data-testid="add-web-url"
-                    onChange={(e) => {
-                      setUrl(e.target.value)
-                      setError(null)
-                    }}
-                  />
-                  {error ? (
-                    <p id={errorId} className="pop-error" role="alert" data-testid="add-web-error">
-                      <WarningCircleIcon size={16} />
-                      {error}
-                    </p>
-                  ) : warning ? (
-                    <p id={hintId} className="pop-status warn" data-testid="add-web-warning">
-                      <WarningCircleIcon size={16} />
-                      {warning}
-                    </p>
-                  ) : (
-                    <p className="hint">
-                      {'url' in checked && url.trim() !== ''
-                        ? `Opens ${webDomain(checked.url)}.`
-                        : 'Paste the page address. https:// is added when missing.'}
-                    </p>
-                  )}
-                </div>
-                {!edit && (
-                  <div className="field">
-                    <label htmlFor={`${id}-name`}>Name (optional)</label>
-                    <input
-                      id={`${id}-name`}
-                      className="text-input"
-                      type="text"
-                      maxLength={DECK_NAME_MAX}
-                      placeholder="Defaults to the page title"
-                      value={name}
-                      autoComplete="off"
-                      data-testid="add-web-name"
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </div>
-                )}
-                <div className="modal-actions">
-                  <button type="button" className="btn" onClick={() => close(true)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn primary" disabled={busy}>
-                    {edit ? 'Save' : 'Add web page'}
-                  </button>
-                </div>
-              </form>
+    <Dialog
+      open
+      onOpenChange={(_, reason) => {
+        if (reason === 'outside' && dirty) return
+        if (reason === 'window') onClose(false)
+        else close(reason !== 'other')
+      }}
+    >
+      <DialogContent
+        className="add-web"
+        data-testid="add-web-dialog"
+        initialFocus={() => {
+          urlInput.current?.select()
+          return urlInput.current
+        }}
+        finalFocus={false}
+      >
+        <form
+          className="pop-section"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            void submit()
+          }}
+        >
+          <div className="pop-head">
+            <DialogTitle className="pop-title">{edit ? 'Edit URL' : 'Add web page'}</DialogTitle>
+          </div>
+          {edit && (
+            <p className="hint deck-sound-name" title={edit.deckName}>
+              {edit.deckName}
+            </p>
+          )}
+          <div className="field">
+            <label htmlFor={`${id}-url`}>Web address</label>
+            <Input
+              ref={urlInput}
+              id={`${id}-url`}
+              type="text"
+              inputMode="url"
+              placeholder="https://www.canva.com/design/…"
+              value={url}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={error !== null}
+              aria-describedby={error ? errorId : warning ? hintId : undefined}
+              data-testid="add-web-url"
+              onChange={(e) => {
+                setUrl(e.target.value)
+                setError(null)
+              }}
+            />
+            {error ? (
+              <p id={errorId} className="pop-error" role="alert" data-testid="add-web-error">
+                <CircleAlert size={16} />
+                {error}
+              </p>
+            ) : warning ? (
+              <p id={hintId} className="pop-status warn" data-testid="add-web-warning">
+                <CircleAlert size={16} />
+                {warning}
+              </p>
+            ) : (
+              <p className="hint">
+                {'url' in checked && url.trim() !== ''
+                  ? `Opens ${webDomain(checked.url)}.`
+                  : 'Paste the page address. https:// is added when missing.'}
+              </p>
+            )}
+          </div>
+          {!edit && (
+            <div className="field">
+              <label htmlFor={`${id}-name`}>Name (optional)</label>
+              <Input
+                id={`${id}-name`}
+                type="text"
+                maxLength={DECK_NAME_MAX}
+                placeholder="Defaults to the page title"
+                value={name}
+                autoComplete="off"
+                data-testid="add-web-name"
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
-          </div>,
-          body
-        )}
-    </>
+          )}
+          <div className="modal-actions">
+            <Button variant="outline" onClick={() => close(true)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="default" disabled={busy}>
+              {edit ? 'Save' : 'Add web page'}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }

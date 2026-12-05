@@ -97,7 +97,8 @@ async function setSize(w, h) {
 async function setTheme(t) {
   const cur = () => win.evaluate(() => document.documentElement.dataset.theme)
   if ((await cur()) === t) return true
-  await win.locator('header button', { hasText: t === 'dark' ? 'Dark' : 'Light' }).click()
+  // The header has no theme switch any more (Settings holds it); the sweep sets the attribute.
+  await win.evaluate((v) => (document.documentElement.dataset.theme = v), t)
   await sleep(250)
   return (await cur()) === t
 }
@@ -140,7 +141,7 @@ const measure = () => {
   const sub = where?.querySelector('.sub')
   const kv = document.querySelector('[data-testid=kv-block]')
   const add = document.querySelector('.left > .add')
-  const spills = [...document.querySelectorAll('[role=radio], .seg button, .k')]
+  const spills = [...document.querySelectorAll('[role=radio], [data-slot=toggle], .k')]
     .filter(visible)
     .filter((e) => getComputedStyle(e).textOverflow !== 'ellipsis')
     .filter((e) => e.scrollWidth > e.clientWidth + 1)
@@ -260,6 +261,14 @@ function sizeChecks(m, size) {
     !!m.screen && Math.abs(m.screen.width / m.screen.height - 16 / 9) < 0.02,
     m.screen ? `${m.screen.width}x${m.screen.height}` : 'missing'
   )
+  // F3: the picture the operator watches must not shrink to a thumbnail in a small window.
+  if (size.startsWith('1024x640')) {
+    check(
+      'Program monitor is at least 320 px wide at 1024x640',
+      !!m.screen && m.screen.width >= 320,
+      m.screen ? `${Math.round(m.screen.width)}x${Math.round(m.screen.height)}` : 'missing'
+    )
+  }
   check(
     'program title keeps "/ Program"' + at,
     !!m.sub && !!m.where && m.sub.right <= m.where.right + 1 && m.sub.width > 0,
@@ -336,6 +345,31 @@ let pdfId = ''
 let webId = ''
 
 /** Applies a preset layout (window.__dock, on with PPT_OUTPUT_DUMP). */
+// Re-read a value for up to 2 s: hover and layout settle on a frame, and a busy window is late.
+const settle = async (read, ok) => {
+  let v = await read()
+  for (let i = 0; i < 10 && !ok(v); i++) {
+    await sleep(200)
+    v = await read()
+  }
+  return v
+}
+// LAYOUT_SHOTS=<dir>: save the window in both themes at the two common sizes (look-over only).
+const shots = async (name) => {
+  if (!process.env.LAYOUT_SHOTS) return
+  for (const th of ['dark', 'light']) {
+    await setTheme(th)
+    for (const [w, h] of [
+      [1440, 900],
+      [1024, 640]
+    ]) {
+      await setSize(w, h)
+      await sleep(500)
+      await win.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${name}-${th}-${w}x${h}.png` })
+    }
+  }
+  await setTheme('light')
+}
 const preset = async (id) => {
   await win.evaluate((p) => window.__dock.preset(p), id)
   await sleep(400)
@@ -579,65 +613,339 @@ try {
     await api('dispatch', { type: 'selectDeck', deckId: pdfId })
   })
 
-  // ---- Buttons: hover keeps primary/danger borders, disabled icon buttons look disabled.
-  await phase('buttons', async () => {
-    const r = await win.evaluate(() => {
-      const host = document.createElement('div')
-      host.id = 'btn-probe'
-      host.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;display:flex;gap:8px'
-      host.innerHTML =
-        '<button class="btn primary" id="p">P</button>' +
-        '<button class="btn danger" id="d">D</button>' +
-        '<button class="btn sm quiet" id="q">Q</button>' +
-        // .kv-actions covers its parent (position: absolute): static here, or it covers #p.
-        '<span class="kv-actions" style="position:static"><button class="btn sm icon" id="i" disabled>I</button></span>' +
-        '<button class="btn sm prepare-icon" id="x" disabled>X</button>'
-      document.body.appendChild(host)
-      const line = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
-      return { line }
+  // ---- Task 9b (critique F1 F2 F3 F4 F8 F9): state words, Next and Prev, the small window, deck row tags.
+  await phase('status words, transport and small window', async () => {
+    await setSize(1440, 900)
+    await setTheme('dark')
+    await api('dispatch', { type: 'selectDeck', deckId: pdfId })
+    await sleep(600)
+    const head = () =>
+      win.evaluate(() => {
+        const t = document.querySelector('[data-testid=tally]')
+        const w = t?.querySelector('span')
+        const r = w?.getBoundingClientRect()
+        return {
+          text: (t?.textContent || '').trim(),
+          word: !!r && r.width > 1 && !w.classList.contains('visually-hidden'),
+          icon: !!t?.querySelector('svg')
+        }
+      })
+    const frame = () =>
+      win.evaluate(() => ({
+        label: (document.querySelector('.screen-state')?.textContent || '').trim(),
+        ring: getComputedStyle(document.querySelector('.screen'), '::after').borderTopStyle
+      }))
+    const live = await frame()
+    check(
+      'live: no state label in the monitor, a solid frame',
+      live.label === '' && live.ring === 'solid',
+      JSON.stringify(live)
+    )
+    await api('dispatch', { type: 'toggleFreeze' })
+    await sleep(300)
+    let h = await head()
+    let f = await frame()
+    check(
+      'frozen: icon and the word FROZEN in the Program title, the word FROZEN and a dashed frame on the monitor',
+      h.text === 'FROZEN' && h.word && h.icon && f.label === 'FROZEN' && f.ring === 'dashed',
+      JSON.stringify({ h, f })
+    )
+    await api('dispatch', { type: 'toggleFreeze' })
+    await api('dispatch', { type: 'toggleBlack' })
+    await sleep(500)
+    h = await head()
+    f = await frame()
+    check(
+      'black: icon and the word BLACK in the Program title and in the monitor',
+      h.text === 'BLACK' && h.word && h.icon && f.label === 'BLACK',
+      JSON.stringify({ h, f })
+    )
+    const apart = () =>
+      win.evaluate(() => {
+        const toast = document.querySelector('[data-testid=black-toast]')?.getBoundingClientRect()
+        const note = document.querySelector('.pgm-meta .note')?.getBoundingClientRect()
+        const zoom = document.querySelector('[data-testid=zoom-controls]')?.getBoundingClientRect()
+        return {
+          toast: !!toast,
+          note: note?.width ?? 0,
+          hit: !toast || !note || toast.bottom <= note.top + 1,
+          // Not over the zoom controls either (the toast rises above them).
+          zoomFree: !toast || !zoom || toast.bottom <= zoom.top + 1
+        }
+      })
+    if (process.env.LAYOUT_SHOTS) {
+      // The toast lasts 4 s: raise it again for each capture.
+      for (const th of ['dark', 'light']) {
+        await setTheme(th)
+        for (const [w, hh] of [
+          [1440, 900],
+          [1024, 640]
+        ]) {
+          await setSize(w, hh)
+          await api('dispatch', { type: 'toggleBlack' })
+          await api('dispatch', { type: 'toggleBlack' })
+          await sleep(500)
+          await win.screenshot({
+            path: `${process.env.LAYOUT_SHOTS}/black-toast-${th}-${w}x${hh}.png`
+          })
+        }
+      }
+      await setTheme('light')
+      await setSize(1440, 900)
+      await sleep(500)
+    }
+    const a = await apart()
+    check(
+      'the Black toast covers neither "Audience sees black" nor the zoom controls',
+      a.toast && a.note > 0 && a.hit && a.zoomFree,
+      JSON.stringify(a)
+    )
+    await win.getByTestId('black-toast').waitFor({ state: 'detached', timeout: 7000 })
+    h = await head()
+    check(
+      'black stays readable after the toast is gone (title word, monitor label, sentence)',
+      h.text === 'BLACK' &&
+        h.word &&
+        (await frame()).label === 'BLACK' &&
+        (await win.locator('.pgm-meta .note').innerText()) === 'Audience sees black'
+    )
+    await api('dispatch', { type: 'toggleBlack' })
+    await sleep(300)
+
+    // Prev and Next are a matching pair of 40 px arrow buttons.
+    const buttons = () =>
+      win.evaluate(() => {
+        const n = document.querySelector('[aria-label="Next slide"]')
+        const p = document.querySelector('[aria-label="Previous slide"]')
+        const look = (b) => {
+          const r = b?.getBoundingClientRect()
+          return {
+            size: [r?.width, r?.height],
+            // A disabled button has no fill (Prev is disabled on the first slide).
+            fill: b && !b.disabled ? getComputedStyle(b).backgroundColor : '',
+            text: (b?.textContent || '').trim(),
+            icon: !!b?.querySelector('svg')
+          }
+        }
+        return { next: look(n), prev: look(p) }
+      })
+    for (const [w, hh] of [
+      [1920, 1080],
+      [1440, 900],
+      [1024, 640]
+    ]) {
+      await setSize(w, hh)
+      // The page's mouse may rest on Next from an earlier step, and hover would fill it.
+      await win.mouse.move(2, 2)
+      const b = await buttons()
+      check(
+        `Prev and Next are the same 40 px arrow button at ${w}x${hh}`,
+        b.next.size[1] === 40 &&
+          b.next.icon &&
+          b.next.text === '' &&
+          JSON.stringify({ ...b.next, fill: 0 }) === JSON.stringify({ ...b.prev, fill: 0 }) &&
+          (!b.prev.fill || b.prev.fill === b.next.fill),
+        JSON.stringify(b)
+      )
+    }
+
+    // F3: in a small window the zoom controls show on hover or keyboard focus, the audience
+    // sentence leads the meta line and the canvas size is last.
+    const zoomOpacity = () =>
+      win.evaluate(
+        () => getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity
+      )
+    await setSize(1440, 900)
+    check('zoom controls are always shown in a tall window', (await zoomOpacity()) === '1')
+    await setSize(1024, 640)
+    await win.mouse.move(900, 600)
+    await sleep(150)
+    check('small window: zoom controls rest out of sight', (await zoomOpacity()) === '0')
+    // Hover is applied on the next frame and a busy window can be late: look for up to 2 s,
+    // nudging the pointer inside the monitor each time (the page's mouse, not the OS pointer).
+    const view = win.locator('.pgm-view')
+    await view.hover()
+    let shown = false
+    for (let i = 0; i < 10 && !shown; i++) {
+      await sleep(200)
+      shown = (await zoomOpacity()) === '1'
+      if (!shown) await view.hover({ position: { x: 20 + i, y: 20 } })
+    }
+    check('small window: zoom controls show while the pointer is over the monitor', shown)
+    await win.mouse.move(900, 600)
+    await sleep(150)
+    await win.getByRole('button', { name: 'Zoom in' }).focus()
+    await sleep(150)
+    check('small window: zoom controls show on keyboard focus', (await zoomOpacity()) === '1')
+    await win.evaluate(() => document.activeElement?.blur())
+    const meta = await win.evaluate(() => {
+      const m = document.querySelector('.pgm-meta')
+      const mr = m.getBoundingClientRect()
+      const kids = [...m.children].map((c) => ({ c: c.className, r: c.getBoundingClientRect() }))
+      const note = kids.find((k) => k.c === 'note')
+      return {
+        noteFirst: m.firstElementChild.className === 'note',
+        canvasLast: m.lastElementChild.className === 'mono',
+        noteInside: !!note && note.r.right <= mr.right + 1 && note.r.bottom <= mr.bottom + 1,
+        text: m.firstElementChild.textContent
+      }
     })
-    const css = (id) =>
-      win.evaluate((i) => {
-        const cs = getComputedStyle(document.getElementById(i))
-        return { border: cs.borderTopColor, bg: cs.backgroundColor }
+    check(
+      'small window: the audience sentence comes first, whole, and the canvas size is last',
+      meta.noteFirst && meta.canvasLast && meta.noteInside && meta.text.startsWith('Audience sees'),
+      JSON.stringify(meta)
+    )
+
+    // F4 and F8: deck row tags stay on hover, the menu button is faint at rest, secondary text is --text-2.
+    await setSize(1440, 900)
+    const rowState = (id) =>
+      win.evaluate((deckId) => {
+        const row = document.querySelector(`.deck[data-deck-id="${deckId}"]`)
+        const tag = row.querySelector('.stag')
+        const more = row.parentElement.querySelector('.deck-more')
+        const b = tag?.getBoundingClientRect()
+        const at = b ? document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) : null
+        return {
+          tag: !!tag && getComputedStyle(tag).visibility !== 'hidden' && b.width > 0,
+          uncovered: !!at && (at === tag || tag.contains(at)),
+          more: parseFloat(getComputedStyle(more).opacity)
+        }
       }, id)
-    await win.locator('#p').hover()
-    await sleep(250)
-    const p = await css('p')
-    check('primary keeps its border on hover', p.border === p.bg, JSON.stringify(p))
-    const d0 = await css('d')
-    await win.locator('#d').hover()
-    await sleep(250)
-    const d = await css('d')
-    check('danger keeps its border on hover', d.border === d0.border, `${d0.border} -> ${d.border}`)
-    const q0 = await css('q')
-    await win.locator('#q').hover()
-    await sleep(250)
-    const q1 = await css('q')
-    check('quiet button reacts to hover', q0.bg !== q1.bg, `${q0.bg} -> ${q1.bg}`)
-    const lineColor = await win.evaluate((c) => {
+    await win
+      .locator('.deck-row')
+      .filter({ hasNot: win.locator(`.deck[data-deck-id="${pdfId}"]`) })
+      .first()
+      .hover()
+    const rest = await rowState(pdfId)
+    check(
+      'deck row: the menu button is faintly visible at rest (opacity between 0.3 and 0.8)',
+      rest.more >= 0.3 && rest.more <= 0.8,
+      JSON.stringify(rest)
+    )
+    await win.locator(`.deck[data-deck-id="${pdfId}"]`).hover()
+    const hov = await settle(
+      () => rowState(pdfId),
+      (r) => r.more === 1
+    )
+    check(
+      'deck row: the LIVE tag stays visible and uncovered while the row is hovered',
+      hov.tag && hov.uncovered && hov.more === 1,
+      JSON.stringify(hov)
+    )
+    for (const th of ['dark', 'light']) {
+      await setTheme(th)
+      const c = await win.evaluate((id) => {
+        const sub = document.querySelector(`.deck[data-deck-id="${id}"] .sub`)
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--text-2)'
+        document.body.append(probe)
+        const want = getComputedStyle(probe).color
+        probe.remove()
+        return { got: getComputedStyle(sub).color, want }
+      }, pdfId)
+      check(
+        `the live deck row's secondary text is --text-2 (${th})`,
+        c.got === c.want,
+        JSON.stringify(c)
+      )
+    }
+    await setTheme('light')
+
+    // F10: an Add web page dialog with an address typed in survives a click outside.
+    await win.locator('[data-testid=deck-add]').click()
+    await win.locator('[data-testid=add-menu] [role=menuitem]', { hasText: 'Add web page' }).click()
+    const dlg = win.locator('[data-testid=add-web-dialog]')
+    await dlg.waitFor({ timeout: SHORT_WAIT })
+    check(
+      'Add web page has Cancel and no labelled Close',
+      (await dlg.getByRole('button', { name: 'Cancel' }).count()) === 1 &&
+        (await dlg.getByRole('button', { name: 'Close', exact: true }).count()) === 0
+    )
+    await dlg.locator('input').first().fill('https://example.com/x')
+    await win.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
+    await sleep(400)
+    check(
+      'a click outside does not close Add web page with an address typed in',
+      (await dlg.count()) === 1
+    )
+    await dlg.getByRole('button', { name: 'Cancel' }).click()
+    await dlg.waitFor({ state: 'detached' })
+    await setSize(1440, 900)
+  })
+
+  // ---- Buttons: hover keeps primary/destructive borders, ghost reacts to hover, disabled buttons show the disabled border.
+  await phase('buttons', async () => {
+    const css = (loc) =>
+      loc.evaluate((e) => {
+        const cs = getComputedStyle(e)
+        return { border: cs.borderTopColor, bg: cs.backgroundColor }
+      })
+    const lineColor = await win.evaluate(() => {
+      const c = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
       const t = document.createElement('i')
       t.style.cssText = `border:1px solid ${c};position:fixed;top:0;left:0`
       t.id = 'line-probe'
       document.body.appendChild(t)
-      return getComputedStyle(t).borderTopColor
-    }, r.line)
-    const i = await css('i')
-    const x = await css('x')
-    check(
-      'disabled icon button has the disabled border',
-      i.border === lineColor,
-      `${i.border} vs ${lineColor}`
-    )
-    check(
-      'disabled Prepare icon button has the disabled border',
-      x.border === lineColor,
-      `${x.border} vs ${lineColor}`
-    )
-    await win.evaluate(() => {
-      document.getElementById('btn-probe')?.remove()
-      document.getElementById('line-probe')?.remove()
+      const rgb = getComputedStyle(t).borderTopColor
+      t.remove()
+      return rgb
     })
+
+    await win.click('[data-testid=home-btn]')
+    await win.getByTestId('home-back').waitFor({ timeout: SHORT_WAIT })
+
+    const pLoc = win.getByTestId('home-back')
+    const p0 = await css(pLoc)
+    await pLoc.hover()
+    await sleep(250)
+    const p = await css(pLoc)
+    check(
+      'primary keeps its border on hover',
+      p.border === p0.border,
+      `${p0.border} -> ${p.border}`
+    )
+
+    const dLoc = win.getByTestId('home-offair')
+    const d0 = await css(dLoc)
+    await dLoc.hover()
+    await sleep(250)
+    const d = await css(dLoc)
+    check(
+      'destructive keeps its alert border on hover',
+      d.border === d.bg && d.bg !== d0.bg,
+      `${d0.border}/${d0.bg} -> ${d.border}/${d.bg}`
+    )
+
+    await win.getByTestId('guide-hide').click()
+    const qLoc = win.getByTestId('guide-show')
+    await qLoc.waitFor({ timeout: SHORT_WAIT })
+    const q0 = await css(qLoc)
+    // The click left the pointer on this spot, so no hover starts: move away, then back.
+    await win.mouse.move(2, 2)
+    await qLoc.hover()
+    await sleep(250)
+    const q1 = await css(qLoc)
+    check('quiet button reacts to hover', q0.bg !== q1.bg, `${q0.bg} -> ${q1.bg}`)
+    await qLoc.click()
+
+    await pLoc.click()
+    await win.getByTestId('transport').waitFor({ timeout: SHORT_WAIT })
+
+    await win.click('button.gear')
+    await win.getByTestId('settings-dialog').waitFor({ timeout: SHORT_WAIT })
+    await win.getByTestId('settings-global-clicker').click()
+    const disabledBtn = win.getByTestId('clicker-key-b')
+    await win.waitForFunction(
+      () => document.querySelector('[data-testid=clicker-key-b]')?.disabled === true
+    )
+    const dis = await css(disabledBtn)
+    check(
+      'disabled button has the disabled border',
+      dis.border === lineColor,
+      `${dis.border} vs ${lineColor}`
+    )
+    await win.getByTestId('settings-global-clicker').click()
+    await win.keyboard.press('Escape')
   })
 
   // ---- View menu at 1024x640: the chip fits the header and the menu stays on screen.
@@ -695,16 +1003,32 @@ try {
         const inside = []
         for (let i = 0; i < 30; i++) {
           await win.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab')
+          // Base UI parks the focus on a guard for a frame at an end of the dialog, then wraps it.
           inside.push(
             await win.evaluate(
               () =>
-                !!document.activeElement?.closest('[data-testid=event-canvas-dialog]') ||
-                document.activeElement ===
-                  document.querySelector('[data-testid=event-canvas-dialog]')
+                new Promise((resolve) =>
+                  requestAnimationFrame(() =>
+                    resolve(
+                      !!document.activeElement?.closest('[data-testid=event-canvas-dialog]') ||
+                        document.activeElement ===
+                          document.querySelector('[data-testid=event-canvas-dialog]')
+                    )
+                  )
+                )
             )
           )
         }
-        const rootInert = await win.evaluate(() => document.getElementById('root')?.inert === true)
+        // Base UI marks the app behind (data-base-ui-inert) and hides it from the virtual cursor
+        // (aria-hidden), except the live regions that announce; there is no `inert` property.
+        const rootInert = await win.evaluate(() => {
+          const r = document.getElementById('root')
+          return (
+            r?.inert === true ||
+            (r?.hasAttribute('data-base-ui-inert') &&
+              !!document.querySelector('header')?.closest('[aria-hidden="true"]'))
+          )
+        })
         keys = { same, stays: inside.every(Boolean), rootInert }
       } catch (e) {
         keys = { error: String(e).slice(0, 300) }
@@ -875,15 +1199,20 @@ try {
           await win.locator(`[data-tab-panel-id=${panel}]`).click({ timeout: SHORT_WAIT })
         }
         await sleep(100)
-        const shown = await win.evaluate((sel) => {
-          const e = document.querySelector(sel)
-          const r = e?.getBoundingClientRect()
-          if (!r || r.width < 100 || r.height < 40) return false
-          const x = r.left + r.width / 2
-          const y = r.top + Math.min(r.height, 80) / 2
-          return !!e.contains(document.elementFromPoint(x, y))
-        }, root)
-        if (!shown) hidden.push(panel)
+        const read = () =>
+          win.evaluate((sel) => {
+            const e = document.querySelector(sel)
+            const r = e?.getBoundingClientRect()
+            if (!r || r.width < 100 || r.height < 40) return 'size ' + r?.width + 'x' + r?.height
+            const x = r.left + r.width / 2
+            const y = r.top + Math.min(r.height, 80) / 2
+            const at = document.elementFromPoint(x, y)
+            return e.contains(at)
+              ? ''
+              : `covered at ${Math.round(x)},${Math.round(y)} by ${at?.tagName}.${at?.className}; rect ${[r.left, r.top, r.width, r.height].map(Math.round)}; win ${innerWidth}x${innerHeight}; scroll ${scrollY}`
+          }, root)
+        const shown = await settle(read, (v) => v === '')
+        if (shown) hidden.push(`${panel} (${shown})`)
       }
       check(`${id} preset shows every panel`, hidden.length === 0, hidden.join(', '))
     }
@@ -998,7 +1327,7 @@ try {
     await win.keyboard.press('ArrowRight')
     await sleep(150)
     check('ring back on Arrow inside a tablist', (await ring()) !== 'none', await ring())
-    await win.getByRole('button', { name: 'Light', exact: true }).click({ timeout: SHORT_WAIT })
+    await win.locator('header .brand').click({ timeout: SHORT_WAIT })
     await win.keyboard.press('ArrowDown')
     await sleep(150)
     check('no ring on Arrow outside a tablist', (await ring()) === 'none', await ring())
@@ -1279,6 +1608,7 @@ try {
       })
       check(`on-air tab is ${want} (${name.length} chars)`, pos === want, `${pos} ${dbg}`)
       await reach(`on-air tab ${pos}, ${name.length} chars`)
+      if (name.length === 76 && pos === 'last') await shots('tabs-long-onair')
     }
     // A resize alone (no new selection) keeps the selected tab in view.
     await setSize(1920, 1080)

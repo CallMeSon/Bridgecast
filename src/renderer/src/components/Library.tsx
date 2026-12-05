@@ -1,33 +1,34 @@
 import { useRenderCount } from '../render-count'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Button } from './ui/button'
+import { Progress } from './ui/progress'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { FilePdfIcon, FilePptIcon } from '@phosphor-icons/react'
 import {
-  DotsThreeVerticalIcon,
-  ArrowCounterClockwiseIcon,
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ArrowsClockwiseIcon,
-  BrowserIcon,
-  CheckIcon,
-  CircleNotchIcon,
-  FilePdfIcon,
-  FilmSlateIcon,
-  FilePptIcon,
-  GlobeIcon,
-  ImageIcon,
-  LinkIcon,
-  NotePencilIcon,
-  PauseIcon,
-  ListPlusIcon,
-  PencilSimpleIcon,
-  PlusIcon,
-  SpeakerHighIcon,
-  SpeakerLowIcon,
-  SpeakerSlashIcon,
-  TrashIcon,
-  UploadSimpleIcon,
-  WarningCircleIcon,
-  WarningIcon
-} from '@phosphor-icons/react'
+  AppWindow,
+  ArrowDown,
+  ArrowUp,
+  Check,
+  CircleAlert,
+  Clapperboard,
+  EllipsisVertical,
+  Globe,
+  Image,
+  Link,
+  ListPlus,
+  LoaderCircle,
+  Pause,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  SquarePen,
+  Trash2,
+  TriangleAlert,
+  Upload,
+  Volume1,
+  Volume2,
+  VolumeX
+} from 'lucide-react'
 import {
   DECK_NAME_MAX,
   type DeckMeta,
@@ -57,13 +58,24 @@ import {
   hasFiles
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
-import { fitMenuTop, onMenuKeyDown, useContextMenu } from './menuNav'
+import { ContextMenu } from './ui/context-menu'
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator
+} from './ui/dropdown-menu'
 import { DeckSound } from './DeckSound'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
 import { StatusTag } from './StatusTag'
 import { webRowParts, type DeckRowTag } from './deck-row'
 import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from './SectionRow'
+import { Input } from './ui/input'
+import * as m from 'motion/react-m'
+import { useReducedMotion } from './ui/motion-look'
 
 /** An import row: main's progress, plus an optional label for the error meta. */
 export type ImportRow = ImportProgress & { meta?: string }
@@ -217,142 +229,131 @@ function DeckMenu({
   onRemove(): void
   onClose(): void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  // Escape hands focus back to the deck the menu was opened on.
-  useContextMenu(ref, `.decks [data-deck-id="${CSS.escape(at.deckId)}"]`, onClose)
-  // Shift up when the menu would pass the bottom edge (before paint, so it never jumps).
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (el)
-      el.style.top = `${fitMenuTop(at.y, el.offsetHeight, el.ownerDocument.defaultView!.innerHeight)}px`
-  }, [at.y])
   return (
-    <div
-      ref={ref}
-      className="menu ctx-menu"
-      role="menu"
+    <ContextMenu
+      at={at}
+      onClose={onClose}
+      // Escape hands focus back to the deck the menu was opened on.
+      returnTo={(doc) =>
+        doc.querySelector<HTMLElement>(`.decks [data-deck-id="${CSS.escape(at.deckId)}"]`)
+      }
       aria-label="Deck menu"
-      data-no-shortcuts
-      onKeyDown={onMenuKeyDown}
-      style={{ left: at.x, top: at.y }}
       data-testid="deck-menu"
     >
       {web && (
         <>
-          <button role="menuitem" onClick={onPrepare}>
-            <BrowserIcon className="chk" size={16} />
+          <DropdownMenuItem icon={<AppWindow size={16} />} onClick={onPrepare}>
             Prepare…
-          </button>
-          <button role="menuitem" onClick={onEditUrl}>
-            <LinkIcon className="chk" size={16} />
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            icon={<Link size={16} />}
+            note={holdsFirst && 'HOLD first'}
+            onClick={onEditUrl}
+          >
             Edit URL
-            {holdsFirst && <span className="menu-note">HOLD first</span>}
-          </button>
-          <button role="menuitem" onClick={onReload}>
-            <ArrowsClockwiseIcon className="chk" size={16} />
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            icon={<RefreshCw size={16} />}
+            note={holdsFirst && 'HOLD first'}
+            onClick={onReload}
+          >
             Reload
-            {holdsFirst && <span className="menu-note">HOLD first</span>}
-          </button>
-          <hr />
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
         </>
       )}
-      <button role="menuitem" onClick={onRename}>
-        <PencilSimpleIcon className="chk" size={16} />
+      <DropdownMenuItem icon={<Pencil size={16} />} shortcut="F2" onClick={onRename}>
         Rename…
-        <kbd className="opt">F2</kbd>
-      </button>
-      <button role="menuitem" disabled={!canUp} onClick={() => onMove(-1)}>
-        <ArrowUpIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowUp size={16} />}
+        shortcut="Alt+↑"
+        disabled={!canUp}
+        onClick={() => onMove(-1)}
+      >
         Move up
-        <kbd className="opt">Alt+↑</kbd>
-      </button>
-      <button role="menuitem" disabled={!canDown} onClick={() => onMove(1)}>
-        <ArrowDownIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        icon={<ArrowDown size={16} />}
+        shortcut="Alt+↓"
+        disabled={!canDown}
+        onClick={() => onMove(1)}
+      >
         Move down
-        <kbd className="opt">Alt+↓</kbd>
-      </button>
-      <button role="menuitem" onClick={onAddSection}>
-        <ListPlusIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<ListPlus size={16} />} onClick={onAddSection}>
         Add section above
-      </button>
-      <button role="menuitem" onClick={onSound}>
-        <SpeakerHighIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<Volume2 size={16} />} onClick={onSound}>
         Sound…
-      </button>
+      </DropdownMenuItem>
       {powerPoint && (
         <>
-          <hr />
-          <button role="menuitem" onClick={onEdit}>
-            <NotePencilIcon className="chk" size={16} />
+          <DropdownMenuSeparator />
+          <DropdownMenuItem icon={<SquarePen size={16} />} onClick={onEdit}>
             Edit in {appName}
-          </button>
+          </DropdownMenuItem>
           {editing && (
-            <button role="menuitem" onClick={onEditDone}>
-              <CheckIcon className="chk" size={16} />
+            <DropdownMenuItem icon={<Check size={16} />} onClick={onEditDone}>
               Done editing
-            </button>
+            </DropdownMenuItem>
           )}
-          <button role="menuitem" disabled={edited !== true} onClick={onRevert}>
-            <ArrowCounterClockwiseIcon className="chk" size={16} />
+          <DropdownMenuItem
+            icon={<RotateCcw size={16} />}
+            disabled={edited !== true}
+            onClick={onRevert}
+          >
             Revert to imported file
-          </button>
+          </DropdownMenuItem>
         </>
       )}
       {options.length > 0 && (
         <>
-          <hr />
-          <div role="group" aria-labelledby="deck-playback-label">
-            <span className="menu-label" id="deck-playback-label">
-              Playback
-            </span>
-            {options.map((o) => (
-              <button
-                key={o}
-                role="menuitemradio"
-                aria-checked={playback === o}
-                title={PLAYBACK_NAMES(appName)[o].hint}
-                onClick={() => onPlayback(o)}
-              >
-                {playback === o ? (
-                  <CheckIcon className="chk" size={16} />
-                ) : (
-                  <span className="chk" />
-                )}
-                {PLAYBACK_NAMES(appName)[o].name}
-              </button>
-            ))}
-          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup aria-labelledby="deck-playback-label">
+            <DropdownMenuLabel id="deck-playback-label">Playback</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={playback}>
+              {options.map((o) => (
+                <DropdownMenuRadioItem
+                  key={o}
+                  value={o}
+                  closeOnClick
+                  title={PLAYBACK_NAMES(appName)[o].hint}
+                  onClick={() => onPlayback(o)}
+                >
+                  {PLAYBACK_NAMES(appName)[o].name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
         </>
       )}
       {!web && (
         <>
-          <hr />
-          <div role="group" aria-labelledby="deck-fit-label">
-            <span className="menu-label" id="deck-fit-label">
-              Display mode
-            </span>
-            {DECK_FITS.map((f) => (
-              <button
-                key={f}
-                role="menuitemradio"
-                aria-checked={fit === f}
-                title={FIT_NAMES[f].hint}
-                onClick={() => onFit(f)}
-              >
-                {/* The check mark is the shape cue; the empty slot keeps the names aligned. */}
-                {fit === f ? <CheckIcon className="chk" size={16} /> : <span className="chk" />}
-                {FIT_NAMES[f].name}
-              </button>
-            ))}
-          </div>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup aria-labelledby="deck-fit-label">
+            <DropdownMenuLabel id="deck-fit-label">Display mode</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={fit}>
+              {DECK_FITS.map((f) => (
+                <DropdownMenuRadioItem
+                  key={f}
+                  value={f}
+                  closeOnClick
+                  title={FIT_NAMES[f].hint}
+                  onClick={() => onFit(f)}
+                >
+                  {FIT_NAMES[f].name}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuGroup>
         </>
       )}
-      <hr />
-      <button role="menuitem" className="danger" onClick={onRemove}>
-        <TrashIcon className="chk" size={16} />
+      <DropdownMenuSeparator />
+      <DropdownMenuItem icon={<Trash2 size={16} />} onClick={onRemove}>
         Remove deck…
-      </button>
-    </div>
+      </DropdownMenuItem>
+    </ContextMenu>
   )
 }
 
@@ -370,32 +371,26 @@ function AddMenu({
   onWeb(): void
   onSection(): void
 }): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useContextMenu(ref, '[data-testid="deck-add"], [data-testid="add-one"]', onClose)
   return (
-    <div
-      ref={ref}
-      className="menu ctx-menu"
-      role="menu"
+    <ContextMenu
+      at={at}
+      onClose={onClose}
+      returnTo={(doc) =>
+        doc.querySelector<HTMLElement>('[data-testid="deck-add"], [data-testid="add-one"]')
+      }
       aria-label="Add to this event"
-      data-no-shortcuts
-      onKeyDown={onMenuKeyDown}
-      style={{ left: at.x, top: at.y }}
       data-testid="add-menu"
     >
-      <button role="menuitem" onClick={onFiles}>
-        <PlusIcon className="chk" size={16} />
+      <DropdownMenuItem icon={<Plus size={16} />} onClick={onFiles}>
         Add files
-      </button>
-      <button role="menuitem" onClick={onWeb}>
-        <GlobeIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<Globe size={16} />} onClick={onWeb}>
         Add web page
-      </button>
-      <button role="menuitem" onClick={onSection}>
-        <ListPlusIcon className="chk" size={16} />
+      </DropdownMenuItem>
+      <DropdownMenuItem icon={<ListPlus size={16} />} onClick={onSection}>
         Add section
-      </button>
-    </div>
+      </DropdownMenuItem>
+    </ContextMenu>
   )
 }
 
@@ -425,13 +420,13 @@ function DeckIcon({ deck }: { deck: DeckMeta }): React.JSX.Element {
   if (deck.source === 'image')
     return (
       <Tile>
-        <ImageIcon className="ph" size={20} />
+        <Image className="ph" size={20} />
       </Tile>
     )
   if (deck.source === 'web')
     return (
       <Tile>
-        <GlobeIcon className="ph" size={20} />
+        <Globe className="ph" size={20} />
       </Tile>
     )
   return (
@@ -442,10 +437,10 @@ function DeckIcon({ deck }: { deck: DeckMeta }): React.JSX.Element {
 }
 
 const CHIP_ICON: Record<WebChipKind, React.JSX.Element> = {
-  loading: <CircleNotchIcon size={12} />,
-  ready: <CheckIcon size={12} weight="bold" />,
-  error: <WarningIcon size={12} weight="fill" />,
-  hold: <PauseIcon size={12} weight="fill" />
+  loading: <LoaderCircle size={12} />,
+  ready: <Check size={12} strokeWidth={2.5} />,
+  error: <TriangleAlert size={12} strokeWidth={2.25} />,
+  hold: <Pause size={12} fill="currentColor" />
 }
 
 /**
@@ -489,7 +484,7 @@ function DeckSoundMark({ audio }: { audio: DeckAudio | undefined }): React.JSX.E
   const label = deckSoundLabel(audio)
   if (!label) return null
   const a = sanitizeDeckAudio(audio)
-  const Icon = a.muted ? SpeakerSlashIcon : SpeakerLowIcon
+  const Icon = a.muted ? VolumeX : Volume1
   return (
     <span className="snd" title={label} data-testid="deck-sound-mark">
       <Icon size={14} role="img" aria-label={label} />
@@ -549,9 +544,8 @@ function RenameRow({
   return (
     <div className="deck rename" data-no-shortcuts data-testid="rename-deck">
       <DeckIcon deck={deck} />
-      <input
+      <Input
         ref={input}
-        className="text-input"
         aria-label={`New name for ${deck.name}`}
         value={value}
         maxLength={DECK_NAME_MAX}
@@ -607,7 +601,7 @@ function ConfirmRemove({
       }}
     >
       <Tile>
-        <TrashIcon className="ph" size={20} />
+        <Trash2 className="ph" size={20} />
       </Tile>
       <span className="name" title={deck.name}>
         Remove this deck?
@@ -616,12 +610,12 @@ function ConfirmRemove({
         {deck.name} · {countOf(deck.slides.length, 'slide')}. This cannot be undone.
       </span>
       <span className="actions">
-        <button className="btn sm danger" onClick={onConfirm}>
+        <Button variant="destructive" size="sm" onClick={onConfirm}>
           Remove
-        </button>
-        <button ref={cancel} className="btn sm" onClick={onCancel}>
+        </Button>
+        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )
@@ -654,19 +648,19 @@ function ConfirmEdit({
       }}
     >
       <Tile>
-        <NotePencilIcon className="ph" size={20} />
+        <SquarePen className="ph" size={20} />
       </Tile>
       <span className="name" title={deck.name}>
         {LO_EDIT_CONFIRM}
       </span>
       <span className="msg">{deck.name}</span>
       <span className="actions">
-        <button className="btn sm" data-testid="edit-yes" onClick={onConfirm}>
+        <Button variant="outline" size="sm" data-testid="edit-yes" onClick={onConfirm}>
           Edit in LibreOffice
-        </button>
-        <button ref={cancel} className="btn sm" onClick={onCancel}>
+        </Button>
+        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )
@@ -699,19 +693,19 @@ function ConfirmRevert({
       }}
     >
       <Tile>
-        <ArrowCounterClockwiseIcon className="ph" size={20} />
+        <RotateCcw className="ph" size={20} />
       </Tile>
       <span className="name" title={deck.name}>
         {REVERT_CONFIRM}
       </span>
       <span className="msg">{deck.name}</span>
       <span className="actions">
-        <button className="btn sm danger" data-testid="revert-yes" onClick={onConfirm}>
+        <Button variant="destructive" size="sm" data-testid="revert-yes" onClick={onConfirm}>
           Revert
-        </button>
-        <button ref={cancel} className="btn sm" onClick={onCancel}>
+        </Button>
+        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </span>
     </div>
   )
@@ -776,28 +770,28 @@ function KvBlock({
           <div className="kv-thumb" data-testid="kv-thumb" data-empty={false}>
             <img src={kvUrl} alt="Event key visual" draggable={false} />
             <div className="kv-actions">
-              <button className="btn sm" disabled={!editable} onClick={browse}>
-                <UploadSimpleIcon size={14} />
+              <Button variant="outline" size="sm" disabled={!editable} onClick={browse}>
+                <Upload size={14} />
                 Replace
-              </button>
-              <button className="btn sm remove" disabled={busy} onClick={() => void run(onClear)}>
+              </Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(onClear)}>
                 Remove
-              </button>
+              </Button>
             </div>
           </div>
         </div>
       ) : (
         <div className="kv-well" aria-disabled={!editable} onClick={browse} {...drag}>
           <div className="kv-thumb" data-testid="kv-thumb" data-empty={true}>
-            <ImageIcon size={18} />
+            <Image size={18} />
           </div>
           <div className="kv-head">Key visual (KV)</div>
           <div className="kv-sub">No KV yet. Drag and drop an image here or click to browse.</div>
           <div className="kv-note">PNG, JPG or WebP. Shown with K.</div>
-          <button className="btn sm" disabled={!editable}>
-            <UploadSimpleIcon size={14} />
+          <Button variant="outline" size="sm" disabled={!editable}>
+            <Upload size={14} />
             Select image
-          </button>
+          </Button>
         </div>
       )}
       {error && (
@@ -840,6 +834,8 @@ const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
 
 export const Library = memo(function Library(p: Props): React.JSX.Element {
   useRenderCount('library')
+  // No layout animation at all with reduced motion: even a 0 ms one paints a frame mid-way.
+  const rowLayout = useReducedMotion() ? false : 'position'
   const input = useRef<HTMLInputElement>(null)
   // The rows' container: it says which window this panel is in.
   const decksRef = useRef<HTMLDivElement>(null)
@@ -1022,10 +1018,10 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             setAddMenu(addMenu ? null : { x: Math.max(8, r.right - 260), y: r.bottom + 4 })
           }}
         >
-          <PlusIcon size={18} />
+          <Plus size={18} />
         </button>
       </div>
-      <div ref={decksRef} className="decks" data-testid="decks">
+      <m.div ref={decksRef} layoutScroll className="decks" data-testid="decks">
         {items.length === 0 && p.imports.length === 0 && (
           <div className="empty-lib">
             {p.canImport ? 'No decks in this event yet.' : NO_EVENT_YET('add files')}
@@ -1129,7 +1125,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               onCancel={() => setConfirm(null)}
             />
           ) : (
-            <div key={d.id} className="deck-row">
+            <m.div key={d.id} layout={rowLayout} className="deck-row">
               <button
                 className={
                   'deck' +
@@ -1212,9 +1208,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   setMenu({ deckId: d.id, x: Math.max(8, r.right - 200), y: r.bottom + 4 })
                 }}
               >
-                <DotsThreeVerticalIcon size={18} weight="bold" />
+                <EllipsisVertical size={16} strokeWidth={2.5} />
               </button>
-            </div>
+            </m.div>
           )
         })}
         {p.imports.map((x) =>
@@ -1227,7 +1223,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               onClick={() => p.onDismissImport(x.id)}
             >
               <Tile>
-                <WarningCircleIcon className="ph" size={20} />
+                <CircleAlert className="ph" size={20} />
               </Tile>
               <span className="name" title={x.name}>
                 {x.name}
@@ -1246,9 +1242,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                 {fileKind(x.name) === 'pdf' ? (
                   <FilePdfIcon className="ph" size={20} />
                 ) : fileKind(x.name) === 'image' ? (
-                  <ImageIcon className="ph" size={20} />
+                  <Image className="ph" size={20} />
                 ) : fileKind(x.name) === 'video' ? (
-                  <FilmSlateIcon className="ph" size={20} />
+                  <Clapperboard className="ph" size={20} />
                 ) : (
                   <FilePptIcon className="ph" size={20} />
                 )}
@@ -1258,20 +1254,11 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               </span>
               <span className="n">{x.percent}%</span>
               <span className="meta">{importMeta(x.percent)}</span>
-              <span
-                className="bar"
-                role="progressbar"
-                aria-label={`Importing ${x.name}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={x.percent}
-              >
-                <i style={{ '--p': x.percent / 100 } as React.CSSProperties} />
-              </span>
+              <Progress className="bar" value={x.percent} aria-label={`Importing ${x.name}`} />
             </div>
           )
         )}
-      </div>
+      </m.div>
       {menu && (
         <DeckMenu
           at={menu}
@@ -1436,49 +1423,59 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
       <KvBlock kvUrl={p.kvUrl} canEdit={p.canImport} onSet={p.onSetKv} onClear={p.onClearKv} />
       <div className="add">
         <div className="add-row">
-          <button
-            className="btn sm"
-            disabled={!p.canImport}
-            onClick={() => input.current?.click()}
-            data-testid="add-files"
-          >
-            <PlusIcon size={16} />
-            Add files
-          </button>
-          <button
-            ref={addWebButton}
-            className="btn sm"
-            disabled={!p.canImport}
-            data-testid="add-web"
-            aria-label="Add web page"
-            onClick={() => {
-              setConfirm(null)
-              setMenu(null)
-              setWebDialog('add')
-            }}
-          >
-            <GlobeIcon size={16} />
-            Web page
-          </button>
-          <button
-            className="btn sm add-one"
-            disabled={!p.canImport}
-            aria-haspopup="menu"
-            aria-expanded={addMenu !== null}
-            data-testid="add-one"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect()
-              setConfirm(null)
-              setMenu(null)
-              setSectionMenu(null)
-              setAddMenu(
-                addMenu ? null : { x: Math.max(8, r.left), y: Math.max(8, r.top - 4 - ADD_MENU_H) }
-              )
-            }}
-          >
-            <PlusIcon size={16} />
-            Add
-          </button>
+          <span className="add-pair-slot">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!p.canImport}
+              onClick={() => input.current?.click()}
+              data-testid="add-files"
+            >
+              <Plus size={16} />
+              Add files
+            </Button>
+            <Button
+              ref={addWebButton}
+              variant="outline"
+              size="sm"
+              disabled={!p.canImport}
+              data-testid="add-web"
+              aria-label="Add web page"
+              onClick={() => {
+                setConfirm(null)
+                setMenu(null)
+                setWebDialog('add')
+              }}
+            >
+              <Globe size={16} />
+              Web page
+            </Button>
+          </span>
+          <span className="add-one-slot">
+            <Button
+              variant="outline"
+              size="sm"
+              className="add-one"
+              disabled={!p.canImport}
+              aria-haspopup="menu"
+              aria-expanded={addMenu !== null}
+              data-testid="add-one"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect()
+                setConfirm(null)
+                setMenu(null)
+                setSectionMenu(null)
+                setAddMenu(
+                  addMenu
+                    ? null
+                    : { x: Math.max(8, r.left), y: Math.max(8, r.top - 4 - ADD_MENU_H) }
+                )
+              }}
+            >
+              <Plus size={16} />
+              Add
+            </Button>
+          </span>
         </div>
         {!p.canImport && <p>Create an event with New in the header to enable importing.</p>}
       </div>

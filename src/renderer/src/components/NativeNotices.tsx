@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ClockCountdownIcon, PauseCircleIcon, WarningCircleIcon } from '@phosphor-icons/react'
+import { CircleAlert, CirclePause, Timer } from 'lucide-react'
 import type { DeckEditErrorEvent } from '../../../shared/ipc'
 import {
   APPLY_NOW_CONFIRM,
@@ -9,6 +9,8 @@ import {
   NATIVE_PENDING,
   type NativeNotice
 } from '../model'
+import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
+import { Button } from './ui/button'
 
 type AppName = 'PowerPoint' | 'LibreOffice'
 
@@ -42,28 +44,38 @@ export function NativeFallbackWarning({
   const hintId = useId()
   const resumable = notice === 'notResponding'
   return (
-    <div className="action-error hold-warning" role="alert" data-testid="native-warning">
-      <PauseCircleIcon className="ph" size={20} />
+    <Alert
+      variant="banner"
+      className="action-error hold-warning"
+      role="alert"
+      data-testid="native-warning"
+    >
+      <CirclePause className="ph" size={20} />
       <div className="txt">
-        <strong>{textFor(notice, app, helperText)}</strong>
+        <AlertTitle>{textFor(notice, app, helperText)}</AlertTitle>
         {resumable && !canResume && (
-          <span id={hintId}>Resume {app} is available when the slide show is ready.</span>
+          <AlertDescription id={hintId}>
+            Resume {app} is available when the slide show is ready.
+          </AlertDescription>
         )}
       </div>
       {resumable && (
-        <button
-          className="btn sm"
-          aria-disabled={!canResume}
-          aria-describedby={canResume ? undefined : hintId}
-          data-testid="resume-native"
-          onClick={() => {
-            if (canResume) onResume()
-          }}
-        >
-          Resume {app}
-        </button>
+        <AlertAction>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-disabled={!canResume}
+            aria-describedby={canResume ? undefined : hintId}
+            data-testid="resume-native"
+            onClick={() => {
+              if (canResume) onResume()
+            }}
+          >
+            Resume {app}
+          </Button>
+        </AlertAction>
       )}
-    </div>
+    </Alert>
   )
 }
 
@@ -88,7 +100,8 @@ export function PendingBanner({
     wasAsking.current = asking
   }, [asking])
   return (
-    <div
+    <Alert
+      variant="banner"
       className="action-error"
       role="group"
       aria-label={`Changes to ${deckName} are waiting`}
@@ -100,15 +113,16 @@ export function PendingBanner({
         setAsking(false)
       }}
     >
-      <ClockCountdownIcon className="ph" size={20} />
+      <Timer className="ph" size={20} />
       <div className="txt">
-        <strong role="status">{NATIVE_PENDING}</strong>
-        <span>{asking ? APPLY_NOW_CONFIRM : deckName}</span>
+        <AlertTitle role="status">{NATIVE_PENDING}</AlertTitle>
+        <AlertDescription>{asking ? APPLY_NOW_CONFIRM : deckName}</AlertDescription>
       </div>
       {asking ? (
-        <span className="actions">
-          <button
-            className="btn sm danger"
+        <AlertAction className="actions">
+          <Button
+            variant="destructive"
+            size="sm"
             data-testid="apply-now-yes"
             onClick={() => {
               setAsking(false)
@@ -116,22 +130,25 @@ export function PendingBanner({
             }}
           >
             Apply now
-          </button>
-          <button ref={cancel} className="btn sm" onClick={() => setAsking(false)}>
+          </Button>
+          <Button ref={cancel} variant="outline" size="sm" onClick={() => setAsking(false)}>
             Cancel
-          </button>
-        </span>
+          </Button>
+        </AlertAction>
       ) : (
-        <button
-          ref={open}
-          className="btn sm"
-          data-testid="apply-now"
-          onClick={() => setAsking(true)}
-        >
-          Apply now
-        </button>
+        <AlertAction>
+          <Button
+            ref={open}
+            variant="outline"
+            size="sm"
+            data-testid="apply-now"
+            onClick={() => setAsking(true)}
+          >
+            Apply now
+          </Button>
+        </AlertAction>
       )}
-    </div>
+    </Alert>
   )
 }
 
@@ -144,14 +161,16 @@ export function EditErrorBanner({
   onDismiss(): void
 }): React.JSX.Element {
   return (
-    <div className="action-error" role="alert" data-testid="edit-error">
-      <WarningCircleIcon className="ph" size={20} />
+    <Alert variant="banner" className="action-error" role="alert" data-testid="edit-error">
+      <CircleAlert className="ph" size={20} />
       <div className="txt">
-        <strong>{error.message}</strong>
+        <AlertTitle>{error.message}</AlertTitle>
       </div>
-      <button className="btn sm" onClick={onDismiss}>
-        Dismiss
-      </button>
-    </div>
+      <AlertAction>
+        <Button variant="outline" size="sm" onClick={onDismiss}>
+          Dismiss
+        </Button>
+      </AlertAction>
+    </Alert>
   )
 }

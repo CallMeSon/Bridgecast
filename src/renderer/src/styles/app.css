@@ -39,9 +39,7 @@ h2 {
 }
 /* An operator console, not a document: a drag or a double click never selects labels, tabs or
    buttons. Inputs stay editable; speaker notes and values meant to be copied opt back in. */
-.app,
-.modal-scrim,
-.menu {
+.app {
   user-select: none;
 }
 .notes {
@@ -154,15 +152,6 @@ header > .evtabs {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
-/* .menu.tab-menu: outranks the later .menu rule; above Home (z 5), which covers the header. */
-.menu.tab-menu {
-  left: auto;
-  right: 0;
-  z-index: 20;
-  max-width: 320px;
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-}
 .tab-menu .tn {
   min-width: 0;
   overflow: hidden;
@@ -173,12 +162,18 @@ header > .evtabs {
   display: flex;
   align-items: center;
   flex: 0 1 auto;
-  min-width: 112px;
+  min-width: 96px;
+  max-width: 210px;
   height: var(--h-sm);
   border-radius: var(--r);
   color: var(--text-2);
 }
 .otab[data-live] {
+  /* The on-air tab keeps its width while the other tabs shrink. */
+  flex: 0 0 auto;
+  /* Never wider than the list minus one full 96px tab and the gap, so a neighbour stays reachable. */
+  min-width: min(150px, calc(100% - 98px));
+  max-width: min(210px, calc(100% - 98px));
   /* The on-air tab stays in view at either edge while the list is scrolled. */
   position: sticky;
   left: 0;
@@ -213,11 +208,6 @@ header > .evtabs {
 }
 .otab .stag[data-icon-only] {
   margin-left: 2px;
-  background: transparent;
-  box-shadow: none;
-  width: auto;
-  padding: 0;
-  color: var(--accent-ink);
 }
 .otab .x {
   flex: none;
@@ -254,96 +244,8 @@ header > .evtabs {
   background: var(--raised);
   color: var(--text);
 }
-.menu {
-  position: absolute;
-  top: calc(100% + 1px);
-  left: 0;
-  min-width: 230px;
-  padding: 4px;
-  z-index: 5;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-}
-.menu button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 32px;
-  padding: 0 8px;
-  text-align: left;
-}
-.menu button:hover {
-  background: var(--raised);
-}
-.menu .chk {
-  width: 16px;
-  flex: none;
-  color: var(--text);
-}
-.menu .chk.muted {
-  color: var(--text-3);
-}
-.menu hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 4px 0;
-}
-.menu button kbd {
-  margin-left: auto;
-}
-/* Short consequence of a menu item (Reload on air: HOLD first). */
-.menu button .menu-note {
-  margin-left: auto;
-  padding-left: 12px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-/* Name of a group of choices inside a menu (Display mode); the checked one is bold and ticked. */
-.menu .menu-label {
-  display: block;
-  padding: 8px 12px 2px;
-  font-size: 12px;
-  color: var(--text-3);
-}
-.menu [role='menuitemradio'][aria-checked='true'] {
-  font-weight: 600;
-}
-.menu button:focus-visible {
-  outline-offset: -2px;
-}
-.menu.ctx-menu {
-  position: fixed;
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  min-width: 180px;
-  z-index: 20;
-}
 
 /* inputs */
-.text-input {
-  padding: 0 12px;
-  border-radius: var(--r);
-  font: inherit;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--edge);
-}
-.text-input {
-  height: var(--h-md);
-}
-.text-input::placeholder {
-  color: var(--text-3);
-}
-select.text-input {
-  cursor: pointer;
-}
-select.text-input:disabled {
-  cursor: default;
-  color: var(--text-3);
-}
 
 /* HDMI status + output popover */
 header > .output-menu {
@@ -399,7 +301,8 @@ button.clicker-chip[data-state='taken']:hover {
 }
 @media (max-width: 1599px) {
   /* The idle chip is its icon (its name stays on the button); the other states keep their words. */
-  .clicker-chip[data-state='ready'] .word {
+  .clicker-chip[data-state='ready'] .word,
+  .clicker-chip[data-state='free'] .word {
     display: none;
   }
 }
@@ -433,29 +336,10 @@ button.clicker-chip[data-state='taken']:hover {
   font-weight: 500;
   color: var(--text-2);
 }
-.btn.clicker-key {
+.clicker-key {
   min-width: 56px;
 }
-.btn.clicker-key[aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.clicker-key:disabled {
-  border-color: var(--line);
-  color: var(--text-3);
-}
-.btn.clicker-key[aria-pressed='true']:disabled {
-  background: var(--raised);
-}
-/* Output popovers hang under their chip, 372 wide, never wider than the window. */
-.popover.output-pop {
-  width: 372px;
-  max-width: calc(100vw - 16px);
-  z-index: 20;
-  padding: 0;
-  gap: 0;
-}
+/* Output popovers (ui/popover, size output): the sections inside carry their own padding. */
 .output-pop > .pop-section {
   padding: 16px;
 }
@@ -487,23 +371,6 @@ button.clicker-chip[data-state='taken']:hover {
 .ind[data-tone='off'] {
   color: var(--text-3);
 }
-.popover {
-  position: absolute;
-  top: calc(100% + 1px);
-  right: 0;
-  width: 340px;
-  padding: 16px;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-}
 .pop-section {
   display: flex;
   flex-direction: column;
@@ -518,17 +385,15 @@ button.clicker-chip[data-state='taken']:hover {
   flex: 1;
   font-weight: 600;
 }
+/* Dialog title: 16px/600 (DESIGN.md "Title"); the 12/14px titles below belong to popovers. */
+.add-web .pop-title {
+  font-size: 16px;
+}
 /* Label of a setting row in a popover section (same size as .field label). */
 .row-label {
   flex: 1;
   font-size: 12px;
   font-weight: 500;
-}
-/* Inside the right panel a setting row reads like the mock: 14px label in Ink 2. */
-.sb .row-label {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-2);
 }
 /* Switch + its visible state (components/Switch.tsx); the same markup everywhere. */
 .switch-ctl {
@@ -545,38 +410,6 @@ button.clicker-chip[data-state='taken']:hover {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-2);
-}
-.switch {
-  position: relative;
-  flex: none;
-  width: 42px;
-  height: 24px;
-  padding: 0;
-  border-radius: var(--r-round);
-  border: 1px solid var(--edge);
-  background: var(--raised-hi);
-}
-.switch .knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--r-round);
-  background: var(--text-2);
-  transition: transform 0.15s;
-}
-.switch[aria-checked='true'] {
-  background: var(--accent-fill);
-  border-color: var(--accent-fill);
-}
-.switch[aria-checked='true'] .knob {
-  background: var(--on-accent);
-  transform: translateX(18px);
-}
-.switch[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 .pop-status,
 .pop-error {
@@ -603,40 +436,36 @@ button.clicker-chip[data-state='taken']:hover {
 }
 .level-num {
   flex: none;
-  min-width: 4ch;
-  text-align: right;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  width: 4ch;
   font: 600 14px var(--font-mono);
   color: var(--text);
 }
-.level-range {
-  flex: 1;
-  min-width: 0;
-  height: 20px;
+/* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
+.level-num input {
+  flex: none;
+  box-sizing: content-box;
+  width: 3ch;
   margin: 0;
   padding: 0;
+  border: 0;
+  border-radius: 2px;
   background: transparent;
-  appearance: none;
-  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: text;
 }
-.level-range::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: var(--r-round);
-  background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--raised-hi) var(--p, 0%));
+.level-num input:focus-visible,
+.level-num input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--raised);
 }
-.level-range::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
-  border: 2px solid var(--panel);
-  border-radius: var(--r-round);
-  background: var(--accent);
-}
-/* The 100% mark on a boost slider: a tick taller than the track, placed where the 16px thumb
-   centres at 100 (--mark is 100 / max). */
-.level-range.marked {
-  background: linear-gradient(var(--edge), var(--edge)) calc(7px + (100% - 14px) * var(--mark))
-    center / 2px 12px no-repeat;
+.level-num input:disabled {
+  cursor: not-allowed;
 }
 .field.vol.compact .level {
   gap: 8px;
@@ -655,44 +484,14 @@ button.clicker-chip[data-state='taken']:hover {
   margin-right: 4px;
 }
 /* Muted and disabled levels share one dimmed look; only disabled refuses the pointer. */
-.vol.muted .level-range,
-.level-range:disabled {
+.vol.muted .level-range {
   opacity: 0.55;
 }
-.level-range:disabled {
-  cursor: not-allowed;
-}
 .vol.muted .level-num,
-.level-range:disabled + .level-num {
+.level-range[data-disabled] + .level-num {
   color: var(--text-3);
 }
-/* In the right panel the volume is one row: label left, slider and number right (mock). */
-.sb .field.vol {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: var(--h-md);
-}
-.sb .field.vol label {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--text-2);
-}
-.sb .field.vol .level {
-  gap: 8px;
-}
-.sb .field.vol .level-range {
-  flex: none;
-  width: 120px;
-}
-/* Deck sound popover: floats over the list at the menu it came from. */
-.popover.deck-sound {
-  position: fixed;
-  right: auto;
-  z-index: 20;
-  gap: 12px;
-}
+
 .deck-sound-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -720,17 +519,6 @@ button.clicker-chip[data-state='taken']:hover {
 @media (min-width: 1600px) {
   header .ind-short {
     display: none;
-  }
-}
-/* Icons only for Light / Dark when the header is tight. */
-@media (max-width: 1439px) {
-  .theme .theme-word {
-    display: none;
-  }
-  header .theme button {
-    padding: 0;
-    width: var(--h-sm);
-    justify-content: center;
   }
 }
 .canvas-tag {
@@ -848,11 +636,6 @@ button.clicker-chip[data-state='taken']:hover {
   color: var(--text-3);
   font: 400 12px var(--font-mono);
 }
-.text-input.num {
-  font-family: var(--font-mono);
-  width: 100%;
-  min-width: 0;
-}
 .omt-source {
   display: flex;
   align-items: center;
@@ -869,11 +652,6 @@ button.clicker-chip[data-state='taken']:hover {
   border-radius: var(--r-sm);
   overflow-wrap: anywhere;
   user-select: all;
-}
-.omt-source .btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
 }
 .hint .ph,
 .hint svg {
@@ -928,33 +706,6 @@ button.clicker-chip[data-state='taken']:hover {
 }
 
 /* theme switch: two labelled segments, the pressed one is the active theme */
-header > .theme {
-  gap: 4px;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-.theme button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--h-sm);
-  padding: 0 12px;
-  border-radius: var(--r-sm);
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.theme button:hover {
-  background: var(--raised-hi);
-  color: var(--text);
-}
-.theme button[aria-pressed='true'] {
-  background: var(--panel);
-  box-shadow: var(--shadow-0);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
 .gear {
   width: var(--h-sm);
   height: var(--h-sm);
@@ -1047,61 +798,6 @@ main {
   color: var(--text-3);
 }
 
-/* buttons */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: var(--h-md);
-  padding: 0 16px;
-  border: 1px solid var(--line-hi);
-  background: var(--raised);
-  font-weight: 500;
-  transition:
-    background-color 0.12s,
-    border-color 0.12s;
-}
-.btn:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--raised-hi);
-  border-color: var(--edge);
-}
-.btn:active:not(:disabled):not([aria-disabled='true']) {
-  background: var(--line-hi);
-}
-/* Disabled: no fill, a solid hairline, dim text. The text colour is the second cue. */
-.btn:disabled {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.btn.sm {
-  height: var(--h-sm);
-  padding: 0 12px;
-  font-size: 14px;
-  border-radius: var(--r);
-}
-.btn.danger {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--bg);
-}
-.btn.danger:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--text-2);
-  border-color: var(--text);
-}
-/* Off air: a dedicated alert red, distinct from the user's accent in both themes. */
-.btn.alert {
-  background: var(--alert-fill);
-  border-color: var(--alert-fill);
-  color: var(--alert-ink);
-}
-.btn.alert:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--alert-fill-hi);
-  border-color: var(--alert-fill-hi);
-}
-
 /* library: soft rows, a 64x36 tile (first slide or source icon), name and sub line */
 .decks {
   flex: 1;
@@ -1189,11 +885,10 @@ main {
 }
 .deck-more {
   position: absolute;
-  top: 50%;
-  right: 8px;
-  transform: translateY(-50%);
-  width: var(--h-sm);
-  height: var(--h-sm);
+  top: 3px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
   display: grid;
   place-items: center;
   border-radius: var(--r-sm);
@@ -1204,10 +899,10 @@ main {
   color: var(--text);
   background: var(--raised-hi);
 }
-/* Revealed on hover, keyboard focus or while its menu is open; it then covers the row's tag
-   or count. Right-click and F2 reach the same menu. */
+/* Faint at rest, full on hover, keyboard focus or while its menu is open. Right-click and F2
+   reach the same menu. */
 .deck-more {
-  opacity: 0;
+  opacity: 0.5;
 }
 .deck-row:hover .deck-more,
 .deck-more:focus-visible,
@@ -1215,28 +910,13 @@ main {
   opacity: 1;
   background: var(--raised-hi);
 }
-.deck-row:hover > .deck > .row-end,
-.deck-row:hover > .deck > .stag,
-.deck-row:hover > .deck > .chip,
-.deck-row:hover > .deck > .meta,
-.deck-row:has(.deck-more:focus-visible) > .deck > .row-end,
-.deck-row:has(.deck-more:focus-visible) > .deck > .stag,
-.deck-row:has(.deck-more:focus-visible) > .deck > .chip,
-.deck-row:has(.deck-more:focus-visible) > .deck > .meta,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .row-end,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .stag,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .chip,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .meta {
-  visibility: hidden;
-}
 .deck-more:focus-visible {
   outline-offset: -2px;
 }
-/* The options button is as tall as the row: while it shows, the name stops before it. */
-.deck-row:hover > .deck > .name,
-.deck-row:has(.deck-more:focus-visible) > .deck > .name,
-.deck-row:has(.deck-more[aria-expanded='true']) > .deck > .name {
-  padding-right: 40px;
+/* The options button sits in the top right corner, above the row's status tag, chip and count
+   (row 2), which are never hidden for it; only the name stops before it. */
+.deck-row > .deck > .name {
+  padding-right: 24px;
 }
 /* Row 2: the sub line on the left (ellipsis), the tag, chip or count on the right. */
 .deck .sub {
@@ -1280,8 +960,14 @@ main {
 .deck[aria-current='true'] .tile {
   color: var(--text);
 }
+/* On the Raised High wash --text-3 is 3.78:1 in the dark theme: these rows use --text-2. */
+.deck[aria-current='true'] .sub,
+.deck[aria-current='true'] .meta,
+.deck[aria-current='true'] .n,
 .deck.live .sub,
-.deck.frozen .sub {
+.deck.frozen .sub,
+.deck.live .meta,
+.deck.frozen .meta {
   color: var(--text-2);
 }
 .deck.busy {
@@ -1309,25 +995,7 @@ main {
 .deck .bar {
   grid-column: 2 / 4;
   grid-row: 3;
-  height: 4px;
   margin-top: 4px;
-  border-radius: var(--r-round);
-  background: var(--raised-hi);
-  overflow: hidden;
-}
-.deck .bar i {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: var(--text-2);
-  border-radius: var(--r-round);
-}
-/* Compositor-only fill: the bar sets style="--p: 0..1" (scaleX from the left edge). */
-.deck .bar i[style*='--p'] {
-  width: 100%;
-  transform: scaleX(var(--p));
-  transform-origin: left;
-  transition: transform 0.2s linear;
 }
 .deck.err .tile {
   color: var(--text);
@@ -1369,7 +1037,7 @@ main {
   background: var(--raised);
   cursor: default;
 }
-.deck.rename .text-input {
+.deck.rename [data-slot='input'] {
   grid-column: 2;
   grid-row: 1;
   width: 100%;
@@ -1450,7 +1118,7 @@ main {
   background: var(--raised);
   cursor: default;
 }
-.section.rename .text-input {
+.section.rename [data-slot='input'] {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -1504,7 +1172,7 @@ main {
   color: var(--text-3);
   font-size: 12px;
 }
-.kv-well > .btn {
+.kv-well > [data-slot='button'] {
   margin-top: 8px;
 }
 .kv-thumb {
@@ -1557,24 +1225,6 @@ main {
 .kv-well.set:focus-within .kv-actions {
   opacity: 1;
 }
-.kv-actions .btn {
-  white-space: nowrap;
-}
-.kv-actions .btn.icon {
-  width: var(--h-sm);
-  padding: 0;
-  border-color: var(--edge);
-}
-.kv-actions .btn.icon:disabled,
-.kv-actions .btn.icon[aria-disabled='true'] {
-  border-color: var(--line);
-}
-.kv-hint {
-  margin-top: 8px;
-  color: var(--text-3);
-  font-size: 12px;
-  line-height: 1.4;
-}
 .kv-error {
   margin-top: 8px;
   color: var(--text-2);
@@ -1591,7 +1241,10 @@ main {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
-.add-row .add-one {
+.add-row > .add-pair-slot {
+  display: contents;
+}
+.add-row > .add-one-slot {
   display: none;
 }
 /* Too narrow for two buttons side by side: one Add button opens the Add menu. */
@@ -1599,17 +1252,14 @@ main {
   .add-row {
     grid-template-columns: 1fr;
   }
-  .add-row .btn:not(.add-one) {
+  .add-row > .add-pair-slot {
     display: none;
   }
-  .add-row .add-one {
-    display: inline-flex;
+  .add-row > .add-one-slot {
+    display: contents;
   }
 }
-.add .btn:not(.sm) {
-  width: 100%;
-}
-.add-row .btn {
+.add-row [data-slot='button'] {
   min-width: 0;
   justify-content: center;
   white-space: nowrap;
@@ -1686,6 +1336,9 @@ main {
 
 /* program */
 .program {
+  /* Heights of the meta line and the zoom controls; the Black toast rises above both (inline style in TransportBar). */
+  --meta-h: var(--h-md);
+  --zoom-h: 48px;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1700,82 +1353,6 @@ main {
   border-radius: var(--r-sm);
   font: 700 12px/1 var(--font-mono);
   letter-spacing: 0.06em;
-}
-/* State tag (StatusTag.tsx). Fill = on air, outline = Next or held. State is never
-   colour alone: the icon and the word (visually hidden when icon-only) say it too. */
-.stag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  font: 700 12px/1 var(--font-sans);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.stag[data-size='sm'] {
-  height: 20px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-.stag[data-icon-only] {
-  width: 24px;
-  padding: 0;
-  justify-content: center;
-}
-.stag[data-icon-only][data-size='sm'] {
-  width: 20px;
-}
-.stag[data-kind='live'] {
-  background: var(--accent-fill);
-  color: var(--on-accent);
-}
-.stag[data-kind='black'] {
-  background: var(--text);
-  color: var(--panel);
-}
-.stag[data-kind='kv'] {
-  background: var(--tag-kv);
-  color: var(--on-tag-kv);
-}
-.stag[data-kind='frozen'] {
-  box-shadow: inset 0 0 0 1.5px var(--tag-frozen);
-  color: var(--tag-frozen);
-}
-.stag[data-kind='next'] {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-  color: var(--accent-ink);
-}
-.stag[data-kind='standby'] {
-  box-shadow: inset 0 0 0 1px var(--line-hi);
-  color: var(--text-2);
-}
-/* Bare icon tags (Program head, on-air event tab): the icon takes its state's own colour. */
-.ptitle .stag[data-icon-only][data-kind='frozen'],
-.otab .stag[data-icon-only][data-kind='frozen'] {
-  color: var(--tag-frozen);
-}
-.ptitle .stag[data-icon-only][data-kind='black'],
-.otab .stag[data-icon-only][data-kind='black'] {
-  color: var(--text);
-}
-.ptitle .stag[data-icon-only][data-kind='kv'],
-.otab .stag[data-icon-only][data-kind='kv'] {
-  color: var(--tag-kv);
-}
-/* Program head: the state icon stands alone, no box (STANDBY keeps its box). */
-.ptitle .stag[data-icon-only] {
-  background: transparent;
-  box-shadow: none;
-  width: auto;
-  padding: 0;
-  color: var(--accent-ink);
-}
-.ptitle .stag[data-icon-only] svg {
-  width: 18px;
-  height: 18px;
 }
 /* Title row: state tag, deck name (truncates), grey "/ Program". The tag never shrinks. */
 .ptitle {
@@ -1814,6 +1391,14 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The monitor and its zoom controls: one box, so a small window can show the controls on hover. */
+.pgm-monitor {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 /* The monitor; its width follows the free height so frame and meta line always fit. */
 .pgm-view {
   flex: 1;
@@ -1848,6 +1433,18 @@ main {
 .program:is([data-state='live'], [data-state='frozen'], [data-state='black'], [data-state='kv'])
   .screen::after {
   border: 2px solid var(--tally);
+}
+/* Frozen is a dashed frame: a shape, not another hue (one accent colour). */
+.program[data-state='frozen'] .screen::after {
+  border-style: dashed;
+}
+/* The word of a held state inside the operator monitor; the output never draws it. */
+.screen-state {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 3;
+  pointer-events: none;
 }
 .screen .pgm-layer {
   position: absolute;
@@ -1921,27 +1518,27 @@ main {
   align-items: center;
   justify-content: center;
   gap: 16px;
-  height: var(--h-md);
+  flex-wrap: wrap;
+  align-content: flex-start;
+  height: var(--meta-h);
   padding: 0 var(--pad);
   overflow: hidden;
   color: var(--text-2);
   font-size: 14px;
   white-space: nowrap;
 }
+/* Whole items, never half words: what does not fit on the one line wraps below and is clipped. */
 .pgm-meta > * {
-  min-width: 0;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  flex: none;
+  line-height: var(--meta-h);
 }
 .pgm-meta .mono {
   color: var(--text-3);
-  font: 400 12px/1.5 var(--font-mono);
+  font: 400 12px/var(--meta-h) var(--font-mono);
 }
 .pgm-meta .note {
-  flex: 0 1 auto;
   font-size: 14px;
-  line-height: inherit;
-  color: inherit;
+  color: var(--text);
 }
 
 /* Transport bar (TransportBar.tsx): one 56px row under the monitor. */
@@ -2000,49 +1597,11 @@ main {
 .mediabar .tpos {
   min-width: 96px;
 }
-/* Seek slider (Radix): the pointer maps to the whole width of the bar, so a click lands where
-   the pointer is; the thumb is narrow to keep its end-stop offset small. */
+/* Seek slider (library Slider): the pointer maps to the whole width of the bar, so a click lands
+   where the pointer is. */
 .mediabar .mseek {
-  position: relative;
   flex: 1;
   min-width: 80px;
-  display: flex;
-  align-items: center;
-  height: var(--h-sm);
-  margin: 0;
-  touch-action: none;
-  user-select: none;
-  cursor: pointer;
-}
-.mseek[data-disabled] {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.mseek-track {
-  position: relative;
-  flex: 1;
-  height: 4px;
-  background: var(--line-hi);
-  border-radius: 2px;
-}
-.mseek-range {
-  position: absolute;
-  height: 100%;
-  background: var(--accent);
-  border-radius: 2px;
-}
-.mseek-thumb {
-  display: block;
-  width: 10px;
-  height: 18px;
-  background: var(--text);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  outline: none;
-}
-.mseek-thumb:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 .mseek-tip {
   position: absolute;
@@ -2084,10 +1643,6 @@ main {
 .tbtn.hold[aria-pressed='true']:hover:not(:disabled) {
   background: var(--accent-soft-hi);
 }
-.tbtn.hold[aria-pressed='true'] kbd {
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
 /* Sound button: muted = pressed, same tint, border and ink as the hold buttons, and a slashed icon. */
 .tbtn.sound {
   border: 1px solid transparent;
@@ -2106,12 +1661,8 @@ main {
   border: 1px solid var(--line);
   color: var(--text-3);
 }
-.tbtn.hold:disabled svg,
-.tbtn.hold:disabled kbd {
+.tbtn.hold:disabled svg {
   color: var(--text-3);
-}
-.tbtn.hold:disabled kbd {
-  border-color: var(--line);
 }
 .transport .tpos {
   margin: 0 4px;
@@ -2135,9 +1686,6 @@ main {
   flex: 1;
   min-width: 0;
 }
-.transport kbd {
-  background: transparent;
-}
 /* The sound end of the row (meter, deck on air, Monitor, mute) stays together, right-aligned. */
 .transport .tsound {
   flex: none;
@@ -2146,19 +1694,33 @@ main {
   gap: 4px;
   margin-left: auto;
 }
-/* Key caps only where they fit: a Program column under 960px drops them. */
+/* Key caps only where they fit: under 1100px the hold buttons drop theirs; under 960px every
+   key cap goes. */
+@container stage (max-width: 1099px) {
+  .transport .tbtn.hold kbd {
+    display: none !important;
+  }
+}
 @container stage (max-width: 959px) {
   .transport {
+    gap: 2px;
     padding: 0 12px;
   }
   .transport kbd {
-    display: none;
+    display: none !important;
+  }
+  .tbtn.hold {
+    padding: 0 8px;
   }
   .transport .sepv {
     margin: 0 4px;
   }
+  /* Narrow: the % gives way and the bar stays as wide as it was. */
   .live-sound .level-num {
-    min-width: 3ch;
+    width: 3ch;
+  }
+  .live-sound .level-num > span {
+    display: none;
   }
   .live-sound .field.vol.compact .level {
     gap: 4px;
@@ -2173,7 +1735,7 @@ main {
     flex-wrap: wrap;
     height: auto;
     min-height: 56px;
-    padding-block: 4px;
+    padding-block: 6px;
   }
 }
 /* Narrow Program column (under 520px): smaller gaps and hold padding so the row fits. */
@@ -2191,40 +1753,6 @@ main {
     padding: 0 6px;
     gap: 4px;
   }
-}
-.toast {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 12px);
-  transform: translateX(-50%);
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  padding: 0 8px 0 12px;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  box-shadow: var(--pop-shadow);
-  font-size: 14px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-.toast button {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  background: var(--raised);
-  font-size: 12px;
-  font-weight: 600;
-}
-.toast button:hover {
-  background: var(--raised-hi);
 }
 
 /* Section and deck buttons under Up next. */
@@ -2247,14 +1775,7 @@ main {
 }
 @container side (max-width: 319px) {
   .controls-extra kbd {
-    display: none;
-  }
-  .side-panel .seg button {
-    padding: 0 4px;
-  }
-  /* .side-panel: outranks the later .seg.fill button rule */
-  .side-panel .seg.fill button {
-    flex: 1 1 auto;
+    display: none !important;
   }
   /* .side-panel: outranks the base .deck-canvas rules further down */
   .side-panel .deck-canvas {
@@ -2267,19 +1788,6 @@ main {
     margin-left: 0;
     flex: 1;
   }
-}
-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 20px;
-  min-width: 20px;
-  padding: 0 6px;
-  font: 500 12px/1 var(--font-mono);
-  color: var(--text-3);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  background: transparent;
 }
 .cbtn {
   height: var(--h-sm);
@@ -2303,59 +1811,9 @@ kbd {
   color: var(--text-3);
   cursor: not-allowed;
 }
-.cbtn:disabled kbd {
-  background: transparent;
-  border-color: var(--line-hi);
-  color: var(--text-3);
-}
 
 /* Segmented control (mock): a raised track, the chosen segment lifts to the panel colour
    with a ring, accent ink and a heavier weight, so it does not rest on colour alone. */
-.seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-.seg button {
-  height: var(--h-sm);
-  padding: 0 12px;
-  min-width: 0;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border-radius: var(--r-sm);
-  font-weight: 500;
-  color: var(--text-2);
-  background: transparent;
-}
-.seg.fill {
-  display: flex;
-  width: 100%;
-}
-.seg.fill button {
-  flex: 1;
-}
-.seg button[aria-disabled='true'] {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.seg button:hover {
-  background: var(--raised-hi);
-}
-.seg button:focus-visible {
-  outline-offset: -2px;
-}
-.seg button[aria-checked='true'] {
-  background: var(--panel);
-  color: var(--accent-ink);
-  font-weight: 600;
-  box-shadow: var(--shadow-0);
-}
 
 .sb {
   padding: 12px var(--pad) var(--pad);
@@ -2405,19 +1863,6 @@ kbd {
   margin-left: auto;
   min-width: 0;
   font-size: 12px;
-}
-.canvas-modal {
-  width: min(440px, 100%);
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
-}
-/* Output sections reused from the old popover: flat inside a panel. */
-.sb .pop-title {
-  font-size: 14px;
-}
-.sb .pop-section + .pop-section {
-  padding-top: 20px;
-  border-top: 1px solid var(--line);
 }
 
 /* next */
@@ -2596,9 +2041,6 @@ footer .empty {
   margin: 0;
 }
 /* Hidden slide and click count: bottom-right, away from the number. */
-.th .tag .stag[data-kind='next'] {
-  background: var(--panel);
-}
 .th .tg {
   position: absolute;
   right: 6px;
@@ -2702,28 +2144,12 @@ footer .empty {
 /* Decorative UI motion only. The Fade the operator chose is the slide change itself
    (.pgm-layer here, .output-layer in output.css) and must keep running. */
 @media (prefers-reduced-motion: reduce) {
-  .switch .knob,
-  .deck .bar i,
-  button,
-  .btn {
+  button {
     transition: none;
   }
 }
 
 /* behaviour wave: action error notice, save note, frozen on-air marks */
-.action-error {
-  flex: none;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin: 8px 16px 0;
-  padding: 12px 12px;
-  background: var(--raised-hi);
-  border: 1px solid var(--line-hi);
-  border-left: 4px solid var(--text);
-  border-radius: var(--r);
-  color: var(--text);
-}
 .action-error .ph {
   flex: none;
   margin-top: 1px;
@@ -2737,31 +2163,11 @@ footer .empty {
   font-size: 12px;
   line-height: 1.4;
 }
-.action-error .txt span {
-  color: var(--text-2);
-}
-.action-error .btn {
+.action-error [data-slot='button'] {
   flex: none;
 }
 
 /* Update popover: anchored under the header at the right edge. Compact, at most 420px. */
-.update-banner {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 8px;
-  z-index: 20;
-  width: min(420px, calc(100vw - 16px));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 12px;
-  padding: 12px 12px 14px;
-  background: var(--panel);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-  color: var(--text);
-}
 .update-banner > .ph {
   margin-top: 2px;
   color: var(--accent-ink);
@@ -2835,16 +2241,6 @@ footer .empty {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
-  background: var(--raised-hi);
-}
-.update-progress > span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.15s var(--ease-out);
 }
 /* The three controls stay on one row at normal widths; they only wrap when the popover
    itself becomes too narrow (a narrow right panel or a small window). */
@@ -2855,8 +2251,7 @@ footer .empty {
   align-items: center;
   gap: 8px;
 }
-:root[data-reduce-motion] .update-notes-toggle svg,
-:root[data-reduce-motion] .update-progress > span {
+:root[data-reduce-motion] .update-notes-toggle svg {
   transition: none;
 }
 .save-note {
@@ -2891,20 +2286,6 @@ footer .empty {
   padding: 8px 16px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-}
-/* .btn.sm sets 12px side padding; the single-class rule lost to it and left an 8 px icon box. */
-.btn.sm.prepare-icon {
-  width: var(--h-sm);
-  border-color: var(--edge);
-  padding: 0;
-  flex: none;
-}
-.btn.sm.prepare-icon:disabled,
-.btn.sm.prepare-icon[aria-disabled='true'] {
-  border-color: var(--line);
-}
-.prepare-icon svg {
-  flex: none;
 }
 .prepare-address {
   position: relative;
@@ -2984,11 +2365,6 @@ footer .empty {
   position: relative;
   flex: none;
 }
-.prepare-menu {
-  left: auto;
-  right: 0;
-  white-space: nowrap;
-}
 .prepare-note {
   margin: 0;
   padding: 8px 16px;
@@ -3015,14 +2391,9 @@ footer .empty {
   background: var(--panel);
 }
 .prepare-banner[data-state='live'] {
-  background: var(--tally);
-  border-bottom-color: var(--tally);
-  color: var(--on-tally);
-}
-.prepare-banner[data-state='live'] .stag {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--on-tally);
-  color: var(--on-tally);
+  background: var(--accent-fill);
+  border-bottom-color: var(--accent-edge);
+  color: var(--on-accent);
 }
 .prepare-banner[data-state='frozen'] {
   background: var(--accent-soft);
@@ -3223,20 +2594,7 @@ footer .empty {
   color: var(--text);
 }
 
-/* Add web page / Edit URL: a modal over the app. */
-.modal-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--scrim);
-}
-.popover.modal {
-  position: static;
-  width: min(440px, 100%);
-}
+/* Add web page / Edit URL: the box is components/ui/dialog.tsx; these are its parts. */
 .modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -3255,20 +2613,6 @@ footer .empty {
 }
 
 /* HOLD: the live page lost its connection. Same band as the action error, a pause icon. */
-.hold-warning {
-  border-left-width: 6px;
-}
-.btn[aria-disabled='true'] {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.tallies {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
 .t-hold {
   background: var(--text);
   color: var(--bg);
@@ -3343,20 +2687,7 @@ footer .empty {
   font-size: 12px;
 }
 
-/* Settings dialog */
-.settings-dialog {
-  width: min(560px, 100%);
-  /* The scrim is a centring grid, so 100% has no definite height to resolve against:
-     cap on the viewport (minus the scrim's 16px padding) and let .set-body scroll. */
-  max-height: calc(100vh - 32px);
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-  color: var(--text);
-}
+/* Settings dialog (the box is components/ui/dialog.tsx) */
 .set-head {
   background: var(--panel);
   flex: none;
@@ -3368,6 +2699,7 @@ footer .empty {
   border-bottom: 1px solid var(--line);
 }
 .set-head h2 {
+  flex: none;
   font-size: 16px;
   font-weight: 600;
 }
@@ -3432,6 +2764,7 @@ footer .empty {
   height: 20px;
   border-radius: var(--r-round);
   background: var(--sw);
+  box-shadow: inset 0 0 0 1px var(--sw-edge, transparent);
 }
 .custom-accent {
   display: flex;
@@ -3471,8 +2804,6 @@ footer .empty {
   font-size: 14px;
   color: var(--text-2);
 }
-:root[data-reduce-motion] .switch .knob,
-:root[data-reduce-motion] .deck .bar i,
 :root[data-reduce-motion] .swatch,
 :root[data-reduce-motion] .gear {
   transition: none;
@@ -3542,25 +2873,6 @@ footer .empty {
   display: grid;
   gap: 24px;
 }
-.btn.primary {
-  background: var(--accent-fill);
-  color: var(--on-accent);
-  border-color: var(--accent-fill);
-}
-.btn.primary:hover:not(:disabled):not([aria-disabled='true']) {
-  background: var(--accent-fill);
-  border-color: var(--accent-fill);
-  filter: brightness(1.08);
-}
-.btn.sm kbd,
-.btn kbd {
-  margin-left: 4px;
-}
-.btn.primary kbd {
-  border-color: color-mix(in srgb, var(--on-accent) 55%, transparent);
-  background: transparent;
-  color: var(--on-accent);
-}
 .onair {
   display: flex;
   align-items: center;
@@ -3571,7 +2883,7 @@ footer .empty {
   border-radius: var(--r-lg);
   box-shadow: 0 0 0 1px var(--accent);
 }
-.onair .btn {
+.onair [data-slot='button'] {
   flex: none;
   white-space: nowrap;
 }
@@ -3601,7 +2913,7 @@ footer .empty {
   align-items: center;
   gap: 8px;
 }
-.toolbar .btn {
+.toolbar [data-slot='button'] {
   flex: none;
 }
 .bigsearch {
@@ -3610,7 +2922,7 @@ footer .empty {
   gap: 12px;
   flex: 1;
   min-width: 0;
-  height: var(--h-md);
+  height: 36px; /* the Button's default height, beside it */
   padding: 0 12px;
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -3633,9 +2945,6 @@ footer .empty {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
-.bigsearch kbd {
-  color: var(--text-3);
-}
 .lhead {
   position: relative;
   display: flex;
@@ -3643,74 +2952,11 @@ footer .empty {
   gap: 12px;
   border-bottom: 1px solid var(--line);
 }
-.ltabs {
-  display: flex;
-  gap: 16px;
-}
-.ltab {
-  height: var(--h-md);
-  padding: 0 4px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 14px;
-  font-weight: 500;
-}
-.ltab:hover {
-  color: var(--text);
-}
-.ltab[aria-selected='true'] {
-  color: var(--accent-ink);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
 .lright {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.lhead .menu {
-  left: auto;
-  right: 0;
-  top: 44px;
-  width: 200px;
-  min-width: 0;
-}
-.menu .rd {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: var(--r-round);
-  box-shadow: inset 0 0 0 1.5px var(--edge);
-}
-.menu [aria-checked='true'] .rd {
-  box-shadow: inset 0 0 0 4px var(--text);
-}
-#home-filter[aria-pressed='true'] {
-  border-color: var(--text);
-  color: var(--text);
-}
-.seg.vt {
-  height: var(--h-sm);
-  padding: 1px;
-  gap: 0;
-}
-.seg.vt button {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.seg.vt button[aria-pressed='true'] {
-  background: var(--panel);
-  box-shadow: var(--shadow-0);
-  color: var(--accent-ink);
 }
 .evgrid {
   display: grid;
@@ -3837,33 +3083,9 @@ footer .empty {
   background: var(--raised);
   color: var(--text);
 }
-.evc .evmenu {
-  top: calc(var(--h-sm) + 12px);
-  left: auto;
-  right: 8px;
-  width: 230px;
-}
-.menu button:disabled {
-  color: var(--text-3);
-  cursor: default;
-}
-.menu button:disabled:hover {
-  background: transparent;
-}
-.menu button.has-note {
-  flex-wrap: wrap;
-}
-.menu button.has-note .menu-note {
-  flex-basis: 100%;
-  margin-left: 0;
-  padding-left: 0;
-}
 .evgrid.list .evmore {
   top: 50%;
   transform: translateY(-50%);
-}
-.evgrid.list .evc .evmenu {
-  top: calc(50% + var(--h-sm) / 2 + 4px);
 }
 .evgrid.list .evf {
   padding-right: calc(var(--h-sm) + 16px);
@@ -4041,16 +3263,6 @@ footer .empty {
   margin-top: 0;
   padding: 12px 0 16px;
 }
-.btn.sm.quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--text-2);
-}
-.btn.sm.quiet:hover:not(:disabled):not([aria-disabled='true']) {
-  border-color: transparent;
-  background: var(--raised);
-  color: var(--text);
-}
 
 /* Interact on the operator monitor (Program.tsx). The toggle follows the Prepare switch; the
    2 px accent ring and the banner say the audience sees the clicks (accent = on air). */
@@ -4151,58 +3363,10 @@ button > svg,
   flex: none;
 }
 
-/* Off air (OffAirButton.tsx): the question replaces the button. Inline and flat, the same tone as
-   the canvas question. In the on-air banner it sits in the row; under the deck buttons in Controls
-   it is a column, full width. */
-.offair-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  background: var(--raised-hi);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-}
-.offair-confirm p {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-.offair-confirm .actions {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-/* Header: the button keeps its place, the question is a popover under its right edge. */
+/* Off air in the header (OffAirButton.tsx): apart from the output chips on its left. */
 .offair-pop {
-  position: relative;
   flex: none;
-}
-.offair-pop > .btn {
-  height: var(--h-sm);
-  padding: 0 12px;
-}
-.offair-pop > .offair-confirm {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 20;
-  width: 280px;
-  background: var(--panel);
-  box-shadow: var(--pop-shadow);
-}
-.onair .offair-confirm {
-  flex: 0 1 auto;
-  min-width: 0;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 8px 12px;
-}
-.onair .offair-confirm p {
-  flex: 1 1 auto;
-  min-width: 0;
+  margin-left: 12px;
 }
 
 /* Motion: small, short, one easing. Menus, dialogs, toasts and tags ease in; the strip ring and
@@ -4213,47 +3377,11 @@ button > svg,
     --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   }
   /* The app's Reduce motion setting (data-reduce-motion) turns these off as well. */
-  :root:not([data-reduce-motion]) .menu,
-  :root:not([data-reduce-motion]) .ctx-menu {
-    animation: pop-in 0.15s var(--ease-out) both;
-  }
-  :root:not([data-reduce-motion]) .modal-scrim {
-    animation: scrim-in 0.18s linear both;
-  }
-  :root:not([data-reduce-motion]) .modal-scrim > [role='dialog'] {
-    animation: dialog-in 0.18s var(--ease-out) both;
-  }
-  :root:not([data-reduce-motion]) .toast {
-    animation: toast-in 0.18s var(--ease-out) both;
-  }
   :root:not([data-reduce-motion]) .stag {
     animation: tag-in 0.18s var(--ease-out) both;
   }
   :root:not([data-reduce-motion]) .th .im::after {
     transition: box-shadow 0.15s var(--ease-out);
-  }
-  @keyframes pop-in {
-    from {
-      opacity: 0;
-      transform: scale(0.98);
-    }
-  }
-  @keyframes scrim-in {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes dialog-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-  @keyframes toast-in {
-    from {
-      opacity: 0;
-      transform: translateX(-50%) translateY(12px);
-    }
   }
   @keyframes tag-in {
     from {
@@ -4275,31 +3403,9 @@ button > svg,
    everyone; travel and scale only when the app's Reduce motion is off and the OS allows motion.
    Focus rings are never transitioned, so keyboard users see them at once. Never on the Program. */
 
-/* Segmented thumb: the chosen segment's Panel fill and ring is one element that glides between
-   segments (Segmented.tsx sets --seg-x, --seg-w and data-glide). Without data-glide the chosen
-   segment keeps its own fill, as before. */
+/* Segmented thumb: SegmentThumb (components/ui/toggle-group.tsx) glides with Motion. */
 .seg.fill {
   position: relative;
-}
-.seg.fill[data-glide] button {
-  position: relative;
-}
-.seg.fill[data-glide]::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 0;
-  width: var(--seg-w, 0px);
-  transform: translateX(var(--seg-x, 0px));
-  background: var(--panel);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-0);
-  pointer-events: none;
-}
-.seg.fill[data-glide] button[aria-checked='true'] {
-  background: transparent;
-  box-shadow: none;
 }
 
 /* Colour and state: hold buttons change fill in 120ms; deck rows change background in 120ms. */
@@ -4313,7 +3419,6 @@ button > svg,
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .btn,
   :root:not([data-reduce-motion]) .tbtn {
     transition:
       background-color 0.12s,
@@ -4322,12 +3427,8 @@ button > svg,
       transform 0.08s var(--ease-out);
   }
   /* Press: 0.98 over 80ms. */
-  :root:not([data-reduce-motion]) .btn:active:not(:disabled):not([aria-disabled='true']),
   :root:not([data-reduce-motion]) .tbtn:active:not(:disabled) {
     transform: scale(0.98);
-  }
-  :root:not([data-reduce-motion]) .seg.fill[data-glide]::before {
-    transition: transform 0.15s var(--ease-out);
   }
 }
 
@@ -4429,7 +3530,7 @@ button > svg,
   gap: 12px;
   flex-wrap: wrap;
 }
-.about-update-row .btn {
+.about-update-row [data-slot='button'] {
   flex: none;
 }
 .about-update-status {
@@ -4653,14 +3754,45 @@ button > svg,
     flex-direction: column;
   }
 }
+/* Short windows: the monitor takes the height. The zoom controls float over the bottom of the
+   picture and show on hover or keyboard focus (they stay clickable, a hand over the picture
+   has already revealed them); the chrome rows are one notch smaller. */
+@media (max-height: 760px) {
+  .ptitle {
+    height: 44px;
+  }
+  .program {
+    --meta-h: 32px;
+  }
+  .pgm-zoom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    padding: 6px var(--pad);
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    opacity: 0;
+  }
+  .pgm-monitor:hover .pgm-zoom,
+  .pgm-zoom:focus-within {
+    opacity: 1;
+  }
+  .pgm-zoom-hint {
+    display: none;
+  }
+}
 
 /* Program sound meter (AudioMeter.tsx): a thin bar in the transport row, left of the sound buttons. */
 .ameter {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  /* Track and word share one cell: muting never changes the width or height of the bar. */
+  display: inline-grid;
+  place-items: center;
   margin-right: 4px;
+}
+.ameter > * {
+  grid-area: 1 / 1;
 }
 .ameter-track {
   display: block;
@@ -4678,12 +3810,15 @@ button > svg,
   transform: scaleX(0);
   transform-origin: left center;
 }
-/* Muted: a hatched track and the word, so it never depends on colour. */
+/* Muted: a hatched track with the word on it, so it never depends on colour. */
 .ameter[data-state='muted'] .ameter-track {
   background: repeating-linear-gradient(135deg, var(--raised-hi) 0 3px, var(--line-hi) 3px 6px);
 }
 .ameter-note {
-  font: 600 12px/1 var(--font-sans);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--panel);
+  font: 600 11px/1 var(--font-sans);
   color: var(--text-2);
 }
 
@@ -4972,6 +4107,9 @@ button > svg,
   font: 600 14px/1 var(--font-mono);
   color: var(--text);
 }
+.mfader-num:has(input:disabled) {
+  color: var(--text-3);
+}
 .mfader-db {
   font: 400 12px/1 var(--font-mono);
   color: var(--text-3);
@@ -4996,60 +4134,16 @@ button > svg,
   background: var(--text-2);
 }
 .mfader-range {
-  position: relative;
   width: 20px;
   height: 100%;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  appearance: none;
-  cursor: pointer;
-  writing-mode: vertical-lr;
-  direction: rtl;
-}
-.mfader-range::-webkit-slider-runnable-track {
-  width: 4px;
-  border-radius: var(--r-round);
-  background: linear-gradient(to top, var(--accent) var(--p, 0%), var(--raised-hi) var(--p, 0%));
-}
-.mfader-range::-webkit-slider-thumb {
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-left: -6px;
-  border: 2px solid var(--panel);
-  border-radius: var(--r-round);
-  background: var(--accent);
 }
 
 /* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
-.view-menu {
-  position: relative;
-  flex: none;
-}
 .view-chip {
+  flex: none;
   width: var(--h-sm);
   padding: 0;
   justify-content: center;
-}
-/* A tall menu scrolls inside the window. */
-.menu.view-pop {
-  left: auto;
-  right: 0;
-  min-width: 232px;
-  z-index: 20;
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
-}
-.view-pop [role='menuitemcheckbox'][aria-checked='true'] {
-  font-weight: 600;
-}
-.view-pop [aria-disabled='true'] {
-  color: var(--text-3);
-  cursor: default;
-}
-.view-pop [aria-disabled='true']:hover {
-  background: none;
 }
 .view-confirm {
   display: flex;
@@ -5062,12 +4156,6 @@ button > svg,
 .view-confirm p {
   margin: 0;
 }
-.menu .view-confirm .btn {
-  width: auto;
-  min-height: var(--h-md);
-  padding: 0 16px;
-  justify-content: center;
-}
 .view-confirm .actions {
   display: flex;
   gap: 8px;
@@ -5076,11 +4164,8 @@ button > svg,
 /* The View chip takes 36 px of the header: under 1280 it sits close to the clicker chip and an
    event tab may shrink to 96 px (the tab list and the on-air tab still fit side by side). */
 @media (max-width: 1279px) {
-  .view-menu {
+  .view-chip {
     margin-left: -4px;
-  }
-  .otab {
-    min-width: 96px;
   }
 }
 

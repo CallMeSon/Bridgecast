@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckIcon, CopyIcon } from '@phosphor-icons/react'
+import { Check, Copy } from 'lucide-react'
 import type { Settings } from '../../../shared/settings'
 import {
   OMT_DROPS,
@@ -13,6 +13,9 @@ import {
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
 import { Switch } from './Switch'
+import { Alert } from './ui/alert'
+import { Button } from './ui/button'
+import { Input } from './ui/input'
 
 interface Props {
   omt: OmtSettings
@@ -117,16 +120,15 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
         {statusText(omt, status)}
       </p>
       {warnings.map((w) => (
-        <p key={w} className="pop-status warn" role="status" data-testid="omt-warning">
+        <Alert key={w} className="pop-status warn" role="status" data-testid="omt-warning">
           {w}
-        </p>
+        </Alert>
       ))}
 
       <div className="field">
         <label htmlFor="omt-name">Source name</label>
-        <input
+        <Input
           id="omt-name"
-          className="text-input"
           data-testid="omt-name"
           value={name}
           maxLength={64}
@@ -151,15 +153,15 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
             <span className="num" aria-labelledby="omt-source-title" data-testid="omt-address">
               {status.address}
             </span>
-            <button className="btn sm" data-testid="omt-copy" onClick={() => void copy()}>
-              <CopyIcon size={16} />
+            <Button variant="outline" size="sm" data-testid="omt-copy" onClick={() => void copy()}>
+              <Copy size={16} />
               Copy
-            </button>
+            </Button>
           </div>
           <span className="hint" role="status" data-testid="omt-copied">
             {copied ? (
               <>
-                <CheckIcon size={14} /> Copied
+                <Check size={14} /> Copied
               </>
             ) : (
               'Paste it in a receiver to add Bridgecast by hand.'
@@ -169,9 +171,9 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
       )}
 
       {error && (
-        <p className="pop-error" role="alert" data-testid="omt-error">
+        <Alert className="pop-error" role="alert" data-testid="omt-error">
           {error}
-        </p>
+        </Alert>
       )}
     </section>
   )

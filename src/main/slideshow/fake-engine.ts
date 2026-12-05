@@ -51,17 +51,25 @@ export class FakeEngine implements SlideShowEngine {
   emitError(deckId: string | undefined, message: string): void {
     for (const cb of this.errCbs) cb({ deckId, message })
   }
+  /** The engine reports that both DWM and WGC mirrors failed for this deck. */
+  emitMirrorFailed(deckId: string): void {
+    for (const cb of this.mirrorFailedCbs) cb(deckId)
+  }
   /** Opens resolve only after this many ms. */
   delayReady(ms: number): void {
     this.readyDelay = ms
   }
 
+  private mirrorFailedCbs: ((deckId: string) => void)[] = []
+
   on(ev: 'position', cb: (p: EnginePosition) => void): void
   on(ev: 'error', cb: (e: EngineError) => void): void
   on(ev: 'exited', cb: () => void): void
-  on(ev: 'position' | 'error' | 'exited', cb: never): void {
+  on(ev: 'mirrorFailed', cb: (deckId: string) => void): void
+  on(ev: 'position' | 'error' | 'exited' | 'mirrorFailed', cb: never): void {
     if (ev === 'position') this.posCbs.push(cb)
     else if (ev === 'error') this.errCbs.push(cb)
+    else if (ev === 'mirrorFailed') this.mirrorFailedCbs.push(cb)
     else this.exitCbs.push(cb)
   }
 

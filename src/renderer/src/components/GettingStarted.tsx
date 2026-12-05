@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react'
+import { Circle, CircleCheck } from 'lucide-react'
 import { currentStep, type GuideMode, type TutorialStep } from '../tutorial'
+import { Button } from './ui/button'
 
 /**
  * Getting started on Home. Steps are ticked from the app's own state; only the first step that is
@@ -35,17 +36,18 @@ export function GettingStarted({
         {compact && next && <span className="guide-next">Next: {next.title}</span>}
         {compact && (
           <>
-            <button
-              className="btn sm"
+            <Button
+              variant="outline"
+              size="sm"
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
               data-testid="guide-steps-toggle"
             >
               {open ? 'Hide steps' : 'Show steps'}
-            </button>
-            <button className="btn sm" onClick={onHide} data-testid="guide-hide">
+            </Button>
+            <Button variant="outline" size="sm" onClick={onHide} data-testid="guide-hide">
               Hide
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -54,7 +56,7 @@ export function GettingStarted({
           {steps.map((s) => (
             <li key={s.id} className="guide-step" data-done={s.done} data-testid="guide-step">
               <span className="guide-icon" aria-hidden="true">
-                {s.done ? <CheckCircleIcon size={16} weight="fill" /> : <CircleIcon size={16} />}
+                {s.done ? <CircleCheck size={16} strokeWidth={2.25} /> : <Circle size={16} />}
               </span>
               <span className="visually-hidden">{s.done ? 'Done: ' : 'To do: '}</span>
               <div className="guide-body">

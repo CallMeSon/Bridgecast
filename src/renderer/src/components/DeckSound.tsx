@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
+import { Popover, PopoverContent } from './ui/popover'
 import { VolumeSlider } from './VolumeSlider'
 import { useDeckAudioDraft } from './useDeckAudioDraft'
 import { BOOST_HINT, boosted } from './volume'
@@ -16,23 +17,27 @@ interface Props {
   onClose(restoreFocus: boolean): void
 }
 
-const WIDTH = 340
-
 /**
  * Sound of one deck (volume and mute), opened from "Sound…" in the deck menu. It
  * previews at once, saves 150 ms after the last change and flushes when it closes,
  * so a take of this deck's video slide always plays at the level shown here.
- * Focus goes to the volume slider; Escape, a click outside or Tab out closes it.
+ * Focus goes to the volume slider; Escape, a click outside or Tab out closes it. The box is
+ * a Popover at the point of the menu, in the window of the panel (a pop-out has its own).
  */
 export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
+  // The box mounts a moment after this component (portal): the listeners wait for it.
+  const [el, setEl] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => {
+    if (!el) return
     // The window the popover is in (a pop-out has its own).
-    const win = ref.current!.ownerDocument.defaultView!
-    ref.current?.querySelector<HTMLElement>('input[type=range]')?.focus()
+    const win = el.ownerDocument.defaultView!
+    // The slider thumb is hidden until it is measured: focus on the next frame.
+    const focusing = win.requestAnimationFrame(() =>
+      el.querySelector<HTMLElement>('input[type=range]')?.focus()
+    )
     const outside = (e: PointerEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) onClose(false)
+      if (!el.contains(e.target as Node)) onClose(false)
     }
     // Leaving the window must not leave a stray popover behind.
     const blur = (): void => onClose(false)
@@ -40,57 +45,51 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
     win.addEventListener('blur', blur)
     win.addEventListener('resize', blur)
     return () => {
+      win.cancelAnimationFrame(focusing)
       win.removeEventListener('pointerdown', outside, true)
       win.removeEventListener('blur', blur)
       win.removeEventListener('resize', blur)
     }
-    // Registered once for the life of the popover.
+    // Registered once for the life of the box.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Before paint, in the window the popover is in.
-  useLayoutEffect(() => {
-    const el = ref.current!
-    const win = el.ownerDocument.defaultView!
-    el.style.left = `${Math.max(8, Math.min(at.x, win.innerWidth - WIDTH - 8))}px`
-    // Room for the popover including the two-line boost hint.
-    el.style.top = `${Math.max(8, Math.min(at.y, win.innerHeight - 270))}px`
-  }, [at.x, at.y])
+  }, [el])
 
   return (
-    <div
-      ref={ref}
-      className="popover deck-sound"
-      role="dialog"
-      aria-label={`Sound of ${deck.name}`}
-      data-no-shortcuts
-      data-testid="deck-sound"
-      style={{ width: WIDTH }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape') return
-        e.stopPropagation()
-        onClose(true)
-      }}
-      onBlur={(e) => {
-        // Tab (or a click) to something outside the popover closes it, like the menu.
-        const to = e.relatedTarget as Node | null
-        if (to && !e.currentTarget.contains(to)) onClose(false)
-      }}
-    >
-      <div>
-        <h2 className="pop-title">Deck sound</h2>
-        <p className="hint deck-sound-name" title={deck.name}>
-          {deck.name}
-        </p>
-      </div>
-      <DeckSoundFields deck={deck} onSave={onSave} />
-    </div>
+    <Popover open onOpenChange={(o, reason) => !o && reason === 'window' && onClose(false)}>
+      <PopoverContent
+        ref={setEl}
+        size="form"
+        at={at}
+        side="bottom"
+        align="start"
+        aria-label={`Sound of ${deck.name}`}
+        data-testid="deck-sound"
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return
+          e.stopPropagation()
+          onClose(true)
+        }}
+        onBlur={(e) => {
+          // Tab (or a click) to something outside the popover closes it, like the menu.
+          const to = e.relatedTarget as Node | null
+          if (to && !e.currentTarget.contains(to)) onClose(false)
+        }}
+      >
+        <div>
+          <h2 className="pop-title">Deck sound</h2>
+          <p className="hint deck-sound-name" title={deck.name}>
+            {deck.name}
+          </p>
+        </div>
+        <DeckSoundFields deck={deck} onSave={onSave} />
+      </PopoverContent>
+    </Popover>
   )
 }
 
 /**
  * Volume and mute of one deck. Previews at once, saves 150 ms after the last change and
- * flushes on unmount, and follows changes made elsewhere. Shared by the deck menu popover and the Deck settings section;
+ * flushes on unmount, and follows changes made elsewhere. Used by the deck menu popover ("Sound...");
  * mount it with `key={deck.id}` so a different deck starts from its own level.
  */
 export function DeckSoundFields({
