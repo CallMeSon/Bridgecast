@@ -164,6 +164,7 @@ namespace PptBridge
             catch (Exception e)
             {
                 Io.Log("mirror window creation failed: " + e.Message);
+                Io.Log("mirror: none");
                 return IntPtr.Zero;
             }
 
@@ -196,15 +197,20 @@ namespace PptBridge
                 try
                 {
                     wgc = WgcMirror.Start(showHwnd, mirrorHwnd, w, h, () => DestroyAsync(mirrorHwnd));
-                    Io.Log("mirror using WGC fallback");
+                    Io.Log("mirror: wgc");
                 }
                 catch (Exception e)
                 {
                     Io.Log("mirror WGC fallback failed: " + e.Message);
+                    Io.Log("mirror: none");
                     try { win.Close(); } catch { }
                     try { win.Dispose(); } catch { }
                     return IntPtr.Zero;
                 }
+            }
+            else
+            {
+                Io.Log("mirror: dwm");
             }
 
             uint pid, tid = Native.GetWindowThreadProcessId(showHwnd, out pid);

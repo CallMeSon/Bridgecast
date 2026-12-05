@@ -88,6 +88,7 @@ const cloaked = (h) => {
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-open-ud-'))
 let mirrorHwnd = 0
+const mirrorPaths = []
 const framesBefore = frames()
 const homeBefore = pptWindows().length === 1 && onHome(pptWindows()[0])
 console.log(`PowerPoint windows before: ${framesBefore || '(none)'}`)
@@ -100,6 +101,17 @@ const app = await electron.launch({
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'dump-')),
     PPT_SKIP_HOME: '1',
     ELECTRON_RENDERER_URL: ''
+  }
+})
+let stderrBuf = ''
+app.process()?.stderr?.on('data', (chunk) => {
+  stderrBuf += String(chunk)
+  let nl
+  while ((nl = stderrBuf.indexOf('\n')) >= 0) {
+    const line = stderrBuf.slice(0, nl).trim()
+    stderrBuf = stderrBuf.slice(nl + 1)
+    const m = /mirror: (dwm|wgc|none)/.exec(line)
+    if (m) mirrorPaths.push(m[1])
   }
 })
 const win = await app.firstWindow()
@@ -308,6 +320,10 @@ try {
     Number(GetForegroundWindow()) !== mirrorHwnd,
     'mirror window did not take keyboard focus'
   )
+  console.log(`info - mirror path: ${mirrorPaths.join(', ') || '(none logged)'}`)
+  if (process.env.PPT_BRIDGE_FORCE_WGC === '1') {
+    check(mirrorPaths.includes('wgc'), `PPT_BRIDGE_FORCE_WGC=1 used WGC path (${mirrorPaths.join(', ')})`)
+  }
   // Pointer check: if the OS pointer happens to sit over the show window, verify the captured
   // output stream's region around the pointer matches the clean slide PNG (no cursor embedded).
   const show0 = newShows()[0]
