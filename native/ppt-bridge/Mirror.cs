@@ -282,11 +282,13 @@ namespace PptBridge
             MirrorEntry entry;
             if (!entries.TryGetValue(mirrorHwnd, out entry)) return;
             entries.Remove(mirrorHwnd);
+            Io.Log("teardown: DestroyOnThread " + mirrorHwnd);
             if (entry.Hook != IntPtr.Zero) Native.UnhookWinEvent(entry.Hook);
             try { entry.Wgc?.Dispose(); } catch { }
             if (entry.ThumbId != IntPtr.Zero) Native.DwmUnregisterThumbnail(entry.ThumbId);
             try { entry.Window.Close(); } catch { }
             try { entry.Window.Dispose(); } catch { }
+            Io.Log("teardown: DestroyOnThread done " + mirrorHwnd);
         }
 
         public void Dispose()
@@ -299,6 +301,7 @@ namespace PptBridge
                 t = thread;
             }
             if (t == null) return;
+            Io.Log("teardown: MirrorHost.Dispose start");
             try
             {
                 if (marshal != null && !marshal.IsDisposed)
@@ -314,7 +317,8 @@ namespace PptBridge
                 }
             }
             catch { }
-            if (t.IsAlive) t.Join(2000);
+            if (t.IsAlive && !t.Join(2000)) Io.Log("teardown: MirrorHost thread join timed out");
+            Io.Log("teardown: MirrorHost.Dispose done");
         }
     }
 }

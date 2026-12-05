@@ -78,13 +78,15 @@ namespace PptBridge
         readonly PresentFn present;
         readonly ResizeBuffersFn resizeBuffers;
         readonly CopySubresourceRegionFn copyRegion;
+        readonly Action onClosed;
         int width, height, poolWidth, poolHeight;
-        bool disposed;
+        volatile bool disposed;
 
         WgcMirror(IntPtr showHwnd, IntPtr mirrorHwnd, int w, int h, Action onClosed)
         {
             width = w;
             height = h;
+            this.onClosed = onClosed;
             if (!ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsCursorCaptureEnabled"))
                 throw new NotSupportedException("Windows.Graphics.Capture.GraphicsCaptureSession.IsCursorCaptureEnabled is not supported on this OS.");
 
@@ -137,7 +139,7 @@ namespace PptBridge
                 resizeBuffers = Method<ResizeBuffersFn>(sc, 13);
                 copyRegion = Method<CopySubresourceRegionFn>(ctx, 46);
 
-                if (onClosed != null) item.Closed += (_, __) => onClosed();
+                if (onClosed != null) item.Closed += OnItemClosed;
                 pool.FrameArrived += OnFrameArrived;
                 session.StartCapture();
             }
@@ -158,9 +160,17 @@ namespace PptBridge
             return new WgcMirror(showHwnd, mirrorHwnd, w, h, onClosed);
         }
 
+        void OnItemClosed(GraphicsCaptureItem sender, object args)
+        {
+            if (disposed) return;
+            onClosed?.Invoke();
+        }
+
         void OnFrameArrived(Direct3D11CaptureFramePool sender, object args)
         {
-            lock (gate)
+            if (disposed) return;
+            if (!System.Threading.Monitor.TryEnter(gate, 0)) return;
+            try
             {
                 if (disposed) return;
                 try
@@ -208,25 +218,49 @@ namespace PptBridge
                     Io.Log("wgc frame: " + e.Message);
                 }
             }
+            finally
+            {
+                System.Threading.Monitor.Exit(gate);
+            }
         }
 
         public void Dispose()
         {
-            lock (gate)
+            if (disposed) return;
+            disposed = true;
+            Io.Log("teardown: WgcMirror.Dispose start");
+            try { if (item != null && onClosed != null) item.Closed -= OnItemClosed; } catch { }
+            try { if (pool != null) pool.FrameArrived -= OnFrameArrived; } catch { }
+            // Dispose WinRT capture objects outside `gate` with a bounded wait so an in-flight
+            // FrameArrived/Present on the mirror UI thread cannot deadlock teardown.
+            var winrtDone = System.Threading.Tasks.Task.Run(() =>
             {
-                if (disposed) return;
-                disposed = true;
-                try { if (pool != null) pool.FrameArrived -= OnFrameArrived; } catch { }
                 try { session?.Dispose(); } catch { }
                 try { pool?.Dispose(); } catch { }
                 try { (winrtDevice as IDisposable)?.Dispose(); } catch { }
-                if (sc != IntPtr.Zero) Marshal.Release(sc);
-                if (factory != IntPtr.Zero) Marshal.Release(factory);
-                if (adapter != IntPtr.Zero) Marshal.Release(adapter);
-                if (dxgi != IntPtr.Zero) Marshal.Release(dxgi);
-                if (ctx != IntPtr.Zero) Marshal.Release(ctx);
-                if (dev != IntPtr.Zero) Marshal.Release(dev);
+            });
+            if (!winrtDone.Wait(500)) Io.Log("teardown: WgcMirror WinRT dispose timed out");
+            if (System.Threading.Monitor.TryEnter(gate, 500))
+            {
+                try
+                {
+                    if (sc != IntPtr.Zero) Marshal.Release(sc);
+                    if (factory != IntPtr.Zero) Marshal.Release(factory);
+                    if (adapter != IntPtr.Zero) Marshal.Release(adapter);
+                    if (dxgi != IntPtr.Zero) Marshal.Release(dxgi);
+                    if (ctx != IntPtr.Zero) Marshal.Release(ctx);
+                    if (dev != IntPtr.Zero) Marshal.Release(dev);
+                }
+                finally
+                {
+                    System.Threading.Monitor.Exit(gate);
+                }
             }
+            else
+            {
+                Io.Log("teardown: WgcMirror gate timed out, skipping COM release");
+            }
+            Io.Log("teardown: WgcMirror.Dispose done");
         }
     }
 }

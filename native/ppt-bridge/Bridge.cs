@@ -671,12 +671,14 @@ namespace PptBridge
             Session s;
             if (!sessions.TryGetValue(deckId, out s)) return;
             sessions.Remove(deckId);
+            Io.Log("teardown: CloseSession " + deckId + " mirror=" + s.MirrorHwnd);
             if (s.MirrorHwnd != IntPtr.Zero) { mirrors.Destroy(s.MirrorHwnd); s.MirrorHwnd = IntPtr.Zero; }
             if (s.Hwnd != IntPtr.Zero) Watch(s.Hwnd, false);
             try { Alerts<object>(() => { s.Win.View.Exit(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("exit: " + Clean(e)); }
             try { Alerts<object>(() => { s.Pres.Close(); return null; }); } catch (Exception e) { if (!quiet) Io.Log("close: " + Clean(e)); }
             RestoreFrame(s);
             Release(s.Win); Release(s.Pres);
+            Io.Log("teardown: CloseSession done " + deckId);
         }
 
         /// <summary>No window, show or Protected View window in PowerPoint (unknown counts as not blank).</summary>
@@ -863,6 +865,7 @@ namespace PptBridge
 
         void Shutdown()
         {
+            Io.Log("teardown: Bridge.Shutdown start");
             // Give the sound settings back first: closing the shows ends the audio sessions.
             if (ownsApp) Guarded(() => Audio.RestoreSessions(pptPid));
             foreach (var id in new List<string>(sessions.Keys))
@@ -872,15 +875,20 @@ namespace PptBridge
             }
             try { mirrors.Dispose(); } catch { }
             try { audio?.Dispose(); } catch { }
-            if (app == null) return;
+            if (app == null) { Io.Log("teardown: Bridge.Shutdown done (no app)"); return; }
             try
             {
                 // Quit only the PowerPoint process that was started for this bridge, and only when nothing is open in it
                 // (the operator's own files, and the edit windows, keep it alive). Never a presentation we did not open.
                 // A file in Protected View is not in Presentations: IsBlank sees it.
-                if (ownsApp && IsOurPowerPoint() && (int)app.Presentations.Count == 0 && IsBlank()) app.Quit();
+                if (ownsApp && IsOurPowerPoint() && (int)app.Presentations.Count == 0 && IsBlank())
+                {
+                    Io.Log("teardown: calling app.Quit()");
+                    app.Quit();
+                }
             }
             catch (Exception e) { Io.Log("shutdown: " + Clean(e)); }
+            Io.Log("teardown: Bridge.Shutdown done");
         }
 
         bool IsOurPowerPoint()
