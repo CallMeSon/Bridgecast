@@ -39,17 +39,19 @@ Pendekatan:
 
 ## 2. Interact
 
-Tombol **Interact** di monitor Program untuk deck native yang on air, dengan aturan dan kata yang sama seperti web deck. Klik di gambar diteruskan ke titik yang sama di jendela show: play atau pause video, link, tombol, dan trigger. Esc mematikannya.
+Tombol **Interact** di monitor Program untuk deck native yang on air, dengan aturan dan kata yang sama seperti web deck. Esc mematikannya, dan saat Freeze, Black, KV, Zoom, atau fallback, Interact mati.
 
-- Klik dikirim ke jendela show tanpa menggerakkan cursor Windows dan tanpa memindahkan fokus dari konsol.
-- Klik di area kosong dapat memajukan show, seperti di PowerPoint. Posisi dari PowerPoint tetap menang atas posisi Bridgecast.
-- Saat Freeze, Black, KV, Zoom, atau fallback, Interact mati.
-
-Belum terbukti: apakah show PowerPoint menerima klik yang dikirim dengan cara ini. Uji dulu. Bila gagal, laporkan ke user sebelum memilih cara lain.
+**Keputusan (2026-12-05, terbukti di `.superpowers/ppt-spike/REPORT.md` bagian "Run 2026-12-05"):** Semua pesan klik Win32 (`PostTop`, `PostDeepestChild`, `SendDeepestChild`, `SetCursorAndPostChild`) diabaikan oleh PowerPoint saat jendela show tidak aktif/tertutup. Karena itu Interact untuk deck native memakai **COM hit-test**, bukan klik sintetis: operator mengklik pratinjau Program, Bridgecast memetakan titik tersebut ke koordinat slide, mencari shape di bawahnya lewat COM, lalu menjalankan aksinya (`ActionSettings`, `Hyperlink.Follow()`, atau media `Player.Play()`/`Pause()`), tanpa menggerakkan cursor Windows dan tanpa memindahkan fokus dari konsol. (Batasan COM: trigger `InteractiveSequences` tidak punya metode COM untuk dijalankan.)
 
 ## 3. Gambar tanpa cursor
 
-Web deck bersih karena jendelanya diparkir di luar semua layar. Cara yang sama pernah membekukan gambar PowerPoint. Spike `dev/.superpowers/cursor-spike/` mengukur tiga cara: `getDisplayMedia`, parkir dengan sisa satu piksel di layar, dan helper Windows Graphics Capture dengan cursor dimatikan. Cara dipilih dari hasil ukur dan ditambahkan di sini.
+Web deck bersih karena jendelanya diparkir di luar semua layar. Cara yang sama pernah membekukan gambar PowerPoint.
+
+**Keputusan (2026-12-05, terbukti di `.superpowers/cursor-spike/REPORT.md`):**
+
+1. **Jalur utama — jendela mirror (DWM thumbnail):** Capture jendela mirror yang diparkir di luar semua layar, bukan jendela show. Mirror berisi DWM thumbnail langsung (`DwmRegisterThumbnail`) dari jendela show; jendela show tetap di layar seperti sekarang agar PowerPoint terus merender (video, animasi, model 3D tetap bergerak, 0 cursor di setiap frame, tidak pernah hitam). WinEvent hook (`EVENT_OBJECT_DESTROY` / `EVENT_OBJECT_HIDE`) wajib menutup mirror seketika saat jendela show hilang agar gambar tidak menjadi hitam.
+2. **Cadangan bila mirror gagal dibuat — Windows Graphics Capture tanpa cursor:** Program harus tetap berjalan dengan gambar bergerak dan hanya cursor yang disembunyikan, jadi cadangannya **bukan** PNG diam dan **bukan** capture langsung jendela show. Gunakan jalur Windows Graphics Capture dengan cursor dimatikan (`GraphicsCaptureSession.IsCursorCaptureEnabled = false`) pada jendela show di helper (draf: `.superpowers/cursor-spike/helper/Wgc.cs`).
+3. **Cadangan terakhir:** Hanya bila keduanya (mirror dan WGC) gagal, tampilkan PNG slide dan laporkan ke operator (jangan pernah menampilkan pointer).
 
 Diterima bila tidak ada cursor di preview, HDMI, OMT, dan NDI selama pointer berada di atas area jendela show, dan video serta animasi tetap bergerak. Aturan lama tetap: tidak pernah hitam, tidak pernah desktop.
 
