@@ -56,8 +56,8 @@ export function desktopConstraints(
       maxHeight: clampInt(canvas.height, 1, MAX_SIDE, 1080),
       maxFrameRate: clampInt(fps, 1, 60, 30),
       // No mouse pointer in the picture where Chromium supports it. On Windows, `desktopConstraints`
-      // captures the parked mirror window (DWM thumbnail, or WGC fallback with cursor disabled),
-      // so the mouse pointer is never in the captured picture.
+      // captures the parked DWM thumbnail mirror window, so the mouse pointer is never in the
+      // captured picture.
       cursor: 'never'
     }
   }
