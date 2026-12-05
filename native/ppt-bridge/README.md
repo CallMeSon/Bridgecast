@@ -31,11 +31,11 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 
 | Request | Arguments | Reply (besides `id`, `ok`) |
 | --- | --- | --- |
-| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true) | `windowId` (HWND, decimal), `slides`, `audio` (`pipe`/`fallback`), `audioPipe` |
+| `open` | `deckId`, `file`, `width`, `height` (px), `dpi` (96), `x`, `y` (px), `behind` (true), optional `mirrorX`, `mirrorY` (px) | `windowId` (show HWND, decimal), optional `captureId` (mirror HWND, decimal), `slides`, `audio` (`pipe`/`fallback`), `audioPipe` |
 | `next` / `prev` | `deckId` | none; position is reported as an event |
 | `goto` | `deckId`, `index` (0-based) | none |
 | `close` | `deckId` | none |
-| `move` | `x`, `y` (screen px), optional `windowId`, `under` | none; moves every open show window there at its Canvas size (physical px, per-monitor DPI context). The show `windowId` goes directly below the window `under` (the app's output window), every other show to the bottom |
+| `move` | `x`, `y` (screen px), optional `windowId`, `under`, optional `mirrorX`, `mirrorY` (px) | none; moves every open show window there at its Canvas size (physical px, per-monitor DPI context). The show `windowId` goes directly below the window `under` (the app's output window), every other show to the bottom. When `mirrorX`/`mirrorY` are present, moves each open mirror window there |
 | `edit` | `file` (`edit.<ext>`) | none; opens a normal editable window |
 | `setVolume` | `volume` 0..1 | `applied` (`session`/`ignored`/`none`) |
 | `ping` | none | `busy` |
@@ -98,7 +98,8 @@ running as still images meanwhile. The `app` event (pid, owned) is informational
    the right, 39 px at the bottom, slide off centre). The tool-window style (no taskbar, no Alt+Tab, no
    activation) is set, the window goes to the bottom of the Z order (`behind`), and the focus goes back to the
    previous foreground window.
-5. Next on the last click of the last shown slide is a no-op (it would end the show).
+5. Creates a borderless, non-activating tool window (`MirrorHost`, on a dedicated STA UI thread) at `(mirrorX, mirrorY)` (outside every display) at Canvas size in physical pixels and binds a live DWM thumbnail (`DwmRegisterThumbnail`) of the show window to it, returning its HWND as `captureId`. A `SetWinEventHook` (`EVENT_OBJECT_DESTROY`, `EVENT_OBJECT_HIDE`) destroys the mirror immediately if the show window disappears so the thumbnail never renders a black frame; planned closes destroy the mirror before closing the show. If mirror creation fails, `captureId` is omitted (never falls back to `windowId`).
+6. Next on the last click of the last shown slide is a no-op (it would end the show).
 
 ## Giving the operator's window back
 
@@ -125,11 +126,7 @@ display's pixel size, the app puts its own window below the show; for anything e
 top. Only the app's window moves for that, so it works while PowerPoint hangs. The Z order calls in `move` need
 `SWP_NOOWNERZORDER`: without it `SetWindowPos` succeeds but a show at the bottom does not move.
 
-This keeps the pointer out of the HDMI picture. The pointer can still be in the captured picture (preview, OMT,
-NDI): Chromium 156 always asks Windows Graphics Capture to embed it (`set_prefer_cursor_embedded(true)` in
-`desktop_capture_device.cc`) and never reads the `cursor` constraint there. Measured with a moving pointer, it was in
-62 to 95% of the sampled frames of a PowerPoint show, also while other windows covered the show or the pointer was
-outside it.
+This keeps the pointer out of the HDMI picture. For captured outputs (preview, OMT, NDI), Chromium 156 embeds the cursor when capturing a window directly (`set_prefer_cursor_embedded(true)`), so Windows captures the parked mirror window (`captureId`) instead of the show window (`windowId`): the operator's pointer never enters the mirror's off-screen rect and DWM thumbnails do not include the pointer.
 
 ## PowerPoint ownership
 
