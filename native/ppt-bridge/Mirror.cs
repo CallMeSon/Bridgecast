@@ -70,6 +70,7 @@ namespace PptBridge
         {
             public MirrorWindow Window;
             public IntPtr ThumbId;
+            public WgcMirror Wgc;
             public IntPtr Hook;
             public Native.WinEventProc Callback;
             public int W, H;
@@ -152,28 +153,58 @@ namespace PptBridge
         IntPtr CreateOnThread(IntPtr showHwnd, int w, int h, int x, int y)
         {
             if (disposed) return IntPtr.Zero;
-            var win = new MirrorWindow(x, y, w, h);
-            win.Show();
-            IntPtr mirrorHwnd = win.Handle;
-
-            IntPtr thumbId;
-            int hr = Native.DwmRegisterThumbnail(mirrorHwnd, showHwnd, out thumbId);
-            if (hr != 0)
+            MirrorWindow win;
+            IntPtr mirrorHwnd;
+            try
             {
-                Io.Log("mirror DwmRegisterThumbnail failed: 0x" + hr.ToString("X"));
-                win.Close();
-                win.Dispose();
+                win = new MirrorWindow(x, y, w, h);
+                win.Show();
+                mirrorHwnd = win.Handle;
+            }
+            catch (Exception e)
+            {
+                Io.Log("mirror window creation failed: " + e.Message);
                 return IntPtr.Zero;
             }
 
-            int hr2 = UpdateThumbnail(thumbId, w, h);
-            if (hr2 != 0)
+            IntPtr thumbId = IntPtr.Zero;
+            WgcMirror wgc = null;
+            bool forceWgc = Environment.GetEnvironmentVariable("PPT_BRIDGE_FORCE_WGC") == "1";
+
+            if (!forceWgc)
             {
-                Io.Log("mirror DwmUpdateThumbnailProperties failed: 0x" + hr2.ToString("X"));
-                Native.DwmUnregisterThumbnail(thumbId);
-                win.Close();
-                win.Dispose();
-                return IntPtr.Zero;
+                int hr = Native.DwmRegisterThumbnail(mirrorHwnd, showHwnd, out thumbId);
+                if (hr == 0)
+                {
+                    int hr2 = UpdateThumbnail(thumbId, w, h);
+                    if (hr2 != 0)
+                    {
+                        Io.Log("mirror DwmUpdateThumbnailProperties failed: 0x" + hr2.ToString("X"));
+                        Native.DwmUnregisterThumbnail(thumbId);
+                        thumbId = IntPtr.Zero;
+                    }
+                }
+                else
+                {
+                    Io.Log("mirror DwmRegisterThumbnail failed: 0x" + hr.ToString("X"));
+                    thumbId = IntPtr.Zero;
+                }
+            }
+
+            if (thumbId == IntPtr.Zero)
+            {
+                try
+                {
+                    wgc = WgcMirror.Start(showHwnd, mirrorHwnd, w, h, () => DestroyAsync(mirrorHwnd));
+                    Io.Log("mirror using WGC fallback");
+                }
+                catch (Exception e)
+                {
+                    Io.Log("mirror WGC fallback failed: " + e.Message);
+                    try { win.Close(); } catch { }
+                    try { win.Dispose(); } catch { }
+                    return IntPtr.Zero;
+                }
             }
 
             uint pid, tid = Native.GetWindowThreadProcessId(showHwnd, out pid);
@@ -193,6 +224,7 @@ namespace PptBridge
             {
                 Window = win,
                 ThumbId = thumbId,
+                Wgc = wgc,
                 Hook = hookHandle,
                 Callback = cb,
                 W = w,
@@ -226,7 +258,7 @@ namespace PptBridge
                 {
                     entry.W = w;
                     entry.H = h;
-                    UpdateThumbnail(entry.ThumbId, w, h);
+                    if (entry.ThumbId != IntPtr.Zero) UpdateThumbnail(entry.ThumbId, w, h);
                 }
             });
         }
@@ -237,12 +269,21 @@ namespace PptBridge
             OnThread(() => DestroyOnThread(mirrorHwnd));
         }
 
+        void DestroyAsync(IntPtr mirrorHwnd)
+        {
+            if (mirrorHwnd == IntPtr.Zero || disposed || marshal == null || marshal.IsDisposed) return;
+            try { marshal.BeginInvoke((Action)(() => DestroyOnThread(mirrorHwnd))); }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+        }
+
         void DestroyOnThread(IntPtr mirrorHwnd)
         {
             MirrorEntry entry;
             if (!entries.TryGetValue(mirrorHwnd, out entry)) return;
             entries.Remove(mirrorHwnd);
             if (entry.Hook != IntPtr.Zero) Native.UnhookWinEvent(entry.Hook);
+            try { entry.Wgc?.Dispose(); } catch { }
             if (entry.ThumbId != IntPtr.Zero) Native.DwmUnregisterThumbnail(entry.ThumbId);
             try { entry.Window.Close(); } catch { }
             try { entry.Window.Dispose(); } catch { }
