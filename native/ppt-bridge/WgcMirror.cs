@@ -54,6 +54,7 @@ namespace PptBridge
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int GetBufferFn(IntPtr self, uint buffer, ref Guid iid, out IntPtr surface);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int CreateSwapChainFn(IntPtr self, IntPtr device, IntPtr hwnd, ref DXGI_SWAP_CHAIN_DESC1 desc, IntPtr fs, IntPtr restrict, out IntPtr swapChain);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int PresentFn(IntPtr self, uint syncInterval, uint flags);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int ResizeBuffersFn(IntPtr self, uint bufferCount, uint width, uint height, uint format, uint flags);
         [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void CopySubresourceRegionFn(IntPtr self, IntPtr dst, uint dstSub, uint dstX, uint dstY, uint dstZ, IntPtr src, uint srcSub, ref D3D11_BOX box);
 
         static IntPtr Vtbl(IntPtr obj, int index) { return ((IntPtr*)*(IntPtr*)obj)[index]; }
@@ -75,8 +76,9 @@ namespace PptBridge
         readonly GraphicsCaptureSession session;
         readonly GetBufferFn getBuffer;
         readonly PresentFn present;
+        readonly ResizeBuffersFn resizeBuffers;
         readonly CopySubresourceRegionFn copyRegion;
-        readonly int width, height;
+        int width, height, poolWidth, poolHeight;
         bool disposed;
 
         WgcMirror(IntPtr showHwnd, IntPtr mirrorHwnd, int w, int h, Action onClosed)
@@ -119,6 +121,8 @@ namespace PptBridge
                 itemPtr = interop.CreateForWindow(showHwnd, ref itemIid);
                 item = (GraphicsCaptureItem)Marshal.GetObjectForIUnknown(itemPtr);
 
+                poolWidth = item.Size.Width;
+                poolHeight = item.Size.Height;
                 pool = Direct3D11CaptureFramePool.CreateFreeThreaded(winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
                 session = pool.CreateCaptureSession(item);
                 session.IsCursorCaptureEnabled = false;
@@ -127,6 +131,7 @@ namespace PptBridge
 
                 getBuffer = Method<GetBufferFn>(sc, 9);
                 present = Method<PresentFn>(sc, 8);
+                resizeBuffers = Method<ResizeBuffersFn>(sc, 13);
                 copyRegion = Method<CopySubresourceRegionFn>(ctx, 46);
 
                 if (onClosed != null) item.Closed += (_, __) => onClosed();
@@ -160,6 +165,19 @@ namespace PptBridge
                     using (var frame = sender.TryGetNextFrame())
                     {
                         if (frame == null) return;
+                        int fw = frame.ContentSize.Width, fh = frame.ContentSize.Height;
+                        if (fw > 0 && fh > 0 && (fw != poolWidth || fh != poolHeight))
+                        {
+                            poolWidth = fw;
+                            poolHeight = fh;
+                            pool.Recreate(winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, frame.ContentSize);
+                            if (fw != width || fh != height)
+                            {
+                                int hr = resizeBuffers(sc, 2, (uint)fw, (uint)fh, 87, 0);
+                                if (hr == 0) { width = fw; height = fh; }
+                                else Io.Log("wgc ResizeBuffers failed: 0x" + hr.ToString("X"));
+                            }
+                        }
                         var texGuid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c");
                         IntPtr src = ((IDirect3DDxgiInterfaceAccess)(object)frame.Surface).GetInterface(ref texGuid);
                         IntPtr back = IntPtr.Zero;
