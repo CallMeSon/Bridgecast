@@ -106,11 +106,22 @@ namespace PptBridge
             }
         }
 
+        const int InvokeTimeoutMs = 2000;
+
         T OnThread<T>(Func<T> f)
         {
             EnsureStarted();
             if (disposed || marshal == null || marshal.IsDisposed) return default(T);
-            try { return (T)marshal.Invoke(f); }
+            try
+            {
+                IAsyncResult ar = marshal.BeginInvoke(f);
+                if (!ar.AsyncWaitHandle.WaitOne(InvokeTimeoutMs))
+                {
+                    Io.Log("mirror UI thread timed out");
+                    return default(T);
+                }
+                return (T)marshal.EndInvoke(ar);
+            }
             catch (ObjectDisposedException) { return default(T); }
             catch (InvalidOperationException) { return default(T); }
         }
@@ -119,7 +130,16 @@ namespace PptBridge
         {
             EnsureStarted();
             if (disposed || marshal == null || marshal.IsDisposed) return;
-            try { marshal.Invoke(a); }
+            try
+            {
+                IAsyncResult ar = marshal.BeginInvoke(a);
+                if (!ar.AsyncWaitHandle.WaitOne(InvokeTimeoutMs))
+                {
+                    Io.Log("mirror UI thread timed out");
+                    return;
+                }
+                marshal.EndInvoke(ar);
+            }
             catch (ObjectDisposedException) { }
             catch (InvalidOperationException) { }
         }
@@ -243,12 +263,14 @@ namespace PptBridge
             {
                 if (marshal != null && !marshal.IsDisposed)
                 {
-                    marshal.Invoke((Action)(() =>
+                    IAsyncResult ar = marshal.BeginInvoke((Action)(() =>
                     {
                         foreach (var hwnd in new List<IntPtr>(entries.Keys)) DestroyOnThread(hwnd);
                         marshal.Dispose();
                         context?.ExitThread();
                     }));
+                    if (ar.AsyncWaitHandle.WaitOne(InvokeTimeoutMs)) marshal.EndInvoke(ar);
+                    else Io.Log("mirror UI thread timed out during dispose");
                 }
             }
             catch { }
