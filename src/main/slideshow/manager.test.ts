@@ -4,6 +4,7 @@ import type { Library } from '../library'
 import type { DeckMeta } from '../../shared/types'
 import { FakeEngine } from './fake-engine'
 import { SlideShowManager } from './manager'
+import { slideshowSourceId, SOURCE_NOT_FOUND } from './capture'
 
 function deck(id: string, playback: DeckMeta['playback'], clicks: number[]): DeckMeta {
   return {
@@ -475,6 +476,9 @@ describe('SlideShowManager', () => {
       await goLive('a')
       expect(mgr.windowId('a')).not.toBeNull()
       expect(mgr.captureWindowId('a')).toBeNull()
+      await expect(slideshowSourceId(mgr.captureWindowId('a'), async () => [])).rejects.toThrow(
+        SOURCE_NOT_FOUND
+      )
     })
 
     it('returns windowId when session.captureId is undefined (FakeEngine / non-Windows)', async () => {
