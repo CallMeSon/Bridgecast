@@ -24,7 +24,6 @@ namespace PptBridge
                 StartPosition = FormStartPosition.Manual;
                 AutoScaleMode = AutoScaleMode.None;
                 BackColor = Color.Black;
-                ShowInTaskbar = false;
                 Bounds = new Rectangle(x, y, w, h);
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.Opaque, true);
             }
