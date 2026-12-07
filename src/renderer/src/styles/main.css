@@ -4,6 +4,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @import 'tw-animate-css';
 @import './tokens.css' layer(base);
+@import './untitled-theme.css';
 @import 'dockview-react/dist/styles/dockview.css' layer(legacy);
 @import './app.css' layer(legacy);
 @import './output.css' layer(legacy);

@@ -1,8 +1,12 @@
 import {
+  BRAND_STEPS,
+  DEFAULT_ACCENT_HEX,
   deriveAccent,
+  deriveBrandScale,
   parseAccent,
   parseHex,
   parseThemePref,
+  resolveBrandSemantics,
   resolveTheme,
   type AccentId,
   type Theme,
@@ -75,6 +79,18 @@ export function applyReduceMotion(on: boolean): void {
 }
 
 const CUSTOM_VARS = ['--accent', '--accent-fill', '--accent-ink', '--on-accent'] as const
+const BRAND_SCALE_VARS = BRAND_STEPS.map((s) => `--color-brand-${s}`)
+const BRAND_SEMANTIC_VARS = [
+  '--color-bg-brand-solid',
+  '--color-bg-brand-solid_hover',
+  '--color-focus-ring',
+  '--color-border-brand',
+  '--color-text-brand-secondary',
+  '--color-text-brand-tertiary',
+  '--color-text-brand-tertiary_alt',
+  '--color-fg-brand-primary',
+  '--color-utility-brand-500'
+] as const
 
 /**
  * Sets `data-theme` and `data-accent` on `<html>`. While `pref` is `'system'` it follows the OS
@@ -99,6 +115,44 @@ export function applyAppearance(
     } else {
       CUSTOM_VARS.forEach((v) => root.style.removeProperty(v))
     }
+
+    if (accent === 'custom') {
+      const scale = deriveBrandScale(custom ?? DEFAULT_ACCENT_HEX)
+      const sem = resolveBrandSemantics(scale, theme)
+      BRAND_STEPS.forEach((s) => root.style.setProperty(`--color-brand-${s}`, scale[s]))
+      root.style.setProperty('--color-bg-brand-solid', `var(--color-brand-${sem.bgBrandSolid})`)
+      root.style.setProperty(
+        '--color-bg-brand-solid_hover',
+        `var(--color-brand-${sem.bgBrandSolidHover})`
+      )
+      root.style.setProperty('--color-focus-ring', `var(--color-brand-${sem.focusRing})`)
+      root.style.setProperty('--color-border-brand', `var(--color-brand-${sem.borderBrand})`)
+      if (sem.textBrandSecondary !== null) {
+        root.style.setProperty(
+          '--color-text-brand-secondary',
+          `var(--color-brand-${sem.textBrandSecondary})`
+        )
+      } else {
+        root.style.removeProperty('--color-text-brand-secondary')
+      }
+      if (sem.textBrandTertiary !== null) {
+        const ref = `var(--color-brand-${sem.textBrandTertiary})`
+        root.style.setProperty('--color-text-brand-tertiary', ref)
+        root.style.setProperty('--color-text-brand-tertiary_alt', ref)
+      } else {
+        root.style.removeProperty('--color-text-brand-tertiary')
+        root.style.removeProperty('--color-text-brand-tertiary_alt')
+      }
+      root.style.setProperty('--color-fg-brand-primary', `var(--color-brand-${sem.fgBrandPrimary})`)
+      root.style.setProperty(
+        '--color-utility-brand-500',
+        `var(--color-brand-${sem.utilityBrand500})`
+      )
+    } else {
+      BRAND_SCALE_VARS.forEach((v) => root.style.removeProperty(v))
+      BRAND_SEMANTIC_VARS.forEach((v) => root.style.removeProperty(v))
+    }
+
     onTheme?.(theme)
   }
   apply()

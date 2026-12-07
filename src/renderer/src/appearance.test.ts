@@ -5,13 +5,17 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCENTS,
   ACCENT_IDS,
+  BRAND_SCALES,
+  BRAND_STEPS,
   DEFAULT_ACCENT_HEX,
   PANEL,
+  SIGNAL_HEX,
   contrast,
   deriveAccent,
   parseAccent,
   parseHex,
   parseThemePref,
+  resolveBrandSemantics,
   resolveTheme,
   type AccentId,
   type AccentTokens,
@@ -36,19 +40,28 @@ const PINNED_DARK: Record<AccentId, AccentTokens> = {
   custom: { accent: '#82b2ff', fill: '#82b2ff', ink: '#98c0ff', on: '#08193a' }
 }
 
-function readTokensCss(): string {
+function readCss(rel: string): string {
   const dir = dirname(fileURLToPath(import.meta.url))
-  return readFileSync(resolve(dir, 'styles/tokens.css'), 'utf8')
+  return readFileSync(resolve(dir, rel), 'utf8')
 }
 
 function cssBlock(css: string, selector: string): Record<string, string> {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = new RegExp(`${escaped}\\s*\\{([^}]*)\\}`, 'g')
+  const startRe = new RegExp(`${escaped}\\s*\\{`, 'g')
   const vars: Record<string, string> = {}
-  for (const m of css.matchAll(match)) {
-    for (const line of m[1].split(';')) {
-      const prop = /^\s*(--[\w-]+)\s*:\s*(.+?)\s*$/.exec(line)
-      if (prop) vars[prop[1]] = prop[2]
+  for (const m of css.matchAll(startRe)) {
+    let depth = 1
+    let i = (m.index ?? 0) + m[0].length
+    const start = i
+    while (i < css.length && depth > 0) {
+      if (css[i] === '{') depth++
+      else if (css[i] === '}') depth--
+      i++
+    }
+    const body = css.slice(start, i - 1).replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const line of body.split(';')) {
+      const prop = /^\s*(--[\w-]+)\s*:\s*(.+?)\s*$/s.exec(line)
+      if (prop) vars[prop[1]] = prop[2].replace(/\s+/g, ' ').trim()
     }
   }
   return vars
@@ -128,7 +141,7 @@ describe('accent presets', () => {
   })
 
   it('matches tokens.css across all presets and themes', () => {
-    const css = readTokensCss()
+    const css = readCss('styles/tokens.css')
     const rootVars = cssBlock(css, ':root')
     expect(rootVars['--accent-fill']).toBe('var(--accent)')
     expect(rootVars['--accent-edge']).toBe('var(--accent-fill)')
@@ -147,6 +160,57 @@ describe('accent presets', () => {
         expect(vars['--accent-ink']).toBe(expected.ink)
         expect(vars['--on-accent']).toBe(expected.on)
       }
+    }
+  })
+
+  it('matches untitled-theme.css brand scales and semantic remaps for all presets', () => {
+    const css = readCss('styles/untitled-theme.css')
+    const themeVars = cssBlock(css, '@theme static')
+    const darkVars = cssBlock(css, ":root[data-theme='dark']")
+
+    expect(themeVars['--bc-signal']).toBe(SIGNAL_HEX)
+    expect(darkVars['--bc-signal']).toBeUndefined()
+
+    // Default @theme holds the orange scale
+    for (const step of BRAND_STEPS) {
+      expect(themeVars[`--color-brand-${step}`]).toBe(BRAND_SCALES.orange[step])
+    }
+
+    const orangeLight = resolveBrandSemantics(BRAND_SCALES.orange, 'light')
+    expect(themeVars['--color-bg-brand-solid']).toBe(
+      `var(--color-brand-${orangeLight.bgBrandSolid})`
+    )
+    expect(themeVars['--color-bg-brand-solid_hover']).toBe(
+      `var(--color-brand-${orangeLight.bgBrandSolidHover})`
+    )
+    expect(themeVars['--color-focus-ring']).toBe(`var(--color-brand-${orangeLight.focusRing})`)
+    expect(themeVars['--color-utility-brand-500']).toBe(
+      `var(--color-brand-${orangeLight.utilityBrand500})`
+    )
+
+    for (const id of ['violet', 'blue', 'rose', 'sand'] as const) {
+      const accentVars = cssBlock(css, `:root[data-accent='${id}']`)
+      const lightVars = cssBlock(css, `:root[data-theme='light'][data-accent='${id}']`)
+      expect(accentVars['--bc-signal']).toBeUndefined()
+      expect(lightVars['--bc-signal']).toBeUndefined()
+
+      for (const step of BRAND_STEPS) {
+        expect(accentVars[`--color-brand-${step}`]).toBe(BRAND_SCALES[id][step])
+      }
+
+      const semLight = resolveBrandSemantics(BRAND_SCALES[id], 'light')
+      expect(accentVars['--color-bg-brand-solid']).toBe(
+        `var(--color-brand-${semLight.bgBrandSolid})`
+      )
+      expect(accentVars['--color-bg-brand-solid_hover']).toBe(
+        `var(--color-brand-${semLight.bgBrandSolidHover})`
+      )
+      expect(lightVars['--color-focus-ring'] ?? themeVars['--color-focus-ring']).toBe(
+        `var(--color-brand-${semLight.focusRing})`
+      )
+      expect(lightVars['--color-utility-brand-500']).toBe(
+        `var(--color-brand-${semLight.utilityBrand500})`
+      )
     }
   })
 

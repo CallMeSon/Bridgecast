@@ -1,10 +1,13 @@
+import '@fontsource-variable/inter'
 import './styles/main.css'
 
+import { IconContext } from '@phosphor-icons/react'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { OutputView } from './OutputView'
 import { PrepareView } from './PrepareView'
+import { ICON_WEIGHT } from './components/icons'
 import { MotionProvider } from './components/ui/motion'
 import { TooltipProvider } from './components/ui/tooltip'
 import { installFocusRing, operatorWindows } from './operator-windows'
@@ -40,16 +43,18 @@ if (!isOutput && !prepareDeck) operatorWindows.each(installFocusRing)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isOutput ? (
-      <OutputView role={role} />
-    ) : prepareDeck ? (
-      <PrepareView deckId={prepareDeck} />
-    ) : (
-      <MotionProvider>
-        <TooltipProvider>
-          <App skipHome={skipHome} skipTour={skipTour} />
-        </TooltipProvider>
-      </MotionProvider>
-    )}
+    <IconContext.Provider value={{ weight: ICON_WEIGHT }}>
+      {isOutput ? (
+        <OutputView role={role} />
+      ) : prepareDeck ? (
+        <PrepareView deckId={prepareDeck} />
+      ) : (
+        <MotionProvider>
+          <TooltipProvider>
+            <App skipHome={skipHome} skipTour={skipTour} />
+          </TooltipProvider>
+        </MotionProvider>
+      )}
+    </IconContext.Provider>
   </StrictMode>
 )
