@@ -15,6 +15,18 @@ async function open(trigger) {
 
 async function close(trigger) {
   if ((await trigger.getAttribute('aria-expanded')) === 'true') {
+    // Escape with focus still on the trigger would close the popover around the list too
+    // (OutputMenu takes the key); wait until focus is inside the open list.
+    await trigger
+      .page()
+      .waitForFunction(
+        () => !!document.activeElement?.closest('[data-slot=select-content]'),
+        null,
+        {
+          timeout: 2000
+        }
+      )
+      .catch(() => {})
     await trigger.page().keyboard.press('Escape')
   }
   await list(trigger).waitFor({ state: 'detached' })
