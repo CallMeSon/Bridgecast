@@ -50,6 +50,8 @@ export default defineConfig(
     ],
     rules: {
       '@typescript-eslint/explicit-function-return-type': 'off',
+      // CLI files keep unused upstream props (e.g. `_isRequired`) on purpose.
+      '@typescript-eslint/no-unused-vars': 'off',
       'react-refresh/only-export-components': 'off',
       'react/prop-types': 'off'
     }

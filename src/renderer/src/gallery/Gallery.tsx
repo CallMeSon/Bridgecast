@@ -6,17 +6,15 @@ import { cx } from '../components/ui-v2/cx'
 import { BadgeSection } from './BadgeSection'
 import { ButtonGroupSection } from './ButtonGroupSection'
 import { ButtonSection } from './ButtonSection'
+import { CheckboxSection } from './CheckboxSection'
+import { DropdownSection } from './DropdownSection'
 import { EmptyStateSection } from './EmptyStateSection'
 import { FeaturedIconSection } from './FeaturedIconSection'
-import {
-  CheckboxSection,
-  DropdownSection,
-  InputSection,
-  RadioGroupSection,
-  SelectSection,
-  SliderSection,
-  ToggleSection
-} from './FormSections'
+import { InputSection } from './InputSection'
+import { RadioGroupSection } from './RadioGroupSection'
+import { SelectSection } from './SelectSection'
+import { SliderSection } from './SliderSection'
+import { ToggleSection } from './ToggleSection'
 import { IconsSection } from './IconsSection'
 import { ModalSection } from './ModalSection'
 import { NotificationSection } from './NotificationSection'

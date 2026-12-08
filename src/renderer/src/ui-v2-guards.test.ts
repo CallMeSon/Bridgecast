@@ -59,29 +59,12 @@ const LEGACY_STYLE_ALLOWLIST = new Set([
 ])
 
 // First-pass hand-ported UI v2 and gallery files that still import @phosphor-icons/react.
-// Remaining entries belong to Phase 2.2 (parallel writer).
-const UI_V2_PHOSPHOR_ALLOWLIST = new Set([
-  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.2
-  'src/renderer/src/gallery/FormSections.tsx' // replaced in Phase 2.2
-])
+// Empty after the Phase 2 redo (2.1 and 2.2 merged); new ui-v2 code must use the Untitled icon module.
+const UI_V2_PHOSPHOR_ALLOWLIST = new Set<string>([])
 
 // First-pass hand-ported UI v2 and gallery files that still contain arbitrary Tailwind values.
-// Remaining entries belong to Phase 2.2 (parallel writer).
-const UI_V2_TASTE_ALLOWLIST = new Set([
-  'src/renderer/src/components/ui-v2/checkbox.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/radio-group.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.2
-  'src/renderer/src/components/ui-v2/slider.tsx', // replaced in Phase 2.2
-  'src/renderer/src/gallery/FormSections.tsx' // replaced in Phase 2.2
-])
+// Empty after the Phase 2 redo (2.1 and 2.2 merged); guards (d)/(e) skip verbatim CLI dirs only.
+const UI_V2_TASTE_ALLOWLIST = new Set<string>([])
 
 // Verbatim Untitled UI CLI output directories: class strings and upstream SVGs are kept verbatim
 // per the owner rule (only icon imports and Bridgecast theme tokens are edited).
@@ -99,10 +82,7 @@ function isVerbatimUntitledCliFile(rel: string): boolean {
 
 // Explicit exceptions for `react-aria-components` imports outside `components/ui-v2/**`.
 // Every entry must document why it exists and when it is removed.
-const RAC_IMPORT_EXCEPTIONS: Readonly<Record<string, string>> = {
-  'src/renderer/src/gallery/FormSections.tsx':
-    'First-pass gallery renders an inline static ListBox specimen for Select; replaced in Phase 2.1/2.2.'
-}
+const RAC_IMPORT_EXCEPTIONS: Readonly<Record<string, string>> = {}
 
 const THEME_FILE = 'src/renderer/src/styles/untitled-theme.css'
 
