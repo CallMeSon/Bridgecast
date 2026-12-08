@@ -3284,6 +3284,53 @@ try {
     (await win.evaluate(() => document.documentElement.dataset.theme)) === 'light',
     'theme persists after reload'
   )
+  // Settings keep what was saved: the dialog opens again with the same theme selected.
+  await win.click('button.gear')
+  await win.locator('[data-testid=settings-theme]').waitFor()
+  check(
+    (await win.locator('[data-testid=settings-theme] [aria-checked=true]').textContent()) ===
+      'Light',
+    'Settings keep a changed value after the dialog is closed and opened again'
+  )
+  await win.keyboard.press('Escape')
+  await win.locator('[data-testid=settings-theme]').waitFor({ state: 'detached' })
+
+  // Transport bar: every show control is visible under the monitor.
+  {
+    const bar = win.locator('.transport')
+    const visible = [
+      bar.getByRole('button', { name: 'Previous slide', exact: true }),
+      win.getByTestId('pos'),
+      bar.getByRole('button', { name: 'Next slide', exact: true }),
+      bar.locator('button', { hasText: 'Freeze' }),
+      bar.locator('button', { hasText: 'KV' }),
+      bar.locator('button', { hasText: 'Black' })
+    ]
+    const shown = await Promise.all(visible.map((l) => l.isVisible()))
+    check(
+      shown.every(Boolean),
+      `transport bar shows Prev, position, Next, Freeze, KV and Black (${shown})`
+    )
+  }
+
+  // Clicker chip: one click turns the clicker off, another turns it on.
+  {
+    const chip = win.getByTestId('clicker-chip')
+    await chip.waitFor()
+    check((await chip.getAttribute('aria-pressed')) === 'true', 'clicker chip starts on')
+    await chip.click()
+    await win.locator('[data-testid=clicker-chip][data-state=off]').waitFor()
+    check(
+      (await chip.getAttribute('aria-pressed')) === 'false',
+      'one click on the clicker chip turns the clicker off'
+    )
+    await chip.click()
+    await win.locator('[data-testid=clicker-chip][aria-pressed=true]').waitFor()
+    check(
+      (await chip.getAttribute('data-state')) !== 'off',
+      'a second click on the clicker chip turns the clicker back on'
+    )
+  }
 
   // HDMI renderer crash: the window is rebuilt and shows the slide again.
   const before = (await hdmiDebug()).creates
