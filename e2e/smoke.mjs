@@ -1991,7 +1991,7 @@ async function videoChecks(win, tally) {
   await missing.waitFor()
   check(
     (await missing.textContent()) ===
-      'The saved audio device is not connected. Sound plays on the Windows default device.',
+      `The saved audio device is not connected. Sound plays on the ${process.platform === 'win32' ? 'Windows' : 'system'} default device.`,
     'a saved audio device that is gone shows the warning in the HDMI section'
   )
   await win.evaluate(() => window.api.setAudio({ deviceId: null, muted: false }))
