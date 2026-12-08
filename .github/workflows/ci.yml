@@ -31,7 +31,7 @@ jobs:
       - name: System packages for Electron
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 openbox
+          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 openbox ffmpeg libreoffice-impress python3-uno fonts-crosextra-carlito fonts-crosextra-caladea fonts-liberation
       - run: npm ci
       - name: Feature inventory
         run: npm run check:features
