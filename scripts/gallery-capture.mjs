@@ -23,7 +23,18 @@ const lightRefHtml = path.join(root, '.superpowers/ui-v2-canvas/ds2/tmp/Componen
 const darkRefHtml = path.join(root, '.superpowers/ui-v2-canvas/ds2/tmp/Components-Dark.dc.html')
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-gallery-'))
 
-const FAMILIES = ['button', 'button-group', 'badge']
+const FAMILIES = [
+  'button',
+  'button-group',
+  'toggle',
+  'checkbox',
+  'radio-group',
+  'slider',
+  'input',
+  'select',
+  'dropdown',
+  'badge'
+]
 const THEMES = ['light', 'dark']
 const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
 
@@ -36,13 +47,20 @@ async function renderCanvasReference(htmlPath, theme) {
   }
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 2600 } })
+    const page = await browser.newPage({ viewport: { width: 1440, height: 6000 } })
     await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'networkidle' })
     await page.evaluate(() => document.fonts.ready)
     const cards = page.locator('.u-card')
     const refMap = [
       { title: 'Buttons', file: `ref-button-${theme}.png` },
       { title: 'Button group', file: `ref-button-group-${theme}.png` },
+      { title: 'Toggle (switch)', file: `ref-toggle-${theme}.png` },
+      { title: 'Checkbox', file: `ref-checkbox-${theme}.png` },
+      { title: 'Radio group', file: `ref-radio-group-${theme}.png` },
+      { title: 'Slider', file: `ref-slider-${theme}.png` },
+      { title: 'Input', file: `ref-input-${theme}.png` },
+      { title: 'Select', file: `ref-select-${theme}.png` },
+      { title: 'Dropdown menu', file: `ref-dropdown-${theme}.png` },
       { title: 'Badge', file: `ref-badge-${theme}.png` }
     ]
     for (const { title, file } of refMap) {

@@ -29,6 +29,15 @@ import { STATUS_BADGE_KINDS } from '../components/ui-v2/badge-status'
 import { Button, type ButtonColor, type ButtonSize } from '../components/ui-v2/button'
 import { ButtonGroup, ButtonGroupItem } from '../components/ui-v2/button-group'
 import { cx } from '../components/ui-v2/cx'
+import {
+  CheckboxSection,
+  DropdownSection,
+  InputSection,
+  RadioGroupSection,
+  SelectSection,
+  SliderSection,
+  ToggleSection
+} from './FormSections'
 
 const ACCENT_PRESETS: readonly Exclude<AccentId, 'custom'>[] = [
   'orange',
@@ -497,6 +506,13 @@ function ThemeColumn({
 
       <ButtonsSection />
       <ButtonGroupSection />
+      <ToggleSection />
+      <CheckboxSection />
+      <RadioGroupSection />
+      <SliderSection />
+      <InputSection />
+      <SelectSection />
+      <DropdownSection />
       <BadgeSection />
     </div>
   )
