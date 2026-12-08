@@ -30,6 +30,15 @@ import { Button, type ButtonColor, type ButtonSize } from '../components/ui-v2/b
 import { ButtonGroup, ButtonGroupItem } from '../components/ui-v2/button-group'
 import { cx } from '../components/ui-v2/cx'
 import {
+  EmptyStateSection,
+  FeaturedIconSection,
+  ModalSection,
+  NotificationSection,
+  ProgressBarSection,
+  TabsSection,
+  TooltipSection
+} from './FeedbackSections'
+import {
   CheckboxSection,
   DropdownSection,
   InputSection,
@@ -513,7 +522,14 @@ function ThemeColumn({
       <InputSection />
       <SelectSection />
       <DropdownSection />
+      <TabsSection />
       <BadgeSection />
+      <TooltipSection />
+      <NotificationSection />
+      <ModalSection />
+      <ProgressBarSection />
+      <FeaturedIconSection />
+      <EmptyStateSection />
     </div>
   )
 }

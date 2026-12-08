@@ -33,7 +33,14 @@ const FAMILIES = [
   'input',
   'select',
   'dropdown',
-  'badge'
+  'tabs',
+  'badge',
+  'tooltip',
+  'notification',
+  'modal',
+  'progress-bar',
+  'featured-icon',
+  'empty-state'
 ]
 const THEMES = ['light', 'dark']
 const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
@@ -47,7 +54,7 @@ async function renderCanvasReference(htmlPath, theme) {
   }
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 6000 } })
+    const page = await browser.newPage({ viewport: { width: 1440, height: 8500 } })
     await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'networkidle' })
     await page.evaluate(() => document.fonts.ready)
     const cards = page.locator('.u-card')
@@ -61,7 +68,14 @@ async function renderCanvasReference(htmlPath, theme) {
       { title: 'Input', file: `ref-input-${theme}.png` },
       { title: 'Select', file: `ref-select-${theme}.png` },
       { title: 'Dropdown menu', file: `ref-dropdown-${theme}.png` },
-      { title: 'Badge', file: `ref-badge-${theme}.png` }
+      { title: 'Tabs', file: `ref-tabs-${theme}.png` },
+      { title: 'Badge', file: `ref-badge-${theme}.png` },
+      { title: 'Tooltip', file: `ref-tooltip-${theme}.png` },
+      { title: 'Toast / notification', file: `ref-notification-${theme}.png` },
+      { title: 'Modal', file: `ref-modal-${theme}.png` },
+      { title: 'Progress bar', file: `ref-progress-bar-${theme}.png` },
+      { title: 'Featured icon', file: `ref-featured-icon-${theme}.png` },
+      { title: 'Empty state and card', file: `ref-empty-state-${theme}.png` }
     ]
     for (const { title, file } of refMap) {
       const card = cards.filter({ has: page.locator(`h2:text-is("${title}")`) }).first()
