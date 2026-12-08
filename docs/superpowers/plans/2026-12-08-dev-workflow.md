@@ -291,6 +291,39 @@ Executor membaca spec dan plan ini.
 
 ---
 
+## Fase 4: Pengaman user-level (PR 4a-4c, setelah fase 2 merge; spec 5.10)
+
+Fase 4 dipecah jadi tiga PR supaya tiap PR bisa ditolak sendiri. Detail langkah ditulis sebagai
+Worker Brief saat fase 2 merge, karena bergantung pada `FEATURES.md` yang nyata.
+
+### Task 4.1 (PR 4a): Console & crash guard + journey operator
+- Helper bersama di `e2e/` yang dipasang di setiap `electron.launch`: kumpulkan `console` type
+  `error`, `pageerror`, `crash` dari semua jendela; gagal di akhir suite. Daftar izin
+  `e2e/allowed-console-errors.json` (`{ pattern, reason }[]`).
+- Journey (a)-(d) spec 5.10 sebagai `e2e/journey-*.mjs`, masuk `test:e2e:all`, dirujuk `FEATURES.md`.
+- DoD: suite yang ada tetap hijau (atau error yang terungkap diperbaiki / dicatat dengan alasan);
+  demonstrasi di PR: `console.error` sengaja → CI merah.
+
+### Task 4.2 (PR 4b): Visual regression
+- Tambah `@playwright/test` (versi sama dengan `playwright` terpasang) sebagai dev dependency.
+  `playwright.config.ts` di root khusus visual: `testDir: 'e2e/visual'`, `snapshotPathTemplate`
+  dengan `{platform}`, satu worker.
+- Satu spec per layar spec 5.10 butir 3, light dan dark, area dinamis di-mask. Script
+  `test:visual` dan `test:visual:update`. Masuk job `check`.
+- DoD: baseline `linux` ter-commit; PR demonstrasi: menyembunyikan transport bar → CI merah dengan
+  diff; skill `bridgecast-ui` diupdate dengan cara update baseline.
+
+### Task 4.3 (PR 4c): CI Windows + soak malam
+- Job `check-windows` (`windows-latest`) di `ci.yml`: typecheck, unit, e2e tanpa PowerPoint/HDMI,
+  `test:visual` dengan baseline `win32` (dibuat di PR ini dari runner, di-review owner).
+- `.github/workflows/nightly.yml`: cron harian, `test:e2e:soak`; gagal → `gh issue create` dengan
+  label `bug`, `needs-triage`.
+- DoD: kedua job hijau; status `check-windows` siap dijadikan required oleh owner.
+
+### Task 4.4: Loop self-improve (Architect, bukan worker)
+- Setelah 4a-4c merge: Architect membuat dua automation Orca mingguan (audit → issue; Guardian QA
+  dengan `FEATURES.md`), dengan konfirmasi owner atas jadwal dan tempat hasilnya.
+
 ## Langkah manual owner (setelah PR 1 merge)
 
 - GitHub > Settings > Branches > `main`: require status check `check` sebelum merge.

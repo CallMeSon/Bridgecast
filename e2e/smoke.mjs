@@ -1892,10 +1892,10 @@ async function videoChecks(win, tally) {
   await waitForOption(devSel, (o) => o.value !== '', 3000).catch(() => {})
   const devOpts = (await optionList(devSel)).map((o) => o.text)
   check(
-    devOpts[0] === 'Default (Windows)',
+    /^Default \((Windows|system)\)$/.test(devOpts[0]),
     `audio device list starts with the Default option (${JSON.stringify(devOpts)})`
   )
-  const realDevs = devOpts.filter((t) => t !== 'Default (Windows)')
+  const realDevs = devOpts.filter((t) => !/^Default \((Windows|system)\)$/.test(t))
   const unnamed = realDevs.filter((t) => /^Audio device \d+$/.test(t))
   console.log(
     `  audio outputs: ${realDevs.length} real device(s); labels ${unnamed.length === 0 ? 'readable' : `EMPTY for ${unnamed.length}`}: ${JSON.stringify(realDevs)}`
@@ -3547,7 +3547,7 @@ try {
   check(
     (await selectedValue(dev2)) === chosenDevice &&
       (realOpts.length > 0
-        ? dev2Text !== 'Default (Windows)'
+        ? !/^Default \((Windows|system)\)$/.test(dev2Text)
         : dev2Text === 'Saved device (not connected)'),
     `the saved audio device is still selected after restarting the app (${JSON.stringify(dev2Text)})`
   )
@@ -3668,6 +3668,8 @@ try {
 
     // A mouse click on Fade does not keep the focus: the next arrow key is Next, not Cut.
     await win.getByRole('radio', { name: 'Fade' }).click()
+    // The radio hands the keyboard back on the next animation frame after the click.
+    await win.waitForFunction(() => !document.activeElement?.closest('[role=radiogroup]'))
     const before = (await session()).state.index
     await win.keyboard.press('ArrowRight')
     await win.waitForFunction(

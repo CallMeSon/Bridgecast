@@ -252,6 +252,41 @@ Detail daftar komponen dan contoh kode diisi builder dari kode nyata, bukan dika
   lewat `setup-matt-pocock-skills` ke GitHub; konfigurasinya di `docs/agents/`.
 - `FEATURES.md` tetap sumber kebenaran fitur; issue mencatat perubahan terhadapnya.
 
+### 5.10 Pengaman user-level dan loop self-improve (fase 4, disetujui owner 2026-12-08)
+
+Celah hari ini: screenshot e2e diambil tapi tidak dibandingkan; e2e hanya di Linux padahal user di
+Windows; test per fitur, bukan alur operator; `console.error` dan exception renderer tidak
+menggagalkan test.
+
+1. **Console & crash guard**: setiap suite e2e gagal bila ada `console.error`, `pageerror`, atau
+   renderer/child process crash di jendela mana pun, kecuali pola yang tercatat di daftar izin
+   eksplisit (satu file, setiap pola dengan alasan).
+2. **Journey operator**: alur penuh yang dijalankan seperti operator, masing-masing satu file, dirujuk
+   dari `FEATURES.md`: (a) event baru → import PDF+PPTX → take → Next/Prev → Freeze → Black → KV →
+   Off air; (b) web deck → Prepare → take → HOLD → Resume; (c) Settings dan dialog → ubah → Save →
+   tutup → buka lagi, nilai bertahan; (d) sections + auto advance + clicker keys.
+3. **Visual regression**: `@playwright/test` (dev dependency baru yang disetujui owner; satu-satunya)
+   dengan `toHaveScreenshot` untuk layar utama di light dan dark: console (Program, transport bar,
+   strip, panel kanan), Home, Settings, New event, header popovers, output HDMI window. Baseline
+   per platform (`{platform}` di path). Perubahan tampilan yang disengaja = baseline diupdate di PR
+   yang sama, dengan before/after di PR. Area dinamis (waktu, meter audio, frame video) di-mask.
+4. **CI Windows**: job `check-windows` di `windows-latest` menjalankan e2e yang tidak butuh PowerPoint
+   asli atau display kedua, plus visual regression baseline `win32`. PowerPoint asli dan HDMI nyata
+   tetap `windows-only` + checklist manual.
+5. **Soak malam**: workflow terjadwal harian menjalankan `test:e2e:soak`; gagal = issue otomatis
+   `bug` + `needs-triage`.
+6. **Loop self-improve**: automation Orca mingguan menjalankan (a) agent audit yang membuat issue
+   `needs-triage` berformat Worker Brief, tidak menyentuh kode; (b) bot Guardian sebagai QA yang
+   menjalankan app (Orca computer-use) dengan `FEATURES.md` sebagai skrip uji dan membuat issue
+   untuk yang janggal. Owner memindahkan issue ke `ready-for-agent`; worker mengerjakan satu issue =
+   satu PR; CI + review Guardian; owner merge.
+7. **Batas otonomi agent**: tanpa izin (tetap lewat PR + CI): bug fix + test regresi, test baru,
+   performa, refactor tanpa perubahan perilaku, rapikan UI sesuai `bridgecast-ui`. Wajib izin owner:
+   ubah atau hapus perilaku di `FEATURES.md`, library baru, palette, rilis. Maksimal satu PR agent
+   terbuka per area.
+8. **Bug yang lolos ke user** wajib menghasilkan: test regresi, entri `FEATURES.md` yang
+   dipertajam, dan satu aturan baru di skill yang relevan (retro).
+
 ## 6. Urutan kerja
 
 Setiap fase satu PR ke `main`, dari `main` terbaru (bukan dari `ui-v2` atau
@@ -266,7 +301,9 @@ Setiap fase satu PR ke `main`, dari `main` terbaru (bukan dari `ui-v2` atau
    Black, KV, Next/Prev, clicker, Off air, tombol simpan settings) diprioritaskan.
 3. **Dokumen dan skill**: `AGENTS.md`, `CLAUDE.md` satu baris, `PRODUCT.md` dipangkas,
    `plans/README.md`, skill `bridgecast-workflow` dan `bridgecast-ui`.
-4. **Lanjut migrasi** (di luar dokumen ini): `ui-v2` di-rebase ke `main`, lalu `FEATURES.md` dipakai
+4. **Pengaman user-level** (5.10): console guard, journey, visual regression, CI Windows, soak
+   malam, lalu loop self-improve. Dimulai setelah fase 2 merge (butuh `FEATURES.md`).
+5. **Lanjut migrasi** (di luar dokumen ini), sebaiknya setelah visual regression ada: `ui-v2` di-rebase ke `main`, lalu `FEATURES.md` dipakai
    sebagai daftar cek fitur yang hilang. Itu brainstorming dan rencana tersendiri.
 
 ## 7. Migrasi Untitled UI ditahan
