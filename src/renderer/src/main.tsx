@@ -38,10 +38,6 @@ if (!isOutput) {
 // Operator only: the focus ring rules (see installFocusRing), on every operator window.
 if (!isOutput && !prepareDeck) operatorWindows.each(installFocusRing)
 
-// Temporary guard proof: a console.error in the Prepare window (no suite checks that window),
-// so only the shared console guard can fail the run. Reverted right after CI goes red.
-if (window.location.hash.startsWith('#/prepare')) setTimeout(() => console.error('guard proof'), 1000)
-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {isOutput ? (
