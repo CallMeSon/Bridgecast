@@ -293,7 +293,7 @@ function SelectRoot({
                       : 'ring-1 ring-error_subtle'
                     : active
                       ? 'ring-2 ring-brand'
-                      : 'ring-1 ring-primary',
+                      : 'ring-1 ring-control',
                   state.isDisabled && 'cursor-not-allowed opacity-50'
                 )}
               >

@@ -65,11 +65,7 @@ export function ToggleBase({
       : 'bg-brand-solid'
     : 'bg-tertiary'
 
-  const ringClass = slim
-    ? isSelected
-      ? 'ring-1 ring-transparent'
-      : 'ring-1 ring-secondary'
-    : 'ring-[0.5px] ring-secondary'
+  const ringClass = isSelected ? 'ring-1 ring-transparent' : 'ring-1 ring-control'
 
   return (
     <div

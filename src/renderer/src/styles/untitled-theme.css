@@ -301,6 +301,7 @@
 
   /* BORDER COLOURS (LIGHT) */
   --color-border-primary: var(--color-neutral-300);
+  --color-border-control: var(--color-neutral-500);
   --color-border-secondary: var(--color-neutral-200);
   --color-border-secondary_alt: rgb(0 0 0 / 0.1);
   --color-border-tertiary: var(--color-neutral-100);
@@ -448,6 +449,7 @@
 
   /* BORDER PROPERTY COLOURS */
   --border-color-primary: var(--color-border-primary);
+  --border-color-control: var(--color-border-control);
   --border-color-secondary: var(--color-border-secondary);
   --border-color-secondary_alt: var(--color-border-secondary_alt);
   --border-color-tertiary: var(--color-border-tertiary);
@@ -460,6 +462,7 @@
 
   /* RING PROPERTY COLOURS */
   --ring-color-primary: var(--color-border-primary);
+  --ring-color-control: var(--color-border-control);
   --ring-color-secondary: var(--color-border-secondary);
   --ring-color-secondary_alt: var(--color-border-secondary_alt);
   --ring-color-tertiary: var(--color-border-tertiary);
@@ -472,6 +475,7 @@
 
   /* OUTLINE PROPERTY COLOURS */
   --outline-color-primary: var(--color-border-primary);
+  --outline-color-control: var(--color-border-control);
   --outline-color-secondary: var(--color-border-secondary);
   --outline-color-secondary_alt: var(--color-border-secondary_alt);
   --outline-color-tertiary: var(--color-border-tertiary);
@@ -599,6 +603,7 @@
     --color-border-secondary: var(--color-neutral-800);
     --color-border-error_subtle: var(--color-red-500);
     --color-border-primary: var(--color-neutral-700);
+    --color-border-control: var(--color-neutral-500);
     --color-border-brand: var(--color-brand-400);
     --color-border-error: var(--color-red-400);
     --color-border-tertiary: var(--color-neutral-800);
@@ -846,6 +851,7 @@
     --text-color-tooltip-supporting-text: var(--color-tooltip-supporting-text);
 
     --border-color-primary: var(--color-border-primary);
+    --border-color-control: var(--color-border-control);
     --border-color-secondary: var(--color-border-secondary);
     --border-color-secondary_alt: var(--color-border-secondary_alt);
     --border-color-tertiary: var(--color-border-tertiary);
@@ -857,6 +863,7 @@
     --border-color-brand-solid_hover: var(--color-bg-brand-solid_hover);
 
     --ring-color-primary: var(--color-border-primary);
+    --ring-color-control: var(--color-border-control);
     --ring-color-secondary: var(--color-border-secondary);
     --ring-color-secondary_alt: var(--color-border-secondary_alt);
     --ring-color-tertiary: var(--color-border-tertiary);
@@ -868,6 +875,7 @@
     --ring-color-brand-solid_hover: var(--color-bg-brand-solid_hover);
 
     --outline-color-primary: var(--color-border-primary);
+    --outline-color-control: var(--color-border-control);
     --outline-color-secondary: var(--color-border-secondary);
     --outline-color-secondary_alt: var(--color-border-secondary_alt);
     --outline-color-tertiary: var(--color-border-tertiary);

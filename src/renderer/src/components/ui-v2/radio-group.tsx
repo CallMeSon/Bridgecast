@@ -43,10 +43,10 @@ export function RadioButtonBase({
   const bgRingClass = isSelected
     ? 'bg-brand-solid ring-brand-solid'
     : isDisabled
-      ? 'bg-tertiary ring-primary'
+      ? 'bg-tertiary ring-control'
       : isHovered
-        ? 'bg-primary_hover ring-primary'
-        : 'bg-bg-primary ring-primary'
+        ? 'bg-primary_hover ring-control'
+        : 'bg-bg-primary ring-control'
 
   return (
     <div
@@ -185,8 +185,8 @@ export function RadioCard({
         const surfaceClass = state.isSelected
           ? 'bg-brand-primary_alt ring-2 ring-brand'
           : hovered
-            ? 'bg-primary_hover ring-1 ring-primary'
-            : 'bg-primary_alt ring-1 ring-primary'
+            ? 'bg-primary_hover ring-1 ring-control'
+            : 'bg-primary_alt ring-1 ring-control'
         return cx(
           'relative flex w-full cursor-pointer items-start gap-2 rounded-[12px] p-4 ring-inset transition duration-100 ease-linear outline-focus-ring',
           surfaceClass,

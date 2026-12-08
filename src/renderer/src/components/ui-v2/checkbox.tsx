@@ -38,10 +38,10 @@ export function CheckboxBase({
   const bgClass = checked
     ? 'bg-brand-solid ring-brand-solid'
     : isDisabled
-      ? 'bg-tertiary ring-primary'
+      ? 'bg-tertiary ring-control'
       : isHovered
-        ? 'bg-primary_hover ring-primary'
-        : 'bg-bg-primary ring-primary'
+        ? 'bg-primary_hover ring-control'
+        : 'bg-bg-primary ring-control'
 
   return (
     <div

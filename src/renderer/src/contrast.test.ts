@@ -35,6 +35,7 @@ const NEUTRAL = {
   50: '#fafafa',
   300: '#d4d4d4',
   400: '#a3a3a3',
+  500: '#737373',
   600: '#525252',
   700: '#404040',
   900: '#171717'
@@ -174,5 +175,16 @@ describe('Untitled UI preset contrast', () => {
     expect(contrast(NEUTRAL[400], UNTITLED_PANEL.dark)).toBeGreaterThanOrEqual(TEXT_CONTRAST_MIN)
     expect(contrast(RED[400], UNTITLED_PANEL.dark)).toBeGreaterThanOrEqual(TEXT_CONTRAST_MIN)
     expect(contrast(RED[400], UNTITLED_PANEL.dark)).toBeGreaterThanOrEqual(UI_CONTRAST_MIN)
+  })
+
+  it('passes >= 3:1 for border-control (neutral-500) on panel and page in light and dark', () => {
+    const borderControl = NEUTRAL[500]
+    expect(contrast(borderControl, UNTITLED_PANEL.light)).toBeGreaterThanOrEqual(UI_CONTRAST_MIN)
+    expect(contrast(borderControl, UNTITLED_PAGE.light)).toBeGreaterThanOrEqual(UI_CONTRAST_MIN)
+    expect(contrast(borderControl, UNTITLED_PANEL.dark)).toBeGreaterThanOrEqual(UI_CONTRAST_MIN)
+    expect(contrast(borderControl, UNTITLED_PAGE.dark)).toBeGreaterThanOrEqual(UI_CONTRAST_MIN)
+    // Confirm the immediately lighter/darker neutral steps fall below 3:1
+    expect(contrast(NEUTRAL[400], UNTITLED_PANEL.light)).toBeLessThan(UI_CONTRAST_MIN)
+    expect(contrast(NEUTRAL[600], UNTITLED_PANEL.dark)).toBeLessThan(UI_CONTRAST_MIN)
   })
 })

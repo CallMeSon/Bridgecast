@@ -108,7 +108,7 @@ export function SearchInput({
                     : 'ring-1 ring-error_subtle'
                   : focused
                     ? 'ring-2 ring-brand'
-                    : 'ring-1 ring-primary'
+                    : 'ring-1 ring-control'
 
                 return cx(
                   'relative flex w-full flex-row items-center rounded-[8px] bg-bg-primary shadow-xs ring-inset transition-shadow duration-100 ease-linear',

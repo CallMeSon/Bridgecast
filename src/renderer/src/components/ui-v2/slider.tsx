@@ -167,7 +167,7 @@ export function Fader({
 
             <AriaSliderTrack
               className={cx(
-                'relative w-6 cursor-pointer data-disabled:cursor-not-allowed',
+                'relative my-3 w-6 cursor-pointer data-disabled:cursor-not-allowed',
                 trackHeightClassName
               )}
             >

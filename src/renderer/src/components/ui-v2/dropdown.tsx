@@ -170,7 +170,7 @@ export function DropdownPopover({ className, ...props }: AriaPopoverProps): Reac
       {...props}
       className={(state) =>
         cx(
-          'w-62 origin-(--trigger-anchor-point) overflow-auto rounded-[8px] bg-bg-primary shadow-lg ring-1 ring-secondary_alt ring-inset will-change-transform',
+          'w-66 origin-(--trigger-anchor-point) overflow-auto rounded-[8px] bg-bg-primary shadow-lg ring-1 ring-secondary_alt ring-inset will-change-transform',
           state.isEntering && 'duration-150 ease-out animate-in fade-in',
           state.isExiting && 'duration-100 ease-in animate-out fade-out',
           typeof className === 'function' ? className(state) : className
@@ -242,7 +242,7 @@ export function DropdownMenuSurface({
   return (
     <div
       className={cx(
-        'w-62 overflow-hidden rounded-[8px] bg-bg-primary shadow-lg ring-1 ring-secondary_alt ring-inset',
+        'w-66 overflow-hidden rounded-[8px] bg-bg-primary shadow-lg ring-1 ring-secondary_alt ring-inset',
         className
       )}
     >

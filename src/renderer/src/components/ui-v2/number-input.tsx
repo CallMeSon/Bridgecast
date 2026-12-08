@@ -123,7 +123,7 @@ export function NumberInput({
                   : 'ring-1 ring-error_subtle'
                 : focused
                   ? 'ring-2 ring-brand'
-                  : 'ring-1 ring-primary'
+                  : 'ring-1 ring-control'
 
               return cx(
                 'relative flex w-full flex-row items-stretch overflow-hidden rounded-[8px] bg-bg-primary shadow-xs ring-inset transition-shadow duration-100 ease-linear',
@@ -138,7 +138,7 @@ export function NumberInput({
                 slot="decrement"
                 aria-label="Decrease"
                 className={cx(
-                  'flex shrink-0 cursor-pointer items-center justify-center border-0 border-r border-primary bg-transparent text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+                  'flex shrink-0 cursor-pointer items-center justify-center border-0 border-r border-control bg-transparent text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
                   sz.horizBtn
                 )}
               >
@@ -174,7 +174,7 @@ export function NumberInput({
                 slot="increment"
                 aria-label="Increase"
                 className={cx(
-                  'flex shrink-0 cursor-pointer items-center justify-center border-0 border-l border-primary bg-transparent text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+                  'flex shrink-0 cursor-pointer items-center justify-center border-0 border-l border-control bg-transparent text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
                   sz.horizBtn
                 )}
               >
@@ -184,7 +184,7 @@ export function NumberInput({
 
             {showStepper && orientation === 'vertical' && (
               <div
-                className={cx('flex shrink-0 flex-col border-l border-primary', sz.stepperWidth)}
+                className={cx('flex shrink-0 flex-col border-l border-control', sz.stepperWidth)}
               >
                 <AriaButton
                   slot="increment"
@@ -196,7 +196,7 @@ export function NumberInput({
                 <AriaButton
                   slot="decrement"
                   aria-label="Decrease"
-                  className="flex flex-1 cursor-pointer items-center justify-center border-0 border-t border-primary bg-transparent text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex flex-1 cursor-pointer items-center justify-center border-0 border-t border-control bg-transparent text-fg-quaternary outline-brand transition duration-100 ease-linear hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <CaretDown size={ICON_SIZE.badge} />
                 </AriaButton>
