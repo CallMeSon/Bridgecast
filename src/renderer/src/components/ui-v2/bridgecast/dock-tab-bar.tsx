@@ -33,7 +33,7 @@ export interface DockTabBarProps {
   tabs: readonly DockTabItem[]
   /** Currently active tab ID. */
   activeTabId: string
-  /** Standard (40 px) or compact (32 px) density. */
+  /** Standard (36 px) or compact (32 px) density. */
   density?: 'standard' | 'compact'
   /** Panels listed in the "+" add-panel dropdown menu. */
   addPanelItems?: readonly DockAddPanelItem[]
@@ -98,7 +98,7 @@ export function DockTabBar({
       data-drag-over={isDragOver ? 'true' : undefined}
       className={cx(
         'flex shrink-0 items-end border-b border-secondary pr-1',
-        isCompact ? 'h-8' : 'h-10',
+        isCompact ? 'h-8' : 'h-9',
         isDragOver
           ? 'bg-brand-solid/12 outline-2 -outline-offset-2 outline-brand'
           : 'bg-(--bc-strip)',

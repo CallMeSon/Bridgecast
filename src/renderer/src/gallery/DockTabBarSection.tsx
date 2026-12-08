@@ -39,10 +39,10 @@ export function DockTabBarSection(): ReactElement {
     <GallerySectionCard
       id="dock-tab-bar"
       title="Dock tab bar"
-      subtitle="components/ui-v2/bridgecast/dock-tab-bar.tsx — standard (40 px) and compact (32 px), active outline + brand underline, close X, + menu, … options, drag-over."
+      subtitle="components/ui-v2/bridgecast/dock-tab-bar.tsx — standard (36 px) and compact (32 px), active outline + brand underline, close X, + menu, … options, drag-over."
     >
       <div className="flex flex-wrap items-start gap-6">
-        <GallerySpecimen label="Single tab (standard, 40 px)">
+        <GallerySpecimen label="Single tab (standard, 36 px)">
           <DockFrame>
             <DockTabBar
               tabs={[{ id: 'decks', label: 'Decks' }]}
@@ -52,7 +52,7 @@ export function DockTabBarSection(): ReactElement {
           </DockFrame>
         </GallerySpecimen>
 
-        <GallerySpecimen label="Three tabs, interactive (standard, 40 px)">
+        <GallerySpecimen label="Three tabs, interactive (standard, 36 px)">
           <DockFrame>
             <DockTabBar
               tabs={THREE_TABS}
