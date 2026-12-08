@@ -11,7 +11,7 @@
     [auto: web › "javascript: is refused with the exact message"]
   - AC-031.3 Given an address typed without a scheme, when it is submitted, then `https://` is put in front; given an `http://` address, then it is accepted with the warning "This page is not secure (http). Use https if the site supports it.".
     [none]
-  - AC-031.4 Given text that is not an address (it contains spaces, or it is one word with no dot), when it is submitted, then it becomes the Google search `https://www.google.com/search?q=<encoded text>`; `localhost` is still treated as a host.
+  - AC-031.4 Given text that is not an address (it contains spaces, or it has no dot, colon or slash), when it is submitted, then it becomes the Google search `https://www.google.com/search?q=<encoded text>`; `localhost` is still treated as a host.
     [none]
   - AC-031.5 Given a web deck added without a name, when its page first loads, then the deck is renamed after the page title (cleaned, at most `DECK_NAME_MAX` characters), else after the domain without `www.`; an address without a page title is named by its domain when it is added.
     [none]
@@ -50,7 +50,7 @@
   - AC-031.22 Given a live page, when it tries to open a popup, then the popup is refused.
     [auto: web › "popup refused while the page is live"]
   - AC-031.23 Given a page that is not on air, when it opens a popup, then it opens as a normal window on the operator display (for sign-in); a link that wants a new tab loads in the same page instead.
-    [auto: web › "popup allowed while the page is not live"]
+    [none]
   - AC-031.24 Given a page, when it asks for camera, microphone, location, notifications, MIDI, USB, HID, serial or clipboard read, then it is denied; full screen and sanitized clipboard writes are allowed.
     [auto: web › "camera request denied"]
   - AC-031.25 Given popup and camera requests, then nothing on air changes.
@@ -113,9 +113,9 @@
 - Area: decks / web
 - Acceptance:
   - AC-032.1 Given a live page whose main-frame load failed, then HOLD starts.
-    [auto: web › "webHold after the page failed to load"]
+    [auto: web › "server stopped + Reload while live: webHold true"]
   - AC-032.2 Given HOLD, then the Program state has `webHold` true and the tally reads HOLD.
-    [auto: web › "HOLD in the program state"]
+    [none]
   - AC-032.3 Given HOLD, then the output pauses its stream element (no poster) and keeps it on screen.
     [auto: web › "HOLD pauses the stream and keeps it on the output"]
   - AC-032.4 Given HOLD, then the output still shows the last good frame when sampled over 2 s.
@@ -234,7 +234,7 @@
   - AC-033.30 Given a frozen page, then input is accepted without Interact.
     [auto: web › "Prepare input accepted while frozen"]
   - AC-033.31 Given the frozen page, then the sent key reaches the page.
-    [auto: web › "frozen Prepare key reached the page"]
+    [none]
   - AC-033.32 Given a live page, when Interact is turned on again, then input is accepted.
     [auto: web › "Interact on again while live: input accepted"]
   - AC-033.33 Given a deck that was on air with Interact on, when it leaves air and comes back, then input is refused (Interact was cleared).
@@ -307,9 +307,9 @@
     [auto: web-bridge › "the page was reopened"]
   - AC-034.7 (Windows) Given a restarted helper, then it reports ready again.
     [auto: web-bridge › "the supervisor restarted the helper"]
-  - AC-034.8 (Windows) Given a helper that fails to ping within 1000 ms (hung), then the supervisor holds its pages, replaces it and reopens them at their last addresses.
+  - AC-034.8 (Windows) Given a helper that does not answer a ping within 3000 ms (the supervisor pings every 1000 ms), then the supervisor holds its pages, replaces it and reopens them at their last addresses.
     [none]
-  - AC-034.9 (Windows) Given three helper restarts (or a helper that cannot start at all), then main falls back to the Electron backend once, moves the open pages there, and reports "The web page helper keeps stopping. Web pages show their last snapshot until the app is restarted.".
+  - AC-034.9 (Windows) Given a helper that fails a fourth time, after three restarts (or one that cannot start at all), then main falls back to the Electron backend once, moves the open pages there, and reports "The web page helper keeps stopping. Web pages show their last snapshot until the app is restarted.".
     [none]
   - AC-034.10 (Windows) Given a helper window that cannot be captured, then the output shows the deck's last snapshot and the operator sees "The web page window cannot be captured. Showing the last snapshot." (never a screen fallback).
     [none]
