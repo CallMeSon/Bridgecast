@@ -97,6 +97,12 @@ try {
   await thumbInside(true)
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid=settings-global-clicker]')
+        ?.getAttribute('aria-checked') === 'false'
+  )
   await thumbInside(false)
   check(
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker ===
