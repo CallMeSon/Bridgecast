@@ -1888,8 +1888,8 @@ async function videoChecks(win, tally) {
   const apop = await openOutputPopover(win, 'sound')
   const devSel = apop.getByTestId('audio-device')
   // The device list arrives asynchronously (enumerateDevices); a machine without
-  // any audio output only ever has the Default option.
-  await waitForOption(devSel, (o) => o.value !== '', 3000).catch(() => {})
+  // any audio output only ever has the Default option. (Not a reopen loop: on CI it closed the popover.)
+  await sleep(1000)
   const devOpts = (await optionList(devSel)).map((o) => o.text)
   check(
     /^Default \((Windows|system)\)$/.test(devOpts[0]),
