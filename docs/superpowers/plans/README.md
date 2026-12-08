@@ -44,11 +44,21 @@ checked, or not); they are not verified against `main`. Fix a row when you know 
 
 ## Blocked e2e suites
 
-A suite that fails in CI and has no small fix leaves `test:e2e:all` and is listed here. It still runs
-on its own (`npm run test:e2e:media`). Remove the row when the suite is back in `test:e2e:all`.
+The required CI run (`npm run test:e2e:all`) has only the suites that pass reliably on Linux CI: smoke, network (OMT/NDI), web, web-bridge and native.
+Every other suite is listed here with its cause and a GitHub issue. They still run by hand with `npm run test:e2e:blocked` (all of them) or `npm run test:e2e:<name>`.
+Remove a row, and add the suite back to `test:e2e:all`, when it passes on Linux CI.
 
 | Suite | Status | Reason |
 | --- | --- | --- |
-| `e2e/media.mjs` | BLOCKED (fails on Linux CI; needs ffmpeg) | Not run in CI before this gate (ffmpeg missing, the suite skipped itself). With ffmpeg it fails at `media.mjs:369`: the "Sound…" panel does not show the level set on the transport within 5 s. Needs a look on a machine with ffmpeg. |
-| `e2e/layout.mjs` | BLOCKED (1 of 363 checks fails on Linux CI) | `the deck sound popover lies inside the window, on top`: at 1024x640 the Deck sound popover ends at y=644, 4 px below the window (`DeckSound.tsx`, `ui/popover.tsx`; `max-h-[var(--available-height)]` does not cap it). The other 362 checks pass. Runs on its own with `npm run test:e2e:layout`. |
-| `e2e/popout.mjs` | BLOCKED (2 checks fail on Linux CI under xvfb + openbox) | `main window still takes clicks while a pop-out dialog is open` and `closing the window with a dialog open: dialog gone, main not inert` (`popout.mjs` ~705, ~740): window focus moves between the main and pop-out windows differently under a window manager. The rest of the suite passes. Runs on its own with `npm run test:e2e:popout`. |
+| `e2e/media.mjs` | BLOCKED (fails; needs ffmpeg) | Skipped itself in CI before (no ffmpeg). With ffmpeg it fails at `media.mjs:369`: the Sound… panel does not show the transport level within 5 s. Issue #14. |
+| `e2e/layout.mjs` | BLOCKED (1 of 363 checks fails) | `the deck sound popover lies inside the window, on top`: at 1024x640 the popover ends at y=644, 4 px below the window. Issue #15. |
+| `e2e/popout.mjs` | BLOCKED (2 checks fail) | `main window still takes clicks while a pop-out dialog is open` and `closing the window with a dialog open...`: window focus differs under a window manager. Issue #16. |
+| `e2e/dock.mjs` | BLOCKED (flaky) | The View menu (`view-menu` alertdialog) does not open within 3 s; passed in one run, failed in the next. Issue #17. |
+| `e2e/settings.mjs` | BLOCKED (unverified) | Tab-stop and switch-thumb checks were adjusted for Linux, but the suite has not completed in a run since. Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #18. |
+| `e2e/layouts.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #19. |
+| `e2e/tour.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #20. |
+| `e2e/update.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #21. |
+| `e2e/new-event.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #22. |
+| `e2e/clicker.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #23. |
+| `e2e/mixer.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #24. |
+| `e2e/app-scheme.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #25. |
