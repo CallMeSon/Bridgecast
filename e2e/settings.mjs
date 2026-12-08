@@ -64,6 +64,13 @@ try {
   )
   // Switch thumb stays inside its track: left when Off, right when On.
   const thumbInside = async (on) => {
+    // Measure after the thumb's slide has finished (slow CI machines catch it mid-way).
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid=settings-global-clicker] [data-slot=switch-thumb]')
+          .getAnimations().length === 0
+    )
     const b = await page.evaluate(() => {
       const t = document.querySelector('[data-testid=settings-global-clicker]')
       const r = t.getBoundingClientRect()
