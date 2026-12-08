@@ -50,3 +50,4 @@ on its own (`npm run test:e2e:media`). Remove the row when the suite is back in 
 | Suite | Status | Reason |
 | --- | --- | --- |
 | `e2e/media.mjs` | BLOCKED (fails on Linux CI; needs ffmpeg) | Not run in CI before this gate (ffmpeg missing, the suite skipped itself). With ffmpeg it fails at `media.mjs:369`: the "Sound…" panel does not show the level set on the transport within 5 s. Needs a look on a machine with ffmpeg. |
+| `e2e/layout.mjs` | BLOCKED (1 of 363 checks fails on Linux CI) | `the deck sound popover lies inside the window, on top`: at 1024x640 the Deck sound popover ends at y=644, 4 px below the window (`DeckSound.tsx`, `ui/popover.tsx`; `max-h-[var(--available-height)]` does not cap it). The other 362 checks pass. Runs on its own with `npm run test:e2e:layout`. |
