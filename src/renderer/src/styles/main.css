@@ -11,6 +11,8 @@
 @import './dock.css' layer(legacy);
 
 @source '../components/ui';
+@source '../components/ui-v2';
+@source '../gallery';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
