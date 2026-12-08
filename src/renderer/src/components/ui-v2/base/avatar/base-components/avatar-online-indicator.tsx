@@ -25,7 +25,7 @@ export const AvatarOnlineIndicator = ({
   return (
     <span
       className={cx(
-        'absolute flex justify-center rounded-full ring-[1.5px] ring-bg-primary',
+        'absolute flex justify-center rounded-full ring-[1.5px] ring-bg-bg-primary',
         badgePositions.online,
         status === 'online' ? 'bg-fg-success-secondary' : 'bg-utility-neutral-300',
         badgeSizes.online[size],

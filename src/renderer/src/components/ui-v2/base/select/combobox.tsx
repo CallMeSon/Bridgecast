@@ -100,7 +100,7 @@ const ComboBoxValue = ({
       {...otherProps}
       className={({ isFocusWithin, isDisabled, isInvalid }) =>
         cx(
-          'relative flex w-full items-center gap-2 rounded-lg bg-primary shadow-xs ring-1 ring-primary outline-hidden transition-shadow duration-100 ease-linear ring-inset',
+          'relative flex w-full items-center gap-2 rounded-lg bg-bg-primary shadow-xs ring-1 ring-primary outline-hidden transition-shadow duration-100 ease-linear ring-inset',
           isDisabled && 'cursor-not-allowed opacity-50',
           isFocusWithin && 'ring-2 ring-brand',
           isInvalid && 'ring-error_subtle',
@@ -148,7 +148,7 @@ const ComboBoxValue = ({
       {shortcut && (
         <div
           className={cx(
-            'absolute inset-y-0.5 right-0.5 z-10 hidden items-center rounded-r-[inherit] bg-linear-to-r from-transparent to-bg-primary to-40% pl-8 md:flex',
+            'absolute inset-y-0.5 right-0.5 z-10 hidden items-center rounded-r-[inherit] bg-linear-to-r from-transparent to-bg-bg-primary to-40% pl-8 md:flex',
             sizes[size].shortcut,
             shortcutClassName
           )}

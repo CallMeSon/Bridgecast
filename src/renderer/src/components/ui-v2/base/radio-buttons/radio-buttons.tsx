@@ -39,7 +39,7 @@ export const RadioButtonBase = ({
   return (
     <div
       className={cx(
-        'flex size-4 shrink-0 cursor-pointer appearance-none items-center justify-center rounded-full bg-primary ring-1 ring-primary ring-inset',
+        'flex size-4 shrink-0 cursor-pointer appearance-none items-center justify-center rounded-full bg-bg-primary ring-1 ring-primary ring-inset',
         size === 'md' && 'size-5',
         isSelected && 'bg-brand-solid ring-brand-solid',
         isDisabled && 'cursor-not-allowed opacity-50',

@@ -15,7 +15,7 @@ const styles = sortCx({
   bottom:
     'absolute top-2 left-1/2 -translate-x-1/2 translate-y-full text-md font-medium text-primary',
   'top-floating':
-    'absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full rounded-lg bg-primary px-2 py-1.5 text-xs font-semibold text-secondary shadow-lg ring-1 ring-secondary_alt'
+    'absolute -top-2 left-1/2 -translate-x-1/2 -translate-y-full rounded-lg bg-bg-primary px-2 py-1.5 text-xs font-semibold text-secondary shadow-lg ring-1 ring-secondary_alt'
 })
 
 interface SliderProps extends AriaSliderProps {

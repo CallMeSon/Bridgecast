@@ -42,20 +42,6 @@ function uiV2Files(exts: readonly string[]): string[] {
   ].filter((f) => !isTestFile(f))
 }
 
-// Verbatim Untitled CLI output lives in these directories. The owner rule "no look edits"
-// makes its class strings untouchable, so the taste (d) and raw-colour (e) guards skip it;
-// they stay enforced on wrappers, the gallery and app code. Icon-pack and RAC rules apply
-// everywhere (coordinator ruling, 2026-12-09).
-const CLI_OUTPUT_DIRS = ['base/', 'application/', 'foundations/', 'shared-assets/']
-
-function isCliOutputFile(abs: string): boolean {
-  const prefix = 'src/renderer/src/components/ui-v2/'
-  const rel = relPath(abs)
-  if (!rel.startsWith(prefix)) return false
-  const rest = rel.slice(prefix.length)
-  return CLI_OUTPUT_DIRS.some((dir) => rest.startsWith(dir))
-}
-
 // Legacy files deferred from deletion until Phase 6 cleanup.
 const LEGACY_MONO_ALLOWLIST = new Set([
   'src/renderer/src/components/ui/input.tsx', // removed in Phase 6
@@ -73,35 +59,26 @@ const LEGACY_STYLE_ALLOWLIST = new Set([
 ])
 
 // First-pass hand-ported UI v2 and gallery files that still import @phosphor-icons/react.
-// Every entry is replaced in Phase 2.1/2.2 when components are re-added via the Untitled CLI.
-const UI_V2_PHOSPHOR_ALLOWLIST = new Set([
-  'src/renderer/src/components/ui-v2/badge.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button-group.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/featured-icon.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/modal.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/notification.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/tabs.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FeedbackSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/Gallery.tsx' // replaced in Phase 2.1/2.2
-])
+// Empty after the Phase 2 redo (2.1 and 2.2 merged); new ui-v2 code must use the Untitled icon module.
+const UI_V2_PHOSPHOR_ALLOWLIST = new Set<string>([])
 
 // First-pass hand-ported UI v2 and gallery files that still contain arbitrary Tailwind values.
-// Every entry is replaced in Phase 2.1/2.2 when components are re-added via the Untitled CLI.
-const UI_V2_TASTE_ALLOWLIST = new Set([
-  'src/renderer/src/components/ui-v2/badge.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button-group.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/empty-state.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/featured-icon.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/modal.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/notification.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/progress-bar.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/tabs.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/tooltip.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FeedbackSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/Gallery.tsx' // replaced in Phase 2.1/2.2
-])
+// Empty after the Phase 2 redo (2.1 and 2.2 merged); guards (d)/(e) skip verbatim CLI dirs only.
+const UI_V2_TASTE_ALLOWLIST = new Set<string>([])
+
+// Verbatim Untitled UI CLI output directories: class strings and upstream SVGs are kept verbatim
+// per the owner rule (only icon imports and Bridgecast theme tokens are edited).
+// Guards (d) and (e) exclude these directories while staying enforced on wrappers, gallery, and app code.
+const UNTITLED_CLI_PREFIXES = [
+  'src/renderer/src/components/ui-v2/application/',
+  'src/renderer/src/components/ui-v2/base/',
+  'src/renderer/src/components/ui-v2/foundations/',
+  'src/renderer/src/components/ui-v2/shared-assets/'
+] as const
+
+function isVerbatimUntitledCliFile(rel: string): boolean {
+  return UNTITLED_CLI_PREFIXES.some((prefix) => rel.startsWith(prefix))
+}
 
 // Explicit exceptions for `react-aria-components` imports outside `components/ui-v2/**`.
 // Every entry must document why it exists and when it is removed.
@@ -160,11 +137,11 @@ describe('UI v2 guardrails', () => {
       /(?:^|[\s"'`:])(?:[a-z0-9-]+-)\[\s*-?\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|dvh|dvw|ch|ex|cm|mm|in|pt|pc|ms|s|deg|rad|turn|fr)?(?:\b|[\s_)\]])/i
     const gradientPattern = /\bbg-gradient(?:-[a-z0-9]+)*\b|\bbg-linear(?:-[a-z0-9]+)*\b|\blinear-gradient\s*\(/i
     const arbitraryShadowPattern = /\bshadow-\[/
-    const files = uiV2Files(['.ts', '.tsx', '.css']).filter((f) => !isCliOutputFile(f))
+    const files = uiV2Files(['.ts', '.tsx', '.css'])
     const violations: string[] = []
     for (const f of files) {
       const rel = relPath(f)
-      if (UI_V2_TASTE_ALLOWLIST.has(rel)) continue
+      if (UI_V2_TASTE_ALLOWLIST.has(rel) || isVerbatimUntitledCliFile(rel)) continue
       const content = stripComments(readFileSync(f, 'utf8'))
       const reasons: string[] = []
       if (arbitraryValuePattern.test(content)) reasons.push('arbitrary Tailwind value')
@@ -182,12 +159,13 @@ describe('UI v2 guardrails', () => {
     const scopedFiles = [
       ...walkFiles(resolve(RENDERER_DIR, 'styles'), ['.css']),
       ...uiV2Files(['.css', '.ts', '.tsx'])
-    ].filter((f) => existsSync(f) && !isTestFile(f) && !isCliOutputFile(f))
+    ].filter((f) => existsSync(f) && !isTestFile(f))
 
     const violations: string[] = []
     for (const f of scopedFiles) {
       const rel = relPath(f)
-      if (rel === THEME_FILE || LEGACY_STYLE_ALLOWLIST.has(rel)) continue
+      if (rel === THEME_FILE || LEGACY_STYLE_ALLOWLIST.has(rel) || isVerbatimUntitledCliFile(rel))
+        continue
       const content = stripComments(readFileSync(f, 'utf8'))
       if (colorLiteralPattern.test(content)) violations.push(rel)
     }

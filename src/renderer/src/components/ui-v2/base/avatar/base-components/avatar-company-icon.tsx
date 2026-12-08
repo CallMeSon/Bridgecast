@@ -23,7 +23,7 @@ export const AvatarCompanyIcon = ({ src, alt, ...props }: AvatarCompanyIconProps
       src={src}
       alt={alt}
       className={cx(
-        'absolute rounded-full bg-brand-50 object-cover ring-[1.5px] ring-bg-primary',
+        'absolute rounded-full bg-brand-50 object-cover ring-[1.5px] ring-bg-bg-primary',
         badgePositions.company,
         badgeSizes.company[size]
       )}

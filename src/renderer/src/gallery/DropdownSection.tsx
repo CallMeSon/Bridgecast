@@ -46,7 +46,7 @@ function Specimen({ label, children }: { label: string; children: ReactNode }): 
 
 function Surface({ children }: { children: ReactNode }): ReactElement {
   return (
-    <div className="w-62 rounded-lg bg-primary py-1 shadow-lg ring-1 ring-secondary_alt">
+    <div className="w-62 rounded-lg bg-bg-primary py-1 shadow-lg ring-1 ring-secondary_alt">
       {children}
     </div>
   )

@@ -20,7 +20,7 @@ export function SelectList<T extends object>({
     <AriaListBox
       {...props}
       className={cx(
-        'w-64 rounded-lg bg-primary py-1 shadow-lg ring-1 ring-secondary_alt outline-hidden',
+        'w-64 rounded-lg bg-bg-primary py-1 shadow-lg ring-1 ring-secondary_alt outline-hidden',
         className
       )}
     />
