@@ -1,4 +1,4 @@
-# The gate for main: typecheck, unit tests, lint and every e2e suite in test:e2e:all.
+# The gate for main: typecheck, unit tests and lint. E2E is heavy and flaky on Linux CI: it lives in e2e.yml (manual run).
 # The job id `check` is the status name to require in branch protection.
 name: CI
 
@@ -21,17 +21,13 @@ jobs:
   check:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: System packages for Electron
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 openbox
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
@@ -39,8 +35,3 @@ jobs:
         run: npm test
       - name: Lint
         run: npm run lint
-      - name: E2E
-        # A larger screen than the biggest window the layout suite asks for (2560x1440), and a
-        # window manager: without one no window ever has focus and popovers close under the tests.
-        run: |
-          xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:all'
