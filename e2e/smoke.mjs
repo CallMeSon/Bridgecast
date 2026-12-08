@@ -705,11 +705,19 @@ const savedAudio = () =>
  */
 async function openOutputPopover(win, chip = 'hdmi') {
   const pop = win.locator(`[data-testid=output-popover][data-popover=${chip}]`)
-  if (!(await pop.isVisible().catch(() => false))) {
-    await win.getByTestId(`output-chip-${chip}`).click()
+  // The header re-renders when the display list changes, so a click can be lost or land on a
+  // popover that is still opening and close it. Try again instead of waiting 30 s on a dead click.
+  for (let attempt = 1; ; attempt++) {
+    if (!(await pop.isVisible().catch(() => false))) {
+      await win.getByTestId(`output-chip-${chip}`).click()
+    }
+    try {
+      await pop.waitFor({ timeout: 10000 })
+      return pop
+    } catch (e) {
+      if (attempt >= 3) throw e
+    }
   }
-  await pop.waitFor()
-  return pop
 }
 
 /**
