@@ -15,11 +15,7 @@ async function open(trigger) {
 
 async function close(trigger) {
   if ((await trigger.getAttribute('aria-expanded')) === 'true') {
-    // A click on the trigger closes only the list; Escape sometimes also closed the popover around it (CI).
-    await trigger.click({ timeout: 3000 }).catch(() => {})
-    if ((await trigger.getAttribute('aria-expanded')) === 'true') {
-      await trigger.page().keyboard.press('Escape')
-    }
+    await trigger.page().keyboard.press('Escape')
   }
   await list(trigger).waitFor({ state: 'detached' })
 }
