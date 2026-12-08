@@ -1,13 +1,36 @@
+<!-- acceptance: required -->
+
 # Events
 
 ### F-035 Events, tabs and the on-air event
 - Status: active
 - Area: operator / header
-- Behavior:
-  - Open events are a tab list in the header (up to 8) with an icon-only live tag on the on-air tab; New opens the New event dialog. There is no Event menu.
-  - Tabs and Home never change the output, including the canvas and the KV: the on-air event's tab cannot be closed (no ×, Delete and middle click are ignored) and is reopened if it goes missing. The air event changes only when a slide, KV or web page of another event is taken.
-  - The app always starts on Home with no event tab open. The Home button only opens Home; a tab, an event card or "Back to console" switches back to the console.
-  - A tab shows its full name in a tooltip. Overflowing tabs collapse.
+- Acceptance:
+  - AC-035.1 Given the console header, then the open events are one tab list named "Open events", one tab per event opened this run, in opening order. [auto: smoke › "open events are a tab list in the header"]
+  - AC-035.2 Given 8 tabs are open, when a ninth event opens, then 8 tabs stay and the oldest tab that is neither the new event nor the on-air event is dropped. [none]
+  - AC-035.3 Given an event on air, then its tab carries `data-live` and the tally tag. [auto: smoke › "the on-air event has a live tab"]
+  - AC-035.4 Given the live tab, then its tag is the tally icon with no word and its tooltip reads "<name>, on air. Take it off air first."; any other tab's tooltip is its full name. [none]
+  - AC-035.5 Given the live tab, then it has no × button. [auto: smoke › "the live tab has no × button"]
+  - AC-035.6 Given the live tab focused, when Delete is pressed, then the tab stays and the output keeps its slide. [auto: smoke › "Delete on the live tab leaves the tab and the output alone"]
+  - AC-035.7 Given the live tab, when it is middle-clicked, then the tab stays and the output keeps its slide. [auto: smoke › "a middle click on the live tab leaves the tab and the output alone"]
+  - AC-035.8 Given the on-air event has no tab, then its tab is opened again (over the cap, the oldest other tab goes); off air or already open, the tab list is unchanged. [none]
+  - AC-035.9 Given an event is on air, when Home is opened and Delete is pressed on its tab, then the output is unchanged: the same slide is shown, with the same canvas and take. [auto: web › "Home and Delete on the air event tab leave shown, canvas and take unchanged"]
+  - AC-035.10 Given another event's tab is opened while a slide is live, then the tally stays LIVE. [auto: smoke › "output stays LIVE after switching event"]
+  - AC-035.11 Given a web page is live, when another event is opened, then the same page stays on air. [auto: web › "switching event keeps the live web page on air"]
+  - AC-035.12 Given another event's slide is taken, then that event's slide goes on air. [auto: web › "a slide of the new event goes on air"]
+  - AC-035.13 Given the app starts, then it opens on Home, not the console. [auto: smoke › "a first run opens on Home, not the console"]
+  - AC-035.14 Given the app starts, then no event tab is open, and no tab comes back from the last run. [auto-blocked: #22]
+  - AC-035.15 Given Home is open, then the Home button is pressed, and clicking it keeps Home open: it only ever opens Home. [auto-blocked: #22]
+  - AC-035.16 Given a tab is clicked, then the console shows that event at its saved position. [auto: smoke › "switching back restores the position"]
+  - AC-035.17 Given Home is open with an event on air, when "Back to console" is pressed, then the on-air event's console opens; with nothing on air it returns to the current tab's console when that tab is open. [manual: test-checklist › "Home dan tab event (Windows)"]
+  - AC-035.18 Given a tab is hovered, then a tooltip shows its full name. [auto: smoke › "an event tab shows its full name in a tooltip"]
+  - AC-035.19 Given the tabs do not fit the list (one pixel of slack), then an "All open events" button appears and its menu lists every open tab; when they fit again the button and the menu go. [auto-blocked: #15]
+  - AC-035.20 Given the tab list, when the wheel turns vertically over it, then it scrolls sideways. [none]
+  - AC-035.21 Given 8 tabs at 1180 px, then a long name is cut with an ellipsis, the live tag stays, and the overflow menu holds every event. [manual: test-checklist › "Home dan tab event (Windows)"]
+  - AC-035.22 Given a tab focused, then ArrowLeft and ArrowRight move focus around the tabs, Home and End go to the first and last, and Space selects the focused tab. [none]
+  - AC-035.23 Given a tab focused, when the arrows or Space are pressed, then the Program slide does not move. [auto: smoke › "arrows and Space on an event tab keep the slide"]
+  - AC-035.24 Given a KV, a native slide show or a web page is on air, when another tab is opened or Home is shown, then HDMI and the network receivers keep the same picture. [manual: test-checklist › "Home dan tab event (Windows)"]
+  - AC-035.25 Given the header, then there is no Event menu. [none]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
   - src/renderer/src/open-tabs.test.ts
@@ -25,9 +48,30 @@
 ### F-036 Home
 - Status: active
 - Area: operator / Home
-- Behavior:
-  - Event browser with Recent (last-opened time), All and Archive, search, filter and grid or list view; Archive and Unarchive in the card menu. A first run opens on Home with the Welcome hero and a Getting started checklist.
-  - When something is on air Home shows an on-air banner (Back to console is primary, New event is outline, Off air asks for confirmation).
+- Acceptance:
+  - AC-036.1 Given a first run, then Home opens with the Welcome hero: "Welcome to" and the Bridgecast mark and word. [auto: smoke › "Home opens with the Welcome hero and the Bridgecast logo"]
+  - AC-036.2 Given a first run, then the Getting started checklist shows on Home. [auto: smoke › "Home shows the Getting started checklist"]
+  - AC-036.3 Given a first run, then the first checklist step "Create an event" is not done. [auto: smoke › "the first checklist step (Create an event) is not done yet"]
+  - AC-036.4 Given the checklist, then its steps are Create an event (an event exists), Add your files (some event has a deck), Connect the HDMI display (HDMI is on), Take a slide on air (a slide is on Program, not a KV or Black); a done step shows a checked icon and "Done: ", an undone one an empty circle and "To do: ", only the first undone step shows its hint, and the header counts "N of M done". [none]
+  - AC-036.5 Given no events, then the full checklist always shows, hidden or not; with events it is compact until hidden or every step is done; Hide writes "hidden" under "home-guide", and "Show the guide again" brings it back while a step remains. [none]
+  - AC-036.6 Given Recent, then it lists non-archived events, newest last opened first, ties by created time then file order, at most 12. [none]
+  - AC-036.7 Given All, then archived events are included; given Archive, only archived ones show. [none]
+  - AC-036.8 Given the search field, then a trimmed, case-insensitive match on an event name or a deck name filters the list; its label is "Search events and decks". [none]
+  - AC-036.9 Given the filter menu, then it offers All events, On air, With web pages and No decks yet; the trigger reads "Filter" for All and the filter's name otherwise, and is pressed when a filter is on. [none]
+  - AC-036.10 Given the layout toggle, then Grid or List is chosen, and the tab, filter and layout are restored on the next start. [none]
+  - AC-036.11 Given an event card, then its line is "No decks yet", "1 deck" or "N decks", followed by " · Archived", " · Opened this minute", " · Opened today, HH:MM", " · Opened yesterday, HH:MM", " · Opened d Mmm" or " · Created d Mmm". [none]
+  - AC-036.12 Given the card menu, then Archive, or Unarchive for an archived event, changes the flag and keeps the tab and the output; Archive is disabled for the on-air event with the note "On air. Take a slide of another event first.", and main refuses it with "This event is on air. Take a slide of another event, then archive it." while that event has something on the output. [none]
+  - AC-036.13 Given an empty list, then the message is "No events yet. Create one to add decks.", "No events match “<query>”.", "No archived events." or "No events here."; Clear search and filter shows only when events exist and a query or a filter is set. [none]
+  - AC-036.14 Given something is on air, then Home shows the on-air banner. [auto: smoke › "Home shows the on-air banner"]
+  - AC-036.15 Given the on-air banner, then it shows the tally word, what the audience sees (deck and slide, Key visual or deck name, else the event name) and the event name. [none]
+  - AC-036.16 Given the on-air banner, then Back to console is the primary button and New event is outline. [auto: smoke › "on air, Back to console is primary and New event is outline"]
+  - AC-036.17 Given Off air on the banner, then an alert asks "Take <event> off air?" and says "The output goes to STANDBY." [auto: smoke › "the confirm names the event and says the output goes to STANDBY"]
+  - AC-036.18 Given the Off air question, then it is an alert dialog. [auto: smoke › "the Off air question is a modal alert dialog"]
+  - AC-036.19 Given the Off air question, when Escape is pressed, then it closes, Home keys stayed out, and focus is back on Off air. [auto: smoke › "Off air alert: Escape cancels, Home keys stayed out, focus is back on the button"]
+  - AC-036.20 Given the Off air question, when the scrim is clicked, then it stays open. [auto: smoke › "a click outside the Off air alert does not close it"]
+  - AC-036.21 Given Take off air is confirmed, then the output returns to STANDBY (not Black), the banner goes and no tab is live. [auto: smoke › "Off air returns the output to STANDBY, not Black, and no tab is live"]
+  - AC-036.22 Given Cancel on the Off air question, then the output stays live and the banner stays. [auto: smoke › "Cancel closes the confirm and leaves the output live"]
+  - AC-036.23 Given Home, then Space, F, B and K are paused; Escape goes back to the console; / focuses the search (Escape clears it, then blurs it); N opens New event; a dialog or menu keeps the keys first. [none]
 - Code: src/renderer/src/components/Home.tsx, src/renderer/src/home.ts, src/renderer/src/components/GettingStarted.tsx, src/renderer/src/components/BrandMark.tsx
 - Tests:
   - src/renderer/src/home.test.ts
@@ -40,10 +84,31 @@
 ### F-037 New event and per-event outputs
 - Status: active
 - Area: operator / New event dialog
-- Behavior:
-  - The dialog has a name, a Canvas list (Default, the presets, Match HDMI display, Custom size) and three Outputs switches (HDMI, OMT, NDI) that start from what is on now on this PC.
-  - The canvas is the event's override. The outputs are saved per event (`EventMeta.outputs`) and applied to this PC's output settings when the event becomes the air event: at once when nothing else owns the output, otherwise at its first take. A switch flipped in the Output panel is remembered by the event that owns the output. HDMI that cannot turn on stays off and the event keeps its wish.
-  - Escape cancels (no event created); Enter creates.
+- Acceptance:
+  - AC-037.1 Given the Name field, then the name is trimmed; empty or blank is refused with "Type a name for the event.", more than 60 characters with "Use 60 characters or fewer.", and a name equal to an existing one ignoring case and spaces with "An event with this name already exists. Pick another name."; the field accepts at most 60 characters. [none]
+  - AC-037.2 Given the Canvas list, then it reads Default (<machine canvas>), Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display (<display size>), or "Match HDMI display (not connected)" (disabled) without a display, and Custom size, in that order. [none]
+  - AC-037.3 Given Custom size, then each side is rounded down to an even number, then checked: 320 to 7680 px per side and at most 3840×2160 in total, else the field shows "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and no event is created. [none]
+  - AC-037.4 Given Custom size with an empty width, when Create event is pressed, then the dialog stays open and shows the canvas error. [auto-blocked: #22]
+  - AC-037.5 Given the Outputs switches, then HDMI, OMT and NDI show what is on now on this PC. [auto-blocked: #22]
+  - AC-037.6 Given no Outputs switch is changed, then the event saves exactly what is on now; given switches are changed, it saves the chosen values. [none]
+  - AC-037.7 Given the dialog is untouched, when the scrim is clicked, then it closes; given a typed name, chosen files, a changed Canvas or a changed Outputs switch, then it stays open. [auto-blocked: #22]
+  - AC-037.8 Given the Canvas list is open, when Escape is pressed, then only the list closes, not the dialog. [auto-blocked: #22]
+  - AC-037.9 Given the dialog, then focus starts in Name, Tab stays inside it, and Escape or Cancel closes it (unless an event is being created). [none]
+  - AC-037.10 Given Decks (optional), then picked or dropped files and folders are read (a folder with its subfolders), and only PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV and MKV are kept; other files are counted and reported as "1 item was left out: only ..." or "N items were left out: only ...". [none]
+  - AC-037.11 Given a folder is chosen, then its decks are listed in natural name order. [auto-blocked: #22]
+  - AC-037.12 Given the file list, then a file with the same name and size is listed once, each row has a Remove button, and removing one leaves the rest. [auto-blocked: #22]
+  - AC-037.13 Given files listed in the dialog, when the event is created, then they are imported into it as decks in that order. [auto-blocked: #22]
+  - AC-037.14 Given the dialog, when Escape is pressed, then no event is created and the current tab and position stay; Enter in the form creates the event. [auto: smoke › "Escape cancels the new event (no event created, selection kept)"]
+  - AC-037.15 Given an event created with the 4K canvas chosen, then 3840×2160 is saved on the event. [auto-blocked: #22]
+  - AC-037.16 Given Default is chosen, then no canvas is saved and the event follows the machine default. [none]
+  - AC-037.17 Given the event with its canvas is on air, then the output uses it as its override, and viewing another event keeps the air event's canvas. [auto: smoke › "viewing another event keeps the on-air event canvas (3840x1080)"]
+  - AC-037.18 Given the air event's canvas override, when "Use default" is chosen, then the output returns to the machine canvas. [auto: smoke › "event canvas removed (Use default): the output is 1920x1080 again"]
+  - AC-037.19 Given the event's saved Outputs, then they are applied when it becomes the air event: at once when nothing else owns the output, otherwise at its first take; opening another event leaves the outputs alone. [auto-blocked: #22]
+  - AC-037.20 Given a switch flipped in the Output panel while the event owns the output, then that event remembers it; an event with no saved outputs is left alone. [auto-blocked: #22]
+  - AC-037.21 Given HDMI cannot turn on (no usable display), then HDMI stays off and the event keeps its wish for the next time. [none]
+  - AC-037.22 Given saved outputs on disk, then only three booleans are kept and an incomplete or non-boolean value is dropped. [none]
+  - AC-037.23 Given an event created from Home, then the console opens with that event's tab. [auto: smoke › "creating an event from Home shows the console"]
+  - AC-037.24 Given the same, then the event is open in the console's tab bar. [auto: smoke › "the event created on Home is open in the console"]
 - Code: src/renderer/src/components/NewEventDialog.tsx, src/renderer/src/new-event.ts, src/shared/event-outputs.ts
 - Tests:
   - src/renderer/src/new-event.test.ts
