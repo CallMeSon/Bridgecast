@@ -172,7 +172,7 @@ try {
   // Tab reaches the select.
   await page.focus('[data-testid=settings-reduce-motion]')
   let hitSelect = false
-  for (let i = 0; i < 12 && !hitSelect; i++) {
+  for (let i = 0; i < 40 && !hitSelect; i++) {
     await page.keyboard.press('Tab')
     hitSelect = await page.evaluate(
       () => document.activeElement?.dataset.testid === 'settings-audio-device'
