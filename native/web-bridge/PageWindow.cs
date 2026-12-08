@@ -72,6 +72,25 @@ namespace WebBridge
 
         protected override bool ShowWithoutActivation { get { return true; } }
 
+        private const int WM_GETMINMAXINFO = 0x0024;
+
+        /// <summary>
+        /// The page window is the canvas size even when the canvas is larger than the screen
+        /// (2250x1080 on a 1920x1080 display). Windows caps a window at ptMaxTrackSize (about the
+        /// screen size) by default: the capture then shows only part of the page and Interact
+        /// clicks land beside what the operator sees.
+        /// </summary>
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg != WM_GETMINMAXINFO) return;
+            // MINMAXINFO.ptMaxTrackSize (x, y) is at byte 32.
+            int w = Math.Max(clientWidth, System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 32));
+            int h = Math.Max(clientHeight, System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 36));
+            System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 32, w);
+            System.Runtime.InteropServices.Marshal.WriteInt32(m.LParam, 36, h);
+        }
+
         protected override CreateParams CreateParams
         {
             get
@@ -318,7 +337,9 @@ namespace WebBridge
             if (width <= 0 || height <= 0) throw new BridgeException("args", "resize needs a size.");
             clientWidth = width;
             clientHeight = height;
-            ClientSize = new Size(width, height);
+            // Not the ClientSize setter: WinForms clamps it to the screen (MaxWindowTrackSize).
+            Native.SetWindowPos(Handle, IntPtr.Zero, 0, 0, width, height,
+                Native.SWP_NOMOVE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE);
             controller.Bounds = new Rectangle(0, 0, width, height);
             RefreshViewport();
         }

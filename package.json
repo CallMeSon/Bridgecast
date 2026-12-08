@@ -38,6 +38,7 @@
     "test:e2e:native": "electron-vite build && node e2e/native.mjs",
     "test:e2e:web-bridge": "electron-vite build && node e2e/web-bridge.mjs",
     "test:e2e:web-bridge:real": "electron-vite build && node e2e/web-bridge-real.mjs",
+    "test:e2e:web-bridge:canvas": "electron-vite build && node e2e/web-bridge-canvas-real.mjs",
     "test:e2e:clicker": "electron-vite build && node e2e/clicker.mjs",
     "test:e2e:settings": "electron-vite build && node e2e/settings.mjs",
     "test:e2e:mixer": "electron-vite build && node e2e/mixer.mjs",
