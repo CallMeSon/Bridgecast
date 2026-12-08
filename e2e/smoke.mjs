@@ -1468,8 +1468,9 @@ async function simulatedHdmiChecks(win, real) {
         'the saved but missing display stays selected as "Saved display (not connected)"'
       )
       await selectOption(select, String(proj.id))
-      await win.waitForFunction(() =>
-        document.querySelector('#hdmi-display')?.getAttribute('data-value')
+      await win.waitForFunction(
+        (id) => document.querySelector('#hdmi-display')?.getAttribute('data-value') === id,
+        String(proj.id)
       )
     }
     check((await selectedValue(select)) === String(proj.id), 'the simulated display is selected')
