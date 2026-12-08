@@ -41,8 +41,9 @@
   - AC-014.4 Given an event override, when it is removed with "Use default", then the output returns to the machine canvas. [auto: smoke › "event canvas removed (Use default): the output is 1920x1080 again"]
   - AC-014.5 Given a width or height outside 320–7680 px or a total over 3840×2160 px, when it is saved, then main refuses it with exactly "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and the old canvas stays. [auto: smoke › "a 10x10 machine canvas is refused with the exact message"]
   - AC-014.6 Given the canvas picker, then it offers Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display and a Width/Height pair; Match HDMI display is disabled with "Connect the HDMI display first." without a display, or "This display is larger than 3840×2160 in total. Use Custom instead." when the display is over the budget; an odd or fractional size is rounded down to even sides and the picker says "Sizes are rounded down to even numbers: W×H." [manual: test-checklist › "Canvas dan Fit"]
-  - AC-014.7 Given a slide is on air, or OMT/NDI receivers are connected, when the canvas is changed, then it asks first: "Changing the canvas changes what the audience sees. Change it now?" while live, "Receivers will lose the network picture for about a second. Change it now?" with receivers only, and both sentences when live with receivers; Cancel changes nothing. [none]
+  - AC-014.7 Given a canvas change while the tally is not STANDBY or BLACK, or while OMT/NDI receivers are connected, then it asks first: "Changing the canvas changes what the audience sees. Change it now?" when the tally is not STANDBY or BLACK, "Receivers will lose the network picture for about a second. Change it now?" with receivers only, and both sentences when both apply; Cancel changes nothing. [none]
   - AC-014.8 Given a settings file written before the canvas existed, or with an invalid canvas, when Bridgecast starts, then the canvas is 1920×1080 and no deck is lost. [none]
+  - AC-014.9 Given the operator is viewing an event that is not on air, when that event's canvas is changed, then no live-canvas confirm is shown, but the receivers question still appears when OMT/NDI receivers are connected. [none]
 - Code: src/shared/canvas.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/canvas-repaint.ts
 - Tests:
   - src/shared/canvas.test.ts
@@ -88,7 +89,7 @@
   - AC-016.12 Given the renderer recovered, when the next slide is taken, then new content is sent and no black frame follows. [auto: network › "still no black frame after the recovery and a Next"]
   - AC-016.13 Given OMT is on, when it is turned off, then the status is off and the window and worker are gone. [auto: network › "OMT off: status off, controller has no window and no worker"]
   - AC-016.14 Given the sound route is OMT, then nobody plays the sound locally and the OMT window taps it for the sender. [auto: network › "route OMT: nobody plays locally, the OMT window taps"]
-  - AC-016.15 Given OMT is sending, when the app quits, then the process exits with code 0 within 6 s. [auto: network › "quit while sending finished within 6 s"]
+  - AC-016.15 Given OMT is sending, when the app quits, then the process exits with code 0 (test bound: within 6 s). [auto: network › "quit while sending finished within 6 s"]
   - AC-016.16 Given the source name, then it is 1–64 printable characters (an empty name becomes "Bridgecast"), receivers list it, and the address can be copied. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.17 Given OMT is turned on for the first time on Windows, then the firewall asks to allow Bridgecast. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
@@ -139,8 +140,9 @@
   - AC-021.4 Given the picture is zoomed, when a pan arrow is held, then the view keeps moving until it is released or the edge is reached. [auto: smoke › "holding Pan right keeps moving the HDMI window"]
   - AC-021.5 Given the view has reached an edge, then the arrow facing that edge is disabled. [auto: smoke › "Pan right is disabled at the right edge"]
   - AC-021.6 Given the picture is zoomed, when a new slide is taken, then the zoom resets to 1.00 with no transform on HDMI and the monitor. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
-  - AC-021.7 Given STANDBY or the KV on air, then zoom does not apply (the output shows no transform) while the zoom value is kept and returns with the picture. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
+  - AC-021.7 Given the KV is on air, then zoom does not apply (the output shows no transform) while the zoom value is kept and returns when the KV is off. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
   - AC-021.8 Given a pan arrow, then a short press moves the view by half the visible window, and a press held past 220 ms pans smoothly at 0.6 visible windows per second. [none]
+  - AC-021.9 Given STANDBY (nothing shown), when a zoom action arrives, then it is ignored; Off air has already reset the zoom to 1× with no transform. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
 - Code: src/renderer/src/components/ZoomControls.tsx, src/shared/zoom.ts, src/shared/pan-hold.ts, src/renderer/src/use-instant-zoom.ts, src/renderer/src/use-monitor-zoom.ts
 - Tests:
   - src/shared/zoom.test.ts
