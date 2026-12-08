@@ -42,6 +42,20 @@ function uiV2Files(exts: readonly string[]): string[] {
   ].filter((f) => !isTestFile(f))
 }
 
+// Verbatim Untitled CLI output lives in these directories. The owner rule "no look edits"
+// makes its class strings untouchable, so the taste (d) and raw-colour (e) guards skip it;
+// they stay enforced on wrappers, the gallery and app code. Icon-pack and RAC rules apply
+// everywhere (coordinator ruling, 2026-12-09).
+const CLI_OUTPUT_DIRS = ['base/', 'application/', 'foundations/', 'shared-assets/']
+
+function isCliOutputFile(abs: string): boolean {
+  const prefix = 'src/renderer/src/components/ui-v2/'
+  const rel = relPath(abs)
+  if (!rel.startsWith(prefix)) return false
+  const rest = rel.slice(prefix.length)
+  return CLI_OUTPUT_DIRS.some((dir) => rest.startsWith(dir))
+}
+
 // Legacy files deferred from deletion until Phase 6 cleanup.
 const LEGACY_MONO_ALLOWLIST = new Set([
   'src/renderer/src/components/ui/input.tsx', // removed in Phase 6
@@ -64,17 +78,11 @@ const UI_V2_PHOSPHOR_ALLOWLIST = new Set([
   'src/renderer/src/components/ui-v2/badge.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/button-group.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/button.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/featured-icon.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/modal.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/notification.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/tabs.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/gallery/FeedbackSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FormSections.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/gallery/Gallery.tsx' // replaced in Phase 2.1/2.2
 ])
 
@@ -84,32 +92,20 @@ const UI_V2_TASTE_ALLOWLIST = new Set([
   'src/renderer/src/components/ui-v2/badge.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/button-group.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/button.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/checkbox.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/empty-state.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/featured-icon.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/modal.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/notification.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/progress-bar.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/radio-group.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/slider.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/tabs.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/components/ui-v2/tooltip.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/gallery/FeedbackSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FormSections.tsx', // replaced in Phase 2.1/2.2
   'src/renderer/src/gallery/Gallery.tsx' // replaced in Phase 2.1/2.2
 ])
 
 // Explicit exceptions for `react-aria-components` imports outside `components/ui-v2/**`.
 // Every entry must document why it exists and when it is removed.
-const RAC_IMPORT_EXCEPTIONS: Readonly<Record<string, string>> = {
-  'src/renderer/src/gallery/FormSections.tsx':
-    'First-pass gallery renders an inline static ListBox specimen for Select; replaced in Phase 2.1/2.2.'
-}
+const RAC_IMPORT_EXCEPTIONS: Readonly<Record<string, string>> = {}
 
 const THEME_FILE = 'src/renderer/src/styles/untitled-theme.css'
 
@@ -164,7 +160,7 @@ describe('UI v2 guardrails', () => {
       /(?:^|[\s"'`:])(?:[a-z0-9-]+-)\[\s*-?\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|dvh|dvw|ch|ex|cm|mm|in|pt|pc|ms|s|deg|rad|turn|fr)?(?:\b|[\s_)\]])/i
     const gradientPattern = /\bbg-gradient(?:-[a-z0-9]+)*\b|\bbg-linear(?:-[a-z0-9]+)*\b|\blinear-gradient\s*\(/i
     const arbitraryShadowPattern = /\bshadow-\[/
-    const files = uiV2Files(['.ts', '.tsx', '.css'])
+    const files = uiV2Files(['.ts', '.tsx', '.css']).filter((f) => !isCliOutputFile(f))
     const violations: string[] = []
     for (const f of files) {
       const rel = relPath(f)
@@ -186,7 +182,7 @@ describe('UI v2 guardrails', () => {
     const scopedFiles = [
       ...walkFiles(resolve(RENDERER_DIR, 'styles'), ['.css']),
       ...uiV2Files(['.css', '.ts', '.tsx'])
-    ].filter((f) => existsSync(f) && !isTestFile(f))
+    ].filter((f) => existsSync(f) && !isTestFile(f) && !isCliOutputFile(f))
 
     const violations: string[] = []
     for (const f of scopedFiles) {

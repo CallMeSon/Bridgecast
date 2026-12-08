@@ -38,15 +38,13 @@ import {
   TabsSection,
   TooltipSection
 } from './FeedbackSections'
-import {
-  CheckboxSection,
-  DropdownSection,
-  InputSection,
-  RadioGroupSection,
-  SelectSection,
-  SliderSection,
-  ToggleSection
-} from './FormSections'
+import { CheckboxSection } from './CheckboxSection'
+import { DropdownSection } from './DropdownSection'
+import { InputSection } from './InputSection'
+import { RadioGroupSection } from './RadioGroupSection'
+import { SelectSection } from './SelectSection'
+import { SliderSection } from './SliderSection'
+import { ToggleSection } from './ToggleSection'
 import { IconsSection } from './IconsSection'
 
 const ACCENT_PRESETS: readonly Exclude<AccentId, 'custom'>[] = [

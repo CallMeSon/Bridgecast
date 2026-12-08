@@ -29,6 +29,19 @@ export default defineConfig(
     }
   },
   {
+    // Verbatim Untitled CLI output (ui-v2/base, application, foundations, shared-assets):
+    // the owner rule forbids editing these files, so rules that only an edit inside the
+    // component could satisfy are off for them. Wrappers and the gallery stay fully linted.
+    files: [
+      'src/renderer/src/components/ui-v2/{base,application,foundations,shared-assets}/**/*.{ts,tsx}'
+    ],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      '@typescript-eslint/no-unused-vars': 'off',
+      'react-refresh/only-export-components': 'off'
+    }
+  },
+  {
     // Plain JS is not TypeScript: Node helpers (scripts, e2e, native), the landing site's
     // browser scripts, and the gitignored .superpowers/ scratch workspace.
     files: [
