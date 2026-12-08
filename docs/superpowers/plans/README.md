@@ -41,6 +41,7 @@ checked, or not); they are not verified against `main`. Fix a row when you know 
 | [2026-12-04-ui-library.md](2026-12-04-ui-library.md) | UI library migration: plan for steps 2 to 6 | UNKNOWN | 50 of 50 steps unchecked |
 | [2026-12-05-ppt-mirror-capture.md](2026-12-05-ppt-mirror-capture.md) | Cursor-Free PowerPoint Capture (Mirror Window) Implementation Plan | UNKNOWN | 0 of 0 steps unchecked |
 | [2026-12-08-dev-workflow.md](2026-12-08-dev-workflow.md) | Dev workflow (inventory, CI gate, skills) Implementation Plan | MERGED | Phase 1 (#10), Phase 2 (#26), Phase 3 (#27) |
+| [2026-12-09-acceptance-criteria.md](2026-12-09-acceptance-criteria.md) | Acceptance Criteria, Journey Test, Docs Cleanup Implementation Plan | IN PROGRESS | Task 1 |
 
 ## Blocked e2e suites
 
