@@ -138,7 +138,16 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 ## Icons
 
-Phosphor (`@phosphor-icons/react`), one pack, weight regular. 20 px in standard buttons, 16 px in xs buttons, tabs, menu rows and dense rows, 12 px in sm badges and tab close, 24 px in the icon gallery. State by weight `fill` (for example the live Circle), never stroke tweaks. No lucide, no `@untitledui/icons` (guard test). Icon-only controls carry an aria-label and a tooltip.
+`@untitledui/icons` free set only (line, 24 px grid, stroke 2) across all UI v2 code, imported through `src/renderer/src/components/icons/`; no second icon pack. Sizes by role (`ICON_SIZE`): 20 px in standard buttons, 16 px in xs buttons, tabs, menu rows and dense rows, 12 px in sm badges and tab close, 14 px in md badges, 24 px in the icon gallery. Live state uses a filled shape or badge, never an icon weight change. When the free Untitled set has no suitable match, add a custom SVG in Untitled style (`viewBox 0 0 24 24`, `fill none`, `stroke currentColor`, `strokeWidth 2`, round caps and joins; API: `size` default 24, `color`, `className`, `aria-hidden`) in `src/renderer/src/components/icons/custom/`, one file per icon, re-exported from `components/icons/`, shown in the icon gallery next to its nearest Untitled neighbour at 16 / 20 / 24 px light and dark, and approved by the owner. Phosphor (`@phosphor-icons/react`) and `lucide-react` are banned in UI v2 code (guard test); legacy files outside UI v2 keep Phosphor until Phase 6 cleanup. Icon-only controls carry an `aria-label` and a tooltip.
+
+## Do not
+
+- **No arbitrary Tailwind values** (such as `p-[13px]`, `text-[15px]`, `rounded-[10px]`) — use the Untitled spacing, type, and radius tokens (guard test).
+- **No gradients or non-token shadows** (`bg-gradient-*`, `bg-linear-*`, `linear-gradient(...)`, `shadow-[...]`) — use flat semantic surfaces and the Untitled shadow scale (guard test).
+- **No cards inside panels** — panels are flat; lists and strips fill the panel edge to edge and content keeps the panel inset.
+- **No extra explanatory text** — keep labels terse; do not add filler subtitles, helper paragraphs, or redundant descriptions.
+- **No icons on every label** — use icons where they carry quick recognition or action affordance, not as decoration beside every heading or form label.
+- **No radius above the token** — stay within the defined radius scale (`radius-md` 6, `radius-lg` 8, `radius-xl` 12, `radius-2xl` 16, pill 9999).
 
 ## Components
 
