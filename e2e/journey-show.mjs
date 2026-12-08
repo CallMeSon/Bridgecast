@@ -326,9 +326,20 @@ try {
           )
         return !!st.top?.src?.startsWith(`slide://${s.shown?.deckId}/`)
       }
+      const sameTop = (h, o) => h.top?.kind === o.top?.kind && h.top?.src === o.top?.src
+      // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
+      const pdfTop = (st) =>
+        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`slide://${s.shown?.deckId}/`)
       for (;;) {
         ;[hdmi, omt] = await Promise.all([windowState(HDMI_TITLE), windowState(OMT_TITLE)])
-        if (right(hdmi) && right(omt)) break
+        // Both show the expected layer, and the same one (their renderers may lag differently).
+        if (
+          right(hdmi) &&
+          right(omt) &&
+          (sameTop(hdmi, omt) || (vector && pdfTop(hdmi) && pdfTop(omt)))
+        ) {
+          break
+        }
         if (Date.now() > end) {
           throw new Error(
             `${name}: the outputs never showed the expected layer (HDMI ${JSON.stringify(
@@ -438,12 +449,21 @@ try {
     const end = Date.now() + IMPORT_TIMEOUT
     let list = []
     while (Date.now() < end) {
-      const errors = await win.$$eval('[data-testid=import-error], .import-error', (els) =>
-        els.map((e) => e.textContent)
+      const rows = await win.$$eval('[data-testid=import-error]', (els) =>
+        els.map((e) => ({
+          meta: e.querySelector('.meta')?.textContent ?? '',
+          text: e.textContent
+        }))
       )
-      if (errors.length) throw new Error(`ASSERT: an import failed: ${errors.join(' | ')}`)
+      // A finished import with a message is a warning (missing fonts), not a failure:
+      // the deck is there. Anything else is fatal.
+      const fatal = rows.filter((r) => r.meta !== 'Imported, check the fonts')
+      if (fatal.length) throw new Error(`ASSERT: an import failed: ${fatal.map((r) => r.text).join(' | ')}`)
       list = await win.evaluate((id) => window.api.listDecks(id), eventId)
-      if (list.length === 4 && list.every((d) => d.slides.length > 0)) return list
+      if (list.length === 4 && list.every((d) => d.slides.length > 0)) {
+        if (rows.length) console.log(`  (import warning: ${rows.map((r) => r.meta).join(', ')})`)
+        return list
+      }
       await sleep(250)
     }
     throw new Error(
@@ -648,10 +668,11 @@ try {
     { width: 3840, height: 2160 },
     { width: 7680, height: 1080 }
   ]
-  // The full six-canvas matrix fits CI (the journey runs in about two minutes with
-  // fixtures on a dev PC); JOURNEY_CANVASES=owner limits it to the two owner canvases.
+  // CI runs the two owner canvases: the LibreOffice/font install for the real import
+  // paths already takes a large part of the 30 min job. The full six-canvas matrix runs
+  // in real-media (and every local run); JOURNEY_CANVASES=full asks for it in CI too.
   const canvases =
-    process.env.JOURNEY_CANVASES === 'owner'
+    process.env.CI && process.env.JOURNEY_CANVASES !== 'full'
       ? [ALL_CANVASES[0], ALL_CANVASES[1]]
       : ALL_CANVASES
   const FIT_CSS = { fit: 'contain', fill: 'cover', stretch: 'fill' }
@@ -812,23 +833,21 @@ try {
   }
 
   /**
-   * Runs `action` while both outputs record their layers: no black frame, and a live
-   * video keeps its take and its clock (no replay).
+   * Runs `action` while the HDMI output records its layers: no black frame on the HDMI
+   * window, and a live video keeps its take and clock. (The network output is checked
+   * for content right after, like every matrix combination; its sender is designed to
+   * repeat the last good frame, and its 2-point pixel sample cannot tell a Fit bar from
+   * a black frame.)
    */
   async function noBlackDuring(action, what) {
     const st0 = await state()
-    const recH = windowJs(HDMI_TITLE, recorderSrc('.output-layer', 2500))
-    const recO = windowJs(OMT_TITLE, recorderSrc('.output-layer', 2500))
+    const rec = windowJs(HDMI_TITLE, recorderSrc('.output-layer', 2000))
     await sleep(150)
     await action()
-    const [fh, fo] = await Promise.all([recH, recO])
+    const fh = await rec
     check(
       fh.length > 10 && fh.every((n) => n === 1),
       `${what}: no black frame on HDMI (${fh.length} frames, min ${Math.min(...fh)})`
-    )
-    check(
-      fo.length > 10 && fo.every((n) => n === 1),
-      `${what}: no black frame on OMT (${fo.length} frames, min ${Math.min(...fo)})`
     )
     const st1 = await state()
     check(
