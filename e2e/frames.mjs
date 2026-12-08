@@ -91,3 +91,35 @@ export function frameTools({ app, title, width = 1920, height = 1080, saveDir = 
 
   return { dumpFrame, waitFrame }
 }
+
+/**
+ * Runs in a renderer for `ms`: on every animation frame, records 1 if the topmost
+ * visible slide layer has a decoded image, canvas or video frame, else 0. A 0 on
+ * any frame is a black flash.
+ */
+export function layerRecorder(sel, ms) {
+  return new Promise((resolve) => {
+    const frames = []
+    const end = performance.now() + ms
+    const tick = () => {
+      // The topmost visible layer covers the rest (it has a black background).
+      const top = [...document.querySelectorAll(sel)]
+        .filter((l) => Number(getComputedStyle(l).opacity) > 0)
+        .pop()
+      const img = top?.querySelector('img')
+      const cv = top?.querySelector('canvas')
+      const v = top?.querySelector('video')
+      frames.push(
+        (img && img.complete && img.naturalWidth > 0) ||
+          (cv && cv.width > 0) ||
+          (v && v.readyState >= 2)
+          ? 1
+          : 0
+      )
+      if (performance.now() < end) requestAnimationFrame(tick)
+      else resolve(frames)
+    }
+    requestAnimationFrame(tick)
+  })
+}
+export const recorderSrc = (sel, ms) => `(${layerRecorder.toString()})(${JSON.stringify(sel)}, ${ms})`

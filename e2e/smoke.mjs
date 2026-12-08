@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { linuxArgs } from './launch-args.mjs'
-import { check, frameTools, isBlack, lum, sleep } from './frames.mjs'
+import { check, frameTools, isBlack, lum, recorderSrc, sleep } from './frames.mjs'
 import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -50,31 +50,8 @@ const { dumpFrame, waitFrame } = frameTools({
 const blue = (p) => p[0] < 245 && p[2] > 245
 
 /**
- * Runs in a renderer for `ms`: on every animation frame, records 1 if the
- * topmost visible slide layer has a decoded image, else 0. A 0 on any frame
- * is a black flash between two slides.
+ * Runs `action` (one slide change) and checks Program and HDMI never show a black frame.
  */
-function layerRecorder(sel, ms) {
-  return new Promise((resolve) => {
-    const frames = []
-    const end = performance.now() + ms
-    const tick = () => {
-      // The topmost visible layer covers the rest (it has a black background).
-      const top = [...document.querySelectorAll(sel)]
-        .filter((l) => Number(getComputedStyle(l).opacity) > 0)
-        .pop()
-      const img = top?.querySelector('img')
-      const cv = top?.querySelector('canvas')
-      frames.push((img && img.complete && img.naturalWidth > 0) || (cv && cv.width > 0) ? 1 : 0)
-      if (performance.now() < end) requestAnimationFrame(tick)
-      else resolve(frames)
-    }
-    requestAnimationFrame(tick)
-  })
-}
-const recorderSrc = (sel, ms) => `(${layerRecorder.toString()})(${JSON.stringify(sel)}, ${ms})`
-
-/** Runs `action` (one slide change) and checks Program and HDMI never show a black frame. */
 async function noBlackGap(win, action, what) {
   const ms = 900
   const operator = win.evaluate(recorderSrc('.screen .pgm-layer', ms))
