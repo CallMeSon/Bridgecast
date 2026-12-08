@@ -1,1 +1,1 @@
-export const Bar = () => null
+export const Bar = 'bar'
