@@ -9,6 +9,7 @@ import { Button as AriaButton, Link as AriaLink } from 'react-aria-components'
 import { ICON_SIZE } from '../icons'
 import { cx, sortCx } from './cx'
 import { isReactComponent } from './is-react-component'
+import { Tooltip, type TooltipProps } from './tooltip'
 
 const buttonStyles = sortCx({
   common: {
@@ -168,6 +169,12 @@ export interface CommonButtonProps {
   showTextWhileLoading?: boolean
   /** Button label. Omitting it while passing an icon renders a square icon-only button. */
   children?: ReactNode
+  /** Optional tooltip shown on hover/focus (recommended for icon-only buttons; keeps aria-label). */
+  tooltip?: ReactNode
+  /** Optional supporting description inside the tooltip. */
+  tooltipDescription?: ReactNode
+  /** Tooltip placement relative to the button. */
+  tooltipPlacement?: TooltipProps['placement']
   /** Additional class names. */
   className?: string
   /** Forced state attributes (used by the dev component gallery; not overwritten by RAC). */
@@ -187,8 +194,8 @@ export interface LinkButtonProps
 export type Props = ButtonProps | LinkButtonProps
 
 export const Button: {
-  (props: LinkButtonProps): ReactElement<LinkButtonProps>
-  (props: ButtonProps): ReactElement<ButtonProps>
+  (props: LinkButtonProps): ReactElement
+  (props: ButtonProps): ReactElement
 } = ({
   size = 'md',
   color = 'primary',
@@ -201,6 +208,9 @@ export const Button: {
   isDisabled: disabled,
   isLoading: loading,
   showTextWhileLoading,
+  tooltip,
+  tooltipDescription,
+  tooltipPlacement,
   ...props
 }: Props) => {
   const href = 'href' in props ? props.href : undefined
@@ -268,9 +278,18 @@ export const Button: {
     className
   )
 
+  const wrapTooltip = (element: ReactElement): ReactElement =>
+    tooltip ? (
+      <Tooltip title={tooltip} description={tooltipDescription} placement={tooltipPlacement} arrow>
+        {element}
+      </Tooltip>
+    ) : (
+      element
+    )
+
   if (href !== undefined) {
     const linkProps = props as Omit<LinkButtonProps, keyof CommonButtonProps>
-    return (
+    return wrapTooltip(
       <AriaLink
         {...linkProps}
         href={disabled ? undefined : href}
@@ -285,7 +304,7 @@ export const Button: {
   }
 
   const btnProps = props as Omit<ButtonProps, keyof CommonButtonProps>
-  return (
+  return wrapTooltip(
     <AriaButton
       {...btnProps}
       type={btnProps.type ?? 'button'}
