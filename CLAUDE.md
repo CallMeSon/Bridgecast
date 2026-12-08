@@ -45,3 +45,9 @@ Three Electron layers plus a shared core, all in `src/`:
 - If a task fails more than 3 times (including after escalating to Opus), stop and report the task, file, command and error instead of retrying.
 - **Dark palette is pinned (2026-11-06, "Tuning B").** Tuning A (2026-11-05) lifted the dark neutrals to cut glare; Tuning B (user-approved) widened the steps between ground, panel and raised with a slightly bluer cast (`--bg #13141b`, `--panel #1c1d27`, `--raised #272936`, `--text #e4e6ee`, ...). `PANEL.dark` in `appearance.ts` must stay equal to `--panel`. Do not revert, "restore", or retune the dark palette inside an unrelated task — ask first. Tuning A values (`#16171c`, `#1d1e25`, `#dfe1e8`) and older ones (`#0e0f12`, `#17181d`, `#ecedf2`) are obsolete.
 - Commits use `git -c user.name="Gerson Sebastian" -c user.email="sebastiangerson24@gmail.com" commit ...` (no git identity is configured on this machine). Stage only your own files. Do not commit native build output, OMT binaries, or `.superpowers/` (a gitignored scratch workspace for subagent-driven plan runs).
+
+## Agent skills
+
+- Issue tracker: GitHub Issues of `CallMeSon/Bridgecast`, via `gh`. See `docs/agents/issue-tracker.md`.
+- Triage labels: default vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+- Domain docs: single context (`PRODUCT.md`, `DESIGN.md`, `docs/superpowers/`). See `docs/agents/domain.md`.
