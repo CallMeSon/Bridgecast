@@ -669,7 +669,12 @@ async function startProbe(win) {
   // Through the popover, like the operator: select the display, switch on.
   const pop = await openOutputPopover(win)
   const select = pop.getByLabel('Target display')
-  await waitForOption(select, (o) => o.value === String(PROBE_ID))
+  await waitForOption(
+    select,
+    (o) => o.value === String(PROBE_ID),
+    10_000,
+    () => openOutputPopover(win)
+  )
   await selectOption(select, String(PROBE_ID))
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
@@ -1450,7 +1455,12 @@ async function simulatedHdmiChecks(win, real) {
     const pop = await openOutputPopover(win)
     const section = pop.getByTestId('hdmi-section')
     const select = section.getByLabel('Target display')
-    await waitForOption(select, (o) => o.text.includes('E2E PROYEKTOR · 1280×720'))
+    await waitForOption(
+      select,
+      (o) => o.text.includes('E2E PROYEKTOR · 1280×720'),
+      10_000,
+      () => openOutputPopover(win)
+    )
     const options = (await optionList(select)).map((o) => o.text)
     check(
       options.some((t) => t.endsWith('(main display, operator)')),
@@ -1468,8 +1478,9 @@ async function simulatedHdmiChecks(win, real) {
         'the saved but missing display stays selected as "Saved display (not connected)"'
       )
       await selectOption(select, String(proj.id))
-      await win.waitForFunction(() =>
-        document.querySelector('#hdmi-display')?.getAttribute('data-value')
+      await win.waitForFunction(
+        (id) => document.querySelector('#hdmi-display')?.getAttribute('data-value') === id,
+        String(proj.id)
       )
     }
     check((await selectedValue(select)) === String(proj.id), 'the simulated display is selected')
@@ -1888,18 +1899,20 @@ async function videoChecks(win, tally) {
   const apop = await openOutputPopover(win, 'sound')
   const devSel = apop.getByTestId('audio-device')
   // The device list arrives asynchronously (enumerateDevices); a machine without
-  // any audio output only ever has the Default option.
-  await waitForOption(devSel, (o) => o.value !== '', 3000).catch(() => {})
+  // any audio output only ever has the Default option. (Not a reopen loop: on CI it closed the popover.)
+  await sleep(1000)
   const devOpts = (await optionList(devSel)).map((o) => o.text)
   check(
-    devOpts[0] === 'Default (Windows)',
+    /^Default \((Windows|system)\)$/.test(devOpts[0]),
     `audio device list starts with the Default option (${JSON.stringify(devOpts)})`
   )
-  const realDevs = devOpts.filter((t) => t !== 'Default (Windows)')
+  const realDevs = devOpts.filter((t) => !/^Default \((Windows|system)\)$/.test(t))
   const unnamed = realDevs.filter((t) => /^Audio device \d+$/.test(t))
   console.log(
     `  audio outputs: ${realDevs.length} real device(s); labels ${unnamed.length === 0 ? 'readable' : `EMPTY for ${unnamed.length}`}: ${JSON.stringify(realDevs)}`
   )
+  // Closing the device list with Escape can close the popover too on a slow machine: reopen it.
+  await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')
   check(
     (await muteSw.getAttribute('aria-checked')) === 'false',
@@ -1991,7 +2004,7 @@ async function videoChecks(win, tally) {
   await missing.waitFor()
   check(
     (await missing.textContent()) ===
-      'The saved audio device is not connected. Sound plays on the Windows default device.',
+      `The saved audio device is not connected. Sound plays on the ${process.platform === 'win32' ? 'Windows' : 'system'} default device.`,
     'a saved audio device that is gone shows the warning in the HDMI section'
   )
   await win.evaluate(() => window.api.setAudio({ deviceId: null, muted: false }))
@@ -3506,7 +3519,7 @@ try {
   // saved device that is not connected.
   const mpop = await openOutputPopover(win, 'sound')
   const mdev = mpop.getByTestId('audio-device')
-  await waitForOption(mdev, (o) => o.value !== '', 3000).catch(() => {})
+  await sleep(1000) // the device list arrives asynchronously; a reopen loop closes the popover on CI
   const realOpts = (await optionList(mdev))
     .map((o) => ({ v: o.value, off: o.disabled }))
     .filter((o) => o.v !== '' && !o.off)
@@ -3547,7 +3560,7 @@ try {
   check(
     (await selectedValue(dev2)) === chosenDevice &&
       (realOpts.length > 0
-        ? dev2Text !== 'Default (Windows)'
+        ? !/^Default \((Windows|system)\)$/.test(dev2Text)
         : dev2Text === 'Saved device (not connected)'),
     `the saved audio device is still selected after restarting the app (${JSON.stringify(dev2Text)})`
   )
@@ -3668,6 +3681,8 @@ try {
 
     // A mouse click on Fade does not keep the focus: the next arrow key is Next, not Cut.
     await win.getByRole('radio', { name: 'Fade' }).click()
+    // The radio hands the keyboard back on the next animation frame after the click.
+    await win.waitForFunction(() => !document.activeElement?.closest('[role=radiogroup]'))
     const before = (await session()).state.index
     await win.keyboard.press('ArrowRight')
     await win.waitForFunction(

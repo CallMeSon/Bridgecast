@@ -820,7 +820,10 @@ describe('web decks', () => {
 })
 
 describe('native steps, hidden slides and fallback', () => {
-  const sl = (clicks: number, hidden = false) => ({
+  const sl = (
+    clicks: number,
+    hidden = false
+  ): { file: string; notes: string; clicks: number; hidden: boolean } => ({
     file: `${clicks}-${hidden}.png`,
     notes: '',
     clicks,

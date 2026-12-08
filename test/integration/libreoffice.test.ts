@@ -30,7 +30,7 @@ afterAll(async () => {
   fs.rmSync(tmp, { recursive: true, force: true })
 })
 
-const importFixture = (name: string) =>
+const importFixture = (name: string): ReturnType<typeof importPptxLibreOffice> =>
   importPptxLibreOffice(
     path.join(root, 'fixtures', name),
     fs.mkdtempSync(path.join(tmp, 'out-')),

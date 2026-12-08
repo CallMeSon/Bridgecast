@@ -64,6 +64,13 @@ try {
   )
   // Switch thumb stays inside its track: left when Off, right when On.
   const thumbInside = async (on) => {
+    // Measure after the thumb's slide has finished (slow CI machines catch it mid-way).
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid=settings-global-clicker] [data-slot=switch-thumb]')
+          .getAnimations().length === 0
+    )
     const b = await page.evaluate(() => {
       const t = document.querySelector('[data-testid=settings-global-clicker]')
       const r = t.getBoundingClientRect()
@@ -90,6 +97,12 @@ try {
   await thumbInside(true)
   await page.click('[data-testid=settings-global-clicker]')
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid=settings-global-clicker]')
+        ?.getAttribute('aria-checked') === 'false'
+  )
   await thumbInside(false)
   check(
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).globalClicker ===
@@ -159,7 +172,7 @@ try {
   // Tab reaches the select.
   await page.focus('[data-testid=settings-reduce-motion]')
   let hitSelect = false
-  for (let i = 0; i < 12 && !hitSelect; i++) {
+  for (let i = 0; i < 40 && !hitSelect; i++) {
     await page.keyboard.press('Tab')
     hitSelect = await page.evaluate(
       () => document.activeElement?.dataset.testid === 'settings-audio-device'

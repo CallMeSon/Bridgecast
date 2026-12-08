@@ -14,6 +14,14 @@ import { selectOption, waitForOption } from './select.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HDMI_TITLE = 'Bridgecast HDMI'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const pressed = async (btn) => {
+  // aria-pressed follows the output state a moment later; poll instead of reading once.
+  for (let i = 0; i < 40; i++) {
+    if ((await btn.getAttribute('aria-pressed')) === 'true') return true
+    await sleep(100)
+  }
+  return false
+}
 
 function check(cond, msg) {
   if (!cond) throw new Error(`ASSERT: ${msg}`)
@@ -278,7 +286,7 @@ try {
   const loopBtn = win.getByRole('button', { name: 'Loop video' })
   await loopBtn.click()
   await waitOut((s) => s.video?.loop === true, 'Loop sets loop on the output video')
-  check((await loopBtn.getAttribute('aria-pressed')) === 'true', 'Loop is on (output video loops)')
+  check(await pressed(loopBtn), 'Loop is on (output video loops)')
 
   // --- Black / Black off while playing ---
   await seek(1)
@@ -456,7 +464,7 @@ try {
   const liveMute = win.getByTestId('live-mute')
   await liveMute.click()
   await waitSound('sample', (a) => a?.muted === true, 'transport mute is saved to the deck')
-  check((await liveMute.getAttribute('aria-pressed')) === 'true', 'transport mute shows pressed')
+  check(await pressed(liveMute), 'transport mute shows pressed')
   await liveMute.press('Space')
   await waitSound(
     'sample',
