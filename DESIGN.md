@@ -428,6 +428,18 @@ The slide change contract (hidden until decoded, cut or fade, never a black fram
 - **Don't** show a slide before its image is decoded.
 - **Don't** invent a logo; the app icon is still the stock Electron icon.
 
+## Do not
+
+Hard prohibitions enforced by code review and `src/renderer/src/ui-taste.test.ts` (new files must have zero violations; legacy files are explicitly allowlisted):
+
+- **No arbitrary Tailwind values** with pixel/rem measurements (`p-[13px]`, `text-[15px]`, `gap-[7px]`, `w-[21px]`). Use the design scale (`tokens.css` variables or standard Tailwind spacing/type steps).
+- **No non-token shadows or gradients**: never use `bg-gradient-*`, `linear-gradient(...)`, or `shadow-[...]` in renderer components. Panels are flat with 1px `--line` / `--line-hi` borders; only floating menus/dialogs use `--pop-shadow`.
+- **No cards inside panels**: docked panels are flat containers divided by 1px rules, never nested rounded card boxes.
+- **No extra explanatory helper paragraphs**: keep UI copy terse and operational; errors name the problem and the recovery action in one line.
+- **No icon on every label**: use icons where they carry state or replace text (e.g. tally tags, icon-only toolbar buttons), not as decoration on every row label.
+- **No radius above token**: stick to `3px` (`--r-sm`), `4px` (`--r`), `6px` (`--r-lg`), and `999px` for switches/sliders/swatches.
+- **No unapproved icon packs in new UI**: use `@untitledui/icons` (free line set, 24px grid, stroke 2) with custom SVG fallback in `src/renderer/src/components/icons/custom/` when missing.
+
 ## Brand
 
 The Bridgecast mark, colour, type and voice rules live in `docs/brand/README.md` and `docs/brand/voice.md`. Logo files are in `resources/brand/`.

@@ -311,7 +311,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Area: output / sound
 - Behavior:
   - Every deck has a volume (0 to 400; above 100 boosts and can distort) and a mute (deck menu, "Sound…"); the Sound chip popover has a master volume next to Mute all. Sound is deck volume times master volume, 0 when either is muted; a change is smooth and does not replay the live video.
-  - The transport bar has a mute and a level for the deck on air, never the selected deck; both are saved to that deck.
+  - The transport bar has a mute and a level for the deck on air, never the selected deck; both are saved to that deck. Above 100% the transport level tooltip shows the boost hint.
   - The mouse wheel over a level changes it (5 per notch, 1 with Shift); the number is an editable field clamped to 0 to 400 (decks) or 0 to 100 (master). A deck not on air is set in its menu or the Audio mixer.
   - Output sound goes through the Web Audio API and falls back to the video's own volume.
   - A build older than 2026-11-27 cuts a deck volume above 100 down to 100.
@@ -477,7 +477,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Behavior:
   - A .pptx or .ppt is first converted to PDF in main with Microsoft PowerPoint (exports the PDF itself), else Keynote, else LibreOffice, then imported as a PDF deck. The first import asks for the Automation permission.
   - With PowerPoint for Mac on macOS 13+ the deck is stored as a PowerPoint deck and plays Native through `native/mac-ppt-bridge` (AppleScript drives a windowed slide show, the window is captured and cropped below its title bar, sound comes through ScreenCaptureKit and a Unix socket). Otherwise Vector only.
-  - Known gap: PowerPoint's own playback on the Mac is not muted, so it also sounds on the macOS default output, where volume, Mute, Black and KV do not reach it. Not verified on a real Mac.
+  - Known gap: PowerPoint's own playback on the Mac is not muted, so it also sounds on the macOS default output, where volume, Mute, Black and KV do not reach it. Screen & System Audio Recording permission is required. Not verified on a real Mac.
 - Code: src/main/import/mac-convert.ts, src/main/slideshow/powerpoint-engine.ts, native/mac-ppt-bridge, src/main/platform.ts
 - Tests:
   - src/main/import/mac-convert.test.ts
@@ -544,7 +544,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
   - A page can only go on air once it is Ready (the ready gate: a captured frame has arrived); "Web page not ready" otherwise.
   - Live, a page cannot open pop-ups or ask for camera, microphone, location or notifications; downloads are cancelled; the page blocks ads and trackers (`PPT_ADBLOCK=0` turns it off). The page is one normal browser profile for the whole machine; "Sign out of all websites" is refused while a page is on air.
   - The page zoom (50% to 200%) changes the page itself, is saved per deck, and is refused while the page is live and not frozen.
-  - Switching event or opening Home leaves a live web page on air. Needs the network, so it is the only part of a show that does.
+  - Switching event or opening Home leaves a live web page on air. Needs the network, so it is the only part of a show that does. Known limits: a captured page has no focus (`document.hasFocus()` is false), DRM video does not play, and on Windows a page window clamped below the canvas size shows a warning above Program.
 - Code: src/main/web, src/shared/web.ts, src/renderer/src/web-pages.ts, src/renderer/src/stream.ts, src/renderer/src/stream-capture.ts, src/renderer/src/components/AddWebDialog.tsx, src/renderer/src/components/WebPrecapture.tsx
 - Tests:
   - src/main/web/web-host.test.ts
@@ -582,8 +582,8 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Behavior:
   - Prepare window (deck menu, Prepare…): a small browser (Back, Forward, Reload or Stop, Home, address field, More menu) where the operator clicks and types in the page while it is not on air or while the output is frozen; live and not frozen it refuses clicks and typing unless Interact is on.
   - View: Fit draws the whole page, 100% draws one page pixel per screen pixel and pans by drag, wheel, arrow keys or the mini-map. The window remembers its size and position per PC.
-  - Interact is on by default for a page not on air and is turned on by a press on air; it goes off when the deck goes live, leaves air or Prepare closes. On air, clicks reach the audience: the banner says so and Esc turns Interact off. The operator monitor has the same switch on the live page.
-  - Known limit: native pop-up lists (select, date pickers) are not drawn in the preview.
+  - Interact is on by default for a page not on air and is turned on by a press on air; it goes off when the deck goes live, leaves air or Prepare closes. On air, clicks reach the audience: the banner says so and Esc turns Interact off (F6 moves to the address field). The operator monitor has the same switch on the live page.
+  - Known limit: native pop-up lists (select, date pickers, autofill) are not drawn in the preview (use keyboard focus + arrow keys); a Prepare window only works for decks of the open event.
 - Code: src/main/web/prepare-window.ts, src/main/web/interact.ts, src/renderer/src/PrepareView.tsx, src/renderer/src/prepare-ui.ts, src/renderer/src/use-web-interact.ts
 - Tests:
   - src/main/web/interact.test.ts

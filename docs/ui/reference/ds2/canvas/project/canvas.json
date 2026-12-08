@@ -1,0 +1,126 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-07T11:11:02Z"
+  },
+  "title": "Bridgecast UI v2 \u2014 wireframes & component library",
+  "launch": {
+    "view": "canvas",
+    "page": "wire"
+  },
+  "pages": [
+    {
+      "id": "wire",
+      "name": "1 \u00b7 Wireframes"
+    },
+    {
+      "id": "foundations",
+      "name": "2 \u00b7 Foundations"
+    },
+    {
+      "id": "components",
+      "name": "3 \u00b7 Components"
+    },
+    {
+      "id": "home",
+      "name": "4 \u00b7 Home (option B)"
+    }
+  ],
+  "boards": {
+    "Wire-Console-A.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Console A \u00b7 timeline under Program",
+      "page": "wire"
+    },
+    "Wire-Console-B.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Console B \u00b7 timeline full width",
+      "page": "wire"
+    },
+    "Wire-Home.dc.html": {
+      "x": 0,
+      "y": 1120,
+      "w": 1440,
+      "h": 1000,
+      "title": "Home",
+      "page": "wire"
+    },
+    "Wire-Layout-Dialog.dc.html": {
+      "x": 1520,
+      "y": 1120,
+      "w": 760,
+      "h": 800,
+      "title": "Layout dialog",
+      "page": "wire"
+    },
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1600,
+      "h": 3150,
+      "title": "Foundations \u00b7 Untitled UI \u00b7 light and dark",
+      "page": "foundations"
+    },
+    "Components-Light.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 6940,
+      "title": "Components \u00b7 Untitled UI \u00b7 light",
+      "page": "components"
+    },
+    "Components-Dark.dc.html": {
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 6940,
+      "title": "Components \u00b7 Untitled UI \u00b7 dark",
+      "page": "components"
+    },
+    "Home-B-Standby.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1536,
+      "h": 1060,
+      "title": "Home B \u00b7 nothing on air",
+      "page": "home"
+    },
+    "Home-B-OnAir.dc.html": {
+      "x": 1616,
+      "y": 0,
+      "w": 1536,
+      "h": 1060,
+      "title": "Home B \u00b7 on air",
+      "page": "home"
+    },
+    "Home-B-FirstRun.dc.html": {
+      "x": 3232,
+      "y": 0,
+      "w": 1536,
+      "h": 1060,
+      "title": "Home B \u00b7 first run",
+      "page": "home"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Wire-Console-A.dc.html",
+    "Wire-Console-B.dc.html",
+    "Wire-Home.dc.html",
+    "Wire-Layout-Dialog.dc.html",
+    "Components-Light.dc.html",
+    "Components-Dark.dc.html",
+    "Home-B-Standby.dc.html",
+    "Home-B-OnAir.dc.html",
+    "Home-B-FirstRun.dc.html"
+  ],
+  "notes": {},
+  "designSystems": []
+}
