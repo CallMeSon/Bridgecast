@@ -40,7 +40,7 @@ checked, or not); they are not verified against `main`. Fix a row when you know 
 | [2026-11-29-performance-pass.md](2026-11-29-performance-pass.md) | Performance pass: leaks and idle cost | DONE | all 7 steps checked |
 | [2026-12-04-ui-library.md](2026-12-04-ui-library.md) | UI library migration: plan for steps 2 to 6 | UNKNOWN | 50 of 50 steps unchecked |
 | [2026-12-05-ppt-mirror-capture.md](2026-12-05-ppt-mirror-capture.md) | Cursor-Free PowerPoint Capture (Mirror Window) Implementation Plan | UNKNOWN | 0 of 0 steps unchecked |
-| [2026-12-08-dev-workflow.md](2026-12-08-dev-workflow.md) | Dev workflow (inventory, CI gate, skills) Implementation Plan | IN PROGRESS | Phase 1 in PR `chore/dev-workflow-phase-1`; phases 2 and 3 follow |
+| [2026-12-08-dev-workflow.md](2026-12-08-dev-workflow.md) | Dev workflow (inventory, CI gate, skills) Implementation Plan | IN PROGRESS | Phase 1 merged (#10); phase 2 (FEATURES.md and its CI check) in PR `chore/dev-workflow-phase-2`; phase 3 follows |
 
 ## Blocked e2e suites
 
