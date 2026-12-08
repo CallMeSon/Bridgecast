@@ -66,7 +66,7 @@ Selain yang ada di 3a:
 
 ## 9. Spike, pengujian, dokumen
 
-### Spike Linux (kode dibuang; hasil di `docs/superpowers/notes/libreoffice-spike.md`)
+### Spike Linux (kode dibuang; catatan spike dihapus 2026-12-09, lihat git history)
 1. Slide show jendela dari dokumen tersembunyi: ukuran = Canvas, XID didapat, ter-capture `desktopCapturer`, tidak mencuri fokus, tidak di taskbar.
 2. Hitungan langkah lewat `gotoNextEffect` dan listener akurat untuk On Click, After Previous, transisi.
 3. Audio video di slide masuk ke `PULSE_SINK` dan tertangkap dari monitor sink.
