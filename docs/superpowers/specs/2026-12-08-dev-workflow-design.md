@@ -226,6 +226,66 @@ Lokasi: `.claude/skills/bridgecast-ui/SKILL.md`. Polanya meniru `fikes-web-desig
 
 Detail daftar komponen dan contoh kode diisi builder dari kode nyata, bukan dikarang.
 
+**Aturan Untitled UI (disetujui owner 2026-12-08).** Penyebab yang ditemukan di `ui-v2`: Untitled UI
+di-copy ke repo (bukan paket npm), jadi agent hanya melihat komponen yang sudah ada di
+`components/ui-v2`; brief migrasi menyuruh port manual dari clone repo; `components/ui` (Base UI) dan
+`components/ui-v2` hidup bersama dan `components.json` mengarahkan alias `ui` ke Base UI; aturan owner
+hanya ada di chat.
+
+- **Katalog** `docs/ui/untitled-catalog.md`: setiap komponen Untitled UI React (base + application)
+  dengan status `in repo` (path) | `available` (perintah add) | `not used` (alasan). Wajib dicek
+  sebelum membuat komponen apa pun.
+- **Tambah hanya lewat CLI**: `npx untitledui@latest add <nama>`, hasilnya di `components/ui-v2`.
+  Modifikasi yang diizinkan setelah add: ikon ke `@untitledui/icons` (atau custom SVG fallback yang
+  mengikuti gaya Untitled bila tidak ada di set gratis; ikon Untitled CLI bawaan dilarang) dan
+  token warna dari tema. String kelas tampilan tidak diedit.
+- **State boleh, tampilan tidak**: perilaku dan state diubah lewat props atau wrapper di luar file
+  komponen. Perubahan tampilan komponen Untitled = perubahan desain, wajib persetujuan owner dan
+  tercatat di bagian "Design changes" PR.
+- **Guard test**: import `react-aria-components` di luar `components/ui-v2` membuat test gagal
+  (primitive selalu lewat komponen Untitled). Daftar pengecualian eksplisit dengan alasan.
+- **Galeri komponen**: setiap komponen `ui-v2` masuk visual regression (fase 4b) dalam state utamanya,
+  sehingga perubahan kelas tampilan menjadi diff.
+**Aturan taste (disetujui owner 2026-12-08).** UI terlihat "generated" karena agent menyusun layar
+sendiri dengan default generik. `DESIGN.md` kuat di token tapi tidak punya pola komposisi, mockup
+yang disetujui (`.superpowers/ui-v2-canvas/ds2`) ada di folder gitignored sehingga worker tidak
+melihatnya, tidak ada daftar larangan, dan tidak ada pembanding.
+
+- **Layar referensi**: `docs/ui/reference/` berisi screenshot layar yang disetujui (light dan dark)
+  dan salinan mockup `ds2` yang di-commit. Layar baru atau yang diubah wajib menyebut referensi
+  terdekat dan mengikutinya.
+- **Komponen pola**: komposisi siap pakai (`PanelSection`, `SettingsRow`, `ToolbarRow`,
+  `DialogFooter` dengan Save/Cancel, dst.) di atas komponen Untitled. Agent merakit dari pola, tidak
+  men-style sendiri. Dibangun saat migrasi dilanjutkan (bagian dari rencana migrasi); skill
+  menyebutnya begitu ada.
+- **Daftar larangan di `DESIGN.md`**: nilai arbitrer Tailwind (`p-[13px]`, `text-[15px]`), shadow
+  atau gradient di luar token, card di dalam panel, teks penjelasan tambahan, ikon di setiap label,
+  radius di atas token. Yang bisa dicek mesin (nilai arbitrer, gradient, shadow non-token) dicek
+  guard test.
+- **Mockup dulu**: layar baru atau perubahan besar butuh mockup yang disetujui owner sebelum coding.
+- **Critique sebelum PR**: PR UI melewati critique (skill `impeccable`, mode critique) terhadap
+  referensi, lalu screenshot before/after di PR. Visual regression menjaga sesudahnya.
+
+**Ikon (disetujui owner 2026-12-08).** Sumber utama: `@untitledui/icons` versi gratis (line, grid 24,
+stroke 2). Menggantikan Phosphor yang dipilih spec `ui-v2` (`dd97441`); penggantian 17 file Phosphor,
+guard test, dan bagian Icons di `DESIGN.md` dikerjakan saat migrasi dilanjutkan. State live yang dulu
+memakai Phosphor `fill` memakai shape atau badge terisi. Tidak ada pack lain (Phosphor, Lucide,
+dst.) di UI baru.
+
+Fallback bila ikon tidak ada di set gratis (diputuskan owner 2026-12-08): **ikon custom yang dibuat
+mengikuti gaya Untitled**, bukan pack lain.
+- Lokasi: `src/renderer/src/components/icons/custom/`, satu file per ikon, di-export bersama ikon
+  Untitled dari satu modul ikon supaya pemakai tidak tahu bedanya.
+- Gaya wajib: `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `strokeWidth` 2,
+  `strokeLinecap` dan `strokeLinejoin` `round`, padding visual ~2 px seperti ikon Untitled; API sama
+  (`size` default 24, `color`, `className`, `aria-hidden`).
+- Sebelum membuat: cek nama dan sinonim di set Untitled gratis; catat di PR bahwa ikon tidak ada.
+- Persetujuan: setiap ikon custom tampil di galeri ikon berdampingan dengan ikon Untitled tetangganya
+  (screenshot di PR, light dan dark, 16/20/24 px) dan disetujui owner; galeri masuk visual regression.
+
+- **Satu library**: saat migrasi dilanjutkan, alias `ui` di `components.json` dipindah ke `ui-v2` dan
+  Base UI dihapus bertahap (bagian dari rencana migrasi, bukan workflow ini).
+
 ### 5.8 Struktur dokumen panduan agent
 
 - `AGENTS.md` (baru) jadi panduan utama untuk semua agent: "Start here" (baca `FEATURES.md`, muat

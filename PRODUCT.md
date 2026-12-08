@@ -1,6 +1,9 @@
 # Product
 
 Name: Bridgecast. Tagline: From slide to screen, live. Brand and voice: `docs/brand/`.
+Version at writing: 0.4.1. Per-feature behaviour lives in [`FEATURES.md`](FEATURES.md); this file
+says who the product is for, what it must never do, what is in and out of scope, and the rules
+every screen follows.
 
 <!-- impeccable:product-schema 1 -->
 
@@ -8,89 +11,162 @@ Name: Bridgecast. Tagline: From slide to screen, live. Brand and voice: `docs/br
 
 web
 
-(Electron desktop app for Windows; the UI is a web renderer. One operator window plus a borderless fullscreen output window on a second display.)
+(Electron desktop app; the UI is a web renderer. One operator window plus a borderless fullscreen
+output window on a second display, and optional network outputs.)
+
+### Support matrix (decided 2026-12-08)
+
+| Platform | Level | Installer | Decks that play Native | Notes |
+|---|---|---|---|---|
+| Windows 10/11 | **Main**: every release is field-checked here | NSIS `.exe`, auto-update | PowerPoint (COM) | WebView2 for web decks; keyboard hook for exclusive clicker keys |
+| Linux (X11, or Wayland via Xwayland) | **Supported**: release builds, automated tests run here | AppImage, `.deb`, auto-update | LibreOffice Impress | GNOME HDMI desktop guard; Chrome optional for web decks |
+| macOS 13+ | **Beta**: built and shipped, not field-checked, may lag | `.dmg` (no update UI) | PowerPoint for Mac (helper) | Keynote or LibreOffice fallback for import |
+
+A release is a version whose Windows and Linux artifacts are attached to the same `vX.Y.Z`
+(`node scripts/release.mjs --check X.Y.Z`). macOS builds are attached when they pass; a missing
+macOS build never blocks a release.
 
 ## Users
 
-- Event operators who run the slides at a live event: both professional AV technicians or event vendors (multimedia/LED crews handling many events and clients) and non-specialist client staff or committee members running their own internal events. The UI must be safe for the less experienced operator without slowing down the expert.
-- Their job: keep the right slide on the projector or LED screen for every speaker in an event, often under time pressure, in a dark venue, while speakers may drive slides themselves with a presentation clicker.
-- Without this product they switch between PowerPoint windows so the screen capture or projector shows the right deck (spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md).
+Ranked: the second persona sets the safety bar, the first sets the speed bar.
+
+1. **AV technician / event vendor**: runs many events and clients, knows broadcast terms, drives
+   everything from the keyboard, needs speed and network outputs (OMT/NDI to vMix or OBS).
+2. **Client staff or committee member**: runs their own internal event once in a while, under
+   pressure, in a dark room, often with a speaker holding a clicker. Must not be able to put a
+   wrong thing on screen by accident.
+
+Their job: keep the right slide on the projector or LED screen for every speaker in an event.
+Without Bridgecast they switch between PowerPoint windows, and the audience sees the desktop or
+the wrong deck.
 
 ## Product Purpose
 
-- Keep every deck of an event in one library and show the live slide ("Program") fullscreen on a second display over HDMI (Windows Extend mode), controlled from one operator window.
-- Success: the audience never sees desktop, wrong slides, black flashes, or the next speaker's deck by accident; the operator always knows what is on air and what comes next.
+- Keep every deck of an event (PowerPoint, PDF, video, image, web page) in one library and put the
+  live slide ("Program") on the HDMI output and the network outputs, controlled from one operator
+  window with keys or a clicker.
+- **Never on screen** (hard rules, guarded by tests where possible): the desktop, a black flash,
+  a wrong slide, the next speaker's deck by accident, an error page, the operator's own display.
+- The operator always knows what is on air and what Next will do.
 
 ## Positioning
 
-- Not "PowerPoint on a second screen": PowerPoint (or pdf.js) is used only at import time to convert slides to images; during the show the app renders Program itself and behaves like a broadcast program bus: LIVE / FROZEN / BLACK / KV / STANDBY tally, Cut or Fade, Freeze that holds the output while the operator previews other slides, a key visual hold image, and no separate Preview bus (Next/Prev change Program directly).
-- Runs offline, with one exception: a web deck (below) needs the network while it loads and plays. The output never moves onto the operator's own display.
+- Not "PowerPoint on a second screen": Bridgecast owns the Program output and behaves like a
+  broadcast program bus: tally LIVE / FROZEN / BLACK / KV / STANDBY, Cut or Fade, Freeze as a
+  preview, a key visual hold image, no separate Preview bus.
+- Offline by default. A web deck is the only part of a show that needs the network, and it is
+  guarded by a ready gate before air and HOLD while live.
+- Free, shared with other operators. Not sold.
+
+## Scope
+
+In scope (details per feature in `FEATURES.md`):
+
+- Events: create, open in tabs, Home browser, archive, **rename and delete (to build, decided
+  2026-12-08)**, per-event canvas and outputs.
+- Decks: import PPTX/PPT/PDF/video/image, web pages, sections, reorder by drag or Alt+Up/Down,
+  Native / Vector / Still playback, Edit in PowerPoint and Revert.
+- Show control: Next/Prev, Freeze, Black (with Undo), KV, Off air, deck and section jumps, auto
+  advance, clicker keys in the background.
+- Outputs: HDMI, OMT, NDI, canvas size, Fit / Fill / Stretch, sound routing, deck and master
+  volume, audio mixer and meter, monitor device.
+- Workspace: dockable panels, layout presets and saved layouts, pop-out windows, program zoom,
+  light/dark theme, accent colour, reduce motion, first-run tour, auto-update.
+
+Non-goals (will not be built unless this file changes):
+
+- A second output with different content; a separate Preview bus.
+- Remote control from other devices (phone, tablet, web).
+- Transcript, speech-to-text, timers, nested sections.
+- Canva link import, Canva OAuth or a cloud service (cancelled 2026-10-31; Canva plays as a web
+  deck).
+- Accounts, cloud sync, analytics or telemetry.
+- Editing slide content inside Bridgecast (Edit in PowerPoint only).
 
 ## Operating Context
 
-- Workflow: create an event (starts empty), import .pptx/.ppt/.pdf by button or drag and drop (per-file progress), reorder and rename decks, set an optional KV (key visual) image per event, connect HDMI and choose the target display, then run the show with keys or clicker.
-- Controls: Space / Right / Down / PageDown = Next, Left / Up / PageUp = Prev (Down and Up are for clickers that send arrow keys), F = Freeze, B or "." = Black, K = KV, N = Next section, Shift+N = Prev section, D = Next deck, Shift+D = Prev deck (D / Shift+D work for every deck; on a live web page Next/Prev go to the page, so the keys that leave it are D, Shift+D, N, Shift+N, B and K). Keys work while a Bridgecast window has focus. In the background, with Settings > Clicker on (default) and something on air, the picked clicker keys (default PageDown, Right, Down = Next; PageUp, Left, Up = Prev; B, ".", F5, Esc = Black, off by default) still drive the Program: on Windows they are taken from every other app by a keyboard hook (`key-bridge`; injected keys from vendor clicker software included; not while an app running as administrator is focused), elsewhere and as fallback by global shortcuts that some apps can still bypass. Off air (STANDBY) the keys belong to other apps. The header chip says Clicker, Keys taken, Keys free or Clicker off, and one click turns the feature off or on.
-- Auto advance to the next deck is off by default so a clicker stops at the end of the live deck; it is a saved switch.
-- Freeze holds the output while the operator moves a preview; unfreeze keeps the held slide live and returns the position to it (changed 2026-10-08 at the user's request; before, unfreeze took the preview live).
-- HDMI can disappear mid-show: the output hides and returns when the same display reconnects.
-- Environment: Windows 11, PowerPoint installed for PPT/PPTX import (COM), offline, NSIS installer. Field checklist: docs/test-checklist.md.
+- Workflow: create an event, import decks (button or drag and drop), order them, set a KV, connect
+  HDMI and choose the display, then run the show with keys or a clicker.
+- Keys: Space / Right / Down / PageDown = Next; Left / Up / PageUp = Prev; F = Freeze; B or "." =
+  Black; K = KV; N / Shift+N = next / previous section; D / Shift+D = next / previous deck. On a live
+  web page Next/Prev go to the page; D, Shift+D, N, Shift+N, B and K leave it.
+- Venue: dark room, time pressure, HDMI that can disappear mid-show, sometimes no internet.
 
-## Capabilities and Constraints
+## Cross-app UX rules
 
-- Input: .pptx, .ppt, .pdf (macOS: a .pptx/.ppt is first converted to PDF in main with Microsoft PowerPoint (exports the PDF itself, added 2026-11-26), else Keynote, else LibreOffice, then imported as a PDF deck; with PowerPoint for Mac on macOS 13+ (added 2026-11-26) the deck is stored as a PowerPoint deck and plays Native through the helper `native/mac-ppt-bridge` (AppleScript drives a windowed slide show, the window is captured and cropped below its title bar, PowerPoint-only sound comes through ScreenCaptureKit and a Unix socket; known gap: PowerPoint's own playback on the Mac is not muted (unlike Windows), so it also sounds directly on the macOS default output, where deck volume, master, Mute, Black and KV do not reach it, Screen & System Audio Recording is required, Edit in PowerPoint is Windows only; spec docs/superpowers/specs/2026-11-26-mac-native-slideshow-design.md), otherwise Vector only, no animations; the PowerPoint file is kept as original.*; the first import asks for the Automation permission for PowerPoint or Keynote; not verified on a real Mac), always also converted to PNG slides (1920 px wide) with speaker notes; the PNG is the fallback. Each deck plays as Native (PowerPoint decks: the real slide show in a window, captured into every output, so animations, video and sound inside slides play; Next walks click steps; Windows with PowerPoint, and macOS 13+ with PowerPoint for Mac, not verified on a real Mac), Vector (PDF and static decks: drawn sharp from the PDF) or Still images. Chips: Native · Opening / Ready / Fallback, Vector, Still images. If PowerPoint crashes or hangs while live, the output shows the PNG of the same slide (never black, never the desktop) with "PowerPoint is not responding..."; the slide show returns to native once PowerPoint is back (Resume PowerPoint when its session is already open). Edit in PowerPoint (deck menu) opens a working copy and re-exports on every save; a save while the deck is live waits ("Changes apply when this deck leaves air.") until it leaves air or Apply now; Revert returns to the imported file, and original.* is never modified. Implemented 2026-10-31 and verified on Linux with a fake engine only (`npm run test:e2e:native`); the PowerPoint bridge, window capture and sound pipe are unverified on Windows (docs/test-checklist.md, "Putar PPT asli"). Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md. Linux (X11, or Wayland through Xwayland) uses the same Native / Vector / Still images modes through LibreOffice Impress (bridge `native/lo-bridge`, a private PulseAudio sink `pptshare_lo` for its sound, Edit in LibreOffice with a save warning); on Wayland without Xwayland the app says LibreOffice slide shows need X11 and decks play Vector or Still images; a video inside a slide plays its sound but its picture is not captured. Spec: docs/superpowers/specs/2026-10-27-libreoffice-linux-design.md; not yet verified end to end, see docs/test-checklist.md, "Putar PPT di Linux (LibreOffice)". Linux (X11, or Wayland through Xwayland) uses the same Native / Vector / Still images modes through LibreOffice Impress (bridge `native/lo-bridge`, a private PulseAudio sink `pptshare_lo` for its sound, Edit in LibreOffice with a save warning); on Wayland without Xwayland the app says LibreOffice slide shows need X11 and decks play Vector or Still images; a video inside a slide plays its sound but its picture is not captured. Spec: docs/superpowers/specs/2026-10-27-libreoffice-linux-design.md; verified only on the dev machine's Linux, see docs/test-checklist.md, "Putar PPT di Linux (LibreOffice)".
-- One output (HDMI, second display) with the Program content. Network output: OMT and NDI (see below). Removed or out of scope: a second output with different content, transcript or speech-to-text, timer, nested sections, remote control from other devices.
-- HDMI desktop guard (Linux GNOME only, 2026-11-27): while HDMI shows, laptop actions must not change that screen, so the app turns off, through `gsettings`, the Super key (Activities), hot corners, the app grid and overview shortcuts, show desktop and Super+P, and keeps the display awake. It is automatic, with no setting. The settings come back when HDMI stops showing (off, hidden or error) and on quit; after a crash or power cut they come back at the next start (originals are saved in `<userData>/desktop-guard.json` before anything changes). A setting the user changes meanwhile is left alone, and a `gsettings` failure is only logged and never blocks the output. Known limits: the three-finger touchpad swipe cannot be blocked; notifications, Alt+Tab, other desktops, Windows and macOS are not covered; OMT and NDI are offscreen and unaffected; two copies with different data folders (development and installed) running together can restore each other's settings. Not yet verified with a real second display. Spec: docs/superpowers/specs/2026-11-27-hdmi-desktop-guard-design.md.
-- Sections (2026-10-12): optional dividers in the deck list (Add section, rename, move, remove; the deck menu has Add section above). A section is a boundary for auto advance: the clicker stops at its last slide and Up next shows "End of section". N / Shift+N jump to the next / previous section and go live at once (while frozen they only move the preview). Spec: docs/superpowers/specs/2026-10-12-sections-design.md.
-  - Events with sections should not be edited in a build older than 2026-10-12: it does not shift section positions when decks move or are removed, so section boundaries drift (no deck is lost).
-- Video slides (shipped 2026-10-09): an animated page imported as a folder of `page-NN.png` + `page-NN.mp4` (drop the folder on the app) plays once when it goes live and holds its last frame. Black or KV off shows the end frame again. A single MP4, M4V, WebM, MOV or MKV file can also be added directly (Add files, drag and drop, or New event): one file becomes one deck with one video slide, named after the file, with a poster taken from a frame near the start. Only H.264 MP4 or WebM play (MOV/MKV depend on their codec); anything else is refused at import with a message instead of failing on air. Audio plays on the HDMI output, with an audio device choice and Mute all. Video slides carry a play mark in the strip and in Up next. Canva import comes next. Spec: docs/superpowers/specs/2026-10-09-video-slides-design.md; direct import: docs/superpowers/specs/2026-11-17-video-file-import-design.md.
-- Image slides: a PNG, JPG, WebP, GIF, BMP or AVIF file can be added the same way; one image becomes one deck with one slide (converted to PNG on import, animated images keep their first frame).
-- Canvas (2026-10-27): the output has a canvas size, default 1920×1080 per machine (header Canvas chip popover) with an optional override per event (Controls > Deck settings, "Canvas for this event…"). Presets 1920×1080, 3840×2160 and 1280×720, Match HDMI display, or Custom; each side is 320–7680 px and rounded down to an even number, at most 3840×2160 pixels in total (so 7680×1080 is allowed). Changing it while a slide is on air asks for confirmation. Slides are drawn into the canvas and the canvas is scaled to the HDMI window. Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md.
-  - New event (2026-11-17, asked for by the user so an event is "ready when it is used"): the dialog has a Canvas list (Default, the presets, Match HDMI display, Custom size) and three Outputs switches (HDMI, OMT, NDI) that start from what is on now on this PC. The canvas is the event's override. The outputs are saved per event (`EventMeta.outputs`) and applied to this PC's output settings when the event becomes the output's event (the air event): at once when nothing else owns the output, otherwise at its first take, the same rule as the canvas. A switch the operator flips in the Output panel is remembered by the event that owns the output. Events without saved outputs (made before this, or through the API without options) leave the outputs as they are. HDMI that cannot turn on (no second display) stays off and the event keeps its wish. Automated: `npm run test:e2e:new-event` (fake OMT/NDI); HDMI switching by an event is not verified with a real second display.
-- Fit, Fill, Stretch (2026-10-27): each deck chooses (deck menu, "Display mode") how its slides fill the canvas: Fit (whole slide, black bars), Fill (crops to cover) or Stretch (distorted). Default Fit. The KV is always Fit and strip thumbnails stay Fit. Changing it for the live deck updates the output at once and never replays a video slide.
-- Deck and master volume (2026-10-27): every deck has a volume (0–400, since 2026-12-03; was 0–200 from 2026-11-27; above 100 boosts and can distort loud parts) and a mute (deck menu, "Sound…"), and the Sound chip popover in the header has a master volume next to Mute all. Sound is the deck volume times the master volume, 0 when either is muted; a change is smooth and does not replay the live video. The output's sound goes through the Web Audio API; if that is unavailable it falls back to the video's own volume. Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md. The transport bar has a mute and a level (0–400) for the deck on air, never the selected deck; both are saved to that deck, so a mute stays on its next take. Volume controls (2026-12-05, user): the mouse wheel over a level (the slider or its number, also a mixer fader) changes it, up is louder, 5 per notch and 1 with Shift (touchpad deltas add up; Ctrl+wheel stays Program zoom; a disabled level ignores it); the number is a field (click, type a percentage, Enter or leaving applies it, Escape or non-numeric text restores it, clamped to 0–400 for decks and 0–100 for the master), it goes through the same preview and 150 ms save as the slider, and what was typed is never applied to another deck when the deck on air changes. The level of the deck on air is set only in the transport bar (the Deck settings panel has no Volume or Mute deck row, user, 2026-12-05); a deck that is not on air is set in its menu ("Sound…") or in the Audio mixer. The boost hint is the tooltip of the transport level above 100%. Spec: docs/superpowers/specs/2026-11-27-live-sound-controls-design.md.
-  - Settings, events and decks saved with these fields should not be edited in a build older than 2026-10-27: it does not know the canvas, Fit, deck volume or master volume, so it drops them the next time it saves and everything returns to 1920×1080, Fit and full volume (no deck or slide is lost).
-  - A build older than 2026-11-27 cuts a deck volume above 100 down to 100 when it saves.
-- OMT output (2026-10-27): Program, with its sound, can also be sent over the LAN with Open Media Transport so vMix 29+ and OBS 31+ (with the OMT plugin) can take it as a source (Resolume: best effort, unverified). The libraries libomt and libvmx are MIT-licensed and ship in the installer. The picture size is the canvas size; frame rate 30 (default) or 60; the source name is shown to receivers as "HOSTNAME (NAME)". OMT works with or without HDMI: it has its own offscreen renderer. Changing the canvas, frame rate or name restarts the sender, so receivers may lose the picture for a moment (the real gap is still to be measured). Sound route (Sound chip popover): Local device, OMT or Both. Rule: exactly one window plays the sound on this PC (the HDMI window while it shows, otherwise the OMT window while OMT runs); route OMT silences this PC, Local keeps it off the network. Windows asks to allow Bridgecast through the firewall the first time OMT is switched on. Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md; spike numbers: docs/superpowers/notes/omt-spike.md.
-- NDI output (removed 2026-10-08 for SDK licensing; re-added 2026-10-27): the same Program, with its sound, can also be sent as an NDI source, alone or together with OMT, so vMix, OBS (DistroAV) and NDI Monitor can take it (not yet verified on Windows or with a real receiver; see docs/test-checklist.md). The NDI Runtime is never bundled with Bridgecast: the Windows installer downloads it from ndi.video when it is missing (intended: signature checked, and if the download fails the install continues without NDI and the app says the runtime is not installed; not yet verified on Windows, see docs/test-checklist.md). OMT and NDI share one offscreen renderer and one frame clock. The frame rate setting (30 or 60, stored as omt.fps) applies to every network protocol, so changing it restarts both senders and receivers may lose the picture for a moment. The sound route labels are Local device, Network and Both; Network and Both send the sound to every network protocol that is on, and the rule of exactly one window playing on this PC is unchanged. Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md; plan: docs/superpowers/plans/2026-10-27-ndi-output.md.
-- Canva import (planned 2026-10-09, cancelled 2026-10-31 by the user): no Canva link import, OAuth or Cloudflare Worker will be built. Canva decks are played through the in-app browser instead (web decks, below). The old spec and plan stay in docs/superpowers/ for reference only.
-- Web decks (2026-10-27, code done, not yet verified on Windows or with real Canva): a deck can be a web page (Canva in present mode, YouTube, any https page) added with Add web page. Each web deck is one hidden page whose picture and sound are captured into the HDMI output, the OMT/NDI output and the operator monitor, so every output shows the same page position. Chips: Loading, Ready, Error, HOLD. A page can only go on air once it is Ready (the ready gate: a captured frame has arrived); "Web page not ready" otherwise. Prepare window (deck menu, Prepare…): the operator clicks and types in the page (login, Present, close pop-ups) while it is not on air or while the output is frozen; while it is live and not frozen the window refuses clicks and typing unless Interact is on ("On air. Turn on Interact to click and type in the page.")). The Prepare window is a small browser: Back, Forward, Reload (Stop while loading), Home (the deck address), an address field and a More menu. View: Fit draws the whole page in the window, 100% draws one page pixel per screen pixel and pans by drag, wheel, arrow keys or a mini-map (the Map button hides it). Interact (on by default for a page that is not on air; on air it is turned on by a press, and it goes off when the deck goes live, leaves air, or the Prepare window closes) switches between looking and clicking or typing in the page. On air with Interact on, the clicks reach the audience: the banner says so, and Esc turns Interact off. The operator monitor has the same Interact switch on the live page (Program, next to the tally), with a banner "INTERACTING: your clicks reach the audience. Esc to stop."; Esc sends one Escape to the page and releases the keyboard, F6 moves to the address field. The page zoom (More menu, 50% to 200%) changes the page itself, so every output shows it; it is saved per deck, refused while the page is live and not frozen, and labelled as changing the output. A tally frame and the status line say Not on air, Frozen or Live. The window remembers its size and position per PC. Known limit: the page's native pop-up lists (a <select>, date pickers, autofill) are not drawn in the preview; use the keyboard (focus the field, then the arrow keys) instead. Live, Next/Prev (and a clicker) are forwarded to the page as one arrow key per press and never move the deck position, so leaving a web page is always deliberate: D / Shift+D (or picking another deck). The page blocks ads and trackers (Ghostery lists, cached on disk, best effort and never blocks the show; `PPT_ADBLOCK=0` turns it off). The page is a normal browser profile for the whole machine (one saved login for all web decks; the user agent is Chrome's, without the Electron and app tokens); "Sign out of all websites" (Prepare, More menu) clears it and is refused while a web page is on air. A live page cannot open pop-ups or ask for the camera, microphone, location or notifications; downloads are cancelled; only http and https addresses load.
-  - The only part of a show that needs the network. Guards: the ready gate before the take, and HOLD while live. HOLD (button state "Resume web", chip HOLD) starts, by events only (no connection polling), on a failed main-frame load, a crashed page, an unresponsive page (Chromium's own hang detection first, then 5 s more), or an ended capture track. Reload, Back, Forward or Edit URL on the live page (not frozen) go to HOLD first and only then navigate, so the audience never sees the page reload or an error page. The output then keeps the last good frame (a copy of the last frame shown on top of the paused stream, also when the capture track ends; verified on Linux/xvfb only), and the operator decides: take another deck, K or B, or Resume web once the page is Ready again. HOLD never ends by itself, and K or B off is refused while the page is not Ready, so a failed page never comes back on air. A page that is already loaded keeps showing as is when the internet drops; HOLD comes with the next failed load (for example Reload).
-  - One event is on air. Tabs and Home never change the output, including the canvas and the KV: the on-air event's tab cannot be closed (no ×, Delete is ignored) and is reopened if it goes missing, and switching tabs or opening Home leaves the output, the canvas and the take as they are. The air event changes only when a slide, KV or web page of another event is taken. Off air (Home banner and, on the console, the header, left of the Settings gear (moved out of Controls 2026-11-17), after a centred modal alert (Base UI AlertDialog; Esc and Cancel close it, a click outside does nothing, focus returns to the Off air button, no show key reaches the console or Home while it is open, pop-outs included) titled "Take <event> off air?" with the text "The output goes to STANDBY.", a destructive "Take off air" button and Cancel, which has the initial focus; 2026-12-05) is the only way, besides taking another event's slide, KV or Black, to change the air state from Home or the tabs; it returns the output to STANDBY, never Black, and keeps the event's position (decided by the user, 2026-11-06). Since 2026-11-17 the app always starts on Home with no event tab open (tabs are not brought back from the last run), and the Home button only opens Home: it does not switch back to the console (a tab, an event card or "Back to console" does). Recent uses the last-opened time of each event.
-  - Sound: Settings > Sound holds the audio device ("Default (Windows)", "Default (system)" on Linux and macOS, or a named device; the private LibreOffice sink `pptshare_lo` is never listed), Monitor device (2026-11-27: "Same as output device" or a named device; where Monitor, the headphones button, plays; the audience never hears it, and if it is not connected Monitor plays on the output device; the Sound chip popover has the same picker) and Sound to (Local device, Network, Both). The transport sound button mutes the output sound (HDMI, native PowerPoint, web decks and the network sound). Windows device lists, unplug and default-follow behavior are unverified; see docs/test-checklist.md.
-  - Switching to another event does not change the output: a live web page stays on air with its host window until a slide of another deck is taken.
-  - Limits: a captured page has no focus (`document.hasFocus()` is false), Windows may occlude hidden windows (the app turns the CalculateNativeWinOcclusion feature off), Google sign-in may refuse an embedded browser (use the Canva email sign-in), DRM video does not play, a Prepare window only works for decks of the open event, and on Windows a page window can be clamped below the canvas size (the operator then sees a warning above Program). Verified on Linux/xvfb only so far (automated: `npm run test:e2e:web`); the Windows and real-Canva checks are in docs/test-checklist.md. Spec: docs/superpowers/specs/2026-10-27-web-source-design.md; spike: docs/superpowers/notes/web-source-spike.md.
-- First run (2026-11-06): with no events yet, a tour opens once: three cards (what Bridgecast is, the output states, the first step), then three spotlights on New event, Add files and Add web page. Skip or Escape ends it for this machine; Settings > About > Show the tour again replays it. While it is open it owns the keys: Space, arrows, F, B, K and N do nothing to the Program. An install that already has events never sees it. Plan: docs/superpowers/plans/2026-11-06-app-tour.md.
-- Auto-update (2026-11-16): Bridgecast checks GitHub for a newer stable release at start and every 6 h, silently on failure. A header chip, a popover under the header and a Settings > About block announce the version and its plain release notes. Since 2026-11-17 no operator action is needed: the update downloads by itself while nothing is on air (a version found during a show waits until the Program is off air; the operator may still click Download) and installs when Bridgecast is closed with nothing on air. "Restart and install" installs at once; it is refused while anything is on air, and closing the app while on air never installs. A version can be skipped, also after its download. `BRIDGECAST_NO_UPDATE_CHECK=1` switches the check off; dev builds and macOS show no update UI. Since 2026-11-17 (asked for by the user) a Linux `.deb` install updates the same way: it checks, downloads the newer `.deb` in the background and installs it with `dpkg` on "Restart and install" or when the app is closed, which asks for the administrator password; check and download were run against the real 0.1.4 release from a `.deb`-type build, the `dpkg` install step was not. `.deb` installs of 0.1.4 or older have no updater and need one manual install first. Status: verified on Linux with a fake engine only (`npm run test:e2e:update`); the real download, hash check and NSIS/AppImage install are NOT verified on Windows (see the "Auto-update (Windows and Linux AppImage)" section of `docs/test-checklist.md`). Plan: `docs/superpowers/plans/2026-11-16-auto-update.md`.
-- Terminology: event, deck, slide, Program (PGM), Next, Prev, Freeze, Black, KV, Cut, Fade, tally states LIVE, FROZEN, BLACK, KV, STANDBY.
-- UI language: English (done 2026-10-08; the user decided the UI should be English "to be more universal", since the app is shared for free with other operators). Broadcast terms stay as they are. Panel and label names (2026-11-01): header with Home (grid icon), open-event tabs (up to 8, with an icon-only live tag on the on-air tab) and New; Home (event browser with Recent, All and Archive, search, filter and grid or list view; Archive and Unarchive in the card menu); Decks (library panel, with the Key visual (KV) block), dockable panels (see Dockable layout): Program (locked), Decks (library with the Key visual (KV) block), Slide strip, Up next (with "Preview" while frozen), Deck settings (Transition and the deck options), Notes and Audio; the View chip in the header (layout icon, no word) switches layouts and reopens panels; since 2026-11-19 the output settings are header chips with popovers: HDMI, OMT, NDI, Sound, Canvas, with Frame rate and Send content only shared in the OMT and NDI popovers), Settings dialog (gear in header: Appearance, Sound, About), the transport sound button (mutes the output sound), Continue to next deck, Off air (Home on-air banner and the console header, with a modal alert). There is no Event menu any more: New and switching live in the header and Home.
-- Every user-facing error names the problem and the recovery action.
-- Light and dark themes, dockable panels (next bullet), settings and library stored locally per machine. Decided 2026-10-30 (user): the default theme follows the OS setting (before: dark default), and the accent colour is user-selectable from a set of soft colour templates (soft orange is the default, later amended 2026-11-01).
-- Dockable layout (2026-12-03, user-approved plan `docs/superpowers/plans/2026-11-28-dockable-layout.md`, spec `docs/superpowers/specs/2026-11-28-dockable-layout-design.md`; automated with `test:e2e:dock`, `test:e2e:popout` and `test:e2e:layouts`, not yet run on Windows with real second monitors, see docs/test-checklist.md): the operator console is a set of panels the operator can drag into any place, stack as tabs, resize by their edges, pop out into their own window (for example Audio on a second monitor) and close. Replaces the three fixed columns and their splitters (no splitter keyboard resize and no double-click reset any more). Program is locked: it has no tab, cannot be closed, moved, popped out or hidden, and nothing dropped on it stacks with it. Panel names: Program, Decks, Slide strip, Up next, Deck settings, Notes, Audio. A panel has no X on its tab; its header has two buttons, Pop out (Dock back in a pop-out) and one Close; a closed panel returns from View > Panels. Default layout looks like the old console (Decks left, Program with the strip under it, Up next above Deck settings / Notes / Audio on the right). Presets Default, Audio and Compact; the operator can save the current layout under a name (1 to 40 characters, preset names reserved), save changes to it, rename and delete it. The screen always keeps its last layout and open pop-outs across restarts; choosing another layout while the current one has unsaved changes asks Save as or Discard (a change of the active tab is not a change). Deleting the active saved layout leaves the screen as it is and shows "Default (modified)"; so does a screen whose saved layout can no longer be read at start. Reset layout (View, with a confirm) puts back the layout the screen started from and closes pop-outs. A layout from a newer version is read-only; an unreadable one is listed as broken and can only be deleted. A pop-out keeps working with the keyboard (Space, arrows, F B K N D, clicker) and it keeps updating (meters move) when the main window is minimised. A layout change never touches the Program, HOLD, what is on air or the sound. Files dropped on a pop-out are ignored. A key pressed in a pop-out is ignored while a dialog (Settings, New event, a layout dialog) is open in the main window; the clicker still steps. Known limit: a pop-out placed on the display chosen for HDMI sits behind Program while HDMI is on (it never covers it); bring the panel back through View > Panels. A reopened Decks or Slide strip comes back at its default size, not the size it had.
-- UI redesign decided 2026-10-30 and iterated 2026-10-31 (user), mockup in `mockups/operator-redesign/index.html`, brief in `.impeccable/surfaces/src-renderer-src-app-tsx.md`, rules in DESIGN.md: a flat docked editor window after the Rimo video-editor references (small radii, hairline rules, no floating cards; the first "rounded soft-app" reading was rejected). One state colour: the accent, chosen from six presets in a new Settings dialog (gear in the header, which also holds the theme with Auto, general options and machine settings); red and amber are removed. The Program column keeps everything under the monitor: one slim transport bar (Prev, position, Next, Freeze, KV, Black) and the slide strip as a timeline. The right panel has Info (Up next, Notes) and Controls (Transition, Deck settings, Output, Network) tabs. The header had a Light/Dark switch then; since 2026-12-05 (user, critique F6/F7) it does not: the theme (Light, Dark, Auto) lives in Settings only. Not built yet; the mockup is the source of truth until the plan `docs/superpowers/plans/2026-10-30-operator-redesign.md` is executed. Where the panels sit is superseded by the dockable layout (2026-12-03).
+1. **Saving (decided 2026-12-08):** settings and per-item options save automatically, and every
+   change shows a visible "Saved" confirmation where it was made. No form needs a separate Save
+   button; a dialog that creates something (New event, Add web page) has a primary action and
+   Cancel.
+2. **Output-changing actions:** anything that changes what the audience sees from a menu or button
+   (Off air, take another event, canvas change while live) asks for confirmation or offers Undo.
+   Black keeps Undo; Off air keeps its confirm. Keys used during a show never ask.
+3. **Errors** name the problem and the recovery action.
+4. **Keyboard and clicker first**: nothing during a show needs precise mouse work; every mouse-only
+   path (reorder, menus) has a keyboard route.
+5. **One name per thing** in the UI, docs and code: Decks (not Library), Network (sound route to
+   OMT/NDI), Program, Up next. A rename updates all three.
+6. **State is shown by text and shape, not colour alone**; WCAG 2.1 AA for the operator window.
+7. UI language is English; broadcast terms stay as they are.
+
+## Product Principles
+
+1. What is on air is never ambiguous.
+2. Mistakes must not reach the screen: guard rails over speed.
+3. Keyboard and clicker first, mouse second.
+4. Works for an expert and a first-time committee member in a dark room.
+5. Offline and self-contained, except a guarded web deck.
+
+## Success measures
+
+Proposed; to confirm with the owner.
+
+- Zero desktop, black-flash or wrong-deck frames on air: automated (`smoke` no-black-gap checks,
+  fallback tests) and in every Windows field check.
+- A first-time operator runs a three-deck event (import, take, Freeze, Black, Off air) without
+  help in under 10 minutes.
+- Every release passes the required CI gate and the Windows field checklist sections for what it
+  changed.
+- No feature in `FEATURES.md` disappears without an approved `removed` entry.
+
+## Accessibility & Inclusion
+
+- Both themes keep high-contrast text; red is reserved for on-air tallies and amber for "next";
+  state is never colour alone.
+- Fully operable by keyboard and presentation clicker; WCAG 2.1 AA target for the operator window.
+
+## Roadmap
+
+Now:
+- Dev workflow: CI gate (done), `FEATURES.md` inventory (in review), agent guides and skills, then
+  user-level safeguards (visual regression, journeys, Windows CI).
+- UI v2 migration to Untitled UI (in progress on `ui-v2`), including Prepare View and Fit / Fill /
+  Stretch placement (issue #12).
+
+Next:
+- Event rename and delete.
+- "Saved" confirmation across settings (rule 1).
+- Fix the e2e suites blocked on Linux CI (#14 to #25).
+
+Later:
+- Windows field checks still open in `docs/test-checklist.md` (native PowerPoint, NDI with real
+  receivers, auto-update install, second display).
+
+## Compatibility
+
+- Data saved by a newer build must not be edited by an older one: builds before 2026-10-12 drift
+  section boundaries; before 2026-10-27 drop canvas, Fit and volumes; before 2026-11-27 cap deck
+  volume at 100. No deck or slide is lost in any of these cases.
 
 ## Brand Commitments
 
 - Name: Bridgecast (appId com.bridgecast.app).
-- No logo yet; the app icon is still the stock Electron icon (build/icon.png). Do not invent a logo or mascot.
+- Do not invent a logo or mascot beyond `resources/brand/`.
 
 ## Evidence on Hand
 
-- Test fixtures: fixtures/sample.pdf, fixtures/sample-4x3.pdf, fixtures/sample-4x3.pptx, fixtures/sample-12.pptx.
-- Screenshots of the app in .superpowers/sdd/2026-10-06-ppt-share/ and the repo root (dark.png, light.png, menu.png, newevent.png).
-- No users, customers, testimonials, metrics or press exist yet; the field test on a real event PC is still pending. Do not fabricate any of these.
-- Distribution: to be shared for free with other operators (not sold).
-
-## Product Principles
-
-1. What is on air is never ambiguous: the operator can always tell what the audience sees and what Next will do.
-2. Mistakes must not reach the screen: guard rails over speed (auto advance off by default, freeze as preview, no black frames, output never on the operator's display).
-3. Keyboard and clicker first, mouse second; nothing during a show requires precise mouse work.
-4. Works in a dark room under pressure for both an expert technician and a first-time committee member.
-5. Offline and self-contained: a show never depends on the network, except a web deck, which is guarded by the ready gate before it goes on air and by HOLD while it is live.
-
-## Accessibility & Inclusion
-
-- Used in dark venues: both themes keep high-contrast text (the default follows the OS, so a venue PC may need dark set by hand), state shown by text and shape, not colour alone (red is reserved for on-air tallies, amber for "next").
-- Fully operable by keyboard and presentation clicker; target WCAG 2.1 AA for the operator window.
+- Test fixtures in `fixtures/`; screenshots in `docs/ui/reference/` (planned).
+- No users, customers, testimonials, metrics or press yet; the field test on a real event PC is
+  still pending. Do not fabricate any of these.
 
 NDI® is a registered trademark of Vizrt NDI AB.
