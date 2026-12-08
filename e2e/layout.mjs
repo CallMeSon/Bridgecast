@@ -1273,6 +1273,17 @@ try {
     await win.getByRole('tab', { name: 'Audio' }).click({ timeout: SHORT_WAIT })
     await win.getByTestId('mixer-deck-gear').first().click({ timeout: SHORT_WAIT })
     await win.getByTestId('deck-sound').waitFor({ timeout: SHORT_WAIT })
+    // Let the popover finish its first positioning before measuring it.
+    await win
+      .waitForFunction(
+        () => {
+          const r = document.querySelector('[data-testid=deck-sound]')?.getBoundingClientRect()
+          return !!r && r.bottom <= innerHeight && r.right <= innerWidth
+        },
+        null,
+        { timeout: 3000 }
+      )
+      .catch(() => {})
     await sleep(250)
     const box = await win.evaluate(() => {
       const e = document.querySelector('[data-testid=deck-sound]')
