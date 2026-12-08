@@ -1,13 +1,30 @@
+<!-- acceptance: required -->
+
 # Decks
 
 ### F-022 Import and library
 - Status: active
 - Area: decks / import
-- Behavior:
-  - Create an event (starts empty), import .pptx, .ppt and .pdf by button or drag and drop with per-file progress; reorder (drag, Alt+arrows, menu) and rename decks. Every deck is also converted to PNG slides (1920 px wide) with speaker notes; the PNG is the fallback.
-  - Importing never changes the output. An unsupported file shows an error row that a click removes. The drop overlay only appears for files, not for reordering drags.
-  - Removing a deck asks "Remove this deck?" inline, and removing the live deck leaves STANDBY, never an image.
-  - The import queue runs one conversion at a time. The PowerPoint file is kept as `original.*` and is never modified.
+- Acceptance:
+  - AC-022.1 Given an event with no decks, the Decks panel shows "No decks in this event yet." and its count reads "0 decks". [auto: smoke › "No decks in this event yet"]
+  - AC-022.2 Given a dropped .pdf file, an import row appears at once and the finished deck has one slide per PDF page (a 3-page PDF gives a 3-slide deck named after the file). [auto: smoke › "dropped PDF imported as a 3-slide deck into the active event"]
+  - AC-022.3 Given a dropped .pptx file, it goes through the import queue and appears as a deck when the conversion is done. [auto: smoke › "dropped PPTX imported through the queue"]
+  - AC-022.4 Given a PPTX import running, its row shows the percent and "Converting" (or "Queued" at 0 %) with a progress bar labelled "Importing <name>"; the row is not a deck yet (no drag, no remove). [auto: smoke › "PPTX row shows Converting"]
+  - AC-022.5 Given any import in progress or finishing, the output does not change: the tally and the slide on air stay the same. [auto: smoke › "dropping files does not change the output"]
+  - AC-022.6 Given an unsupported file (for example .txt), an error row shows its name, the meta "Unsupported" and the message "Only PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV files can be imported."; no deck is created. [auto: smoke › "unsupported file shows an error row"]
+  - AC-022.7 Given an error row, clicking it removes the row. [auto: smoke › "clicking the error row removes it"]
+  - AC-022.8 Given files from outside are dragged over the window, the overlay reads "Drop files to add them as decks"; a drag that carries no files (a deck or slide reorder) never shows it. [auto: smoke › "reordering drags (no files) never show the overlay"]
+  - AC-022.9 Given the deck menu of a deck, Remove deck… shows an inline confirmation (no modal) headed "Remove this deck?" with "<name> · <n> slides. This cannot be undone." and the buttons Remove and Cancel. [auto: smoke › "inline confirmation "Remove this deck?" (no modal)"]
+  - AC-022.10 Given that confirmation, Cancel closes it and keeps the deck and the output unchanged. [auto: smoke › "Cancel keeps the deck and the output"]
+  - AC-022.11 Given the live deck, removing it leaves the tally STANDBY and the Program shows the standby card ("Standby") with no image; it never shows another slide. [auto: smoke › "Program shows the standby card, no image"]
+  - AC-022.12 Given a removed deck, its folder is deleted from disk. [auto: smoke › "deleted deck folder is removed from disk"]
+  - AC-022.13 Given several files at once, imports run one at a time in a FIFO queue (PowerPoint conversion concurrency 1); a failing job reports its error and never stops the jobs after it. [none]
+  - AC-022.14 Given a PPT, PPTX, PDF or image file, every slide is stored as a PNG at most 1920 px wide (IMPORT_WIDTH) with its speaker notes kept; a video file keeps the video's own size and a poster frame instead. [manual: test-checklist › "Impor"]
+  - AC-022.15 Given a PowerPoint file, it is kept as original.* and never modified by import, edit or revert. [manual: test-checklist › "Impor"]
+  - AC-022.16 Given a PowerPoint import that runs over 5 minutes, it fails with "The import took too long (over 5 minutes). Close any dialog open in PowerPoint, then try again." [none]
+  - AC-022.17 Given a dropped folder of page-NN.png files (each page optionally with a page-NN.mp4), it becomes one deck with one slide per page in page-number order. [auto: smoke › "dropped folder imported as a 5-slide video deck ("]
+  - AC-022.18 Given a folder with no page-NN.png, the import fails with "This folder has no page-NN.png files. Choose a folder exported from Canva (page-01.png, page-01.mp4, ...)." [none]
+  - AC-022.19 Given a PDF that cannot be opened, it is refused with "This PDF is password protected. Remove the protection, then import again." or "The PDF is damaged or cannot be opened. Try exporting it again from the app that made it." [none]
 - Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
 - Tests:
   - src/main/import-queue.test.ts
@@ -26,10 +43,18 @@
 ### F-023 Native PowerPoint slide show
 - Status: windows-only
 - Area: decks / playback
-- Behavior:
-  - A PowerPoint deck plays Native: the real slide show in a window, captured into every output, so animations, video and sound inside slides play; Next walks click steps. The chip says Native · Opening, Ready or Fallback. Windows with PowerPoint, and macOS 13+ with PowerPoint for Mac (see F-027).
-  - The window is captured with `desktopCapturer` and its sound comes through a named pipe; the helper `native/ppt-bridge` drives PowerPoint through COM and never kills a `POWERPNT.EXE` it did not start.
-  - Implemented and verified with a fake engine (`npm run test:e2e:native`); the PowerPoint bridge, window capture and sound pipe are unverified on a real Windows PC.
+- Acceptance:
+  - AC-023.1 Given a PowerPoint deck, its row chip reads "Native · Opening…" until the slide show session is ready, then "Native · Ready"; after a fallback while live it reads "Native · Fallback". [auto: native › "the native deck chip says Native · Ready"]
+  - AC-023.2 Given a native deck, taking it puts it live with playback native on the slide the operator chose. [auto: native › "take puts the native deck live"]
+  - AC-023.3 Given slide 1 with 3 clicks, each Next runs one animation step: Up next reads "Next: step N of 3 on this slide", the step label reads "Slide 1 · step N/3", and the take number does not change within the slide. [auto: native › "Next: step"]
+  - AC-023.4 Given the last step of a slide is shown, no "Next: step …" text remains. [auto: native › "no step text once the steps are done"]
+  - AC-023.5 Given the steps are done, the next Next moves to the next slide and starts a new take. [auto: native › "the 4th Next moves to slide 2 (new take)"]
+  - AC-023.6 Given native decks, at most two slide show sessions are open at once (the live deck and the next native deck) and the next one is opened ahead, so a deck switch does not show a loading gap. [none]
+  - AC-023.7 Given a fast Next/Prev burst, the engine is walked one move at a time (up to 8 moves) instead of jumping, so animations are not rebuilt; a farther jump uses goto. [none]
+  - AC-023.8 Given a native slide is on air, its sound (48 kHz stereo PCM over the named pipe, in 10 ms blocks) is forwarded to every output window and the output gain applies; Black and KV stop it, Freeze does not. [none]
+  - AC-023.9 Given the engine reports a position after the operator moved, the app takes the engine's position: it wins over the reducer's own count once the engine settles. [none]
+  - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
+  - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
@@ -47,9 +72,16 @@
 ### F-024 PowerPoint fallback (never black, never desktop)
 - Status: windows-only
 - Area: decks / playback
-- Behavior:
-  - If PowerPoint crashes or hangs while live, the output shows the PNG of the same slide (never black, never the desktop) with "PowerPoint is not responding..."; the slide show returns to native once PowerPoint is back (Resume PowerPoint when its session is already open).
-  - The bridge is pinged every 1000 ms; 3000 ms without an answer is a hang and starts a background restart.
+- Acceptance:
+  - AC-024.1 Given a native deck is live and the engine crashes, a warning appears: "PowerPoint is not responding. Showing still slides. Save your other PowerPoint files, then press Resume PowerPoint." [auto: native › "the fallback warning appears after the engine crashed"]
+  - AC-024.2 Given that crash, the deck falls back to still slides on the same slide (the slide index does not change). [auto: native › "fallen back: still slides, same slide"]
+  - AC-024.3 Given the fallback, the output layer is the slide's PNG, not a stream capture. [auto: native › "the layer is the PNG, not a stream ("]
+  - AC-024.4 Given the fallback, every captured frame still shows the same slide's PNG (never black, never the desktop). [auto: native › "after the crash the output shows the same slide's PNG ("]
+  - AC-024.5 Given the engine restarts in the background and the slide show is open again, the deck returns to native by itself on the same slide and the warning disappears. [auto: native › "the slide show returns to native on the same slide"]
+  - AC-024.6 Given a hung engine, it is pinged every 1000 ms; 3000 ms without an answer counts as a hang, so the app falls back and restarts it, retrying the open every 3000 ms. [none]
+  - AC-024.7 Given the Resume PowerPoint button, it is enabled only once the deck's slide show session is open again; until then it stays focusable with aria-disabled and the hint "Resume PowerPoint is available when the slide show is ready." [none]
+  - AC-024.8 Given the pointer-free mirror capture failed, the warning "PowerPoint can't be captured without the pointer on this PC. The output shows the slide images." appears and the output shows the PNG. [none]
+  - AC-024.9 Given the slide show window cannot be captured, the output shows the slide's PNG with "The slide show window cannot be captured. The output shows still slides." [none]
 - Code: src/main/slideshow/manager.ts, src/main/slideshow/engine.ts, src/main/slideshow/fake-engine.ts, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
@@ -62,9 +94,15 @@
 ### F-025 Edit in PowerPoint and Revert
 - Status: windows-only
 - Area: decks / deck menu
-- Behavior:
-  - Edit in PowerPoint (deck menu) opens a working copy and re-exports on every save. A save while the deck is live waits ("Changes apply when this deck leaves air.") until it leaves air or Apply now.
-  - Revert returns to the imported file; `original.*` is never modified. On macOS Edit in PowerPoint is not available.
+- Acceptance:
+  - AC-025.1 Given a PowerPoint deck, Edit in PowerPoint makes the working copy edit.pptx from source.* and opens it in a normal PowerPoint window. [auto: native › "Edit in PowerPoint prepared the working copy edit.pptx"]
+  - AC-025.2 Given a saved edit while the deck is live, the banner reads "Changes apply when this deck leaves air." and the live deck keeps its old source file. [auto: native › "a save while live shows "Changes apply when this deck leaves air.""]
+  - AC-025.3 Given that pending edit and the deck leaves air, the saved version is applied to the deck's files and the banner goes away. [auto: native › "the pending edit is applied after the deck left air"]
+  - AC-025.4 Given the pending banner, Apply now asks "Apply the changes now, while this deck is on air?" inline; only Apply now applies it, Cancel or Escape keeps waiting. [none]
+  - AC-025.5 Given Revert, the confirmation reads "Undo all edits and go back to the imported file?"; reverting re-exports original.* and drops the working copy, so a later save of it cannot undo the revert. [none]
+  - AC-025.6 Given original.*, edits and Revert never modify it. [auto: native › "original.pptx is never modified"]
+  - AC-025.7 Given a save, the export starts 1000 ms after the last file change; a failed export shows "Your changes could not be loaded. The previous version is still used. Save the file again in PowerPoint." and the old files stay. [none]
+  - AC-025.8 (Linux) Given Edit in LibreOffice, the warning "LibreOffice may change animations or layout when it saves a PowerPoint file. The client's original file is not changed." comes first and only the Edit in LibreOffice button continues. [none]
 - Code: src/main/slideshow/editor.ts, src/main/import/pptx.ts, scripts/export-pptx.ps1
 - Tests:
   - src/main/slideshow/editor.test.ts
@@ -76,9 +114,14 @@
 ### F-026 Vector and still playback
 - Status: active
 - Area: decks / playback
-- Behavior:
-  - A PDF or static deck plays Vector (drawn sharp from the PDF with pdf.js, no animations) or Still images (the PNGs); the chips say Vector and Still images. PDF is never Native. A missing playback value means Still images.
-  - A page that cannot be rendered falls back to the PNG of the same slide, never black.
+- Acceptance:
+  - AC-026.1 Given a PDF deck set to Vector, taking it renders the page as a <canvas> layer (pdf.js) on the output. [auto: native › "a vector deck renders a <canvas> layer on the output"]
+  - AC-026.2 Given a deck with no saved playback value, it plays as Still images (its PNGs). [none]
+  - AC-026.3 The deck row chip reads "Vector", "Still images", or for a native deck "Native · Opening…", "Native · Ready" or "Native · Fallback". [none]
+  - AC-026.4 Given a vector page that cannot be drawn (a broken source.pdf), the layer shows that slide's PNG poster instead, never black; the other pages stay vector. [auto: native › "a broken source.pdf shows the slide PNG (not black)"]
+  - AC-026.5 Given a page that takes more than 3000 ms to draw (PDF_PENDING_MS), the poster takes over. [none]
+  - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache, and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
+  - AC-026.7 Given a PDF or any other non-PowerPoint deck, Native is never offered: only pptx decks can play native, and PDF is never Native. [none]
 - Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/shared/playback.ts
 - Tests:
   - src/shared/playback.test.ts
@@ -92,10 +135,14 @@
 ### F-027 PowerPoint on macOS
 - Status: active
 - Area: decks / macOS
-- Behavior:
-  - A .pptx or .ppt is first converted to PDF in main with Microsoft PowerPoint (exports the PDF itself), else Keynote, else LibreOffice, then imported as a PDF deck. The first import asks for the Automation permission.
-  - With PowerPoint for Mac on macOS 13+ the deck is stored as a PowerPoint deck and plays Native through `native/mac-ppt-bridge` (AppleScript drives a windowed slide show, the window is captured and cropped below its title bar, sound comes through ScreenCaptureKit and a Unix socket). Otherwise Vector only.
-  - Known gap: PowerPoint's own playback on the Mac is not muted, so it also sounds on the macOS default output, where volume, Mute, Black and KV do not reach it. Screen & System Audio Recording permission is required. Not verified on a real Mac.
+- Acceptance:
+  - AC-027.1 (macOS) Given a .pptx or .ppt import, it is converted to PDF in main by Microsoft PowerPoint if installed, else Keynote, else LibreOffice, then imported as a PDF deck. [manual: test-checklist › "PowerPoint on macOS (PowerPoint / Keynote / LibreOffice)"]
+  - AC-027.2 (macOS) Given none of the three apps is installed, the import is refused with "Install Microsoft PowerPoint, Keynote (free from the App Store) or LibreOffice to import PowerPoint files, or export the file to PDF and import the PDF." [none]
+  - AC-027.3 (macOS) Given Automation was refused, the message names the app and the fix: "Bridgecast is not allowed to control Microsoft PowerPoint. Allow it in System Settings > Privacy & Security > Automation, then import again." (Keynote: "Bridgecast is not allowed to control Keynote. …"). [none]
+  - AC-027.4 (macOS) Given the conversion fails for another reason, "The PowerPoint file could not be converted to PDF. Export it to PDF from PowerPoint or Keynote and import the PDF." shows; one conversion is killed after 180 s. [none]
+  - AC-027.5 (macOS) Given macOS 13+ and PowerPoint for Mac, the deck is kept as a PowerPoint deck and plays Native through mac-ppt-bridge: AppleScript drives a windowed slide show, the window is captured and cropped below its title bar, and sound comes through ScreenCaptureKit and a Unix socket. [manual: test-checklist › "Putar PPT asli di Mac (PowerPoint for Mac, helper `mac-ppt-bridge`)"]
+  - AC-027.6 (macOS) Given PowerPoint is missing or macOS is older than 13, the deck plays Vector only. [none]
+  - AC-027.7 (macOS) Given Screen & System Audio Recording is refused, stills show with the warning "Allow Bridgecast in System Settings > Privacy & Security > Screen & System Audio Recording, then reopen Bridgecast. Showing still slides." [manual: test-checklist › "Putar PPT asli di Mac (PowerPoint for Mac, helper `mac-ppt-bridge`)"]
 - Code: src/main/import/mac-convert.ts, src/main/slideshow/powerpoint-engine.ts, native/mac-ppt-bridge, src/main/platform.ts
 - Tests:
   - src/main/import/mac-convert.test.ts
@@ -109,10 +156,14 @@
 ### F-028 PowerPoint decks on Linux (LibreOffice)
 - Status: active
 - Area: decks / Linux
-- Behavior:
-  - Linux (X11, or Wayland through Xwayland) plays the same Native, Vector and Still modes through LibreOffice Impress (bridge `native/lo-bridge`, a private PulseAudio sink `pptshare_lo` for its sound, Edit in LibreOffice with a save warning).
-  - On Wayland without Xwayland the app says LibreOffice slide shows need X11 and decks play Vector or Still images. A video inside a slide plays its sound but its picture is not captured.
-  - Verified only on the dev machine's Linux, not end to end.
+- Acceptance:
+  - AC-028.1 (Linux) Given soffice and python3-uno are installed, PowerPoint decks play Native through LibreOffice Impress (native/lo-bridge) with Edit in LibreOffice. [manual: test-checklist › "Putar PPT di Linux (LibreOffice)"]
+  - AC-028.2 (Linux) Given soffice or python3-uno is missing, PowerPoint import is refused with "Install LibreOffice Impress and python3-uno to import PowerPoint files, or export the file to PDF and import the PDF." [none]
+  - AC-028.3 (Linux) Given Wayland without Xwayland (no X11 capture), the message reads "Animated slides need X11 on Linux, through Xwayland or an X11 session ('GNOME on Xorg'). Showing still slides." and decks play Vector or Still images. [none]
+  - AC-028.4 (Linux) Given a Wayland session where the app runs on Xwayland, the slide show plays natively and no GNOME "Share screen" dialog appears. [manual: test-checklist › "Putar PPT di Linux (LibreOffice)"]
+  - AC-028.5 (Linux) Given the sound sink is available, LibreOffice's sound goes into the private null sink ppshare_lo and is captured from the remap source ppshare_lo_input, so nothing reaches the speakers directly; otherwise it plays on the default device with the note "LibreOffice sound plays on this PC's default device only." Only the modules loaded by this run are unloaded (by id); a leftover sink is reused and never unloaded. [none]
+  - AC-028.6 (Linux) Given a video inside a slide, its sound plays but its picture is not captured (known gap). [none]
+  - AC-028.7 (Linux) Given a saved edit while the deck is live, it waits ("Changes apply when this deck leaves air.") until the deck leaves air or Apply now, exactly like Edit in PowerPoint. [manual: test-checklist › "Putar PPT di Linux (LibreOffice)"]
 - Code: src/main/slideshow/libreoffice-engine.ts, src/main/slideshow/pulse-sink.ts, src/main/import/libreoffice.ts, native/lo-bridge, src/renderer/src/lo-sound.ts
 - Tests:
   - src/main/slideshow/libreoffice-engine.test.ts
@@ -124,10 +175,22 @@
 ### F-029 Video slides and video files
 - Status: active
 - Area: decks / video
-- Behavior:
-  - An animated page imported as a folder of `page-NN.png` + `page-NN.mp4` (drop the folder) plays once when it goes live and holds its last frame; Black or KV off shows the end frame again. Video slides carry a play mark in the strip and in Up next.
-  - A single MP4, M4V, WebM, MOV or MKV file can be added directly (Add files, drag and drop, New event): one file is one deck with one video slide named after the file, with a poster from a frame near the start. Only H.264 MP4 or WebM play; anything else is refused at import with a message.
-  - Audio plays on the HDMI output with an audio device choice and Mute all. A video that is not ready is never shown; the poster shows instead.
+- Acceptance:
+  - AC-029.1 Given a video slide is taken, it plays once from its first frame with no black frame on the Cut, then holds its last frame. [auto: smoke › "video starts from its first frame, no black frame on the Cut (end point "]
+  - AC-029.2 Given the video played to its end, the output keeps the last frame: a later capture is the same frame. [auto: smoke › "video slide: first frame differs from the last, then it holds ("]
+  - AC-029.3 Given a video slide, its strip thumbnail and its Up next entry carry a play mark; image slides do not. [auto: smoke › "strip thumbnails 1, 3 and 4 carry data-video and the play mark, 2 and 5 do not ("]
+  - AC-029.4 Given one MP4, M4V, WebM, MOV or MKV file added, it becomes one deck with one video slide named after the file, the video's own size, and a poster from a frame near the start. [auto: smoke › "the deck keeps the video size and one slide ("]
+  - AC-029.5 Given two video files imported together, two decks appear, named after the files (extension removed). [auto: smoke › "two deck files become two decks (got "]
+  - AC-029.6 Given a video Chromium cannot decode or an empty file, it is refused at import with a message and no deck or slide is stored. [auto: smoke › "no deck was left behind for a refused video file"]
+  - AC-029.7 Given the direct path (Add files, drag and drop), a bad video says "This video cannot play here. Convert it to MP4 (H.264), then import it again."; the main import queue says "This video cannot be played by Bridgecast. Export it as H.264 MP4 or WebM, then add it again." and an empty file says "This video file is empty. Choose another file." [none]
+  - AC-029.8 Given a media deck is on air, the operator shows the MediaBar (play/pause, restart, time, seek, loop) and the output <video> has no controls; another video deck keeps it, a non-media deck or Off air removes it. [auto-blocked: #14]
+  - AC-029.9 Given the MediaBar, Play resumes every output, a seek moves them to the same position, ArrowRight on the seek slider moves 1 s, and Loop keeps the video looping. [auto-blocked: #14]
+  - AC-029.10 Given a video slide on air, changing the deck or master volume changes the output gain (deck 50 × master 50 gives 0.25) without replaying the video: the same <video> and take stay. [auto: smoke › "deck 50 x master 50: output gain 0.25"]
+  - AC-029.11 Given a video that is not ready, it is never shown: after 3000 ms the poster shows and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
+  - AC-029.12 Given rapid Next over a video slide, it is never shown (the superseded video is paused and removed). [auto: smoke › "rapid Next over a video slide never shows it ("]
+  - AC-029.13 Given a Fade from one video slide to another, no black frame appears. [auto: smoke › "fade video to video never shows black ("]
+  - AC-029.14 Given a video slide whose MP4 is missing, its poster shows. [auto: smoke › "missing MP4 shows the poster ("]
+  - AC-029.15 Given a folder of page-NN.png + page-NN.mp4, a video page plays once when its slide goes live and carries the play mark. [manual: test-checklist › "Slide video"]
 - Code: src/main/import/folder.ts, src/main/import/video-file.ts, src/main/import/grab-poster.ts, src/shared/video-file.ts, src/shared/media.ts, src/renderer/src/media-sync.ts, src/renderer/src/media-probe.ts, src/renderer/src/components/MediaBar.tsx
 - Tests:
   - src/main/import/folder.test.ts
@@ -145,8 +208,13 @@
 ### F-030 Image slides
 - Status: active
 - Area: decks / import
-- Behavior:
-  - A PNG, JPG, WebP, GIF, BMP or AVIF file can be added the same way; one image is one deck with one slide, converted to PNG on import (animated images keep their first frame).
+- Acceptance:
+  - AC-030.1 Given a PNG, JPG, WebP, GIF, BMP or AVIF file, it becomes one deck with one slide, decoded and re-encoded as PNG. [manual: test-checklist › "Impor"]
+  - AC-030.2 Given an image wider than 1920 px, it is scaled down to 1920 px wide keeping its aspect; an image narrower than 1920 is never enlarged. [none]
+  - AC-030.3 Given an animated image, only its first frame is kept. [none]
+  - AC-030.4 Given an image that cannot be decoded, it is refused with "This image cannot be opened. Try a PNG, JPG, WebP, GIF, BMP, or AVIF file." [none]
+  - AC-030.5 Given a zero or non-finite image size, it is refused with "This image has no usable size. Try another file." [none]
+  - AC-030.6 Given an imported image deck, taking it shows its image slide live on the output. [auto: smoke › "an image slide is live for the Fit checks"]
 - Code: src/shared/image-file.ts, src/renderer/src/import/image.ts, src/main/import/index.ts
 - Tests:
   - src/renderer/src/import/image.test.ts
@@ -157,9 +225,21 @@
 ### F-038 Deck menu, rename and order
 - Status: active
 - Area: operator / Decks panel
-- Behavior:
-  - The three-dots deck menu has Rename, Move up, Move down, Display mode, Sound…, Add section, Prepare… and Remove. F2 renames, Escape cancels, an empty name is refused with a message. Alt+ArrowUp and Alt+ArrowDown reorder the focused deck and keep focus; the order is saved at once ("Order saved").
-  - Deck rows animate when a deck moves unless reduced motion is on.
+- Acceptance:
+  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists Rename…, Move up, Move down, Add section above, Sound…, Display mode and Remove deck…; every non-web deck also gets Playback (its valid modes), and a PowerPoint deck gets Edit in PowerPoint and Revert to imported file (disabled until the deck is edited). [auto: smoke › "deck menu has an accessible name"]
+  - AC-038.2 Given the first deck, Move up is disabled in its menu (still focusable so its state is readable). [auto: smoke › "Move up is disabled on the first deck"]
+  - AC-038.3 Given a menu Move down, the deck moves one place and focus stays on the moved deck. [auto: smoke › "menu move keeps focus on the moved deck"]
+  - AC-038.4 Given focus on a deck, Alt+ArrowDown moves it one place down, keeps focus, and never acts as Next or Prev. [auto: smoke › "Alt+ArrowDown reorders the focused deck"]
+  - AC-038.5 Given Alt+Arrow is held (key repeat), the deck moves only once per press. [none]
+  - AC-038.6 Given a reorder, the order is saved at once and "Order saved" shows. [auto: smoke › "a saved reorder shows the "Order saved" confirmation"]
+  - AC-038.7 Given the "Order saved" note, it clears by itself after 3 s. [auto: smoke › "the confirmation clears by itself"]
+  - AC-038.8 Given a deck moved, the rows animate to their new places. [auto: smoke › "deck rows animate when a deck moves"]
+  - AC-038.9 Given Reduce motion is on, the rows do not animate when a deck moves. [auto: smoke › "reduced motion: deck rows do not animate"]
+  - AC-038.10 Given F2 on a focused deck, the row becomes a rename input with the name selected; Escape cancels and keeps the old name. [auto: smoke › "F2 opens rename, Escape cancels it"]
+  - AC-038.11 Given the rename input, Enter or leaving the field saves; an empty name is refused with "Deck name is empty. Type a name, for example "Session 1: Opening"." and stays open after Enter (on blur the row closes and the old name stays). [auto: smoke › "an empty name is refused with a message"]
+  - AC-038.12 Given a name over 120 characters, it is refused with "Deck name is too long. Use 120 characters or fewer."; control characters are refused with "Deck name contains unsupported characters. Retype the name." [none]
+  - AC-038.13 Given the deck menu, Rename… opens the same rename row, and a saved rename changes only the name (slides untouched). [auto: smoke › "rename from the deck menu saves the new name, slides untouched"]
+  - AC-038.14 Given a drag reorder of decks, the output and the slide position do not change. [auto: smoke › "reordering decks does not change the output or position"]
 - Code: src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/deck-row.ts, src/renderer/src/components/StatusTag.tsx
 - Tests:
   - src/renderer/src/components/deck-row.test.ts
