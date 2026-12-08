@@ -8,9 +8,9 @@
 - Acceptance:
   - AC-040.1 Given the default settings, then the clicker is on and the picked keys are PageDown,
     Right and Down (Next), PageUp, Left and Up (Prev); B, ., F5 and Esc are off. [none]
-  - AC-040.2 Given the clicker is on, a deck is on air and no Bridgecast window has focus, then the
-    picked keys are claimed for Bridgecast: by the keyboard hook when it is ready, by Electron
-    global shortcuts otherwise. [auto-blocked: #23]
+  - AC-040.2 Given the clicker is on, the operator window is open, a deck is on air and no
+    Bridgecast window has focus, then the picked keys are claimed for Bridgecast: by the keyboard
+    hook when it is ready, by Electron global shortcuts otherwise. [auto-blocked: #23]
   - AC-040.3 Given any Bridgecast window has focus, then the keys are not claimed and a press has
     no handler to run. [auto-blocked: #23]
   - AC-040.4 Given the keys were claimed and a Bridgecast window takes focus, then every key is
@@ -25,8 +25,9 @@
     claimed, and the status lists the kept keys by label in table order. [none]
   - AC-040.9 Given keys were kept by another app, then the Settings note reads "<keys> could not be
     claimed: another app is using it/them. The clicker still works while Bridgecast is focused." [manual: test-checklist › "Clicker saat Bridgecast di latar belakang (Windows)"]
-  - AC-040.10 (Linux) Given a Wayland session and kept keys, then the note adds "This Linux session
-    (Wayland) may not allow keys outside Bridgecast." [none]
+  - AC-040.10 (Linux) Given a Wayland session and kept keys, then the note reads "<keys> could not
+    be claimed. This Linux session (Wayland) may not allow keys outside Bridgecast. The clicker
+    still works while Bridgecast is focused." [none]
   - AC-040.11 Given the picked key list changes while keys are claimed, then keys no longer picked
     are released and new ones claimed, with no restart. [none]
   - AC-040.12 Given the picked key list is empty, then nothing is claimed and the status is not
@@ -74,9 +75,10 @@
   - AC-041.8 (Windows) Given a key-down was swallowed, then its key-up is swallowed too, so no app
     sees half a key. [manual: test-checklist › "Tombol clicker eksklusif (Windows, 2026-11-29)"]
   - AC-041.9 (Windows) Given the helper is missing or fails to start, then the app falls back to
-    global shortcuts (mode "shortcut") and the clicker keeps working. [auto-blocked: #23]
-  - AC-041.10 (Windows) Given the helper failed, then Settings shows "The key helper could not
-    start. Some apps may still get these keys." [none]
+    global shortcuts (mode "shortcut") at once and the clicker keeps working while the helper
+    retries. [auto-blocked: #23]
+  - AC-041.10 (Windows) Given the helper kept failing and the three restarts are used up, then
+    Settings shows "The key helper could not start. Some apps may still get these keys." [none]
   - AC-041.11 (Windows) Given an app running as administrator has focus, then the keys still reach
     it (the hook is not elevated); in exclusive mode Settings says "An app running as administrator
     still gets these keys." [manual: test-checklist › "Tombol clicker eksklusif (Windows, 2026-11-29)"]
