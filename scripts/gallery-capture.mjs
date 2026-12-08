@@ -1,0 +1,161 @@
+// Captures screenshots of the dev-only UI v2 component gallery (#gallery) in real Electron.
+//
+// Prerequisites: built main/preload (run `npm run build` once if `out/main/index.js` is absent).
+// Run: npm run gallery:capture
+//
+// Starts an ephemeral Vite dev server for `src/renderer` so `import.meta.env.DEV` is true,
+// launches Electron via Playwright `_electron` with `linuxArgs` and a throwaway `PPT_SHARE_USER_DATA`,
+// navigates to `#gallery`, and writes PNGs to `.superpowers/sdd/2026-12-07-ui-v2/gallery/`.
+
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { _electron as electron, chromium } from 'playwright'
+import { createServer } from 'vite'
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { linuxArgs } from '../e2e/launch-args.mjs'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const outDir = path.join(root, '.superpowers/sdd/2026-12-07-ui-v2/gallery')
+const darkRefHtml = path.join(root, '.superpowers/ui-v2-canvas/ds2/tmp/Components-Dark.dc.html')
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-gallery-'))
+
+const FAMILIES = ['button', 'button-group', 'badge']
+const THEMES = ['light', 'dark']
+const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
+
+fs.mkdirSync(outDir, { recursive: true })
+
+async function renderDarkReference() {
+  if (!fs.existsSync(darkRefHtml)) {
+    console.warn(`[gallery] Dark reference HTML not found: ${darkRefHtml}`)
+    return
+  }
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 2600 } })
+    await page.goto(pathToFileURL(darkRefHtml).href, { waitUntil: 'networkidle' })
+    await page.evaluate(() => document.fonts.ready)
+    const cards = page.locator('.u-card')
+    // Card 0 = Buttons, Card 1 = Button group, Card 9 = Badge in Components-Dark.dc.html
+    const refMap = [
+      { title: 'Buttons', file: 'ref-button-dark.png' },
+      { title: 'Button group', file: 'ref-button-group-dark.png' },
+      { title: 'Badge', file: 'ref-badge-dark.png' }
+    ]
+    for (const { title, file } of refMap) {
+      const card = cards.filter({ has: page.locator(`h2:text-is("${title}")`) }).first()
+      if ((await card.count()) > 0) {
+        await card.screenshot({ path: path.join(outDir, file) })
+        console.log(`[gallery] saved ${file}`)
+      }
+    }
+    await page.screenshot({
+      path: path.join(outDir, 'ref-components-dark.png'),
+      clip: { x: 0, y: 0, width: 1440, height: 2200 }
+    })
+    console.log('[gallery] saved ref-components-dark.png')
+  } finally {
+    await browser.close()
+  }
+}
+
+async function captureGallery() {
+  const viteServer = await createServer({
+    root: path.join(root, 'src/renderer'),
+    resolve: {
+      alias: {
+        '@renderer': path.join(root, 'src/renderer/src')
+      }
+    },
+    plugins: [react(), tailwindcss()],
+    server: {
+      host: '127.0.0.1',
+      port: 0,
+      strictPort: false
+    },
+    logLevel: 'silent'
+  })
+
+  await viteServer.listen()
+  const address = viteServer.httpServer?.address()
+  if (!address || typeof address === 'string') {
+    await viteServer.close()
+    throw new Error('Failed to resolve Vite dev server port')
+  }
+  const devUrl = `http://127.0.0.1:${address.port}/`
+
+  let app = null
+  try {
+    app = await electron.launch({
+      args: [...linuxArgs, root],
+      cwd: root,
+      env: {
+        ...process.env,
+        PPT_SHARE_USER_DATA: userData,
+        PPT_SKIP_HOME: '1',
+        ELECTRON_RENDERER_URL: devUrl
+      }
+    })
+
+    const page = await app.firstWindow()
+    await page.setViewportSize({ width: 1440, height: 1200 })
+    await page.goto(`${devUrl}#gallery`, { waitUntil: 'networkidle' })
+    await page.waitForSelector('[data-testid="ui-v2-gallery-root"]', { timeout: 15000 })
+    await page.evaluate(() => document.fonts.ready)
+
+    // 1. Full side-by-side gallery overview (wide viewport)
+    await page.setViewportSize({ width: 2200, height: 1200 })
+    await page.screenshot({ path: path.join(outDir, 'gallery-side-by-side.png') })
+    console.log('[gallery] saved gallery-side-by-side.png')
+
+    // 2. Single-column 1440px captures per family x theme (matches canvas board width)
+    await page.setViewportSize({ width: 1440, height: 1200 })
+    for (const theme of THEMES) {
+      await page
+        .locator(`[data-key="${theme}"], button:text-is("${theme === 'light' ? 'Light' : 'Dark'}")`)
+        .first()
+        .click()
+      await page.waitForSelector(`[data-gallery-column="${theme}"]`)
+
+      for (const family of FAMILIES) {
+        const section = page.locator(
+          `[data-gallery-column="${theme}"] [data-gallery-section="${family}"]`
+        )
+        const file = `${family}-${theme}.png`
+        await section.screenshot({ path: path.join(outDir, file) })
+        console.log(`[gallery] saved ${file}`)
+      }
+    }
+
+    // 3. Accent presets for Button and Badge (light and dark)
+    for (const accent of ACCENTS) {
+      await page.locator(`[data-accent-option="${accent}"]`).click()
+      for (const theme of THEMES) {
+        await page
+          .locator(`button:text-is("${theme === 'light' ? 'Light' : 'Dark'}")`)
+          .first()
+          .click()
+        await page.waitForSelector(`[data-gallery-column="${theme}"][data-accent="${accent}"]`)
+        for (const family of ['button', 'badge']) {
+          const section = page.locator(
+            `[data-gallery-column="${theme}"] [data-gallery-section="${family}"]`
+          )
+          const file = `${family}-${theme}-${accent}.png`
+          await section.screenshot({ path: path.join(outDir, file) })
+          console.log(`[gallery] saved ${file}`)
+        }
+      }
+    }
+  } finally {
+    if (app) await app.close()
+    await viteServer.close()
+    fs.rmSync(userData, { recursive: true, force: true })
+  }
+}
+
+await renderDarkReference()
+await captureGallery()
+console.log(`[gallery] done -> ${outDir}`)

@@ -2,7 +2,7 @@ import '@fontsource-variable/inter'
 import './styles/main.css'
 
 import { IconContext } from '@phosphor-icons/react'
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { OutputView } from './OutputView'
@@ -31,20 +31,30 @@ const prepareDeck = hashPath === '#/prepare' ? query.get('deck') : null
 const skipHome = hashPath === '#/' && query.get('skipHome') === '1'
 // `#/?skipTour=1` (PPT_OUTPUT_DUMP, e2e only): no first-run tour over the tests.
 const skipTour = hashPath === '#/' && query.get('skipTour') === '1'
+// `#gallery` (dev only): UI v2 component gallery, tree-shaken from production builds.
+const isGallery = import.meta.env.DEV && hashPath === '#gallery'
+const GalleryView = import.meta.env.DEV ? lazy(() => import('./gallery/Gallery')) : null
 
 // Apply the saved appearance before the first paint (the OS theme is the default).
-if (!isOutput) {
+if (isGallery) {
+  document.documentElement.dataset.theme = 'light'
+  delete document.documentElement.dataset.accent
+} else if (!isOutput) {
   applyAppearance(loadThemePref(), loadAccent())
   applyReduceMotion(loadReduceMotion())
 }
 
 // Operator only: the focus ring rules (see installFocusRing), on every operator window.
-if (!isOutput && !prepareDeck) operatorWindows.each(installFocusRing)
+if (!isOutput && !prepareDeck && !isGallery) operatorWindows.each(installFocusRing)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <IconContext.Provider value={{ weight: ICON_WEIGHT }}>
-      {isOutput ? (
+      {isGallery && GalleryView ? (
+        <Suspense fallback={null}>
+          <GalleryView />
+        </Suspense>
+      ) : isOutput ? (
         <OutputView role={role} />
       ) : prepareDeck ? (
         <PrepareView deckId={prepareDeck} />
