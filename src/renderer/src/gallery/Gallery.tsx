@@ -21,6 +21,11 @@ import { NotificationSection } from './NotificationSection'
 import { ProgressBarSection } from './ProgressBarSection'
 import { TabsSection } from './TabsSection'
 import { TooltipSection } from './TooltipSection'
+import { ZoomToolbarSection } from './ZoomToolbarSection'
+import { DockTabBarSection } from './DockTabBarSection'
+import { DecksSection } from './DecksSection'
+import { KvBlockSection } from './KvBlockSection'
+import { HeaderChipsSection } from './HeaderChipsSection'
 
 const ACCENT_PRESETS: readonly Exclude<AccentId, 'custom'>[] = [
   'orange',
@@ -73,6 +78,11 @@ function ThemeColumn({
       <FeaturedIconSection />
       <EmptyStateSection />
       <IconsSection />
+      <ZoomToolbarSection />
+      <DockTabBarSection />
+      <DecksSection />
+      <KvBlockSection />
+      <HeaderChipsSection />
     </div>
   )
 }

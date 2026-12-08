@@ -41,7 +41,12 @@ const FAMILIES = [
   'progress-bar',
   'featured-icon',
   'empty-state',
-  'icons'
+  'icons',
+  'zoom-toolbar',
+  'dock-tab-bar',
+  'decks',
+  'kv-block',
+  'header-chips'
 ]
 const THEMES = ['light', 'dark']
 const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
