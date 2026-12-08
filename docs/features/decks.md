@@ -6,10 +6,10 @@
 - Status: active
 - Area: decks / import
 - Acceptance:
-  - AC-022.1 Given an event with no decks, the Decks panel shows "No decks in this event yet." and its count reads "0 decks". [auto: smoke › "No decks in this event yet"]
+  - AC-022.1 Given an event with no decks, the Decks panel shows "No decks in this event yet." and its count reads "0 decks". [auto: smoke › "empty library message"]
   - AC-022.2 Given a dropped .pdf file, an import row appears at once and the finished deck has one slide per PDF page (a 3-page PDF gives a 3-slide deck named after the file). [auto: smoke › "dropped PDF imported as a 3-slide deck into the active event"]
-  - AC-022.3 Given a dropped .pptx file, it goes through the import queue and appears as a deck when the conversion is done. [auto: smoke › "dropped PPTX imported through the queue"]
-  - AC-022.4 Given a PPTX import running, its row shows the percent and "Converting" (or "Queued" at 0 %) with a progress bar labelled "Importing <name>"; the row is not a deck yet (no drag, no remove). [auto: smoke › "PPTX row shows Converting"]
+  - AC-022.3 Given a dropped .pptx file, it goes through the import queue and appears as a deck when the conversion is done. [none]
+  - AC-022.4 Given a PPTX import running, its row shows the percent and "Converting" (or "Queued" at 0 %) with a progress bar labelled "Importing <name>"; the row is not a deck yet (no drag, no remove). [manual: test-checklist › "Impor"]
   - AC-022.5 Given any import in progress or finishing, the output does not change: the tally and the slide on air stay the same. [auto: smoke › "dropping files does not change the output"]
   - AC-022.6 Given an unsupported file (for example .txt), an error row shows its name, the meta "Unsupported" and the message "Only PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV files can be imported."; no deck is created. [auto: smoke › "unsupported file shows an error row"]
   - AC-022.7 Given an error row, clicking it removes the row. [auto: smoke › "clicking the error row removes it"]
@@ -19,7 +19,7 @@
   - AC-022.11 Given the live deck, removing it leaves the tally STANDBY and the Program shows the standby card ("Standby") with no image; it never shows another slide. [auto: smoke › "Program shows the standby card, no image"]
   - AC-022.12 Given a removed deck, its folder is deleted from disk. [auto: smoke › "deleted deck folder is removed from disk"]
   - AC-022.13 Given several files at once, imports run one at a time in a FIFO queue (PowerPoint conversion concurrency 1); a failing job reports its error and never stops the jobs after it. [none]
-  - AC-022.14 Given a PPT, PPTX, PDF or image file, every slide is stored as a PNG at most 1920 px wide (IMPORT_WIDTH) with its speaker notes kept; a video file keeps the video's own size and a poster frame instead. [manual: test-checklist › "Impor"]
+  - AC-022.14 Given a PPT, PPTX or PDF file, every slide is stored as a PNG exactly 1920 px wide (IMPORT_WIDTH, scaled up or down) with its speaker notes kept; an image is scaled down to at most 1920 px wide and never enlarged, and a video file keeps the video's own size and a poster frame instead. [manual: test-checklist › "Impor"]
   - AC-022.15 Given a PowerPoint file, it is kept as original.* and never modified by import, edit or revert. [manual: test-checklist › "Impor"]
   - AC-022.16 Given a PowerPoint import that runs over 5 minutes, it fails with "The import took too long (over 5 minutes). Close any dialog open in PowerPoint, then try again." [none]
   - AC-022.17 Given a dropped folder of page-NN.png files (each page optionally with a page-NN.mp4), it becomes one deck with one slide per page in page-number order. [auto: smoke › "dropped folder imported as a 5-slide video deck ("]
@@ -46,12 +46,12 @@
 - Acceptance:
   - AC-023.1 Given a PowerPoint deck, its row chip reads "Native · Opening…" until the slide show session is ready, then "Native · Ready"; after a fallback while live it reads "Native · Fallback". [auto: native › "the native deck chip says Native · Ready"]
   - AC-023.2 Given a native deck, taking it puts it live with playback native on the slide the operator chose. [auto: native › "take puts the native deck live"]
-  - AC-023.3 Given slide 1 with 3 clicks, each Next runs one animation step: Up next reads "Next: step N of 3 on this slide", the step label reads "Slide 1 · step N/3", and the take number does not change within the slide. [auto: native › "Next: step"]
+  - AC-023.3 Given slide 1 with 3 clicks, each Next runs one animation step: Up next reads "Next: step N of 3 on this slide", the step label reads "Slide 1 · step N/3", and the take number does not change within the slide. [auto: native › "Up next says "Next: step"]
   - AC-023.4 Given the last step of a slide is shown, no "Next: step …" text remains. [auto: native › "no step text once the steps are done"]
   - AC-023.5 Given the steps are done, the next Next moves to the next slide and starts a new take. [auto: native › "the 4th Next moves to slide 2 (new take)"]
   - AC-023.6 Given native decks, at most two slide show sessions are open at once (the live deck and the next native deck) and the next one is opened ahead, so a deck switch does not show a loading gap. [none]
   - AC-023.7 Given a fast Next/Prev burst, the engine is walked one move at a time (up to 8 moves) instead of jumping, so animations are not rebuilt; a farther jump uses goto. [none]
-  - AC-023.8 Given a native slide is on air, its sound (48 kHz stereo PCM over the named pipe, in 10 ms blocks) is forwarded to every output window and the output gain applies; Black and KV stop it, Freeze does not. [none]
+  - AC-023.8 (Windows) Given a native slide is on air, its sound (48 kHz stereo PCM over the named pipe, in 10 ms blocks) is forwarded to every output window and the output gain applies; Black and KV stop it, Freeze does not. [none]
   - AC-023.9 Given the engine reports a position after the operator moved, the app takes the engine's position: it wins over the reducer's own count once the engine settles. [none]
   - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
@@ -79,7 +79,7 @@
   - AC-024.4 Given the fallback, every captured frame still shows the same slide's PNG (never black, never the desktop). [auto: native › "after the crash the output shows the same slide's PNG ("]
   - AC-024.5 Given the engine restarts in the background and the slide show is open again, the deck returns to native by itself on the same slide and the warning disappears. [auto: native › "the slide show returns to native on the same slide"]
   - AC-024.6 Given a hung engine, it is pinged every 1000 ms; 3000 ms without an answer counts as a hang, so the app falls back and restarts it, retrying the open every 3000 ms. [none]
-  - AC-024.7 Given the Resume PowerPoint button, it is enabled only once the deck's slide show session is open again; until then it stays focusable with aria-disabled and the hint "Resume PowerPoint is available when the slide show is ready." [none]
+  - AC-024.7 Given the Resume button, labelled "Resume <program>" (Resume PowerPoint on Windows, Resume LibreOffice on Linux), it is enabled only once the deck's slide show session is open again; until then it stays focusable with aria-disabled and the hint "Resume <program> is available when the slide show is ready." [none]
   - AC-024.8 Given the pointer-free mirror capture failed, the warning "PowerPoint can't be captured without the pointer on this PC. The output shows the slide images." appears and the output shows the PNG. [none]
   - AC-024.9 Given the slide show window cannot be captured, the output shows the slide's PNG with "The slide show window cannot be captured. The output shows still slides." [none]
 - Code: src/main/slideshow/manager.ts, src/main/slideshow/engine.ts, src/main/slideshow/fake-engine.ts, src/renderer/src/components/NativeNotices.tsx
@@ -161,7 +161,7 @@
   - AC-028.2 (Linux) Given soffice or python3-uno is missing, PowerPoint import is refused with "Install LibreOffice Impress and python3-uno to import PowerPoint files, or export the file to PDF and import the PDF." [none]
   - AC-028.3 (Linux) Given Wayland without Xwayland (no X11 capture), the message reads "Animated slides need X11 on Linux, through Xwayland or an X11 session ('GNOME on Xorg'). Showing still slides." and decks play Vector or Still images. [none]
   - AC-028.4 (Linux) Given a Wayland session where the app runs on Xwayland, the slide show plays natively and no GNOME "Share screen" dialog appears. [manual: test-checklist › "Putar PPT di Linux (LibreOffice)"]
-  - AC-028.5 (Linux) Given the sound sink is available, LibreOffice's sound goes into the private null sink ppshare_lo and is captured from the remap source ppshare_lo_input, so nothing reaches the speakers directly; otherwise it plays on the default device with the note "LibreOffice sound plays on this PC's default device only." Only the modules loaded by this run are unloaded (by id); a leftover sink is reused and never unloaded. [none]
+  - AC-028.5 (Linux) Given the sound sink is available, LibreOffice's sound goes into the private null sink pptshare_lo and is captured from the remap source pptshare_lo_input, so nothing reaches the speakers directly; otherwise it plays on the default device with the note "LibreOffice sound plays on this PC's default device only." Only the modules loaded by this run are unloaded (by id); a leftover sink is reused and never unloaded. [none]
   - AC-028.6 (Linux) Given a video inside a slide, its sound plays but its picture is not captured (known gap). [none]
   - AC-028.7 (Linux) Given a saved edit while the deck is live, it waits ("Changes apply when this deck leaves air.") until the deck leaves air or Apply now, exactly like Edit in PowerPoint. [manual: test-checklist › "Putar PPT di Linux (LibreOffice)"]
 - Code: src/main/slideshow/libreoffice-engine.ts, src/main/slideshow/pulse-sink.ts, src/main/import/libreoffice.ts, native/lo-bridge, src/renderer/src/lo-sound.ts
