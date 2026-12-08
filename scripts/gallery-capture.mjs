@@ -41,6 +41,7 @@ const FAMILIES = [
   'progress-bar',
   'featured-icon',
   'empty-state',
+  'patterns',
   'icons'
 ]
 const THEMES = ['light', 'dark']

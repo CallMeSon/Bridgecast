@@ -18,6 +18,7 @@ import { ToggleSection } from './ToggleSection'
 import { IconsSection } from './IconsSection'
 import { ModalSection } from './ModalSection'
 import { NotificationSection } from './NotificationSection'
+import { PatternsSection } from './PatternsSection'
 import { ProgressBarSection } from './ProgressBarSection'
 import { TabsSection } from './TabsSection'
 import { TooltipSection } from './TooltipSection'
@@ -72,6 +73,7 @@ function ThemeColumn({
       <ProgressBarSection />
       <FeaturedIconSection />
       <EmptyStateSection />
+      <PatternsSection />
       <IconsSection />
     </div>
   )
