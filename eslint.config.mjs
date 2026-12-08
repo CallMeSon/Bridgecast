@@ -40,5 +40,19 @@ export default defineConfig(
     ],
     rules: { '@typescript-eslint/explicit-function-return-type': 'off' }
   },
+  {
+    // Verbatim Untitled UI CLI output: kept unmodified per owner rule (no stylistic edits).
+    files: [
+      'src/renderer/src/components/ui-v2/application/**/*.{ts,tsx}',
+      'src/renderer/src/components/ui-v2/base/**/*.{ts,tsx}',
+      'src/renderer/src/components/ui-v2/foundations/**/*.{ts,tsx}',
+      'src/renderer/src/components/ui-v2/shared-assets/**/*.{ts,tsx}'
+    ],
+    rules: {
+      '@typescript-eslint/explicit-function-return-type': 'off',
+      'react-refresh/only-export-components': 'off',
+      'react/prop-types': 'off'
+    }
+  },
   eslintConfigPrettier
 )

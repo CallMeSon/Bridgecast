@@ -3,7 +3,7 @@
 //
 // All UI v2 code imports icons from this module (`../icons` or `./components/icons`).
 
-import type { ComponentType, SVGProps } from 'react'
+import type { FC, SVGProps } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -59,6 +59,7 @@ import {
   RefreshCcw01,
   RefreshCw01,
   Repeat01,
+  SearchLg,
   SearchMd,
   Settings01,
   Signal02,
@@ -69,10 +70,12 @@ import {
   Trash01,
   Tv01,
   Upload01,
+  UploadCloud02,
   VolumeMax,
   VolumeMin,
   VolumeX,
   Wifi,
+  X,
   XClose,
   ZoomIn,
   ZoomOut
@@ -83,7 +86,7 @@ export interface IconProps extends SVGProps<SVGSVGElement> {
   size?: number
 }
 
-export type IconComponent = ComponentType<IconProps>
+export type IconComponent = FC<IconProps>
 
 export const ICON_SIZE = {
   /** Small status badges (12 px). */
@@ -167,6 +170,7 @@ export {
   RefreshCcw01,
   RefreshCw01,
   Repeat01,
+  SearchLg,
   SearchMd,
   Settings01,
   Signal02,
@@ -177,10 +181,12 @@ export {
   Trash01,
   Tv01,
   Upload01,
+  UploadCloud02,
   VolumeMax,
   VolumeMin,
   VolumeX,
   Wifi,
+  X,
   XClose,
   ZoomIn,
   ZoomOut
@@ -242,6 +248,7 @@ export const UNTITLED_ICONS: Readonly<Record<string, IconComponent>> = {
   RefreshCcw01,
   RefreshCw01,
   Repeat01,
+  SearchLg,
   SearchMd,
   Settings01,
   Signal02,
@@ -252,10 +259,12 @@ export const UNTITLED_ICONS: Readonly<Record<string, IconComponent>> = {
   Trash01,
   Tv01,
   Upload01,
+  UploadCloud02,
   VolumeMax,
   VolumeMin,
   VolumeX,
   Wifi,
+  X,
   XClose,
   ZoomIn,
   ZoomOut

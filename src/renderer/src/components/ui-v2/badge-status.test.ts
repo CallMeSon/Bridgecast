@@ -7,11 +7,11 @@ import {
 } from './badge-status'
 
 describe('STATUS_BADGE_MAP', () => {
-  it('maps every canonical DESIGN.md status to its colour, label, and icon', () => {
+  it('maps every canonical DESIGN.md status to its colour, label, and Untitled icon/dot', () => {
     expect(getStatusBadgeSpec('live')).toEqual({
       label: 'LIVE',
       color: 'brand',
-      icon: 'broadcast'
+      icon: 'dot'
     })
     expect(getStatusBadgeSpec('next')).toEqual({
       label: 'NEXT',
@@ -31,7 +31,7 @@ describe('STATUS_BADGE_MAP', () => {
     expect(getStatusBadgeSpec('black')).toEqual({
       label: 'BLACK',
       color: 'gray',
-      icon: 'eye-slash'
+      icon: 'eye-off'
     })
     expect(getStatusBadgeSpec('kv')).toEqual({
       label: 'KV',
@@ -51,24 +51,24 @@ describe('STATUS_BADGE_MAP', () => {
     expect(getStatusBadgeSpec('loading')).toEqual({
       label: 'Loading',
       color: 'gray',
-      icon: 'circle-notch',
+      icon: 'loading',
       spin: true
     })
     expect(getStatusBadgeSpec('importing')).toEqual({
       label: 'Importing',
       color: 'gray',
-      icon: 'circle-notch',
+      icon: 'loading',
       spin: true
     })
     expect(getStatusBadgeSpec('hold')).toEqual({
       label: 'HOLD',
       color: 'warning',
-      icon: 'warning'
+      icon: 'alert-triangle'
     })
     expect(getStatusBadgeSpec('error')).toEqual({
       label: 'Error',
       color: 'error',
-      icon: 'warning'
+      icon: 'alert-triangle'
     })
   })
 

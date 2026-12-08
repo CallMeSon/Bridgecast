@@ -1,16 +1,26 @@
+import { extendTailwindMerge } from 'tailwind-merge'
+
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: [
+        'display-xs',
+        'display-sm',
+        'display-md',
+        'display-lg',
+        'display-xl',
+        'display-2xl'
+      ]
+    }
+  }
+})
+
 /**
- * Joins truthy class name segments into a single space-separated string.
- * Intentionally avoids tailwind-merge per UI v2 guidelines.
+ * Merges class name segments using Untitled UI's `extendTailwindMerge` configuration so
+ * verbatim CLI components (e.g. Tabs active border/text overrides) resolve conflicts cleanly.
  */
 export function cx(...classes: (string | false | null | undefined)[]): string {
-  let out = ''
-  for (const c of classes) {
-    if (!c) continue
-    const trimmed = c.trim()
-    if (!trimmed) continue
-    out = out ? `${out} ${trimmed}` : trimmed
-  }
-  return out
+  return twMerge(classes)
 }
 
 /**
