@@ -13,8 +13,21 @@ Start here in a fresh session. Read, in order: this note, `docs/superpowers/spec
 
 ## Decisions (user, 2026-12-07)
 
-Untitled UI (free; compose PRO looks, never copy) · brand scale orange, accent presets recolour it · Inter · Phosphor icons only · no monospace · pill-color badges · header: mark, Home icon, current event name (no event tabs) · Next icon-only primary · Program zoom toolbar on the monitor with pan + mini-map · dock tab bar with active outline + underline, +, group options · Decks list A default, grid C option · KV upload block in Decks · panel style Rounded/Square in Settings · compact density below 1280 px · Home B · onboarding dialog pattern saved · dock zones (left/right max 2 groups, one bottom timeline A/B, no top-edge drops) · Claude sonnet workers, no Antigravity.
+Untitled UI (free; compose PRO looks, never copy) · brand scale orange, accent presets recolour it · Inter · Phosphor icons only · no monospace · pill-color badges · header: mark, Home icon, current event name (no event tabs) · Next icon-only primary · Program zoom toolbar on the monitor with pan + mini-map · dock tab bar with active outline + underline, +, group options · Decks list A default, grid C option · KV upload block in Decks · panel style Rounded/Square in Settings · compact density below 1280 px · Home B · onboarding dialog pattern saved · dock zones (left/right max 2 groups, one bottom timeline A/B, no top-edge drops) · ~~Claude sonnet workers, no Antigravity~~ and ~~Phosphor icons only~~: superseded 2026-12-08, see below.
 
-## Next step
+## Owner decisions 2026-12-08 (supersede the list above where they conflict)
+
+Source: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md` section 5.7 and 11 (in the main checkout / PR #10). The plan's Global Constraints and Phase 2 carry them.
+
+- Icons: `@untitledui/icons` free set replaces Phosphor in ui-v2 code; missing icons are custom SVGs in Untitled style in `components/icons/custom/`, owner-approved via the icon gallery.
+- Components only via `npx untitledui@latest add <name>` into `components/ui-v2`; no look edits (class strings) without owner approval; behaviour through props/wrappers. Catalog `docs/ui/untitled-catalog.md`.
+- Taste ban list, pattern components (`PanelSection`, `SettingsRow`, `ToolbarRow`, `DialogFooter`), Save + Cancel or visible autosave, no feature from `PRODUCT.md` / `FEATURES.md` may disappear.
+- Writers: Antigravity and OpenCode, one child worktree per task from `CallMeSon/ui-v2`; the coordinator verifies and merges; two failed verification rounds stop a task and go to Architect.
+
+## Status 2026-12-09
+
+Phase 0 and Phase 1 done. Phase 2 first pass (56dc418..7826deb: Button, ButtonGroup, Badge, form controls, Tabs, Tooltip, Modal, Notification, Progress, FeaturedIcon, EmptyState, gallery `#gallery` + `npm run gallery:capture`) was hand-ported with Phosphor and is redone under the new rules. Contrast rulings kept: brand solid brand-700 / hover brand-800 (white on orange-600 is 3.96:1), `--color-border-control` = neutral-500 for control edges. Carry to screens: `isTyping()` in `model.ts` treats focus in RAC checkbox/switch/radio/slider as typing; RAC slider thumbs may stop arrow keys. Ledger: `.superpowers/sdd/2026-12-07-ui-v2/progress.md`.
+
+## Next step (superseded)
 
 Phase 0 of the plan: the user reviews the canvas, the open items get drawn (onboarding, remaining popovers, KV menu, Notes, custom accent), then `DESIGN.md` is written from the canvas and Phase 1 starts.
