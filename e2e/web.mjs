@@ -543,9 +543,13 @@ async function main() {
         throw e
       })
     await prep
-      .waitForFunction(() => document.querySelector('.prepare-stage video')?.videoWidth > 0, null, {
-        timeout: 20_000
-      })
+      .waitForFunction(
+        () => document.querySelector('.prepare-stage video:not([data-incoming])')?.videoWidth > 0,
+        null,
+        {
+          timeout: 20_000
+        }
+      )
       .catch(async (e) => {
         console.log(
           await prep.evaluate(
