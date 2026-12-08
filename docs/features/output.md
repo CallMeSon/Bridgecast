@@ -1,13 +1,25 @@
+<!-- acceptance: required -->
 # Output
 
 ### F-013 HDMI output
 - Status: active
 - Area: output / HDMI
-- Behavior:
-  - One output (HDMI, second display, Windows Extend mode) shows Program fullscreen in a borderless window that is not focusable. The output never moves onto the operator's own display; the primary display and unknown display ids are refused.
-  - With one display HDMI stays off with a message. The saved display is shown as "Saved display (not connected)" when it is gone.
-  - HDMI can disappear mid-show: the window hides and returns on its bounds when the same display reconnects, without being rebuilt. A renderer crash rebuilds the window and shows the slide again.
-  - Removed or out of scope: a second output with different content, transcript, timer, nested sections, remote control from other devices.
+- Acceptance:
+  - AC-013.1 Given a second display is connected, when HDMI is turned on for it, then a visible, always-on-top window renders the output route (`#/output`) on that display. [auto: smoke › "HDMI window shown (visible, on top, renders #/output)"]
+  - AC-013.2 Given the HDMI window is shown, then it covers the chosen display's bounds exactly: its origin and pixel size are the display's, with the DIP size fitted so no pixel spills onto a neighbouring screen. [auto: smoke › "HDMI window covers the display bounds"]
+  - AC-013.3 Given the HDMI window is showing, then it is never focusable and never focused, so the operator window keeps the keyboard. [auto: smoke › "HDMI window is not focusable and never focused"]
+  - AC-013.4 Given only one display is connected, when the operator turns HDMI on, then it stays off, no window is created, and the section shows exactly "No second display detected. Connect HDMI, then set Windows to Extend mode (Win+P, then Extend)." [auto: smoke › "toggling HDMI with one display keeps it off, shows the message, creates no window"]
+  - AC-013.5 Given the Windows main display is chosen as the HDMI target, when the change is saved, then main refuses it with exactly "The main display (operator) cannot be used for HDMI output. Choose the second display." [auto: smoke › "main refuses the primary display"]
+  - AC-013.6 Given the chosen display holds the operator window, then the output is hidden there and its status says exactly "This display holds the operator window. Move the operator window to another display, or choose a different HDMI display." [manual: test-checklist › "Output HDMI"]
+  - AC-013.7 Given HDMI is showing, when its display is unplugged, then the window is hidden where it is and is never moved onto another display. [auto: smoke › "unplugged: window hidden and not moved"]
+  - AC-013.8 Given the display was unplugged, when the same screen reconnects with a new id but the same label and size, then the output shows again on its bounds, the new id is saved, and no window was rebuilt through unplug, re-plug and resize. [auto: smoke › "one HDMI window through unplug, re-plug and resize (never rebuilt)"]
+  - AC-013.9 Given HDMI is showing, when the display's resolution changes, then the window bounds follow the display. [auto: smoke › "resolution change: bounds follow"]
+  - AC-013.10 Given the HDMI window, when it is asked to close, then it refuses and stays open. [auto: smoke › "HDMI window cannot be closed"]
+  - AC-013.11 Given HDMI is on, when the operator turns it off, then the window is destroyed and `enabled=false` is saved. [auto: smoke › "turning HDMI off destroys the window and saves enabled=false"]
+  - AC-013.12 Given the HDMI renderer crashed, then the window is rebuilt after the restart and shows the current slide again, with only one HDMI window. [auto: smoke › "rebuilt output shows slide 2; single HDMI window"]
+  - AC-013.13 Given the HDMI window was just created, then it stays hidden until its renderer reports `output:ready` (the first layer is painted), so it never flashes a placeholder. [auto: smoke › "shown only after output:ready"]
+  - AC-013.14 Given the saved display is not connected, when the output popover opens, then the target list shows "Saved display (not connected)" and keeps it selected. [auto: smoke › "the saved but missing display stays selected as"]
+  - AC-013.15 Given an HDMI setting naming a display that is not connected, when it is saved, then main refuses it with exactly "The selected display is not connected. Reconnect it, or choose another display." [auto: smoke › "main refuses an unknown display"]
 - Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx
 - Tests:
   - src/main/hdmi-plan.test.ts
@@ -22,11 +34,15 @@
 ### F-014 Canvas size
 - Status: active
 - Area: output / Canvas
-- Behavior:
-  - The output has a canvas size, default 1920×1080 per machine (header Canvas chip) with an optional override per event (Deck settings, "Canvas for this event…"). Slides are drawn into the canvas, which is scaled to the HDMI window.
-  - Presets 1920×1080, 3840×2160, 1280×720, Match HDMI display or Custom; each side is 320 to 7680 px, rounded down to even, at most 3840×2160 pixels in total.
-  - Changing it while a slide is on air asks for confirmation.
-  - Settings written by a build older than 2026-10-27 lose the canvas (no deck is lost).
+- Acceptance:
+  - AC-014.1 Given no event override, then the output canvas is the machine default 1920×1080. [auto: smoke › "output canvas is 1920x1080 by default"]
+  - AC-014.2 Given an event, when its canvas is set to 3840×1080, then the output stage switches to `data-canvas="3840x1080"`. [auto: smoke › "event canvas 3840x1080: the output stage switches to data-canvas"]
+  - AC-014.3 Given the on-air event has its own canvas, when the operator views another event, then the output keeps the on-air event's canvas. [auto: smoke › "viewing another event keeps the on-air event canvas"]
+  - AC-014.4 Given an event override, when it is removed with "Use default", then the output returns to the machine canvas. [auto: smoke › "event canvas removed (Use default): the output is 1920x1080 again"]
+  - AC-014.5 Given a width or height outside 320–7680 px or a total over 3840×2160 px, when it is saved, then main refuses it with exactly "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and the old canvas stays. [auto: smoke › "a 10x10 machine canvas is refused with the exact message"]
+  - AC-014.6 Given the canvas picker, then it offers Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display and a Width/Height pair; Match HDMI display is disabled with "Connect the HDMI display first." without a display, or "This display is larger than 3840×2160 in total. Use Custom instead." when the display is over the budget; an odd or fractional size is rounded down to even sides and the picker says "Sizes are rounded down to even numbers: W×H." [manual: test-checklist › "Canvas dan Fit"]
+  - AC-014.7 Given a slide is on air, or OMT/NDI receivers are connected, when the canvas is changed, then it asks first: "Changing the canvas changes what the audience sees. Change it now?" while live, "Receivers will lose the network picture for about a second. Change it now?" with receivers only, and both sentences when live with receivers; Cancel changes nothing. [none]
+  - AC-014.8 Given a settings file written before the canvas existed, or with an invalid canvas, when Bridgecast starts, then the canvas is 1920×1080 and no deck is lost. [none]
 - Code: src/shared/canvas.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/canvas-repaint.ts
 - Tests:
   - src/shared/canvas.test.ts
@@ -38,9 +54,15 @@
 ### F-015 Fit, Fill and Stretch
 - Status: active
 - Area: output / Deck settings
-- Behavior:
-  - Each deck chooses (deck menu, "Display mode") how its slides fill the canvas: Fit (whole slide, black bars, default), Fill (crops to cover) or Stretch (distorted).
-  - The KV is always Fit and strip thumbnails stay Fit. Changing it for the live deck updates the output at once and never replays a video slide.
+- Acceptance:
+  - AC-015.1 Given a deck with no saved display mode, then it plays Fit: the whole slide, with black bars where the shapes differ. [none]
+  - AC-015.2 Given a live image slide, when Display mode changes to Fill and then Stretch, then the live layer's `data-fit` becomes `fill` and then `stretch` without a new take. [auto: smoke › "live image slide: Fit -> Fill -> Stretch updates the layer data-fit"]
+  - AC-015.3 Given a live video slide, when the display mode changes, then the same `<video>` element and take keep playing: no replay. [auto: smoke › "live video slide: Fill sets data-fit="fill" on the video layer, same <video> and take"]
+  - AC-015.4 Given the KV is on air, then its layer is always Fit, whatever the deck's display mode. [auto: smoke › "KV on: the top layer is data-fit="fit" though the deck is Stretch"]
+  - AC-015.5 Given a 16:9 slide on a 3840×1080 canvas, then Fit shows the whole slide with black bars left and right, Fill covers the canvas with top and bottom cropped, and Stretch fills it distorted. [manual: test-checklist › "Canvas dan Fit"]
+  - AC-015.6 Given the slide strip and the Up next card, then their thumbnails stay Fit regardless of the deck's display mode. [none]
+  - AC-015.7 Given a web deck is selected, then Deck settings offers no Display mode (its page viewport is the canvas). [none]
+  - AC-015.8 Given a deck saved by an older build without a fit value, then it plays Fit. [none]
 - Code: src/renderer/src/components/deck-fit.ts, src/renderer/src/components/DeckSettings.tsx, src/renderer/src/components/SlideLayers.tsx
 - Tests:
   - src/renderer/src/layers.test.ts
@@ -51,11 +73,25 @@
 ### F-016 OMT network output
 - Status: active
 - Area: output / network
-- Behavior:
-  - Program, with its sound, can be sent over the LAN with Open Media Transport (vMix 29+, OBS 31+ with the OMT plugin; Resolume best effort, unverified). The picture size is the canvas; frame rate 30 (default) or 60; the source name is shown as "HOSTNAME (NAME)".
-  - OMT works with or without HDMI through its own offscreen renderer. Changing canvas, frame rate or name restarts the sender.
-  - A missing libomt puts OMT in an error state and never stops HDMI. A renderer crash keeps sending the last content.
-  - Windows asks to allow Bridgecast through the firewall the first time OMT is switched on.
+- Acceptance:
+  - AC-016.1 Given the app just started, then OMT is off: no OMT window, no worker. [auto: network › "OMT starts off"]
+  - AC-016.2 Given OMT is turned on with HDMI off, then one offscreen output window sends Program at the canvas size (1920×1080 by default). [auto: network › "OMT on, HDMI off: frames are 1920x1080"]
+  - AC-016.3 Given the OMT output window has not reported ready yet, then the sender gets a black frame before any content. [auto: network › "the first frame is black (before output:ready)"]
+  - AC-016.4 Given OMT sending, when the operator goes to the next slide, then the OMT frames show slide 2. [auto: network › "Next changes the frame content (slide 2, blue corner)"]
+  - AC-016.5 Given OMT sending, when Black is pressed, then the OMT frames turn black. [auto: network › "Black makes the frames black"]
+  - AC-016.6 Given OMT sending, when KV is pressed, then the OMT frames show the key visual. [auto: network › "KV changes the frame content (key visual colour)"]
+  - AC-016.7 Given OMT sending, when the canvas changes, then the sender restarts and the frames become the new canvas size (3840×1080), and the default 1920×1080 again when the override is removed. [auto: network › "event canvas 3840x1080: frames are"]
+  - AC-016.8 Given OMT sending, when the frame rate changes to 60, then every target restarts once and new frames report 60 fps. [auto: network › "frame rate 60: both targets restarted and every new frame reports fps 60"]
+  - AC-016.9 Given libomt is missing, then OMT stays in an error state and HDMI keeps showing its window: a network failure never stops HDMI. [auto: network › "library missing: OMT stays in error while HDMI runs"]
+  - AC-016.10 Given the offscreen renderer crashes, then the sender keeps sending the last content and no black frame is sent. [auto: network › "the crash causes no black frame (the last content repeats)"]
+  - AC-016.11 Given the renderer crashed, then it is recreated and ready. [auto: network › "renderer recovers: window recreated"]
+  - AC-016.12 Given the renderer recovered, when the next slide is taken, then new content is sent and no black frame follows. [auto: network › "still no black frame after the recovery and a Next"]
+  - AC-016.13 Given OMT is on, when it is turned off, then the status is off and the window and worker are gone. [auto: network › "OMT off: status off, controller has no window and no worker"]
+  - AC-016.14 Given the sound route is OMT, then nobody plays the sound locally and the OMT window taps it for the sender. [auto: network › "route OMT: nobody plays locally, the OMT window taps"]
+  - AC-016.15 Given OMT is sending, when the app quits, then the process exits with code 0 within 6 s. [auto: network › "quit while sending finished within 6 s"]
+  - AC-016.16 Given the source name, then it is 1–64 printable characters (an empty name becomes "Bridgecast"), receivers list it, and the address can be copied. [manual: test-checklist › "Output OMT (network)"]
+  - AC-016.17 Given OMT is turned on for the first time on Windows, then the firewall asks to allow Bridgecast. [manual: test-checklist › "Output OMT (network)"]
+  - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
   - src/main/omt/sender.test.ts
@@ -70,10 +106,17 @@
 ### F-017 NDI network output
 - Status: windows-only
 - Area: output / network
-- Behavior:
-  - The same Program, with its sound, can be sent as an NDI source alone or together with OMT (vMix, OBS with DistroAV, NDI Monitor). OMT and NDI share one offscreen renderer and one frame clock; the frame rate applies to both.
-  - The NDI Runtime is never bundled: the Windows installer downloads it when missing; if the download fails the app says the runtime is not installed.
-  - Not yet verified on Windows or with a real receiver; the tests use a fake binding.
+- Acceptance:
+  - AC-017.1 Given NDI and OMT are on, then NDI frames carry the same content as OMT frames. [auto: network › "NDI frames carry the same content as OMT"]
+  - AC-017.2 Given OMT and NDI are on with HDMI off, then exactly one offscreen output window renders both. [auto: network › "OMT and NDI on, HDMI off: exactly one offscreen window"]
+  - AC-017.3 Given 60 fps is chosen, then the same offscreen window is kept, not recreated. [auto: network › "frame rate 60 keeps the same offscreen window (no extra window)"]
+  - AC-017.4 Given NDI is on, when it is turned off, then the NDI target no longer receives frames. [auto: network › "NDI off: the NDI target no longer receives frames (destroyed)"]
+  - AC-017.5 Given NDI is turned off, then OMT keeps sending (its frame count keeps rising). [auto: network › "NDI off: OMT frame count keeps rising"]
+  - AC-017.6 Given NDI is off, when it is turned on again, then a fresh NDI target receives frames again. [auto: network › "NDI on again: the NDI target receives frames again"]
+  - AC-017.7 Given the NDI Runtime is missing, then NDI reports exactly "NDI could not start: the NDI Runtime is not installed. Install it from ndi.video, then turn NDI off and on." [auto: network › "NDI runtime missing: status error"]
+  - AC-017.8 Given the NDI Runtime is missing, then OMT stays running: NDI never stops the other output. [auto: network › "NDI missing: OMT stays running"]
+  - AC-017.9 (Windows) Given the NDI Runtime is not installed, when the installer runs, then it downloads and installs it, and if the download fails the app says the runtime is not installed. [manual: test-checklist › "Installer Windows: NDI Runtime"]
+  - AC-017.10 (Windows) Given a real NDI receiver on the LAN, then vMix, OBS (DistroAV) and NDI Monitor see the source "HOSTNAME (NAME)" undistorted on a 1920×1080 and a 3840×1080 canvas. [manual: test-checklist › "Output NDI (network)"]
 - Code: src/main/ndi, src/main/net, src/renderer/src/components/NdiSection.tsx
 - Tests:
   - src/main/ndi/binding.test.ts
@@ -89,8 +132,15 @@
 ### F-021 Program zoom and pan
 - Status: active
 - Area: operator / Program
-- Behavior:
-  - The Program monitor and the HDMI window zoom and pan together (Ctrl+wheel, Pan arrows, drag); pan arrows are disabled at 1x and at the edges, holding one keeps moving.
+- Acceptance:
+  - AC-021.1 Given a live slide, when Ctrl+wheel (or a trackpad pinch) is used on the Program monitor, then the HDMI output and the monitor zoom together about the pointer, clamped between 1× and 4×. [auto: smoke › "HDMI window zoomed:"]
+  - AC-021.2 Given the picture is zoomed, when the operator drags on the monitor, then the picture pans and the zoom scale stays the same. [auto: smoke › "a drag keeps the zoom at"]
+  - AC-021.3 Given 1×, then all four pan arrows are disabled and there is no minimap. [auto: smoke › "pan arrows present (disabled at 1x), no minimap"]
+  - AC-021.4 Given the picture is zoomed, when a pan arrow is held, then the view keeps moving until it is released or the edge is reached. [auto: smoke › "holding Pan right keeps moving the HDMI window"]
+  - AC-021.5 Given the view has reached an edge, then the arrow facing that edge is disabled. [auto: smoke › "Pan right is disabled at the right edge"]
+  - AC-021.6 Given the picture is zoomed, when a new slide is taken, then the zoom resets to 1.00 with no transform on HDMI and the monitor. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
+  - AC-021.7 Given STANDBY or the KV on air, then zoom does not apply (the output shows no transform) while the zoom value is kept and returns with the picture. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
+  - AC-021.8 Given a pan arrow, then a short press moves the view by half the visible window, and a press held past 220 ms pans smoothly at 0.6 visible windows per second. [none]
 - Code: src/renderer/src/components/ZoomControls.tsx, src/shared/zoom.ts, src/shared/pan-hold.ts, src/renderer/src/use-instant-zoom.ts, src/renderer/src/use-monitor-zoom.ts
 - Tests:
   - src/shared/zoom.test.ts
@@ -103,10 +153,13 @@
 ### F-048 HDMI desktop guard (Linux GNOME)
 - Status: active
 - Area: platform / Linux
-- Behavior:
-  - While HDMI shows, laptop actions must not change that screen: through `gsettings` the app turns off the Super key (Activities), hot corners, the app grid and overview shortcuts, show desktop and Super+P, and keeps the display awake. It is automatic, with no setting.
-  - The settings come back when HDMI stops showing (off, hidden or error) and on quit; after a crash or power cut they come back at the next start (originals saved in `<userData>/desktop-guard.json`). A setting the user changes meanwhile is left alone, and a `gsettings` failure is only logged.
-  - Known limits: the three-finger swipe, notifications, Alt+Tab, other desktops, Windows and macOS are not covered. Not verified with a real second display.
+- Acceptance:
+  - AC-048.1 (Linux) Given GNOME, then the guard acts only while HDMI shows: it turns off the Super/Activities overlay key, hot corners, the app grid and overview shortcuts, show desktop and Super+P, and keeps the display awake. [manual: test-checklist › "Penjaga desktop HDMI (Linux)"]
+  - AC-048.2 (Linux) Given HDMI stops showing (off, hidden or error) or the app quits, then the original settings are restored. [manual: test-checklist › "Penjaga desktop HDMI (Linux)"]
+  - AC-048.3 (Linux) Given a crash or a power cut left the journal, when Bridgecast starts again, then it restores the originals saved in `<userData>/desktop-guard.json`. [none]
+  - AC-048.4 (Linux) Given a guarded setting was changed by the user meanwhile, when the restore runs, then that setting is left alone. [none]
+  - AC-048.5 (Linux) Given `gsettings` fails, then the failure is only logged and the show keeps running. [none]
+  - AC-048.6 Given Windows or macOS, then no desktop settings are touched (the guard does not exist there). [none]
 - Code: src/main/desktop-guard.ts, src/main/index.ts
 - Tests:
   - src/main/desktop-guard.test.ts
