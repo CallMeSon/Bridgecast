@@ -107,6 +107,33 @@ black, not desktop) and the never-on-screen AC 4.3 hold on the output window (co
 UI). Real-media runs are required before every release and by the Claude verifier on this PC;
 Native PowerPoint playback stays a manual Windows check.
 
+### 4.5b Canvas and fit matrix (added by owner 2026-12-09)
+
+What the code does today (source of truth): every non-web deck (PPT, PDF, video, image) has a
+per-deck Fit / Fill / Stretch (`DeckFit` in `src/shared/canvas.ts`, CSS contain / cover / fill),
+for any canvas, custom or preset. A web deck has no fit mode: its page viewport is the canvas size
+(both page backends resize the page to the canvas; WebView2 may exceed the screen since PR #13).
+Canvas limits: each side 320 to 7680 px, even, at most 3840×2160 pixels in total.
+
+The journey adds a matrix, run after the show steps:
+- Canvases: 1920×1080 (default), **2520×1080** (owner), 1440×1080 (4:3), 1080×1920 (portrait),
+  3840×2160 (largest total), 7680×1080 (widest side). Architect's call on all but the first two.
+- For PPT (Vector/Still), PDF, video and image decks, each of Fit, Fill, Stretch on each canvas:
+  - Fit: whole slide visible, black bars on the axis where aspects differ, none when aspects match.
+  - Fill: no bars, slide covers the canvas, overflow cropped, aspect kept.
+  - Stretch: no bars, slide fills the canvas, aspect not kept.
+  - A slide whose size equals the canvas: identical result in all three modes.
+  - Changing the canvas or the fit while live updates the output without a black frame and without
+    replaying a video.
+- Web deck on each canvas: the page reports `innerWidth × innerHeight` equal to the canvas, the
+  captured frame has the canvas size on the HDMI output and the network renderer, and a page
+  laid out with CSS media queries switches layout when the canvas changes (test page in
+  `fixtures/web/`).
+- The same never-on-screen checks (4.3) run on every combination.
+- Real-media mode runs the matrix with the owner's files; CI with fixtures. If the full matrix
+  pushes the CI job past 30 min, CI runs 1920×1080 and 2520×1080 only, and the full matrix stays in
+  real-media and nightly runs; the PR says which.
+
 ### 4.6 Docs cleanup
 
 Delete under `docs/superpowers/` every note, plan and spec not referenced by `FEATURES.md`, the area
