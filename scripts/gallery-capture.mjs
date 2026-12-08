@@ -41,6 +41,7 @@ const FAMILIES = [
   'progress-bar',
   'featured-icon',
   'empty-state',
+  'patterns',
   'icons',
   'zoom-toolbar',
   'dock-tab-bar',
@@ -50,6 +51,11 @@ const FAMILIES = [
 ]
 const THEMES = ['light', 'dark']
 const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
+
+// Groups inside the Patterns gallery section, each captured on its own (step 2b) so a
+// whole-section image clipped at a small viewport height cannot hide DialogFooter or the
+// autosave states.
+const PATTERN_SUB_SECTIONS = ['panel-section', 'settings-row', 'toolbar-row', 'dialog-footer']
 
 fs.mkdirSync(outDir, { recursive: true })
 
@@ -165,6 +171,19 @@ async function captureGallery() {
         const file = `${family}-${theme}.png`
         await section.screenshot({ path: path.join(outDir, file) })
         console.log(`[gallery] saved ${file}`)
+      }
+
+      // 2b. Tall pattern groups as their own images, so DialogFooter and the autosave
+      // states are not lost when the whole-section image is clipped by a small viewport.
+      for (const sub of PATTERN_SUB_SECTIONS) {
+        const group = page.locator(
+          `[data-gallery-column="${theme}"] [data-gallery-section="patterns"] [data-gallery-pattern="${sub}"]`
+        )
+        if ((await group.count()) > 0) {
+          const file = `${sub}-${theme}.png`
+          await group.screenshot({ path: path.join(outDir, file) })
+          console.log(`[gallery] saved ${file}`)
+        }
       }
     }
 
