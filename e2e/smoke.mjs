@@ -669,7 +669,12 @@ async function startProbe(win) {
   // Through the popover, like the operator: select the display, switch on.
   const pop = await openOutputPopover(win)
   const select = pop.getByLabel('Target display')
-  await waitForOption(select, (o) => o.value === String(PROBE_ID))
+  await waitForOption(
+    select,
+    (o) => o.value === String(PROBE_ID),
+    10_000,
+    () => openOutputPopover(win)
+  )
   await selectOption(select, String(PROBE_ID))
   await pop.getByTestId('hdmi-switch').click()
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
@@ -1450,7 +1455,12 @@ async function simulatedHdmiChecks(win, real) {
     const pop = await openOutputPopover(win)
     const section = pop.getByTestId('hdmi-section')
     const select = section.getByLabel('Target display')
-    await waitForOption(select, (o) => o.text.includes('E2E PROYEKTOR · 1280×720'))
+    await waitForOption(
+      select,
+      (o) => o.text.includes('E2E PROYEKTOR · 1280×720'),
+      10_000,
+      () => openOutputPopover(win)
+    )
     const options = (await optionList(select)).map((o) => o.text)
     check(
       options.some((t) => t.endsWith('(main display, operator)')),
