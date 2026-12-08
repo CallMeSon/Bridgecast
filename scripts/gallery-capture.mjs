@@ -40,7 +40,8 @@ const FAMILIES = [
   'modal',
   'progress-bar',
   'featured-icon',
-  'empty-state'
+  'empty-state',
+  'icons'
 ]
 const THEMES = ['light', 'dark']
 const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']

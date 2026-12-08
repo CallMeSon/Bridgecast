@@ -47,6 +47,7 @@ import {
   SliderSection,
   ToggleSection
 } from './FormSections'
+import { IconsSection } from './IconsSection'
 
 const ACCENT_PRESETS: readonly Exclude<AccentId, 'custom'>[] = [
   'orange',
@@ -530,6 +531,7 @@ function ThemeColumn({
       <ProgressBarSection />
       <FeaturedIconSection />
       <EmptyStateSection />
+      <IconsSection />
     </div>
   )
 }
