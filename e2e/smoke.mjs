@@ -3509,7 +3509,7 @@ try {
   // saved device that is not connected.
   const mpop = await openOutputPopover(win, 'sound')
   const mdev = mpop.getByTestId('audio-device')
-  await waitForOption(mdev, (o) => o.value !== '', 3000).catch(() => {})
+  await sleep(1000) // the device list arrives asynchronously; a reopen loop closes the popover on CI
   const realOpts = (await optionList(mdev))
     .map((o) => ({ v: o.value, off: o.disabled }))
     .filter((o) => o.v !== '' && !o.off)
