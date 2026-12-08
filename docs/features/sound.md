@@ -16,7 +16,7 @@
   - AC-018.3 Given no saved master Mute, then it starts off and the output plays with sound.
     [auto: smoke › "Mute audio starts off (the output plays with sound)"]
   - AC-018.4 Given a deck at 50 and master at 50, then the output gain is 0.25 (deck times
-    master); at 400 with master 100 it is 4. [auto: smoke › "deck 50 x master 50: output gain 0.25, same <video> and take"]
+    master); at 400 with master 100 it is 4. [auto: smoke › "deck 50 x master 50: output gain 0.25"]
   - AC-018.5 Given the deck is muted, then the output gain is 0 whatever its volume is.
     [auto: smoke › "deck muted: output gain 0.00, still the same <video> and take"]
   - AC-018.6 Given Mute all is off, when it is pressed in the Sound chip popover, then the HDMI
@@ -28,8 +28,9 @@
     same take keep playing: the video is not replayed. [auto: smoke › "volumes back to 100: output gain 1.00, same <video> and take"]
   - AC-018.9 Given a gain change, then it is applied with a 15 ms time constant
     (setTargetAtTime), never a jump, so it does not click. [manual: test-checklist › "Kontrol suara live"]
-  - AC-018.10 Given the transport bar, then its mute and level edit the deck on air, never the
-    selected deck, and are saved to that deck; with nothing on air both are disabled.
+  - AC-018.10 Given the deck-on-air sound control in the transport bar, then its mute and level
+    edit the deck on air (not the master output sound), never the selected deck, and are saved
+    to that deck; with nothing on air both are disabled.
     [manual: test-checklist › "Kontrol suara live"]
   - AC-018.11 Given the transport level is above 100, then its tooltip reads
     "Above 100% boosts the sound and can distort loud parts." [auto-blocked: #14]
@@ -89,15 +90,17 @@
   - AC-019.8 Given HDMI is not showing, Sound to = Both and a network sender runs, then the OMT
     window plays the sound locally and the HDMI window stays silent.
     [auto: network › "HDMI hidden, OMT on: exactly ONE window plays local sound (OMT); the HDMI window never taps"]
-  - AC-019.9 Given Sound to = Both and HDMI off, then the OMT window plays locally and taps:
-    exactly one local window.
+  - AC-019.9 Given Sound to = Both, HDMI off and a network sender runs, then the OMT window
+    plays locally and taps: exactly one local window.
     [auto: network › "HDMI off, route both: OMT local on, tap on, exactly one local window"]
-  - AC-019.10 Given Sound to = Network and HDMI off, then nobody plays locally and the OMT
-    window taps the sound. [auto: network › "route OMT: nobody plays locally, the OMT window taps"]
-  - AC-019.11 Given Sound to = Local device and HDMI off, then the OMT window plays locally and
-    does not tap. [auto: network › "route Local: OMT window local on, tap off"]
-  - AC-019.12 Given no output window plays sound, then the operator window plays it on the
-    output device.
+  - AC-019.10 Given Sound to = Network, HDMI off and a network sender runs, then nobody plays
+    locally and the OMT window taps the sound.
+    [auto: network › "route OMT: nobody plays locally, the OMT window taps"]
+  - AC-019.11 Given Sound to = Local device, HDMI off and a network sender runs, then the OMT
+    window plays locally and does not tap.
+    [auto: network › "route Local: OMT window local on, tap off"]
+  - AC-019.12 Given HDMI is not showing and no network sender runs, then the operator window
+    plays the Program sound on the output device.
     [manual: test-checklist › "Program sound meter and operator Monitor (Windows)"]
   - AC-019.13 Given an output window plays sound, when Monitor is on, then the operator window
     plays it too, on the Monitor device, or on the output device when that is not set or is
@@ -150,8 +153,9 @@
   - AC-020.7 Given a deck fader, then a double-click resets it to 100. [auto-blocked: #24]
   - AC-020.8 Given the Master fader, then it tops at 100 and saves masterVolume.
     [auto-blocked: #24]
-  - AC-020.9 Given the mixer's Mute and the transport's Mute, then they show and set one shared
-    state. [auto-blocked: #24]
+  - AC-020.9 Given the mixer's Mute and the transport's output sound button, then they show and
+    set one shared state (the master mute flag, not the deck-on-air mute).
+    [auto-blocked: #24]
   - AC-020.10 Given the limiter, then its ceiling is -1 dBFS with 5 ms lookahead and 150 ms
     release, a signal below the ceiling passes bit-identical, and an overdriven one never
     exceeds the ceiling. [none]
@@ -167,8 +171,9 @@
   - AC-020.14 Given CLIP, when the pre-limiter peak reaches 0 dBFS, then it latches until it is
     clicked or the on-air deck changes. [auto-blocked: #24]
   - AC-020.15 Given a native deck whose sound bypasses Web Audio (fallback or device route),
-    then its strip says "Boost above 100% does not apply to this deck right now." and its boost
-    stops at 100%. [manual: test-checklist › "Audio Mixer and limiter (Windows)"]
+    then its strip says "Boost above 100% does not apply to this deck right now." and the sound
+    is capped at 100% (the fader still reaches 400).
+    [manual: test-checklist › "Audio Mixer and limiter (Windows)"]
   - AC-020.16 Given a deck strip's gear, then it opens the deck sound popover and leaves the
     Program unchanged. [auto-blocked: #24]
 - Code: src/renderer/src/components/AudioMixer.tsx, src/renderer/src/components/MixerFader.tsx, src/renderer/src/components/AudioMeter.tsx, src/renderer/src/components/ZoneMeter.tsx, src/renderer/src/mixer-model.ts, src/shared/limiter.ts, src/shared/audio-meter.ts, src/renderer/src/limiter.worklet.ts
