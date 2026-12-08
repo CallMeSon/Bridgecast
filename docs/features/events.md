@@ -7,7 +7,7 @@
 - Area: operator / header
 - Acceptance:
   - AC-035.1 Given the console header, then the open events are one tab list named "Open events", one tab per event opened this run, in opening order. [auto: smoke › "open events are a tab list in the header"]
-  - AC-035.2 Given 8 tabs are open, when a ninth event opens, then 8 tabs stay and the oldest tab that is neither the new event nor the on-air event is dropped. [none]
+  - AC-035.2 Given 8 tabs are open, when a ninth event opens, then 8 tabs stay and the oldest tab that is neither the new event nor the output's air event is dropped. [none]
   - AC-035.3 Given an event on air, then its tab carries `data-live` and the tally tag. [auto: smoke › "the on-air event has a live tab"]
   - AC-035.4 Given the live tab, then its tag is the tally icon with no word and its tooltip reads "<name>, on air. Take it off air first."; any other tab's tooltip is its full name. [none]
   - AC-035.5 Given the live tab, then it has no × button. [auto: smoke › "the live tab has no × button"]
@@ -31,6 +31,8 @@
   - AC-035.23 Given a tab focused, when the arrows or Space are pressed, then the Program slide does not move. [auto: smoke › "arrows and Space on an event tab keep the slide"]
   - AC-035.24 Given a KV, a native slide show or a web page is on air, when another tab is opened or Home is shown, then HDMI and the network receivers keep the same picture. [manual: test-checklist › "Home dan tab event (Windows)"]
   - AC-035.25 Given the header, then there is no Event menu. [none]
+  - AC-035.26 Given a tab that is not the air event, when it is middle-clicked, then the tab closes. [auto: smoke › "a middle click on the tab after Off air closes it"]
+  - AC-035.27 Given a tab that is not the air event, when Delete is pressed on it, then the tab closes. [none]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
   - src/renderer/src/open-tabs.test.ts
@@ -54,7 +56,7 @@
   - AC-036.3 Given a first run, then the first checklist step "Create an event" is not done. [auto: smoke › "the first checklist step (Create an event) is not done yet"]
   - AC-036.4 Given the checklist, then its steps are Create an event (an event exists), Add your files (some event has a deck), Connect the HDMI display (HDMI is on), Take a slide on air (a slide is on Program, not a KV or Black); a done step shows a checked icon and "Done: ", an undone one an empty circle and "To do: ", only the first undone step shows its hint, and the header counts "N of M done". [none]
   - AC-036.5 Given no events, then the full checklist always shows, hidden or not; with events it is compact until hidden or every step is done; Hide writes "hidden" under "home-guide", and "Show the guide again" brings it back while a step remains. [none]
-  - AC-036.6 Given Recent, then it lists non-archived events, newest last opened first, ties by created time then file order, at most 12. [none]
+  - AC-036.6 Given Recent, then it lists non-archived events, the on-air event first, then newest last opened, ties by created time then file order, at most 12; the on-air event is also first in All and Archive. [none]
   - AC-036.7 Given All, then archived events are included; given Archive, only archived ones show. [none]
   - AC-036.8 Given the search field, then a trimmed, case-insensitive match on an event name or a deck name filters the list; its label is "Search events and decks". [none]
   - AC-036.9 Given the filter menu, then it offers All events, On air, With web pages and No decks yet; the trigger reads "Filter" for All and the filter's name otherwise, and is pressed when a filter is on. [none]
@@ -71,7 +73,7 @@
   - AC-036.20 Given the Off air question, when the scrim is clicked, then it stays open. [auto: smoke › "a click outside the Off air alert does not close it"]
   - AC-036.21 Given Take off air is confirmed, then the output returns to STANDBY (not Black), the banner goes and no tab is live. [auto: smoke › "Off air returns the output to STANDBY, not Black, and no tab is live"]
   - AC-036.22 Given Cancel on the Off air question, then the output stays live and the banner stays. [auto: smoke › "Cancel closes the confirm and leaves the output live"]
-  - AC-036.23 Given Home, then Space, F, B and K are paused; Escape goes back to the console; / focuses the search (Escape clears it, then blurs it); N opens New event; a dialog or menu keeps the keys first. [none]
+  - AC-036.23 Given Home, then every console shortcut is paused (App ignores keys while Home is the view); Home's own keys work: Escape goes back to the console, / focuses the search (Escape clears it, then blurs it), N opens New event; a dialog or menu keeps the keys first. [none]
 - Code: src/renderer/src/components/Home.tsx, src/renderer/src/home.ts, src/renderer/src/components/GettingStarted.tsx, src/renderer/src/components/BrandMark.tsx
 - Tests:
   - src/renderer/src/home.test.ts
@@ -85,8 +87,8 @@
 - Status: active
 - Area: operator / New event dialog
 - Acceptance:
-  - AC-037.1 Given the Name field, then the name is trimmed; empty or blank is refused with "Type a name for the event.", more than 60 characters with "Use 60 characters or fewer.", and a name equal to an existing one ignoring case and spaces with "An event with this name already exists. Pick another name."; the field accepts at most 60 characters. [none]
-  - AC-037.2 Given the Canvas list, then it reads Default (<machine canvas>), Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display (<display size>), or "Match HDMI display (not connected)" (disabled) without a display, and Custom size, in that order. [none]
+  - AC-037.1 Given the Name field, then leading and trailing spaces are trimmed; empty or blank is refused with "Type a name for the event.", more than 60 characters with "Use 60 characters or fewer.", and a name equal to an existing one ignoring case with "An event with this name already exists. Pick another name."; the field accepts at most 60 characters. [none]
+  - AC-037.2 Given the Canvas list, then it reads Default (<machine canvas>), Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display (<display size>), or "Match HDMI display (not connected)" (disabled) without a usable display, and Custom size, in that order. [none]
   - AC-037.3 Given Custom size, then each side is rounded down to an even number, then checked: 320 to 7680 px per side and at most 3840×2160 in total, else the field shows "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and no event is created. [none]
   - AC-037.4 Given Custom size with an empty width, when Create event is pressed, then the dialog stays open and shows the canvas error. [auto-blocked: #22]
   - AC-037.5 Given the Outputs switches, then HDMI, OMT and NDI show what is on now on this PC. [auto-blocked: #22]
@@ -98,7 +100,7 @@
   - AC-037.11 Given a folder is chosen, then its decks are listed in natural name order. [auto-blocked: #22]
   - AC-037.12 Given the file list, then a file with the same name and size is listed once, each row has a Remove button, and removing one leaves the rest. [auto-blocked: #22]
   - AC-037.13 Given files listed in the dialog, when the event is created, then they are imported into it as decks in that order. [auto-blocked: #22]
-  - AC-037.14 Given the dialog, when Escape is pressed, then no event is created and the current tab and position stay; Enter in the form creates the event. [auto: smoke › "Escape cancels the new event (no event created, selection kept)"]
+  - AC-037.14 Given the dialog, when Escape is pressed, then no event is created and the current tab and position stay. [auto: smoke › "Escape cancels the new event (no event created, selection kept)"]
   - AC-037.15 Given an event created with the 4K canvas chosen, then 3840×2160 is saved on the event. [auto-blocked: #22]
   - AC-037.16 Given Default is chosen, then no canvas is saved and the event follows the machine default. [none]
   - AC-037.17 Given the event with its canvas is on air, then the output uses it as its override, and viewing another event keeps the air event's canvas. [auto: smoke › "viewing another event keeps the on-air event canvas (3840x1080)"]
@@ -109,6 +111,7 @@
   - AC-037.22 Given saved outputs on disk, then only three booleans are kept and an incomplete or non-boolean value is dropped. [none]
   - AC-037.23 Given an event created from Home, then the console opens with that event's tab. [auto: smoke › "creating an event from Home shows the console"]
   - AC-037.24 Given the same, then the event is open in the console's tab bar. [auto: smoke › "the event created on Home is open in the console"]
+  - AC-037.25 Given the dialog with a valid name, when Enter is pressed in the form, then the event is created. [none]
 - Code: src/renderer/src/components/NewEventDialog.tsx, src/renderer/src/new-event.ts, src/shared/event-outputs.ts
 - Tests:
   - src/renderer/src/new-event.test.ts
