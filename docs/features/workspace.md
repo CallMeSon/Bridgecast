@@ -10,7 +10,7 @@
     pressed, then the Settings dialog opens. [auto-blocked: #18]
   - AC-039.2 Given the Settings dialog, then it shows Theme, Accent and Reduce motion, the clicker
     controls, the sound controls and About; on Linux with the LibreOffice engine it also shows
-    Import, and on Linux where Chrome is supported Web pages. [none]
+    Import, and when the web helper reports support it shows "Use Chrome for web pages". [none]
   - AC-039.3 Given the dialog is open, when Escape is pressed, the scrim is clicked or Close is
     pressed, then it closes and the focus returns to the gear. [auto-blocked: #18]
   - AC-039.4 Given the Theme segment, then its options are Auto, Light and Dark with the hint "Auto
@@ -116,7 +116,7 @@
     source layout back unmodified. [auto-blocked: #17]
   - AC-043.17 Given focus on the Program tab, then Delete and Backspace do not close Program; on
     any tab, arrows, Home, End, Enter and Space stay with the tab and never step the Program;
-    with Ctrl, Alt or Meta they pass through. [auto-blocked: #16]
+    with Ctrl, Alt or Meta they pass through. [auto-blocked: #16] [auto-blocked: #15]
   - AC-043.18 Given a window resize followed at once by a real change (a closed panel or a sash
     drag), then the layout is modified; a pure resize leaves it unmodified. [auto-blocked: #17]
   - AC-043.19 Given the window is narrower than the side panels and Program together, then
