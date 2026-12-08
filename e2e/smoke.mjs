@@ -622,10 +622,12 @@ const savedAudio = () =>
  */
 async function openOutputPopover(win, chip = 'hdmi') {
   const pop = win.locator(`[data-testid=output-popover][data-popover=${chip}]`)
+  // A popover that is closing still counts as visible for a moment: give it that moment.
+  if (!(await pop.isVisible().catch(() => false))) await sleep(250)
   if (!(await pop.isVisible().catch(() => false))) {
     await win.getByTestId(`output-chip-${chip}`).click()
   }
-  await pop.waitFor()
+  await pop.waitFor({ state: 'visible' })
   return pop
 }
 
