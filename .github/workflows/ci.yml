@@ -31,7 +31,7 @@ jobs:
       - name: System packages for Electron
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 ffmpeg
+          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck

@@ -41,3 +41,12 @@ checked, or not); they are not verified against `main`. Fix a row when you know 
 | [2026-12-04-ui-library.md](2026-12-04-ui-library.md) | UI library migration: plan for steps 2 to 6 | UNKNOWN | 50 of 50 steps unchecked |
 | [2026-12-05-ppt-mirror-capture.md](2026-12-05-ppt-mirror-capture.md) | Cursor-Free PowerPoint Capture (Mirror Window) Implementation Plan | UNKNOWN | 0 of 0 steps unchecked |
 | [2026-12-08-dev-workflow.md](2026-12-08-dev-workflow.md) | Dev workflow (inventory, CI gate, skills) Implementation Plan | IN PROGRESS | Phase 1 in PR `chore/dev-workflow-phase-1`; phases 2 and 3 follow |
+
+## Blocked e2e suites
+
+A suite that fails in CI and has no small fix leaves `test:e2e:all` and is listed here. It still runs
+on its own (`npm run test:e2e:media`). Remove the row when the suite is back in `test:e2e:all`.
+
+| Suite | Status | Reason |
+| --- | --- | --- |
+| `e2e/media.mjs` | BLOCKED (fails on Linux CI; needs ffmpeg) | Not run in CI before this gate (ffmpeg missing, the suite skipped itself). With ffmpeg it fails at `media.mjs:369`: the "Sound…" panel does not show the level set on the transport within 5 s. Needs a look on a machine with ffmpeg. |
