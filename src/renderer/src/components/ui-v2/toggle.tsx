@@ -70,10 +70,10 @@ export function ToggleBase({
   return (
     <div
       className={cx(
-        'shrink-0 cursor-pointer rounded-full ring-inset outline-focus-ring transition duration-150 ease-linear',
+        'shrink-0 rounded-full ring-inset outline-focus-ring transition duration-150 ease-linear',
         bgClass,
         ringClass,
-        isDisabled && 'cursor-not-allowed opacity-50',
+        isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         isFocusVisible && 'outline-2 outline-offset-2',
         sz.root,
         className
@@ -81,10 +81,14 @@ export function ToggleBase({
     >
       <div
         className={cx(
-          'rounded-full bg-fg-white shadow-sm transition-transform duration-150 ease-in-out',
-          slim && 'border border-toggle-border shadow-xs',
-          slim && isSelected && 'border-toggle-slim-border_pressed',
-          slim && isSelected && isHovered && 'border-toggle-slim-border_pressed-hover',
+          'rounded-full bg-fg-white transition-transform duration-150 ease-in-out',
+          slim ? 'border shadow-xs' : 'shadow-sm',
+          slim &&
+            (isSelected
+              ? isHovered && !isDisabled
+                ? 'border-toggle-slim-border_pressed-hover'
+                : 'border-toggle-slim-border_pressed'
+              : 'border-toggle-border'),
           sz.knob,
           isSelected && sz.knobSelected
         )}
@@ -143,8 +147,8 @@ export function Toggle({
       {...ariaSwitchProps}
       className={(state) =>
         cx(
-          'relative flex w-max max-w-full cursor-pointer items-start',
-          state.isDisabled && 'cursor-not-allowed',
+          'relative flex w-max max-w-full items-start',
+          state.isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
           sz.root,
           typeof className === 'function' ? className(state) : className
         )

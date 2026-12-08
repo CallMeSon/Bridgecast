@@ -51,10 +51,10 @@ export function RadioButtonBase({
   return (
     <div
       className={cx(
-        'flex shrink-0 cursor-pointer appearance-none items-center justify-center rounded-full ring-1 ring-inset transition duration-100 ease-linear',
+        'flex shrink-0 appearance-none items-center justify-center rounded-full ring-1 ring-inset transition duration-100 ease-linear',
         size === 'md' ? 'size-5' : 'size-4',
         bgRingClass,
-        isDisabled && 'cursor-not-allowed opacity-50',
+        isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         isFocusVisible && 'outline-2 outline-offset-2 outline-focus-ring',
         className
       )}
@@ -121,8 +121,8 @@ export function RadioButton({
       {...ariaRadioProps}
       className={(state) =>
         cx(
-          'relative flex w-max max-w-full cursor-pointer items-start',
-          state.isDisabled && 'cursor-not-allowed',
+          'relative flex w-max max-w-full items-start',
+          state.isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
           sz.root,
           typeof className === 'function' ? className(state) : className
         )
@@ -188,10 +188,10 @@ export function RadioCard({
             ? 'bg-primary_hover ring-1 ring-control'
             : 'bg-primary_alt ring-1 ring-control'
         return cx(
-          'relative flex w-full cursor-pointer items-start gap-2 rounded-[12px] p-4 ring-inset transition duration-100 ease-linear outline-focus-ring',
+          'relative flex w-full items-start gap-2 rounded-[12px] p-4 ring-inset transition duration-100 ease-linear outline-focus-ring',
           surfaceClass,
           focusVisible && 'outline-2 outline-offset-2',
-          state.isDisabled && 'cursor-not-allowed opacity-60',
+          state.isDisabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
           typeof className === 'function' ? className(state) : className
         )
       }}

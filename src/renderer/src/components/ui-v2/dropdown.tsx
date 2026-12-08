@@ -74,8 +74,8 @@ export function DropdownItem({
       {...props}
       className={(state) =>
         cx(
-          'group block cursor-pointer px-1.5 py-px outline-hidden',
-          state.isDisabled && 'cursor-not-allowed opacity-50',
+          'group block px-1.5 py-px outline-hidden',
+          state.isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
           typeof props.className === 'function' ? props.className(state) : props.className
         )
       }
@@ -89,12 +89,12 @@ export function DropdownItem({
         return (
           <div
             className={cx(
-              'relative flex items-center rounded-[6px] px-2.5 py-2 outline-focus-ring transition duration-100 ease-linear',
+              'relative flex items-center rounded-[6px] py-2 outline-focus-ring transition duration-100 ease-linear',
+              state.hasSubmenu ? 'pl-2.5 pr-1.5' : 'px-2.5',
               !state.isDisabled &&
                 (isDestructive ? 'hover:bg-error-primary' : 'hover:bg-primary_hover'),
               (hovered || focused) && (isDestructive ? 'bg-error-primary' : 'bg-primary_hover'),
-              focusVisible && 'outline-2 -outline-offset-2',
-              state.hasSubmenu && 'pr-1.5'
+              focusVisible && 'outline-2 -outline-offset-2'
             )}
           >
             {isReactComponent(Icon) ? (
@@ -113,8 +113,11 @@ export function DropdownItem({
             <span
               className={cx(
                 'grow truncate text-sm font-semibold',
-                isDestructive ? 'text-error-primary' : 'text-secondary',
-                !isDestructive && (hovered || focused) && 'text-secondary_hover'
+                isDestructive
+                  ? 'text-error-primary'
+                  : hovered || focused
+                    ? 'text-secondary_hover'
+                    : 'text-secondary'
               )}
             >
               {label ?? (typeof children === 'function' ? children(state) : children)}
@@ -217,8 +220,10 @@ export function DropdownDotsButton(
       {...props}
       className={(state) =>
         cx(
-          'inline-flex cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent p-1.5 text-fg-quaternary outline-focus-ring transition duration-100 ease-linear',
-          (state.isPressed || state.isHovered) && 'bg-primary_hover text-fg-quaternary_hover',
+          'inline-flex cursor-pointer items-center justify-center rounded-[6px] border-0 p-1.5 outline-focus-ring transition duration-100 ease-linear',
+          state.isPressed || state.isHovered
+            ? 'bg-primary_hover text-fg-quaternary_hover'
+            : 'bg-transparent text-fg-quaternary',
           (state.isPressed || state.isFocusVisible) && 'outline-2 outline-offset-2',
           typeof props.className === 'function' ? props.className(state) : props.className
         )

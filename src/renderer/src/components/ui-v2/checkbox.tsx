@@ -46,10 +46,10 @@ export function CheckboxBase({
   return (
     <div
       className={cx(
-        'relative flex shrink-0 cursor-pointer appearance-none items-center justify-center ring-1 ring-inset transition duration-100 ease-linear',
+        'relative flex shrink-0 appearance-none items-center justify-center ring-1 ring-inset transition duration-100 ease-linear',
         size === 'md' ? 'size-5 rounded-[6px]' : 'size-4 rounded-[4px]',
         bgClass,
-        isDisabled && 'cursor-not-allowed opacity-50',
+        isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
         isFocusVisible && 'outline-2 outline-offset-2 outline-focus-ring',
         className
       )}
@@ -59,9 +59,9 @@ export function CheckboxBase({
         viewBox="0 0 14 14"
         fill="none"
         className={cx(
-          'pointer-events-none absolute size-3 text-fg-white opacity-0 transition-inherit-all',
-          size === 'md' && 'size-3.5',
-          isIndeterminate && 'opacity-100'
+          'pointer-events-none absolute text-fg-white transition-inherit-all',
+          size === 'md' ? 'size-3.5' : 'size-3',
+          isIndeterminate ? 'opacity-100' : 'opacity-0'
         )}
       >
         <path
@@ -78,9 +78,9 @@ export function CheckboxBase({
         viewBox="0 0 14 14"
         fill="none"
         className={cx(
-          'pointer-events-none absolute size-3 text-fg-white opacity-0 transition-inherit-all',
-          size === 'md' && 'size-3.5',
-          isSelected && !isIndeterminate && 'opacity-100'
+          'pointer-events-none absolute text-fg-white transition-inherit-all',
+          size === 'md' ? 'size-3.5' : 'size-3',
+          isSelected && !isIndeterminate ? 'opacity-100' : 'opacity-0'
         )}
       >
         <path
@@ -144,8 +144,8 @@ export function Checkbox({
       {...ariaCheckboxProps}
       className={(state) =>
         cx(
-          'relative flex w-max max-w-full cursor-pointer items-start',
-          state.isDisabled && 'cursor-not-allowed',
+          'relative flex w-max max-w-full items-start',
+          state.isDisabled ? 'cursor-not-allowed' : 'cursor-pointer',
           sz.root,
           typeof className === 'function' ? className(state) : className
         )

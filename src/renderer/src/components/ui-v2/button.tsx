@@ -14,7 +14,7 @@ import { Tooltip, type TooltipProps } from './tooltip'
 const buttonStyles = sortCx({
   common: {
     root: [
-      'group relative inline-flex h-max cursor-pointer items-center justify-center border-0 font-body whitespace-nowrap outline-brand transition duration-100 ease-linear before:pointer-events-none before:absolute focus-visible:outline-2 focus-visible:outline-offset-2 data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-force-focus:outline-2 data-force-focus:outline-offset-2',
+      'group relative inline-flex h-max cursor-pointer items-center border-0 font-body whitespace-nowrap transition duration-100 ease-linear before:pointer-events-none before:absolute focus-visible:outline-2 focus-visible:outline-offset-2 data-focus-visible:outline-2 data-focus-visible:outline-offset-2 data-force-focus:outline-2 data-force-focus:outline-offset-2',
       // Disabled styles
       'disabled:cursor-not-allowed disabled:opacity-50 data-disabled:cursor-not-allowed data-disabled:opacity-50',
       // Icon defaults
@@ -25,27 +25,27 @@ const buttonStyles = sortCx({
   sizes: {
     xs: {
       root: 'gap-1 rounded-[8px] px-2.5 py-1.5 text-sm font-semibold before:rounded-[7px] data-icon-only:p-2',
-      linkRoot: 'gap-1 *:data-text:underline-offset-3',
+      linkRoot: 'gap-1 rounded-[4px] p-0 text-sm font-semibold *:data-text:underline-offset-3',
       iconSize: ICON_SIZE.xsButton
     },
     sm: {
       root: 'gap-1 rounded-[8px] px-3 py-2 text-sm font-semibold before:rounded-[7px] data-icon-only:p-2',
-      linkRoot: 'gap-1 *:data-text:underline-offset-3',
+      linkRoot: 'gap-1 rounded-[4px] p-0 text-sm font-semibold *:data-text:underline-offset-3',
       iconSize: ICON_SIZE.button
     },
     md: {
       root: 'gap-1 rounded-[8px] px-3.5 py-2.5 text-sm font-semibold before:rounded-[7px] data-icon-only:p-2.5',
-      linkRoot: 'gap-1 *:data-text:underline-offset-4',
+      linkRoot: 'gap-1 rounded-[4px] p-0 text-sm font-semibold *:data-text:underline-offset-4',
       iconSize: ICON_SIZE.button
     },
     lg: {
       root: 'gap-1.5 rounded-[8px] px-4 py-2.5 text-md font-semibold before:rounded-[7px] data-icon-only:p-3',
-      linkRoot: 'gap-1.5 *:data-text:underline-offset-4',
+      linkRoot: 'gap-1.5 rounded-[4px] p-0 text-md font-semibold *:data-text:underline-offset-4',
       iconSize: ICON_SIZE.button
     },
     xl: {
       root: 'gap-1.5 rounded-[8px] px-4.5 py-3 text-md font-semibold before:rounded-[7px] data-icon-only:p-3.5',
-      linkRoot: 'gap-1.5 *:data-text:underline-offset-4',
+      linkRoot: 'gap-1.5 rounded-[4px] p-0 text-md font-semibold *:data-text:underline-offset-4',
       iconSize: ICON_SIZE.button
     }
   },
@@ -81,7 +81,7 @@ const buttonStyles = sortCx({
     },
     'link-color': {
       root: [
-        'justify-normal rounded-[4px] bg-transparent p-0! text-brand-secondary',
+        'bg-transparent text-brand-secondary',
         'hover:text-brand-secondary_hover data-hovered:text-brand-secondary_hover data-force-hover:text-brand-secondary_hover active:text-brand-secondary_hover data-pressed:text-brand-secondary_hover data-force-pressed:text-brand-secondary_hover',
         // Inner text underline
         '*:data-text:underline *:data-text:decoration-transparent hover:*:data-text:decoration-fg-brand-secondary_alt data-hovered:*:data-text:decoration-fg-brand-secondary_alt data-force-hover:*:data-text:decoration-fg-brand-secondary_alt',
@@ -92,7 +92,7 @@ const buttonStyles = sortCx({
     },
     'link-gray': {
       root: [
-        'justify-normal rounded-[4px] bg-transparent p-0! text-tertiary',
+        'bg-transparent text-tertiary',
         'hover:text-tertiary_hover data-hovered:text-tertiary_hover data-force-hover:text-tertiary_hover active:text-tertiary_hover data-pressed:text-tertiary_hover data-force-pressed:text-tertiary_hover',
         // Inner text underline
         '*:data-text:underline *:data-text:decoration-transparent hover:*:data-text:decoration-fg-quaternary data-hovered:*:data-text:decoration-fg-quaternary data-force-hover:*:data-text:decoration-fg-quaternary',
@@ -103,7 +103,7 @@ const buttonStyles = sortCx({
     },
     'primary-destructive': {
       root: [
-        'bg-error-solid text-white shadow-xs-skeuomorphic ring-1 ring-transparent outline-error ring-inset',
+        'bg-error-solid text-white shadow-xs-skeuomorphic ring-1 ring-transparent ring-inset',
         'hover:bg-error-solid_hover data-hovered:bg-error-solid_hover data-force-hover:bg-error-solid_hover active:bg-error-solid_hover data-pressed:bg-error-solid_hover data-force-pressed:bg-error-solid_hover data-loading:bg-error-solid_hover',
         // Inner border gradient
         'before:inset-px before:border before:border-white/12 before:mask-b-from-0%',
@@ -114,7 +114,7 @@ const buttonStyles = sortCx({
     },
     'secondary-destructive': {
       root: [
-        'bg-bg-primary text-error-primary shadow-xs-skeuomorphic ring-1 ring-error_subtle outline-error ring-inset',
+        'bg-bg-primary text-error-primary shadow-xs-skeuomorphic ring-1 ring-error_subtle ring-inset',
         'hover:bg-error-primary hover:text-error-primary_hover data-hovered:bg-error-primary data-hovered:text-error-primary_hover data-force-hover:bg-error-primary data-force-hover:text-error-primary_hover active:bg-error-primary data-pressed:bg-error-primary data-force-pressed:bg-error-primary data-loading:bg-error-primary',
         // Icon styles
         '*:data-icon:text-fg-error-secondary hover:*:data-icon:text-fg-error-primary data-hovered:*:data-icon:text-fg-error-primary data-force-hover:*:data-icon:text-fg-error-primary'
@@ -123,7 +123,7 @@ const buttonStyles = sortCx({
     },
     'tertiary-destructive': {
       root: [
-        'bg-transparent text-error-primary outline-error',
+        'bg-transparent text-error-primary',
         'hover:bg-error-primary hover:text-error-primary_hover data-hovered:bg-error-primary data-hovered:text-error-primary_hover data-force-hover:bg-error-primary data-force-hover:text-error-primary_hover active:bg-error-primary data-pressed:bg-error-primary data-force-pressed:bg-error-primary data-loading:bg-error-primary',
         // Icon styles
         '*:data-icon:text-fg-error-secondary hover:*:data-icon:text-fg-error-primary data-hovered:*:data-icon:text-fg-error-primary data-force-hover:*:data-icon:text-fg-error-primary'
@@ -132,7 +132,7 @@ const buttonStyles = sortCx({
     },
     'link-destructive': {
       root: [
-        'justify-normal rounded-[4px] bg-transparent p-0! text-error-primary outline-error',
+        'bg-transparent text-error-primary',
         'hover:text-error-primary_hover data-hovered:text-error-primary_hover data-force-hover:text-error-primary_hover active:text-error-primary_hover data-pressed:text-error-primary_hover data-force-pressed:text-error-primary_hover',
         // Inner text underline
         '*:data-text:underline *:data-text:decoration-transparent *:data-text:underline-offset-2 hover:*:data-text:decoration-current data-hovered:*:data-text:decoration-current data-force-hover:*:data-text:decoration-current',
@@ -265,11 +265,18 @@ export const Button: {
     </>
   )
 
+  const isDestructive =
+    color === 'primary-destructive' ||
+    color === 'secondary-destructive' ||
+    color === 'tertiary-destructive' ||
+    color === 'link-destructive'
+
   const rootClassName = cx(
     buttonStyles.common.root,
-    buttonStyles.sizes[size].root,
+    isLinkType ? 'justify-normal' : 'justify-center',
+    isDestructive ? 'outline-error' : 'outline-brand',
+    isLinkType ? buttonStyles.sizes[size].linkRoot : buttonStyles.sizes[size].root,
     buttonStyles.colors[color].root,
-    isLinkType && buttonStyles.sizes[size].linkRoot,
     (loading || (href && disabled)) && 'pointer-events-none',
     loading &&
       (showTextWhileLoading

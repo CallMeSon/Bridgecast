@@ -103,7 +103,7 @@ const sizeStyles: Record<
   { base: string } & Record<HorizontalTabType | VerticalTabType, string>
 > = {
   sm: {
-    base: 'text-sm font-semibold gap-1.5',
+    base: 'text-sm gap-1.5',
     'button-brand': 'px-2.5 py-2',
     'button-gray': 'px-2.5 py-2',
     'button-border': 'px-2.5 py-2',
@@ -112,7 +112,7 @@ const sizeStyles: Record<
     line: 'py-0.5 pr-3 pl-2.5'
   },
   md: {
-    base: 'text-md font-semibold gap-1.5',
+    base: 'text-md gap-1.5',
     'button-brand': 'px-3 py-2.5',
     'button-gray': 'px-3 py-2.5',
     'button-border': 'px-3 py-2.5',
@@ -125,24 +125,28 @@ const sizeStyles: Record<
 function getListStyles(
   type: HorizontalTabType | VerticalTabType,
   size: TabSize,
+  orientation: TabOrientation,
   fullWidth?: boolean
 ): string {
   switch (type) {
     case 'button-brand':
     case 'button-gray':
-      return 'gap-1'
+      return cx('flex gap-1', orientation === 'vertical' && !fullWidth && 'w-max')
     case 'button-border':
       return cx(
-        'inline-flex w-max gap-1 rounded-[10px] bg-secondary_alt p-1 ring-1 ring-secondary ring-inset',
-        size === 'md' && 'rounded-[12px] p-1.5',
-        fullWidth && 'w-full'
+        'inline-flex gap-1 bg-secondary_alt ring-1 ring-secondary ring-inset',
+        fullWidth ? 'w-full' : 'w-max',
+        size === 'md' ? 'rounded-[12px] p-1.5' : 'rounded-[10px] p-1'
       )
     case 'button-minimal':
-      return 'inline-flex w-max gap-0.5 rounded-[8px] bg-secondary_alt ring-1 ring-secondary ring-inset'
+      return cx(
+        'inline-flex gap-0.5 rounded-[8px] bg-secondary_alt ring-1 ring-secondary ring-inset',
+        fullWidth ? 'w-full' : 'w-max'
+      )
     case 'underline':
-      return cx('gap-3', fullWidth && 'w-full gap-4')
+      return cx('flex', fullWidth ? 'w-full gap-4' : 'gap-3')
     case 'line':
-      return 'gap-2'
+      return cx('flex gap-2', orientation === 'vertical' && !fullWidth && 'w-max')
   }
 }
 
@@ -193,9 +197,9 @@ export function TabList<K extends TabOrientation = 'horizontal'>({
         {...otherProps}
         className={(state) =>
           cx(
-            'group flex font-body',
-            getListStyles(type, size, fullWidth),
-            orientation === 'vertical' && 'w-max flex-col',
+            'group font-body',
+            getListStyles(type, size, orientation, fullWidth),
+            orientation === 'vertical' && 'flex-col',
             orientation === 'horizontal' &&
               type === 'underline' &&
               'relative before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-border-secondary',
@@ -259,6 +263,7 @@ export function Tab({
           fullWidth && 'w-full flex-1',
           sizeStyles[size].base,
           sizeStyles[size][type],
+          state.isSelected ? 'font-semibold' : 'font-medium',
           getTabStyles(state)[type],
           typeof className === 'function' ? className(state) : className
         )

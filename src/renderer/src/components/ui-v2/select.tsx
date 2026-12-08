@@ -153,9 +153,9 @@ export function SelectItem({
         return (
           <div
             className={cx(
-              'flex cursor-pointer items-center rounded-[6px] outline-hidden select-none',
+              'flex items-center rounded-[6px] outline-hidden select-none',
               (focused || hovered || selected) && !state.isDisabled && 'bg-primary_hover',
-              state.isDisabled && 'cursor-not-allowed opacity-50',
+              state.isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
               focusVisible && !state.isDisabled && 'ring-2 ring-focus-ring ring-inset',
               sz.item
             )}
@@ -285,7 +285,7 @@ function SelectRoot({
                 data-force-hover={forcedHover ? '' : undefined}
                 data-force-focus={forcedFocus ? '' : undefined}
                 className={cx(
-                  'relative flex w-full cursor-pointer items-center border-0 rounded-[8px] text-left shadow-xs ring-inset outline-hidden transition duration-100 ease-linear',
+                  'relative flex w-full items-center border-0 rounded-[8px] text-left shadow-xs ring-inset outline-hidden transition duration-100 ease-linear',
                   forcedHover && !state.isDisabled ? 'bg-primary_hover' : 'bg-bg-primary',
                   state.isInvalid
                     ? active
@@ -294,7 +294,7 @@ function SelectRoot({
                     : active
                       ? 'ring-2 ring-brand'
                       : 'ring-1 ring-control',
-                  state.isDisabled && 'cursor-not-allowed opacity-50'
+                  state.isDisabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'
                 )}
               >
                 <AriaSelectValue<SelectItemType>

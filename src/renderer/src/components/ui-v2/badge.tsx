@@ -80,14 +80,17 @@ const filledBadgeColors: Record<BadgeColor, { root: string; addon: string; addon
 const modernRoot = 'bg-bg-primary text-secondary ring-primary shadow-xs'
 
 const typeCommon: Record<BadgeType, string> = {
-  'pill-color':
-    'size-max inline-flex items-center font-body whitespace-nowrap rounded-full ring-1 ring-inset',
-  color:
-    'size-max inline-flex items-center font-body whitespace-nowrap rounded-[6px] ring-1 ring-inset',
+  'pill-color': 'size-max inline-flex items-center font-body whitespace-nowrap ring-1 ring-inset',
+  color: 'size-max inline-flex items-center font-body whitespace-nowrap ring-1 ring-inset',
   modern: cx(
-    'size-max inline-flex items-center font-body whitespace-nowrap rounded-[6px] ring-1 ring-inset',
+    'size-max inline-flex items-center font-body whitespace-nowrap ring-1 ring-inset',
     modernRoot
   )
+}
+
+function badgeRadius(type: BadgeType, size: BadgeSize): string {
+  if (type === 'pill-color') return 'rounded-full'
+  return size === 'lg' ? 'rounded-[8px]' : 'rounded-[6px]'
 }
 
 function resolveColorClasses(type: BadgeType, color: BadgeColor): { root: string; addon: string } {
@@ -114,12 +117,12 @@ const badgePlainSizes: Record<BadgeType, Record<BadgeSize, string>> = {
   color: {
     sm: 'py-0.5 px-1.5 text-xs font-medium',
     md: 'py-0.5 px-2 text-sm font-medium',
-    lg: 'py-1 px-2.5 text-sm font-medium rounded-[8px]'
+    lg: 'py-1 px-2.5 text-sm font-medium'
   },
   modern: {
     sm: 'py-0.5 px-1.5 text-xs font-medium',
     md: 'py-0.5 px-2 text-sm font-medium',
-    lg: 'py-1 px-2.5 text-sm font-medium rounded-[8px]'
+    lg: 'py-1 px-2.5 text-sm font-medium'
   }
 }
 
@@ -132,7 +135,15 @@ export function Badge({
 }: BadgeProps): ReactElement {
   const resolved = resolveColorClasses(type, color)
   return (
-    <span className={cx(typeCommon[type], badgePlainSizes[type][size], resolved.root, className)}>
+    <span
+      className={cx(
+        typeCommon[type],
+        badgeRadius(type, size),
+        badgePlainSizes[type][size],
+        resolved.root,
+        className
+      )}
+    >
       {children}
     </span>
   )
@@ -155,12 +166,12 @@ const badgeDotSizes: Record<BadgeType, Record<BadgeSize, string>> = {
   color: {
     sm: 'gap-1 py-0.5 px-1.5 text-xs font-medium',
     md: 'gap-1.5 py-0.5 px-2 text-sm font-medium',
-    lg: 'gap-1.5 py-1 px-2.5 text-sm font-medium rounded-[8px]'
+    lg: 'gap-1.5 py-1 px-2.5 text-sm font-medium'
   },
   modern: {
     sm: 'gap-1 py-0.5 px-1.5 text-xs font-medium',
     md: 'gap-1.5 py-0.5 px-2 text-sm font-medium',
-    lg: 'gap-1.5 py-1 px-2.5 text-sm font-medium rounded-[8px]'
+    lg: 'gap-1.5 py-1 px-2.5 text-sm font-medium'
   }
 }
 
@@ -173,7 +184,15 @@ export function BadgeWithDot({
 }: BadgeWithDotProps): ReactElement {
   const resolved = resolveColorClasses(type, color)
   return (
-    <span className={cx(typeCommon[type], badgeDotSizes[type][size], resolved.root, className)}>
+    <span
+      className={cx(
+        typeCommon[type],
+        badgeRadius(type, size),
+        badgeDotSizes[type][size],
+        resolved.root,
+        className
+      )}
+    >
       <Circle weight="fill" size={6} className={cx('shrink-0', resolved.addon)} aria-hidden />
       {children}
     </span>
@@ -222,8 +241,8 @@ const badgeIconSizes: Record<
       trailing: 'gap-1 py-0.5 pl-2 pr-1.5 text-sm font-medium'
     },
     lg: {
-      leading: 'gap-1 py-1 pr-2.5 pl-2 text-sm font-medium rounded-[8px]',
-      trailing: 'gap-1 py-1 pl-2.5 pr-2 text-sm font-medium rounded-[8px]'
+      leading: 'gap-1 py-1 pr-2.5 pl-2 text-sm font-medium',
+      trailing: 'gap-1 py-1 pl-2.5 pr-2 text-sm font-medium'
     }
   },
   modern: {
@@ -236,8 +255,8 @@ const badgeIconSizes: Record<
       trailing: 'gap-1 py-0.5 pl-2 pr-1.5 text-sm font-medium'
     },
     lg: {
-      leading: 'gap-1 py-1 pr-2.5 pl-2 text-sm font-medium rounded-[8px]',
-      trailing: 'gap-1 py-1 pl-2.5 pr-2 text-sm font-medium rounded-[8px]'
+      leading: 'gap-1 py-1 pr-2.5 pl-2 text-sm font-medium',
+      trailing: 'gap-1 py-1 pl-2.5 pr-2 text-sm font-medium'
     }
   }
 }
@@ -266,7 +285,13 @@ export function BadgeWithIcon({
 
   return (
     <span
-      className={cx(typeCommon[type], badgeIconSizes[type][size][side], resolved.root, className)}
+      className={cx(
+        typeCommon[type],
+        badgeRadius(type, size),
+        badgeIconSizes[type][size][side],
+        resolved.root,
+        className
+      )}
     >
       {IconLeading && (
         <IconLeading
@@ -309,12 +334,12 @@ const badgeButtonSizes: Record<BadgeType, Record<BadgeSize, string>> = {
   color: {
     sm: 'gap-0.5 py-0.5 pl-1.5 pr-0.75 text-xs font-medium',
     md: 'gap-0.5 py-0.5 pl-2 pr-1 text-sm font-medium',
-    lg: 'gap-0.5 py-1 pl-2.5 pr-1.5 text-sm font-medium rounded-[8px]'
+    lg: 'gap-0.5 py-1 pl-2.5 pr-1.5 text-sm font-medium'
   },
   modern: {
     sm: 'gap-0.5 py-0.5 pl-1.5 pr-0.75 text-xs font-medium',
     md: 'gap-0.5 py-0.5 pl-2 pr-1 text-sm font-medium',
-    lg: 'gap-0.5 py-1 pl-2.5 pr-1.5 text-sm font-medium rounded-[8px]'
+    lg: 'gap-0.5 py-1 pl-2.5 pr-1.5 text-sm font-medium'
   }
 }
 
@@ -330,7 +355,15 @@ export function BadgeWithButton({
 }: BadgeWithButtonProps): ReactElement {
   const resolved = resolveColorClasses(type, color)
   return (
-    <span className={cx(typeCommon[type], badgeButtonSizes[type][size], resolved.root, className)}>
+    <span
+      className={cx(
+        typeCommon[type],
+        badgeRadius(type, size),
+        badgeButtonSizes[type][size],
+        resolved.root,
+        className
+      )}
+    >
       {children}
       <button
         type="button"
@@ -358,8 +391,8 @@ export interface BadgeIconProps {
 
 const badgeIconOnlySizes: Record<BadgeType, Record<BadgeSize, string>> = {
   'pill-color': { sm: 'p-1.25', md: 'p-1.5', lg: 'p-2' },
-  color: { sm: 'p-1.25', md: 'p-1.5', lg: 'p-2 rounded-[8px]' },
-  modern: { sm: 'p-1.25', md: 'p-1.5', lg: 'p-2 rounded-[8px]' }
+  color: { sm: 'p-1.25', md: 'p-1.5', lg: 'p-2' },
+  modern: { sm: 'p-1.25', md: 'p-1.5', lg: 'p-2' }
 }
 
 export function BadgeIcon({
@@ -372,7 +405,13 @@ export function BadgeIcon({
   const resolved = resolveColorClasses(type, color)
   return (
     <span
-      className={cx(typeCommon[type], badgeIconOnlySizes[type][size], resolved.root, className)}
+      className={cx(
+        typeCommon[type],
+        badgeRadius(type, size),
+        badgeIconOnlySizes[type][size],
+        resolved.root,
+        className
+      )}
     >
       <Icon size={ICON_SIZE.badge} className={resolved.addon} aria-hidden />
     </span>

@@ -145,9 +145,19 @@ export function TabsSection(): ReactElement {
         </div>
 
         <div className="flex flex-wrap items-end gap-12">
-          <Specimen label="Segmented (button-border)">
+          <Specimen label="Segmented (button-border, sm)">
             <Tabs defaultSelectedKey="recent" className="w-auto">
-              <Tabs.List type="button-border" aria-label="Segmented tabs">
+              <Tabs.List type="button-border" size="sm" aria-label="Segmented tabs sm">
+                <Tabs.Item id="recent">Recent</Tabs.Item>
+                <Tabs.Item id="all">All</Tabs.Item>
+                <Tabs.Item id="archive">Archive</Tabs.Item>
+              </Tabs.List>
+            </Tabs>
+          </Specimen>
+
+          <Specimen label="Segmented (button-border, md)">
+            <Tabs defaultSelectedKey="recent" className="w-auto">
+              <Tabs.List type="button-border" size="md" aria-label="Segmented tabs md">
                 <Tabs.Item id="recent">Recent</Tabs.Item>
                 <Tabs.Item id="all">All</Tabs.Item>
                 <Tabs.Item id="archive">Archive</Tabs.Item>
