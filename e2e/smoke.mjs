@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -35,6 +36,7 @@ const launchOptions = {
   }
 }
 const app = await electron.launch(launchOptions)
+await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
 
@@ -3589,6 +3591,7 @@ try {
   check(savedAudio().muted === true, 'Mute audio on is written to settings.json')
   await app.close()
   app2 = await electron.launch(launchOptions)
+  await installConsoleGuard(app2)
   const win2 = await app2.firstWindow()
   await win2.waitForSelector('.app')
   await win2.getByTestId('output-chip-sound').click()
@@ -3637,6 +3640,7 @@ try {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(firstApp)
   try {
     const win = await firstApp.firstWindow()
     await win.waitForSelector('.app')
@@ -3689,6 +3693,7 @@ try {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(offApp)
   try {
     const win = await offApp.firstWindow()
     await win.waitForSelector('.app')
