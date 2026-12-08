@@ -1,20 +1,25 @@
 // Pure status -> badge specification map (DESIGN.md, "Status badges").
 // Kept free of React/DOM imports so unit tests can verify it directly in Node.
 
-export type BadgeColor = 'gray' | 'brand' | 'error' | 'warning' | 'success' | 'blue' | 'orange'
-export type BadgeType = 'pill-color' | 'color' | 'modern'
-export type BadgeSize = 'sm' | 'md' | 'lg'
+import type { BadgeColors, BadgeTypes, Sizes } from './base/badges/badge-types'
+
+export type BadgeColor = Extract<
+  BadgeColors,
+  'gray' | 'brand' | 'error' | 'warning' | 'success' | 'blue' | 'orange'
+>
+export type BadgeType = BadgeTypes
+export type BadgeSize = Sizes
 
 export type StatusBadgeIconKey =
-  | 'broadcast'
+  | 'dot'
   | 'arrow-right'
   | 'eye'
   | 'snowflake'
-  | 'eye-slash'
+  | 'eye-off'
   | 'image'
   | 'check'
-  | 'circle-notch'
-  | 'warning'
+  | 'loading'
+  | 'alert-triangle'
 
 export type StatusBadgeKind =
   | 'live'
@@ -38,18 +43,18 @@ export interface StatusBadgeSpec {
 }
 
 export const STATUS_BADGE_MAP: Readonly<Record<StatusBadgeKind, StatusBadgeSpec>> = {
-  live: { label: 'LIVE', color: 'brand', icon: 'broadcast' },
+  live: { label: 'LIVE', color: 'brand', icon: 'dot' },
   next: { label: 'NEXT', color: 'blue', icon: 'arrow-right' },
   preview: { label: 'PREVIEW', color: 'blue', icon: 'eye' },
   frozen: { label: 'FROZEN', color: 'blue', icon: 'snowflake' },
-  black: { label: 'BLACK', color: 'gray', icon: 'eye-slash' },
+  black: { label: 'BLACK', color: 'gray', icon: 'eye-off' },
   kv: { label: 'KV', color: 'gray', icon: 'image' },
   standby: { label: 'STANDBY', color: 'gray', icon: null },
   ready: { label: 'Ready', color: 'success', icon: 'check' },
-  loading: { label: 'Loading', color: 'gray', icon: 'circle-notch', spin: true },
-  importing: { label: 'Importing', color: 'gray', icon: 'circle-notch', spin: true },
-  hold: { label: 'HOLD', color: 'warning', icon: 'warning' },
-  error: { label: 'Error', color: 'error', icon: 'warning' }
+  loading: { label: 'Loading', color: 'gray', icon: 'loading', spin: true },
+  importing: { label: 'Importing', color: 'gray', icon: 'loading', spin: true },
+  hold: { label: 'HOLD', color: 'warning', icon: 'alert-triangle' },
+  error: { label: 'Error', color: 'error', icon: 'alert-triangle' }
 } as const
 
 export const STATUS_BADGE_KINDS = Object.keys(STATUS_BADGE_MAP) as readonly StatusBadgeKind[]

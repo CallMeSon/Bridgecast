@@ -1,94 +1,84 @@
+import type { ReactElement, ReactNode } from 'react'
 import {
-  Broadcast,
+  AlertCircle,
+  AlertTriangle,
   CheckCircle,
-  Square,
-  Warning,
-  WarningCircle,
-  X,
-  type IconProps
-} from '@phosphor-icons/react'
-import type { ComponentPropsWithoutRef, FC, ReactElement, ReactNode } from 'react'
-import { Button } from './button'
+  InfoCircle,
+  Signal02,
+  XClose,
+  type IconComponent
+} from '../icons'
+import { Button } from './base/buttons/button'
 import { cx } from './cx'
-import { FeaturedIcon, type FeaturedIconColor, type FeaturedIconGlyph } from './featured-icon'
+import { FeaturedIcon } from './foundations/featured-icon/featured-icon'
 
-export type NotificationTone = FeaturedIconColor
+export type NotificationTone = 'gray' | 'brand' | 'success' | 'warning' | 'error'
 
-const DEFAULT_ICONS: Record<NotificationTone, FC<IconProps>> = {
-  brand: Broadcast,
+const DEFAULT_TONE_ICON: Record<NotificationTone, IconComponent> = {
+  gray: InfoCircle,
+  brand: Signal02,
   success: CheckCircle,
-  warning: Warning,
-  error: WarningCircle,
-  gray: Square
+  warning: AlertTriangle,
+  error: AlertCircle
 }
 
-export interface NotificationProps extends Omit<ComponentPropsWithoutRef<'div'>, 'title'> {
-  /** Semantic tone controlling the featured icon color and default glyph. */
+export interface NotificationProps {
+  /** Semantic tone driving the FeaturedIcon colour and default icon. */
   tone?: NotificationTone
-  /** Optional custom Phosphor icon component or element overriding the tone default. */
-  icon?: FeaturedIconGlyph
-  /** Short notification title. */
+  /** Short notification headline. */
   title: ReactNode
-  /** Optional supporting body text. */
+  /** Optional supporting line. */
   description?: ReactNode
-  /** Optional action controls (e.g. link buttons) rendered below the description. */
+  /** Optional override icon component (from `components/icons`). */
+  icon?: IconComponent
+  /** Optional action buttons (e.g. Undo, Try again). */
   actions?: ReactNode
-  /** Optional keyboard shortcut chip rendered beside actions. */
-  keyHint?: string
-  /** When provided, renders a dismiss (X) button. */
+  /** Dismiss handler; when provided renders a tertiary close button. */
   onDismiss?: () => void
   /** Accessible label for the dismiss button. */
   dismissLabel?: string
+  /** Additional classes on the outer card. */
+  className?: string
 }
 
+/**
+ * Minimal toast/notification card composed from free Untitled UI parts
+ * (`FeaturedIcon`, `Button`, `@untitledui/icons`) and Bridgecast theme tokens.
+ * Untitled UI's Notification/Toast is PRO-only and is not copied.
+ */
 export function Notification({
   tone = 'gray',
-  icon,
   title,
   description,
+  icon,
   actions,
-  keyHint,
   onDismiss,
-  dismissLabel = 'Dismiss',
-  className,
-  role,
-  ...rest
+  dismissLabel = 'Dismiss notification',
+  className
 }: NotificationProps): ReactElement {
-  const glyph = icon ?? DEFAULT_ICONS[tone]
-  const resolvedRole = role ?? (tone === 'error' ? 'alert' : 'status')
+  const Icon = icon ?? DEFAULT_TONE_ICON[tone]
 
   return (
     <div
-      {...rest}
-      role={resolvedRole}
+      role={tone === 'error' || tone === 'warning' ? 'alert' : 'status'}
       className={cx(
-        'flex w-[400px] max-w-full items-start gap-3 rounded-[12px] bg-primary_alt p-4 font-body shadow-lg ring-1 ring-secondary_alt ring-inset',
+        'flex w-full max-w-sm items-start gap-3 rounded-xl bg-primary_alt p-4 shadow-lg ring-1 ring-secondary_alt ring-inset',
         className
       )}
     >
-      <FeaturedIcon theme="light" size="md" color={tone} icon={glyph} />
+      <FeaturedIcon theme="light" color={tone} size="md" icon={Icon} />
 
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-sm font-semibold text-primary">{title}</span>
-        {description && <span className="text-sm text-tertiary">{description}</span>}
-
-        {(actions || keyHint) && (
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            {actions}
-            {keyHint && (
-              <span className="inline-flex items-center rounded-[4px] px-1.5 text-xs font-medium text-quaternary ring-1 ring-secondary ring-inset select-none">
-                {keyHint}
-              </span>
-            )}
-          </div>
-        )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
+        <div className="text-sm font-semibold text-primary">{title}</div>
+        {description && <div className="text-sm text-tertiary">{description}</div>}
+        {actions && <div className="mt-2 flex flex-wrap items-center gap-3">{actions}</div>}
       </div>
 
       {onDismiss && (
         <Button
           size="xs"
           color="tertiary"
-          iconLeading={X}
+          iconLeading={XClose}
           aria-label={dismissLabel}
           onPress={onDismiss}
           className="-mt-1 -mr-1 shrink-0"

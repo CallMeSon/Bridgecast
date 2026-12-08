@@ -81,21 +81,21 @@ Elevation ladder: Page (no shadow) < Card (ring + xs) < Raised (ring + lg) < Ove
 
 ## Status badges
 
-One shape: Untitled BadgeWithIcon `pill-color`, icon (Phosphor, 12 px sm / 14 px md, filled glyph) plus word, uppercase for state words. Sizes: sm (12/18, padding 2 8, used in dense rows and the header) and md (14/20). Colours use the `utility` tokens (50 background, 200 border, 700 text, 500 icon; inverted steps in dark).
+One shape: Untitled `pill-color` badge (`BadgeWithDot` for `LIVE`, `Badge` for `STANDBY`, `BadgeWithIcon` for all other states), icon (`@untitledui/icons`, 12 px sm / 14 px md) or filled dot plus word, uppercase for state words. Sizes: sm (12/18, padding 2 8, used in dense rows and the header) and md (14/20). Colours use the `utility` tokens (50 background, 200 border, 700 text, 500 icon/dot; inverted steps in dark). Live state uses the filled `Dot` shape, not an icon weight change.
 
-| Badge | Colour | Icon |
+| Badge | Colour | Icon / Dot |
 |---|---|---|
-| LIVE | brand | Broadcast |
-| NEXT | blue | ArrowRight |
-| PREVIEW | blue | Eye |
-| FROZEN | blue | Snowflake |
-| BLACK | gray | EyeSlash |
-| KV | gray | Image |
+| LIVE | brand | Filled `Dot` (`BadgeWithDot`) |
+| NEXT | blue | `ArrowRight` |
+| PREVIEW | blue | `Eye` |
+| FROZEN | blue | `Snowflake01` |
+| BLACK | gray | `EyeOff` |
+| KV | gray | `Image01` |
 | STANDBY | gray | none |
-| Ready | success (green) | Check |
-| Loading, Importing | gray | CircleNotch |
-| HOLD | warning (yellow scale; the spec text said orange) | Warning |
-| Error | error (red) | Warning |
+| Ready | success (green) | `Check` |
+| Loading, Importing | gray | `Loading02` (spin) |
+| HOLD | warning (yellow scale; the spec text said orange) | `AlertTriangle` |
+| Error | error (red) | `AlertTriangle` |
 
 There is no solid LIVE pill in the console or the Components page; LIVE is the brand pill-color badge.
 

@@ -493,6 +493,25 @@
   transition-timing-function: inherit;
 }
 
+/* React Aria state variants used by verbatim Untitled UI CLI components */
+@custom-variant selected (&[data-selected]);
+@custom-variant orientation-vertical (&[data-orientation='vertical']);
+@custom-variant placement-top (&[data-placement='top']);
+@custom-variant placement-bottom (&[data-placement='bottom']);
+@custom-variant placement-left (&[data-placement='left']);
+@custom-variant placement-right (&[data-placement='right']);
+
+/* Isolate UI v2 gallery from legacy app.css bare tag selectors (header/footer) until Phase 6 */
+@layer components {
+  [data-gallery-column] :is(header, footer) {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    height: auto;
+    min-height: 0;
+  }
+}
+
 @layer base {
   /* DARK MODE TOKENS (uses [data-theme='dark'] to match theme.ts; also works on scoped containers) */
   [data-theme='dark'],
