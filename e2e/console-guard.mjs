@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const allowlistPath = path.join(here, 'allowed-console-errors.json')
+/** The suite being run (`node e2e/<suite>.mjs`); an allowlist entry only applies in its suites. */
+const suite = path.basename(process.argv[1] ?? '')
 
 /** @type {{ kind: string, page?: import('playwright').Page, text: string }[]} */
 const entries = []
@@ -47,6 +49,20 @@ function loadAllowlist() {
     if (typeof entry.reason !== 'string' || !entry.reason.trim()) {
       throw new Error(`console guard: allowlist entry ${i} (${entry.pattern}) needs a reason`)
     }
+    if (
+      !Array.isArray(entry.suites) ||
+      !entry.suites.length ||
+      entry.suites.some((name) => typeof name !== 'string' || !name)
+    ) {
+      throw new Error(
+        `console guard: allowlist entry ${i} (${entry.pattern}) needs a non-empty suites array`
+      )
+    }
+    for (const name of entry.suites) {
+      if (!fs.existsSync(path.join(here, name))) {
+        throw new Error(`console guard: allowlist entry ${i} names an unknown suite: ${name}`)
+      }
+    }
     try {
       new RegExp(entry.pattern)
     } catch (e) {
@@ -54,6 +70,13 @@ function loadAllowlist() {
     }
     return entry
   })
+}
+
+/** The allowlist entry that covers `line` in the suite `suiteName`, if any. */
+export function allowedBy(line, suiteName, allowlist) {
+  return allowlist.find(
+    (candidate) => candidate.suites.includes(suiteName) && new RegExp(candidate.pattern).test(line)
+  )
 }
 
 /** The window role the app gave this page, from its URL (see src/renderer/src/main.tsx). */
@@ -190,7 +213,7 @@ function report() {
   for (const entry of all) {
     const label = labelOf(entry)
     const haystack = `${entry.kind}: ${entry.text}`
-    const allowed = allowlist.find((candidate) => new RegExp(candidate.pattern).test(haystack))
+    const allowed = allowedBy(haystack, suite, allowlist)
     const key = `${allowed ? 'allowed' : 'error'}\n${label}\n${haystack}`
     const group = groups.get(key)
     if (group) group.count++
@@ -200,7 +223,7 @@ function report() {
   if (!groups.size) return { unallowed, lines: '' }
   const lines = []
   lines.push(
-    `console guard: ${unallowed.length} unallowed error(s), ${groups.size - unallowed.length} allowlisted`
+    `console guard${suite ? ` (${suite})` : ''}: ${unallowed.length} unallowed error(s), ${groups.size - unallowed.length} allowlisted`
   )
   for (const group of groups.values()) {
     const tag = group.allowed ? 'allowed' : 'ERROR'

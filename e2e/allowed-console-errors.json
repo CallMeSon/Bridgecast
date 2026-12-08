@@ -1,37 +1,46 @@
 [
   {
+    "suites": ["native.mjs"],
     "pattern": "^console\\.error: \\[pdf\\] .* could not be drawn, showing its poster: InvalidPDFException",
     "reason": "e2e/native.mjs deliberately feeds a broken source.pdf and checks that the output falls back to the slide PNG (never black). The renderer reports each page it cannot draw."
   },
   {
+    "suites": ["smoke.mjs"],
     "pattern": "^crash: the page crashed: app://bridgecast/index\\.html#/output$",
     "reason": "e2e/smoke.mjs deliberately crashes the HDMI renderer to check that the output window is rebuilt and shows the same slide."
   },
   {
+    "suites": ["smoke.mjs"],
     "pattern": "^render-process-gone \\(crashed\\): app://bridgecast/index\\.html#/output exitCode \\d+$",
     "reason": "Same deliberate HDMI renderer crash in e2e/smoke.mjs; the exit code differs per platform."
   },
   {
+    "suites": ["network.mjs"],
     "pattern": "^crash: the page crashed: app://bridgecast/index\\.html#/output\\?role=omt$",
     "reason": "e2e/network.mjs deliberately crashes the OMT renderer to prove the sender keeps sending and the renderer recovers."
   },
   {
+    "suites": ["network.mjs"],
     "pattern": "^render-process-gone \\(crashed\\): app://bridgecast/index\\.html#/output\\?role=omt exitCode \\d+$",
     "reason": "Same deliberate OMT renderer crash in e2e/network.mjs; the exit code differs per platform."
   },
   {
+    "suites": ["smoke.mjs"],
     "pattern": "^console\\.error: Failed to load resource: the server responded with a status of 404 \\(Not Found\\) \\(slide://[0-9a-f-]+/003\\.mp4",
     "reason": "e2e/smoke.mjs deletes a video file on purpose to check that the slide shows its poster instead of going black."
   },
   {
+    "suites": ["smoke.mjs"],
     "pattern": "^console\\.error: \\[video\\] slide://[0-9a-f-]+/003\\.mp4 failed, showing its poster",
     "reason": "Same deliberate missing video in e2e/smoke.mjs; the player reports the failed file before falling back to the poster."
   },
   {
+    "suites": ["popout.mjs"],
     "pattern": "^console\\.error: dockview: failed to create popout\\. perhaps you need to allow pop-ups for this website",
     "reason": "e2e/popout.mjs makes a pop-out fail on purpose to check the notice and that the panel stays docked."
   },
   {
+    "suites": ["app-scheme.mjs"],
     "pattern": "^console\\.error: Failed to load resource: the server responded with a status of 403 \\(Forbidden\\) \\(app://bridgecast/(?:\\.\\./x|%2e%2e%2fx\\.js):0:0\\)$",
     "reason": "e2e/app-scheme.mjs deliberately fetches ../x and %2e%2e%2fx.js to prove the app:// protocol answers 403; Chromium logs the refused loads."
   }
