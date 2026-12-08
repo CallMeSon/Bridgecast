@@ -1,5 +1,5 @@
 # Builds the release site (site/release) from GitHub Releases and deploys it to GitHub Pages.
-# It rebuilds when the site changes, when a release is published, after the macOS build has
+# It rebuilds when the site changes, after the macOS build has
 # attached its disks, and once a day (a Linux or Windows upload to an existing release fires
 # no event of its own).
 name: Release site
@@ -8,8 +8,6 @@ on:
   push:
     branches: [main]
     paths: ['site/release/**', '.github/workflows/site.yml']
-  release:
-    types: [published]
   workflow_run:
     workflows: ['macOS build']
     types: [completed]
