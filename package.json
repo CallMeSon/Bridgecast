@@ -13,6 +13,7 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "start": "electron-vite preview",
     "test": "vitest run",
+    "check:features": "node scripts/check-features.mjs",
     "dev": "electron-vite dev -- --ozone-platform=x11",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps",
