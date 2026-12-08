@@ -88,8 +88,11 @@ export function SliderSection(): ReactElement {
         <Specimen label="Deck 2">
           <Fader label="Deck 2" defaultValue={40} />
         </Specimen>
+        <Specimen label="BGM">
+          <Fader label="BGM" defaultValue={55} />
+        </Specimen>
         <Specimen label="Muted (disabled)">
-          <Fader label="BGM" defaultValue={0} isDisabled />
+          <Fader label="Muted" defaultValue={0} isDisabled />
         </Specimen>
       </div>
     </SectionCard>
