@@ -19,6 +19,7 @@ import { linuxArgs } from '../e2e/launch-args.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = path.join(root, '.superpowers/sdd/2026-12-07-ui-v2/gallery')
+const lightRefHtml = path.join(root, '.superpowers/ui-v2-canvas/ds2/tmp/Components-Light.dc.html')
 const darkRefHtml = path.join(root, '.superpowers/ui-v2-canvas/ds2/tmp/Components-Dark.dc.html')
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-gallery-'))
 
@@ -28,22 +29,21 @@ const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
 
 fs.mkdirSync(outDir, { recursive: true })
 
-async function renderDarkReference() {
-  if (!fs.existsSync(darkRefHtml)) {
-    console.warn(`[gallery] Dark reference HTML not found: ${darkRefHtml}`)
+async function renderCanvasReference(htmlPath, theme) {
+  if (!fs.existsSync(htmlPath)) {
+    console.warn(`[gallery] ${theme} reference HTML not found: ${htmlPath}`)
     return
   }
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 2600 } })
-    await page.goto(pathToFileURL(darkRefHtml).href, { waitUntil: 'networkidle' })
+    await page.goto(pathToFileURL(htmlPath).href, { waitUntil: 'networkidle' })
     await page.evaluate(() => document.fonts.ready)
     const cards = page.locator('.u-card')
-    // Card 0 = Buttons, Card 1 = Button group, Card 9 = Badge in Components-Dark.dc.html
     const refMap = [
-      { title: 'Buttons', file: 'ref-button-dark.png' },
-      { title: 'Button group', file: 'ref-button-group-dark.png' },
-      { title: 'Badge', file: 'ref-badge-dark.png' }
+      { title: 'Buttons', file: `ref-button-${theme}.png` },
+      { title: 'Button group', file: `ref-button-group-${theme}.png` },
+      { title: 'Badge', file: `ref-badge-${theme}.png` }
     ]
     for (const { title, file } of refMap) {
       const card = cards.filter({ has: page.locator(`h2:text-is("${title}")`) }).first()
@@ -53,10 +53,10 @@ async function renderDarkReference() {
       }
     }
     await page.screenshot({
-      path: path.join(outDir, 'ref-components-dark.png'),
+      path: path.join(outDir, `ref-components-${theme}.png`),
       clip: { x: 0, y: 0, width: 1440, height: 2200 }
     })
-    console.log('[gallery] saved ref-components-dark.png')
+    console.log(`[gallery] saved ref-components-${theme}.png`)
   } finally {
     await browser.close()
   }
@@ -156,6 +156,7 @@ async function captureGallery() {
   }
 }
 
-await renderDarkReference()
+await renderCanvasReference(lightRefHtml, 'light')
+await renderCanvasReference(darkRefHtml, 'dark')
 await captureGallery()
 console.log(`[gallery] done -> ${outDir}`)

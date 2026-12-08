@@ -52,7 +52,7 @@ const buttonGroupStyles = sortCx({
 
 export type ButtonGroupSize = keyof typeof buttonGroupStyles.sizes
 
-const ButtonGroupContext = createContext<{ size: ButtonGroupSize }>({ size: 'sm' })
+const ButtonGroupContext = createContext<{ size: ButtonGroupSize }>({ size: 'md' })
 
 export interface ButtonGroupItemProps
   extends Omit<ToggleButtonProps, 'className' | 'children'>, RefAttributes<HTMLButtonElement> {
@@ -113,7 +113,7 @@ export interface ButtonGroupProps
 
 export function ButtonGroup({
   children,
-  size = 'sm',
+  size = 'md',
   selectionMode = 'single',
   className,
   ...otherProps

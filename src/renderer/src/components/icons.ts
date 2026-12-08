@@ -6,6 +6,8 @@ export const ICON_WEIGHT_ACTIVE = 'fill' as const
 export const ICON_SIZE = {
   /** Small status badges (12 px). */
   badge: 12,
+  /** Medium status badges (14 px). */
+  badgeMd: 14,
   /** Dock tab close button (12 px). */
   tabClose: 12,
   /** Dense rows in lists and tables (16 px). */

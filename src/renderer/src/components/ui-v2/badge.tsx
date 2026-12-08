@@ -13,7 +13,7 @@ import {
   type IconProps
 } from '@phosphor-icons/react'
 import type { FC, MouseEventHandler, ReactElement, ReactNode } from 'react'
-import { ICON_SIZE } from '../icons'
+import { ICON_SIZE, ICON_WEIGHT_ACTIVE } from '../icons'
 import {
   STATUS_BADGE_MAP,
   type BadgeColor,
@@ -186,6 +186,8 @@ export interface BadgeWithIconProps {
   color?: BadgeColor
   iconLeading?: BadgeIconComponent
   iconTrailing?: BadgeIconComponent
+  /** Phosphor icon weight override (e.g. `fill` for status badges per DESIGN.md). */
+  iconWeight?: IconProps['weight']
   /** Optional class name applied to the leading/trailing icon (e.g. `animate-spin`). */
   iconClassName?: string
   children: ReactNode
@@ -243,8 +245,8 @@ const badgeIconSizes: Record<
 // DESIGN.md: Phosphor 12 px in sm badges, 14 px in md (and lg) badges.
 const BADGE_ICON_PX: Record<BadgeSize, number> = {
   sm: ICON_SIZE.badge,
-  md: 14,
-  lg: 14
+  md: ICON_SIZE.badgeMd,
+  lg: ICON_SIZE.badgeMd
 }
 
 export function BadgeWithIcon({
@@ -253,6 +255,7 @@ export function BadgeWithIcon({
   color = 'gray',
   iconLeading: IconLeading,
   iconTrailing: IconTrailing,
+  iconWeight,
   iconClassName,
   children,
   className
@@ -268,6 +271,7 @@ export function BadgeWithIcon({
       {IconLeading && (
         <IconLeading
           size={iconPx}
+          weight={iconWeight}
           className={cx('shrink-0', resolved.addon, iconClassName)}
           aria-hidden
         />
@@ -276,6 +280,7 @@ export function BadgeWithIcon({
       {IconTrailing && (
         <IconTrailing
           size={iconPx}
+          weight={iconWeight}
           className={cx('shrink-0', resolved.addon, iconClassName)}
           aria-hidden
         />
@@ -420,6 +425,7 @@ export function StatusBadge({
       size={size}
       color={spec.color}
       iconLeading={Icon}
+      iconWeight={ICON_WEIGHT_ACTIVE}
       iconClassName={spec.spin ? 'animate-spin' : undefined}
       className={className}
     >

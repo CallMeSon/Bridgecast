@@ -300,7 +300,7 @@ function ButtonGroupSection(): ReactElement {
     >
       <div className="flex flex-wrap items-end gap-8">
         <Specimen label="Default (Fit selected)">
-          <ButtonGroup size="sm" defaultSelectedKeys={['fit']} disallowEmptySelection>
+          <ButtonGroup defaultSelectedKeys={['fit']} disallowEmptySelection>
             <ButtonGroupItem id="fit">Fit</ButtonGroupItem>
             <ButtonGroupItem id="fill">Fill</ButtonGroupItem>
             <ButtonGroupItem id="stretch">Stretch</ButtonGroupItem>
@@ -308,7 +308,7 @@ function ButtonGroupSection(): ReactElement {
         </Specimen>
 
         <Specimen label="Hover on Fill">
-          <ButtonGroup size="sm" defaultSelectedKeys={['fit']} disallowEmptySelection>
+          <ButtonGroup defaultSelectedKeys={['fit']} disallowEmptySelection>
             <ButtonGroupItem id="fit">Fit</ButtonGroupItem>
             <ButtonGroupItem id="fill" data-force-hover="">
               Fill
@@ -318,7 +318,7 @@ function ButtonGroupSection(): ReactElement {
         </Specimen>
 
         <Specimen label="Selected Stretch">
-          <ButtonGroup size="sm" defaultSelectedKeys={['stretch']} disallowEmptySelection>
+          <ButtonGroup defaultSelectedKeys={['stretch']} disallowEmptySelection>
             <ButtonGroupItem id="fit">Fit</ButtonGroupItem>
             <ButtonGroupItem id="fill">Fill</ButtonGroupItem>
             <ButtonGroupItem id="stretch">Stretch</ButtonGroupItem>
@@ -326,7 +326,7 @@ function ButtonGroupSection(): ReactElement {
         </Specimen>
 
         <Specimen label="Focus">
-          <ButtonGroup size="sm" defaultSelectedKeys={['fill']} disallowEmptySelection>
+          <ButtonGroup defaultSelectedKeys={['fill']} disallowEmptySelection>
             <ButtonGroupItem id="fit">Fit</ButtonGroupItem>
             <ButtonGroupItem id="fill" data-force-focus="">
               Fill
@@ -336,7 +336,7 @@ function ButtonGroupSection(): ReactElement {
         </Specimen>
 
         <Specimen label="Pressed">
-          <ButtonGroup size="sm" defaultSelectedKeys={['fit']} disallowEmptySelection>
+          <ButtonGroup defaultSelectedKeys={['fit']} disallowEmptySelection>
             <ButtonGroupItem id="fit">Fit</ButtonGroupItem>
             <ButtonGroupItem id="fill" data-force-pressed="">
               Fill
@@ -346,7 +346,7 @@ function ButtonGroupSection(): ReactElement {
         </Specimen>
 
         <Specimen label="Disabled">
-          <ButtonGroup size="sm" defaultSelectedKeys={['fit']} isDisabled>
+          <ButtonGroup defaultSelectedKeys={['fit']} isDisabled>
             <ButtonGroupItem id="fit">Fit</ButtonGroupItem>
             <ButtonGroupItem id="fill">Fill</ButtonGroupItem>
             <ButtonGroupItem id="stretch">Stretch</ButtonGroupItem>
