@@ -59,50 +59,43 @@ const LEGACY_STYLE_ALLOWLIST = new Set([
 ])
 
 // First-pass hand-ported UI v2 and gallery files that still import @phosphor-icons/react.
-// Every entry is replaced in Phase 2.1/2.2 when components are re-added via the Untitled CLI.
+// Remaining entries belong to Phase 2.2 (parallel writer).
 const UI_V2_PHOSPHOR_ALLOWLIST = new Set([
-  'src/renderer/src/components/ui-v2/badge.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button-group.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/featured-icon.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/modal.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/notification.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/tabs.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FeedbackSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FormSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/Gallery.tsx' // replaced in Phase 2.1/2.2
+  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.2
+  'src/renderer/src/gallery/FormSections.tsx' // replaced in Phase 2.2
 ])
 
 // First-pass hand-ported UI v2 and gallery files that still contain arbitrary Tailwind values.
-// Every entry is replaced in Phase 2.1/2.2 when components are re-added via the Untitled CLI.
+// Remaining entries belong to Phase 2.2 (parallel writer).
 const UI_V2_TASTE_ALLOWLIST = new Set([
-  'src/renderer/src/components/ui-v2/badge.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button-group.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/button.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/checkbox.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/empty-state.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/featured-icon.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/modal.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/notification.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/progress-bar.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/radio-group.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/slider.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/tabs.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/components/ui-v2/tooltip.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FeedbackSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/FormSections.tsx', // replaced in Phase 2.1/2.2
-  'src/renderer/src/gallery/Gallery.tsx' // replaced in Phase 2.1/2.2
+  'src/renderer/src/components/ui-v2/checkbox.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/dropdown.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/input.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/number-input.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/radio-group.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/search-input.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/select.tsx', // replaced in Phase 2.2
+  'src/renderer/src/components/ui-v2/slider.tsx', // replaced in Phase 2.2
+  'src/renderer/src/gallery/FormSections.tsx' // replaced in Phase 2.2
 ])
+
+// Verbatim Untitled UI CLI output directories: class strings and upstream SVGs are kept verbatim
+// per the owner rule (only icon imports and Bridgecast theme tokens are edited).
+// Guards (d) and (e) exclude these directories while staying enforced on wrappers, gallery, and app code.
+const UNTITLED_CLI_PREFIXES = [
+  'src/renderer/src/components/ui-v2/application/',
+  'src/renderer/src/components/ui-v2/base/',
+  'src/renderer/src/components/ui-v2/foundations/',
+  'src/renderer/src/components/ui-v2/shared-assets/'
+] as const
+
+function isVerbatimUntitledCliFile(rel: string): boolean {
+  return UNTITLED_CLI_PREFIXES.some((prefix) => rel.startsWith(prefix))
+}
 
 // Explicit exceptions for `react-aria-components` imports outside `components/ui-v2/**`.
 // Every entry must document why it exists and when it is removed.
@@ -168,7 +161,7 @@ describe('UI v2 guardrails', () => {
     const violations: string[] = []
     for (const f of files) {
       const rel = relPath(f)
-      if (UI_V2_TASTE_ALLOWLIST.has(rel)) continue
+      if (UI_V2_TASTE_ALLOWLIST.has(rel) || isVerbatimUntitledCliFile(rel)) continue
       const content = stripComments(readFileSync(f, 'utf8'))
       const reasons: string[] = []
       if (arbitraryValuePattern.test(content)) reasons.push('arbitrary Tailwind value')
@@ -191,7 +184,8 @@ describe('UI v2 guardrails', () => {
     const violations: string[] = []
     for (const f of scopedFiles) {
       const rel = relPath(f)
-      if (rel === THEME_FILE || LEGACY_STYLE_ALLOWLIST.has(rel)) continue
+      if (rel === THEME_FILE || LEGACY_STYLE_ALLOWLIST.has(rel) || isVerbatimUntitledCliFile(rel))
+        continue
       const content = stripComments(readFileSync(f, 'utf8'))
       if (colorLiteralPattern.test(content)) violations.push(rel)
     }

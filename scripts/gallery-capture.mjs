@@ -135,7 +135,7 @@ async function captureGallery() {
 
     const page = await app.firstWindow()
     await page.setViewportSize({ width: 1440, height: 1200 })
-    await page.goto(`${devUrl}#gallery`, { waitUntil: 'networkidle' })
+    await page.goto(`${devUrl}?gallery=1#gallery`, { waitUntil: 'networkidle' })
     await page.waitForSelector('[data-testid="ui-v2-gallery-root"]', { timeout: 15000 })
     await page.evaluate(() => document.fonts.ready)
 

@@ -16,7 +16,7 @@ import {
 } from '@phosphor-icons/react'
 import { type ReactElement, type ReactNode } from 'react'
 import { ListBox as AriaListBox } from 'react-aria-components'
-import { Button } from '../components/ui-v2/button'
+import { Button } from '../components/ui-v2/base/buttons/button'
 import { Checkbox } from '../components/ui-v2/checkbox'
 import { Dropdown } from '../components/ui-v2/dropdown'
 import { Input } from '../components/ui-v2/input'
