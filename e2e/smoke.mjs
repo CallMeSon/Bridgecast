@@ -1900,6 +1900,8 @@ async function videoChecks(win, tally) {
   console.log(
     `  audio outputs: ${realDevs.length} real device(s); labels ${unnamed.length === 0 ? 'readable' : `EMPTY for ${unnamed.length}`}: ${JSON.stringify(realDevs)}`
   )
+  // Closing the device list with Escape can close the popover too on a slow machine: reopen it.
+  await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')
   check(
     (await muteSw.getAttribute('aria-checked')) === 'false',
