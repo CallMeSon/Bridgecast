@@ -31,7 +31,7 @@ jobs:
       - name: System packages for Electron
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0
+          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 ffmpeg
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
@@ -40,4 +40,5 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: E2E
-        run: xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:all
+        # The screen is larger than the biggest window the layout suite asks for (2560x1440).
+        run: xvfb-run -a -s '-screen 0 3840x2160x24' npm run test:e2e:all
