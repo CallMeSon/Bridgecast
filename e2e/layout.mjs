@@ -775,8 +775,8 @@ try {
 
     // Zoom overlay toolbar rests at 65% opacity and rises to 100% on monitor hover or keyboard focus.
     const zoomOpacity = () =>
-      win.evaluate(
-        () => parseFloat(getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity)
+      win.evaluate(() =>
+        parseFloat(getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity)
       )
     await setSize(1440, 900)
     await win.mouse.move(2, 2)
@@ -914,16 +914,6 @@ try {
         const cs = getComputedStyle(e)
         return { border: cs.borderTopColor, bg: cs.backgroundColor }
       })
-    const lineColor = await win.evaluate(() => {
-      const c = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
-      const t = document.createElement('i')
-      t.style.cssText = `border:1px solid ${c};position:fixed;top:0;left:0`
-      t.id = 'line-probe'
-      document.body.appendChild(t)
-      const rgb = getComputedStyle(t).borderTopColor
-      t.remove()
-      return rgb
-    })
 
     await win.click('[data-testid=home-btn]')
     await win.getByTestId('home-back').waitFor({ timeout: SHORT_WAIT })
@@ -969,14 +959,15 @@ try {
     await win.getByTestId('settings-dialog').waitFor({ timeout: SHORT_WAIT })
     await win.getByTestId('settings-global-clicker').click()
     const disabledBtn = win.getByTestId('clicker-key-b')
-    await win.waitForFunction(
-      () => document.querySelector('[data-testid=clicker-key-b]')?.disabled === true
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid=clicker-key-b]')?.hasAttribute('data-disabled')
     )
-    const dis = await css(disabledBtn)
+    // The keys are checkboxes now (no border to compare): the disabled state is the check.
     check(
       'disabled button has the disabled border',
-      dis.border === lineColor,
-      `${dis.border} vs ${lineColor}`
+      (await disabledBtn.getAttribute('data-disabled')) !== null &&
+        (await disabledBtn.locator('input').isDisabled()),
+      'checkbox key is disabled'
     )
     await win.getByTestId('settings-global-clicker').click()
     await win.keyboard.press('Escape')

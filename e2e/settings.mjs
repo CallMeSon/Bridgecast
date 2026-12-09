@@ -35,7 +35,7 @@ try {
   const routeNow = () => page.evaluate(async () => (await window.api.getSettings()).audio.route)
   const checked = (tid) =>
     page.evaluate(
-      (t) => document.querySelector(`[data-testid=${t}] [aria-checked=true]`)?.textContent ?? null,
+      (t) => document.querySelector(`[data-testid=${t}] [aria-selected=true]`)?.textContent ?? null,
       tid
     )
   const savedAudio = () =>
@@ -61,7 +61,7 @@ try {
   check((await attr('reduceMotion')) !== undefined, 'reduce motion attr set')
   // Clicker: on by default, the switch saves at once.
   check(
-    (await page.getAttribute('[data-testid=settings-global-clicker]', 'aria-checked')) === 'true',
+    (await page.getAttribute('[data-testid=settings-global-clicker]', 'data-selected')) === 'true',
     'global clicker is on by default'
   )
   // Switch thumb stays inside its track: left when Off, right when On.
@@ -69,14 +69,13 @@ try {
     // Measure after the thumb's slide has finished (slow CI machines catch it mid-way).
     await page.waitForFunction(
       () =>
-        document
-          .querySelector('[data-testid=settings-global-clicker] [data-slot=switch-thumb]')
-          .getAnimations().length === 0
+        document.querySelector('[data-testid=settings-global-clicker] > div > div').getAnimations()
+          .length === 0
     )
     const b = await page.evaluate(() => {
-      const t = document.querySelector('[data-testid=settings-global-clicker]')
+      const t = document.querySelector('[data-testid=settings-global-clicker] > div')
       const r = t.getBoundingClientRect()
-      const k = t.querySelector('[data-slot=switch-thumb]').getBoundingClientRect()
+      const k = t.firstElementChild.getBoundingClientRect()
       return {
         tl: r.left,
         tr: r.right,
@@ -101,9 +100,9 @@ try {
   await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
   await page.waitForFunction(
     () =>
-      document
+      !document
         .querySelector('[data-testid=settings-global-clicker]')
-        ?.getAttribute('aria-checked') === 'false'
+        ?.hasAttribute('data-selected')
   )
   await thumbInside(false)
   check(
@@ -227,7 +226,9 @@ try {
   await win.evaluate((w, [wd, ht]) => w.setSize(wd, ht), size)
   await page.keyboard.press('Escape')
   try {
-    await page.locator('[data-testid=settings-dialog]').waitFor({ state: 'detached', timeout: 2000 })
+    await page
+      .locator('[data-testid=settings-dialog]')
+      .waitFor({ state: 'detached', timeout: 2000 })
   } catch {
     // Keep the following assertion as the failure signal if Escape did not close the dialog.
   }
@@ -258,7 +259,9 @@ try {
   check((await page.locator('[data-testid=new-event-error]').count()) === 1, 'empty name refused')
   await page.keyboard.press('Escape')
   try {
-    await page.locator('[data-testid=new-event-dialog]').waitFor({ state: 'detached', timeout: 2000 })
+    await page
+      .locator('[data-testid=new-event-dialog]')
+      .waitFor({ state: 'detached', timeout: 2000 })
   } catch {
     // Keep the following assertion as the failure signal if Escape did not close the dialog.
   }

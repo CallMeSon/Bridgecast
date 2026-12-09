@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Circle, CircleCheck } from 'lucide-react'
 import { currentStep, type GuideMode, type TutorialStep } from '../tutorial'
-import { Button } from './ui/button'
+import { Button } from './ui-v2/base/buttons/button'
 
 /**
  * Getting started on Home. Steps are ticked from the app's own state; only the first step that is
@@ -37,15 +37,15 @@ export function GettingStarted({
         {compact && (
           <>
             <Button
-              variant="outline"
+              color="secondary"
               size="sm"
               aria-expanded={open}
-              onClick={() => setOpen((o) => !o)}
+              onPress={() => setOpen((o) => !o)}
               data-testid="guide-steps-toggle"
             >
               {open ? 'Hide steps' : 'Show steps'}
             </Button>
-            <Button variant="outline" size="sm" onClick={onHide} data-testid="guide-hide">
+            <Button color="secondary" size="sm" onPress={onHide} data-testid="guide-hide">
               Hide
             </Button>
           </>

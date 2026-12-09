@@ -1,17 +1,21 @@
-import { useRef } from 'react'
-import { Check } from 'lucide-react'
+import { useRef, useState } from 'react'
 import {
   ACCENTS,
   ACCENT_IDS,
+  contrast,
   deriveAccent,
+  parseHex,
   type AccentTokens,
   type AccentId,
   type PanelStyle,
   type Theme,
   type ThemePref
 } from '../appearance'
-import { Segmented } from './Segmented'
-import { Switch } from './Switch'
+import { UI_CONTRAST_MIN } from '../contrast'
+import { AlertTriangle, Check, CheckCircle } from './icons'
+import { Choice, SwitchControl } from './ui-v2/bridgecast/settings-controls'
+import { SettingsRow } from './ui-v2/patterns/settings-row'
+import { FieldInput } from './ui-v2/bridgecast/field-input'
 
 interface Props {
   theme: Theme
@@ -47,6 +51,101 @@ const NAMES: Record<AccentId, string> = {
   custom: 'Custom'
 }
 
+/** The custom accent: a hex field, a live preview and the contrast of the colour on white. */
+function CustomAccent({
+  hex,
+  derived,
+  onHex
+}: {
+  hex: string
+  derived: AccentTokens
+  onHex(h: string): void
+}): React.JSX.Element {
+  const [text, setText] = useState(hex)
+  const ratio = contrast(hex, '#ffffff')
+  const clear = ratio >= UI_CONTRAST_MIN
+  const commit = (v: string): void => {
+    setText(v)
+    const ok = parseHex(v)
+    if (ok) onHex(ok)
+  }
+  return (
+    <div
+      className="flex flex-col gap-3 rounded-lg bg-secondary_alt p-3 ring-1 ring-secondary ring-inset"
+      data-testid="custom-accent"
+    >
+      <div className="flex items-end gap-3">
+        <input
+          type="color"
+          aria-label="Pick a colour"
+          value={hex}
+          data-testid="custom-accent-picker"
+          className="size-10 flex-none cursor-pointer rounded-lg border border-primary bg-transparent p-0"
+          onChange={(e) => commit(e.target.value)}
+        />
+        <FieldInput
+          label="Hex"
+          size="sm"
+          value={text}
+          testId="custom-accent-input"
+          onChange={commit}
+          onBlur={() => setText(hex)}
+          isInvalid={parseHex(text) === null}
+        />
+      </div>
+      <div
+        className="flex items-center gap-3 rounded-lg bg-bg-primary p-2 ring-1 ring-secondary ring-inset"
+        aria-label="Preview"
+      >
+        <span
+          className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
+          style={{ backgroundColor: derived.fill, color: derived.on }}
+        >
+          LIVE
+        </span>
+        <span
+          className="inline-flex items-center rounded-lg px-3 py-1.5 text-sm font-semibold"
+          style={{ backgroundColor: derived.fill, color: derived.on }}
+        >
+          Next
+        </span>
+        <span
+          className="flex h-5 w-9 flex-none items-center justify-end rounded-full p-0.5"
+          style={{ backgroundColor: derived.fill }}
+          aria-hidden="true"
+        >
+          <span className="size-4 rounded-full bg-fg-white shadow-sm" />
+        </span>
+        <span className="text-sm text-secondary">Sound</span>
+      </div>
+      <p
+        className="m-0 flex items-start gap-2 text-sm text-tertiary"
+        role="status"
+        data-testid="custom-accent-contrast"
+      >
+        {clear ? (
+          <CheckCircle
+            className="mt-0.5 size-4 flex-none text-success-primary"
+            aria-hidden="true"
+          />
+        ) : (
+          <AlertTriangle
+            className="mt-0.5 size-4 flex-none text-warning-primary"
+            aria-hidden="true"
+          />
+        )}
+        <span>
+          Contrast <strong className="text-secondary tabular-nums">{ratio.toFixed(1)}:1</strong> on
+          white
+          {clear
+            ? '. Buttons and focus rings stay clear.'
+            : ', under 3:1. Buttons and focus rings may be hard to see. Pick a darker colour.'}
+        </span>
+      </p>
+    </div>
+  )
+}
+
 export function AppearanceSection(p: Props): React.JSX.Element {
   const grid = useRef<HTMLDivElement>(null)
   const derived = deriveAccent(p.customHex, p.theme)
@@ -68,98 +167,88 @@ export function AppearanceSection(p: Props): React.JSX.Element {
   }
 
   return (
-    <>
-      <section className="set-section" aria-labelledby="set-theme">
-        <h3 id="set-theme">Theme</h3>
-        <Segmented
+    <section className="flex flex-col gap-4" aria-labelledby="set-appearance">
+      <h3 id="set-appearance" className="m-0 text-md font-semibold text-primary">
+        Appearance
+      </h3>
+      <SettingsRow
+        label={<span id="set-theme">Theme</span>}
+        description="Auto follows Windows."
+        controlClassName="w-54"
+      >
+        <Choice
           label="Theme"
           value={p.themePref}
           options={THEMES}
           testId="settings-theme"
           onChange={p.onThemePref}
+          className="w-full"
         />
-        <p className="hint">Auto follows Windows.</p>
-      </section>
-      <section className="set-section" aria-labelledby="set-accent">
-        <h3 id="set-accent">Accent</h3>
-        <div
-          ref={grid}
-          className="swatches"
-          role="radiogroup"
-          aria-labelledby="set-accent"
-          onKeyDown={onKey}
-        >
-          {ACCENT_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              className="swatch"
-              aria-checked={p.accent === id}
-              tabIndex={p.accent === id ? 0 : -1}
-              data-testid={`accent-${id}`}
-              onClick={() => p.onAccent(id)}
-            >
-              <span
-                className="chip"
-                style={
-                  {
-                    '--sw': tokens(id).fill,
-                    '--sw-edge': p.theme === 'light' ? tokens(id).accent : 'transparent',
-                    color: tokens(id).on
-                  } as React.CSSProperties
-                }
-              >
-                {p.accent === id && <Check size={14} strokeWidth={2.5} />}
-              </span>
-              {NAMES[id]}
-            </button>
-          ))}
-        </div>
-        {p.accent === 'custom' && (
-          <div className="custom-accent">
-            <label htmlFor="custom-accent-input">Colour</label>
-            <input
-              id="custom-accent-input"
-              type="color"
-              value={p.customHex}
-              data-testid="custom-accent-input"
-              onChange={(e) => p.onCustomHex(e.target.value)}
-            />
-            <span className="hint">
-              Used as <span className="num">{derived.fill}</span> on controls and{' '}
-              <span className="num">{derived.ink}</span> as text, adjusted to stay readable.
-            </span>
-          </div>
-        )}
-      </section>
-      <section className="set-section" aria-labelledby="set-panel-style">
-        <h3 id="set-panel-style">Panel style</h3>
-        <Segmented
+      </SettingsRow>
+      <SettingsRow
+        label={<span id="set-panel-style">Panel style</span>}
+        description="Rounded panels with gaps, or square panels edge to edge."
+        controlClassName="w-44"
+      >
+        <Choice
           label="Panel style"
           value={p.panelStyle}
           options={PANEL_STYLES}
           testId="settings-panel-style"
           onChange={p.onPanelStyle}
+          className="w-full"
         />
-      </section>
-      <section className="set-section" aria-labelledby="set-motion">
-        <div className="set-row">
-          <div>
-            <h3 id="set-motion">Reduce motion</h3>
-            <p className="hint">
-              Turns off small interface animations. The Fade you choose is not affected.
-            </p>
-          </div>
-          <Switch
-            id="reduce-motion"
-            labelledBy="set-motion"
-            checked={p.reduceMotion}
-            onChange={p.onReduceMotion}
-            testId="settings-reduce-motion"
-          />
+      </SettingsRow>
+      <SettingsRow label={<span id="set-accent">Accent</span>}>
+        <div
+          ref={grid}
+          className="flex gap-3 p-1"
+          role="radiogroup"
+          aria-labelledby="set-accent"
+          onKeyDown={onKey}
+        >
+          {ACCENT_IDS.map((id) => {
+            const on = p.accent === id
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                title={NAMES[id]}
+                aria-label={NAMES[id]}
+                aria-checked={on}
+                tabIndex={on ? 0 : -1}
+                data-testid={`accent-${id}`}
+                onClick={() => p.onAccent(id)}
+                className="inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-full border-0 p-0 outline-focus-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={{
+                  backgroundColor: tokens(id).fill,
+                  color: tokens(id).on,
+                  outline: on ? `2px solid ${tokens(id).fill}` : undefined,
+                  outlineOffset: on ? 2 : undefined
+                }}
+              >
+                {on && <Check className="size-4" aria-hidden="true" />}
+              </button>
+            )
+          })}
         </div>
-      </section>
-    </>
+      </SettingsRow>
+      {p.accent === 'custom' && (
+        <CustomAccent hex={p.customHex} derived={derived} onHex={p.onCustomHex} />
+      )}
+      <SettingsRow
+        label={<span id="set-motion">Reduce motion</span>}
+        description="Turns off small interface animations."
+        controlClassName="flex-none"
+      >
+        <SwitchControl
+          labelledBy="set-motion"
+          checked={p.reduceMotion}
+          onChange={p.onReduceMotion}
+          testId="settings-reduce-motion"
+        />
+      </SettingsRow>
+    </section>
   )
 }

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { Button as LegacyButton } from './ui/button'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui-v2/bridgecast/dialog'
 import { OffAirButton as OffAirChip } from './ui-v2/bridgecast/header-status-chips'
 
 interface Props {
@@ -23,7 +24,7 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
   const [asking, setAsking] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
   const legacy = useRef<HTMLButtonElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLSpanElement>(null)
   // Focus goes back to the button only when the question is dismissed, not when it is confirmed
   // (the button leaves with the show).
   const restore = useRef(false)
@@ -38,9 +39,15 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
       <OffAirChip isOnAir testId={testId} onPress={open} />
     </span>
   ) : (
-    <Button ref={legacy} variant="destructive" size="default" data-testid={testId} onClick={open}>
+    <LegacyButton
+      ref={legacy}
+      variant="destructive"
+      size="default"
+      data-testid={testId}
+      onClick={open}
+    >
       Off air
-    </Button>
+    </LegacyButton>
   )
   const triggerElement = (): HTMLElement | null =>
     popover ? (root.current?.querySelector('button') ?? null) : legacy.current
@@ -57,34 +64,41 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
         }}
       >
         <DialogContent
-          initialFocus={cancel}
+          initialFocus={() => cancel.current?.querySelector('button')}
           finalFocus={() => (restore.current ? (triggerElement() ?? false) : false)}
           data-testid={`${testId}-confirm`}
         >
-          <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>
-          <DialogDescription>The output goes to STANDBY.</DialogDescription>
-          <div className="modal-actions">
-            <Button
-              ref={cancel}
-              variant="outline"
-              onClick={() => {
-                restore.current = true
-                setAsking(false)
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                restore.current = false
-                setAsking(false)
-                onConfirm()
-              }}
-              data-testid={`${testId}-yes`}
-            >
-              Take off air
-            </Button>
+          <div className="flex flex-col gap-4 p-6">
+            <div className="flex flex-col gap-1">
+              <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>
+              <DialogDescription>The output goes to STANDBY.</DialogDescription>
+            </div>
+            <div className="flex justify-end gap-3">
+              <span ref={cancel}>
+                <Button
+                  size="md"
+                  color="secondary"
+                  onPress={() => {
+                    restore.current = true
+                    setAsking(false)
+                  }}
+                >
+                  Cancel
+                </Button>
+              </span>
+              <Button
+                size="md"
+                color="primary-destructive"
+                onPress={() => {
+                  restore.current = false
+                  setAsking(false)
+                  onConfirm()
+                }}
+                data-testid={`${testId}-yes`}
+              >
+                Take off air
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
