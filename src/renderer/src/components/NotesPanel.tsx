@@ -15,13 +15,33 @@ export const NotesPanel = memo(function NotesPanel({
 }): React.JSX.Element {
   const deck = currentDeck(decks, state)
   const nx = nextView(decks, state, sections)
-  const notes = nx.kind === 'slide' && nx.held ? nx.notes : (deck?.slides[state.index]?.notes ?? '')
+  const held = nx.kind === 'slide' && nx.held
+  const index = held ? nx.index : state.index
+  const notes = held ? nx.notes : (deck?.slides[state.index]?.notes ?? '')
+  const text = deck ? notes : ''
+  const paragraphs = text.split(/\n+/).filter((p) => p.trim() !== '')
   return (
     <div className="side-panel" data-testid="notes-section">
-      <div className="sb">
-        <div className="notes">
-          <p>{deck ? notes : ''}</p>
-        </div>
+      <div className="notes panel-body gap-3">
+        {paragraphs.length > 0 ? (
+          <>
+            <span className="text-xs text-tertiary">
+              Notes for <span className="font-semibold text-secondary">Slide {index + 1}</span>
+            </span>
+            <div className="flex flex-col gap-2.5">
+              {paragraphs.map((p, i) => (
+                <p key={i} className="m-0 text-sm text-secondary">
+                  {p}
+                </p>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <h3 className="m-0 text-sm font-semibold text-primary">No notes for this slide</h3>
+            <p className="m-0 text-sm text-tertiary">Speaker notes from the deck show here.</p>
+          </div>
+        )}
       </div>
     </div>
   )

@@ -1505,7 +1505,7 @@ function App({
       versions,
       navigation
     },
-    deckPanel: { state: steady, onAction: dispatch, deckSettings },
+    deckPanel: { state: steady, onAction: dispatch, deckName: deck?.name, deckSettings },
     notes: { decks, state: steady, sections },
     audio
   }
