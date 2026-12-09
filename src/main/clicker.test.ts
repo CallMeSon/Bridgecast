@@ -86,6 +86,17 @@ describe('GlobalClicker', () => {
     expect(dispatched).toEqual([{ type: 'next' }, { type: 'prev' }])
   })
 
+  it('a shortcut pressed after Off air or focus, before the next sync, dispatches nothing', () => {
+    const { c, reg, st, dispatched } = rig()
+    c.sync()
+    st.onAir = false
+    reg.get('PageDown')!()
+    st.onAir = true
+    st.focused = true
+    reg.get('PageDown')!()
+    expect(dispatched).toEqual([])
+  })
+
   it('names the keys another app kept and keeps the others', () => {
     const { c, reg, warns } = rig(['PageUp', 'Right'])
     c.sync()

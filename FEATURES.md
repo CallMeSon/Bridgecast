@@ -717,6 +717,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Behavior:
   - With Settings > Clicker on (default) and something on air, the picked clicker keys (default PageDown, Right, Down = Next; PageUp, Left, Up = Prev; B, ".", F5, Esc = Black, off by default) drive the Program while another app has focus. Off air (STANDBY) the keys belong to other apps.
   - Elsewhere than Windows, and as fallback, the keys come from global shortcuts that some apps can still bypass.
+  - The global-shortcut path re-checks the same condition as the keyboard hook on every press, so a key pressed after going Off air (or after a window takes focus), before the next sync, does not step the Program.
 - Code: src/main/clicker.ts, src/shared/clicker.ts, src/renderer/src/components/ClickerSection.tsx
 - Tests:
   - src/main/clicker.test.ts
@@ -724,6 +725,8 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
   - e2e/clicker.mjs › "off air in the background: keys are not claimed"
 - Manual: docs/test-checklist.md › "Clicker saat Bridgecast di latar belakang (Windows)"
 - Spec: docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md
+- Changed:
+  - 2026-12-09 global-shortcut presses re-check the on-air/focus gate (#44)
 
 ### F-041 Exclusive clicker keys (Windows keyboard hook)
 - Status: windows-only
