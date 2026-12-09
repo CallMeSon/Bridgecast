@@ -71,20 +71,34 @@ function day(t: number): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`
 }
 
-export function eventSubLine(ev: EventMeta, s: EventSummary | undefined, now: number): string {
+export function deckCountLabel(ev: EventMeta, s: EventSummary | undefined): string {
   const n = s?.deckCount ?? ev.deckIds.length
-  const count = n === 0 ? 'No decks yet' : n === 1 ? '1 deck' : `${n} decks`
-  let tail = ''
-  if (ev.archived) tail = 'Archived'
-  else if (ev.lastOpened !== undefined) {
+  return n === 0 ? 'No decks yet' : n === 1 ? '1 deck' : `${n} decks`
+}
+
+/** "1920×1080" for an event's own canvas; "Default" when it follows the machine canvas. */
+export function canvasLabel(ev: EventMeta): string {
+  return ev.canvas ? `${ev.canvas.width}×${ev.canvas.height}` : 'Default'
+}
+
+/** When the event was last opened, or created, or that it is archived. Empty when unknown. */
+export function eventTail(ev: EventMeta, now: number): string {
+  if (ev.archived) return 'Archived'
+  if (ev.lastOpened !== undefined) {
     const t = ev.lastOpened
     const d = new Date(t)
     const days = Math.round((dayStart(new Date(now)) - dayStart(d)) / 86_400_000)
-    if (now - t >= 0 && now - t < 60_000) tail = 'Opened this minute'
-    else if (days === 0) tail = `Opened today, ${clock(d)}`
-    else if (days === 1) tail = `Opened yesterday, ${clock(d)}`
-    else tail = `Opened ${day(t)}`
-  } else if (ev.createdAt !== undefined) tail = `Created ${day(ev.createdAt)}`
+    if (now - t >= 0 && now - t < 60_000) return 'Opened this minute'
+    if (days === 0) return `Opened today, ${clock(d)}`
+    if (days === 1) return `Opened yesterday, ${clock(d)}`
+    return `Opened ${day(t)}`
+  }
+  return ev.createdAt !== undefined ? `Created ${day(ev.createdAt)}` : ''
+}
+
+export function eventSubLine(ev: EventMeta, s: EventSummary | undefined, now: number): string {
+  const count = deckCountLabel(ev, s)
+  const tail = eventTail(ev, now)
   return tail ? `${count} · ${tail}` : count
 }
 
