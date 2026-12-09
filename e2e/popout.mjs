@@ -1306,12 +1306,12 @@ try {
       )
       const rule = await pop.evaluate((accent) => {
         const tab = document.querySelector('.dv-tab.dv-active-tab')
-        const thumbEl = document.querySelector('.mfader-range [data-slot=slider-thumb]')
+        const thumbEl = document.querySelector('.mfader div:has(> input[type=range])')
         return {
           underline: tab ? getComputedStyle(tab).boxShadow : '',
           // The utility rules must have been copied into this document: the thumb is painted
           // with the accent.
-          thumb: thumbEl ? getComputedStyle(thumbEl).backgroundColor === accent : null
+          thumb: thumbEl ? getComputedStyle(thumbEl).boxShadow.includes(accent) : null
         }
       }, accentMain)
       check(
