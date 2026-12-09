@@ -3353,8 +3353,10 @@ try {
   )
   const end = Date.now() + 10_000
   let after = await hdmiDebug()
+  let uncovered = false
   while (Date.now() < end) {
     after = await hdmiDebug()
+    if (!after.visible) uncovered = true
     if (after.creates === before + 1 && after.visible && after.ready) break
     await sleep(200)
   }
@@ -3362,6 +3364,7 @@ try {
     after.creates === before + 1 && after.visible,
     `HDMI window rebuilt after a renderer crash (creates ${before} -> ${after.creates})`
   )
+  check(!uncovered, 'HDMI output stays on screen through a renderer crash and rebuild')
   await waitFrame([[10, 10]], (px) => blue(px[0]), 'rebuilt HDMI window shows slide 2')
   const outputs = (await hdmiWindows()).length
   check(outputs === 1, `rebuilt output shows slide 2; single HDMI window (${outputs})`)

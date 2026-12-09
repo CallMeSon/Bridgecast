@@ -226,18 +226,22 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Behavior:
   - One output (HDMI, second display, Windows Extend mode) shows Program fullscreen in a borderless window that is not focusable. The output never moves onto the operator's own display; the primary display and unknown display ids are refused.
   - With one display HDMI stays off with a message. The saved display is shown as "Saved display (not connected)" when it is gone.
-  - HDMI can disappear mid-show: the window hides and returns on its bounds when the same display reconnects, without being rebuilt. A renderer crash rebuilds the window and shows the slide again.
+  - HDMI can disappear mid-show: the window hides and returns on its bounds when the same display reconnects, without being rebuilt. A renderer crash rebuilds the window and shows the slide again; the crashed window stays on screen (last frame) until the rebuilt one is ready, so the second display never shows the desktop, and a display event during the wait never re-shows the dead window.
   - Removed or out of scope: a second output with different content, transcript, timer, nested sections, remote control from other devices.
 - Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx
 - Tests:
+  - src/main/display-output.test.ts
   - src/main/hdmi-plan.test.ts
   - src/main/park.test.ts
   - src/shared/displays.test.ts
   - e2e/smoke.mjs › "main refuses the primary display"
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"
+  - e2e/smoke.mjs › "HDMI output stays on screen through a renderer crash and rebuild"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-09 renderer crash keeps the crashed window as a cover until the rebuilt one is ready (issue #43)
 
 ### F-014 Canvas size
 - Status: active
@@ -852,10 +856,14 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Area: platform / Linux
 - Behavior:
   - While HDMI shows, laptop actions must not change that screen: through `gsettings` the app turns off the Super key (Activities), hot corners, the app grid and overview shortcuts, show desktop and Super+P, and keeps the display awake. It is automatic, with no setting.
+  - While the HDMI renderer is rebuilt after a crash the output still counts as showing (the crashed window stays up as a cover), so the guard stays on.
   - The settings come back when HDMI stops showing (off, hidden or error) and on quit; after a crash or power cut they come back at the next start (originals saved in `<userData>/desktop-guard.json`). A setting the user changes meanwhile is left alone, and a `gsettings` failure is only logged.
   - Known limits: the three-finger swipe, notifications, Alt+Tab, other desktops, Windows and macOS are not covered. Not verified with a real second display.
 - Code: src/main/desktop-guard.ts, src/main/index.ts
 - Tests:
   - src/main/desktop-guard.test.ts
+  - src/main/display-output.test.ts
 - Manual: docs/test-checklist.md › "Penjaga desktop HDMI (Linux)"
 - Spec: docs/superpowers/specs/2026-11-27-hdmi-desktop-guard-design.md
+- Changed:
+  - 2026-12-09 stays active while the HDMI renderer is rebuilt after a crash (issue #43)
