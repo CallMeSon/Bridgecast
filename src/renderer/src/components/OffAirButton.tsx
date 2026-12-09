@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { OffAirButton as OffAirChip } from './ui-v2/bridgecast/header-status-chips'
 
 interface Props {
   /** The event on air; named in the question so the operator knows which show ends. */
@@ -20,29 +21,26 @@ interface Props {
  */
 export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): React.JSX.Element {
   const [asking, setAsking] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
+  const root = useRef<HTMLSpanElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   // Focus goes back to the button only when the question is dismissed, not when it is confirmed
   // (the button leaves with the show).
   const restore = useRef(false)
 
   const trigger = (
-    <Button
-      ref={button}
-      variant="destructive"
-      size={popover ? 'sm' : 'default'}
-      data-testid={testId}
-      onClick={() => {
-        restore.current = false
-        setAsking(true)
-      }}
-    >
-      Off air
-    </Button>
+    <span ref={root} data-testid={testId} className={popover ? 'offair-pop flex' : 'flex'}>
+      <OffAirChip
+        isOnAir
+        onPress={() => {
+          restore.current = false
+          setAsking(true)
+        }}
+      />
+    </span>
   )
   return (
     <>
-      {popover ? <span className="offair-pop">{trigger}</span> : trigger}
+      {trigger}
       <Dialog
         alert
         open={asking}
@@ -54,7 +52,7 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
       >
         <DialogContent
           initialFocus={cancel}
-          finalFocus={() => (restore.current ? button.current : false)}
+          finalFocus={() => (restore.current ? (root.current?.querySelector('button') ?? false) : false)}
           data-testid={`${testId}-confirm`}
         >
           <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>

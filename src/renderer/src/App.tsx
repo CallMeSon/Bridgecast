@@ -7,7 +7,7 @@ import { IMPORT_WIDTH, type DeckFit } from '../../shared/canvas'
 import type { Playback } from '../../shared/types'
 import type { NewEventOptions } from '../../shared/event-outputs'
 import type { DeckAudio } from '../../shared/audio-levels'
-import { Header } from './components/Header'
+import { AppHeader } from './components/AppHeader'
 import { Home } from './components/Home'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
 import { SettingsDialog } from './components/SettingsDialog'
@@ -1500,7 +1500,8 @@ function App({
 
   return (
     <div className="app" data-view={view}>
-      <Header
+      <AppHeader
+        density="standard"
         events={events}
         eventId={eventId}
         openIds={openIds}
@@ -1532,7 +1533,7 @@ function App({
           onLater={laterUpdate}
           onSkip={skipUpdate}
         />
-      </Header>
+      </AppHeader>
       {newEventOpen && (
         <NewEventDialog
           existing={events.map((e) => e.name)}

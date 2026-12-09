@@ -1,4 +1,5 @@
-import type { FC, ReactElement, ReactNode } from 'react'
+import type { FC, ReactElement, ReactNode, MouseEventHandler } from 'react'
+import type { PressEvent } from 'react-aria-components'
 import {
   CursorClick01,
   Maximize01,
@@ -14,7 +15,7 @@ import { ButtonWithTooltip } from '../button-with-tooltip'
 import { cx } from '../cx'
 import { Dot } from '../foundations/dot-icon'
 
-export type HeaderChipStatus = 'on' | 'off' | 'error' | 'none'
+export type HeaderChipStatus = 'on' | 'off' | 'warning' | 'error' | 'none'
 export type HeaderDensity = 'standard' | 'compact'
 
 export interface HeaderStatusChipProps {
@@ -36,19 +37,29 @@ export interface HeaderStatusChipProps {
   isPressed?: boolean
   /** Optional tooltip description (defaults to statusWord when compact/iconOnly). */
   tooltipDescription?: ReactNode
-  onPress?: () => void
+  /** Content rendered inside the button after the label (e.g. a visually hidden status word). */
+  children?: ReactNode
+  /** Optional `data-testid` on the button, for the e2e suites. */
+  testId?: string
+  /** Optional `data-state` on the button (the clicker chip's state). */
+  dataState?: string
+  onPress?: (e: PressEvent) => void
+  /** Mouse-down handler on the button (the clicker chip keeps a click from leaving focus). */
+  onMouseDown?: MouseEventHandler<HTMLButtonElement>
   className?: string
 }
 
 const DOT_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
   on: 'text-fg-success-secondary',
   off: 'text-fg-quaternary',
+  warning: 'text-fg-warning-secondary',
   error: 'text-fg-error-primary'
 }
 
 const WORD_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
   on: 'text-success-primary',
   off: 'text-quaternary',
+  warning: 'text-warning-primary',
   error: 'text-error-primary'
 }
 
@@ -66,7 +77,11 @@ export function HeaderStatusChip({
   tabularNums = false,
   isPressed = false,
   tooltipDescription,
+  children,
+  testId,
+  dataState,
   onPress,
+  onMouseDown,
   className
 }: HeaderStatusChipProps): ReactElement {
   const isCompactIconOnly = iconOnly || density === 'compact'
@@ -100,6 +115,8 @@ export function HeaderStatusChip({
       tooltipDescription={isCompactIconOnly ? resolvedTooltipDesc : undefined}
       tooltipPlacement="bottom"
       onPress={onPress}
+      onMouseDown={onMouseDown}
+      {...{ 'data-testid': testId, 'data-state': dataState }}
       className={cx(
         'gap-1.5',
         !isCompactIconOnly && 'px-2.5',
@@ -119,6 +136,7 @@ export function HeaderStatusChip({
           )}
         </span>
       )}
+      {children}
     </ButtonWithTooltip>
   )
 }

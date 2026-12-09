@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, LayoutGrid, Plus, X } from 'lucide-react'
 import type { EventMeta } from '../../../shared/types'
 import type { Tally } from '../model'
+import { ChevronDown, LayoutGrid01, Plus, X } from './icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -9,7 +9,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from './ui/dropdown-menu'
-import { StatusTag } from './StatusTag'
+import { StatusBadge } from './ui-v2/status-badge'
+import type { StatusBadgeKind } from './ui-v2/badge-status'
+import { Button } from './ui-v2/base/buttons/button'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { stickyPadding } from './tab-overflow'
 import { Tip } from './ui/tooltip'
 
@@ -28,12 +31,14 @@ interface Props {
   onHome(): void
   /** Opens the New event dialog. */
   onNew(): void
+  /** Standard at window width >= 1280 px, compact below (DESIGN.md, Density). */
+  density?: 'standard' | 'compact'
 }
 
 /**
  * The left of the header: Home, the open-event tabs, New. Closing a tab only removes the
  * tab (the caller never touches the output). Only the tab list shrinks; long names cut with
- * an ellipsis and the live tag stays.
+ * an ellipsis and the live tag stays. Look: Untitled underline tabs; behaviour: F-035.
  */
 export function EventTabs({
   events,
@@ -45,11 +50,13 @@ export function EventTabs({
   onSelect,
   onClose,
   onHome,
-  onNew
+  onNew,
+  density = 'standard'
 }: Props): React.JSX.Element {
   const list = useRef<HTMLDivElement>(null)
   const [overflowing, setOverflowing] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const compact = density === 'compact'
 
   const tabs = ids.flatMap((id) => events.find((e) => e.id === id) ?? [])
   const selected = view === 'console' ? current : null
@@ -142,22 +149,24 @@ export function EventTabs({
   }
 
   return (
-    <div className="evtabs">
-      <span className="hsep" />
-      <button
+    <div className="evtabs flex min-w-0 items-center gap-1">
+      <span className="hsep" aria-hidden="true" />
+      <ButtonWithTooltip
+        size="sm"
+        color="tertiary"
+        tooltip="Home"
+        tooltipPlacement="bottom"
+        iconLeading={LayoutGrid01}
         className="homebtn"
-        aria-pressed={view === 'home'}
         aria-label="Events home"
-        title="Events home"
+        aria-pressed={view === 'home'}
         data-testid="home-btn"
-        onClick={onHome}
-      >
-        <LayoutGrid size={18} />
-      </button>
-      <span className="hsep" />
+        onPress={onHome}
+      />
+      <span className="hsep" aria-hidden="true" />
       <div
         ref={list}
-        className="tabsbar"
+        className="tabsbar items-stretch"
         role="tablist"
         aria-label="Open events"
         onKeyDown={onKeyDown}
@@ -170,7 +179,7 @@ export function EventTabs({
           return (
             <div
               key={ev.id}
-              className="otab"
+              className="otab group h-13 rounded-none border-x-0 border-t-0 border-b-2 border-transparent text-tertiary hover:bg-transparent hover:text-secondary data-[selected]:border-brand-solid data-[selected]:bg-transparent data-[selected]:text-primary"
               role="presentation"
               data-selected={isSel || undefined}
               data-live={live || undefined}
@@ -190,8 +199,9 @@ export function EventTabs({
                 side="bottom"
               >
                 <button
+                  type="button"
                   role="tab"
-                  className="otab-main"
+                  className="otab-main gap-1.5 px-2 text-sm font-medium"
                   aria-selected={isSel}
                   aria-label={live ? `${ev.name}, on air` : ev.name}
                   tabIndex={isStop ? 0 : -1}
@@ -199,19 +209,20 @@ export function EventTabs({
                 >
                   <span className="tn">{ev.name}</span>
                   {live && (
-                    <StatusTag kind={airState as Exclude<Tally, 'idle'>} variant="icon" size="sm" />
+                    <StatusBadge status={airState as StatusBadgeKind} iconOnly size="sm" />
                   )}
                 </button>
               </Tip>
               {!live && (
                 <button
-                  className="x"
+                  type="button"
+                  className="x rounded text-quaternary hover:bg-primary_hover hover:text-secondary"
                   aria-label={`Close ${ev.name}`}
                   title="Close tab"
                   tabIndex={isStop ? 0 : -1}
                   onClick={() => onClose(ev.id)}
                 >
-                  <X size={12} />
+                  <X size={12} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -221,12 +232,12 @@ export function EventTabs({
       {overflowing && (
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} closeOnResize>
           <DropdownMenuTrigger
-            className="tab-overflow"
+            className="tab-overflow rounded-md text-tertiary hover:bg-primary_hover hover:text-secondary"
             data-testid="tab-overflow"
             aria-label="All open events"
             title="All open events"
           >
-            <ChevronDown size={16} />
+            <ChevronDown size={16} aria-hidden="true" />
           </DropdownMenuTrigger>
           {menuOpen && (
             <DropdownMenuContent
@@ -248,11 +259,7 @@ export function EventTabs({
                     >
                       <span className="tn">{ev.name}</span>
                       {live && (
-                        <StatusTag
-                          kind={airState as Exclude<Tally, 'idle'>}
-                          variant="icon"
-                          size="sm"
-                        />
+                        <StatusBadge status={airState as StatusBadgeKind} iconOnly size="sm" />
                       )}
                     </DropdownMenuRadioItem>
                   )
@@ -262,16 +269,17 @@ export function EventTabs({
           )}
         </DropdownMenu>
       )}
-      <button
+      <Button
+        size="sm"
+        color="tertiary"
+        iconLeading={Plus}
         className="newbtn"
         aria-label="New event"
-        title="New event"
         aria-haspopup="dialog"
-        onClick={onNew}
+        onPress={onNew}
       >
-        <Plus size={16} />
-        <span className="newbtn-word">New</span>
-      </button>
+        {!compact && 'New'}
+      </Button>
     </div>
   )
 }
