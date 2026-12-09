@@ -1014,8 +1014,8 @@ async function sectionChecks(win, tally, pos) {
       ([s, i, k, v]) => [...document.querySelectorAll(s)][i]?.dataset[k] === v,
       [allSel, index, key, val]
     )
-  const autoOn = win.locator('[data-testid=auto-advance][aria-checked=true]')
-  const autoOff = win.locator('[data-testid=auto-advance][aria-checked=false]')
+  const autoOn = win.locator('[data-testid=auto-advance][data-selected=true]')
+  const autoOff = win.locator('[data-testid=auto-advance]:not([data-selected=true])')
   const firstSlide = () =>
     win.waitForFunction(() =>
       /^01 \//.test(document.querySelector('[data-testid=pos]')?.textContent ?? '')
@@ -3127,7 +3127,7 @@ try {
   const nextBtn = win.getByRole('button', { name: 'Next slide', exact: true })
   const savedAuto = () =>
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).autoAdvance
-  check((await autoSw.getAttribute('aria-checked')) === 'false', 'auto advance is off by default')
+  check((await autoSw.getAttribute('data-selected')) === null, 'auto advance is off by default')
   await win.keyboard.press('PageDown') // clicker Next
   await waitPos('03 / 03')
   check(
@@ -3144,7 +3144,7 @@ try {
     'off: PageDown and Space on the last slide stay in the live deck'
   )
   await autoSw.click()
-  await win.locator('[data-testid=auto-advance][aria-checked=true]').waitFor()
+  await win.locator('[data-testid=auto-advance][data-selected=true]').waitFor()
   check(
     (await cap.textContent()) === 'Next deck: sample-4x3' && !(await nextBtn.isDisabled()),
     'on: Next panel names the next deck, Next enabled'
@@ -3157,7 +3157,7 @@ try {
   check(true, 'on: PageUp on the first slide goes back to the previous deck')
   check(savedAuto() === true, 'auto advance saved in settings.json')
   await autoSw.click()
-  await win.locator('[data-testid=auto-advance][aria-checked=false]').waitFor()
+  await win.locator('[data-testid=auto-advance]:not([data-selected=true])').waitFor()
   check(savedAuto() === false, 'turning it off is saved too')
   await win.keyboard.press('PageUp')
   await waitPos('02 / 03')

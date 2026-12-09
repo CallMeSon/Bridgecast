@@ -935,8 +935,8 @@ try {
     await sleep(250)
     const d = await css(dLoc)
     check(
-      'destructive keeps its alert border on hover',
-      d.border === d.bg && d.bg !== d0.bg,
+      'destructive keeps its border and darkens its fill on hover',
+      d.border === d0.border && d.bg !== d0.bg,
       `${d0.border}/${d0.bg} -> ${d.border}/${d.bg}`
     )
 

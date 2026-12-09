@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { Button as LegacyButton } from './ui/button'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui-v2/bridgecast/dialog'
 import { OffAirButton as OffAirChip } from './ui-v2/bridgecast/header-status-chips'
@@ -23,7 +22,6 @@ interface Props {
 export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): React.JSX.Element {
   const [asking, setAsking] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
-  const legacy = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLSpanElement>(null)
   // Focus goes back to the button only when the question is dismissed, not when it is confirmed
   // (the button leaves with the show).
@@ -33,24 +31,19 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
     restore.current = false
     setAsking(true)
   }
-  // The header wears the UI v2 destructive chip; Home keeps its own button (Phase 4 rebuilds it).
+  // The header wears the UI v2 destructive chip; Home wears the large destructive Untitled button.
   const trigger = popover ? (
     <span ref={root} className="offair-pop flex">
       <OffAirChip isOnAir testId={testId} onPress={open} />
     </span>
   ) : (
-    <LegacyButton
-      ref={legacy}
-      variant="destructive"
-      size="default"
-      data-testid={testId}
-      onClick={open}
-    >
-      Off air
-    </LegacyButton>
+    <span ref={root} className="flex">
+      <Button size="lg" color="primary-destructive" data-testid={testId} onPress={open}>
+        Off air
+      </Button>
+    </span>
   )
-  const triggerElement = (): HTMLElement | null =>
-    popover ? (root.current?.querySelector('button') ?? null) : legacy.current
+  const triggerElement = (): HTMLElement | null => root.current?.querySelector('button') ?? null
   return (
     <>
       {trigger}
