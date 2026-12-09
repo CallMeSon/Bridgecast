@@ -18,7 +18,10 @@ function sandbox(edit) {
 }
 const featuresIn = (dir) => path.join(dir, 'FEATURES.md')
 const editFeatures = (fn) => (dir) =>
-  fs.writeFileSync(featuresIn(dir), fn(fs.readFileSync(featuresIn(dir), 'utf8')))
+  fs.writeFileSync(
+    featuresIn(dir),
+    fn(fs.readFileSync(featuresIn(dir), 'utf8').replace(/\r\n/g, '\n'))
+  )
 const messages = (dir) => checkFeatures(dir).map((p) => `${p.id}: ${p.message}`)
 
 afterAll(() => {
