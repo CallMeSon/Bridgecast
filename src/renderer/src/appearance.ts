@@ -14,6 +14,11 @@ export { contrast, parseHex }
 export type ThemePref = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
 export type AccentId = 'orange' | 'violet' | 'blue' | 'rose' | 'sand' | 'custom'
+export type PanelStyle = 'rounded' | 'square'
+export type Density = 'standard' | 'compact'
+
+/** Window inner width (px) at and above which density is `standard`; below is `compact`. */
+export const DENSITY_BREAKPOINT = 1280
 
 export const ACCENT_IDS: readonly AccentId[] = [
   'orange',
@@ -61,6 +66,14 @@ export function parseAccent(v: unknown): AccentId {
 
 export function resolveTheme(pref: ThemePref, systemDark: boolean): Theme {
   return pref === 'system' ? (systemDark ? 'dark' : 'light') : pref
+}
+
+export function parsePanelStyle(v: unknown): PanelStyle {
+  return v === 'square' ? 'square' : 'rounded'
+}
+
+export function densityFor(width: number): Density {
+  return width >= DENSITY_BREAKPOINT ? 'standard' : 'compact'
 }
 
 const same = (accent: string, ink: string, on: string): AccentTokens => ({

@@ -56,6 +56,7 @@ const ACCENTS = ['orange', 'violet', 'blue', 'rose', 'sand']
 // whole-section image clipped at a small viewport height cannot hide DialogFooter or the
 // autosave states.
 const PATTERN_SUB_SECTIONS = ['panel-section', 'settings-row', 'toolbar-row', 'dialog-footer']
+const COMPOSITE_FAMILIES = ['dock-tab-bar', 'decks', 'header-chips']
 
 fs.mkdirSync(outDir, { recursive: true })
 
@@ -204,6 +205,48 @@ async function captureGallery() {
           await section.screenshot({ path: path.join(outDir, file) })
           console.log(`[gallery] saved ${file}`)
         }
+      }
+    }
+
+    // 4. Square panel style and compact density captures for composites (default orange accent)
+    await page.locator('[data-accent-option="orange"]').click()
+    await page.locator('[data-panel-style-option="square"]').click()
+    await page.locator('[data-density-option="standard"]').click()
+    for (const theme of THEMES) {
+      await page
+        .locator(`button:text-is("${theme === 'light' ? 'Light' : 'Dark'}")`)
+        .first()
+        .click()
+      await page.waitForSelector(
+        `[data-gallery-column="${theme}"][data-panel-style="square"][data-density="standard"]`
+      )
+      for (const family of COMPOSITE_FAMILIES) {
+        const section = page.locator(
+          `[data-gallery-column="${theme}"] [data-gallery-section="${family}"]`
+        )
+        const file = `${family}-${theme}-square.png`
+        await section.screenshot({ path: path.join(outDir, file) })
+        console.log(`[gallery] saved ${file}`)
+      }
+    }
+
+    await page.locator('[data-panel-style-option="rounded"]').click()
+    await page.locator('[data-density-option="compact"]').click()
+    for (const theme of THEMES) {
+      await page
+        .locator(`button:text-is("${theme === 'light' ? 'Light' : 'Dark'}")`)
+        .first()
+        .click()
+      await page.waitForSelector(
+        `[data-gallery-column="${theme}"][data-panel-style="rounded"][data-density="compact"]`
+      )
+      for (const family of COMPOSITE_FAMILIES) {
+        const section = page.locator(
+          `[data-gallery-column="${theme}"] [data-gallery-section="${family}"]`
+        )
+        const file = `${family}-${theme}-compact.png`
+        await section.screenshot({ path: path.join(outDir, file) })
+        console.log(`[gallery] saved ${file}`)
       }
     }
   } finally {

@@ -8,12 +8,15 @@ import {
   BRAND_SCALES,
   BRAND_STEPS,
   DEFAULT_ACCENT_HEX,
+  DENSITY_BREAKPOINT,
   PANEL,
   SIGNAL_HEX,
   contrast,
+  densityFor,
   deriveAccent,
   parseAccent,
   parseHex,
+  parsePanelStyle,
   parseThemePref,
   resolveBrandSemantics,
   resolveTheme,
@@ -94,6 +97,24 @@ describe('appearance parsing', () => {
     expect(parseHex('#12ab34')).toBe('#12ab34')
     expect(parseHex('red')).toBeNull()
     expect(parseHex(5)).toBeNull()
+  })
+
+  it('parses panel style with rounded as default', () => {
+    expect(parsePanelStyle('rounded')).toBe('rounded')
+    expect(parsePanelStyle('square')).toBe('square')
+    expect(parsePanelStyle(null)).toBe('rounded')
+    expect(parsePanelStyle(undefined)).toBe('rounded')
+    expect(parsePanelStyle('flat')).toBe('rounded')
+    expect(parsePanelStyle(42)).toBe('rounded')
+  })
+
+  it('computes density at the 1280 px breakpoint', () => {
+    expect(DENSITY_BREAKPOINT).toBe(1280)
+    expect(densityFor(1024)).toBe('compact')
+    expect(densityFor(1279)).toBe('compact')
+    expect(densityFor(1280)).toBe('standard')
+    expect(densityFor(1440)).toBe('standard')
+    expect(densityFor(1920)).toBe('standard')
   })
 })
 

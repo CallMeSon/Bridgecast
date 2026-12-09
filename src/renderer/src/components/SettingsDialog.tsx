@@ -11,7 +11,7 @@ import { ClickerSection } from './ClickerSection'
 import { ReleaseNotes } from './ReleaseNotes'
 import type { AudioSettings, PptImportFormat } from '../../../shared/settings'
 import { isUpdateSupported, type ReleaseNotesLine, type UpdateStatus } from '../../../shared/update'
-import type { AccentId, Theme, ThemePref } from '../appearance'
+import type { AccentId, PanelStyle, Theme, ThemePref } from '../appearance'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 
@@ -25,6 +25,8 @@ interface Props {
   onAccent(a: AccentId): void
   customHex: string
   onCustomHex(hex: string): void
+  panelStyle: PanelStyle
+  onPanelStyle(s: PanelStyle): void
   reduceMotion: boolean
   onReduceMotion(on: boolean): void
   audio: AudioSettings | null
