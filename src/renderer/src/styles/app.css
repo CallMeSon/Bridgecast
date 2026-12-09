@@ -1586,6 +1586,12 @@ main {
   .controls-extra kbd {
     display: none !important;
   }
+  .up-next-panel .decks-nav {
+    grid-template-columns: 1fr;
+  }
+  .up-next-panel .controls-extra kbd {
+    display: inline-flex !important;
+  }
   /* .side-panel: outranks the base .deck-canvas rules further down */
   .side-panel .deck-canvas {
     flex-wrap: wrap;
@@ -1757,31 +1763,26 @@ main {
   width: 100%;
   min-width: 0;
 }
-@container up-next (max-height: 300px) {
-  .up-next-preview .slide {
-    width: 88%;
-  }
-  .up-next-badge {
-    left: calc(6% + 8px);
-  }
+/* The preview takes the height left after title, caption and buttons (about 140px), from the
+   full card width down to a 120px floor (less when the panel is shorter than the title row
+   plus that); below that the buttons scroll. */
+.up-next-preview {
+  --up-next-w: clamp(
+    min(120px, calc((100cqh - 44px) * 16 / 9)),
+    calc((100cqh - 140px) * 16 / 9),
+    100%
+  );
 }
-@container up-next (max-height: 260px) {
-  .up-next-card {
-    gap: 8px;
-  }
-  .up-next-preview .slide {
-    width: 70%;
-  }
-  .up-next-badge {
-    left: calc(15% + 8px);
-  }
+.up-next-preview .slide {
+  width: var(--up-next-w);
 }
-@container up-next (max-height: 220px) {
-  .up-next-preview .slide {
-    width: 56%;
-  }
+.up-next-badge {
+  left: calc((100% - var(--up-next-w)) / 2 + 8px);
+}
+/* The badge would cover a preview this small; the tab already says Up next. */
+@container up-next (max-height: 100px) {
   .up-next-badge {
-    left: calc(22% + 8px);
+    display: none;
   }
 }
 /* Until the first slide has decoded (e.g. coming from the end card) the card shows the
