@@ -789,6 +789,38 @@ describe('AppState web decks', () => {
     expect(s.shown?.deckId).toBe(d)
   })
 
+  it('unfreeze is refused while the frozen web page is not ready; once ready it works', () => {
+    const lib = new Library(root)
+    const a = lib.createEvent('A')
+    const w = addWeb(lib, a.id)
+    let ready = true
+    const app = new AppState(lib, false, undefined, () => ready)
+    app.dispatch({ type: 'selectDeck', deckId: w })
+    const frozen = app.dispatch({ type: 'toggleFreeze' })
+    expect(frozen.frozen).toBe(true)
+    // The page is reloaded while frozen (no HOLD runs) and is not ready when F is pressed again.
+    ready = false
+    expect(app.dispatch({ type: 'toggleFreeze' })).toBe(frozen)
+    expect(app.state.frozen).toBe(true)
+    ready = true
+    const live = app.dispatch({ type: 'toggleFreeze' })
+    expect(live.frozen).toBe(false)
+    expect(live.shown?.web?.deckId).toBe(w)
+  })
+
+  it('unfreeze of a not-ready web page is allowed while Black hides it', () => {
+    const lib = new Library(root)
+    const a = lib.createEvent('A')
+    const w = addWeb(lib, a.id)
+    let ready = true
+    const app = new AppState(lib, false, undefined, () => ready)
+    app.dispatch({ type: 'selectDeck', deckId: w })
+    app.dispatch({ type: 'toggleFreeze' })
+    app.dispatch({ type: 'toggleBlack' })
+    ready = false
+    expect(app.dispatch({ type: 'toggleFreeze' }).frozen).toBe(false)
+  })
+
   it('setWebHold(true) on a live web deck, then toggleKv clears it', () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')

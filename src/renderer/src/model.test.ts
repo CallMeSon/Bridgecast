@@ -36,6 +36,7 @@ import {
   tally,
   needsCanvasConfirm,
   webUpNext,
+  unfreezeHint,
   webChip,
   canResumeWeb,
   visibleCaptureWarnings,
@@ -924,6 +925,15 @@ describe('webUpNext, webChip and canResumeWeb', () => {
     expect(webUpNext(s, decks, { w1: 'error' })).toBe('Web page not ready')
     expect(webUpNext(s, decks, {})).toBe('Web page not ready')
     expect(webUpNext(s, decks, { w1: 'ready' })).toBeNull()
+  })
+
+  it('unfreeze hint: a frozen web page that is not ready says so', () => {
+    const f = live('w1', { frozen: true })
+    expect(unfreezeHint(f, { w1: 'loading' })).toBe(WEB_NOT_READY)
+    expect(unfreezeHint(f, {})).toBe(WEB_NOT_READY)
+    expect(unfreezeHint(f, { w1: 'ready' })).toBeNull()
+    expect(unfreezeHint({ ...f, black: true }, { w1: 'loading' })).toBeNull()
+    expect(unfreezeHint(live('w1'), { w1: 'loading' })).toBeNull()
   })
 
   it('without auto advance Next stops at the end, so nothing is taken', () => {

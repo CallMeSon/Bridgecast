@@ -158,6 +158,8 @@
     [none]
   - AC-032.23 Given the page recovered after a helper restart, when the operator presses Resume web, then HOLD ends.
     [auto: web-bridge › "Resume web ends HOLD"]
+  - AC-032.24 Given the output is frozen on the page, when Reload, Back, Forward or Edit URL is used, then no HOLD starts and unfreezing is refused until the page is Ready (AC-004.10).
+    [manual: test-checklist › "Deck web (browser source)"]
 - Code: src/main/web/web-host.ts, src/main/web/host-rules.ts, src/main/state.ts, src/renderer/src/components/HoldWarning.tsx
 - Tests:
   - src/main/web/web-host.test.ts
