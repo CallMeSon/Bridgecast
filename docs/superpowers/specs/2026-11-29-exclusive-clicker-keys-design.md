@@ -5,7 +5,7 @@ Keputusan user 2026-11-29: opsi A. Direview 2026-11-29; jawaban user ada di bagi
 ## Latar belakang
 `globalShortcut` (RegisterHotKey) tidak cukup: sebagian aplikasi tetap menerima panah atau
 PageUp/PageDown, sehingga clicker tidak menggeser slide saat aplikasi lain (mis. Word) di depan.
-Spike `docs/superpowers/notes/clicker-device-spike.md` (commit `bb5ed72` di `CallMeSon/dev`)
+Spike clicker (catatan dihapus 2026-12-09; commit `bb5ed72` di `CallMeSon/dev`)
 membuktikan Windows tidak bisa menangkap per device: Raw Input datang setelah hook
 `WH_KEYBOARD_LL` memutuskan. Hook itu sendiri cepat (median 3 us) dan bisa menelan tombol.
 

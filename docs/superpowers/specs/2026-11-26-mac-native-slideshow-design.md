@@ -1,6 +1,6 @@
 # Slideshow Native di macOS (PowerPoint for Mac)
 
-Tanggal: 2026-11-26. Status: disetujui user 2026-11-26. Plan: `docs/superpowers/plans/2026-11-26-mac-native-slideshow.md`.
+Tanggal: 2026-11-26. Status: disetujui user 2026-11-26. Plan: dihapus 2026-12-09 (lihat git history).
 Dasar: spec Windows `2026-10-27-native-slideshow-design.md`, uji coba `spikes/mac-ppt` (branch
 `spike/mac-ppt-native`) yang dijalankan user di MacBook Air, macOS 27.2, PowerPoint 16.115.1.
 

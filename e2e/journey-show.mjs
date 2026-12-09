@@ -761,9 +761,28 @@ try {
     return near(c.w, stage.w) && near(c.h, stage.h) ? null : `does not fill (${at})`
   }
 
-  /** Waits until both outputs show `deckId` with the fit applied, and returns their states. */
-  async function waitFit(c, mode, deckId) {
+  /** The shape of a deck's first slide picture (its PNG): what a vector PDF page keeps in Fit and Fill. */
+  const slideAspect = (deck) =>
+    win.evaluate(async (src) => {
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      return img.naturalWidth / img.naturalHeight
+    }, `slide://${deck.id}/${deck.slides[0].file}`)
+
+  /**
+   * Waits until both outputs show `deckId` with the fit applied, and returns their states.
+   * A vector PDF page is a canvas that is drawn again for each Fit mode (Stretch draws the
+   * stage's shape, Fit and Fill the page's), a moment after the CSS object-fit changes. Read
+   * early, the canvas still has the previous mode's size; `deck` makes the wait cover that.
+   */
+  async function waitFit(c, mode, deckId, deck = null) {
     const want = `${c.width}x${c.height}`
+    const wantAspect = deck
+      ? mode === 'stretch'
+        ? c.width / c.height
+        : await slideAspect(deck)
+      : null
     const end = Date.now() + FRAME_TIMEOUT
     let h = null
     let o = null
@@ -775,14 +794,17 @@ try {
         st.geom.objectFit === FIT_CSS[mode] &&
         st.geom.nat[0] > 0 &&
         st.geom.nat[1] > 0 &&
-        st.shown?.deckId === deckId
+        st.shown?.deckId === deckId &&
+        (wantAspect === null ||
+          st.top?.kind !== 'canvas' ||
+          aspectDiff(st.geom.nat[0] / st.geom.nat[1], wantAspect) <= 0.01)
       if (ok(h) && ok(o)) return [h, o]
       if (Date.now() > end) {
         throw new Error(
-          `ASSERT: matrix: ${want} ${mode}: outputs not settled (HDMI ${JSON.stringify(
-            h?.geom && { canvas: h.geom.canvas, fit: h.geom.objectFit, nat: h.geom.nat }
+          `ASSERT: matrix: ${want} ${mode}: outputs not settled (wanted aspect ${wantAspect}, HDMI ${JSON.stringify(
+            h?.geom && { canvas: h.geom.canvas, fit: h.geom.objectFit, nat: h.geom.nat, top: h.top?.kind }
           )}, OMT ${JSON.stringify(
-            o?.geom && { canvas: o.geom.canvas, fit: o.geom.objectFit, nat: o.geom.nat }
+            o?.geom && { canvas: o.geom.canvas, fit: o.geom.objectFit, nat: o.geom.nat, top: o.top?.kind }
           )})`
         )
       }
@@ -899,7 +921,7 @@ try {
         } else {
           await setFit(deck.id, mode)
         }
-        const [h, o] = await waitFit(c, mode, deck.id)
+        const [h, o] = await waitFit(c, mode, deck.id, short === 'pdf' ? deck : null)
         const hp = fitProblem(h.geom, mode)
         const op = fitProblem(o.geom, mode)
         const what =
