@@ -1,7 +1,13 @@
 import { type ReactElement, useState } from 'react'
 import type { Density, PanelStyle } from '../appearance'
 import { Edit02, Play, Trash01, VolumeMax } from '../components/icons'
-import { DeckCard, DeckRow, type DeckMenuItem } from '../components/ui-v2/bridgecast'
+import {
+  DeckCard,
+  DeckRow,
+  DeckViewSwitch,
+  type DeckMenuItem,
+  type DeckView
+} from '../components/ui-v2/bridgecast'
 import { cx } from '../components/ui-v2/cx'
 import { GallerySectionCard, GallerySpecimen } from './section-frame'
 
@@ -26,6 +32,7 @@ export function DecksSection({
   panelStyle?: PanelStyle
 }): ReactElement {
   const [selectedId, setSelectedId] = useState('panel-qa')
+  const [view, setView] = useState<DeckView>('list')
   const frameClass =
     panelStyle === 'square'
       ? 'rounded-none border-r border-b border-secondary'
@@ -35,9 +42,15 @@ export function DecksSection({
     <GallerySectionCard
       id="decks"
       title="Decks row (list A) & deck card (grid C)"
-      subtitle="components/ui-v2/bridgecast/deck-row.tsx & deck-card.tsx — 64×36 list rows, 16:9 grid cards, status badges, and 200 px overflow check."
+      subtitle="components/ui-v2/bridgecast/deck-row.tsx, deck-card.tsx & deck-view-switch.tsx - 64×36 list rows, 16:9 grid cards, the view switch, status badges, and 200 px overflow check."
     >
       <div className="flex flex-col gap-6">
+        <div className="flex flex-wrap items-center gap-4">
+          <GallerySpecimen label="View switch (list A / grid C)">
+            <DeckViewSwitch value={view} onChange={setView} />
+          </GallerySpecimen>
+          <span className="text-sm text-secondary">Selected: {view}</span>
+        </div>
         <div className="flex flex-wrap items-start gap-6">
           <GallerySpecimen label={`List view A (288 px, ${density}, all states)`}>
             <div

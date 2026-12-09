@@ -1,5 +1,5 @@
 import { type DragEvent, type ReactElement } from 'react'
-import { DotsHorizontal, Eye, EyeOff, Image01, Trash01, Upload01 } from '../../icons'
+import { DotsHorizontal, Eye, EyeOff, Image01, Trash01, Upload01, XClose } from '../../icons'
 import { Button } from '../base/buttons/button'
 import { Dropdown } from '../base/dropdown/dropdown'
 import { Tooltip } from '../base/tooltip/tooltip'
@@ -15,6 +15,8 @@ export interface KvUploadBlockProps {
   isOnAir?: boolean
   /** Visual drag-over highlight on the empty drop zone. */
   isDragOver?: boolean
+  /** Read-only: the choose button, the menu and the remove button do nothing. */
+  isDisabled?: boolean
   /** Density matches the enclosing Decks panel (`standard` or `compact`). */
   density?: 'standard' | 'compact'
   /** Called when the operator clicks the empty drop zone to choose an image. */
@@ -25,23 +27,24 @@ export interface KvUploadBlockProps {
   onDragOverChange?: (isOver: boolean) => void
   /** Called from the "…" menu -> Replace image… */
   onReplace?: () => void
-  /** Called from the "…" menu -> Show on air / Hide from air. */
+  /** Called from the "…" menu -> Show on air / Hide from air (K). */
   onToggleOnAir?: () => void
-  /** Called from the "…" menu -> Remove image. */
+  /** Called from the "…" menu -> Remove image and from the row's remove button. */
   onRemove?: () => void
   className?: string
 }
 
 /**
  * Key visual (KV) upload and preview block pinned at the bottom of the Decks panel.
- * Supports empty (upload prompt + drag-over), filled (16:9 thumbnail + filename + "…" menu),
- * and on-air (KV StatusBadge) states.
+ * Supports empty (upload prompt + drag-over), filled (16:9 thumbnail + filename + "…" menu
+ * with Replace / Show on air (K) / Remove image) and on-air (KV StatusBadge) states.
  */
 export function KvUploadBlock({
   fileName,
   imageUrl,
   isOnAir = false,
   isDragOver = false,
+  isDisabled = false,
   density = 'standard',
   onChoose,
   onDropFiles,
@@ -55,6 +58,7 @@ export function KvUploadBlock({
   const isFilled = Boolean(fileName || imageUrl)
 
   const handleDragOver = (event: DragEvent<HTMLButtonElement>): void => {
+    if (isDisabled) return
     event.preventDefault()
     onDragOverChange?.(true)
   }
@@ -65,6 +69,7 @@ export function KvUploadBlock({
   }
 
   const handleDrop = (event: DragEvent<HTMLButtonElement>): void => {
+    if (isDisabled) return
     event.preventDefault()
     onDragOverChange?.(false)
     if (event.dataTransfer.files.length > 0) {
@@ -76,7 +81,7 @@ export function KvUploadBlock({
     <div
       data-kv-state={isFilled ? (isOnAir ? 'on-air' : 'filled') : isDragOver ? 'drag' : 'empty'}
       className={cx(
-        'flex shrink-0 flex-col gap-1.5 border-t border-secondary pt-2 pb-3',
+        'flex shrink-0 flex-col gap-1 border-t border-secondary pt-2 pb-3',
         isCompact ? 'px-3' : 'px-4',
         className
       )}
@@ -89,12 +94,13 @@ export function KvUploadBlock({
         <button
           type="button"
           title="Choose an image. K shows it on the Program."
+          disabled={isDisabled}
           onClick={onChoose}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           className={cx(
-            'flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 border-dashed text-center transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            'flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 border-dashed text-center transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
             isCompact ? 'p-3' : 'p-4',
             isDragOver
               ? 'border-brand bg-brand-solid/5'
@@ -109,17 +115,17 @@ export function KvUploadBlock({
           >
             <Image01 aria-hidden="true" className="size-5" />
           </span>
-          <span className="text-sm font-semibold text-primary">Click to choose</span>
+          <span className="text-sm font-semibold text-primary">No KV yet</span>
           <span className="text-xs text-secondary">
-            {isCompact ? 'or drop · PNG, JPG, WebP' : 'or drop an image here'}
+            {isCompact ? 'Click or drop · PNG, JPG, WebP' : 'Click to choose or drop an image here'}
           </span>
-          {!isCompact && (
-            <span className="text-xs text-tertiary">PNG, JPG or WebP · K shows it</span>
-          )}
+          {!isCompact && <span className="text-xs text-tertiary">PNG, JPG or WebP · K shows it</span>}
         </button>
       ) : (
         <div className="flex flex-col gap-1.5">
           <div
+            data-testid="kv-thumb"
+            data-empty={!imageUrl}
             className={cx(
               'relative aspect-video w-full overflow-hidden rounded-lg bg-primary-solid',
               isOnAir
@@ -131,7 +137,7 @@ export function KvUploadBlock({
               <img
                 src={imageUrl}
                 alt={fileName ?? 'Key visual'}
-                className="size-full object-cover"
+                className="size-full object-contain"
               />
             ) : (
               <div className="flex size-full items-center justify-center">
@@ -140,12 +146,23 @@ export function KvUploadBlock({
             )}
           </div>
 
-          <div className="flex h-6 min-w-0 items-center gap-2">
+          <div className="flex h-8 min-w-0 items-center gap-1">
             <span className="min-w-0 flex-1 truncate text-xs text-secondary">
               {fileName ?? 'Key visual'}
             </span>
 
             {isOnAir && <StatusBadge status="kv" size="sm" />}
+
+            <button
+              type="button"
+              aria-label="Remove key visual"
+              title="Remove key visual"
+              disabled={isDisabled}
+              onClick={onRemove}
+              className="flex size-6 flex-none items-center justify-center rounded-md text-fg-quaternary outline-none hover:bg-primary_hover hover:text-fg-quaternary_hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <XClose aria-hidden="true" className="size-4" />
+            </button>
 
             <Dropdown.Root>
               <Tooltip title="Key visual options" placement="top">
@@ -154,7 +171,8 @@ export function KvUploadBlock({
                   color="tertiary"
                   iconLeading={DotsHorizontal}
                   aria-label="Key visual options"
-                  className="-mr-1 size-6 p-0"
+                  isDisabled={isDisabled}
+                  className="-mr-1"
                 />
               </Tooltip>
               <Dropdown.Popover placement="top end" className="w-52">
