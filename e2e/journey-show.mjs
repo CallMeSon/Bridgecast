@@ -18,6 +18,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 import { check, frameTools, grid, isBlack, notBlack, recorderSrc, sleep } from './frames.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
@@ -74,6 +75,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 
 let failed = true
 try {
@@ -950,43 +952,25 @@ try {
       [part, js]
     )
   try {
-    const webDeck = await win.evaluate(
-      ([e, u]) => window.api.addWebDeck(e, u, 'Canvas page'),
-      [eventId, webUrl]
-    )
-    {
-      const end = Date.now() + 20_000
-      let st = null
-      while (Date.now() < end) {
-        st = (await webDecks())[webDeck.id]
-        if (st?.status === 'ready') break
-        await sleep(150)
-      }
-      check(st?.status === 'ready', `matrix: the web page is ready (${st?.status})`)
-    }
+    let webDeck = null
     for (const c of canvases) {
       await setCanvas(c)
-      // A page capture keeps the format it was opened with while it lives, so leave the
-      // page (take another deck) and take it again on the new canvas.
-      await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), image.id)
-      {
+      const want = `${c.width}x${c.height}`
+      // A fresh page per canvas: a page capture keeps the format it was opened with while
+      // it lives, so the previous deck (its page and every capture of it) is removed first.
+      if (webDeck) {
+        await win.evaluate(([e, id]) => window.api.removeDeck(e, id), [eventId, webDeck.id])
         const end = Date.now() + FRAME_TIMEOUT
-        while (Date.now() < end) {
-          const left = await windowJs(
-            HDMI_TITLE,
-            `document.querySelectorAll('.stream-layer').length === 0`
-          )
-          if (left) break
+        while ((await webDecks())[webDeck.id]) {
+          if (Date.now() > end) throw new Error('ASSERT: matrix: the old web page did not close')
           await sleep(100)
         }
       }
-      await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), webDeck.id)
-      await win.waitForFunction(
-        (id) =>
-          window.api.getSession().then((s) => s.state.shown?.deckId === id && !s.state.webHold),
-        webDeck.id
+      webDeck = await win.evaluate(
+        ([e, u]) => window.api.addWebDeck(e, u, 'Canvas page'),
+        [eventId, webUrl]
       )
-      const want = `${c.width}x${c.height}`
+      // The page window follows the canvas: wait for it before capturing.
       const waitContentSize = async () => {
         const end = Date.now() + FRAME_TIMEOUT
         let size = null
@@ -1025,6 +1009,23 @@ try {
         )})`
       )
       check(inner[2] === layout, `matrix: ${want} media query layout is ${layout} (${inner[2]})`)
+      {
+        // The ready gate: the outputs must have captured the new page once.
+        const end = Date.now() + 30_000
+        let st = null
+        while (Date.now() < end) {
+          st = (await webDecks())[webDeck.id]
+          if (st?.status === 'ready') break
+          await sleep(150)
+        }
+        check(st?.status === 'ready', `matrix: ${want} the web page is ready (${st?.status})`)
+      }
+      await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), webDeck.id)
+      await win.waitForFunction(
+        (id) =>
+          window.api.getSession().then((s) => s.state.shown?.deckId === id && !s.state.webHold),
+        webDeck.id
+      )
       const streamSize = async (title) =>
         windowJs(
           title,

@@ -67,8 +67,11 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: E2E
+        # The show journey is left out on windows-latest: importing PowerPoint there needs
+        # PowerPoint (COM), which the runner does not have. It runs in the Linux job (with
+        # LibreOffice) and on the owner's Windows PC with real PowerPoint (see the PR).
         env:
           PPT_ENGINE_FAKE: '1'
           PPT_OMT_FAKE: '1'
           PPT_NDI_FAKE: '1'
-        run: npm run test:e2e:all
+        run: npm run test:e2e:all:windows
