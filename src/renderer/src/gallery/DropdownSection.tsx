@@ -9,6 +9,7 @@ import {
   Trash01
 } from '../components/icons'
 import { Dropdown } from '../components/ui-v2/base/dropdown/dropdown'
+import { DropdownDestructiveItem } from '../components/ui-v2/dropdown-destructive-item'
 
 function SectionCard({
   id,
@@ -62,7 +63,11 @@ export function DropdownSection(): ReactElement {
       <div className="flex flex-wrap items-start gap-10">
         <Specimen label="Deck menu">
           <Surface>
-            <Dropdown.Menu aria-label="Deck actions">
+            <Dropdown.Menu
+              aria-label="Deck actions"
+              selectionMode="single"
+              defaultSelectedKeys={['fit']}
+            >
               <Dropdown.Item id="rename" label="Rename" icon={Edit02} addon="F2" />
               <Dropdown.Item id="up" label="Move up" icon={ArrowUp} addon="Alt+↑" />
               <Dropdown.Item id="down" label="Move down" icon={ArrowDown} addon="Alt+↓" />
@@ -80,7 +85,7 @@ export function DropdownSection(): ReactElement {
                 <Dropdown.Item id="fill" label="Fill" icon={Minimize01} />
               </Dropdown.Section>
               <Dropdown.Separator />
-              <Dropdown.Item id="remove" label="Remove deck..." icon={Trash01} />
+              <DropdownDestructiveItem id="remove" label="Remove deck..." icon={Trash01} />
             </Dropdown.Menu>
           </Surface>
         </Specimen>
@@ -99,7 +104,11 @@ export function DropdownSection(): ReactElement {
 
         <Specimen label="Selection indicators">
           <Surface>
-            <Dropdown.Menu aria-label="Selection indicators" selectionMode="multiple">
+            <Dropdown.Menu
+              aria-label="Selection indicators"
+              selectionMode="multiple"
+              defaultSelectedKeys={['check', 'checkbox', 'radio', 'toggle']}
+            >
               <Dropdown.Item id="check" label="Checkmark" selectionIndicator="checkmark" />
               <Dropdown.Item id="checkbox" label="Checkbox" selectionIndicator="checkbox" />
               <Dropdown.Item id="radio" label="Radio" selectionIndicator="radio" />
@@ -115,7 +124,7 @@ export function DropdownSection(): ReactElement {
               <Dropdown.Menu aria-label="More options menu">
                 <Dropdown.Item id="rename" label="Rename" icon={Edit02} />
                 <Dropdown.Separator />
-                <Dropdown.Item id="remove" label="Remove" icon={Trash01} />
+                <DropdownDestructiveItem id="remove" label="Remove" icon={Trash01} />
               </Dropdown.Menu>
             </Dropdown.Popover>
           </Dropdown.Root>
