@@ -57,13 +57,48 @@
   background: var(--bc-page);
   color: var(--color-text-primary);
 }
-/* Rounded (default): visual 8 px gap between groups drawn inside .dv-groupview (4 px padding per
-   side, border-box) so dockview's stored/restored group dimensions are never shifted. */
+/* Rounded (default): the 8 px gap between groups and the 8 px inset from the window edge are drawn
+   inside .dv-groupview (border-box padding), so dockview's measured, stored and restored group
+   sizes never change. Inner sides get 4 px (two neighbours make 8), window-edge sides 8 px: a
+   side drops to 4 px when the group sits inside a later (or, for the far side, earlier) view of a
+   split on that axis. */
 .dockview-theme-bridgecast .dv-groupview {
+  --bc-pad-t: 8px;
+  --bc-pad-r: 8px;
+  --bc-pad-b: 8px;
+  --bc-pad-l: 8px;
   position: relative;
   box-sizing: border-box;
-  padding: 4px;
+  padding: var(--bc-pad-t) var(--bc-pad-r) var(--bc-pad-b) var(--bc-pad-l);
   background: var(--bc-page);
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-horizontal
+  > .dv-view-container
+  > .dv-view:not(:first-child)
+  .dv-groupview {
+  --bc-pad-l: 4px;
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-horizontal
+  > .dv-view-container
+  > .dv-view:not(:last-child)
+  .dv-groupview {
+  --bc-pad-r: 4px;
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-vertical
+  > .dv-view-container
+  > .dv-view:not(:first-child)
+  .dv-groupview {
+  --bc-pad-t: 4px;
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-vertical
+  > .dv-view-container
+  > .dv-view:not(:last-child)
+  .dv-groupview {
+  --bc-pad-b: 4px;
 }
 .dockview-theme-bridgecast .dv-groupview > .dv-tabs-and-actions-container {
   overflow: hidden;
@@ -83,7 +118,7 @@
 .dockview-theme-bridgecast .dv-groupview::after {
   content: '';
   position: absolute;
-  inset: 4px;
+  inset: var(--bc-pad-t) var(--bc-pad-r) var(--bc-pad-b) var(--bc-pad-l);
   z-index: 5;
   pointer-events: none;
   border-radius: var(--radius-xl);
@@ -106,8 +141,23 @@
 .dockview-theme-bridgecast .dv-render-overlay:has(> .stage-col) {
   border-radius: var(--radius-xl);
 }
+/* The bar's bottom line is an under-layer, not a border: the active tab covers it (sits 1 px over
+   the line) and its underline then lies inside the bar's clip box, never cut by its overflow. */
 .dockview-theme-bridgecast .dv-tabs-and-actions-container {
-  border-bottom: 1px solid var(--color-border-secondary);
+  position: relative;
+}
+.dockview-theme-bridgecast .dv-tabs-and-actions-container::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--color-border-secondary);
+}
+.dockview-theme-bridgecast .dv-tabs-and-actions-container > * {
+  position: relative;
+  z-index: 1;
 }
 /* Square panel style: edge to edge, radius 0, no gaps or inset, 1 px right & bottom lines only. */
 [data-panel-style='square'] .dockview-theme-bridgecast {
