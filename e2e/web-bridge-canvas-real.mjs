@@ -8,6 +8,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-diag-'))
@@ -39,6 +40,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 app.process().stdout?.on('data', (c) => {
   if (/\[web\]|warn/i.test(String(c))) process.stdout.write('[main] ' + c)
 })

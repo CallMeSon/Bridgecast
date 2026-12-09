@@ -545,3 +545,23 @@ palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
 - [ ] Skala Windows 125% (dan 150%): teks tombol, chip header, Switch, Slider, tab event dan dialog tidak terpotong atau bertumpuk; tinggi kotak cari Home sama dengan tombol New event; popover tidak keluar dari layar.
 - [ ] Sentuh: tombol, tab, Switch, Slider volume, Select dan menu bisa disentuh dengan jari (target cukup besar), geser slider berfungsi, sentuhan lama pada deck membuka menu, dan tidak ada tooltip yang tersangkut setelah sentuhan.
 - [ ] Tema gelap dan terang, tiap warna aksen: fokus keyboard terlihat, kontras tombol Off air dan Delete cukup, Reduce motion mematikan animasi menu dan dialog.
+
+## Journey with real media (before every release)
+
+**Wajib sebelum setiap rilis.** Di PC Windows dengan folder `C:/bridgecast-test-media` berisi
+`PPT test.pptx`, `PDF test.pdf`, `Video Test.mp4` dan `KV test.jpg` (pemilik yang menyiapkan file):
+
+```powershell
+npm run test:e2e:real-media
+```
+
+CI menjalankan journey yang sama dengan fixture kecil di `fixtures/` (`npm run test:e2e:journey`).
+
+- [ ] Perintah selesai dengan `JOURNEY PASSED` dan menyebut `real media from C:/bridgecast-test-media`.
+- [ ] Setiap langkah (impor PPT/PDF/video/gambar lalu KV, take slide 1, Next/Prev, Freeze lalu geser preview, Black dan Black off, KV dan KV off, D ke deck video dan gambar, Off air) mencetak `ok -` untuk HDMI dan OMT: tally benar, posisi deck/slide sama, frame berisi (bukan hitam, bukan desktop; minimal 5% titik sampel tidak hitam), tanpa kursor, kontrol video, slider atau UI operator.
+- [ ] Matriks canvas dan fit selesai untuk enam canvas (1920x1080, 2520x1080, 1440x1080, 1080x1920, 3840x2160, 7680x1080) dan keempat deck (PPT, PDF, video, gambar) dalam Fit, Fill dan Stretch di HDMI dan OMT: Fit menampilkan slide utuh dengan bar hitam saat rasio berbeda (tanpa bar saat rasio sama), Fill menutup canvas tanpa bar, Stretch memenuhi canvas; slide yang rasionya sama dengan canvas tampil sama di ketiga mode.
+- [ ] Ganti canvas atau fit saat video live: tidak ada frame hitam dan video tidak diputar ulang (take dan jam video tetap).
+- [ ] Deck web di setiap canvas: halaman melaporkan `innerWidth x innerHeight` sama dengan canvas, frame yang ditangkap berukuran canvas di HDMI dan OMT, dan layout media query berganti (A di bawah 2000 px, B di atas).
+- [ ] Black di slide video yang sedang berjalan: setelah Black off video melanjutkan frame yang sama (jam video tidak mulai dari awal, tidak ada take baru).
+- [ ] Hapus satu file (mis. ganti nama `PDF test.pdf`): perintah berhenti dengan pesan yang menyebut file itu dan folder `C:/bridgecast-test-media`, bukan timeout.
+- [ ] Native PowerPoint tidak termasuk journey ini; jalankan "Putar PPT asli (native slideshow)" terpisah bila diperlukan.
