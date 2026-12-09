@@ -27,6 +27,10 @@ export {
 } from './header-status-chips'
 export { KvUploadBlock, type KvUploadBlockProps } from './kv-upload-block'
 export {
+  SlideStripThumbnail,
+  type SlideStripThumbnailProps
+} from './slide-strip-thumbnail'
+export {
   clampViewportRect,
   clampZoomLevel,
   DEFAULT_MAX_ZOOM,
