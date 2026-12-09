@@ -35,3 +35,21 @@ Follow this order for every code change. Never bypass `npm run check:features`, 
    - First line: `Fixes #n`, `Part of #n`, or `Related to #n` when an issue applies.
    - List every touched `F-nnn` ID under `## Features touched` (or `None`).
    - End `## Verification` with `Not checked: ...` naming everything you did not run (e.g., Windows-only hardware/installer checks). Never report unverified behavior as done.
+
+## 3. Acceptance criteria format (`docs/features/<area>.md`)
+
+When an area file starts with `<!-- acceptance: required -->`, every entry replaces `Behavior` with `Acceptance`:
+
+```markdown
+- Acceptance:
+  - AC-005.1 Given a slide is LIVE, when the operator presses B, then the output shows black and the tally reads BLACK. [auto: smoke › "B turns the output black"]
+  - AC-005.2 (Windows) Given a web page not Ready, when Black turns off, then it is refused. [manual: test-checklist › "Deck web (browser source)"]
+```
+
+- **IDs**: `AC-<feature number>.<n>` (`F-000` uses `AC-000.n`), never reused; removed ACs stay with `(removed <date>, approved by owner)`.
+- **Platform**: optional `(Windows)` / `(Linux)` / `(macOS)` prefix only when not all three platforms.
+- **Tags** (at least one required per AC):
+  - `[auto: <suite> › "<check message>"]` — suite must be in `package.json` `test:e2e:all`.
+  - `[auto-blocked: #n]` — required when `auto` points to a suite in `docs/superpowers/plans/README.md` Blocked e2e suites.
+  - `[manual: test-checklist › "<## heading>"]` — heading must exist in `docs/test-checklist.md`.
+  - `[none]` — unverified test backlog (counted per area by `npm run check:features`).
