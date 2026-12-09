@@ -226,6 +226,11 @@ try {
   check(fit.scrolls && fit.moved, 'settings body scrolls in a short window')
   await win.evaluate((w, [wd, ht]) => w.setSize(wd, ht), size)
   await page.keyboard.press('Escape')
+  try {
+    await page.locator('[data-testid=settings-dialog]').waitFor({ state: 'detached', timeout: 2000 })
+  } catch {
+    // Keep the following assertion as the failure signal if Escape did not close the dialog.
+  }
   check((await page.locator('[data-testid=settings-dialog]').count()) === 0, 'Escape closes')
   check(
     await page.evaluate(() => document.activeElement?.classList.contains('gear')),
@@ -252,6 +257,11 @@ try {
   await page.keyboard.press('Enter')
   check((await page.locator('[data-testid=new-event-error]').count()) === 1, 'empty name refused')
   await page.keyboard.press('Escape')
+  try {
+    await page.locator('[data-testid=new-event-dialog]').waitFor({ state: 'detached', timeout: 2000 })
+  } catch {
+    // Keep the following assertion as the failure signal if Escape did not close the dialog.
+  }
   check((await page.locator('[data-testid=new-event-dialog]').count()) === 0, 'Escape closes')
   check((await tabs.count()) === before, 'Escape creates nothing')
   // Focus returns in a timer after the dialog unmounts: poll, do not read it once.
