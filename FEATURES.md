@@ -76,10 +76,12 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Behavior:
   - F freezes the output while the operator moves a preview; the Next panel is titled Preview and shows the position slide.
   - Unfreeze keeps the held slide live and returns the position to it (changed 2026-10-08 at the user's request).
-  - Freezing needs a slide on the output; unfreezing is always possible.
-- Code: src/shared/program.ts, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/UpNext.tsx
+  - Freezing needs a slide on the output. Unfreezing is always possible, except while the frozen output is a web page that is not Ready (and not hidden by Black or KV): it is refused, the output stays frozen on the last good frame, and the Freeze button says "Web page not ready".
+- Code: src/shared/program.ts, src/main/state.ts, src/renderer/src/model.ts, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/UpNext.tsx
 - Tests:
   - src/shared/program.test.ts
+  - src/main/state.test.ts
+  - src/renderer/src/model.test.ts
   - e2e/smoke.mjs › "F shows FROZEN"
   - e2e/smoke.mjs › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3"
   - e2e/smoke.mjs › "frozen: Next panel titled Preview"
@@ -87,6 +89,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-10-08 unfreeze keeps the held slide live (before, unfreeze took the preview live)
+  - 2026-12-09 unfreeze is refused while the frozen web page is not Ready (issue #45; before, a page reloaded while frozen went live loading or blank)
 
 ### F-005 Black
 - Status: active
@@ -565,6 +568,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
   - HOLD (chip HOLD, button "Resume web") starts on events only: a failed main-frame load, a crashed or unresponsive page, or an ended capture track. The output keeps the last good frame.
   - Reload, Back, Forward and Edit URL on the live page (not frozen) go to HOLD first and only then navigate, so the audience never sees a reload or an error page.
   - The operator decides: take another deck, K or B, or Resume web once the page is Ready again. HOLD never ends by itself, and K or B off is refused while the page is not Ready.
+  - While the output is frozen no HOLD starts, so Unfreeze is refused instead while the page is not Ready (F-004).
 - Code: src/main/web/web-host.ts, src/main/web/host-rules.ts, src/main/state.ts, src/renderer/src/components/HoldWarning.tsx
 - Tests:
   - src/main/web/web-host.test.ts

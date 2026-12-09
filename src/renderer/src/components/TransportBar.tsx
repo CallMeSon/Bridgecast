@@ -36,6 +36,7 @@ export function TransportBar({
   canPrev,
   canNext,
   canFreeze,
+  freezeHint = null,
   muted,
   onToggleMute,
   sound,
@@ -52,6 +53,8 @@ export function TransportBar({
   canNext: boolean
   /** Freezing needs a slide on the output; unfreezing is always possible. */
   canFreeze: boolean
+  /** Why unfreeze is refused now (web page not ready); null otherwise. */
+  freezeHint?: string | null
   /** Output sound muted; null while the settings load (the button is disabled). */
   muted: boolean | null
   onToggleMute(): void
@@ -123,6 +126,7 @@ export function TransportBar({
         className="tbtn hold"
         aria-pressed={state.frozen}
         disabled={!canFreeze}
+        title={freezeHint ?? undefined}
         onClick={() => onAction({ type: 'toggleFreeze' })}
       >
         <Snowflake size={16} aria-hidden="true" />

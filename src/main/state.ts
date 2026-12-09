@@ -145,6 +145,11 @@ export class AppState {
     if (web && hidden(this.current) && !hidden(next) && !this.webReady(web.deckId)) {
       return this.current
     }
+    // Unfreeze keeps the same `shown`, so the gates above do not run; the page may have been
+    // reloaded while frozen (no HOLD there). Refused until it is ready; the output stays frozen.
+    if (web && this.current.frozen && !next.frozen && !hidden(next) && !this.webReady(web.deckId)) {
+      return this.current
+    }
     // Resume web only once the page has recovered.
     const held = this.current.shown?.web
     if (a.type === 'resumeWeb' && held && !this.webReady(held.deckId)) return this.current
