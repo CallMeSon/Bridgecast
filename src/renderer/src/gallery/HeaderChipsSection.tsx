@@ -25,7 +25,7 @@ export function HeaderChipsSection({
           label={
             density === 'compact'
               ? 'Active density (compact < 1280 px): icon-only with tooltips, Off air on air'
-              : 'Standard density (>= 1280 px): dot + word, Sound, Canvas, Clicker, Off air'
+              : 'Standard density (>= 1280 px): icon + label + state word, Canvas, Clicker, Off air'
           }
         >
           <div className="flex flex-wrap items-center gap-1 rounded-xl bg-bg-primary px-3 py-2 ring-1 ring-secondary ring-inset">
@@ -33,7 +33,7 @@ export function HeaderChipsSection({
             <OutputStatusChip kind="hdmi" status="on" density={density} isPressed />
             <OutputStatusChip kind="omt" status="off" density={density} />
             <OutputStatusChip kind="ndi" status="error" density={density} />
-            <SoundStatusChip isOn density={density} />
+            <SoundStatusChip isOn statusWord="On" density={density} />
             <CanvasStatusChip resolution="1920×1080" density={density} />
             <span aria-hidden="true" className="mx-1 h-5 w-px bg-border-secondary" />
             <OffAirButton isOnAir />
@@ -46,7 +46,7 @@ export function HeaderChipsSection({
             <OutputStatusChip kind="hdmi" status="on" density="compact" />
             <OutputStatusChip kind="omt" status="off" density="compact" />
             <OutputStatusChip kind="ndi" status="error" density="compact" />
-            <SoundStatusChip isOn={false} density="compact" />
+            <SoundStatusChip isOn={false} statusWord="Off" density="compact" />
             <CanvasStatusChip resolution="1920×1080" density="compact" />
             <span aria-hidden="true" className="mx-1 h-5 w-px bg-border-secondary" />
             <OffAirButton isOnAir={false} />

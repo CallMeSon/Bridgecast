@@ -125,7 +125,7 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 ## Layout zones
 
-- Header (52 px): lockup (mark + wordmark), separator, Home icon button (pressed when Home is the current view), current event name plus LIVE badge when on air, no event tabs. Right: quiet chips with icon + word (Clicker and View icon only; HDMI, OMT, NDI, Sound, Canvas size with state dot green/grey), separator, Off air (destructive primary, disabled when nothing is on air), Settings icon button. Home uses the same header, including the View chip.
+- Header (52 px): lockup (mark + wordmark), separator, Home icon button (pressed when Home is the current view), event tabs (Untitled Tabs look, up to 8, icon-only live tag on the on-air tab, New button, overflow menu; the on-air tab cannot be closed). Right: quiet chips with icon + label + state word in standard density; icon-only with tooltip in compact. Clicker and View stay icon-only. Off air is destructive primary and disabled when nothing is on air; Settings is an icon button. Home uses the same header, including the View chip.
 - Dockview stays the engine. Program centre (locked). Left and right columns hold at most two groups each (top, bottom), tabs allowed inside a group. One bottom group (the timeline: Slide strip).
 - Timeline position A (under Program, default) or B (full width), chosen in the Layout dialog or by dragging. The Slide strip runs vertical when its panel is taller than wide.
 - Refused drops: window top edge, a fourth column, a third group in a column, a second bottom group, above Program; in full-width mode the window left and right edges.
@@ -141,6 +141,10 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 `@untitledui/icons` free set only (line, 24 px grid, stroke 2) across all UI v2 code, imported through `src/renderer/src/components/icons/`; no second icon pack. Sizes by role (`ICON_SIZE`): 20 px in standard buttons, 16 px in xs buttons, tabs, menu rows and dense rows, 12 px in sm badges and tab close, 14 px in md badges, 24 px in the icon gallery. Live state uses a filled shape or badge, never an icon weight change. When the free Untitled set has no suitable match, add a custom SVG in Untitled style (`viewBox 0 0 24 24`, `fill none`, `stroke currentColor`, `strokeWidth 2`, round caps and joins; API: `size` default 24, `color`, `className`, `aria-hidden`) in `src/renderer/src/components/icons/custom/`, one file per icon, re-exported from `components/icons/`, shown in the icon gallery next to its nearest Untitled neighbour at 16 / 20 / 24 px light and dark, and approved by the owner. Phosphor (`@phosphor-icons/react`) and `lucide-react` are banned in UI v2 code (guard test); legacy files outside UI v2 keep Phosphor until Phase 6 cleanup. Icon-only controls carry an `aria-label` and a tooltip.
 
 ## Do not
+
+### Approved exceptions to verbatim CLI files
+
+- `src/renderer/src/components/ui-v2/base/toggle/toggle.tsx` — changed only the off-state track edge to a 1 px `border-control` ring (owner, 2026-12-09), to meet the 3:1 control-edge contrast requirement in both themes.
 
 - **No arbitrary Tailwind values** (such as `p-[13px]`, `text-[15px]`, `rounded-[10px]`) — use the Untitled spacing, type, and radius tokens (guard test).
 - **No gradients or non-token shadows** (`bg-gradient-*`, `bg-linear-*`, `linear-gradient(...)`, `shadow-[...]`) — use flat semantic surfaces and the Untitled shadow scale (guard test).

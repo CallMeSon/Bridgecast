@@ -41,6 +41,17 @@ const hdmiDot = (tone: 'ok' | 'off' | 'warn' | 'error'): HeaderChipStatus =>
 const netDot = (tone: 'off' | 'neutral' | 'ok' | 'error'): HeaderChipStatus =>
   tone === 'ok' ? 'on' : tone === 'neutral' ? 'warning' : tone
 
+const stateWord = (status: HeaderChipStatus): string | undefined =>
+  status === 'none'
+    ? undefined
+    : status === 'on'
+      ? 'On'
+      : status === 'off'
+        ? 'Off'
+        : status === 'error'
+          ? 'Error'
+          : 'Warning'
+
 /**
  * The header's output chips (HDMI, OMT, NDI, Sound, Canvas), UI v2 on the outside,
  * the same popover sections as before on the inside (OutputMenu until Phase 4.6
@@ -228,6 +239,7 @@ export function HeaderOutput({
     icon: typeof Monitor01,
     label: string,
     status: HeaderChipStatus,
+    statusWord: string | undefined,
     tip: string,
     extra?: React.ReactNode,
     ariaLabel?: string
@@ -237,6 +249,7 @@ export function HeaderOutput({
       icon={icon}
       label={label}
       status={status}
+      statusWord={statusWord}
       density={density}
       isPressed={isOpen(id)}
       ariaLabel={ariaLabel}
@@ -255,6 +268,7 @@ export function HeaderOutput({
         Monitor01,
         'HDMI',
         hdmiDot(badge.tone),
+        stateWord(hdmiDot(badge.tone)),
         target ? `${badge.text} · ${target.label}, ${target.width}x${target.height}` : badge.text,
         <span data-testid="hdmi-status" data-tone={badge.tone} className="sr-only">
           {badge.text}
@@ -265,6 +279,7 @@ export function HeaderOutput({
         Signal02,
         'OMT',
         netDot(omtTone.tone),
+        stateWord(netDot(omtTone.tone)),
         omtTone.text,
         <span data-testid="omt-status" data-tone={omtTone.tone} className="sr-only">
           {omtTone.text}
@@ -275,6 +290,7 @@ export function HeaderOutput({
         Wifi,
         'NDI',
         netDot(ndiTone.tone),
+        stateWord(netDot(ndiTone.tone)),
         ndiTone.text,
         <span data-testid="ndi-status" data-tone={ndiTone.tone} className="sr-only">
           {ndiTone.text}
@@ -285,6 +301,7 @@ export function HeaderOutput({
         audio.muted ? VolumeX : VolumeMax,
         'Sound',
         audio.muted ? 'off' : 'on',
+        stateWord(audio.muted ? 'off' : 'on'),
         audio.muted ? 'Sound settings (muted)' : 'Sound settings'
       )}
       {chip(
@@ -292,6 +309,7 @@ export function HeaderOutput({
         Maximize01,
         canvasText,
         'none',
+        undefined,
         `Canvas ${canvasText}`,
         <span data-testid="canvas-badge" className="sr-only">
           {canvasText}
