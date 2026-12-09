@@ -1,7 +1,7 @@
 # Slide video: desain (2026-10-09)
 
 ## Tujuan
-Menayangkan halaman presentasi beranimasi (hasil ekspor Canva per halaman: MP4 + PNG) sebagai **slide video**: animasi main sekali saat slide tayang, lalu tahan frame terakhir. Output tetap offline saat acara. Spec ini adalah fondasi jalur B Canva (`docs/superpowers/notes/canva-spike.md`); impor Canva langsung dari app (login, ekspor) adalah spec berikutnya.
+Menayangkan halaman presentasi beranimasi (hasil ekspor Canva per halaman: MP4 + PNG) sebagai **slide video**: animasi main sekali saat slide tayang, lalu tahan frame terakhir. Output tetap offline saat acara. Spec ini adalah fondasi jalur B Canva (catatan spike dihapus 2026-12-09, lihat git history); impor Canva langsung dari app (login, ekspor) adalah spec berikutnya.
 
 Cakupan spec ini: slide video di model, output HDMI, dan monitor Program; audio di output; impor **folder** berisi `page-NN.png` + `page-NN.mp4` (format hasil spike dan importer Canva nanti).
 
