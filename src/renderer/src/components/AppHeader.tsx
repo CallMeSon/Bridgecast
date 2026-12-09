@@ -9,6 +9,7 @@ import { HeaderOutput } from './HeaderOutput'
 import { OffAirButton } from './OffAirButton'
 import type { OutputSettingsState } from './useOutputSettings'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { Bell01, Settings01 } from './icons'
 
 export type HeaderDensity = 'standard' | 'compact'
@@ -95,7 +96,8 @@ export function AppHeader(p: Props): React.JSX.Element {
             iconLeading={Bell01}
             data-testid="update-chip"
             data-update-ui=""
-            onPress={p.onUpdateChip}
+            onPressStart={headerPressStart}
+            onPress={headerPress(() => p.onUpdateChip?.())}
           >
             {p.updateChip.label}
           </ButtonWithTooltip>
@@ -110,7 +112,8 @@ export function AppHeader(p: Props): React.JSX.Element {
           aria-haspopup="dialog"
           className="gear"
           isDisabled={!p.onOpenSettings}
-          onPress={p.onOpenSettings}
+          onPressStart={headerPressStart}
+          onPress={headerPress(() => p.onOpenSettings?.())}
         />
       </div>
       {p.children}

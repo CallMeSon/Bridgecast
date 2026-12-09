@@ -9,6 +9,7 @@ import type { NewEventOptions } from '../../shared/event-outputs'
 import type { DeckAudio } from '../../shared/audio-levels'
 import { AppHeader } from './components/AppHeader'
 import { Home } from './components/Home'
+import { useDensity } from './use-density'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
 import { SettingsDialog } from './components/SettingsDialog'
 import { NewEventDialog } from './components/NewEventDialog'
@@ -141,6 +142,7 @@ function App({
 }): React.JSX.Element {
   const api = window.api
   useRenderCount('app')
+  const density = useDensity()
   const [events, setEvents] = useState<EventMeta[]>([])
   const [eventId, setEventId] = useState<string | null>(null)
   // Open event tabs (this run only) and what the main area shows. Home opens first, alone.
@@ -1511,7 +1513,7 @@ function App({
   return (
     <div className="app" data-view={view}>
       <AppHeader
-        density="standard"
+        density={density}
         events={events}
         eventId={eventId}
         openIds={openIds}

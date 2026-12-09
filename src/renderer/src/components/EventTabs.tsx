@@ -10,7 +10,10 @@ import {
   DropdownMenuTrigger
 } from './ui/dropdown-menu'
 import { StatusBadge } from './ui-v2/status-badge'
-import type { StatusBadgeKind } from './ui-v2/badge-status'
+import {
+  headerPress,
+  headerPressStart
+} from './ui-v2/bridgecast/header-press'
 import { Button } from './ui-v2/base/buttons/button'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { stickyPadding } from './tab-overflow'
@@ -157,11 +160,11 @@ export function EventTabs({
         tooltip="Home"
         tooltipPlacement="bottom"
         iconLeading={LayoutGrid01}
-        className="homebtn"
         aria-label="Events home"
         aria-pressed={view === 'home'}
         data-testid="home-btn"
-        onPress={onHome}
+        onPressStart={headerPressStart}
+        onPress={headerPress(onHome)}
       />
       <span className="hsep" aria-hidden="true" />
       <div
@@ -209,7 +212,7 @@ export function EventTabs({
                 >
                   <span className="tn">{ev.name}</span>
                   {live && (
-                    <StatusBadge status={airState as StatusBadgeKind} iconOnly size="sm" />
+                    <StatusBadge status={airState as Exclude<Tally, 'idle'>} iconOnly size="sm" />
                   )}
                 </button>
               </Tip>
@@ -259,7 +262,7 @@ export function EventTabs({
                     >
                       <span className="tn">{ev.name}</span>
                       {live && (
-                        <StatusBadge status={airState as StatusBadgeKind} iconOnly size="sm" />
+                        <StatusBadge status={airState as Exclude<Tally, 'idle'>} iconOnly size="sm" />
                       )}
                     </DropdownMenuRadioItem>
                   )
@@ -273,10 +276,11 @@ export function EventTabs({
         size="sm"
         color="tertiary"
         iconLeading={Plus}
-        className="newbtn"
+        className={compact ? 'newbtn w-8' : 'newbtn'}
         aria-label="New event"
         aria-haspopup="dialog"
-        onPress={onNew}
+        onPressStart={headerPressStart}
+        onPress={headerPress(onNew)}
       >
         {!compact && 'New'}
       </Button>

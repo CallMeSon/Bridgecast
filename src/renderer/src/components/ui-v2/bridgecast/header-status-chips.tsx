@@ -14,6 +14,7 @@ import { Button } from '../base/buttons/button'
 import { ButtonWithTooltip } from '../button-with-tooltip'
 import { cx } from '../cx'
 import { Dot } from '../foundations/dot-icon'
+import { headerPress, headerPressStart } from './header-press'
 
 export type HeaderChipStatus = 'on' | 'off' | 'warning' | 'error' | 'none'
 export type HeaderDensity = 'standard' | 'compact'
@@ -41,6 +42,8 @@ export interface HeaderStatusChipProps {
   children?: ReactNode
   /** Optional `data-testid` on the button, for the e2e suites. */
   testId?: string
+  /** Optional accessible name override (defaults to the label, plus the status word when shown). */
+  ariaLabel?: string
   /** Optional `data-state` on the button (the clicker chip's state). */
   dataState?: string
   onPress?: (e: PressEvent) => void
@@ -78,6 +81,7 @@ export function HeaderStatusChip({
   isPressed = false,
   tooltipDescription,
   children,
+  ariaLabel,
   testId,
   dataState,
   onPress,
@@ -85,7 +89,7 @@ export function HeaderStatusChip({
   className
 }: HeaderStatusChipProps): ReactElement {
   const isCompactIconOnly = iconOnly || density === 'compact'
-  const ariaLabel = statusWord ? `${label}: ${statusWord}` : label
+  const resolvedAriaLabel = ariaLabel ?? (statusWord ? `${label}: ${statusWord}` : label)
   const resolvedTooltipDesc = tooltipDescription ?? statusWord
 
   const iconNode = (
@@ -109,12 +113,13 @@ export function HeaderStatusChip({
       size="sm"
       color="tertiary"
       iconLeading={iconNode}
-      aria-label={ariaLabel}
+      aria-label={resolvedAriaLabel}
       aria-pressed={isPressed || undefined}
-      tooltip={isCompactIconOnly ? label : undefined}
-      tooltipDescription={isCompactIconOnly ? resolvedTooltipDesc : undefined}
+      tooltip={label}
+      tooltipDescription={resolvedTooltipDesc}
       tooltipPlacement="bottom"
-      onPress={onPress}
+      onPressStart={headerPressStart}
+      onPress={headerPress(onPress)}
       onMouseDown={onMouseDown}
       {...{ 'data-testid': testId, 'data-state': dataState }}
       className={cx(
@@ -308,20 +313,29 @@ export interface OffAirButtonProps {
   /** Disabled when nothing is on air. */
   isOnAir: boolean
   onPress?: () => void
+  /** Optional `data-testid` on the button, for the e2e suites. */
+  testId?: string
   className?: string
 }
 
 /**
  * Destructive primary "Off air" header button (never uses accent colour per DESIGN.md).
  */
-export function OffAirButton({ isOnAir, onPress, className }: OffAirButtonProps): ReactElement {
+export function OffAirButton({
+  isOnAir,
+  onPress,
+  testId,
+  className
+}: OffAirButtonProps): ReactElement {
   return (
     <Button
       size="sm"
       color="primary-destructive"
       iconLeading={Power01}
       isDisabled={!isOnAir}
-      onPress={onPress}
+      onPressStart={headerPressStart}
+      onPress={headerPress(onPress)}
+      {...{ 'data-testid': testId }}
       className={className}
     >
       Off air

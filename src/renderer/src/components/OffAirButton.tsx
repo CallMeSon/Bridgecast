@@ -28,9 +28,10 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
   const restore = useRef(false)
 
   const trigger = (
-    <span ref={root} data-testid={testId} className={popover ? 'offair-pop flex' : 'flex'}>
+    <span ref={root} className={popover ? 'offair-pop flex' : 'flex'}>
       <OffAirChip
         isOnAir
+        testId={testId}
         onPress={() => {
           restore.current = false
           setAsking(true)

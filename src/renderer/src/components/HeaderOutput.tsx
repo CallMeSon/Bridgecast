@@ -228,7 +228,8 @@ export function HeaderOutput({
     label: string,
     status: HeaderChipStatus,
     tip: string,
-    extra?: React.ReactNode
+    extra?: React.ReactNode,
+    ariaLabel?: string
   ): React.JSX.Element => (
     <HeaderStatusChip
       key={id}
@@ -237,6 +238,8 @@ export function HeaderOutput({
       status={status}
       density={density}
       isPressed={isOpen(id)}
+      ariaLabel={ariaLabel}
+      testId={`output-chip-${id}`}
       tooltipDescription={tip}
       onPress={(e) => openAt(id, e)}
     >
