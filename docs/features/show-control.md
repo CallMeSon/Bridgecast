@@ -1,12 +1,29 @@
+<!-- acceptance: required -->
+
 # Show controls
 
 ### F-001 Transport bar
 - Status: active
 - Area: operator / Program column
-- Behavior:
-  - One slim row under the monitor: Prev, position (zero-padded, for example 03 / 12), Next, Freeze, KV, Black, and at the right end the sound of the deck on air, Monitor and the output sound button.
-  - The buttons never disappear; they are disabled when they cannot act (no deck, nothing to freeze, no KV).
-  - Black shows a toast with Undo for a few seconds.
+- Acceptance:
+  - AC-001.1 Given a 3-slide deck on slide 1, the transport position reads "01 / 03": both numbers
+    padded to the width of the total, at least two digits. [auto: smoke › "position on slide 1 after import"]
+  - AC-001.2 Given the console, the transport row under the monitor shows Prev, the position, Next,
+    Freeze, KV and Black. [auto: smoke › "transport bar shows Prev, position, Next, Freeze, KV and Black"]
+  - AC-001.3 Given an event without a KV, the KV button stays in the row and is disabled. [auto: smoke › "no KV: the KV button is disabled"]
+  - AC-001.4 Given the last slide is live and auto advance is off, the Next button stays in the row
+    and is disabled. [auto: smoke › "off: end of deck says Next stops, Next disabled"]
+  - AC-001.5 Given the window is 1280×720, the transport row ends above the slide strip and never
+    overlaps it. [auto: smoke › "transport and controls fit above the strip at 1280×720"]
+  - AC-001.6 Given the Program column is dragged to its narrowest, every transport control stays
+    inside it with no sideways scroll. [auto: smoke › "all controls visible, no sideways scroll"]
+  - AC-001.7 Given Black was turned on from the button or with B, a toast "Black on air. The
+    audience sees black." with an Undo button stays for 4 s (`TOAST_MS`); Undo turns Black off, and
+    the toast goes as soon as Black turns off. [none]
+  - AC-001.8 Given a web deck is current, the transport hides the slide position (a page has no
+    slide count). [none]
+  - AC-001.9 Given the settings are still loading, Monitor and Mute are disabled; once loaded each
+    shows its flag with `aria-pressed`. [none]
 - Code: src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/transport.ts
 - Tests:
   - src/renderer/src/components/transport.test.ts
@@ -21,10 +38,26 @@
 ### F-002 Tally and Program state
 - Status: active
 - Area: operator / Program
-- Behavior:
-  - The Program behaves like a broadcast program bus with the tally states LIVE, FROZEN, BLACK, KV and STANDBY, Cut or Fade between slides, and no separate Preview bus (Next and Prev change Program directly).
-  - What is on air is never ambiguous; the output never shows the desktop, a wrong slide or a black flash by accident.
-  - Terminology is fixed: event, deck, slide, Program (PGM), Next, Prev, Freeze, Black, KV, Cut, Fade.
+- Acceptance:
+  - AC-002.1 Given the app just started and nothing was taken, the tally reads STANDBY. [auto: smoke › "empty app shows STANDBY"]
+  - AC-002.2 Given a slide was taken and is not frozen, black or KV, the tally reads LIVE. [auto: smoke › "Space puts the next slide LIVE"]
+  - AC-002.3 Given Freeze holds a slide on air, the tally reads FROZEN. [auto: smoke › "F shows FROZEN"]
+  - AC-002.4 Given a slide is on air and Black is on, the tally reads BLACK. [auto: smoke › "B shows BLACK"]
+  - AC-002.5 Given a KV is forced on air over a slide, the tally reads KV. [none]
+  - AC-002.6 Given STANDBY with an automatic KV (nothing taken), the tally stays STANDBY while
+    the KV shows. [auto: smoke › "automatic KV keeps the STANDBY tally"]
+  - AC-002.7 Given a slide is frozen and the operator moves the position, the monitor shows the held
+    slide, not the position. [auto: smoke › "F then Space keeps the old frame"]
+  - AC-002.8 Given Fade, taking the next slide shows intermediate frames between the two slides. [auto: smoke › "Fade shows intermediate frames"]
+  - AC-002.9 Given a click on the Fade radio, the next arrow key takes the next slide and the
+    transition stays Fade. [auto: smoke › "ArrowRight after a click on Fade takes the next slide and the transition stays Fade"]
+  - AC-002.10 Given each tally, the audience note says what the audience sees: "Audience sees
+    slide n", "Audience sees the web page", "Audience sees black", "Audience sees the key visual"
+    or "Audience sees the standby card"; while frozen it says ", held" after the slide or web
+    page. [none]
+  - AC-002.11 Given the operator window, there is no separate Preview bus: Next and Prev act on
+    Program directly, the panel is Up next (Preview only while frozen), and the words are event,
+    deck, slide, Program (PGM), Next, Prev, Freeze, Black, KV, Cut, Fade. [none]
 - Code: src/shared/program.ts, src/renderer/src/components/program-copy.ts, src/renderer/src/components/Program.tsx, src/renderer/src/model.ts
 - Tests:
   - src/shared/program.test.ts
@@ -39,11 +72,24 @@
 ### F-003 Next and Prev
 - Status: active
 - Area: operator / keys
-- Behavior:
-  - Space, Right, Down and PageDown are Next; Left, Up and PageUp are Prev (Down and Up are for clickers that send arrow keys).
-  - A held key or a repeated key event never skips slides.
-  - Keys work while a Bridgecast window has focus. Alt+arrows reorder and never act as Prev or Next.
-  - On a live web page Next and Prev go to the page as one arrow key per press and never move the deck position.
+- Acceptance:
+  - AC-003.1 Given a slide is live, pressing Space takes the next slide live. [auto: smoke › "Space puts the next slide LIVE"]
+  - AC-003.2 Given the position advanced, pressing ArrowLeft goes back one slide. [auto: smoke › "ArrowLeft goes back"]
+  - AC-003.3 Given the operator holds Space (repeated keydowns), exactly one slide advances. [auto: smoke › "a held Space advances exactly one slide"]
+  - AC-003.4 Given synthetic ArrowRight keydowns with `repeat: true`, they are ignored. [auto: smoke › "synthetic repeated ArrowRight is ignored"]
+  - AC-003.5 Given a clicker that sends Down/Up arrows instead of PageDown/PageUp, Down is Next
+    and Up is Prev. [none]
+  - AC-003.6 Given focus is on a deck row, Alt+Arrow reorders the deck and never acts as Prev or
+    Next. [auto: smoke › "Alt+arrows on a deck never act as Prev/Next"]
+  - AC-003.7 Given focus is on a slide thumbnail, Alt+Arrow reorders the slide and never acts as
+    Prev or Next. [auto: smoke › "Alt+arrows on a thumbnail never act as Prev/Next"]
+  - AC-003.8 Given a live web page, two Next presses send the page two ArrowRight keys (one per
+    press) and never move the deck position; while Interact is on, no arrow key is sent to the
+    page. [auto: web › "two presses = counter 2 (one key per press)"]
+  - AC-003.9 Given a Bridgecast pop-out window has focus, show keys still drive the Program. [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]
+  - AC-003.10 Given focus is inside the output popover, every show key is ignored there (the
+    popover owns its keys). [none]
+  - AC-003.11 Given Ctrl, Alt or Meta is held, no Next or Prev action fires. [none]
 - Code: src/renderer/src/model.ts, src/renderer/src/App.tsx, src/shared/program.ts
 - Tests:
   - src/renderer/src/model.test.ts
@@ -59,10 +105,17 @@
 ### F-004 Freeze
 - Status: active
 - Area: operator / Program
-- Behavior:
-  - F freezes the output while the operator moves a preview; the Next panel is titled Preview and shows the position slide.
-  - Unfreeze keeps the held slide live and returns the position to it (changed 2026-10-08 at the user's request).
-  - Freezing needs a slide on the output. Unfreezing is always possible, except while the frozen output is a web page that is not Ready (and not hidden by Black or KV): it is refused, the output stays frozen on the last good frame, and the Freeze button says "Web page not ready".
+- Acceptance:
+  - AC-004.1 Given a slide is on air, pressing F sets the tally to FROZEN. [auto: smoke › "F shows FROZEN"]
+  - AC-004.2 Given FROZEN, moving the position does not change the output frame. [auto: smoke › "F then Space keeps the old frame"]
+  - AC-004.3 Given FROZEN, the Next panel is titled Preview and shows the operator position slide and position. [auto: smoke › "frozen: Next panel titled Preview"]
+  - AC-004.4 Given FROZEN and the position moved, pressing F again keeps the held slide live and returns the position to it. [auto: smoke › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3"]
+  - AC-004.5 Given FROZEN, after unfreezing the Next panel is titled Up next again. [auto: smoke › "unfrozen: Next panel title is back"]
+  - AC-004.6 Given STANDBY (no slide on the output), the Freeze button is disabled and F does nothing. [none]
+  - AC-004.7 Given FROZEN, unfreezing is possible even when the held deck is gone (only the freeze clears). [none]
+  - AC-004.8 Given FROZEN on another deck, unfreezing returns the position to the live deck. [none]
+  - AC-004.9 Given FROZEN and BLACK, unfreezing keeps Black and the same slide behind it. [none]
+  - AC-004.10 Given FROZEN on a web page that is not Ready and not hidden by Black or KV, pressing F is refused: the output stays frozen on the last good frame and the Freeze button says "Web page not ready"; once the page is Ready, F unfreezes as before. [manual: test-checklist › "Deck web (browser source)"]
 - Code: src/shared/program.ts, src/main/state.ts, src/renderer/src/model.ts, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/UpNext.tsx
 - Tests:
   - src/shared/program.test.ts
@@ -80,9 +133,15 @@
 ### F-005 Black
 - Status: active
 - Area: operator / Program
-- Behavior:
-  - B or "." turns the output fully black; pressing again returns the slide at once. Black turns KV off.
-  - The transport Black button mirrors the state with aria-pressed.
+- Acceptance:
+  - AC-005.1 Given a slide is LIVE, pressing B makes the output fully black. [auto: smoke › "B makes the output fully black"]
+  - AC-005.2 Given BLACK on a video slide, pressing B again shows the last frame at once (no replay, within 300 ms). [auto: smoke › "Black then Black off shows the last frame at once"]
+  - AC-005.3 Given BLACK while FROZEN, pressing B then F returns the same slide and the tally to LIVE. [auto: smoke › "B and F again return to LIVE"]
+  - AC-005.4 Given a KV on air, pressing B turns the KV off and the tally reads BLACK. [auto: smoke › "B turns KV off"]
+  - AC-005.5 Given BLACK with a KV, pressing K turns Black off and shows the KV. [auto: smoke › "K turns Black off"]
+  - AC-005.6 Given Black was turned on from the transport button, its `aria-pressed` is true, and false once Black is off. [none]
+  - AC-005.7 Given the "." key (the blank-screen button of many clickers), it toggles Black like B. [none]
+  - AC-005.8 Given a network output, Black makes its frames black too. [auto: network › "Black makes the frames black"]
 - Code: src/shared/program.ts, src/renderer/src/components/TransportBar.tsx
 - Tests:
   - src/shared/program.test.ts
@@ -96,11 +155,19 @@
 ### F-006 Key visual (KV)
 - Status: active
 - Area: operator / Program, Decks panel
-- Behavior:
-  - An optional KV (key visual) image per event; K shows it on the output, K again returns to the slide.
-  - With nothing on air a KV shows at STANDBY and the tally stays STANDBY. The KV is always Fit.
-  - The KV button is disabled without a KV; a KV on air can be removed directly and the slide comes back.
-  - Switching event while the KV is forced on keeps the same KV image on the output.
+- Acceptance:
+  - AC-006.1 Given an event without a KV, K does nothing and the KV button is disabled. [none]
+  - AC-006.2 Given a KV uploaded at STANDBY, the output shows it by itself and the tally stays STANDBY. [auto: smoke › "automatic KV keeps the STANDBY tally"]
+  - AC-006.3 Given a slide LIVE and a KV, pressing K puts the KV on the output and the KV button reads pressed. [auto: smoke › "K: KV button pressed"]
+  - AC-006.4 Given KV on air over a slide, pressing K again returns to the slide (no black). [auto: smoke › "K, B, K, K: KV and Black take turns and the slide comes back"]
+  - AC-006.5 Given KV on air, pressing B turns the KV off (Black). [auto: smoke › "B turns KV off"]
+  - AC-006.6 Given STANDBY with a KV, pressing K leaves the KV (the output goes black) and the KV button reads not pressed. [auto: smoke › "K at STANDBY: KV button not pressed"]
+  - AC-006.7 Given a KV on air while LIVE, Remove is enabled; removing it brings the slide back and disables the button. [auto: smoke › "KV removed on air: KV button disabled, slide back on the output"]
+  - AC-006.8 Given the KV is forced on air, switching event keeps the same KV image on the output. [auto: smoke › "the KV image on air is unchanged by the event switch"]
+  - AC-006.9 Given a network output, the frames show the KV colour. [auto: network › "KV changes the frame content (key visual colour)"]
+  - AC-006.10 Given a non-image file chosen as KV, it is refused with the inline error "This KV
+    format is not supported. Choose a PNG, JPG, or WebP image.". [auto: smoke › "a non-image KV is refused with an inline error"]
+  - AC-006.11 Given a deck set to Stretch, the KV on air still draws Fit. [auto: smoke › "KV on: the top layer is data-fit"]
 - Code: src/shared/program.ts, src/renderer/src/components/Library.tsx, src/renderer/src/components/TransportBar.tsx, src/main/library.ts
 - Tests:
   - src/shared/program.test.ts
@@ -115,9 +182,14 @@
 ### F-007 Deck jumps (D and Shift+D)
 - Status: active
 - Area: operator / keys
-- Behavior:
-  - D takes the next deck and Shift+D the previous one; they work for every deck. Shift decides, never the letter case (Caps Lock).
-  - On a live web page the keys that leave it are D, Shift+D, N, Shift+N, B and K.
+- Acceptance:
+  - AC-007.1 Given a deck on air, pressing D takes the next deck at slide 1. [auto: web › "D takes the next deck (a ready web deck)"]
+  - AC-007.2 Given a deck not first, pressing Shift+D takes the previous deck. [auto: web › "Shift+D takes the previous deck"]
+  - AC-007.3 Given Caps Lock or either letter case, Shift decides: D without Shift is next, Shift+D is previous. [none]
+  - AC-007.4 Given a live web page, D, Shift+D, N, Shift+N, B and K are not sent to the page (Next and Prev are). [none]
+  - AC-007.5 Given the first deck, Shift+D changes nothing; given the last deck, D changes nothing. [none]
+  - AC-007.6 Given a pending take (nothing of these decks on air), D takes the pending deck first instead of skipping it. [none]
+  - AC-007.7 Given FROZEN, D moves only the preview (shown and take unchanged). [none]
 - Code: src/renderer/src/model.ts, src/shared/program.ts
 - Tests:
   - src/renderer/src/model.test.ts
@@ -129,11 +201,20 @@
 ### F-008 Sections
 - Status: active
 - Area: operator / Decks panel
-- Behavior:
-  - Optional dividers in the deck list: Add section (also in the deck menu), rename, move, remove. Removing a section deletes only the row.
-  - A section is a boundary for auto advance: the clicker stops at its last slide and Up next shows "End of section".
-  - N and Shift+N jump to the next and previous section and go live at once; while frozen they only move the preview.
-  - Events with sections must not be edited in a build older than 2026-10-12 (section positions would drift; no deck is lost).
+- Acceptance:
+  - AC-008.1 Given an event, Add section (also in the deck menu) creates a section row at the end of the list. [auto: smoke › "sections: a new section lands at the end of the list"]
+  - AC-008.2 Given a new section in rename mode, typing a name and pressing Enter saves it ("Section Talk 2"). [auto: smoke › "sections: the new section is named Talk 2"]
+  - AC-008.3 Given a section row, dragging it before a deck places it there. [auto: smoke › "sections: dragging the section row puts it before the third deck"]
+  - AC-008.4 Given a section row, dropping a deck on it moves the deck below the section. [auto: smoke › "sections: dragging a deck onto the section row moves it below the section"]
+  - AC-008.5 Given a deck below a section, Alt+ArrowUp moves it back above the section. [auto: smoke › "sections: Alt+ArrowUp moves the deck back above the section"]
+  - AC-008.6 Given auto advance on and the last slide of a section live, Space does not cross into the next section (frame and tally unchanged). [auto: smoke › "sections: Space on the last slide of a section does not cross into the next one"]
+  - AC-008.7 Given that boundary, Up next shows "End of section" and "Next section: Talk 2. Press N.". [auto: smoke › "sections: Up next shows "End of section" with the next section named"]
+  - AC-008.8 Given a section boundary, N takes the first slide of the next section live. [auto: smoke › "sections: N takes deck 3, slide 1, live"]
+  - AC-008.9 Given a section boundary, Shift+N takes the previous section's first deck live. [auto: smoke › "sections: Shift+N goes back to deck 1, slide 1, live"]
+  - AC-008.10 Given FROZEN, N and Shift+N move only the preview (no take). [none]
+  - AC-008.11 Given a section, Remove section deletes only the row: decks and their order stay. [auto: smoke › "sections: Remove section deletes only the row; decks and their order are unchanged"]
+  - AC-008.12 Given no sections left, the Prev section and Next section buttons hide. [auto: smoke › "sections: the section buttons hide again"]
+  - AC-008.13 Given event data with sections, loading sanitizes them (drops invalid rows, clamps `at` to the deck count) and never loses a deck. [none]
 - Code: src/shared/sections.ts, src/renderer/src/components/SectionRow.tsx, src/renderer/src/components/DeckPanel.tsx
 - Tests:
   - src/shared/sections.test.ts
@@ -146,9 +227,16 @@
 ### F-009 Auto advance
 - Status: active
 - Area: operator / Settings
-- Behavior:
-  - Off by default, so a clicker stops at the end of the live deck ("Next stops here. Choose <deck> to continue."). A saved switch.
-  - On, Next at the end of a deck goes to the next deck and Prev at the start goes back, never across a section boundary.
+- Acceptance:
+  - AC-009.1 Given a fresh install, auto advance is off by default. [auto: smoke › "auto advance is off by default"]
+  - AC-009.2 Given off and the last slide live, Next is disabled and Up next says "Next stops here. Choose <deck> to continue.". [auto: smoke › "off: end of deck says Next stops, Next disabled"]
+  - AC-009.3 Given off and the last slide live, PageDown and Space stay in the live deck. [auto: smoke › "off: PageDown and Space on the last slide stay in the live deck"]
+  - AC-009.4 Given on and the last slide live, Up next says "Next deck: <name>" and Next is enabled. [auto: smoke › "on: Next panel names the next deck, Next enabled"]
+  - AC-009.5 Given on, PageDown on the last slide goes to the next deck's first slide. [auto: smoke › "on: PageDown on the last slide goes on to the next deck"]
+  - AC-009.6 Given on, PageUp on the first slide goes back to the previous deck. [auto: smoke › "on: PageUp on the first slide goes back to the previous deck"]
+  - AC-009.7 Given the switch is turned on, the setting is saved in settings.json. [auto: smoke › "auto advance saved in settings.json"]
+  - AC-009.8 Given the switch is turned off, that is saved too. [auto: smoke › "turning it off is saved too"]
+  - AC-009.9 Given on with sections, Next at the end of a section never crosses into the next section. [auto: smoke › "sections: Space on the last slide of a section does not cross into the next one"]
 - Code: src/shared/program.ts, src/renderer/src/components/Controls.tsx, src/renderer/src/components/UpNext.tsx
 - Tests:
   - src/shared/program.test.ts
@@ -161,10 +249,20 @@
 ### F-010 Off air
 - Status: active
 - Area: operator / header, Home
-- Behavior:
-  - The Off air button (Home on-air banner and the console header, left of the Settings gear) opens a modal alert "Take <event> off air?" with "The output goes to STANDBY.", a destructive "Take off air" button and Cancel with the initial focus.
-  - Esc and Cancel close it, a click outside does nothing, focus returns to the Off air button, and no show key reaches the console or Home while it is open (pop-outs included).
-  - It returns the output to STANDBY, never Black, and keeps the event's position. The header has no Off air button while nothing is on air.
+- Acceptance:
+  - AC-010.1 Given a slide on air, the console header shows Off air left of Settings and the Controls tab has none. [auto: smoke › "Controls has no Off air button"]
+  - AC-010.2 Given the Off air button (header or Home banner), the modal alert reads "Take <event> off air?" and "The output goes to STANDBY.". [auto: smoke › "the confirm names the event and says the output goes to STANDBY"]
+  - AC-010.3 Given the header dialog opens, it has a destructive "Take off air" button and Cancel has the initial focus. [auto: smoke › "the header confirm says Take off air and opens with Cancel focused"]
+  - AC-010.4 Given the dialog, its role is alertdialog. [auto: smoke › "the Off air question is a modal alert dialog"]
+  - AC-010.5 Given the dialog, a click outside does not close it. [auto: smoke › "a click outside the Off air alert does not close it"]
+  - AC-010.6 Given the dialog, Escape cancels and focus returns to the Off air button. [auto: smoke › "Off air alert: Escape cancels, Home keys stayed out, focus is back on the button"]
+  - AC-010.7 Given the dialog, no show key reaches the console or Home (pop-outs included). [auto: smoke › "the Off air alert blocks show keys and ignores a click outside"]
+  - AC-010.8 Given Cancel, the output stays live. [auto: smoke › "Cancel on the header Off air leaves the output live"]
+  - AC-010.9 Given Take off air, the output returns to STANDBY (never Black), keeps the event's position, and no tab is live. [auto: smoke › "Off air returns the output to STANDBY, not Black, and no tab is live"]
+  - AC-010.10 Given Off air was confirmed, the console tally reads STANDBY. [auto: smoke › "the console shows STANDBY after Off air"]
+  - AC-010.11 Given nothing is on air, the header has no Off air button. [auto: smoke › "the header has no Off air button while nothing is on air"]
+  - AC-010.12 Given the Home view while on air, the on-air banner shows. [auto: smoke › "Home shows the on-air banner"]
+  - AC-010.13 Given the event on air is not the open event, the question names the on-air event. [none]
 - Code: src/renderer/src/components/OffAirButton.tsx, src/renderer/src/components/Header.tsx, src/renderer/src/components/Home.tsx
 - Tests:
   - src/shared/program.test.ts
@@ -181,10 +279,20 @@
 ### F-011 Up next and Slide strip
 - Status: active
 - Area: operator / panels
-- Behavior:
-  - Up next names the next slide or deck ("No next deck", "Next deck: <name>", "End of section") and is titled Preview while frozen.
-  - The Slide strip is a timeline of the deck's thumbnails; slides can be moved with Alt+arrows, video slides carry a play mark. Speaker notes show in the Notes panel.
-  - The Up next card never flashes black from slide to slide.
+- Acceptance:
+  - AC-011.1 Given the last slide of the last deck live with auto advance off, Up next says "No next deck". [auto: smoke › "end of deck in Next panel"]
+  - AC-011.2 Given auto advance on at the end of a deck, Up next says "Next deck: <name>". [auto: smoke › "on: Next panel names the next deck, Next enabled"]
+  - AC-011.3 Given a section boundary with auto advance on, Up next shows the End of section card with "Next section: <name>. Press N.". [auto: smoke › "sections: Up next shows "End of section" with the next section named"]
+  - AC-011.4 Given FROZEN, the Up next panel shows the operator position, not the live slide's position. [auto: smoke › "frozen: Next panel shows the position"]
+  - AC-011.5 Given the strip, it is a labelled region ("Slide strip"), not page contentinfo. [auto: smoke › "the strip is a labelled region, not page contentinfo"]
+  - AC-011.6 Given a slide on air, its thumbnail label carries the role ("Slide n, live"). [auto: smoke › "thumbnail labels carry the role"]
+  - AC-011.7 Given a focused thumbnail, Alt+ArrowRight moves it one place right and focus stays on it. [auto: smoke › "Alt+ArrowRight moves the focused thumbnail one place right"]
+  - AC-011.8 Given a focused thumbnail moved with Alt+Arrow, focus follows the moved slide. [auto: smoke › "focus stays on the moved thumbnail"]
+  - AC-011.9 Given Next and Prev from slide to slide, the Up next card never flashes black. [auto: smoke › "Up next card never flashes black from slide to slide"]
+  - AC-011.10 Given Next and Prev from the end card to a slide, the card never flashes black. [auto: smoke › "Up next card never flashes black from the end card"]
+  - AC-011.11 Given a slide with speaker notes, the Notes panel shows them. [none]
+  - AC-011.12 Given a video slide in the strip, its thumbnail carries a play mark. [none]
+  - AC-011.13 Given a thumbnail, its accessible label is "Slide n" plus the role ("live", "frozen", "next", "operator position") and hidden/click-count words when they apply. [none]
 - Code: src/renderer/src/components/UpNext.tsx, src/renderer/src/components/Strip.tsx, src/renderer/src/components/Slide.tsx, src/renderer/src/components/NotesPanel.tsx
 - Tests:
   - src/renderer/src/model.test.ts
@@ -197,9 +305,13 @@
 ### F-012 Errors name the problem and the recovery
 - Status: active
 - Area: operator / all
-- Behavior:
-  - Every user-facing error names the problem and the recovery action.
-  - A failed action shows a persistent notice (role=alert) with main's message; the Program is unchanged. The notice stays until dismissed or the next success.
+- Acceptance:
+  - AC-012.1 Given a failed Next, a persistent role=alert notice shows main's message ("Could not read the slide. Choose the deck again, then try again.") under "Action failed. Program did not change.". [auto: smoke › "a failed Next shows a persistent role=alert notice with main's message"]
+  - AC-012.2 Given the failed action, the Program is unchanged. [auto: smoke › "Program is unchanged after the failed action"]
+  - AC-012.3 Given the notice, it stays until dismissed or the next success. [auto: smoke › "the notice stays until dismissed or the next success"]
+  - AC-012.4 Given the next dispatch succeeds, the notice clears. [auto: smoke › "the notice clears on the next successful action"]
+  - AC-012.5 Given any user-facing error, its message names the problem and the recovery action. [none]
+  - AC-012.6 Given the notice, it is shown by text and icon (never by red, which is reserved for tallies) and has a Dismiss button. [none]
 - Code: src/renderer/src/components/ActionError.tsx
 - Tests:
   - e2e/smoke.mjs › "a failed Next shows a persistent role=alert notice with main's message"

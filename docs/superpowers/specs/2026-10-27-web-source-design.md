@@ -86,7 +86,7 @@ Pesan berbahasa Inggris, menyebut masalah dan cara mengatasinya.
 
 ## 7. Spike, pengujian, dokumen
 
-### Spike (kode dibuang; hasil di `docs/superpowers/notes/web-source-spike.md`)
+### Spike (kode dibuang; catatan spike dihapus 2026-12-09, lihat git history)
 Sebagian besar bisa di Linux.
 1. Tab capture (`getMediaSourceId` + `getUserMedia`) dari jendela tersembunyi, di Linux dan Windows (Windows: dengan dan tanpa switch occlusion).
 2. Audio tertangkap ketika `setAudioMuted(true)` (YouTube, Canva dengan musik). Bila tidak, catat alternatifnya sebelum implementasi.
@@ -119,7 +119,7 @@ Canva present dari link view dan dari akun; clicker menggerakkan Canva; YouTube 
 
 ## 8. Catatan: jendela Prepare sebagai browser kecil (2026-11-02)
 
-Rencana: `docs/superpowers/plans/2026-11-02-prepare-browser.md`. Pembanding interaksi: Stagecast (`C:\stagecast`, `docs/PLAN_UI.md`). Aturan di bagian 4 tidak berubah: input hanya diterima di main bila deck tidak live atau sedang frozen.
+Rencana: `2026-11-02-prepare-browser` (dihapus 2026-12-09, lihat git history). Pembanding interaksi: Stagecast (`C:\stagecast`, `docs/PLAN_UI.md`). Aturan di bagian 4 tidak berubah: input hanya diterima di main bila deck tidak live atau sedang frozen.
 
 - **Toolbar:** Back, Forward, Reload (jadi Stop saat memuat), Home (alamat deck), kolom alamat (teks yang sedang diketik tidak ditimpa oleh navigasi halaman; Esc membatalkan) dan menu More (zoom halaman, Sign out). Saat live, tombol navigasi dikunci dan Reload/Home masuk HOLD dulu seperti Edit URL.
 - **Zoom preview (Fit / 25-400%):** dua jenis zoom sengaja dipisah. Zoom preview hanya mengubah cara preview digambar (tidak ikut ke output). Kontrol: tombol −, persen (klik berputar 100%, 200%, 50%, Fit), +, dan Fit; Ctrl+=, Ctrl+-, Ctrl+0 (Fit) selama halaman tidak memegang keyboard. Ctrl+wheel atau pinch trackpad memperbesar di titik penunjuk; wheel biasa, seret (Interact mati, atau Space), dan tombol panah menggeser. 100% = satu piksel halaman per piksel layar (skala = zoom / devicePixelRatio). Tidak ada mini-map: zoom dan geser terjadi langsung di panggung. Pemetaan klik ke koordinat halaman adalah matematika murni (`prepare-view.ts`, unit test) dan diuji juga di e2e untuk Fit, 100% dan 200%.

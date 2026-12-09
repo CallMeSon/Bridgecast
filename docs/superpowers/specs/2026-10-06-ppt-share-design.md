@@ -27,7 +27,7 @@ Operator PPT standby di event harus pindah-pindah window PowerPoint supaya layar
 
 ## Output network (OMT, 2026-10-27)
 
-Program juga bisa dikirim lewat network dengan Open Media Transport (OMT) ke vMix dan OBS, dengan video dan suara, di luar atau bersama output HDMI. Ukuran gambar mengikuti Canvas, frame rate 30 atau 60. Plan `ndi-output` (`docs/superpowers/plans/2026-10-27-ndi-output.md`) menambahkan NDI di atas pengirim yang sama: OMT dan NDI bisa menyala bersamaan, satu renderer offscreen, dan frame rate berlaku untuk semua protokol network. Desain lengkap: `docs/superpowers/specs/2026-10-27-omt-output-design.md`.
+Program juga bisa dikirim lewat network dengan Open Media Transport (OMT) ke vMix dan OBS, dengan video dan suara, di luar atau bersama output HDMI. Ukuran gambar mengikuti Canvas, frame rate 30 atau 60. Plan `ndi-output` (dihapus 2026-12-09, lihat git history) menambahkan NDI di atas pengirim yang sama: OMT dan NDI bisa menyala bersamaan, satu renderer offscreen, dan frame rate berlaku untuk semua protokol network. Desain lengkap: `docs/superpowers/specs/2026-10-27-omt-output-design.md`.
 
 ## Deck web (2026-10-27)
 
