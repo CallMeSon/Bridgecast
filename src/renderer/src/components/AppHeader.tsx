@@ -53,12 +53,11 @@ interface Props {
  * update, Settings). It keeps every data hook the e2e suites use.
  */
 export function AppHeader(p: Props): React.JSX.Element {
-  const compact = p.density === 'compact'
   return (
-    <header className="h-13 gap-2 border-secondary bg-primary px-4">
+    <header className="h-13 gap-2 border-secondary bg-bg-primary px-4">
       <span className="brand text-primary" role="img" aria-label="Bridgecast" title="Bridgecast">
         <BrandMark size={24} />
-        {!compact && <span className="brand-word">Bridgecast</span>}
+        <span className="brand-word">Bridgecast</span>
       </span>
       <EventTabs
         events={p.events}

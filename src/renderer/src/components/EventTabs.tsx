@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EventMeta } from '../../../shared/types'
 import type { Tally } from '../model'
-import { ChevronDown, LayoutGrid01, Plus, X } from './icons'
+import { ChevronDown, HomeLine, Plus, X } from './icons'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -159,10 +159,11 @@ export function EventTabs({
         color="tertiary"
         tooltip="Home"
         tooltipPlacement="bottom"
-        iconLeading={LayoutGrid01}
+        iconLeading={HomeLine}
         aria-label="Events home"
         aria-pressed={view === 'home'}
         data-testid="home-btn"
+        className={view === 'home' ? 'bg-primary_hover text-primary' : undefined}
         onPressStart={headerPressStart}
         onPress={headerPress(onHome)}
       />
@@ -182,7 +183,7 @@ export function EventTabs({
           return (
             <div
               key={ev.id}
-              className="otab group h-13 rounded-none border-x-0 border-t-0 border-b-2 border-transparent text-tertiary hover:bg-transparent hover:text-secondary data-[selected]:border-brand-solid data-[selected]:bg-transparent data-[selected]:text-primary"
+              className="otab group h-13 rounded-none border-x-0 border-t-0 border-b-2 border-transparent bg-transparent text-tertiary hover:bg-transparent hover:text-secondary data-[selected]:border-brand-solid data-[selected]:bg-transparent data-[selected]:text-primary data-[live]:bg-bg-primary"
               role="presentation"
               data-selected={isSel || undefined}
               data-live={live || undefined}

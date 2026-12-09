@@ -13,7 +13,6 @@ import {
 import { Button } from '../base/buttons/button'
 import { ButtonWithTooltip } from '../button-with-tooltip'
 import { cx } from '../cx'
-import { Dot } from '../foundations/dot-icon'
 import { headerPress, headerPressStart } from './header-press'
 
 export type HeaderChipStatus = 'on' | 'off' | 'warning' | 'error' | 'none'
@@ -53,10 +52,10 @@ export interface HeaderStatusChipProps {
 }
 
 const DOT_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
-  on: 'text-fg-success-secondary',
-  off: 'text-fg-quaternary',
-  warning: 'text-fg-warning-secondary',
-  error: 'text-fg-error-primary'
+  on: 'bg-fg-success-secondary',
+  off: 'bg-fg-quaternary',
+  warning: 'bg-fg-warning-secondary',
+  error: 'bg-fg-error-primary'
 }
 
 const WORD_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
@@ -96,11 +95,10 @@ export function HeaderStatusChip({
     <span className="relative inline-flex shrink-0 items-center justify-center">
       <Icon aria-hidden="true" className="size-5 shrink-0" />
       {status !== 'none' && (
-        <Dot
-          size="sm"
+        <span
           aria-hidden="true"
           className={cx(
-            'absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2 ring-bg-primary',
+            'absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-bg-primary',
             DOT_STATUS_CLASS[status]
           )}
         />

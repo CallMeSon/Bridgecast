@@ -78,9 +78,6 @@ header > * {
     padding: 0 12px;
     gap: 8px;
   }
-  .brand-word {
-    display: none;
-  }
   .hsep {
     margin: 0 4px;
   }
