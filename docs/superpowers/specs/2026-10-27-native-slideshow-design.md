@@ -110,7 +110,7 @@ Pesan berbahasa Inggris, menyebut masalah dan cara mengatasinya.
 
 ## 6. Spike, pengujian, dokumen
 
-### Spike Windows (kode dibuang; hasil di `docs/superpowers/notes/native-ppt-spike.md`)
+### Spike Windows (kode dibuang; catatan spike dihapus 2026-12-09, lihat git history)
 1. Jendela slide show (di belakang atau di luar layar) ter-capture penuh seukuran Canvas, termasuk lebih besar dari layar; tidak mencuri fokus; tidak di taskbar; Presenter View tidak muncul di HDMI.
 2. Langkah klik, event, dan `GetClickIndex` akurat untuk On Click, After Previous, trigger, Morph, video tertanam.
 3. Audio lewat process loopback sambil suara asli dibisukan.
