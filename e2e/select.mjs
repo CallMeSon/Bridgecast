@@ -9,25 +9,20 @@ const list = (trigger) => trigger.page().locator(LIST)
 const items = (trigger) => list(trigger).locator('[data-slot=select-item]')
 
 async function open(trigger) {
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
+  if ((await trigger.getAttribute('aria-expanded', { timeout: 5000 })) !== 'true') {
+    await trigger.click()
+  }
   await list(trigger).waitFor({ state: 'visible' })
 }
 
 async function close(trigger) {
   if ((await trigger.getAttribute('aria-expanded')) === 'true') {
-    // Escape with focus still on the trigger would close the popover around the list too
-    // (OutputMenu takes the key); wait until focus is inside the open list.
-    await trigger
-      .page()
-      .waitForFunction(
-        () => !!document.activeElement?.closest('[data-slot=select-content]'),
-        null,
-        {
-          timeout: 2000
-        }
-      )
-      .catch(() => {})
-    await trigger.page().keyboard.press('Escape')
+    // Escape sent from the trigger (or the page) also closes the output popover around the
+    // list: OutputMenu takes that key there. From an item, the select owns it and only the
+    // list closes, so the popover stays open for the next poll.
+    const item = items(trigger).first()
+    if (await item.count()) await item.press('Escape')
+    else await trigger.page().keyboard.press('Escape')
   }
   await list(trigger).waitFor({ state: 'detached' })
 }
@@ -56,12 +51,24 @@ export async function optionList(trigger) {
 /** Waits until an option satisfies `test` (the list is filled by a later event). */
 export async function waitForOption(trigger, test, timeout = 10_000, reopen = null) {
   const end = Date.now() + timeout
+  let lastError = null
   for (;;) {
-    // The popover around the select can close while it polls (CI); `reopen` brings it back.
-    if (reopen && (await trigger.count()) === 0) await reopen()
-    const found = (await optionList(trigger)).find(test)
-    if (found) return found
-    if (Date.now() > end) throw new Error('option not found in the select')
+    try {
+      // The popover around the select can close while it polls (CI); `reopen` brings it back.
+      if (reopen && !(await trigger.isVisible().catch(() => false))) await reopen()
+      const found = (await optionList(trigger)).find(test)
+      if (found) return found
+    } catch (e) {
+      // It closed between the check above and the read: reopen and poll again.
+      if (!reopen) throw e
+      lastError = e
+      await reopen().catch(() => {})
+    }
+    if (Date.now() > end) {
+      throw new Error(
+        `option not found in the select${lastError ? ` (last error: ${lastError.message.split('\n')[0]})` : ''}`
+      )
+    }
     await trigger.page().waitForTimeout(150)
   }
 }
