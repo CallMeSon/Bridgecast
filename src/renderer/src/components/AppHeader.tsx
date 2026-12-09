@@ -10,9 +10,10 @@ import { OffAirButton } from './OffAirButton'
 import type { OutputSettingsState } from './useOutputSettings'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
+import type { HeaderDensity } from './ui-v2/bridgecast/header-status-chips'
 import { Bell01, Settings01 } from './icons'
 
-export type HeaderDensity = 'standard' | 'compact'
+export type { HeaderDensity }
 
 interface Props {
   events: EventMeta[]
