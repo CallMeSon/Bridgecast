@@ -351,6 +351,10 @@
     bullets and paragraphs and decoded entities; text without tags is used as is. [none]
   - AC-047.18 Given two versions, then 1.2.0 is newer than 1.1.9, a prerelease is older than its
     release (1.2.0-beta before 1.2.0), and build metadata is ignored. [none]
+  - AC-047.19 Given Windows and Linux are released separately, then the check lists the recent
+    releases and updates from the newest stable one that carries this OS's update file
+    (latest.yml or latest-linux.yml); a newer release with only the other OS's files is ignored,
+    and the release notes come from the chosen release. [none]
 - Code: src/main/updater, src/shared/update.ts, src/renderer/src/update-ui.ts, src/renderer/src/components/UpdateBanner.tsx, src/renderer/src/components/ReleaseNotes.tsx
 - Tests:
   - src/main/updater/manager.test.ts

@@ -294,7 +294,7 @@ silently.
    `CHANGELOG.md`, commit, then run `npm run release -- --win --publish` (shortcut:
    `npm run release:win`). Expect `dist/bridgecast-0.1.1-setup.exe`, `latest.yml` and the
    blockmap, then release `v0.1.1` created or updated on GitHub.
-2. On Linux (X11, with OMT libraries in `resources/omt/linux`): use the **same** `0.1.1` version
+2. On Linux (X11, with OMT libraries in `resources/omt/linux`), when this version also ships for Linux: use the **same** `0.1.1` version
    and run `npm run release -- --linux --publish` (shortcut: `npm run release:linux`). Expect
    `dist/bridgecast-0.1.1.AppImage` and `latest-linux.yml` attached to that **same** `v0.1.1`
    release. The AppImage embeds its blockmap, so there is no separate blockmap file to upload.

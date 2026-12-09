@@ -152,3 +152,37 @@ export function sanitizeUpdates(raw: unknown): UpdateSettings {
         : DEFAULT_UPDATES.skippedVersion
   }
 }
+
+export type UpdatePlatform = 'win' | 'linux'
+
+/** The update metadata file electron-builder attaches for an OS; its presence marks a release as built for it. */
+export const UPDATE_FEED_FILE: Record<UpdatePlatform, string> = {
+  win: 'latest.yml',
+  linux: 'latest-linux.yml'
+}
+
+export interface ReleaseSummary {
+  tag: string
+  draft: boolean
+  prerelease: boolean
+  body: string
+  assets: string[]
+}
+
+/**
+ * Releases are published per OS, so the newest release overall may carry only the other OS's
+ * files. Picks the highest stable version whose assets include this OS's update feed file.
+ */
+export function newestReleaseFor(
+  releases: ReleaseSummary[],
+  platform: UpdatePlatform
+): ReleaseSummary | null {
+  let best: ReleaseSummary | null = null
+  for (const release of releases) {
+    if (release.draft || release.prerelease || isPrerelease(release.tag)) continue
+    if (!release.assets.includes(UPDATE_FEED_FILE[platform])) continue
+    if (parseVersion(release.tag) === null) continue
+    if (best === null || isNewerVersion(release.tag, best.tag)) best = release
+  }
+  return best
+}

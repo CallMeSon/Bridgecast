@@ -5,6 +5,8 @@ import {
   isNewerVersion,
   isPrerelease,
   isUpdateSupported,
+  newestReleaseFor,
+  type ReleaseSummary,
   releaseNotesLines,
   releaseNotesText,
   sanitizeUpdates
@@ -92,5 +94,48 @@ describe('sanitizeUpdates', () => {
     expect(sanitizeUpdates(undefined)).toEqual({ skippedVersion: null })
     expect(sanitizeUpdates({ skippedVersion: 5 })).toEqual({ skippedVersion: null })
     expect(sanitizeUpdates({ skippedVersion: '1.2.0' })).toEqual({ skippedVersion: '1.2.0' })
+  })
+})
+
+describe('newestReleaseFor', () => {
+  const rel = (
+    tag: string,
+    assets: string[],
+    extra: Partial<ReleaseSummary> = {}
+  ): ReleaseSummary => ({
+    tag,
+    draft: false,
+    prerelease: false,
+    body: '',
+    assets,
+    ...extra
+  })
+  const win = ['bridgecast-setup.exe', 'latest.yml']
+  const linux = ['bridgecast.AppImage', 'latest-linux.yml']
+
+  it('a Windows client skips a newer Linux-only release', () => {
+    const releases = [rel('v0.5.0', linux), rel('v0.4.1', win), rel('v0.4.0', [...win, ...linux])]
+    expect(newestReleaseFor(releases, 'win')?.tag).toBe('v0.4.1')
+  })
+
+  it('a Linux client skips a newer Windows-only release', () => {
+    const releases = [rel('v0.5.0', win), rel('v0.4.1', win), rel('v0.4.0', linux)]
+    expect(newestReleaseFor(releases, 'linux')?.tag).toBe('v0.4.0')
+  })
+
+  it('ignores listing order, drafts, prereleases and invalid tags', () => {
+    const releases = [
+      rel('v0.4.0', win),
+      rel('v0.6.0', win, { draft: true }),
+      rel('v0.7.0', win, { prerelease: true }),
+      rel('v0.8.0-beta.1', win),
+      rel('nightly', win),
+      rel('v0.5.0', win)
+    ]
+    expect(newestReleaseFor(releases, 'win')?.tag).toBe('v0.5.0')
+  })
+
+  it('returns null when no release carries this OS', () => {
+    expect(newestReleaseFor([rel('v0.5.0', linux)], 'win')).toBeNull()
   })
 })
