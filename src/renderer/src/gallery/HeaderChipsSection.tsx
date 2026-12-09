@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import type { Density } from '../appearance'
 import {
   CanvasStatusChip,
   ClickerStatusChip,
@@ -8,7 +9,11 @@ import {
 } from '../components/ui-v2/bridgecast'
 import { GallerySectionCard, GallerySpecimen } from './section-frame'
 
-export function HeaderChipsSection(): ReactElement {
+export function HeaderChipsSection({
+  density = 'standard'
+}: {
+  density?: Density
+}): ReactElement {
   return (
     <GallerySectionCard
       id="header-chips"
@@ -16,14 +21,20 @@ export function HeaderChipsSection(): ReactElement {
       subtitle="components/ui-v2/bridgecast/header-status-chips.tsx — HDMI / OMT / NDI (On, Off, Error), Sound, Canvas, Clicker, Off air destructive button, and compact icon-only density."
     >
       <div className="flex flex-col gap-6">
-        <GallerySpecimen label="Standard density (>= 1280 px): dot + word, Sound, Canvas, Clicker, Off air">
+        <GallerySpecimen
+          label={
+            density === 'compact'
+              ? 'Active density (compact < 1280 px): icon-only with tooltips, Off air on air'
+              : 'Standard density (>= 1280 px): dot + word, Sound, Canvas, Clicker, Off air'
+          }
+        >
           <div className="flex flex-wrap items-center gap-1 rounded-xl bg-bg-primary px-3 py-2 ring-1 ring-secondary ring-inset">
             <ClickerStatusChip />
-            <OutputStatusChip kind="hdmi" status="on" isPressed />
-            <OutputStatusChip kind="omt" status="off" />
-            <OutputStatusChip kind="ndi" status="error" />
-            <SoundStatusChip isOn />
-            <CanvasStatusChip resolution="1920×1080" />
+            <OutputStatusChip kind="hdmi" status="on" density={density} isPressed />
+            <OutputStatusChip kind="omt" status="off" density={density} />
+            <OutputStatusChip kind="ndi" status="error" density={density} />
+            <SoundStatusChip isOn density={density} />
+            <CanvasStatusChip resolution="1920×1080" density={density} />
             <span aria-hidden="true" className="mx-1 h-5 w-px bg-border-secondary" />
             <OffAirButton isOnAir />
           </div>

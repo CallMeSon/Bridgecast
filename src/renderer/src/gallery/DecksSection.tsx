@@ -1,6 +1,8 @@
 import { type ReactElement, useState } from 'react'
+import type { Density, PanelStyle } from '../appearance'
 import { Edit02, Play, Trash01, VolumeMax } from '../components/icons'
 import { DeckCard, DeckRow, type DeckMenuItem } from '../components/ui-v2/bridgecast'
+import { cx } from '../components/ui-v2/cx'
 import { GallerySectionCard, GallerySpecimen } from './section-frame'
 
 const SAMPLE_MENU: readonly DeckMenuItem[] = [
@@ -16,8 +18,18 @@ const SAMPLE_MENU: readonly DeckMenuItem[] = [
   }
 ]
 
-export function DecksSection(): ReactElement {
+export function DecksSection({
+  density = 'standard',
+  panelStyle = 'rounded'
+}: {
+  density?: Density
+  panelStyle?: PanelStyle
+}): ReactElement {
   const [selectedId, setSelectedId] = useState('panel-qa')
+  const frameClass =
+    panelStyle === 'square'
+      ? 'rounded-none border-r border-b border-secondary'
+      : 'rounded-xl ring-1 ring-secondary_alt ring-inset'
 
   return (
     <GallerySectionCard
@@ -27,17 +39,18 @@ export function DecksSection(): ReactElement {
     >
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-start gap-6">
-          <GallerySpecimen label="List view A (288 px default, all states)">
+          <GallerySpecimen label={`List view A (288 px, ${density}, all states)`}>
             <div
               role="listbox"
               aria-label="Decks list"
-              className="flex w-72 flex-col overflow-hidden rounded-xl bg-primary_alt py-1 ring-1 ring-secondary_alt ring-inset"
+              className={cx('flex w-72 flex-col overflow-hidden bg-primary_alt py-1', frameClass)}
             >
               <DeckRow
                 name="Opening keynote"
                 meta="24 slides · Native"
                 kind="ppt"
                 isLive
+                density={density}
                 statuses={[{ status: 'live' }]}
                 menuItems={SAMPLE_MENU}
                 onSelect={() => setSelectedId('opening')}
@@ -47,6 +60,7 @@ export function DecksSection(): ReactElement {
                 meta="12 slides · Video"
                 kind="video"
                 isSelected={selectedId === 'sponsor'}
+                density={density}
                 statuses={[{ status: 'next' }]}
                 menuItems={SAMPLE_MENU}
                 onSelect={() => setSelectedId('sponsor')}
@@ -56,6 +70,7 @@ export function DecksSection(): ReactElement {
                 meta="Web page"
                 kind="web"
                 isSelected={selectedId === 'poll'}
+                density={density}
                 statuses={[{ status: 'ready' }]}
                 menuItems={SAMPLE_MENU}
                 alwaysShowMenu
@@ -66,6 +81,7 @@ export function DecksSection(): ReactElement {
                 meta="6 pages · PDF"
                 kind="pdf"
                 isSelected={selectedId === 'panel-qa'}
+                density={density}
                 statuses={[{ status: 'hold' }]}
                 menuItems={SAMPLE_MENU}
                 onSelect={() => setSelectedId('panel-qa')}
@@ -74,6 +90,7 @@ export function DecksSection(): ReactElement {
                 name="Broken stream"
                 meta="Web page"
                 kind="web"
+                density={density}
                 statuses={[{ status: 'error' }]}
                 menuItems={SAMPLE_MENU}
               />
@@ -82,6 +99,7 @@ export function DecksSection(): ReactElement {
                 meta="9 slides"
                 kind="importing"
                 importProgress={40}
+                density={density}
                 statuses={[{ status: 'loading', label: 'Importing 40%' }]}
                 menuItems={SAMPLE_MENU}
               />
@@ -92,7 +110,11 @@ export function DecksSection(): ReactElement {
             <div
               role="listbox"
               aria-label="Decks grid narrow"
-              className="flex w-50 flex-col gap-2 overflow-hidden rounded-xl bg-primary_alt p-3 ring-1 ring-secondary_alt ring-inset"
+              className={cx(
+                'flex w-50 flex-col gap-2 overflow-hidden bg-primary_alt',
+                density === 'compact' ? 'p-3' : 'p-4',
+                frameClass
+              )}
             >
               <DeckCard
                 name="Annual Leadership Summit Opening Keynote Deck 2026"
@@ -117,7 +139,11 @@ export function DecksSection(): ReactElement {
             <div
               role="listbox"
               aria-label="Decks grid 2-column"
-              className="grid w-80 grid-cols-2 gap-2 overflow-hidden rounded-xl bg-primary_alt p-3 ring-1 ring-secondary_alt ring-inset"
+              className={cx(
+                'grid w-80 grid-cols-2 gap-2 overflow-hidden bg-primary_alt',
+                density === 'compact' ? 'p-3' : 'p-4',
+                frameClass
+              )}
             >
               <DeckCard
                 name="Opening keynote"

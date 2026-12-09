@@ -6,6 +6,7 @@ import {
   deriveAccent,
   type AccentTokens,
   type AccentId,
+  type PanelStyle,
   type Theme,
   type ThemePref
 } from '../appearance'
@@ -20,6 +21,8 @@ interface Props {
   onAccent(a: AccentId): void
   customHex: string
   onCustomHex(hex: string): void
+  panelStyle: PanelStyle
+  onPanelStyle(s: PanelStyle): void
   reduceMotion: boolean
   onReduceMotion(on: boolean): void
 }
@@ -28,6 +31,11 @@ const THEMES: readonly { value: ThemePref; label: string }[] = [
   { value: 'system', label: 'Auto' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' }
+]
+
+const PANEL_STYLES: readonly { value: PanelStyle; label: string }[] = [
+  { value: 'rounded', label: 'Rounded' },
+  { value: 'square', label: 'Square' }
 ]
 
 const NAMES: Record<AccentId, string> = {
@@ -124,6 +132,16 @@ export function AppearanceSection(p: Props): React.JSX.Element {
             </span>
           </div>
         )}
+      </section>
+      <section className="set-section" aria-labelledby="set-panel-style">
+        <h3 id="set-panel-style">Panel style</h3>
+        <Segmented
+          label="Panel style"
+          value={p.panelStyle}
+          options={PANEL_STYLES}
+          testId="settings-panel-style"
+          onChange={p.onPanelStyle}
+        />
       </section>
       <section className="set-section" aria-labelledby="set-motion">
         <div className="set-row">

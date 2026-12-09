@@ -13,8 +13,11 @@ import { TooltipProvider } from './components/ui/tooltip'
 import { installFocusRing, operatorWindows } from './operator-windows'
 import {
   applyAppearance,
+  applyDensity,
+  applyPanelStyle,
   applyReduceMotion,
   loadAccent,
+  loadPanelStyle,
   loadReduceMotion,
   loadThemePref
 } from './theme'
@@ -42,6 +45,8 @@ if (isGallery) {
 } else if (!isOutput) {
   applyAppearance(loadThemePref(), loadAccent())
   applyReduceMotion(loadReduceMotion())
+  applyPanelStyle(loadPanelStyle())
+  applyDensity()
 }
 
 // Operator only: the focus ring rules (see installFocusRing), on every operator window.
