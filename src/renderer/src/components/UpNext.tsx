@@ -8,7 +8,8 @@ import { posterWithVersion } from '../stream'
 import type { WebStatus } from '../../../shared/web'
 import { EndCard, VideoMark } from './Slide'
 import { SlideLayers } from './SlideLayers'
-import { StatusTag } from './StatusTag'
+import { UpNextCard } from './ui-v2/bridgecast'
+import { StatusBadge } from './ui-v2/status-badge'
 
 /** The Up next panel: what Next takes (the preview while frozen), then deck navigation. */
 export const UpNext = memo(function UpNext({
@@ -128,8 +129,8 @@ export const UpNext = memo(function UpNext({
   }
 
   return (
-    <aside className="right side-panel" aria-label="Up next" data-testid="right-panel">
-      <section aria-label={held ? 'Preview' : 'Up next'}>
+    <aside className="right side-panel up-next-panel" aria-label="Up next" data-testid="right-panel">
+      <section className="up-next-section" aria-label={held ? 'Preview' : 'Up next'}>
         <div className="sb up-next">
           {/* Up next repeats the panel's tab: kept for screen readers only. */}
           <h2 className={held ? 'ptl' : 'ptl visually-hidden'}>{held ? 'Preview' : 'Up next'}</h2>
@@ -142,21 +143,15 @@ export const UpNext = memo(function UpNext({
             data-step={stepText !== null || undefined}
             data-video={(nx.kind === 'slide' && nx.video) || undefined}
           >
-            {card}
-            <div className="nextmeta">
-              {nx.kind === 'slide' && !held && <StatusTag kind="next" size="sm" />}
-              <span className="t" title={deck?.name}>
-                {deck?.name ?? ''}
-              </span>
-              <span className="next-pos" data-testid="next-pos">
-                {nextPos}
-              </span>
-            </div>
-            <div className="cap">
-              <span>{cap}</span>
-            </div>
+            <UpNextCard
+              preview={card}
+              badge={nx.kind === 'slide' && !held ? <StatusBadge status="next" size="sm" /> : undefined}
+              deckName={deck?.name ?? ''}
+              position={nextPos}
+              caption={<span>{cap}</span>}
+              navigation={navigation}
+            />
           </div>
-          {navigation}
         </div>
       </section>
     </aside>

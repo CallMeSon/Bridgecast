@@ -26,6 +26,7 @@ export {
   type SoundStatusChipProps
 } from './header-status-chips'
 export { KvUploadBlock, type KvUploadBlockProps } from './kv-upload-block'
+export { UpNextCard, type UpNextCardProps } from './up-next-card'
 export {
   clampViewportRect,
   clampZoomLevel,
