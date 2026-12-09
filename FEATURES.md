@@ -832,6 +832,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
   - Bridgecast checks GitHub for a newer stable release at start and every 6 h, silently on failure. A header chip, a popover and a Settings > About block announce the version and its plain release notes. A version can be skipped, also after its download. `BRIDGECAST_NO_UPDATE_CHECK=1` switches the check off; dev builds and macOS show no update UI.
   - The update downloads by itself while nothing is on air (a version found during a show waits) and installs when Bridgecast is closed with nothing on air. "Restart and install" is refused while anything is on air, and closing the app while on air never installs.
   - A Linux `.deb` install updates the same way and installs with `dpkg` (asks for the administrator password). `.deb` installs of 0.1.4 or older need one manual install first.
+  - Windows and Linux are released separately, so the newest GitHub release may carry only the other OS's files. Bridgecast lists the recent releases and updates from the newest stable one that carries its own OS's update file (`latest.yml` or `latest-linux.yml`); a newer release for the other OS is ignored. Release notes come from that release.
   - Verified with a fake engine only; the real download, hash check and NSIS or AppImage install are unverified on Windows.
 - Code: src/main/updater, src/shared/update.ts, src/renderer/src/update-ui.ts, src/renderer/src/components/UpdateBanner.tsx, src/renderer/src/components/ReleaseNotes.tsx
 - Tests:
@@ -844,6 +845,7 @@ Rules (spec: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md`, 5.1 to 
 - Changed:
   - 2026-11-16 auto-update added (plan 2026-11-16-auto-update.md)
   - 2026-11-17 downloads and installs without operator action; Linux .deb supported
+  - 2026-12-09 update source is the newest release for this OS, not the newest overall (per-OS releases, owner decision 2026-12-09)
 
 ## Platform
 

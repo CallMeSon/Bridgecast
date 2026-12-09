@@ -1,0 +1,47 @@
+# The gate for main (Windows is the shipping platform): feature inventory, typecheck, unit tests,
+# lint and every e2e suite in test:e2e:all, with fakes for PowerPoint, OMT and NDI.
+# The job id `check-windows` is the status name to require in branch protection.
+# Linux has its own workflow (ci-linux.yml) and does not run on pull requests.
+name: CI Windows
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check-windows:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Feature inventory
+        run: npm run check:features
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Lint
+        run: npm run lint
+      - name: E2E
+        env:
+          PPT_ENGINE_FAKE: '1'
+          PPT_OMT_FAKE: '1'
+          PPT_NDI_FAKE: '1'
+        run: npm run test:e2e:all

@@ -16,7 +16,7 @@ Follow this order for every code change. Never bypass `npm run check:features`, 
 | New feature | Worker Brief + new `F-nnn` entry (`Status: active`) | New test referenced by the entry |
 | UI only | Find `FEATURES.md` entries on that screen; load `bridgecast-ui` | Light & dark screenshots; screen e2e checks pass |
 | Feature removal | **Explicit owner approval** | Mark entry `Status: removed` with `Removed: <date>, approved by owner (...)` |
-| Non-behavior (refactor, tooling, docs) | — | CI `check` green; `Features touched: None` |
+| Non-behavior (refactor, tooling, docs) | — | CI `check-windows` green; `Features touched: None` |
 
 ## 2. Execute in order
 
