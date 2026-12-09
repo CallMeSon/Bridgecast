@@ -13,7 +13,7 @@ Bridgecast is an Electron + React + TypeScript operator console for live events.
 
 - `npm run dev`: electron-vite dev (Windows is the shipping platform, development is on Linux). It passes `--ozone-platform=x11`: on Wayland the app's self-relaunch ends the Electron child that electron-vite watches, so electron-vite exits and the relaunched app is a blank window with no dev server.
 - `npm run check:features`: validates `FEATURES.md` against code paths, test files, e2e `check(...)` messages and `docs/test-checklist.md` headings.
-- CI is one workflow, `.github/workflows/ci.yml`, Windows first: job `check-windows` runs on every PR; job `check` (Linux) has `needs: check-windows`, so it starts only after Windows passed on the same commit. Require both statuses on `main`. `mac.yml` is manual; `nightly.yml` is the soak.
+- CI is one workflow, `.github/workflows/ci.yml`, Windows first: job `check-windows` runs on every non-draft PR (and by hand, `workflow_dispatch`; not on push to main); job `check` (Linux) has `needs: check-windows`, so it starts only after Windows passed on the same commit. Require both statuses on `main`. `mac.yml` is manual; `nightly.yml` is the soak.
 - `npm run typecheck`: runs `typecheck:node` and `typecheck:web` (two tsconfigs). `npm run build` typechecks first.
 - `npm test`: Vitest, `src/**/*.test.ts(x)` and `scripts/**/*.test.mjs`, **node environment, no jsdom**. Single file: `npx vitest run src/shared/program.test.ts`. Single test: add `-t "name"`. Component logic that needs testing is extracted into plain `.ts` modules (see `components/pdf-page.ts`).
 - `npm run lint` (ESLint, cached) / `npm run format` (Prettier: no semicolons, single quotes, width 100). Lint must pass; CI runs it.

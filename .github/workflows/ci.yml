@@ -2,15 +2,13 @@
 # `check-windows` runs first: feature inventory, typecheck, unit tests, lint and every e2e suite
 # in test:e2e:all with fakes for PowerPoint, OMT and NDI. `check` (Linux, xvfb) starts only after
 # `check-windows` succeeded on the same commit, so a Windows failure skips Linux.
-# Require both `check-windows` and `check` in branch protection. macOS stays manual (mac.yml).
+# Runs on pull requests and by hand only, not on push to main. Require both `check-windows` and `check` in branch protection. macOS stays manual (mac.yml).
 name: CI
 
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
