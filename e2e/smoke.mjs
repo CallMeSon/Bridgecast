@@ -3356,7 +3356,7 @@ try {
   let uncovered = false
   while (Date.now() < end) {
     after = await hdmiDebug()
-    if (!after.visible) uncovered = true
+    if (!after.visible && !after.covered) uncovered = true
     if (after.creates === before + 1 && after.visible && after.ready) break
     await sleep(200)
   }

@@ -47,6 +47,8 @@ export interface HdmiDebug {
   exists: boolean
   ready: boolean
   visible: boolean
+  /** A crashed window is still on screen as the cover until the rebuilt one shows. */
+  covered: boolean
   focusable: boolean
   bounds: Bounds | null
   creates: number
@@ -232,6 +234,7 @@ export class HdmiOutput {
       exists: !!w,
       ready: this.ready,
       visible: !!w?.isVisible(),
+      covered: !!this.cover && !this.cover.isDestroyed() && this.cover.isVisible(),
       focusable: !!w?.isFocusable(),
       bounds: w ? w.getBounds() : null,
       creates: this.creates,
