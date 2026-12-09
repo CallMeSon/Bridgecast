@@ -6,7 +6,7 @@ import { thumbUrl } from '../../../shared/ipc'
 import { posterWithVersion } from '../stream'
 import { currentDeck, reorderTarget, slideLabel, slideRole, type SlideRole } from '../model'
 import { SlideImage } from './Slide'
-import { StatusTag } from './StatusTag'
+import { SlideStripThumbnail } from './ui-v2/bridgecast/slide-strip-thumbnail'
 
 /** '3 clicks': the animation steps the slide has when it plays natively. */
 const clicksText = (n: number): string => `${n} ${n === 1 ? 'click' : 'clicks'}`
@@ -82,7 +82,9 @@ const Thumb = memo(function Thumb({
       onClick={() => onGoto(i)}
       onKeyDown={(e) => {
         if (!e.altKey) return
-        const to = reorderTarget(e.key, 'horizontal', i, deck.slides.length)
+        const verticalKey =
+          e.key === 'ArrowUp' ? 'ArrowLeft' : e.key === 'ArrowDown' ? 'ArrowRight' : e.key
+        const to = reorderTarget(verticalKey, 'horizontal', i, deck.slides.length)
         if (to === null) return
         e.preventDefault()
         if (!e.repeat) onMove(deck.id, i, to, s.file)
@@ -111,26 +113,25 @@ const Thumb = memo(function Thumb({
         onMove(deck.id, Number(from), i, s.file)
       }}
     >
-      <div className="im">
+      <SlideStripThumbnail
+        number={i + 1}
+        role={role}
+        overlays={
+          (s.hidden || !!s.clicks) && (
+            <span className="tg">
+              {s.hidden && <i className="hid">Hidden</i>}
+              {!!s.clicks && !s.hidden && <i className="clk">{clicksText(s.clicks)}</i>}
+            </span>
+          )
+        }
+      >
         <SlideImage
           src={posterWithVersion(thumbUrl(deck.id, s.file), version)}
           alt=""
           lazy
           video={!!s.video}
         />
-        <span className="no">{i + 1}</span>
-        {(role === 'live' || role === 'frozen' || role === 'next') && (
-          <span className="tag">
-            <StatusTag kind={role} size="sm" variant="icon" />
-          </span>
-        )}
-        {(s.hidden || !!s.clicks) && (
-          <span className="tg">
-            {s.hidden && <i className="hid">Hidden</i>}
-            {!!s.clicks && !s.hidden && <i className="clk">{clicksText(s.clicks)}</i>}
-          </span>
-        )}
-      </div>
+      </SlideStripThumbnail>
     </button>
   )
 })
@@ -151,9 +152,15 @@ export const Strip = memo(function Strip({
   const movedFocus = useRef<string | null>(null)
 
   useEffect(() => {
-    ref.current
-      ?.querySelector('[aria-current="true"]')
-      ?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
+    // Scroll only the strip's own list: scrollIntoView would also shift the dock around it.
+    const box = ref.current?.querySelector<HTMLElement>('.thumbs')
+    const el = box?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!box || !el) return
+    box.scrollTo({
+      left: el.offsetLeft - box.offsetLeft - (box.clientWidth - el.offsetWidth) / 2,
+      top: el.offsetTop - box.offsetTop - (box.clientHeight - el.offsetHeight) / 2,
+      behavior: 'smooth'
+    })
   }, [deck?.id, state.index])
 
   useEffect(() => {

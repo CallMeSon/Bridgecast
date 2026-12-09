@@ -27,6 +27,7 @@ import { DockTabBarSection } from './DockTabBarSection'
 import { DecksSection } from './DecksSection'
 import { KvBlockSection } from './KvBlockSection'
 import { HeaderChipsSection } from './HeaderChipsSection'
+import { SlideStripSection } from './SlideStripSection'
 import { UpNextSection } from './UpNextSection'
 
 const ACCENT_PRESETS: readonly Exclude<AccentId, 'custom'>[] = [
@@ -91,6 +92,7 @@ function ThemeColumn({
       <DockTabBarSection density={density} panelStyle={panelStyle} />
       <DecksSection density={density} panelStyle={panelStyle} />
       <KvBlockSection />
+      <SlideStripSection />
       <HeaderChipsSection density={density} />
       <UpNextSection />
     </div>

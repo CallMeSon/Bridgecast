@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckMeta, EventMeta, EventSummary, SectionMeta } from '../../shared/types'
 import { orderItems, splitOrder } from '../../shared/sections'
-import { initialState, reduce, type Action, type ProgramState } from '../../shared/program'
+import { initialState, kvOnAir, reduce, type Action, type ProgramState } from '../../shared/program'
 import { kvThumbUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
 import { IMPORT_WIDTH, type DeckFit } from '../../shared/canvas'
 import type { Playback } from '../../shared/types'
@@ -1434,8 +1434,11 @@ function App({
       airTag,
       canImport: eventId !== null,
       kvUrl: activeKvUrl,
+      kvName: activeEvent?.kv ?? null,
+      kvOnAir: kvOnAir(program),
       onSetKv: setKv,
       onClearKv: clearKv,
+      onToggleKv: () => dispatch({ type: 'toggleKv' }),
       onSelectDeck: selectDeck,
       onDismissImport: dismissImport,
       onFiles: importFiles,

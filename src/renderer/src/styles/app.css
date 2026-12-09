@@ -772,48 +772,13 @@ main {
   flex-direction: column;
 }
 .left {
-  background: var(--panel);
+  background: var(--bc-card);
+  container: decks / inline-size;
 }
 .stage-col {
   background: var(--bg);
   overflow: auto;
   container: stage / inline-size;
-}
-.colhead {
-  height: 56px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 var(--pad);
-}
-.iconbtn {
-  width: var(--h-sm);
-  height: var(--h-sm);
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-2);
-}
-.iconbtn:hover:not(:disabled) {
-  background: var(--raised);
-  color: var(--text);
-}
-.iconbtn:disabled {
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.colhead h2 {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.colhead .count {
-  flex: 1;
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
 }
 .tag {
   margin-left: 12px;
@@ -821,43 +786,114 @@ main {
   color: var(--text-3);
 }
 
-/* library: soft rows, a 64x36 tile (first slide or source icon), name and sub line */
+/* library: flat rows filling the panel edge to edge, a 64x36 thumbnail, name and sub line.
+   The toolbar (with the list A / grid C switch), the KV block and the empty state are UI v2
+   parts; this block styles the row shell and the legacy hooks the app and e2e rely on. */
+.decks-bar {
+  margin: 4px 0;
+  gap: 4px;
+}
+.decks-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.decks-count-short {
+  display: none;
+}
+.decks-bar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.decks-bar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  flex: none;
+  background: var(--color-border-secondary);
+}
 .decks {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 8px 12px;
-  display: grid;
-  gap: 2px;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
 }
 .empty-lib {
-  padding: 12px;
-  color: var(--text-3);
-  font-size: 14px;
-  line-height: 1.5;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.empty-lib-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 208px;
+}
+.deck-row {
+  position: relative;
+  min-width: 0;
 }
 .deck {
   position: relative;
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
   gap: 2px 12px;
   align-items: center;
   width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--r);
+  min-height: 52px;
+  padding: 8px 32px 8px 16px;
+  border-radius: 0;
   text-align: left;
+  color: var(--color-text-primary);
 }
 .deck:hover {
-  background: var(--raised);
+  background: var(--color-bg-primary_hover);
 }
 .deck:active {
-  background: var(--raised-hi);
+  background: var(--color-bg-secondary_hover);
 }
-/* The list scrolls and clips: its focus ring sits inside the row. */
 .deck:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+.deck.dragging {
+  opacity: 0.4;
+}
+.deck.over {
+  outline: 2px dashed var(--color-fg-quaternary);
+  outline-offset: -2px;
+}
+/* One height for list rows (the layout check measures 52 px); the busy, error, rename and
+   confirm rows keep their own height. */
+.decks[data-view='list'] .deck {
+  height: 52px;
+  overflow: hidden;
+}
+.decks[data-view='list'] .deck.busy,
+.decks[data-view='list'] .deck.err,
+.decks[data-view='list'] .deck.rename,
+.decks[data-view='list'] .deck.confirm {
+  height: auto;
+  min-height: 52px;
+  overflow: visible;
+}
+/* The 64x36 tile: first slide, source shape, or import progress. */
 .deck .tile {
   grid-column: 1;
   grid-row: 1 / 3;
@@ -865,83 +901,23 @@ main {
   overflow: hidden;
   width: 64px;
   height: 36px;
-  border-radius: var(--r-sm);
-  background: var(--raised);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-tertiary);
   display: grid;
   place-items: center;
-  color: var(--text-2);
-}
-.deck .tile.pv {
-  background: var(--letterbox);
-}
-/* The ring is an overlay: the thumbnail keeps its own 16:9 box. */
-.deck .tile.pv::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: var(--r-sm);
-  pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--line-hi);
-}
-.deck .tile img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
+  color: var(--color-fg-quaternary);
 }
 .deck .name {
   grid-column: 2 / -1;
   grid-row: 1;
   min-width: 0;
-  font-weight: 500;
   font-size: 14px;
-  line-height: 1.3;
+  line-height: 1.2;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A deck row: the deck button plus its options button on the right. */
-.deck-row {
-  position: relative;
-}
-.deck-more {
-  position: absolute;
-  top: 3px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--text-3);
-}
-.deck-more:hover,
-.deck-more[aria-expanded='true'] {
-  color: var(--text);
-  background: var(--raised-hi);
-}
-/* Faint at rest, full on hover, keyboard focus or while its menu is open. Right-click and F2
-   reach the same menu. */
-.deck-more {
-  opacity: 0.5;
-}
-.deck-row:hover .deck-more,
-.deck-more:focus-visible,
-.deck-more[aria-expanded='true'] {
-  opacity: 1;
-  background: var(--raised-hi);
-}
-.deck-more:focus-visible {
-  outline-offset: -2px;
-}
-/* The options button sits in the top right corner, above the row's status tag, chip and count
-   (row 2), which are never hidden for it; only the name stops before it. */
-.deck-row > .deck > .name {
-  padding-right: 24px;
-}
-/* Row 2: the sub line on the left (ellipsis), the tag, chip or count on the right. */
 .deck .sub {
   grid-column: 2;
   grid-row: 2;
@@ -950,10 +926,9 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  line-height: 1.3;
-  color: var(--text-3);
+  line-height: 1.2;
+  color: var(--color-text-tertiary);
 }
-/* Sound mark on a deck row: icon beside its words, in mono because it is a level. */
 .deck .sub > * {
   margin-left: 8px;
   vertical-align: middle;
@@ -962,8 +937,7 @@ main {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 400 12px var(--font-mono);
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .deck .meta,
 .deck .n {
@@ -971,27 +945,126 @@ main {
   grid-row: 2;
   min-width: 0;
   text-align: right;
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
-/* The current deck: neutral Raised High wash. The live deck keeps the wash and shows its tag. */
-.deck[aria-current='true'],
-.deck.live,
-.deck.frozen {
-  background: var(--raised-hi);
+/* The current deck: neutral tertiary wash and a quiet bar. A deck on air keeps the brand
+   wash below (the live row is also the current one most of the time). */
+.deck[aria-current='true'] {
+  background: var(--color-bg-tertiary);
+  box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
 }
-.deck[aria-current='true'] .tile {
-  color: var(--text);
-}
-/* On the Raised High wash --text-3 is 3.78:1 in the dark theme: these rows use --text-2. */
 .deck[aria-current='true'] .sub,
 .deck[aria-current='true'] .meta,
-.deck[aria-current='true'] .n,
+.deck[aria-current='true'] .n {
+  color: var(--color-text-secondary);
+}
+.deck.live,
+.deck.frozen {
+  background: color-mix(in srgb, var(--color-bg-brand-solid) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-bg-brand-solid);
+}
+/* e2e/layout.mjs: the live row's secondary text is --text-2. */
 .deck.live .sub,
 .deck.frozen .sub,
 .deck.live .meta,
-.deck.frozen .meta {
+.deck.frozen .meta,
+.deck.live .n,
+.deck.frozen .n {
   color: var(--text-2);
+}
+/* Options button of a row: faint at rest, full on hover, keyboard focus or while open. */
+.deck-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+  opacity: 0.5;
+}
+.deck-row:hover .deck-more,
+.deck-more:hover,
+.deck-more:focus-visible,
+.deck-more[aria-expanded='true'] {
+  opacity: 1;
+  color: var(--color-text-primary);
+}
+.deck-more[aria-expanded='true'] {
+  background: var(--color-bg-secondary_hover);
+}
+.deck-more:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* Row status: the tag, web chip and row-end sit at the right of the second line. */
+.deck > .row-end,
+.deck > .stag,
+.deck > .chip {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+  /* Taller than the sub line: the negative margin keeps row 2, and the row, as high as before. */
+  margin-block: -4px;
+}
+.deck > .row-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deck .chip {
+  display: inline-flex;
+  align-items: center;
+}
+/* Playback chip of a deck row: the native engine state stays a chip, the format is words. */
+.deck .pb {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 16px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deck .pb[data-engine='opening'] {
+  border-style: dashed;
+}
+.deck .pb[data-engine='ready'] {
+  border-color: var(--color-border-brand);
+  color: var(--color-text-primary);
+}
+.deck .pb[data-engine='fallback'] {
+  border-width: 2px;
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+.deck .pb:not([data-engine]) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--color-text-tertiary);
+}
+.deck .pb:not([data-engine])::before {
+  content: '\00b7';
+  margin-right: 8px;
+}
+.deck.live .pb:not([data-engine]),
+.deck.frozen .pb:not([data-engine]) {
+  display: none;
 }
 .deck.busy {
   cursor: default;
@@ -1001,15 +1074,15 @@ main {
 }
 .deck.busy .name {
   grid-column: 2;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .deck.busy .meta,
 .deck.err .meta {
   grid-column: 2;
   grid-row: 2;
   text-align: left;
-  font: 400 12px var(--font-sans);
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--color-text-tertiary);
 }
 .deck.busy .n {
   grid-column: 3;
@@ -1021,13 +1094,13 @@ main {
   margin-top: 4px;
 }
 .deck.err .tile {
-  color: var(--text);
+  color: var(--color-text-primary);
 }
 .deck.err .name {
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .deck.err .meta {
-  color: var(--text);
+  color: var(--color-text-primary);
   font-weight: 600;
 }
 .deck .msg {
@@ -1041,257 +1114,250 @@ main {
   overflow-wrap: anywhere;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
-.deck.dragging,
-.th.dragging {
-  opacity: 0.4;
-}
-.deck.over {
-  outline: 2px dashed var(--text-2);
-  outline-offset: -2px;
-}
-.th.over {
-  outline: 2px dashed var(--text-2);
-  outline-offset: 2px;
-}
-.deck.rename {
-  grid-template-columns: 64px minmax(0, 1fr);
-  background: var(--raised);
-  cursor: default;
-}
-.deck.rename [data-slot='input'] {
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
-  min-width: 0;
-}
-.deck.rename .msg {
-  grid-column: 2;
-  grid-row: 2;
-}
+/* Inline rename and confirm rows: the tile stays, the field and actions take the rest. */
+.deck.rename,
 .deck.confirm {
   grid-template-columns: 64px minmax(0, 1fr);
-  background: var(--raised-hi);
+  align-items: center;
+  padding-right: 16px;
+  background: var(--color-bg-primary_hover);
   cursor: default;
 }
-.deck.confirm .tile {
-  grid-row: 1;
-  color: var(--text);
+.deck.rename > .tile,
+.deck.confirm > .tile {
+  grid-row: 1 / 3;
+}
+.deck.rename .msg {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .deck.confirm .name {
   font-weight: 600;
 }
 .deck.confirm .msg {
-  grid-column: 2;
-  grid-row: 2;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .deck.confirm .actions {
-  grid-column: 2;
-  grid-row: 3;
   display: flex;
   gap: 8px;
   margin-top: 4px;
 }
-/* A section divider in the deck list: thinner than a deck row, no thumbnail. An uppercase
-   12px label, the name at 500, one hairline under it. */
+/* A section divider in the deck list: a quiet label with a disclosure mark. */
 .section {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  min-height: 32px;
-  padding: 5px 16px;
-  border-bottom: 1px solid var(--line);
+  min-height: 28px;
+  padding: 10px 32px 4px 16px;
+  border: 0;
   border-radius: 0;
   background: transparent;
   text-align: left;
 }
-.section-row > .section {
-  padding-right: 44px;
-}
 .section:hover {
-  background: var(--raised);
+  background: var(--color-bg-primary_hover);
 }
 .section:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
 .section .tag {
   flex: none;
-  font: 500 12px/1 var(--font-sans);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-3);
+  margin: 0;
+  color: var(--color-text-tertiary);
 }
 .section .name {
   min-width: 0;
-  font-weight: 500;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
 }
 .section.dragging {
   opacity: 0.4;
 }
 .section.over {
-  outline: 2px dashed var(--text-2);
+  outline: 2px dashed var(--color-fg-quaternary);
   outline-offset: -2px;
 }
 .section.rename {
   flex-wrap: wrap;
-  background: var(--raised);
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--color-bg-primary_hover);
   cursor: default;
-}
-.section.rename [data-slot='input'] {
-  flex: 1 1 0;
-  min-width: 0;
 }
 .section.rename .msg {
   flex: 1 1 100%;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
+.section-row .deck-more {
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* Key visual: the block itself comes from ui-v2 KvUploadBlock. */
 .kv-block {
   flex: none;
-  padding: 16px var(--pad) 0;
-  border-top: 1px solid var(--line);
-}
-/* Key visual: an upload well. Empty it is a centred drop target (icon, title, hint, button);
-   with an image it is a compact row (preview, title, Replace / Remove). */
-.kv-well {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  padding: 12px;
-  border: 1px dashed var(--line-hi);
-  border-radius: var(--r);
-  text-align: center;
-  cursor: pointer;
-}
-.kv-well[aria-disabled='true'] {
-  cursor: default;
-}
-.kv-well:hover:not([aria-disabled='true']):not(.set),
-.kv-well[data-over='true'] {
-  border-color: var(--text-2);
-  background: var(--raised);
-}
-.kv-well.set {
-  display: block;
-  padding: 0;
-  border-style: solid;
-  overflow: hidden;
-  cursor: default;
-}
-.kv-head {
-  font-weight: 600;
-}
-.kv-sub {
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.kv-note {
-  color: var(--text-3);
-  font-size: 12px;
-}
-.kv-well > [data-slot='button'] {
-  margin-top: 8px;
-}
-.kv-thumb {
-  position: relative;
-  width: 96px;
-  aspect-ratio: 16/9;
-  overflow: hidden;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  background: var(--letterbox);
-}
-.kv-well.set .kv-thumb {
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-}
-.kv-thumb img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-/* Empty: a round icon badge, like an upload target. */
-.kv-thumb[data-empty='true'] {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  aspect-ratio: 1;
-  margin-bottom: 4px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--raised-hi);
-  color: var(--text-2);
-}
-/* Over the picture: shown on hover or keyboard focus, so the KV stays full. */
-.kv-actions {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: rgb(0 0 0 / 0.55);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.kv-well.set:hover .kv-actions,
-.kv-well.set:focus-within .kv-actions {
-  opacity: 1;
 }
 .kv-error {
-  margin-top: 8px;
-  color: var(--text-2);
+  margin: 0 16px 8px;
+  color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 1.4;
 }
+/* The Add row lives in the toolbar (and in the empty state); the anchor stays for the
+   layout check that measures the Decks footer. */
 .add {
-  flex: none;
-  padding: 12px var(--pad) var(--pad);
-  container: add / inline-size;
-}
-.add-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.add-row > .add-pair-slot {
-  display: contents;
-}
-.add-row > .add-one-slot {
   display: none;
 }
-/* Too narrow for two buttons side by side: one Add button opens the Add menu. */
-@container add (max-width: 239px) {
-  .add-row {
-    grid-template-columns: 1fr;
-  }
-  .add-row > .add-pair-slot {
+
+/* Decks panel at narrow widths: drop the long count, then the thumbnail of list rows. */
+@container decks (max-width: 329px) {
+  .decks-count-full {
     display: none;
   }
-  .add-row > .add-one-slot {
-    display: contents;
+  .decks-count-short {
+    display: inline;
   }
 }
-.add-row [data-slot='button'] {
-  min-width: 0;
-  justify-content: center;
-  white-space: nowrap;
+@container decks (max-width: 239px) {
+  .decks-count {
+    display: none;
+  }
+  .decks-bar-sep {
+    display: none;
+  }
 }
-.add p {
-  margin-top: 8px;
-  text-wrap: balance;
-  color: var(--text-3);
+@container decks (max-width: 260px) {
+  .decks[data-view='list'] .deck {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .decks[data-view='list'] .deck .tile {
+    display: none;
+  }
+  .decks[data-view='list'] .deck .name {
+    grid-column: 1 / -1;
+  }
+  .decks[data-view='list'] .deck .sub {
+    grid-column: 1;
+  }
+  .decks[data-view='list'] .deck > .meta,
+  .decks[data-view='list'] .deck > .n,
+  .decks[data-view='list'] .deck > .stag,
+  .decks[data-view='list'] .deck > .chip,
+  .decks[data-view='list'] .deck > .row-end {
+    grid-column: 2;
+  }
+  .decks[data-view='list'] .deck.rename,
+  .decks[data-view='list'] .deck.confirm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .decks[data-view='list'] .deck.rename > .tile,
+  .decks[data-view='list'] .deck.confirm > .tile {
+    display: none;
+  }
+}
+
+/* Grid view C: 16:9 cards, name and meta below, the status over the thumbnail.
+   Columns follow the panel width: 2 at the default dock column, 3 when it is wide,
+   1 at the narrowest. */
+.decks[data-view='grid'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+  padding: 4px 12px 12px;
+}
+@container decks (max-width: 240px) {
+  .decks[data-view='grid'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container decks (min-width: 420px) {
+  .decks[data-view='grid'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.decks[data-view='grid'] .deck-row {
+  min-width: 0;
+}
+.decks[data-view='grid'] .deck {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: 4px 4px 6px;
+  border-radius: var(--radius-lg);
+}
+.decks[data-view='grid'] .deck .tile {
+  grid-column: auto;
+  grid-row: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.decks[data-view='grid'] .deck .name,
+.decks[data-view='grid'] .deck .sub {
+  grid-column: auto;
+  grid-row: auto;
+  padding: 0 2px;
   font-size: 12px;
+}
+.decks[data-view='grid'] .deck > .meta,
+.decks[data-view='grid'] .deck > .n {
+  display: none;
+}
+.decks[data-view='grid'] .deck > .stag,
+.decks[data-view='grid'] .deck > .chip,
+.decks[data-view='grid'] .deck > .row-end {
+  position: absolute;
+  top: 6px;
+  right: 36px;
+  z-index: 1;
+}
+.decks[data-view='grid'] .deck-more {
+  top: 6px;
+  right: 6px;
+  transform: none;
+  background: var(--color-bg-primary_alt);
+  opacity: 0;
+}
+.decks[data-view='grid'] .deck-row:hover .deck-more,
+.decks[data-view='grid'] .deck-more:focus-visible,
+.decks[data-view='grid'] .deck-more[aria-expanded='true'] {
+  opacity: 1;
+}
+.decks[data-view='grid'] .deck.live,
+.decks[data-view='grid'] .deck.frozen {
+  box-shadow: inset 0 0 0 2px var(--color-bg-brand-solid);
+}
+.decks[data-view='grid'] .deck[aria-current='true'] {
+  box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
+}
+.decks[data-view='grid'] .section-row,
+.decks[data-view='grid'] .empty-lib,
+.decks[data-view='grid'] > .deck.busy,
+.decks[data-view='grid'] > .deck.err {
+  grid-column: 1 / -1;
+}
+.decks[data-view='grid'] .section {
+  padding: 8px 4px 0;
+}
+.decks[data-view='grid'] .section-row .deck-more {
+  top: 8px;
+  transform: none;
+  right: 4px;
 }
 
 /* slides */
@@ -1364,14 +1430,21 @@ main {
   --zoom-h: 48px;
 }
 .pgm-view {
-  container-type: size;
+  /* The monitor hugs the framed screen. Its box is as tall as the picture, or as tall as the
+     column leaves when the window is too short (height: 100% of the shrinkable monitor box);
+     the canvas ratio then gives the width. Width containment keeps cqw for the end card. */
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--cw, 16) / var(--ch, 9);
+  container-type: inline-size;
 }
 .pgm-stack {
-  /* --cw / --ch: the canvas size, set by Program (defaults 16:9). */
-  width: min(100cqw, max(0px, calc(100cqh * var(--cw, 16) / var(--ch, 9))));
+  width: 100%;
+  border-radius: inherit;
 }
 .screen {
   position: relative;
+  border-radius: inherit;
   width: 100%;
   aspect-ratio: var(--cw, 16) / var(--ch, 9);
   overflow: hidden;
@@ -1769,7 +1842,7 @@ main {
 footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 48px;
+  grid-template-rows: minmax(0, 1fr) 40px;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -1850,26 +1923,19 @@ footer .empty {
 .th .no {
   position: absolute;
   left: 6px;
-  bottom: 6px;
+  top: 6px;
   z-index: 1;
-  min-width: 20px;
-  height: 20px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0 4px;
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
   border-radius: var(--r-sm);
   background: var(--chip);
   color: var(--chip-ink);
-  font: 600 12px / 1 var(--font-mono);
+  font: 600 12px / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
-}
-.th .tag {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  z-index: 1;
-  display: flex;
-  margin: 0;
 }
 /* Hidden slide and click count: bottom-right, away from the number. */
 .th .tg {
@@ -1906,9 +1972,9 @@ footer .empty {
   align-items: center;
   gap: 16px;
   min-width: 0;
-  padding: 0 var(--pad);
-  border-top: 1px solid var(--line);
-  font-size: 14px;
+  padding: 0 var(--pad) 12px;
+  font-size: 12px;
+  line-height: 18px;
   color: var(--text-2);
 }
 .sbar .dn {
@@ -1922,7 +1988,8 @@ footer .empty {
 .sbar .count {
   flex: none;
   white-space: nowrap;
-  font: 400 12px var(--font-mono);
+  font: 400 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text-3);
 }
 .sbar .legend {
@@ -1945,6 +2012,46 @@ footer .empty {
 }
 .sbar .legend .n i {
   box-shadow: inset 0 0 0 2px var(--next-ring);
+}
+
+/* The side-column layout uses the same strip, with the timeline flowing down the panel. */
+@container (orientation: portrait) {
+  [data-testid='strip'] {
+    grid-template-rows: minmax(0, 1fr) 64px;
+  }
+  [data-testid='strip'] .thumbs {
+    flex-direction: column;
+    align-items: stretch;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--pad);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  }
+  [data-testid='strip'] .th {
+    --th-w: min(100%, calc(100cqw - 32px));
+    flex: 0 0 auto;
+    width: var(--th-w);
+  }
+  [data-testid='strip'] .sbar {
+    gap: 8px;
+    flex-wrap: wrap;
+    align-content: center;
+    padding: 4px var(--pad);
+  }
+  [data-testid='strip'] .sbar .dn {
+    flex: 1;
+  }
+  [data-testid='strip'] .sbar .legend {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    gap: 8px;
+  }
+}
+
+[data-testid='strip'] .th[data-role='next'] .im::after {
+  border: 2px dashed var(--color-utility-blue-500);
+  box-shadow: none;
 }
 
 /* drop overlay (files dragged in from Explorer) */
@@ -2392,39 +2499,6 @@ footer .empty {
   color: var(--text);
 }
 
-/* Web decks: status chip on the deck row (.pen Chip components: 24 high, 3px radius, icon 12).
-   Text plus a shape (spinner, check, triangle, pause bars); never red. Ready is the only
-   accent chip; Loading is a Line High outline, Error and HOLD a Text outline. */
-.deck .chip {
-  grid-column: 3;
-  grid-row: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  font: 600 12px/1 var(--font-sans);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.deck .chip[data-kind='loading'] {
-  border-color: var(--line-hi);
-}
-.deck .chip[data-kind='ready'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-.deck .chip[data-kind='error'] {
-  border-color: var(--text);
-  color: var(--text);
-}
-.deck .chip[data-kind='hold'] {
-  border-color: var(--text);
-  color: var(--text);
-}
-
 /* Add web page / Edit URL: the box is components/ui/dialog.tsx; these are its parts. */
 .modal-actions {
   display: flex;
@@ -2449,30 +2523,6 @@ footer .empty {
   color: var(--bg);
 }
 
-/* Native slideshow: playback chip on the deck row, strip marks, step label, banner actions. */
-.deck .pb {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 8px;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  font: 500 12px/1 var(--font-mono);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.deck .pb[data-engine='opening'] {
-  border-style: dashed;
-}
-.deck .pb[data-engine='ready'] {
-  border-color: var(--edge);
-  color: var(--text);
-}
-.deck .pb[data-engine='fallback'] {
-  border-width: 2px;
-  color: var(--text);
-  font-weight: 700;
-}
 .pgm-meta .stp {
   flex: none;
   font: 500 14px var(--font-mono);
@@ -2483,26 +2533,6 @@ footer .empty {
   display: flex;
   gap: 8px;
 }
-/* The chip may not widen the row: the slide count beside it would run under the options button. */
-.deck .sub {
-  min-width: 0;
-}
-.deck .pb {
-  max-width: 100%;
-  min-width: 0;
-  height: auto;
-  min-height: 18px;
-  padding-block: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-}
-.deck .meta {
-  text-align: right;
-  min-width: 0;
-}
-
 /* Linux: what an imported PowerPoint file becomes */
 .import-format {
   display: flex;
@@ -2638,48 +2668,6 @@ footer .empty {
 :root[data-reduce-motion] .swatch,
 :root[data-reduce-motion] .gear {
   transition: none;
-}
-
-/* A state tag or web chip sits at the right of row 2, opposite the sub line, so the name has
-   row 1 to itself and every row stays two lines tall. */
-.deck > .row-end,
-.deck > .stag,
-.deck > .chip {
-  grid-column: 3;
-  grid-row: 2;
-  justify-self: end;
-  align-self: center;
-  /* Taller than the sub line: the negative margin keeps row 2, and the row, as high as before. */
-  margin-block: -4px;
-}
-/* A web deck on air: state tag and chip side by side; the sub line gives way first. */
-.deck > .row-end {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/* Playback format on a deck row: plain words in the sub line. Only the native engine state
-   (opening, ready, fallback) stays a chip. */
-.deck .pb:not([data-engine]) {
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  font: 400 12px var(--font-sans);
-  color: var(--text-3);
-}
-.deck.live .pb:not([data-engine]),
-.deck.frozen .pb:not([data-engine]) {
-  display: none;
-}
-.deck .pb:not([data-engine])::before {
-  content: '\00b7';
-  margin-right: 8px;
-}
-.deck .sub {
-  flex-wrap: nowrap;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 /* Events home: the console stays mounted underneath (nothing on air changes) but cannot be
