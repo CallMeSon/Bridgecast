@@ -2,7 +2,13 @@
 import type { DockviewApi, IDockviewPanel } from 'dockview-react'
 import { legacySizes, placementFor, TAB_BAR, type PanelId } from './panels'
 
-const ATTRS = ['data-theme', 'data-accent', 'data-reduce-motion'] as const
+const ATTRS = [
+  'data-theme',
+  'data-accent',
+  'data-reduce-motion',
+  'data-panel-style',
+  'data-density'
+] as const
 
 /**
  * Copies the root state that the styles depend on (theme, accent, reduced motion, and the inline

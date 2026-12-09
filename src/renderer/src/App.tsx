@@ -82,16 +82,20 @@ import { deckRowTag } from './components/deck-row'
 import { liveDeckTarget } from './components/live-deck-sound'
 import {
   applyAppearance,
+  applyPanelStyle,
   applyReduceMotion,
   loadAccent,
   loadCustomAccent,
+  loadPanelStyle,
   loadReduceMotion,
   loadThemePref,
   saveAccent,
   saveCustomAccent,
+  savePanelStyle,
   saveReduceMotion,
   saveThemePref,
   type AccentId,
+  type PanelStyle,
   type Theme,
   type ThemePref
 } from './theme'
@@ -157,6 +161,7 @@ function App({
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref)
   const [accent, setAccent] = useState(loadAccent)
   const [customHex, setCustomHex] = useState(() => loadCustomAccent() ?? DEFAULT_ACCENT_HEX)
+  const [panelStyle, setPanelStyle] = useState<PanelStyle>(loadPanelStyle)
   const [reduceMotion, setReduceMotion] = useState(loadReduceMotion)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Update state is owned here and passed to the chip, banner and About. The banner is
@@ -176,6 +181,7 @@ function App({
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   )
   useEffect(() => applyAppearance(themePref, accent, setTheme), [themePref, accent, customHex])
+  useEffect(() => applyPanelStyle(panelStyle), [panelStyle])
   useEffect(() => applyReduceMotion(reduceMotion), [reduceMotion])
   const sections = useMemo<SectionMeta[]>(
     () => events.find((e) => e.id === decksEventId)?.sections ?? [],
@@ -1125,6 +1131,10 @@ function App({
     saveCustomAccent(hex)
     setCustomHex(hex)
   }
+  const choosePanelStyle = (s: PanelStyle): void => {
+    savePanelStyle(s)
+    setPanelStyle(s)
+  }
   const chooseReduceMotion = (on: boolean): void => {
     saveReduceMotion(on)
     setReduceMotion(on)
@@ -1554,6 +1564,8 @@ function App({
         onAccent={chooseAccent}
         customHex={customHex}
         onCustomHex={chooseCustom}
+        panelStyle={panelStyle}
+        onPanelStyle={choosePanelStyle}
         reduceMotion={reduceMotion}
         onReduceMotion={chooseReduceMotion}
         audio={outputAudio}

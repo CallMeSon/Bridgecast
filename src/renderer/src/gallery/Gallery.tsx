@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useState } from 'react'
-import type { AccentId } from '../appearance'
+import type { AccentId, Density, PanelStyle } from '../appearance'
 import { Badge } from '../components/ui-v2/base/badges/badges'
 import { ButtonGroup, ButtonGroupItem } from '../components/ui-v2/base/button-group/button-group'
 import { cx } from '../components/ui-v2/cx'
@@ -38,15 +38,21 @@ const ACCENT_PRESETS: readonly Exclude<AccentId, 'custom'>[] = [
 
 function ThemeColumn({
   theme,
-  accent
+  accent,
+  panelStyle,
+  density
 }: {
   theme: 'light' | 'dark'
   accent: Exclude<AccentId, 'custom'>
+  panelStyle: PanelStyle
+  density: Density
 }): ReactElement {
   return (
     <div
       data-theme={theme}
       data-accent={accent}
+      data-panel-style={panelStyle}
+      data-density={density}
       data-gallery-column={theme}
       className="flex min-w-0 flex-col gap-6 bg-secondary_alt p-8 text-primary antialiased"
     >
@@ -54,8 +60,8 @@ function ThemeColumn({
         <div className="flex flex-col gap-1">
           <h1 className="m-0 text-display-sm font-semibold text-primary">Components, {theme}</h1>
           <p className="m-0 text-md text-tertiary">
-            Untitled UI React (free, MIT) on react-aria-components, accent: {accent}. Untitled
-            icons.
+            Untitled UI React (free, MIT) on react-aria-components, accent: {accent}, panel:{' '}
+            {panelStyle}, density: {density}.
           </p>
         </div>
         <Badge color="brand">Untitled UI v2 · {theme}</Badge>
@@ -81,10 +87,10 @@ function ThemeColumn({
       <PatternsSection />
       <IconsSection />
       <ZoomToolbarSection />
-      <DockTabBarSection />
-      <DecksSection />
+      <DockTabBarSection density={density} panelStyle={panelStyle} />
+      <DecksSection density={density} panelStyle={panelStyle} />
       <KvBlockSection />
-      <HeaderChipsSection />
+      <HeaderChipsSection density={density} />
     </div>
   )
 }
@@ -92,6 +98,8 @@ function ThemeColumn({
 export default function Gallery(): ReactElement {
   const [accent, setAccent] = useState<Exclude<AccentId, 'custom'>>('orange')
   const [layout, setLayout] = useState<'both' | 'light' | 'dark'>('both')
+  const [panelStyle, setPanelStyle] = useState<PanelStyle>('rounded')
+  const [density, setDensity] = useState<Density>('standard')
 
   useEffect(() => {
     document.documentElement.dataset.accent = accent
@@ -99,6 +107,20 @@ export default function Gallery(): ReactElement {
       delete document.documentElement.dataset.accent
     }
   }, [accent])
+
+  useEffect(() => {
+    document.documentElement.dataset.panelStyle = panelStyle
+    return () => {
+      delete document.documentElement.dataset.panelStyle
+    }
+  }, [panelStyle])
+
+  useEffect(() => {
+    document.documentElement.dataset.density = density
+    return () => {
+      delete document.documentElement.dataset.density
+    }
+  }, [density])
 
   return (
     <div
@@ -154,6 +176,48 @@ export default function Gallery(): ReactElement {
               <ButtonGroupItem id="dark">Dark</ButtonGroupItem>
             </ButtonGroup>
           </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-tertiary">Panel style</span>
+            <ButtonGroup
+              size="sm"
+              aria-label="Panel style"
+              selectedKeys={[panelStyle]}
+              disallowEmptySelection
+              onSelectionChange={(keys) => {
+                const next = Array.from(keys)[0] as PanelStyle | undefined
+                if (next) setPanelStyle(next)
+              }}
+            >
+              <ButtonGroupItem id="rounded" data-panel-style-option="rounded">
+                Rounded
+              </ButtonGroupItem>
+              <ButtonGroupItem id="square" data-panel-style-option="square">
+                Square
+              </ButtonGroupItem>
+            </ButtonGroup>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-tertiary">Density</span>
+            <ButtonGroup
+              size="sm"
+              aria-label="Density"
+              selectedKeys={[density]}
+              disallowEmptySelection
+              onSelectionChange={(keys) => {
+                const next = Array.from(keys)[0] as Density | undefined
+                if (next) setDensity(next)
+              }}
+            >
+              <ButtonGroupItem id="standard" data-density-option="standard">
+                Standard
+              </ButtonGroupItem>
+              <ButtonGroupItem id="compact" data-density-option="compact">
+                Compact
+              </ButtonGroupItem>
+            </ButtonGroup>
+          </div>
         </div>
       </header>
 
@@ -163,8 +227,12 @@ export default function Gallery(): ReactElement {
           layout === 'both' ? 'grid-cols-2 divide-x divide-secondary' : 'grid-cols-1'
         )}
       >
-        {(layout === 'both' || layout === 'light') && <ThemeColumn theme="light" accent={accent} />}
-        {(layout === 'both' || layout === 'dark') && <ThemeColumn theme="dark" accent={accent} />}
+        {(layout === 'both' || layout === 'light') && (
+          <ThemeColumn theme="light" accent={accent} panelStyle={panelStyle} density={density} />
+        )}
+        {(layout === 'both' || layout === 'dark') && (
+          <ThemeColumn theme="dark" accent={accent} panelStyle={panelStyle} density={density} />
+        )}
       </main>
     </div>
   )
