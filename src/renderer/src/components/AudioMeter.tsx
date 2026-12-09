@@ -9,9 +9,8 @@ const ACTIVE = 0.02
 
 /**
  * The Program sound level: a thin bar that moves with the real signal after the deck, master and
- * mute gain, rests empty when silent and shows "Muted" (hatched track plus the word, not colour
- * alone) while the output is muted. It writes to the DOM directly, so the app does not render 25
- * times a second.
+ * mute gain, rests empty when silent and shows "Muted" (not colour alone) while the output is
+ * muted. It writes to the DOM directly, so the app does not render 25 times a second.
  */
 export function AudioMeter({
   sound,
@@ -70,7 +69,7 @@ export function AudioMeter({
   return (
     <div
       ref={root}
-      className="ameter"
+      className="ameter inline-grid flex-none place-items-center"
       role="meter"
       aria-label="Program sound level"
       aria-valuemin={0}
@@ -89,10 +88,18 @@ export function AudioMeter({
             : 'Level of the Program sound.'
       }
     >
-      <span className="ameter-track">
-        <span ref={fillEl} className="ameter-fill" />
+      <span className="ameter-track col-start-1 row-start-1 block h-1.5 w-10 overflow-hidden rounded-full bg-quaternary">
+        <span
+          ref={fillEl}
+          className="ameter-fill block h-full w-full origin-left bg-utility-green-500"
+          style={{ transform: 'scaleX(0)' }}
+        />
       </span>
-      {muted && <span className="ameter-note">Muted</span>}
+      {muted && (
+        <span className="ameter-note col-start-1 row-start-1 rounded-xs bg-primary_alt px-1 text-xs leading-none font-semibold text-tertiary">
+          Muted
+        </span>
+      )}
     </div>
   )
 }

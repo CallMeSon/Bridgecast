@@ -1492,8 +1492,8 @@ async function simulatedHdmiChecks(win, real) {
     // Pointer zoom on the monitor: Ctrl+wheel zooms about the pointer, a drag pans.
     check(
       (await win.locator('.pgm-zoom-box').count()) === 0 &&
-        (await win.locator('.pgm-zoom button[aria-label^="Pan"]:disabled').count()) === 4,
-      'pan arrows present (disabled at 1x), no minimap'
+        (await win.locator('.pgm-zoom button[aria-label^="Pan"]').count()) === 0,
+      'pan arrows and minimap are hidden at 1x'
     )
     const screenBox = await win.locator('.pgm-stack .screen').boundingBox()
     const mx = screenBox.x + screenBox.width * 0.5
@@ -1509,7 +1509,7 @@ async function simulatedHdmiChecks(win, real) {
     )
     check(true, `HDMI window zoomed: ${JSON.stringify(z1)}`)
     await win.waitForFunction(
-      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.72x'
+      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.7×'
     )
     await win.mouse.move(mx, my)
     await win.mouse.down()

@@ -472,13 +472,39 @@ button.clicker-chip[data-state='taken']:hover {
   width: 80px;
   min-width: 80px;
 }
-/* Sound of the deck on air (LiveDeckSound.tsx): mute, compact slider and number in the transport. */
-.live-sound {
-  flex: none;
+/* Sound of the deck on air (LiveDeckSound.tsx): Untitled sm number input look. */
+.live-vol-num.level-num {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-right: 4px;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 56px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--color-bg-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border-control);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.live-vol-num.level-num:focus-within {
+  box-shadow: inset 0 0 0 2px var(--color-border-brand);
+}
+.live-vol-num.level-num input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: right;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+.live-vol-num.level-num > span {
+  color: var(--color-text-tertiary);
 }
 /* Muted and disabled levels share one dimmed look; only disabled refuses the pointer. */
 .vol.muted .level-range {
@@ -1333,77 +1359,12 @@ main {
 
 /* program */
 .program {
-  /* Heights of the meta line and the zoom controls; the Black toast rises above both (inline style in TransportBar). */
-  --meta-h: var(--h-md);
+  /* Heights of the meta line and the zoom controls; the Black toast rises above both. */
+  --meta-h: 32px;
   --zoom-h: 48px;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
-.tally {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  font: 700 12px/1 var(--font-mono);
-  letter-spacing: 0.06em;
-}
-/* Title row: state tag, deck name (truncates), grey "/ Program". The tag never shrinks. */
-.ptitle {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  height: 56px;
-  padding: 0 var(--pad);
-}
-.ptitle .where {
-  min-width: 0;
-  display: flex;
-  font: 400 16px/1.5 var(--font-sans);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.ptitle .where .nm {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  color: var(--text);
-}
-.ptitle .where .sub {
-  flex: none;
-  white-space: pre;
-  color: var(--text-3);
-}
-/* The air event's name (shown while another event is open) gives way before the deck name. */
-.ptitle .where .sub.air {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The monitor and its zoom controls: one box, so a small window can show the controls on hover. */
-.pgm-monitor {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-/* The monitor; its width follows the free height so frame and meta line always fit. */
 .pgm-view {
-  flex: 1;
-  min-height: 0;
   container-type: size;
-  display: grid;
-  place-items: center;
-  padding: 0 var(--pad);
 }
 .pgm-stack {
   /* --cw / --ch: the canvas size, set by Program (defaults 16:9). */
@@ -1415,7 +1376,6 @@ main {
   aspect-ratio: var(--cw, 16) / var(--ch, 9);
   overflow: hidden;
   background: var(--letterbox);
-  border-radius: var(--r);
 }
 /* Rings are overlays, so the slide keeps an exact canvas-aspect box (no black slivers). */
 .screen::after,
@@ -1423,25 +1383,21 @@ main {
   content: '';
   position: absolute;
   inset: 0;
-  border: 1px solid var(--line-hi);
+  border: 1px solid transparent;
   border-radius: inherit;
   pointer-events: none;
 }
-.program:is([data-state='live'], [data-state='frozen'], [data-state='black'], [data-state='kv'])
-  .screen::after {
-  border: 2px solid var(--tally);
+.next-card .slide::after {
+  border-color: var(--line-hi);
 }
-/* Frozen is a dashed frame: a shape, not another hue (one accent colour). */
+.program[data-state='live'] .screen::after {
+  border: 2px solid var(--color-border-brand);
+}
 .program[data-state='frozen'] .screen::after {
-  border-style: dashed;
+  border: 2px dashed var(--color-utility-blue-500);
 }
-/* The word of a held state inside the operator monitor; the output never draws it. */
-.screen-state {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 3;
-  pointer-events: none;
+.program:is([data-state='black'], [data-state='kv']) .screen::after {
+  border: 2px solid var(--color-border-secondary);
 }
 .screen .pgm-layer {
   position: absolute;
@@ -1508,48 +1464,22 @@ main {
 .screen[data-black='true'] .shade {
   opacity: 1;
 }
-/* One meta line: canvas size, transition, what Next takes, what the audience sees. */
+/* One meta line: what the audience sees first, canvas size last; overflow clips cleanly. */
 .pgm-meta {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  flex-wrap: wrap;
   align-content: flex-start;
   height: var(--meta-h);
-  padding: 0 var(--pad);
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: 14px;
-  white-space: nowrap;
 }
-/* Whole items, never half words: what does not fit on the one line wraps below and is clipped. */
 .pgm-meta > * {
   flex: none;
-  line-height: var(--meta-h);
-}
-.pgm-meta .mono {
-  color: var(--text-3);
-  font: 400 12px/var(--meta-h) var(--font-mono);
+  line-height: 20px;
 }
 .pgm-meta .note {
-  font-size: 14px;
-  color: var(--text);
+  font-weight: 500;
+  color: var(--color-text-primary);
 }
-
-/* Transport bar (TransportBar.tsx): one 56px row under the monitor. */
-.transport {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 4px;
-  height: 56px;
-  padding: 0 var(--pad);
-  background: var(--panel);
-  border-top: 1px solid var(--line);
+.pgm-meta .mono {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
 }
 .tbtn {
   height: var(--h-sm);
@@ -1584,36 +1514,7 @@ main {
   color: var(--text-3);
   cursor: not-allowed;
 }
-/* Media bar (MediaBar.tsx): the player row of a video deck, same look as the transport row. */
-.transport.mediabar {
-  height: 48px;
-  gap: 8px;
-  /* The seek time tooltip rises above the bar. */
-  overflow: visible;
-}
-.mediabar .tpos {
-  min-width: 96px;
-}
-/* Seek slider (library Slider): the pointer maps to the whole width of the bar, so a click lands
-   where the pointer is. */
-.mediabar .mseek {
-  flex: 1;
-  min-width: 80px;
-}
-.mseek-tip {
-  position: absolute;
-  bottom: calc(100% + 2px);
-  transform: translateX(-50%);
-  padding: 2px 6px;
-  font-size: 12px;
-  color: var(--text);
-  background: var(--raised);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  pointer-events: none;
-  white-space: nowrap;
-}
-/* Hold buttons (Freeze, KV, Black): default, hover, active, pressed, disabled. */
+/* Hold buttons (legacy) */
 .tbtn.hold {
   padding: 0 12px;
   background: var(--raised);
@@ -1661,96 +1562,7 @@ main {
 .tbtn.hold:disabled svg {
   color: var(--text-3);
 }
-.transport .tpos {
-  margin: 0 4px;
-  font: 600 14px/1 var(--font-mono);
-  color: var(--text);
-  white-space: nowrap;
-}
-.transport .tpos small {
-  font: inherit;
-  font-weight: 500;
-  color: var(--text-3);
-}
-.transport .sepv {
-  width: 1px;
-  height: 24px;
-  margin: 0 12px;
-  background: var(--line-hi);
-  flex: none;
-}
-.transport .spacer {
-  flex: 1;
-  min-width: 0;
-}
-/* The sound end of the row (meter, deck on air, Monitor, mute) stays together, right-aligned. */
-.transport .tsound {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-/* Key caps only where they fit: under 1100px the hold buttons drop theirs; under 960px every
-   key cap goes. */
-@container stage (max-width: 1099px) {
-  .transport .tbtn.hold kbd {
-    display: none !important;
-  }
-}
-@container stage (max-width: 959px) {
-  .transport {
-    gap: 2px;
-    padding: 0 12px;
-  }
-  .transport kbd {
-    display: none !important;
-  }
-  .tbtn.hold {
-    padding: 0 8px;
-  }
-  .transport .sepv {
-    margin: 0 4px;
-  }
-  /* Narrow: the % gives way and the bar stays as wide as it was. */
-  .live-sound .level-num {
-    width: 3ch;
-  }
-  .live-sound .level-num > span {
-    display: none;
-  }
-  .live-sound .field.vol.compact .level {
-    gap: 4px;
-  }
-  .ameter-track {
-    width: 40px;
-  }
-}
-/* Two rows when the controls do not fit one; the sound group moves down. */
-@container stage (max-width: 759px) {
-  .transport {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 56px;
-    padding-block: 6px;
-  }
-}
-/* Narrow Program column (under 520px): smaller gaps and hold padding so the row fits. */
-@container stage (max-width: 519px) {
-  .transport {
-    gap: 2px;
-  }
-  .transport .sepv {
-    margin: 0 2px;
-  }
-  .transport .tpos {
-    margin: 0;
-  }
-  .tbtn.hold {
-    padding: 0 6px;
-    gap: 4px;
-  }
-}
+
 
 /* Section and deck buttons under Up next. */
 .controls-extra {
@@ -3261,38 +3073,8 @@ footer .empty {
   padding: 12px 0 16px;
 }
 
-/* Interact on the operator monitor (Program.tsx). The toggle follows the Prepare switch; the
-   2 px accent ring and the banner say the audience sees the clicks (accent = on air). */
-.pgm-interact-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-sm);
-  padding: 0 12px;
-  font: 600 14px var(--font-sans);
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-.pgm-interact-btn svg {
-  flex: none;
-}
-.pgm-interact-btn:hover {
-  background: var(--raised);
-}
-.pgm-interact-btn[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.pgm-interact-btn[aria-pressed='true']:hover {
-  background: var(--accent-soft-hi);
-}
 .screen[data-interact='true'] {
-  box-shadow: 0 0 0 2px var(--tally);
+  box-shadow: 0 0 0 2px var(--color-border-brand);
 }
 /* Covers the picture while Interact is on: pointer, wheel and keys go to the live page. */
 .pgm-capture {
@@ -3304,32 +3086,6 @@ footer .empty {
 }
 .pgm-capture:focus-visible {
   outline-offset: -2px;
-}
-.pgm-interacting,
-.pgm-interact-note {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 var(--pad) 8px;
-  padding: 6px 12px;
-  border-radius: var(--r-sm);
-  font: 600 14px/1.3 var(--font-sans);
-  color: var(--text);
-}
-.pgm-interacting {
-  background: var(--raised-hi);
-  box-shadow: inset 0 0 0 1px var(--text);
-}
-.pgm-interacting svg {
-  flex: none;
-  color: var(--text);
-}
-.pgm-interact-note {
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
-.pgm-interact-note svg {
-  flex: none;
 }
 
 .prepare-footer {
@@ -3688,56 +3444,6 @@ button > svg,
   color: var(--text);
 }
 
-/* Zoom controls (ZoomControls.tsx): buttons and a hint; wraps when narrow. */
-.pgm-zoom {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px 20px;
-  padding: 8px var(--pad);
-  color: var(--text-2);
-}
-.pgm-zoom-row,
-.pgm-zoom-pad {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.pgm-zoom-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  padding: 0;
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-.pgm-zoom-btn:hover:not(:disabled) {
-  background: var(--raised);
-}
-.pgm-zoom-btn:disabled {
-  color: var(--text-3);
-  border-color: var(--line-hi);
-  opacity: 0.55;
-  cursor: default;
-}
-.pgm-zoom-scale {
-  min-width: 48px;
-  text-align: center;
-  color: var(--text);
-  font: 600 14px/1 var(--font-mono);
-}
-.pgm-zoom-hint {
-  color: var(--text-3);
-  font-size: 12px;
-}
 /* Zoomed monitor: drag to pan. */
 .screen[data-zoomed='true'] {
   cursor: grab;
@@ -3745,78 +3451,6 @@ button > svg,
 }
 .screen[data-zoomed='true'][data-panning='true'] {
   cursor: grabbing;
-}
-@media (max-width: 559px) {
-  .pgm-zoom {
-    flex-direction: column;
-  }
-}
-/* Short windows: the monitor takes the height. The zoom controls float over the bottom of the
-   picture and show on hover or keyboard focus (they stay clickable, a hand over the picture
-   has already revealed them); the chrome rows are one notch smaller. */
-@media (max-height: 760px) {
-  .ptitle {
-    height: 44px;
-  }
-  .program {
-    --meta-h: 32px;
-  }
-  .pgm-zoom {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 5;
-    padding: 6px var(--pad);
-    background: color-mix(in srgb, var(--panel) 88%, transparent);
-    opacity: 0;
-  }
-  .pgm-monitor:hover .pgm-zoom,
-  .pgm-zoom:focus-within {
-    opacity: 1;
-  }
-  .pgm-zoom-hint {
-    display: none;
-  }
-}
-
-/* Program sound meter (AudioMeter.tsx): a thin bar in the transport row, left of the sound buttons. */
-.ameter {
-  flex: none;
-  /* Track and word share one cell: muting never changes the width or height of the bar. */
-  display: inline-grid;
-  place-items: center;
-  margin-right: 4px;
-}
-.ameter > * {
-  grid-area: 1 / 1;
-}
-.ameter-track {
-  display: block;
-  width: 72px;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--raised-hi);
-}
-.ameter-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left center;
-}
-/* Muted: a hatched track with the word on it, so it never depends on colour. */
-.ameter[data-state='muted'] .ameter-track {
-  background: repeating-linear-gradient(135deg, var(--raised-hi) 0 3px, var(--line-hi) 3px 6px);
-}
-.ameter-note {
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--panel);
-  font: 600 11px/1 var(--font-sans);
-  color: var(--text-2);
 }
 
 /* Program zone meter (ZoneMeter.tsx): RMS bar by dBFS zone, held-peak line, scale, CLIP light. */
