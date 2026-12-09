@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { linuxArgs } from './launch-args.mjs'
+import { check, frameTools, isBlack, lum, recorderSrc, sleep } from './frames.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
@@ -15,14 +16,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const shot = path.join(root, '.superpowers/sdd/2026-10-06-ppt-share/task-6-smoke.png')
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-'))
 
-function check(cond, msg) {
-  if (!cond) throw new Error(`ASSERT: ${msg}`)
-  console.log(`ok - ${msg}`)
-}
-
 const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-frames-'))
 const W = 1920
 const H = 1080
+const HDMI_TITLE = 'Bridgecast HDMI'
 
 const launchOptions = {
   args: [...linuxArgs, root],
@@ -39,101 +36,24 @@ const app = await electron.launch(launchOptions)
 await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
+// Program frames of the HDMI window, sampled from its own compositor.
+const { dumpFrame, waitFrame } = frameTools({
+  app,
+  title: HDMI_TITLE,
+  width: W,
+  height: H,
+  saveDir: frameDir
+})
 
 // --- Program output helpers ---
-// Program is read back from the HDMI output window (capturePage: its own
-// compositor). The main flow shows that window on a simulated second display
-// (see startProbe), so one real screen is enough. Points are given in
-// 1920×1080 frame coordinates and scaled to the captured size.
-let dumpSeq = 0
-
-/** Samples [r,g,b] at points of the HDMI window; `save` also writes it as PNG. */
-async function dumpFrame(points, save = false) {
-  // Playwright occasionally reports "Resulting promise was garbage collected"
-  // when a main-process GC hits during evaluate; retry that.
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await dumpFrameOnce(points, save)
-    } catch (e) {
-      if (attempt >= 3 || !/garbage collected/.test(String(e))) throw e
-    }
-  }
-}
-
-async function dumpFrameOnce(points, save) {
-  const f = await app.evaluate(
-    async ({ BrowserWindow }, [title, pts, fw, fh, png]) => {
-      const w = BrowserWindow.getAllWindows().find(
-        (x) => !x.isDestroyed() && x.getTitle() === title
-      )
-      if (!w) return null
-      const img = await w.webContents.capturePage()
-      const { width, height } = img.getSize()
-      if (!width || !height) return null
-      const bmp = img.toBitmap() // BGRA
-      const px = pts.map(([x, y]) => {
-        const sx = Math.min(width - 1, Math.floor((x * width) / fw))
-        const sy = Math.min(height - 1, Math.floor((y * height) / fh))
-        const i = (sy * width + sx) * 4
-        return [bmp[i + 2], bmp[i + 1], bmp[i]]
-      })
-      return { width, height, px, png: png ? img.toPNG().toString('base64') : null }
-    },
-    [HDMI_TITLE, points, W, H, save]
-  )
-  if (!f) return null
-  let file = null
-  if (f.png) {
-    file = path.join(frameDir, `output-${++dumpSeq}.png`)
-    fs.writeFileSync(file, Buffer.from(f.png, 'base64'))
-  }
-  return { file, width: f.width, height: f.height, px: f.px }
-}
-
-const lum = ([r, g, b]) => Math.max(r, g, b)
-const isBlack = (p) => lum(p) <= 8
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+// Program is read back from the HDMI window's own compositor (see frames.mjs);
+// the main flow shows that window on a simulated second display (see startProbe).
 // Slide 2 of sample.pdf has a light-blue background (232,240,255); 1 and 3 are white.
 const blue = (p) => p[0] < 245 && p[2] > 245
 
-/** Polls output frames until `pred(px)` holds; returns the frame. */
-async function waitFrame(points, pred, what, timeout = 5000) {
-  const end = Date.now() + timeout
-  let f = null
-  while (Date.now() < end) {
-    f = await dumpFrame(points)
-    if (f && pred(f.px)) return f
-    await sleep(150)
-  }
-  throw new Error(`ASSERT: ${what} (last frame: ${JSON.stringify(f?.px)})`)
-}
-
 /**
- * Runs in a renderer for `ms`: on every animation frame, records 1 if the
- * topmost visible slide layer has a decoded image, else 0. A 0 on any frame
- * is a black flash between two slides.
+ * Runs `action` (one slide change) and checks Program and HDMI never show a black frame.
  */
-function layerRecorder(sel, ms) {
-  return new Promise((resolve) => {
-    const frames = []
-    const end = performance.now() + ms
-    const tick = () => {
-      // The topmost visible layer covers the rest (it has a black background).
-      const top = [...document.querySelectorAll(sel)]
-        .filter((l) => Number(getComputedStyle(l).opacity) > 0)
-        .pop()
-      const img = top?.querySelector('img')
-      const cv = top?.querySelector('canvas')
-      frames.push((img && img.complete && img.naturalWidth > 0) || (cv && cv.width > 0) ? 1 : 0)
-      if (performance.now() < end) requestAnimationFrame(tick)
-      else resolve(frames)
-    }
-    requestAnimationFrame(tick)
-  })
-}
-const recorderSrc = (sel, ms) => `(${layerRecorder.toString()})(${JSON.stringify(sel)}, ${ms})`
-
-/** Runs `action` (one slide change) and checks Program and HDMI never show a black frame. */
 async function noBlackGap(win, action, what) {
   const ms = 900
   const operator = win.evaluate(recorderSrc('.screen .pgm-layer', ms))
@@ -580,7 +500,6 @@ async function dragAndDropChecks(win, tally, pos, cap) {
 // --- HDMI output (Task 11) ---
 const NO_SECOND =
   'No second display detected. Connect HDMI, then set Windows to Extend mode (Win+P, then Extend).'
-const HDMI_TITLE = 'Bridgecast HDMI'
 const hdmiDebug = () => app.evaluate(() => globalThis.__pptHdmi)
 const hdmiWindows = () =>
   app.evaluate(

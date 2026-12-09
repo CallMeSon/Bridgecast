@@ -58,7 +58,7 @@ export async function waitForOption(trigger, test, timeout = 10_000, reopen = nu
   const end = Date.now() + timeout
   for (;;) {
     // The popover around the select can close while it polls (CI); `reopen` brings it back.
-    if (reopen && (await trigger.count()) === 0) await reopen()
+    if (reopen && !(await trigger.isVisible().catch(() => false))) await reopen()
     const found = (await optionList(trigger)).find(test)
     if (found) return found
     if (Date.now() > end) throw new Error('option not found in the select')

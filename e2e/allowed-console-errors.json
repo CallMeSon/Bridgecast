@@ -1,5 +1,10 @@
 [
   {
+    "suites": ["journey-show.mjs"],
+    "pattern": "^console\\.error: \\[pdf\\] .* took over 3000 ms, showing its poster",
+    "reason": "The owner's large PDF can take longer than the 3 s PDF pending timeout on its first draw; the output falls back to the same page's PNG poster (never black), which the journey accepts, and later draws are vector."
+  },
+  {
     "suites": ["native.mjs"],
     "pattern": "^console\\.error: \\[pdf\\] .* could not be drawn, showing its poster: InvalidPDFException",
     "reason": "e2e/native.mjs deliberately feeds a broken source.pdf and checks that the output falls back to the slide PNG (never black). The renderer reports each page it cannot draw."
