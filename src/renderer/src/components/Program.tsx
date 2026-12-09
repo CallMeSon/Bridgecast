@@ -12,10 +12,11 @@ import { useInstantZoom } from '../use-instant-zoom'
 import type { MonitorSound } from '../use-monitor-sound'
 import { useMonitorZoom } from '../use-monitor-zoom'
 import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-interact'
-import { AlertTriangle, CursorClick01, PresentationChart01 } from './icons'
+import { AlertTriangle, CursorClick01 } from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { MediaBar } from './MediaBar'
 import { audienceNote, standbyCard } from './program-copy'
+import { EndCard } from './Slide'
 import { SlideLayers, type StreamOptions } from './SlideLayers'
 import { TransportBar } from './TransportBar'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
@@ -209,15 +210,7 @@ export function Program({
                     })}
                   />
                 ) : (
-                  <div className="slide end flex h-full w-full items-center justify-center bg-black p-4">
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/30 px-4 text-center">
-                      <PresentationChart01 className="size-7 text-white/55" aria-hidden="true" />
-                      <div className="mt-2 text-lg font-semibold text-white">{standby.title}</div>
-                      {standby.sub && (
-                        <div className="max-w-xs text-sm text-white/70">{standby.sub}</div>
-                      )}
-                    </div>
-                  </div>
+                  <EndCard title={standby.title} sub={standby.sub} />
                 )}
               </div>
               <div className="shade" />
