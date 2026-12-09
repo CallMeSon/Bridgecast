@@ -15,6 +15,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tmpDirs = []
@@ -71,6 +72,7 @@ async function launch() {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(app)
   const errors = []
   const win = await app.firstWindow()
   win.on('pageerror', (e) => errors.push(String(e)))

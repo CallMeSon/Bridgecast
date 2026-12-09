@@ -11,6 +11,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -56,12 +57,15 @@ const server = http.createServer((_req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 
 const APP_PAGE = 'app://bridgecast/index.html'
-const launch = () =>
-  electron.launch(
+const launch = async () => {
+  const app = await electron.launch(
     exe
       ? { executablePath: exe, args: [...linuxArgs], env }
       : { args: [...linuxArgs, root], cwd: root, env }
   )
+  await installConsoleGuard(app)
+  return app
+}
 
 /** The window whose URL passes `pred`; the hidden storage windows come and go before it. */
 const windowWhere = (app, pred, what) =>
