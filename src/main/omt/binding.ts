@@ -1,4 +1,3 @@
-import { existsSync } from 'fs'
 import { join } from 'path'
 import { createRequire } from 'module'
 import type KoffiModule from 'koffi'
@@ -52,6 +51,7 @@ type Koffi = typeof KoffiModule
 // inside loadLibomt instead of breaking the import of this module.
 const defaultKoffi = (): Koffi => createRequire(__filename)('koffi') as Koffi
 
+const keepAlive: unknown[] = [] // libvmx handles stay referenced so they are never unloaded
 let structsDefined = false
 function defineStructs(koffi: Koffi): void {
   if (structsDefined) return // koffi rejects a second definition of a named type
@@ -61,8 +61,8 @@ function defineStructs(koffi: Koffi): void {
 
 /**
  * Loads libomt through koffi. Throws OmtLoadError when the library or a symbol
- * is missing. libvmx is loaded by libomt itself at runtime, so it must sit
- * next to libomt.
+ * is missing. libvmx is preloaded because libomt resolves it by bare name at
+ * first send and the Windows DLL search does not include resources/omt.
  *
  * NOTE: frames are sent with Timestamp = -1, so `omt_send` throttles and
  * blocks for about 1/fps per call. sendVideo/sendAudio call it synchronously;
@@ -78,8 +78,8 @@ export function loadLibomt(dir: string, loadKoffi: () => Koffi = defaultKoffi): 
   }
   try {
     const koffi = loadKoffi()
+    keepAlive.push(koffi.load(join(dir, libName('libvmx'))))
     const lib = koffi.load(join(dir, libName('libomt')))
-    if (!existsSync(join(dir, libName('libvmx')))) throw new Error(`${libName('libvmx')} missing`)
     defineStructs(koffi)
     fns = {
       create: lib.func('void *omt_send_create(const char *name, int quality)'),

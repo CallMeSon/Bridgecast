@@ -15,6 +15,18 @@ async function open(trigger) {
 
 async function close(trigger) {
   if ((await trigger.getAttribute('aria-expanded')) === 'true') {
+    // Escape with focus still on the trigger would close the popover around the list too
+    // (OutputMenu takes the key); wait until focus is inside the open list.
+    await trigger
+      .page()
+      .waitForFunction(
+        () => !!document.activeElement?.closest('[data-slot=select-content]'),
+        null,
+        {
+          timeout: 2000
+        }
+      )
+      .catch(() => {})
     await trigger.page().keyboard.press('Escape')
   }
   await list(trigger).waitFor({ state: 'detached' })
@@ -42,9 +54,11 @@ export async function optionList(trigger) {
 }
 
 /** Waits until an option satisfies `test` (the list is filled by a later event). */
-export async function waitForOption(trigger, test, timeout = 10_000) {
+export async function waitForOption(trigger, test, timeout = 10_000, reopen = null) {
   const end = Date.now() + timeout
   for (;;) {
+    // The popover around the select can close while it polls (CI); `reopen` brings it back.
+    if (reopen && !(await trigger.isVisible().catch(() => false))) await reopen()
     const found = (await optionList(trigger)).find(test)
     if (found) return found
     if (Date.now() > end) throw new Error('option not found in the select')

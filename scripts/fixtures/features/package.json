@@ -1,0 +1,5 @@
+{
+  "scripts": {
+    "test:e2e:all": "node e2e/fake.mjs"
+  }
+}

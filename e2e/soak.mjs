@@ -15,6 +15,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -66,6 +67,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 const errors = []
 
 /** Per-process memory/CPU and per-window DOM counters; `gc` collects garbage first. */

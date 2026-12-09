@@ -12,6 +12,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layout-'))
@@ -58,6 +59,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 const win = await app.firstWindow()
 const pageErrors = []
 win.on('pageerror', (e) => pageErrors.push(String(e)))
@@ -1273,6 +1275,17 @@ try {
     await win.getByRole('tab', { name: 'Audio' }).click({ timeout: SHORT_WAIT })
     await win.getByTestId('mixer-deck-gear').first().click({ timeout: SHORT_WAIT })
     await win.getByTestId('deck-sound').waitFor({ timeout: SHORT_WAIT })
+    // Let the popover finish its first positioning before measuring it.
+    await win
+      .waitForFunction(
+        () => {
+          const r = document.querySelector('[data-testid=deck-sound]')?.getBoundingClientRect()
+          return !!r && r.bottom <= innerHeight && r.right <= innerWidth
+        },
+        null,
+        { timeout: 3000 }
+      )
+      .catch(() => {})
     await sleep(250)
     const box = await win.evaluate(() => {
       const e = document.querySelector('[data-testid=deck-sound]')

@@ -1,0 +1,55 @@
+---
+name: bridgecast-workflow
+description: Use for any code change in Bridgecast — bug fixes, new features, behavior changes, UI updates, or feature removals. Enforces FEATURES.md verification and the PR template.
+---
+
+# Bridgecast Workflow
+
+Follow this order for every code change. Never bypass `npm run check:features`, typecheck, tests, or lint.
+
+## 1. Classify the change
+
+| Change type | Before coding | Required in PR |
+|---|---|---|
+| Bug fix | Find the affected `FEATURES.md` entry | Failing regression test first; update `Tests` if a new test is added |
+| Behavior change / spec deviation | Update spec + `FEATURES.md` first, **get owner approval**, then code | Update entry and add a `Changed` line in the same PR |
+| New feature | Worker Brief + new `F-nnn` entry (`Status: active`) | New test referenced by the entry |
+| UI only | Find `FEATURES.md` entries on that screen; load `bridgecast-ui` | Light & dark screenshots; screen e2e checks pass |
+| Feature removal | **Explicit owner approval** | Mark entry `Status: removed` with `Removed: <date>, approved by owner (...)` |
+| Non-behavior (refactor, tooling, docs) | — | CI `check` green; `Features touched: None` |
+
+## 2. Execute in order
+
+1. **Classify** the change using the table above.
+2. **Read `FEATURES.md`** for every feature in the files or screens you touch before editing code.
+3. **Stop on behavior change or removal**: if the change alters or removes recorded behavior in `FEATURES.md`, stop and get owner approval before coding. Never change or drop recorded behavior silently.
+4. **Implement**:
+   - Keep changes minimal; preserve `AGENTS.md` invariants (never black, never desktop, dark palette Tuning B).
+   - For any `src/renderer/` UI change, load `.claude/skills/bridgecast-ui/SKILL.md`.
+5. **Verify** before committing or claiming done:
+   - Run tests referenced by every touched `FEATURES.md` entry.
+   - Run `npm run check:features`, `npm run typecheck`, `npm test`, and `npm run lint`.
+   - For UI changes, run the `bridgecast-ui` verification steps (light/dark screenshots + screen e2e).
+6. **Update `FEATURES.md`** in the same commit: update `Code` if files moved/deleted, add new `Tests`, and append a `Changed` line for approved behavior changes.
+7. **Fill `.github/pull_request_template.md`**:
+   - First line: `Fixes #n`, `Part of #n`, or `Related to #n` when an issue applies.
+   - List every touched `F-nnn` ID under `## Features touched` (or `None`).
+   - End `## Verification` with `Not checked: ...` naming everything you did not run (e.g., Windows-only hardware/installer checks). Never report unverified behavior as done.
+
+## 3. Acceptance criteria format (`docs/features/<area>.md`)
+
+When an area file starts with `<!-- acceptance: required -->`, every entry replaces `Behavior` with `Acceptance`:
+
+```markdown
+- Acceptance:
+  - AC-005.1 Given a slide is LIVE, when the operator presses B, then the output shows black and the tally reads BLACK. [auto: smoke › "B turns the output black"]
+  - AC-005.2 (Windows) Given a web page not Ready, when Black turns off, then it is refused. [manual: test-checklist › "Deck web (browser source)"]
+```
+
+- **IDs**: `AC-<feature number>.<n>` (`F-000` uses `AC-000.n`), never reused; removed ACs stay with `(removed <date>, approved by owner)`.
+- **Platform**: optional `(Windows)` / `(Linux)` / `(macOS)` prefix only when not all three platforms.
+- **Tags** (at least one required per AC):
+  - `[auto: <suite> › "<check message>"]` — suite must be in `package.json` `test:e2e:all`.
+  - `[auto-blocked: #n]` — required when `auto` points to a suite in `docs/superpowers/plans/README.md` Blocked e2e suites.
+  - `[manual: test-checklist › "<## heading>"]` — heading must exist in `docs/test-checklist.md`.
+  - `[none]` — unverified test backlog (counted per area by `npm run check:features`).

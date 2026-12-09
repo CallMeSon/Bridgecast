@@ -2,6 +2,12 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.4.1] - 2026-12-07
+
+### Fixed
+
+- Windows, OMT output: receivers now receive video frames instead of a black picture. Bridgecast now preloads `libvmx.dll` from `resources/omt` before `libomt.dll` so `libomt` does not fail to resolve it on the first send.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added

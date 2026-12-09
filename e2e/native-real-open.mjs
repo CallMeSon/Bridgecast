@@ -17,6 +17,7 @@ import * as path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 if (process.platform !== 'win32') {
   console.log('Windows only.')
@@ -103,6 +104,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 let stderrBuf = ''
 app.process()?.stderr?.on('data', (chunk) => {
   stderrBuf += String(chunk)

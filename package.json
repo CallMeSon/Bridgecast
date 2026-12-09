@@ -1,6 +1,6 @@
 {
   "name": "bridgecast",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Bridgecast: slide deck output to a second display (HDMI)",
   "main": "./out/main/index.js",
   "author": "Bridgecast",
@@ -13,6 +13,7 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "start": "electron-vite preview",
     "test": "vitest run",
+    "check:features": "node scripts/check-features.mjs",
     "dev": "electron-vite dev -- --ozone-platform=x11",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps",
@@ -38,6 +39,7 @@
     "test:e2e:native": "electron-vite build && node e2e/native.mjs",
     "test:e2e:web-bridge": "electron-vite build && node e2e/web-bridge.mjs",
     "test:e2e:web-bridge:real": "electron-vite build && node e2e/web-bridge-real.mjs",
+    "test:e2e:web-bridge:canvas": "electron-vite build && node e2e/web-bridge-canvas-real.mjs",
     "test:e2e:clicker": "electron-vite build && node e2e/clicker.mjs",
     "test:e2e:settings": "electron-vite build && node e2e/settings.mjs",
     "test:e2e:mixer": "electron-vite build && node e2e/mixer.mjs",
@@ -45,7 +47,9 @@
     "test:e2e:popout": "electron-vite build && node e2e/popout.mjs",
     "test:e2e:layouts": "electron-vite build && node e2e/layouts.mjs",
     "test:e2e:dock": "electron-vite build && node e2e/dock.mjs",
-    "test:e2e:all": "electron-vite build && node e2e/smoke.mjs && node e2e/network.mjs && node e2e/web.mjs && node e2e/media.mjs && node e2e/web-bridge.mjs && node e2e/native.mjs && node e2e/settings.mjs && node e2e/layout.mjs && node e2e/dock.mjs && node e2e/popout.mjs && node e2e/layouts.mjs && node e2e/tour.mjs && node e2e/update.mjs && node e2e/new-event.mjs && node e2e/clicker.mjs && node e2e/mixer.mjs && node e2e/app-scheme.mjs",
+    "test:e2e:all": "electron-vite build && node e2e/smoke.mjs && node e2e/network.mjs && node e2e/web.mjs && node e2e/web-bridge.mjs && node e2e/native.mjs && node e2e/journey-show.mjs",
+    "test:e2e:all:windows": "electron-vite build && node e2e/smoke.mjs && node e2e/network.mjs && node e2e/web.mjs && node e2e/web-bridge.mjs && node e2e/native.mjs",
+    "test:e2e:blocked": "electron-vite build && node e2e/settings.mjs && node e2e/dock.mjs && node e2e/popout.mjs && node e2e/layout.mjs && node e2e/layouts.mjs && node e2e/tour.mjs && node e2e/update.mjs && node e2e/new-event.mjs && node e2e/clicker.mjs && node e2e/mixer.mjs && node e2e/app-scheme.mjs && node e2e/media.mjs",
     "test:e2e:native:open": "electron-vite build && node e2e/native-real-open.mjs",
     "test:e2e:native:win": "electron-vite build && node e2e/native-real.mjs",
     "test:packaged": "node e2e/packaged.mjs",
@@ -54,7 +58,9 @@
     "release:win": "node scripts/release.mjs --win --publish",
     "release:linux": "node scripts/release.mjs --linux --publish",
     "test:e2e:new-event": "electron-vite build && node e2e/new-event.mjs",
-    "gallery:capture": "node scripts/gallery-capture.mjs"
+    "gallery:capture": "node scripts/gallery-capture.mjs",
+    "test:e2e:journey": "electron-vite build && node e2e/journey-show.mjs",
+    "test:e2e:real-media": "electron-vite build && node e2e/journey-show.mjs --real-media"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
