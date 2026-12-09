@@ -83,8 +83,22 @@ export function HeaderOutput({
     if (!open) return
     // Capture on window: runs before Home's and the console's bubbling key listeners.
     const keys = (e: KeyboardEvent): void => {
-      if (e.key === 'Tab') return
       const t = e.target as HTMLElement | null
+      if (e.key === 'Tab') {
+        // The popover is manually anchored and rendered in a portal, so it is not the next
+        // DOM stop after its chip. Keep keyboard users moving into its first control.
+        if (!e.shiftKey && t === restore.current) {
+          const first = document.querySelector<HTMLElement>(
+            '[data-testid="output-popover"] button:not([disabled]), [data-testid="output-popover"] [role="combobox"]:not([aria-disabled="true"])'
+          )
+          if (first) {
+            e.preventDefault()
+            e.stopPropagation()
+            first.focus()
+          }
+        }
+        return
+      }
       // A select inside owns its keys: its open list (in the body, outside this popover) takes
       // all of them, its trigger all but Escape, which closes the popover as before.
       if (t?.closest?.('[data-slot=select-content]')) return
@@ -252,6 +266,7 @@ export function HeaderOutput({
       statusWord={statusWord}
       density={density}
       isPressed={isOpen(id)}
+      isExpanded={isOpen(id)}
       ariaLabel={ariaLabel}
       testId={`output-chip-${id}`}
       tooltipDescription={tip}

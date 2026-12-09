@@ -142,16 +142,16 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 ## Do not
 
-### Approved exceptions to verbatim CLI files
-
-- `src/renderer/src/components/ui-v2/base/toggle/toggle.tsx` — changed only the off-state track edge to a 1 px `border-control` ring (owner, 2026-12-09), to meet the 3:1 control-edge contrast requirement in both themes.
-
 - **No arbitrary Tailwind values** (such as `p-[13px]`, `text-[15px]`, `rounded-[10px]`) — use the Untitled spacing, type, and radius tokens (guard test).
 - **No gradients or non-token shadows** (`bg-gradient-*`, `bg-linear-*`, `linear-gradient(...)`, `shadow-[...]`) — use flat semantic surfaces and the Untitled shadow scale (guard test).
 - **No cards inside panels** — panels are flat; lists and strips fill the panel edge to edge and content keeps the panel inset.
 - **No extra explanatory text** — keep labels terse; do not add filler subtitles, helper paragraphs, or redundant descriptions.
 - **No icons on every label** — use icons where they carry quick recognition or action affordance, not as decoration beside every heading or form label.
 - **No radius above the token** — stay within the defined radius scale (`radius-md` 6, `radius-lg` 8, `radius-xl` 12, `radius-2xl` 16, pill 9999).
+
+## Approved exceptions to verbatim CLI files
+
+- `src/renderer/src/components/ui-v2/base/toggle/toggle.tsx` — changed only the off-state track edge to a 1 px `border-control` ring (owner, 2026-12-09), to meet the 3:1 control-edge contrast requirement in both themes.
 
 ## Components
 
