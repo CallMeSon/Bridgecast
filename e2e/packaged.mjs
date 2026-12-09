@@ -6,6 +6,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const exe = path.join(root, 'dist/win-unpacked/Bridgecast.exe')
@@ -22,6 +23,7 @@ const app = await electron.launch({
   executablePath: exe,
   env: { ...process.env, PPT_SHARE_USER_DATA: userData, PPT_SKIP_HOME: '1', PPT_SKIP_TOUR: '1' }
 })
+await installConsoleGuard(app)
 let failed = false
 try {
   const win = await app.firstWindow()

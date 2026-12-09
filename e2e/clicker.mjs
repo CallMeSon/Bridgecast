@@ -6,6 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 let userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-clicker-'))
@@ -14,8 +15,8 @@ const check = (c, m) => {
   console.log(`${c ? 'ok' : 'FAIL'} - ${m}`)
   if (!c) failed++
 }
-const launch = (extra = {}) =>
-  electron.launch({
+const launch = async (extra = {}) => {
+  const app = await electron.launch({
     args: [...linuxArgs, root],
     cwd: root,
     env: {
@@ -31,6 +32,9 @@ const launch = (extra = {}) =>
       ...extra
     }
   })
+  await installConsoleGuard(app)
+  return app
+}
 let app = await launch()
 const hookPress = (vk) => app.evaluate((_e, k) => globalThis.__pptKeyHook.press(k), vk)
 const status = () => app.evaluate(() => globalThis.__pptClicker.status())

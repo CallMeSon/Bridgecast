@@ -9,6 +9,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OMT_TITLE = 'Bridgecast OMT'
@@ -68,6 +69,7 @@ async function scenario(omtOn) {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(app)
   const logs = []
   try {
     const win = await app.firstWindow()
