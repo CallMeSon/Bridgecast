@@ -22,23 +22,28 @@ interface Props {
 export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): React.JSX.Element {
   const [asking, setAsking] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
+  const legacy = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
   // Focus goes back to the button only when the question is dismissed, not when it is confirmed
   // (the button leaves with the show).
   const restore = useRef(false)
 
-  const trigger = (
-    <span ref={root} className={popover ? 'offair-pop flex' : 'flex'}>
-      <OffAirChip
-        isOnAir
-        testId={testId}
-        onPress={() => {
-          restore.current = false
-          setAsking(true)
-        }}
-      />
+  const open = (): void => {
+    restore.current = false
+    setAsking(true)
+  }
+  // The header wears the UI v2 destructive chip; Home keeps its own button (Phase 4 rebuilds it).
+  const trigger = popover ? (
+    <span ref={root} className="offair-pop flex">
+      <OffAirChip isOnAir testId={testId} onPress={open} />
     </span>
+  ) : (
+    <Button ref={legacy} variant="destructive" size="default" data-testid={testId} onClick={open}>
+      Off air
+    </Button>
   )
+  const triggerElement = (): HTMLElement | null =>
+    popover ? (root.current?.querySelector('button') ?? null) : legacy.current
   return (
     <>
       {trigger}
@@ -53,7 +58,7 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
       >
         <DialogContent
           initialFocus={cancel}
-          finalFocus={() => (restore.current ? (root.current?.querySelector('button') ?? false) : false)}
+          finalFocus={() => (restore.current ? (triggerElement() ?? false) : false)}
           data-testid={`${testId}-confirm`}
         >
           <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>

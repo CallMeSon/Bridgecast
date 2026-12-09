@@ -100,7 +100,7 @@ export function HeaderStatusChip({
           size="sm"
           aria-hidden="true"
           className={cx(
-            'absolute -top-0.5 -right-0.5 rounded-full ring-2 ring-bg-primary',
+            'absolute -top-0.5 -right-0.5 size-3 rounded-full ring-2 ring-bg-primary',
             DOT_STATUS_CLASS[status]
           )}
         />

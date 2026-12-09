@@ -112,7 +112,8 @@ export function HeaderOutput({
     const button = el.closest('button') ?? el
     const r = button.getBoundingClientRect()
     restore.current = button instanceof HTMLButtonElement ? button : null
-    setOpen({ id, at: { x: r.left, y: r.bottom } })
+    // A second press on the same chip closes its popover, like the old trigger.
+    setOpen((cur) => (cur?.id === id ? null : { id, at: { x: r.left, y: r.bottom } }))
   }
 
   const isOpen = (id: ChipId): boolean => open?.id === id
