@@ -47,7 +47,7 @@ Source of truth for every free Untitled UI React component (`@untitledui` / `htt
 | `slider` | base | `in repo` (`src/renderer/src/components/ui-v2/base/slider/slider.tsx`; vertical fader wrapper `ui-v2/fader.tsx`) | Master and deck volume faders (Audio mixer, Deck sound popover), Program zoom slider |
 | `tags` | base | `not used` — removable tag chips; Bridgecast uses `badges` for status | — |
 | `textarea` | base | `available` (`npx untitledui@latest add textarea`) | Multi-line text input if speaker notes or event description editing is added |
-| `toggle` | base | `in repo` (`src/renderer/src/components/ui-v2/base/toggle/toggle.tsx`) | Settings switches (OMT/NDI enable, per-event canvas override, clicker, Chrome backend) |
+| `toggle` | base | `in repo` (`src/renderer/src/components/ui-v2/base/toggle/toggle.tsx`; owner-approved off-state edge update, 2026-12-09) | Settings switches (OMT/NDI enable, per-event canvas override, clicker, Chrome backend) |
 | `tooltip` | base | `in repo` (`src/renderer/src/components/ui-v2/base/tooltip/tooltip.tsx`) | Icon-only control tooltips and keyboard shortcut hints |
 
 ## Application components
