@@ -47,6 +47,8 @@ export interface HdmiDebug {
   exists: boolean
   ready: boolean
   visible: boolean
+  /** A crashed window is still on screen as the cover until the rebuilt one shows. */
+  covered: boolean
   focusable: boolean
   bounds: Bounds | null
   creates: number
@@ -93,6 +95,8 @@ export class HdmiOutput {
   private settledListener: ((deckId: string | null) => void) | null = null
   /** Bumped by every show, so a hide that waited for the shows to move back is dropped when the output came back. */
   private showSeq = 0
+  /** A crashed window that was on screen: stays up as the cover (its last frame) until the rebuilt window is shown. */
+  private cover: BrowserWindow | null = null
 
   /**
    * @param onRetarget called when the output display was re-matched under a
@@ -230,6 +234,7 @@ export class HdmiOutput {
       exists: !!w,
       ready: this.ready,
       visible: !!w?.isVisible(),
+      covered: !!this.cover && !this.cover.isDestroyed() && this.cover.isVisible(),
       focusable: !!w?.isFocusable(),
       bounds: w ? w.getBounds() : null,
       creates: this.creates,
@@ -246,6 +251,7 @@ export class HdmiOutput {
     screen.removeListener('display-metrics-changed', this.onScreen)
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.restartTimer = null
+    this.dropCover()
     if (this.operatorTimer) clearTimeout(this.operatorTimer)
     this.operatorTimer = null
     this.destroyWindow()
@@ -267,8 +273,12 @@ export class HdmiOutput {
       this.operatorDisplayId()
     )
     this.memo = plan.memo
+    // No display to cover (removed, operator's, disabled): the cover goes too.
+    if (plan.targetId === null) this.dropCover()
     this.run(plan, w)
-    this.setStatus(plan.status)
+    // Rebuilding behind a visible cover still counts as showing (desktop guard stays on).
+    const covered = !!this.cover && plan.status.state === 'hidden' && plan.targetId !== null
+    this.setStatus(covered ? { state: 'showing' } : plan.status)
     if (plan.targetId !== null && plan.targetId !== this.hdmi.displayId) {
       this.hdmi = { ...this.hdmi, displayId: plan.targetId }
       this.onRetarget(plan.targetId)
@@ -295,6 +305,7 @@ export class HdmiOutput {
         place(w, this.placeFor(a.bounds))
         this.showSeq++
         this.placeOn(a.bounds)
+        this.dropCover() // the rebuilt window is on top and ready
         return
       case 'setBounds':
         if (w) place(w, this.placeFor(a.bounds))
@@ -386,13 +397,30 @@ export class HdmiOutput {
 
   private scheduleRestart(dead: BrowserWindow): void {
     if (this.quitting || this.restartTimer) return
-    // Hide the dead window at once (it would show a frozen or sad page).
-    if (!dead.isDestroyed()) dead.hide()
+    // Never the desktop: a dead window that is on screen stays up (its last
+    // frame) until the rebuilt one is ready. Not ready, so no display event
+    // can plan a show for it.
+    if (this.win === dead) this.ready = false
+    if (!dead.isDestroyed() && dead.isVisible()) {
+      this.dropCover()
+      this.cover = dead
+    }
     this.restartTimer = setTimeout(() => {
       this.restartTimer = null
-      if (this.win === dead) this.destroyWindow()
+      if (this.win === dead) {
+        if (this.cover === dead) this.win = null
+        else this.destroyWindow()
+      }
       this.reconcile()
     }, RESTART_DELAY_MS)
+  }
+
+  private dropCover(): void {
+    const c = this.cover
+    this.cover = null
+    if (!c) return
+    if (this.win === c) this.destroyWindow()
+    else if (!c.isDestroyed()) c.destroy()
   }
 
   private destroyWindow(): void {
