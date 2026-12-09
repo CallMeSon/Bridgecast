@@ -9,6 +9,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -65,6 +66,7 @@ async function launch(userData) {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(app)
   app.on('window', (p) => p.on('pageerror', (e) => pageErrors.push(String(e).slice(0, 200))))
   win = await app.firstWindow()
   win.on('pageerror', (e) => pageErrors.push(String(e).slice(0, 200)))
