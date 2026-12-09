@@ -46,6 +46,9 @@
   - AC-040.18 Given a switch value that is not true or false, or a key value that is not a list, is
     saved, then main refuses it with "The clicker setting is not valid. Reload the app, then try
     again." or "The clicker keys are not valid. Reload the app, then try again." [none]
+  - AC-040.19 Given the keys are claimed by global shortcuts, when the Program goes Off air or a
+    Bridgecast window takes focus and a claimed key is pressed before the next sync, then the press
+    re-checks the same gate as the keyboard hook and does not step the Program. [none]
 - Code: src/main/clicker.ts, src/shared/clicker.ts, src/renderer/src/components/ClickerSection.tsx
 - Tests:
   - src/main/clicker.test.ts
@@ -53,6 +56,8 @@
   - e2e/clicker.mjs › "off air in the background: keys are not claimed"
 - Manual: docs/test-checklist.md › "Clicker saat Bridgecast di latar belakang (Windows)"
 - Spec: docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md
+- Changed:
+  - 2026-12-09 global-shortcut presses re-check the on-air/focus gate (#44)
 
 ### F-041 Exclusive clicker keys (Windows keyboard hook)
 - Status: windows-only
