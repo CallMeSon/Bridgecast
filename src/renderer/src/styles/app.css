@@ -1674,34 +1674,115 @@ main {
   font-size: 12px;
 }
 
-/* next */
-.next-pos {
-  font: 600 14px var(--font-mono);
-  color: var(--accent-ink);
+/* Up next: preview scales with the available dock panel height. */
+.up-next-panel {
+  height: 100%;
+}
+.up-next-section {
+  height: 100%;
+  min-height: 0;
+  container: up-next / size;
+}
+.up-next.sb {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
 }
 .next-card {
+  height: auto;
+  min-height: 0;
+  align-self: start;
+}
+.up-next-card {
+  height: auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.next-card .slide {
-  height: auto;
-  aspect-ratio: 16/9;
-  border-radius: var(--r);
+.up-next-preview {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-height: 0;
+  justify-content: center;
+  align-items: flex-start;
 }
-.nextmeta {
+.next-card .slide {
+  width: 100%;
+  height: auto;
+  flex: none;
+  aspect-ratio: 16/9;
+  border-radius: var(--radius-lg);
+}
+.up-next-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+.up-next-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
-.nextmeta .t {
+.up-next-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-text-primary);
   font-size: 14px;
   font-weight: 600;
+}
+.up-next-position {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.up-next-card .cap {
+  min-height: 1.4em;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.up-next-card .cap strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.up-next-deck-button {
+  width: 100%;
+  min-width: 0;
+}
+@container up-next (max-height: 300px) {
+  .up-next-preview .slide {
+    width: 88%;
+  }
+  .up-next-badge {
+    left: calc(6% + 8px);
+  }
+}
+@container up-next (max-height: 260px) {
+  .up-next-card {
+    gap: 8px;
+  }
+  .up-next-preview .slide {
+    width: 70%;
+  }
+  .up-next-badge {
+    left: calc(15% + 8px);
+  }
+}
+@container up-next (max-height: 220px) {
+  .up-next-preview .slide {
+    width: 56%;
+  }
+  .up-next-badge {
+    left: calc(22% + 8px);
+  }
 }
 /* Until the first slide has decoded (e.g. coming from the end card) the card shows the
    placeholder, never the letterbox black; decoded layers are opaque and cover it. */
@@ -1721,18 +1802,6 @@ main {
   border: 2px solid var(--accent);
 }
 /* Caption sentences are prose: sans, wrapping at word boundaries. */
-.next-card .cap {
-  min-height: 1.4em;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-2);
-  text-wrap: pretty;
-}
-.next-card .cap strong {
-  font-weight: 600;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
 .notes p {
   font-size: 16px;
   line-height: 1.5;
