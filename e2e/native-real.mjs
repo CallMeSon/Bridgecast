@@ -13,6 +13,7 @@ import * as path from 'node:path'
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = process.env.OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'native-win-'))
@@ -48,6 +49,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 const win = await app.firstWindow()
 win.on('pageerror', (e) => console.log('PAGEERROR', String(e)))
 await win.waitForSelector('.app')

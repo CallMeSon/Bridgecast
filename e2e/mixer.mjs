@@ -9,6 +9,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { linuxArgs } from './launch-args.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -49,6 +50,7 @@ const app = await electron.launch({
     ELECTRON_RENDERER_URL: ''
   }
 })
+await installConsoleGuard(app)
 try {
   // Console warnings and errors of every window, to prove the limiter path logs nothing.
   await app.evaluate(({ app: a }) => {
