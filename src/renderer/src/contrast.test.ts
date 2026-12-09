@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   ACCENT_IDS,
@@ -46,6 +47,79 @@ const RED = {
   500: '#ef4444',
   600: '#dc2626'
 } as const
+
+// Token values are read from the stylesheet itself so these pairs cannot drift from it.
+const THEME_CSS = readFileSync(new URL('./styles/untitled-theme.css', import.meta.url), 'utf8')
+
+interface CssBlock {
+  selectors: string[]
+  declarations: Map<string, string>
+}
+
+/** Splits a stylesheet into blocks (nested ones included), keeping each block's own declarations. */
+function parseCssBlocks(css: string): CssBlock[] {
+  const source = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks: CssBlock[] = []
+  const stack: CssBlock[] = []
+  let header = ''
+  for (const ch of source) {
+    if (ch === '{') {
+      const block: CssBlock = {
+        selectors: header
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        declarations: new Map()
+      }
+      blocks.push(block)
+      stack.push(block)
+      header = ''
+    } else if (ch === '}') {
+      stack.pop()
+      header = ''
+    } else if (ch === ';') {
+      const match = /^(--[\w-]+)\s*:\s*([\s\S]+)$/.exec(header.trim())
+      if (match) stack[stack.length - 1]?.declarations.set(match[1], match[2].trim())
+      header = ''
+    } else {
+      header += ch
+    }
+  }
+  return blocks
+}
+
+/**
+ * Declarations that apply in `theme`: the root `@theme` block plus that theme's override blocks,
+ * later blocks winning. Accent-specific blocks are skipped (the default accent is orange).
+ */
+function themeTokens(theme: Theme): Map<string, string> {
+  const tokens = new Map<string, string>()
+  for (const block of parseCssBlocks(THEME_CSS)) {
+    const applies = block.selectors.some(
+      (s) =>
+        s.startsWith('@theme') ||
+        (s.includes(`[data-theme='${theme}']`) && !s.includes('[data-accent'))
+    )
+    if (!applies) continue
+    for (const [name, value] of block.declarations) tokens.set(name, value)
+  }
+  return tokens
+}
+
+/** Follows `var(--token)` chains; throws when a token is missing or circular. */
+function tokenValue(tokens: Map<string, string>, name: string): string {
+  const seen = new Set<string>()
+  let current = name
+  while (!seen.has(current)) {
+    seen.add(current)
+    const raw = tokens.get(current)
+    if (raw === undefined) throw new Error(`missing ${current} in untitled-theme.css`)
+    const alias = /^var\(\s*(--[\w-]+)\s*\)$/.exec(raw.trim())
+    if (!alias) return raw.trim()
+    current = alias[1]
+  }
+  throw new Error(`circular token ${name} in untitled-theme.css`)
+}
 
 describe('contrast math', () => {
   it('computes WCAG extremes and mid-grey luminance', () => {
@@ -186,5 +260,35 @@ describe('Untitled UI preset contrast', () => {
     // Confirm the immediately lighter/darker neutral steps fall below 3:1
     expect(contrast(NEUTRAL[400], UNTITLED_PANEL.light)).toBeLessThan(UI_CONTRAST_MIN)
     expect(contrast(NEUTRAL[600], UNTITLED_PANEL.dark)).toBeLessThan(UI_CONTRAST_MIN)
+  })
+})
+
+describe('untitled-theme.css token pairs', () => {
+  it('passes >= 3:1 for border-primary against panel and page in both themes', () => {
+    for (const theme of THEMES) {
+      const tokens = themeTokens(theme)
+      // The parser must resolve each theme's own surfaces, not a neighbour's.
+      expect(tokenValue(tokens, '--bc-card')).toBe(UNTITLED_PANEL[theme])
+      expect(tokenValue(tokens, '--bc-page')).toBe(UNTITLED_PAGE[theme])
+      const border = tokenValue(tokens, '--color-border-primary')
+      expect(contrast(border, tokenValue(tokens, '--bc-card'))).toBeGreaterThanOrEqual(
+        UI_CONTRAST_MIN
+      )
+      expect(contrast(border, tokenValue(tokens, '--bc-page'))).toBeGreaterThanOrEqual(
+        UI_CONTRAST_MIN
+      )
+    }
+  })
+
+  it('passes >= 4.5:1 for white text on bg-error-solid and its hover in both themes', () => {
+    for (const theme of THEMES) {
+      const tokens = themeTokens(theme)
+      expect(
+        contrast('#ffffff', tokenValue(tokens, '--color-bg-error-solid'))
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST_MIN)
+      expect(
+        contrast('#ffffff', tokenValue(tokens, '--color-bg-error-solid_hover'))
+      ).toBeGreaterThanOrEqual(TEXT_CONTRAST_MIN)
+    }
   })
 })

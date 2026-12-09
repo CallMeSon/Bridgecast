@@ -30,7 +30,7 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 | `text-brand-secondary` | brand-700 | neutral-300 |
 | `text-error-primary` | red-600 | red-400 |
 | `fg-primary` / `fg-secondary` / `fg-tertiary` / `fg-quaternary` | neutral-900 / 700 / 600 / 400 | white / neutral-300 / 400 / 600 |
-| `border-primary` (inputs) | neutral-300 | neutral-700 |
+| `border-primary` (inputs) | neutral-500 | neutral-500 |
 | `border-control` (control edges >= 3:1 vs panel and page: inputs, selects, unchecked checkbox/radio, off toggle) | neutral-500 | neutral-500 |
 | `border-secondary` (dividers, tab bar line) | neutral-200 | neutral-800 |
 | `border-secondary_alt` (panel and card ring) | `rgb(0 0 0 / 0.1)` | neutral-800 |
@@ -44,7 +44,7 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 - Primary button, selected states, LIVE badge, active tab underline: `bg-brand-solid`. Default orange and `sand` remap `bg-brand-solid` to `brand-700` (hover `brand-800`) in both light and dark themes because white text on orange `brand-600` (`#e04f16`, 3.96:1) and sand `brand-600` (`#d97706`, 3.19:1) falls below the 4.5:1 AA text contrast requirement (`brand-700` gives 5.77:1 orange / 5.02:1 sand). The `violet`, `blue`, and `rose` presets use `brand-600` (hover `brand-700`) in both themes, all >= 4.5:1 against white.
 - Accent presets (Settings > Appearance) recolour this brand scale: default orange `#e04f16`, then `#7c3aed`, `#2563eb`, `#e11d48`, `#f59e0b`, and Custom (picker with hue bar and hex field, live preview; hover and tint shades are derived from the picked colour, rule to be fixed in the build phase).
 - The logo dot is always `#f26f1c` (`SIGNAL`) and never follows the accent.
-- Off air, destructive confirms and errors use the error scale: `bg-error-solid` red-600, hover red-700 light / red-500 dark. Never the accent.
+- Off air, destructive confirms and errors use the error scale: `bg-error-solid` red-600, hover red-700. Never the accent.
 - Status colours (not accent): success green, warning yellow, error red, NEXT/PREVIEW/FROZEN blue. Scales are Tailwind green, yellow, red, blue (50 to 950).
 
 ### Contrast
