@@ -1005,17 +1005,15 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     <aside className="left" aria-label="Decks" data-view={view}>
       {!empty && (
         <ToolbarRow label="Decks toolbar" className="decks-bar">
-          <ToolbarRow.Group>
-            <span className="decks-count" data-testid="decks-count">
-              <span className="decks-count-full">
-                {countOf(count, 'deck')} · {countOf(slideCount, 'slide')}
-              </span>
-              <span className="decks-count-short">{countOf(count, 'deck')}</span>
+          <span className="decks-count" data-testid="decks-count">
+            <span className="decks-count-full">
+              {countOf(count, 'deck')} · {countOf(slideCount, 'slide')}
             </span>
-          </ToolbarRow.Group>
-          <ToolbarRow.Group align="end">
+            <span className="decks-count-short">{countOf(count, 'deck')}</span>
+          </span>
+          <div className="decks-bar-actions">
             <DeckViewSwitch value={view} onChange={changeView} />
-            <ToolbarRow.Divider />
+            <span className="decks-bar-sep" aria-hidden="true" />
             <ToolbarRow.IconButton
               label="Add files"
               icon={Upload01}
@@ -1043,7 +1041,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               isDisabled={!p.canImport}
               onClick={openAddMenu}
             />
-          </ToolbarRow.Group>
+          </div>
         </ToolbarRow>
       )}
       <m.div
