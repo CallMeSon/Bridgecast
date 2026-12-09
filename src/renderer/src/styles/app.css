@@ -1430,14 +1430,21 @@ main {
   --zoom-h: 48px;
 }
 .pgm-view {
-  container-type: size;
+  /* The monitor hugs the framed screen. Its box is as tall as the picture, or as tall as the
+     column leaves when the window is too short (height: 100% of the shrinkable monitor box);
+     the canvas ratio then gives the width. Width containment keeps cqw for the end card. */
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--cw, 16) / var(--ch, 9);
+  container-type: inline-size;
 }
 .pgm-stack {
-  /* --cw / --ch: the canvas size, set by Program (defaults 16:9). */
-  width: min(100cqw, max(0px, calc(100cqh * var(--cw, 16) / var(--ch, 9))));
+  width: 100%;
+  border-radius: inherit;
 }
 .screen {
   position: relative;
+  border-radius: inherit;
   width: 100%;
   aspect-ratio: var(--cw, 16) / var(--ch, 9);
   overflow: hidden;
@@ -1652,6 +1659,12 @@ main {
   .controls-extra kbd {
     display: none !important;
   }
+  .up-next-panel .decks-nav {
+    grid-template-columns: 1fr;
+  }
+  .up-next-panel .controls-extra kbd {
+    display: inline-flex !important;
+  }
   /* .side-panel: outranks the base .deck-canvas rules further down */
   .side-panel .deck-canvas {
     flex-wrap: wrap;
@@ -1740,34 +1753,110 @@ main {
   font-size: 12px;
 }
 
-/* next */
-.next-pos {
-  font: 600 14px var(--font-mono);
-  color: var(--accent-ink);
+/* Up next: preview scales with the available dock panel height. */
+.up-next-panel {
+  height: 100%;
+}
+.up-next-section {
+  height: 100%;
+  min-height: 0;
+  container: up-next / size;
+}
+.up-next.sb {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
 }
 .next-card {
+  height: auto;
+  min-height: 0;
+  align-self: start;
+}
+.up-next-card {
+  height: auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.next-card .slide {
-  height: auto;
-  aspect-ratio: 16/9;
-  border-radius: var(--r);
+.up-next-preview {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-height: 0;
+  justify-content: center;
+  align-items: flex-start;
 }
-.nextmeta {
+.next-card .slide {
+  width: 100%;
+  height: auto;
+  flex: none;
+  aspect-ratio: 16/9;
+  border-radius: var(--radius-lg);
+}
+.up-next-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+.up-next-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
-.nextmeta .t {
+.up-next-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-text-primary);
   font-size: 14px;
   font-weight: 600;
+}
+.up-next-position {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.up-next-card .cap {
+  min-height: 1.4em;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.up-next-card .cap strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.up-next-deck-button {
+  width: 100%;
+  min-width: 0;
+}
+/* The preview takes the height left after title, caption and buttons (about 140px), from the
+   full card width down to a 120px floor (less when the panel is shorter than the title row
+   plus that); below that the buttons scroll. */
+.up-next-preview {
+  --up-next-w: clamp(
+    min(120px, calc((100cqh - 44px) * 16 / 9)),
+    calc((100cqh - 140px) * 16 / 9),
+    100%
+  );
+}
+.up-next-preview .slide {
+  width: var(--up-next-w);
+}
+.up-next-badge {
+  left: calc((100% - var(--up-next-w)) / 2 + 8px);
+}
+/* The badge would cover a preview this small; the tab already says Up next. */
+@container up-next (max-height: 100px) {
+  .up-next-badge {
+    display: none;
+  }
 }
 /* Until the first slide has decoded (e.g. coming from the end card) the card shows the
    placeholder, never the letterbox black; decoded layers are opaque and cover it. */
@@ -1787,18 +1876,6 @@ main {
   border: 2px solid var(--accent);
 }
 /* Caption sentences are prose: sans, wrapping at word boundaries. */
-.next-card .cap {
-  min-height: 1.4em;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-2);
-  text-wrap: pretty;
-}
-.next-card .cap strong {
-  font-weight: 600;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
 .notes p {
   font-size: 16px;
   line-height: 1.5;
