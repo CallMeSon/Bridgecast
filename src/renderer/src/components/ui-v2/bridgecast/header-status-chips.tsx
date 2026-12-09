@@ -35,6 +35,8 @@ export interface HeaderStatusChipProps {
   tabularNums?: boolean
   /** Highlight chip as pressed/active (e.g. while its popover is open). */
   isPressed?: boolean
+  /** Explicit `aria-pressed` for real toggle chips (the clicker): false must render as "false". */
+  pressedState?: boolean
   /** Optional tooltip description (defaults to statusWord when compact/iconOnly). */
   tooltipDescription?: ReactNode
   /** Content rendered inside the button after the label (e.g. a visually hidden status word). */
@@ -78,6 +80,7 @@ export function HeaderStatusChip({
   iconOnly = false,
   tabularNums = false,
   isPressed = false,
+  pressedState,
   tooltipDescription,
   children,
   ariaLabel,
@@ -112,7 +115,7 @@ export function HeaderStatusChip({
       color="tertiary"
       iconLeading={iconNode}
       aria-label={resolvedAriaLabel}
-      aria-pressed={isPressed || undefined}
+      aria-pressed={pressedState ?? (isPressed || undefined)}
       tooltip={label}
       tooltipDescription={resolvedTooltipDesc}
       tooltipPlacement="bottom"

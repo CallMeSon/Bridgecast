@@ -19,6 +19,8 @@ export function ClickerChip(): React.JSX.Element | null {
       label={view.label}
       iconOnly
       status={view.state === 'taken' ? 'on' : 'none'}
+      isPressed={status.enabled}
+      pressedState={status.enabled}
       testId="clicker-chip"
       dataState={view.state}
       tooltipDescription={error ? `${view.label}: ${error}` : `${view.label} — ${view.title}`}
