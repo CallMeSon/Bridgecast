@@ -1,6 +1,7 @@
 export { DeckCard, type DeckCardProps } from './deck-card'
 export { DeckRow, type DeckMenuItem, type DeckRowProps, type DeckStatusEntry } from './deck-row'
 export { DeckThumbnail, type DeckKind, type DeckThumbnailProps } from './deck-thumbnail'
+export { DeckViewSwitch, type DeckView, type DeckViewSwitchProps } from './deck-view-switch'
 export {
   DockTabBar,
   type DockAddPanelItem,
@@ -26,6 +27,7 @@ export {
   type SoundStatusChipProps
 } from './header-status-chips'
 export { KvUploadBlock, type KvUploadBlockProps } from './kv-upload-block'
+export { UpNextCard, type UpNextCardProps } from './up-next-card'
 export {
   SlideStripThumbnail,
   type SlideStripThumbnailProps
