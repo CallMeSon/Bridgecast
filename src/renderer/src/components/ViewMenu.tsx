@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PanelsTopLeft, RotateCcw } from 'lucide-react'
+import { LayoutAlt01, RefreshCcw01 } from './icons'
 import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
 import { Button } from './ui/button'
@@ -66,12 +66,12 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
     <DropdownMenu open={shown} onOpenChange={(o) => setState(o ? 'menu' : 'closed')}>
       <DropdownMenuTrigger
         ref={trigger}
-        className="output-chip view-chip"
+        className="output-chip view-chip rounded-md text-tertiary hover:bg-primary_hover hover:text-secondary"
         data-testid="view-chip"
         aria-label="View"
         title={`View: ${p.sourceName}`}
       >
-        <PanelsTopLeft size={16} aria-hidden="true" />
+        <LayoutAlt01 size={16} aria-hidden="true" />
       </DropdownMenuTrigger>
       {shown && (
         <DropdownMenuContent
@@ -147,7 +147,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
               ))}
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                icon={<RotateCcw size={14} aria-hidden="true" />}
+                icon={<RefreshCcw01 size={14} aria-hidden="true" />}
                 closeOnClick={false}
                 onClick={() => setState('confirm')}
               >
