@@ -44,7 +44,7 @@ cleanup; their file is no longer in this folder but git history keeps it.
 | 2026-11-29-performance-pass.md | DONE (doc removed 2026-12-09, see git history) |
 | 2026-12-04-ui-library.md | DONE (doc removed 2026-12-09, see git history) |
 | [2026-12-05-ppt-mirror-capture.md](2026-12-05-ppt-mirror-capture.md) | Cursor-Free PowerPoint Capture (Mirror Window) Implementation Plan | UNKNOWN | 0 of 0 steps unchecked |
-| [2026-12-08-dev-workflow.md](2026-12-08-dev-workflow.md) | Dev workflow (inventory, CI gate, skills) Implementation Plan | MERGED | Phase 1 (#10), Phase 2 (#26), Phase 3 (#27) |
+| [2026-12-08-dev-workflow.md](2026-12-08-dev-workflow.md) | Dev workflow (inventory, CI gate, skills) Implementation Plan | MERGED | Phase 1 (#10), Phase 2 (#26), Phase 3 (#27), Phase 4c (#28), Phase 4a console guard (#30, open) |
 | [2026-12-09-acceptance-criteria.md](2026-12-09-acceptance-criteria.md) | Acceptance Criteria, Journey Test, Docs Cleanup Implementation Plan | IN PROGRESS | Task 1 |
 
 ## Blocked e2e suites

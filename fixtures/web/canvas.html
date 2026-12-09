@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Canvas</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #c81e1e;
+      }
+      .half {
+        position: fixed;
+        inset: 0;
+      }
+      .a {
+        background: #c81e1e;
+      }
+      .b {
+        background: #1e3bc8;
+        display: none;
+      }
+      /* Layout B from 2000 px wide: the journey sees A on 1920/1440/1080 and B on 2520/3840/7680. */
+      @media (min-width: 2000px) {
+        .a {
+          display: none;
+        }
+        .b {
+          display: block;
+        }
+        body {
+          background: #1e3bc8;
+        }
+      }
+      #label {
+        position: fixed;
+        left: 8px;
+        top: 8px;
+        color: #fff;
+        font: 16px sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="a half"></div>
+    <div class="b half"></div>
+    <div id="label">A</div>
+    <script>
+      const label = () => {
+        document.getElementById('label').textContent =
+          getComputedStyle(document.querySelector('.b')).display === 'block' ? 'B' : 'A'
+      }
+      addEventListener('resize', label)
+      label()
+    </script>
+  </body>
+</html>
