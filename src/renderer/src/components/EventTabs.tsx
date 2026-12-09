@@ -14,7 +14,6 @@ import {
   headerPress,
   headerPressStart
 } from './ui-v2/bridgecast/header-press'
-import { Button } from './ui-v2/base/buttons/button'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { stickyPadding } from './tab-overflow'
 import { Tip } from './ui/tooltip'
@@ -157,7 +156,7 @@ export function EventTabs({
       <ButtonWithTooltip
         size="sm"
         color="tertiary"
-        tooltip="Home"
+        tooltip="Events home"
         tooltipPlacement="bottom"
         iconLeading={HomeLine}
         aria-label="Events home"
@@ -273,9 +272,11 @@ export function EventTabs({
           )}
         </DropdownMenu>
       )}
-      <Button
+      <ButtonWithTooltip
         size="sm"
         color="tertiary"
+        tooltip="New event"
+        tooltipPlacement="bottom"
         iconLeading={Plus}
         className={compact ? 'newbtn w-8' : 'newbtn'}
         aria-label="New event"
@@ -284,7 +285,7 @@ export function EventTabs({
         onPress={headerPress(onNew)}
       >
         {!compact && 'New'}
-      </Button>
+      </ButtonWithTooltip>
     </div>
   )
 }
