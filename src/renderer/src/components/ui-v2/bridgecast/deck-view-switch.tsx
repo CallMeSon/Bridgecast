@@ -12,6 +12,8 @@ export interface DeckViewSwitchProps {
   onChange(view: DeckView): void
   /** Extra classes on the group. */
   className?: string
+  /** Accessible name of the group (default "Deck view"; Home uses "View"). */
+  label?: string
 }
 
 const ITEM = [
@@ -25,10 +27,15 @@ const ITEM = [
  * The Decks panel view switch (list A / grid C) as a two-option segmented radio
  * group: 16 px icons in 24 px square buttons, the chosen one raised.
  */
-export function DeckViewSwitch({ value, onChange, className }: DeckViewSwitchProps): ReactElement {
+export function DeckViewSwitch({
+  value,
+  onChange,
+  className,
+  label = 'Deck view'
+}: DeckViewSwitchProps): ReactElement {
   return (
     <ToggleButtonGroup
-      aria-label="Deck view"
+      aria-label={label}
       selectionMode="single"
       disallowEmptySelection
       selectedKeys={[value]}
