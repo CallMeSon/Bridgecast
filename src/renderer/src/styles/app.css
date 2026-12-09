@@ -1364,14 +1364,21 @@ main {
   --zoom-h: 48px;
 }
 .pgm-view {
-  container-type: size;
+  /* The monitor hugs the framed screen. Its box is as tall as the picture, or as tall as the
+     column leaves when the window is too short (height: 100% of the shrinkable monitor box);
+     the canvas ratio then gives the width. Width containment keeps cqw for the end card. */
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--cw, 16) / var(--ch, 9);
+  container-type: inline-size;
 }
 .pgm-stack {
-  /* --cw / --ch: the canvas size, set by Program (defaults 16:9). */
-  width: min(100cqw, max(0px, calc(100cqh * var(--cw, 16) / var(--ch, 9))));
+  width: 100%;
+  border-radius: inherit;
 }
 .screen {
   position: relative;
+  border-radius: inherit;
   width: 100%;
   aspect-ratio: var(--cw, 16) / var(--ch, 9);
   overflow: hidden;

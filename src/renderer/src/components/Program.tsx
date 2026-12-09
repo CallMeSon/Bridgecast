@@ -26,7 +26,7 @@ import { StatusBadge } from './ui-v2/status-badge'
 import { ZoomControls } from './ZoomControls'
 
 /**
- * The Program column: title row with the state tag, the monitor with black letterbox
+ * The Program column: title row with the state tag, the monitor fitted to its canvas
  * and zoom overlay toolbar, one meta line, optional media bar, and the transport bar.
  * The monitor shows exactly what is on the output (`outputSource`: the shown slide,
  * the KV, or black), not the operator position, in a frame with the canvas aspect.
@@ -158,24 +158,23 @@ export function Program({
 
       <div
         className={cx(
-          'pgm-monitor relative flex min-h-0 flex-1 flex-col',
+          'pgm-monitor relative min-h-0 flex-initial',
           compact ? 'px-3 pt-3' : 'px-4 pt-4'
         )}
       >
         <div
-          className="pgm-view group/monitor relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg bg-black"
+          className="pgm-view group/monitor relative mx-auto flex min-h-0 items-center justify-center overflow-hidden rounded-lg"
           data-monitor="1"
           onPointerMove={pointer.poke}
+          // --cw / --ch: the canvas size; the view's box takes its ratio.
+          style={
+            {
+              '--cw': state.canvas.width,
+              '--ch': state.canvas.height
+            } as React.CSSProperties
+          }
         >
-          <div
-            className="pgm-stack"
-            style={
-              {
-                '--cw': state.canvas.width,
-                '--ch': state.canvas.height
-              } as React.CSSProperties
-            }
-          >
+          <div className="pgm-stack">
             <div
               ref={screen}
               className="screen"
