@@ -22,7 +22,7 @@ export function ToolbarRow({ children, label, className }: ToolbarRowProps): Rea
     <div
       role="toolbar"
       aria-label={label}
-      className={cx('flex min-h-8 flex-none items-center gap-1 pl-4 pr-3', className)}
+      className={cx('flex min-h-8 flex-none items-center gap-1 py-1 pl-4 pr-3', className)}
     >
       {children}
     </div>

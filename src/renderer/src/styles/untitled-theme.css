@@ -906,3 +906,10 @@
     --outline-color-brand-solid_hover: var(--color-bg-brand-solid_hover);
   }
 }
+
+/* Main omits Tailwind preflight, so bare <input> inside InputBase keeps Chromium's 2 px inset UA border unless reset here. */
+@layer base {
+  input {
+    border: 0;
+  }
+}
