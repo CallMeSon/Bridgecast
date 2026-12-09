@@ -34,7 +34,7 @@
 ### Task 0: Spike gate (Windows, manual, decides go / no-go)
 
 **Files:**
-- Create: `docs/superpowers/notes/2026-11-17-webview2-spike.md`
+- Create: the WebView2 spike note (removed 2026-12-09, see git history)
 - Create (throwaway, not committed): a scratch WinForms app with one `WebView2` control
 
 **Interfaces:**

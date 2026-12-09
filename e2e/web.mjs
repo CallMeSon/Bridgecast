@@ -165,6 +165,17 @@ async function waitPx(app, pred, what, timeout = 12_000) {
   }
   throw new Error(`ASSERT: ${what} (last: ${JSON.stringify(px)})`)
 }
+/** Waits until the HDMI stream layer satisfies `pred`: the output applies a HOLD a moment later. */
+async function waitLayer(app, pred, what, timeout = 8000) {
+  const end = Date.now() + timeout
+  let lay = null
+  while (Date.now() < end) {
+    lay = await hdmiLayer(app)
+    if (lay && pred(lay)) return lay
+    await sleep(100)
+  }
+  throw new Error(`ASSERT: ${what} (last: ${JSON.stringify(lay)})`)
+}
 
 async function main() {
   const { app, win, errors } = await launch()
@@ -429,11 +440,12 @@ async function main() {
       'Edit URL while live goes to HOLD first'
     )
     await waitWeb(app, (d) => d[C.id]?.status === 'loading', 'the new address is loading')
-    let lay = await hdmiLayer(app)
-    check(
-      lay.video && lay.paused && !lay.poster,
-      `the output holds its stream (${JSON.stringify(lay)})`
+    const lay = await waitLayer(
+      app,
+      (l) => l.video && l.paused && !l.poster,
+      'the output holds its stream'
     )
+    check(true, `the output holds its stream (${JSON.stringify(lay)})`)
     await sleep(600)
     check(
       isFixturePx(await hdmiPx(app)),
@@ -460,11 +472,12 @@ async function main() {
     await waitWeb(app, (d) => d[C.id].status === 'error', 'the reload failed')
     await sleep(1500)
     // The HDMI layer pauses its shown stream element (no poster), shows the still, stays on screen.
-    lay = await hdmiLayer(app)
-    check(
-      lay.video && lay.paused && !lay.poster && lay.still,
-      `HOLD pauses the stream and keeps it on the output (${JSON.stringify(lay)})`
+    const held = await waitLayer(
+      app,
+      (l) => l.video && l.paused && !l.poster && l.still,
+      'HOLD pauses the stream and keeps it on the output'
     )
+    check(true, `HOLD pauses the stream and keeps it on the output (${JSON.stringify(held)})`)
     // Pixels: sampled several times over 2 s, every sample must be the page's last frame.
     for (let i = 0; i < 5; i++) {
       const px = await hdmiPx(app)
