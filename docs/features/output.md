@@ -136,7 +136,7 @@
 - Acceptance:
   - AC-021.1 Given a live slide, when Ctrl+wheel (or a trackpad pinch) is used on the Program monitor, then the HDMI output and the monitor zoom together about the pointer, clamped between 1× and 4×. [auto: smoke › "HDMI window zoomed:"]
   - AC-021.2 Given the picture is zoomed, when the operator drags on the monitor, then the picture pans and the zoom scale stays the same. [auto: smoke › "a drag keeps the zoom at"]
-  - AC-021.3 Given 1×, then all four pan arrows are disabled and there is no minimap. [auto: smoke › "pan arrows present (disabled at 1x), no minimap"]
+  - AC-021.3 Given 1×, then the pan arrows and minimap are hidden (they appear once zoomed). [auto: smoke › "pan arrows and minimap are hidden at 1x"]
   - AC-021.4 Given the picture is zoomed, when a pan arrow is held, then the view keeps moving until it is released or the edge is reached. [auto: smoke › "holding Pan right keeps moving the HDMI window"]
   - AC-021.5 Given the view has reached an edge, then the arrow facing that edge is disabled. [auto: smoke › "Pan right is disabled at the right edge"]
   - AC-021.6 Given the picture is zoomed, when a new slide is taken, then the zoom resets to 1.00 with no transform on HDMI and the monitor. [manual: test-checklist › "Zoom (HDMI dan monitor)"]

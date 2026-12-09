@@ -162,7 +162,7 @@ const measure = () => {
     pageH: html.scrollHeight,
     stageScroll: stage ? [stage.scrollWidth, stage.clientWidth] : null,
     transportScroll: transport ? [transport.scrollWidth, transport.clientWidth] : null,
-    mute: rect('[data-testid=transport-mute]'),
+    mute: rect('[data-testid=transport-mute], [data-testid=transport-sound-trigger]'),
     transport: rect('[data-testid=transport]'),
     screen: rect('.screen'),
     where: where ? rect('.ptitle .where') : null,
@@ -476,6 +476,26 @@ try {
           : 'missing'
       )
     }
+    // Narrow sound popover: clicking the Sound trigger opens the popover with transport-mute and toggles mute.
+    const soundTrigger = win.locator('[data-testid=transport-sound-trigger]')
+    if ((await soundTrigger.count()) > 0) {
+      await soundTrigger.click()
+      const popMute = win.locator('[data-testid=transport-mute]')
+      await popMute.waitFor({ state: 'visible', timeout: SHORT_WAIT })
+      const beforeMute = await popMute.getAttribute('aria-pressed')
+      await popMute.click()
+      await sleep(150)
+      const afterMute = await popMute.getAttribute('aria-pressed')
+      check(
+        'narrow sound popover exposes transport-mute and toggles mute',
+        beforeMute !== afterMute,
+        `${beforeMute} -> ${afterMute}`
+      )
+      await popMute.click()
+      await sleep(150)
+      await win.keyboard.press('Escape')
+      await sleep(150)
+    }
     await preset('default')
   })
 
@@ -714,7 +734,7 @@ try {
     await api('dispatch', { type: 'toggleBlack' })
     await sleep(300)
 
-    // Prev and Next are a matching pair of 40 px arrow buttons.
+    // Prev is secondary icon-only and Next is primary icon-only (matching heights per density).
     const buttons = () =>
       win.evaluate(() => {
         const n = document.querySelector('[aria-label="Next slide"]')
@@ -722,9 +742,8 @@ try {
         const look = (b) => {
           const r = b?.getBoundingClientRect()
           return {
-            size: [r?.width, r?.height],
-            // A disabled button has no fill (Prev is disabled on the first slide).
-            fill: b && !b.disabled ? getComputedStyle(b).backgroundColor : '',
+            size: [Math.round(r?.width ?? 0), Math.round(r?.height ?? 0)],
+            fill: b ? getComputedStyle(b).backgroundColor : '',
             text: (b?.textContent || '').trim(),
             icon: !!b?.querySelector('svg')
           }
@@ -740,29 +759,39 @@ try {
       // The page's mouse may rest on Next from an earlier step, and hover would fill it.
       await win.mouse.move(2, 2)
       const b = await buttons()
+      const expectedH = w < 1280 ? 32 : 36
       check(
-        `Prev and Next are the same 40 px arrow button at ${w}x${hh}`,
-        b.next.size[1] === 40 &&
+        `Prev (secondary) and Next (primary) are matching ${expectedH} px icon-only buttons at ${w}x${hh}`,
+        b.next.size[1] === expectedH &&
+          b.prev.size[1] === expectedH &&
           b.next.icon &&
+          b.prev.icon &&
           b.next.text === '' &&
-          JSON.stringify({ ...b.next, fill: 0 }) === JSON.stringify({ ...b.prev, fill: 0 }) &&
-          (!b.prev.fill || b.prev.fill === b.next.fill),
+          b.prev.text === '' &&
+          b.next.fill !== b.prev.fill,
         JSON.stringify(b)
       )
     }
 
-    // F3: in a small window the zoom controls show on hover or keyboard focus, the audience
-    // sentence leads the meta line and the canvas size is last.
+    // Zoom overlay toolbar rests at 65% opacity and rises to 100% on monitor hover or keyboard focus.
     const zoomOpacity = () =>
       win.evaluate(
-        () => getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity
+        () => parseFloat(getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity)
       )
     await setSize(1440, 900)
-    check('zoom controls are always shown in a tall window', (await zoomOpacity()) === '1')
+    await win.mouse.move(2, 2)
+    await sleep(150)
+    check(
+      'zoom controls rest at 65% opacity in a tall window',
+      Math.abs((await zoomOpacity()) - 0.65) < 0.02
+    )
     await setSize(1024, 640)
     await win.mouse.move(900, 600)
     await sleep(150)
-    check('small window: zoom controls rest out of sight', (await zoomOpacity()) === '0')
+    check(
+      'small window: zoom controls rest at 65% opacity',
+      Math.abs((await zoomOpacity()) - 0.65) < 0.02
+    )
     // Hover is applied on the next frame and a busy window can be late: look for up to 2 s,
     // nudging the pointer inside the monitor each time (the page's mouse, not the OS pointer).
     const view = win.locator('.pgm-view')
@@ -770,15 +799,18 @@ try {
     let shown = false
     for (let i = 0; i < 10 && !shown; i++) {
       await sleep(200)
-      shown = (await zoomOpacity()) === '1'
+      shown = Math.abs((await zoomOpacity()) - 1) < 0.02
       if (!shown) await view.hover({ position: { x: 20 + i, y: 20 } })
     }
-    check('small window: zoom controls show while the pointer is over the monitor', shown)
+    check('small window: zoom controls show at 100% while the pointer is over the monitor', shown)
     await win.mouse.move(900, 600)
     await sleep(150)
     await win.getByRole('button', { name: 'Zoom in' }).focus()
     await sleep(150)
-    check('small window: zoom controls show on keyboard focus', (await zoomOpacity()) === '1')
+    check(
+      'small window: zoom controls show at 100% on keyboard focus',
+      Math.abs((await zoomOpacity()) - 1) < 0.02
+    )
     await win.evaluate(() => document.activeElement?.blur())
     const meta = await win.evaluate(() => {
       const m = document.querySelector('.pgm-meta')
