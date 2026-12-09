@@ -907,9 +907,9 @@
   }
 }
 
-/* Main omits Tailwind preflight, so bare <input> inside InputBase keeps Chromium's 2 px inset UA border unless reset here. */
+/* Main omits Tailwind preflight, so React Aria's <input data-rac> inside InputBase keeps Chromium's 2 px inset UA border unless reset here; legacy inputs keep their own border styles. */
 @layer base {
-  input {
+  input[data-rac] {
     border: 0;
   }
 }

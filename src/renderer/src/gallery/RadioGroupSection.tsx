@@ -79,7 +79,12 @@ export function RadioGroupSection(): ReactElement {
 
         <div className="flex flex-col gap-2">
           <GroupLabel>Horizontal</GroupLabel>
-          <RadioGroup aria-label="Horizontal" orientation="horizontal" defaultValue="a">
+          <RadioGroup
+            aria-label="Horizontal"
+            orientation="horizontal"
+            defaultValue="a"
+            className="flex-row flex-wrap"
+          >
             <RadioButton value="a" label="A" />
             <RadioButton value="b" label="B" />
             <RadioButton value="c" label="C" />
