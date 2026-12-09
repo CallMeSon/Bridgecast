@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { linuxArgs } from './launch-args.mjs'
 import { check, frameTools, isBlack, lum, recorderSrc, sleep } from './frames.mjs'
+import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -32,6 +33,7 @@ const launchOptions = {
   }
 }
 const app = await electron.launch(launchOptions)
+await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
 // Program frames of the HDMI window, sampled from its own compositor.
@@ -622,13 +624,19 @@ const savedAudio = () =>
  */
 async function openOutputPopover(win, chip = 'hdmi') {
   const pop = win.locator(`[data-testid=output-popover][data-popover=${chip}]`)
-  // A popover that is closing still counts as visible for a moment: give it that moment.
-  if (!(await pop.isVisible().catch(() => false))) await sleep(250)
-  if (!(await pop.isVisible().catch(() => false))) {
-    await win.getByTestId(`output-chip-${chip}`).click()
+  // The header re-renders when the display list changes, so a click can be lost or land on a
+  // popover that is still opening and close it. Try again instead of waiting 30 s on a dead click.
+  for (let attempt = 1; ; attempt++) {
+    if (!(await pop.isVisible().catch(() => false))) {
+      await win.getByTestId(`output-chip-${chip}`).click()
+    }
+    try {
+      await pop.waitFor({ timeout: 10000 })
+      return pop
+    } catch (e) {
+      if (attempt >= 3) throw e
+    }
   }
-  await pop.waitFor({ state: 'visible' })
-  return pop
 }
 
 /**
@@ -3510,6 +3518,7 @@ try {
   check(savedAudio().muted === true, 'Mute audio on is written to settings.json')
   await app.close()
   app2 = await electron.launch(launchOptions)
+  await installConsoleGuard(app2)
   const win2 = await app2.firstWindow()
   await win2.waitForSelector('.app')
   await win2.getByTestId('output-chip-sound').click()
@@ -3558,6 +3567,7 @@ try {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(firstApp)
   try {
     const win = await firstApp.firstWindow()
     await win.waitForSelector('.app')
@@ -3610,6 +3620,7 @@ try {
       ELECTRON_RENDERER_URL: ''
     }
   })
+  await installConsoleGuard(offApp)
   try {
     const win = await offApp.firstWindow()
     await win.waitForSelector('.app')

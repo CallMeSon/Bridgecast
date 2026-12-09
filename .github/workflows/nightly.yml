@@ -1,0 +1,38 @@
+# Daily soak test: runs test:e2e:soak on Linux and opens a GitHub issue on failure.
+name: Nightly soak
+
+on:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System packages for Electron and ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 openbox ffmpeg
+      - run: npm ci
+      - name: Soak test
+        run: |
+          xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:soak'
+      - name: Open issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Nightly soak failed $(date -u +%Y-%m-%d)"
+          url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          gh issue create --repo "${{ github.repository }}" --title "$title" --label "bug,needs-triage" --body "Nightly soak run failed: $url"

@@ -46,3 +46,29 @@ jobs:
         # window manager: without one no window ever has focus and popovers close under the tests.
         run: |
           xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:all'
+
+  check-windows:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Feature inventory
+        run: npm run check:features
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Lint
+        run: npm run lint
+      - name: E2E
+        env:
+          PPT_ENGINE_FAKE: '1'
+          PPT_OMT_FAKE: '1'
+          PPT_NDI_FAKE: '1'
+        run: npm run test:e2e:all
