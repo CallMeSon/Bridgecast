@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertCircle } from './icons'
 import type { Settings } from '../../../shared/settings'
 import { NETWORK_CHANGE_CONFIRM, hasConnections, type NetStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
-import { Segmented } from './Segmented'
+import { Choice } from './ui-v2/bridgecast/settings-controls'
 import { Switch } from './Switch'
 import { Button } from './ui-v2/base/buttons/button'
 import { PopStatus } from './ui-v2/patterns/pop-status'
@@ -46,10 +46,17 @@ export function NetworkSection({
   const [pendingFps, setPendingFps] = useState<30 | 60 | null>(null)
   const fpsBox = useRef<HTMLDivElement>(null)
 
+  // Asking: focus the safe answer (Cancel). Not `autoFocus`: React Aria delays it after a
+  // virtual click, and an Escape pressed meanwhile would be lost.
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (pendingFps !== null) cancel.current?.focus()
+  }, [pendingFps])
+
   const focusChosen = (): void => {
     // The group was inert while asking: focus returns to the chosen rate.
     requestAnimationFrame(() =>
-      fpsBox.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus()
+      fpsBox.current?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus()
     )
   }
 
@@ -84,7 +91,8 @@ export function NetworkSection({
         </span>
         {/* inert while asking: the question is the only thing to answer. */}
         <div inert={pendingFps !== null}>
-          <Segmented
+          <Choice
+            className="w-full"
             label="Frame rate"
             value={fps}
             options={FPS}
@@ -128,7 +136,7 @@ export function NetworkSection({
             >
               Change frame rate
             </Button>
-            <Button autoFocus color="secondary" size="sm" onClick={dismiss}>
+            <Button {...({ ref: cancel } as object)} color="secondary" size="sm" onClick={dismiss}>
               Cancel
             </Button>
           </span>

@@ -3,7 +3,7 @@ import type { AudioSettings, Settings } from '../../../shared/settings'
 import { errorMessage } from '../model'
 import type { AudioRoute } from '../../../shared/omt'
 import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
-import { Segmented } from './Segmented'
+import { Choice } from './ui-v2/bridgecast/settings-controls'
 import { Switch } from './Switch'
 import { PopStatus } from './ui-v2/patterns/pop-status'
 import { VolumeSlider } from './VolumeSlider'
@@ -115,7 +115,8 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
         <span className="row-label" id="audio-route-title">
           Sound to
         </span>
-        <Segmented<AudioRoute>
+        <Choice<AudioRoute>
+          className="w-full"
           label="Sound to"
           value={audio.route}
           options={ROUTES}

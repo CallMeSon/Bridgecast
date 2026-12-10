@@ -10,7 +10,8 @@ import { HdmiSection } from './HdmiSection'
 import { NdiSection } from './NdiSection'
 import { NetworkSection } from './NetworkSection'
 import { OmtSection } from './OmtSection'
-import { Popover, PopoverContent } from './ui/popover'
+import { AnchoredPopover } from './ui-v2/bridgecast/anchored'
+import { useCloseOnWindowLeave } from './ui/portal'
 import type { OutputSettingsState } from './useOutputSettings'
 import {
   HeaderStatusChip,
@@ -71,6 +72,7 @@ export function HeaderOutput({
   const [open, setOpen] = useState<OpenChip | null>(null)
   const restore = useRef<HTMLButtonElement | null>(null)
   const baseId = useId()
+  useCloseOnWindowLeave(() => setOpen(null))
 
   // Reread the saved settings and the screens whenever a popover opens (main may re-save the
   // HDMI display id, or the Settings dialog may have changed the sound).
@@ -189,9 +191,7 @@ export function HeaderOutput({
           </>
         ) : null
       case 'sound':
-        return audio ? (
-          <AudioSection audio={audio} onSaved={(s) => out.setAudio(s.audio)} />
-        ) : null
+        return audio ? <AudioSection audio={audio} onSaved={(s) => out.setAudio(s.audio)} /> : null
       case 'canvas':
         return (
           <section className="pop-section canvas-section" data-testid="canvas-section">
@@ -331,26 +331,21 @@ export function HeaderOutput({
         </span>
       )}
       {open && (
-        <Popover
-          open
-          onOpenChange={(o, reason) => {
-            // Tab out keeps it open (as before); Esc was taken above, before Base UI sees it.
-            if (!o && reason !== 'focus') setOpen(null)
-          }}
-        >
-          <PopoverContent
-            at={open.at}
-            side="bottom"
-            align="start"
-            className="output-pop"
+        <AnchoredPopover at={open.at} className="w-80 rounded-xl">
+          <div
             id={`${baseId}-${open.id}`}
+            role="dialog"
             aria-label={CHIP_LABEL[open.id]}
+            className="output-pop flex flex-col gap-4 p-4"
+            data-slot="popover-content"
+            data-open=""
+            data-no-shortcuts=""
             data-testid="output-popover"
             data-popover={open.id}
           >
             {body(open.id)}
-          </PopoverContent>
-        </Popover>
+          </div>
+        </AnchoredPopover>
       )}
     </div>
   )

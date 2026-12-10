@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, DotsVertical, Edit02, Trash01 } from './icons'
 import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
-import { ContextMenu } from './ui/context-menu'
-import { DropdownMenuItem } from './ui/dropdown-menu'
+import { MenuItem, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
 import { InputBase } from './ui-v2/base/input/input'
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
@@ -33,38 +32,32 @@ export function SectionMenu({
   onClose(): void
 }): React.JSX.Element {
   return (
-    <ContextMenu
+    <MenuShell
       at={at}
       onClose={onClose}
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>(`.decks [data-section-id="${CSS.escape(at.sectionId)}"]`)
       }
-      aria-label="Section menu"
-      data-testid="section-menu"
     >
-      <DropdownMenuItem icon={<Edit02 size={16} />} shortcut="F2" onClick={onRename}>
-        Rename…
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowUp size={16} />}
-        shortcut="Alt+↑"
-        disabled={!canUp}
-        onClick={() => onMove(-1)}
-      >
-        Move up
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowDown size={16} />}
-        shortcut="Alt+↓"
-        disabled={!canDown}
-        onClick={() => onMove(1)}
-      >
-        Move down
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<Trash01 size={16} />} onClick={onRemove}>
-        Remove section
-      </DropdownMenuItem>
-    </ContextMenu>
+      <MenuList aria-label="Section menu" data-testid="section-menu" onClose={onClose}>
+        <MenuItem icon={Edit02} label="Rename…" addon="F2" onAction={onRename} />
+        <MenuItem
+          icon={ArrowUp}
+          label="Move up"
+          addon="Alt+↑"
+          disabled={!canUp}
+          onAction={() => onMove(-1)}
+        />
+        <MenuItem
+          icon={ArrowDown}
+          label="Move down"
+          addon="Alt+↓"
+          disabled={!canDown}
+          onAction={() => onMove(1)}
+        />
+        <MenuItem icon={Trash01} label="Remove section" destructive onAction={onRemove} />
+      </MenuList>
+    </MenuShell>
   )
 }
 

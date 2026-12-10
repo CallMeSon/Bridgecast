@@ -271,7 +271,12 @@ export function CanvasSetting({
     to?.focus()
   }
 
-  // Asking: the safe answer (Cancel) takes focus as it mounts (autoFocus).
+  // Asking: focus the safe answer (Cancel). Not `autoFocus`: React Aria delays it after a
+  // virtual click, and an Escape pressed meanwhile would be lost.
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (pending) cancel.current?.focus()
+  }, [pending])
   // Cancel or Esc: the picker was rebuilt, focus returns to it.
   useEffect(() => {
     if (reset > 0) focusPicker()
@@ -351,7 +356,7 @@ export function CanvasSetting({
             >
               Change canvas
             </Button>
-            <Button autoFocus color="secondary" size="sm" onClick={dismiss}>
+            <Button {...({ ref: cancel } as object)} color="secondary" size="sm" onClick={dismiss}>
               Cancel
             </Button>
           </span>

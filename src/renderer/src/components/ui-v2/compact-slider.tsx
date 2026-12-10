@@ -1,4 +1,11 @@
-import { useEffect, useRef, type KeyboardEvent, type PointerEventHandler, type ReactElement, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type PointerEventHandler,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import {
   Slider as AriaSlider,
   SliderThumb as AriaSliderThumb,
@@ -22,6 +29,8 @@ export interface CompactSliderProps {
   ariaValueText?: string
   onThumbKeyDown?: (e: KeyboardEvent) => void
   testId?: string
+  /** Lands on the range input (it carries `value` and `max`). */
+  inputTestId?: string
   trackTestId?: string
   onTrackPointerMove?: PointerEventHandler<HTMLDivElement>
   onTrackPointerLeave?: PointerEventHandler<HTMLDivElement>
@@ -49,6 +58,7 @@ export function CompactSlider({
   ariaValueText,
   onThumbKeyDown,
   testId,
+  inputTestId,
   trackTestId,
   onTrackPointerMove,
   onTrackPointerLeave,
@@ -66,7 +76,8 @@ export function CompactSlider({
 
   useEffect(() => {
     inputRef.current?.setAttribute('aria-valuenow', String(value))
-  }, [value])
+    if (inputTestId) inputRef.current?.setAttribute('data-testid', inputTestId)
+  }, [value, inputTestId])
 
   const releaseFocusOnPointerUp = (): void => {
     if (!blurOnPointerUp) return
@@ -94,8 +105,14 @@ export function CompactSlider({
       data-slot="slider"
       data-testid={testId}
       onChange={(next) => onChange(Array.isArray(next) ? next[0] : next)}
-      onChangeEnd={onChangeEnd ? (next) => onChangeEnd(Array.isArray(next) ? next[0] : next) : undefined}
-      className={cx('relative flex items-center select-none', isDisabled && 'opacity-50', className)}
+      onChangeEnd={
+        onChangeEnd ? (next) => onChangeEnd(Array.isArray(next) ? next[0] : next) : undefined
+      }
+      className={cx(
+        'relative flex items-center select-none',
+        isDisabled && 'opacity-50',
+        className
+      )}
     >
       <AriaSliderTrack
         data-testid={trackTestId}
@@ -137,7 +154,11 @@ export function CompactSlider({
                     isFocusVisible && !thumbDisabled
                       ? 'outline-2 outline-offset-2 outline-focus-ring'
                       : 'outline-hidden',
-                    thumbDisabled ? 'cursor-not-allowed' : isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                    thumbDisabled
+                      ? 'cursor-not-allowed'
+                      : isDragging
+                        ? 'cursor-grabbing'
+                        : 'cursor-grab'
                   )
                 }
               />

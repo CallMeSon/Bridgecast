@@ -45,15 +45,7 @@ import {
   NO_EVENT_YET
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
-import { ContextMenu } from './ui/context-menu'
-import {
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator
-} from './ui/dropdown-menu'
+import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
 import { DeckSound } from './DeckSound'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
@@ -69,12 +61,7 @@ import { InputBase } from './ui-v2/base/input/input'
 import { ProgressBarBase } from './ui-v2/base/progress-indicators/progress-indicators'
 import { EmptyState } from './ui-v2/application/empty-state/empty-state'
 import { ToolbarRow } from './ui-v2/patterns/toolbar-row'
-import {
-  DeckThumbnail,
-  DeckViewSwitch,
-  KvUploadBlock,
-  type DeckKind
-} from './ui-v2/bridgecast'
+import { DeckThumbnail, DeckViewSwitch, KvUploadBlock, type DeckKind } from './ui-v2/bridgecast'
 import { StatusBadge } from './ui-v2/status-badge'
 
 /** An import row: main's progress, plus an optional label for the error meta. */
@@ -244,130 +231,97 @@ function DeckMenu({
   onClose(): void
 }): React.JSX.Element {
   return (
-    <ContextMenu
+    <MenuShell
       at={at}
       onClose={onClose}
       // Escape hands focus back to the deck the menu was opened on.
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>(`.decks [data-deck-id="${CSS.escape(at.deckId)}"]`)
       }
-      aria-label="Deck menu"
-      data-testid="deck-menu"
     >
-      {web && (
-        <>
-          <DropdownMenuItem icon={<Browser size={16} />} onClick={onPrepare}>
-            Prepare…
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            icon={<Link01 size={16} />}
-            note={holdsFirst && 'HOLD first'}
-            onClick={onEditUrl}
-          >
-            Edit URL
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            icon={<RefreshCw01 size={16} />}
-            note={holdsFirst && 'HOLD first'}
-            onClick={onReload}
-          >
-            Reload
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      )}
-      <DropdownMenuItem icon={<Edit02 size={16} />} shortcut="F2" onClick={onRename}>
-        Rename…
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowUp size={16} />}
-        shortcut="Alt+↑"
-        disabled={!canUp}
-        onClick={() => onMove(-1)}
-      >
-        Move up
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowDown size={16} />}
-        shortcut="Alt+↓"
-        disabled={!canDown}
-        onClick={() => onMove(1)}
-      >
-        Move down
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<Plus size={16} />} onClick={onAddSection}>
-        Add section above
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<VolumeMax size={16} />} onClick={onSound}>
-        Sound…
-      </DropdownMenuItem>
-      {powerPoint && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem icon={<Edit02 size={16} />} onClick={onEdit}>
-            Edit in {appName}
-          </DropdownMenuItem>
-          {editing && (
-            <DropdownMenuItem icon={<Check size={16} />} onClick={onEditDone}>
-              Done editing
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            icon={<RefreshCw01 size={16} />}
-            disabled={edited !== true}
-            onClick={onRevert}
-          >
-            Revert to imported file
-          </DropdownMenuItem>
-        </>
-      )}
-      {options.length > 0 && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup aria-labelledby="deck-playback-label">
-            <DropdownMenuLabel id="deck-playback-label">Playback</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={playback}>
-              {options.map((o) => (
-                <DropdownMenuRadioItem
-                  key={o}
-                  value={o}
-                  closeOnClick
-                  title={PLAYBACK_NAMES(appName)[o].hint}
-                  onClick={() => onPlayback(o)}
-                >
-                  {PLAYBACK_NAMES(appName)[o].name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </>
-      )}
-      {!web && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup aria-labelledby="deck-fit-label">
-            <DropdownMenuLabel id="deck-fit-label">Display mode</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={fit}>
-              {DECK_FITS.map((f) => (
-                <DropdownMenuRadioItem
-                  key={f}
-                  value={f}
-                  closeOnClick
-                  title={FIT_NAMES[f].hint}
-                  onClick={() => onFit(f)}
-                >
-                  {FIT_NAMES[f].name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem icon={<Trash01 size={16} />} onClick={onRemove}>
-        Remove deck…
-      </DropdownMenuItem>
-    </ContextMenu>
+      <MenuList aria-label="Deck menu" data-testid="deck-menu" onClose={onClose}>
+        {web && (
+          <>
+            <MenuItem icon={Browser} label="Prepare…" onAction={onPrepare} />
+            <MenuItem
+              icon={Link01}
+              label="Edit URL"
+              addon={holdsFirst ? 'HOLD first' : undefined}
+              onAction={onEditUrl}
+            />
+            <MenuItem
+              icon={RefreshCw01}
+              label="Reload"
+              addon={holdsFirst ? 'HOLD first' : undefined}
+              onAction={onReload}
+            />
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem icon={Edit02} label="Rename…" addon="F2" onAction={onRename} />
+        <MenuItem
+          icon={ArrowUp}
+          label="Move up"
+          addon="Alt+↑"
+          disabled={!canUp}
+          onAction={() => onMove(-1)}
+        />
+        <MenuItem
+          icon={ArrowDown}
+          label="Move down"
+          addon="Alt+↓"
+          disabled={!canDown}
+          onAction={() => onMove(1)}
+        />
+        <MenuItem icon={Plus} label="Add section above" onAction={onAddSection} />
+        <MenuItem icon={VolumeMax} label="Sound…" onAction={onSound} />
+        {powerPoint && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={Edit02} label={`Edit in ${appName}`} onAction={onEdit} />
+            {editing && <MenuItem icon={Check} label="Done editing" onAction={onEditDone} />}
+            <MenuItem
+              icon={RefreshCw01}
+              label="Revert to imported file"
+              disabled={edited !== true}
+              onAction={onRevert}
+            />
+          </>
+        )}
+        {options.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuChoices
+              heading="Playback"
+              chosen={[playback]}
+              choices={options.map((o) => ({
+                value: o,
+                label: PLAYBACK_NAMES(appName)[o].name,
+                title: PLAYBACK_NAMES(appName)[o].hint
+              }))}
+              onChoose={(o) => onPlayback(o as Playback)}
+            />
+          </>
+        )}
+        {!web && (
+          <>
+            <MenuSeparator />
+            <MenuChoices
+              heading="Display mode"
+              chosen={[fit]}
+              choices={DECK_FITS.map((f) => ({
+                value: f,
+                label: FIT_NAMES[f].name,
+                title: FIT_NAMES[f].hint
+              }))}
+              onChoose={(f) => onFit(f as DeckFit)}
+            />
+          </>
+        )}
+        <MenuSeparator />
+        <MenuItem icon={Trash01} label="Remove deck…" destructive onAction={onRemove} />
+      </MenuList>
+    </MenuShell>
   )
 }
 
@@ -386,25 +340,19 @@ function AddMenu({
   onSection(): void
 }): React.JSX.Element {
   return (
-    <ContextMenu
+    <MenuShell
       at={at}
       onClose={onClose}
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>('[data-testid="deck-add"], [data-testid="add-one"]')
       }
-      aria-label="Add to this event"
-      data-testid="add-menu"
     >
-      <DropdownMenuItem icon={<Upload01 size={16} />} onClick={onFiles}>
-        Add files
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<Globe01 size={16} />} onClick={onWeb}>
-        Add web page
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<LayersThree01 size={16} />} onClick={onSection}>
-        Add section
-      </DropdownMenuItem>
-    </ContextMenu>
+      <MenuList aria-label="Add to this event" data-testid="add-menu" onClose={onClose}>
+        <MenuItem icon={Upload01} label="Add files" onAction={onFiles} />
+        <MenuItem icon={Globe01} label="Add web page" onAction={onWeb} />
+        <MenuItem icon={LayersThree01} label="Add section" onAction={onSection} />
+      </MenuList>
+    </MenuShell>
   )
 }
 
@@ -499,7 +447,10 @@ function DeckSoundMark({ audio }: { audio: DeckAudio | undefined }): React.JSX.E
 }
 
 /** The sub line of a deck row: source, position or slide count, then the chips. */
-function deckSubLine(d: DeckMeta, p: { live: ShownSlide | null; frozen: ShownSlide | null }): string {
+function deckSubLine(
+  d: DeckMeta,
+  p: { live: ShownSlide | null; frozen: ShownSlide | null }
+): string {
   if (d.source === 'web') return webDomain(d.web?.url ?? '')
   if (p.live?.deckId === d.id) return `Slide ${p.live.index + 1} of ${d.slides.length}`
   if (p.frozen?.deckId === d.id) return `Slide ${p.frozen.index + 1} of ${d.slides.length}`
@@ -1044,13 +995,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           </div>
         </ToolbarRow>
       )}
-      <m.div
-        ref={decksRef}
-        layoutScroll
-        className="decks"
-        data-testid="decks"
-        data-view={view}
-      >
+      <m.div ref={decksRef} layoutScroll className="decks" data-testid="decks" data-view={view}>
         {empty && (
           <div className="empty-lib">
             <EmptyState size="sm">
@@ -1201,7 +1146,8 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               />
             )
           }
-          const chip = d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
+          const chip =
+            d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
           const end = d.source === 'web' ? webRowParts(tag, chip ?? 'loading') : null
           return (
             <m.div key={d.id} layout={rowLayout} className="deck-row">

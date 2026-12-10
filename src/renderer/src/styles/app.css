@@ -420,8 +420,36 @@ button.clicker-chip[data-state='taken']:hover {
 .level-num {
   flex: none;
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: flex-end;
+  width: 4ch;
+  font: 600 14px var(--font-mono);
+  color: var(--text);
+}
+/* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
+.level-num input {
+  flex: none;
+  box-sizing: content-box;
+  width: 3ch;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  cursor: text;
+}
+.level-num input:focus-visible,
+.level-num input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  background: var(--raised);
+}
+/* In the popovers (VolumeSlider) the number sits in an input box of its own. */
+.vol .level-num {
+  align-items: center;
   gap: 4px;
   width: 80px;
   height: 36px;
@@ -433,25 +461,17 @@ button.clicker-chip[data-state='taken']:hover {
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
 }
-.level-num:focus-within {
+.vol .level-num:focus-within {
   box-shadow: inset 0 0 0 2px var(--color-border-brand);
 }
-.level-num > span {
+.vol .level-num > span {
   color: var(--color-text-tertiary);
 }
-/* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
-.level-num input {
+.vol .level-num input {
   flex: 1;
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: right;
-  cursor: text;
   outline: none;
+  background: transparent;
 }
 .level-num input:disabled {
   cursor: not-allowed;
@@ -3009,11 +3029,6 @@ button > svg,
 }
 .mfader .level-num.mfader-num {
   width: auto;
-  height: auto;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-  gap: 0;
   font: 600 12px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);
