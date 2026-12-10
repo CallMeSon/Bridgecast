@@ -1435,6 +1435,12 @@ async function simulatedHdmiChecks(win, real) {
         (await win.getByTestId('hdmi-status').textContent()) === 'HDMI live',
       'popover says "Live", header "HDMI live"'
     )
+    const hdmiChip = win.getByTestId('output-chip-hdmi')
+    check(
+      (await hdmiChip.getAttribute('aria-label')) === 'HDMI: On' &&
+        !(await hdmiChip.innerText()).includes('On'),
+      'live HDMI chip shows the dot only, "On" stays in its accessible name'
+    )
     check(savedHdmi().enabled && savedHdmi().displayId === proj.id, 'settings.json hdmi saved')
     await pop.screenshot({ path: path.join(path.dirname(shot), 'task-11-popover-showing.png') })
     await win.getByTestId('output-chip-hdmi').screenshot({
