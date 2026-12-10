@@ -446,20 +446,35 @@ function DeckSoundMark({ audio }: { audio: DeckAudio | undefined }): React.JSX.E
   )
 }
 
-/** The sub line of a deck row: source, position or slide count, then the chips. */
+/**
+ * The sub line of a deck row: source, position or format word, then the chips. The slide count
+ * is the row's right column in the list; `.sub-n` carries it for the grid card (list hides it).
+ */
 function deckSubLine(
   d: DeckMeta,
   p: { live: ShownSlide | null; frozen: ShownSlide | null }
-): string {
+): React.ReactNode {
   if (d.source === 'web') return webDomain(d.web?.url ?? '')
   if (p.live?.deckId === d.id) return `Slide ${p.live.index + 1} of ${d.slides.length}`
   if (p.frozen?.deckId === d.id) return `Slide ${p.frozen.index + 1} of ${d.slides.length}`
   const n = d.slides.length
-  if (d.source === 'pdf') return `${countOf(n, 'page')} · PDF`
-  if (d.source === 'media' || d.source === 'folder') return `${countOf(n, 'slide')} · Video`
-  if (d.source === 'image') return `${countOf(n, 'slide')} · Image`
-  if (d.source === 'pptx') return `${countOf(n, 'slide')} · PPT`
-  return countOf(n, 'slide')
+  const format =
+    d.source === 'pdf'
+      ? 'PDF'
+      : d.source === 'media' || d.source === 'folder'
+        ? 'Video'
+        : d.source === 'image'
+          ? 'Image'
+          : d.source === 'pptx'
+            ? 'PPT'
+            : null
+  if (!format) return countOf(n, 'slide')
+  return (
+    <>
+      <span className="sub-n">{`${countOf(n, d.source === 'pdf' ? 'page' : 'slide')} · `}</span>
+      {format}
+    </>
+  )
 }
 
 /**

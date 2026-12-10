@@ -805,14 +805,22 @@ main {
   display: flex;
   flex-direction: column;
 }
+/* overflow: clip cuts the 336 px circle pattern at the panel edge (it is wider than a narrow
+   panel); the .decks scroller still scrolls real content that is taller than the panel. */
 .empty-lib {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+  flex: 1 0 auto;
+  overflow: clip;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+}
+/* The bare `header` rule (top bar) would paint a panel box behind the featured icon. */
+.empty-lib header {
+  display: block;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 .empty-lib-actions {
   display: flex;
@@ -884,6 +892,14 @@ main {
   place-items: center;
   color: var(--color-fg-quaternary);
 }
+/* A white slide keeps an edge on a white or tinted row. Real images only, not the icons. */
+.deck .tile img {
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+:root[data-theme='dark'] .deck .tile img {
+  outline-color: oklch(1 0 0 / 0.1);
+}
 .deck .name {
   grid-column: 2 / -1;
   grid-row: 1;
@@ -909,6 +925,13 @@ main {
 .deck .sub > * {
   margin-left: 8px;
   vertical-align: middle;
+}
+/* The list shows the count in the right column; only the grid card keeps it in the sub line. */
+.deck .sub > .sub-n {
+  margin-left: 0;
+}
+.decks[data-view='list'] .deck .sub-n {
+  display: none;
 }
 .deck .snd {
   display: inline-flex;
@@ -951,7 +974,8 @@ main {
 .deck.frozen .n {
   color: var(--text-2);
 }
-/* Options button of a row: faint at rest, full on hover, keyboard focus or while open. */
+/* Options button of a row: tertiary at rest (3:1 needs no opacity), primary on hover, keyboard
+   focus or while open. */
 .deck-more {
   position: absolute;
   top: 50%;
@@ -963,13 +987,11 @@ main {
   place-items: center;
   border-radius: var(--radius-sm);
   color: var(--color-text-tertiary);
-  opacity: 0.5;
 }
 .deck-row:hover .deck-more,
 .deck-more:hover,
 .deck-more:focus-visible,
 .deck-more[aria-expanded='true'] {
-  opacity: 1;
   color: var(--color-text-primary);
 }
 .deck-more[aria-expanded='true'] {
