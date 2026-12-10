@@ -14,6 +14,7 @@ import {
   sameLayout,
   signature
 } from './panels'
+import { fitsTemplate, slotRects, TEMPLATES, timelineOf } from './templates'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const IDS = PANELS.map((p) => p.id).sort()
@@ -66,7 +67,7 @@ describe('presets', () => {
           expect(p.minimumWidth).toBe(p.id === 'program' ? 420 : 200)
         }
         expect(layout.panels.program.tabComponent).toBeUndefined()
-        expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
+        expect(leafOf(layout, 'program').data.locked).toBe(true)
         expect(leafOf(layout, 'program').data.hideHeader).toBe(true)
         expect(leafOf(layout, 'strip').data.hideHeader).toBeUndefined()
       }
@@ -98,16 +99,26 @@ describe('presets', () => {
     expect(leafOf(layout, 'decks').data.activeView).toBe('decks')
   })
 
-  it('audio puts Audio in the same row as Program; compact has two columns', () => {
+  it('audio puts Audio in the same row as Program', () => {
     const audio = presetLayout('audio', 1440, 900).grid.root as any
     expect(audio.data).toHaveLength(3)
     expect(leaves(audio.data[1])[0].data.views).toEqual(['program'])
     expect(audio.data[2].data.views).toEqual(['audio'])
     expect(audio.data[2].size).toBe(420)
     expect((presetLayout('audio', 1200, 800).grid.root as any).data[2].size).toBe(360)
-    const compact = presetLayout('compact', 1024, 640).grid.root as any
-    expect(compact.data).toHaveLength(2)
-    expect(compact.data[1].data[1].size).toBe(172)
+  })
+
+  it('each preset puts its panels in the slots of its template', () => {
+    for (const { id, template, slots } of PRESETS) {
+      for (const slot of Object.keys(slots)) {
+        // A one-cell side stands where a template has two.
+        expect(TEMPLATES[template].slots.map((s) => s.split('-')[0])).toContain(slot.split('-')[0])
+      }
+      const layout = presetLayout(id, 1440, 900)
+      expect(fitsTemplate(layout)).toBe(true)
+      expect(timelineOf(layout)).toBe('under')
+      expect(slotRects(layout).map((r) => r.views)).toEqual(Object.values(slots))
+    }
   })
 })
 
@@ -119,7 +130,7 @@ describe('repairLayout', () => {
       expect(input).toEqual(fixture)
       expect(layout.panels.program.tabComponent).toBeUndefined()
       expect(layout.panels.audio.renderer).toBe('always')
-      expect(leafOf(layout, 'program').data.locked).toBe('no-drop-target')
+      expect(leafOf(layout, 'program').data.locked).toBe(true)
     }
     expect(leafOf(repaired(defaultFixture), 'program').data.hideHeader).toBe(true)
     expect(repaired(popoutFixture).popoutGroups).toEqual(popoutFixture.popoutGroups)
@@ -247,6 +258,7 @@ describe('repairLayout', () => {
     const layout = repaired(json)
     expect(leafOf(layout, 'program').data.views).toEqual(['program'])
     expect(Object.keys(layout.panels)).toEqual(['program'])
+    expect(slotRects(layout).map((r) => r.views)).toEqual([[], ['program'], []])
   })
 
   it('does not throw on absurdly deep input', () => {

@@ -989,7 +989,7 @@ try {
       }
     })
     check('View chip fits the header at 1024', m.spill <= 0 && m.chip === 32, JSON.stringify(m))
-    check('View menu stays inside the window at 1024x640', m.inside)
+    check('Layout dialog stays inside the window at 1024x640', m.inside)
     await win.keyboard.press('Escape')
   })
 
@@ -1205,11 +1205,9 @@ try {
         g.notes.t === g['deck-settings'].t &&
         g.audio.t === g['deck-settings'].t,
       audio: (g) =>
-        right(g.decks, g.program) && below(g.program, g.strip) && right(g.program, g.audio),
-      compact: (g) =>
-        right(g.decks, g.program) && below(g.program, g.strip) && g.audio.l === g.decks.l
+        right(g.decks, g.program) && below(g.program, g.strip) && right(g.program, g.audio)
     }
-    for (const id of ['audio', 'compact', 'default']) {
+    for (const id of ['audio', 'default']) {
       await preset(id)
       const g = await groups()
       check(
