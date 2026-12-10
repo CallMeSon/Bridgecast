@@ -6,20 +6,18 @@ Rule: no colour, font, radius, shadow or icon outside this file. If the canvas d
 
 ## Colour
 
-Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `--color-fg-*`, `--color-border-*`). Gray = Tailwind neutral. Brand = Untitled orange. Dark theme is the `[data-theme='dark']` token set; its surfaces and quiet borders alias the neutrals in `tokens.css`.
+Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `--color-fg-*`, `--color-border-*`). Gray = Tailwind neutral. Brand = Untitled orange. Dark theme is the `.dark` token set; there is no separate palette.
 
 ### Surface roles
 
 | Role | Token | Light | Dark |
 |---|---|---|---|
-| Page (ground behind panels) | `--bc-page` = `bg-secondary_alt` | neutral-50 `#fafafa` | `--bg` `#13141b` |
-| Card (panel body, dialog, header bar) | `--bc-card` = `bg-primary_alt`, `bg-primary` | white `#ffffff` | `--panel` `#1c1d27` |
-| Raised (popover, menu, subtle fill on a card) | `bg-primary` / `bg-primary_alt` inside `[data-trigger]`, `bg-secondary` | white | `--raised` `#272936` |
-| Highest (track, selected row) | `bg-tertiary` | neutral-100 | `--raised-hi` `#323546` |
-| Tab bar strip (`--bc-strip`) | light `bg-tertiary`, dark `--bc-page` | neutral-100 `#f5f5f5` | `--bg` `#13141b` |
-| Overlay scrim | `bg-overlay` at 70% | neutral-950 | neutral-950 |
-
-In dark, each surface is lighter than the one it sits on, never darker.
+| Page (ground behind panels) | `--bc-page` = `bg-secondary_alt` | neutral-50 `#fafafa` | neutral-950 `#0a0a0a` |
+| Card (panel body, dialog body) | `--bc-card` = `bg-primary_alt` | white `#ffffff` | neutral-900 `#171717` |
+| Raised (popover, menu, dialog) | `--bc-raised` = `bg-primary_alt` | white | neutral-900 |
+| Header bar | `bg-primary` | white | neutral-950 |
+| Tab bar strip (`--bc-strip`) | light `bg-tertiary`, dark `--bc-page` | neutral-100 `#f5f5f5` | neutral-950 `#0a0a0a` |
+| Overlay scrim | `bg-overlay` at 70% | neutral-950 | neutral-800 |
 
 ### Text, icon, border
 

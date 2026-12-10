@@ -36,8 +36,8 @@ export const SIGNAL_HEX = '#f26f1c'
 export const PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#1c1d27' }
 
 /** Untitled UI panel (`--bc-card` / `bg-primary_alt`) and page (`--bc-page` / `bg-secondary_alt`) surfaces. */
-export const UNTITLED_PANEL: Record<Theme, string> = { light: '#ffffff', dark: PANEL.dark }
-export const UNTITLED_PAGE: Record<Theme, string> = { light: '#fafafa', dark: '#13141b' }
+export const UNTITLED_PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#171717' }
+export const UNTITLED_PAGE: Record<Theme, string> = { light: '#fafafa', dark: '#0a0a0a' }
 
 export interface AccentTokens {
   /** Rings and tints. */

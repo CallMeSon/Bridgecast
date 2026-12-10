@@ -80,7 +80,7 @@ const FILTER_ITEM: Record<HomeFilter, string> = {
   empty: 'No decks yet'
 }
 
-const CARD = 'rounded-2xl bg-bg-primary shadow-sm ring-1 ring-secondary_alt ring-inset'
+const CARD = 'rounded-2xl bg-primary_alt shadow-sm ring-1 ring-secondary_alt ring-inset'
 
 /**
  * Home: find, open or create an event. The console stays mounted behind it, so nothing on the
@@ -261,7 +261,7 @@ export function Home(p: Props): React.JSX.Element {
       <div
         key={ev.id}
         className={cx(
-          'group/row flex items-center border-t border-secondary pr-3 hover:bg-primary_hover',
+          'group/row flex items-center border-t border-secondary pr-3 hover:bg-secondary_hover',
           live && 'bg-brand-primary_alt'
         )}
       >
@@ -301,7 +301,7 @@ export function Home(p: Props): React.JSX.Element {
       <div
         key={ev.id}
         className={cx(
-          'relative rounded-xl bg-bg-primary shadow-xs ring-1 ring-secondary ring-inset hover:bg-primary_hover',
+          'relative rounded-xl bg-primary_alt shadow-xs ring-1 ring-secondary ring-inset hover:bg-secondary_hover',
           live && 'ring-2 ring-brand'
         )}
       >
@@ -323,7 +323,7 @@ export function Home(p: Props): React.JSX.Element {
             <span className="truncate text-xs text-tertiary">{eventSubLine(ev, s, now)}</span>
           </span>
         </button>
-        <span className="absolute top-4 right-4 rounded-lg bg-bg-primary">{more(ev, live)}</span>
+        <span className="absolute top-4 right-4 rounded-lg bg-primary_alt">{more(ev, live)}</span>
       </div>
     )
   }
@@ -426,7 +426,7 @@ export function Home(p: Props): React.JSX.Element {
               <div className="mt-3">{newButton}</div>
             </div>
             {mode !== 'off' && (
-              <div className="w-85 shrink-0 rounded-xl bg-bg-secondary_alt p-5 ring-1 ring-secondary ring-inset">
+              <div className="w-85 shrink-0 rounded-xl bg-tertiary p-5 ring-1 ring-secondary ring-inset">
                 <GettingStarted steps={steps} mode={mode} onHide={() => hideGuide(true)} />
               </div>
             )}
@@ -540,7 +540,7 @@ export function Home(p: Props): React.JSX.Element {
               </div>
             ) : prefs.layout === 'list' ? (
               <div className={cx(CARD, 'overflow-hidden')}>
-                <div className="flex items-center gap-4 bg-bg-secondary_alt px-5 py-2.5 pr-15 text-xs font-semibold text-tertiary">
+                <div className="flex items-center gap-4 bg-tertiary px-5 py-2.5 pr-15 text-xs font-semibold text-tertiary">
                   <span className="w-24 shrink-0" />
                   <span className="flex-1">Event</span>
                   <span className="hidden w-24 shrink-0 sm:block">Decks</span>
