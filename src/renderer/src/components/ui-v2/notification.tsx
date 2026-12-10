@@ -25,19 +25,14 @@ const DEFAULT_TONE_ICON: Record<NotificationTone, IconComponent> = {
 export interface NotificationProps {
   /** Semantic tone driving the FeaturedIcon colour and default icon. */
   tone?: NotificationTone
-  /** Short notification headline. */
   title: ReactNode
-  /** Optional supporting line. */
   description?: ReactNode
   /** Optional override icon component (from `components/icons`). */
   icon?: IconComponent
-  /** Optional action buttons (e.g. Undo, Try again). */
   actions?: ReactNode
   /** Dismiss handler; when provided renders a tertiary close button. */
   onDismiss?: () => void
-  /** Accessible label for the dismiss button. */
   dismissLabel?: string
-  /** Additional classes on the outer card. */
   className?: string
 }
 

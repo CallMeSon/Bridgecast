@@ -9,13 +9,11 @@ export interface DropdownDestructiveItemProps extends Omit<
   AriaMenuItemProps,
   'children' | 'className'
 > {
-  /** Visible action label. */
   label: string
   /** Optional leading icon from `components/icons`. */
   icon?: FC<{ className?: string }>
   /** Optional trailing shortcut or hint. */
   addon?: string
-  /** Optional additional classes on the menu item wrapper. */
   className?: string
   /** Optional custom content instead of `label`. */
   children?: ReactNode

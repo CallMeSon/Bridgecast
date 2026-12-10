@@ -6,9 +6,7 @@ import { cx } from '../cx'
 export interface ToolbarRowProps {
   /** The groups, dividers and small controls of the row. */
   children: ReactNode
-  /** Accessible name for the toolbar. */
   label?: string
-  /** Additional classes on the row. */
   className?: string
 }
 
@@ -30,11 +28,9 @@ export function ToolbarRow({ children, label, className }: ToolbarRowProps): Rea
 }
 
 export interface ToolbarRowGroupProps {
-  /** Group content. */
   children: ReactNode
   /** `end` pushes the group to the right edge of the row. */
   align?: 'start' | 'end'
-  /** Additional classes on the group. */
   className?: string
 }
 
@@ -60,7 +56,6 @@ export interface ToolbarRowIconButtonProps extends Omit<
 > {
   /** Accessible name, also used as the tooltip title. */
   label: string
-  /** Icon from `components/icons`. */
   icon: IconComponent
   /** Optional supporting description inside the tooltip. */
   tooltipDescription?: ReactNode

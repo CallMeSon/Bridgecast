@@ -11,7 +11,6 @@ export interface AutosaveStatusProps {
   state: AutosaveState
   /** Optional label override (defaults to "Saving…" / "Saved"). */
   label?: string
-  /** Additional classes on the status text. */
   className?: string
 }
 
@@ -44,25 +43,18 @@ export function AutosaveStatus({ state, label, className }: AutosaveStatusProps)
 }
 
 export interface DialogFooterProps {
-  /** Cancel handler (secondary button). */
   onCancel?: () => void
-  /** Save handler (primary button). */
   onSave?: () => void
-  /** Cancel button label. */
   cancelLabel?: string
-  /** Save button label. */
   saveLabel?: string
   /** Save is in flight: both buttons disabled, Save shows its loading spinner. */
   isSaving?: boolean
   /** Just saved: shows the "Saved" status and disables Save until the form changes again. */
   isSaved?: boolean
-  /** Extra disabled state for Save. */
   isSaveDisabled?: boolean
-  /** Extra disabled state for Cancel. */
   isCancelDisabled?: boolean
   /** Optional destructive action on the left (e.g. Reset to defaults, Delete event). */
   destructiveAction?: ReactNode
-  /** Additional classes on the footer. */
   className?: string
 }
 

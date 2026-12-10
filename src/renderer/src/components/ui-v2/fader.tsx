@@ -11,7 +11,6 @@ import {
 import { cx } from './cx'
 
 export interface FaderProps extends Omit<AriaSliderProps, 'orientation' | 'className'> {
-  /** Channel name displayed under the fader. */
   label?: string
   /** Formats the numeric value readout. Defaults to a percentage. */
   valueFormatter?: (value: number) => string
@@ -19,7 +18,6 @@ export interface FaderProps extends Omit<AriaSliderProps, 'orientation' | 'class
   hideOutput?: boolean
   /** Track height token class. Defaults to 160 px (`h-40`). */
   trackHeightClassName?: string
-  /** Additional classes on the fader column. */
   className?: string
   /** Value that gets a short mark across the rail (100 on a deck fader). */
   detent?: number
