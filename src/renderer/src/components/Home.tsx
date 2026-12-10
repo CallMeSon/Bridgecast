@@ -485,11 +485,11 @@ export function Home(p: Props): React.JSX.Element {
             </div>
           </div>
 
-          {/* Search on the left, view on the right. */}
+          {/* Search fills the row, view on the right. Below 240px of search room the row wraps and search takes its own line. */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <SearchBar
               ref={search}
-              className="w-64"
+              className="min-w-0 grow basis-60"
               aria-label="Search events and decks"
               shortcut={singleKeys ? '/' : undefined}
               value={query}
