@@ -64,7 +64,7 @@ try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
 
-  // --- Output on a simulated second display (same as media.mjs) ---
+  // --- Output on a simulated second display ---
   const fakeDisplays = (list) => app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
   const p = await app.evaluate(({ screen }) => {
     const d = screen.getPrimaryDisplay()

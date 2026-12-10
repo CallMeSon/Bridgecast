@@ -433,7 +433,7 @@ silently.
 
 ## Audio Mixer and limiter (Windows)
 
-**UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` and `test:e2e:media` on a generated tone; these checks need the real outputs and PowerPoint.
+**UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` on a generated tone; these checks need the real outputs and PowerPoint.
 
 - [ ] PowerPoint deck on the pipe route: at 250% it is louder than at 100%, and the Master meter moves.
 - [ ] PowerPoint in fallback mode (pipe unavailable): its strip shows "Boost above 100% does not apply to this deck right now." and its level stops at 100%.
@@ -556,7 +556,7 @@ palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
 npm run test:e2e:real-media
 ```
 
-CI menjalankan journey yang sama dengan fixture kecil di `fixtures/` (`npm run test:e2e:journey`).
+`npm run test:e2e:all` menyertakan journey ini. CI tidak menjalankan journey; `npm run test:e2e:journey` menjalankannya dengan fixture kecil di `fixtures/`.
 
 - [ ] Perintah selesai dengan `JOURNEY PASSED` dan menyebut `real media from C:/bridgecast-test-media`.
 - [ ] Setiap langkah (impor PPT/PDF/video/gambar lalu KV, take slide 1, Next/Prev, Freeze lalu geser preview, Black dan Black off, KV dan KV off, D ke deck video dan gambar, Off air) mencetak `ok -` untuk HDMI dan OMT: tally benar, posisi deck/slide sama, frame berisi (bukan hitam, bukan desktop; minimal 5% titik sampel tidak hitam), tanpa kursor, kontrol video, slider atau UI operator.
