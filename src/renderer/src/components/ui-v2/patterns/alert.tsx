@@ -41,7 +41,6 @@ export function Alert({
       role={role}
       className={cx(
         'flex flex-none items-start gap-3 rounded-xl bg-primary_alt p-3 text-left shadow-xs ring-1 ring-secondary ring-inset',
-        tone === 'warning' && 'ring-2 ring-utility-yellow-500',
         className
       )}
       {...props}
