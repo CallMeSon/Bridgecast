@@ -1782,15 +1782,20 @@ describe('replaceDeckFiles while the deck goes on air', () => {
 })
 
 describe('deleteEvent', () => {
-  it('removes the event and its deck folders, leaves other events alone', async () => {
+  it('removes the event with its own decks and KV, keeps a deck another event references', async () => {
     const lib = new Library(root)
     const gone = lib.createEvent('Gone')
     const kept = lib.createEvent('Kept')
-    const a = await lib.addDeck(gone.id, deckInput())
-    const b = await lib.addDeck(kept.id, deckInput())
+    const own = await lib.addDeck(gone.id, deckInput())
+    const shared = await lib.addDeck(gone.id, deckInput())
+    lib.restoreDeck(shared.id, kept.id)
+    const png = path.join(root, 'kv.png')
+    fs.writeFileSync(png, 'k')
+    lib.setKv(gone.id, png)
     lib.deleteEvent(gone.id)
     expect(lib.listEvents().map((e) => e.id)).toEqual([kept.id])
-    expect(fs.existsSync(path.join(root, 'decks', a.id))).toBe(false)
-    expect(fs.existsSync(path.join(root, 'decks', b.id))).toBe(true)
+    expect(fs.existsSync(path.join(root, 'decks', own.id))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'kv', gone.id))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'decks', shared.id, 'deck.json'))).toBe(true)
   })
 })

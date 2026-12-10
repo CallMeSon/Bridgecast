@@ -542,7 +542,7 @@ function registerIpc(
     assertString(eventId, 'Event ID')
     const deckIds = lib.listEvents().find((e) => e.id === eventId)?.deckIds ?? []
     const next = state.removeEvent(eventId)
-    for (const id of deckIds) editor.forget(id)
+    for (const id of deckIds) if (lib.eventOfDeck(id) === null) editor.forget(id)
     syncWeb()
     return next
   })
