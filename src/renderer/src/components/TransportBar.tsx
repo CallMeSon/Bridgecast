@@ -12,7 +12,6 @@ import {
   Headphones01,
   Image01,
   Snowflake01,
-  Speaker01,
   VolumeMax,
   VolumeX
 } from './icons'
@@ -148,9 +147,7 @@ export function TransportBar({
     <ButtonWithTooltip
       size={btnSize}
       color="tertiary"
-      // A loudspeaker box, so it never reads as the deck mute beside it; muted is the red wash
-      // and the meter's "Muted".
-      iconLeading={Speaker01}
+      iconLeading={muted ? VolumeX : VolumeMax}
       aria-label="Mute output sound"
       aria-pressed={muted === true}
       isDisabled={muted === null}
@@ -278,11 +275,7 @@ export function TransportBar({
       </Button>
 
       {narrowSound ? (
-        <div className="tsound flex flex-none items-center gap-1.5">
-          <span
-            className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
-            aria-hidden="true"
-          />
+        <div className="tsound ml-auto flex flex-none items-center">
           <OverlayPopover
             ariaLabel="Sound"
             testId="transport-sound-popover"

@@ -389,7 +389,7 @@ const WEB_BADGE: Record<WebChipKind, 'loading' | 'ready' | 'error' | 'hold'> = {
 function DeckTag({ kind }: { kind: DeckRowTag }): React.JSX.Element {
   if (kind !== 'live') return <StatusBadge status={kind} size="sm" className="stag" />
   return (
-    <Badge type="pill-color" size="sm" color="brand" className="stag gap-1" data-kind="live">
+    <Badge type="pill-color" size="sm" color="brand" className="stag" data-kind="live">
       <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-white" />
       LIVE
     </Badge>
@@ -1177,14 +1177,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                 <span className="name" title={d.name}>
                   {d.name}
                 </span>
-                <span
-                  className="sub"
-                  title={
-                    d.source === 'web'
-                      ? deckSubLine(d, p)
-                      : `${deckSubLine(d, p)} · ${playbackChip(d, p.engine[d.id] ?? null)}`
-                  }
-                >
+                <span className="sub">
                   {deckSubLine(d, p)}
                   {d.source !== 'web' && (
                     <span
