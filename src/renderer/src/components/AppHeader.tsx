@@ -25,7 +25,6 @@ interface Props {
   onSelectEvent(eventId: string): void
   onCloseTab(eventId: string): void
   onHome(): void
-  /** Opens the New event dialog. */
   onNewEvent(): void
   program: ProgramState
   output: OutputSettingsState
@@ -33,7 +32,6 @@ interface Props {
   airName: string
   /** Takes the show off air; asked for first by the header's Off air button. */
   onOffAir(): void
-  /** Opens the Settings dialog. */
   onOpenSettings?(): void
   /** The update chip, shown beside Settings only when a newer version was announced. */
   updateChip?: { label: string } | null
