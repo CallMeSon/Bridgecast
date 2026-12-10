@@ -2,7 +2,7 @@
 // network frame (NDI shares its renderer; fake libomt) and the operator preview, for the owner's decks (BRIDGECAST_TEST_MEDIA, default C:/bridgecast-test-media): PowerPoint as stills
 // and in PowerPoint itself, PDF and image, at 16:9, 4:3 and 2550x1080. The output is compared
 // with the deck's first slide drawn the three ways; the closest one must be the chosen mode.
-// Needs PowerPoint and `bash scripts/build-ppt-bridge.sh` for the native part.
+// Needs PowerPoint and `npm run build:helpers` (run by the npm script) for the native part.
 // A web deck (the owner's KV picture with a colour per corner) is checked on the same three, plus
 // the Prepare window, for the frame size and the four corners.
 // Run: npm run test:e2e:display-mode
@@ -99,6 +99,31 @@ async function shot(surface) {
     surface === 'HDMI' ? 'Bridgecast HDMI' : 'Bridgecast OMT'
   )
 }
+
+/** Mean difference (0-255 per channel) between two shots of a surface. */
+const changed = (one, two) =>
+  win.evaluate(
+    async (srcs) => {
+      const [a, b] = await Promise.all(
+        srcs.map(async (src) => {
+          const i = new Image()
+          i.src = src
+          await i.decode()
+          const c = document.createElement('canvas')
+          c.width = 160
+          c.height = 90
+          const g = c.getContext('2d')
+          g.drawImage(i, 0, 0, 160, 90)
+          return g.getImageData(0, 0, 160, 90).data
+        })
+      )
+      let sum = 0
+      for (let i = 0; i < a.length; i += 4)
+        for (let k = 0; k < 3; k++) sum += Math.abs(a[i + k] - b[i + k])
+      return sum / (160 * 90 * 3)
+    },
+    [one, two]
+  )
 
 /**
  * How far (0-255, mean per channel) a surface is from `slide` drawn into it as Fit, Fill and
@@ -257,6 +282,29 @@ try {
             `${w}x${h} ${kind} ${fit} OMT: frame size is the canvas (${size?.width}x${size?.height})`
           )
       }
+    }
+    // The film on slide 2 of the owner's PowerPoint plays in PowerPoint itself.
+    await take(pdf.id)
+    await win.evaluate(([e, id]) => window.api.setDeckPlayback(e, id, 'native'), [eventId, ppt.id])
+    await win.evaluate(([e, id]) => window.api.setDeckFit(e, id, 'fit'), [eventId, ppt.id])
+    await take(ppt.id)
+    await sleep(5000)
+    await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 1 }))
+    await sleep(3000)
+    for (const surface of ['HDMI', 'OMT', 'preview']) {
+      const moved = async () => {
+        const a = await shot(surface)
+        await sleep(1500)
+        return changed(a, await shot(surface))
+      }
+      let diff = await moved()
+      // The film may wait for a click in the show.
+      if (diff < 1) {
+        await win.evaluate(() => window.api.dispatch({ type: 'next' }))
+        await sleep(1500)
+        diff = await moved()
+      }
+      check(diff >= 1, `${w}x${h} PPT native ${surface}: the video in the slide plays (diff ${diff.toFixed(1)})`)
     }
     // The web deck: set the canvas first, then take (already open: a live canvas change).
     await take(pdf.id)

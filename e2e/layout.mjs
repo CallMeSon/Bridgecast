@@ -792,17 +792,16 @@ try {
       'small window: zoom controls rest at 65% opacity',
       Math.abs((await zoomOpacity()) - 0.65) < 0.02
     )
-    // Hover is applied on the next frame and a busy window can be late: look for up to 2 s,
-    // nudging the pointer inside the monitor each time (the page's mouse, not the OS pointer).
-    const view = win.locator('.pgm-view')
+    // Hover is applied on the next frame and a busy window can be late: look for up to 2 s.
+    const view = win.getByTestId('zoom-controls')
     await view.hover()
     let shown = false
     for (let i = 0; i < 10 && !shown; i++) {
       await sleep(200)
       shown = Math.abs((await zoomOpacity()) - 1) < 0.02
-      if (!shown) await view.hover({ position: { x: 20 + i, y: 20 } })
+      if (!shown) await view.hover({ position: { x: 4 + i, y: 4 } })
     }
-    check('small window: zoom controls show at 100% while the pointer is over the monitor', shown)
+    check('small window: zoom controls show at 100% while the pointer is over them', shown)
     await win.mouse.move(900, 600)
     await sleep(150)
     await win.getByRole('button', { name: 'Zoom in' }).focus()

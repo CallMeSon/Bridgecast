@@ -312,6 +312,8 @@ export type OutputMedia =
       poster: string
       paused: boolean
       take: number
+      /** A slide show window takes the deck's fit; a web page has the canvas size. */
+      fit?: DeckFit
     }
 
 /**
@@ -347,7 +349,8 @@ export function outputSource(s: ProgramState, posterVersion = 0): OutputMedia | 
       deckId: s.shown.deckId,
       poster: posterWithVersion(slideUrl(s.shown.deckId, s.shown.file), posterVersion),
       paused: s.frozen,
-      take: s.take
+      take: s.take,
+      fit: s.shown.fit ?? 'fit'
     }
   }
   if (s.shown) {

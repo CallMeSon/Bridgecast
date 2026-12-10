@@ -70,7 +70,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     const c = new StreamCapture({
       open: () =>
         openCropped(
-          () => openStream(source, id, p().canvas, p().fps, !!p().audio),
+          () => openStream(source, id, p().fps, !!p().audio),
           // Only a macOS slide show capture carries a title bar.
           source === 'desktop' && usesDisplayMedia(navigator.userAgent)
             ? () => window.api.slideshowCrop(id)

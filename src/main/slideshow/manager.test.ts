@@ -20,6 +20,7 @@ function deck(id: string, playback: DeckMeta['playback'], clicks: number[]): Dec
 
 let decks: DeckMeta[]
 let canvas: { width: number; height: number }
+let screen: { width: number; height: number }
 let engine: FakeEngine
 let app: AppState
 let mgr: SlideShowManager
@@ -56,13 +57,17 @@ function setup(): void {
     app,
     () => decks,
     () => canvas,
-    (id) => `${id}.pptx`
+    (id) => `${id}.pptx`,
+    undefined,
+    true,
+    () => screen
   )
 }
 
 beforeEach(() => {
   vi.useFakeTimers()
   canvas = { width: 1920, height: 1080 }
+  screen = { width: 1920, height: 1080 }
   decks = [
     deck('a', 'native', [2, 0, 1]),
     deck('b', 'native', [0, 0]),
@@ -226,16 +231,21 @@ describe('SlideShowManager', () => {
     expect(app.state.shown?.playback).toBe('images')
   })
 
-  it('a canvas change reopens non-live sessions only', async () => {
+  it('opens the show at the slides size; only a larger canvas on a larger screen reopens', async () => {
     await goLive('a')
     expect(engine.opens.map((o) => o.deckId)).toEqual(['a', 'b'])
-    canvas = { width: 1280, height: 720 }
+    expect(engine.opens[0].canvas).toEqual({ width: 1920, height: 1080 })
+    canvas = { width: 2550, height: 1080 }
+    mgr.sync()
+    await flush()
+    expect(engine.opens).toHaveLength(2) // a 1920x1080 screen holds no larger window
+    screen = { width: 3840, height: 2160 }
     mgr.sync()
     await flush()
     await flush()
     const reopened = engine.opens.slice(2)
     expect(reopened.map((o) => o.deckId)).toEqual(['b'])
-    expect(reopened[0].canvas).toEqual({ width: 1280, height: 720 })
+    expect(reopened[0].canvas).toEqual({ width: 3840, height: 2160 })
     expect(engine.maxOpen).toBeLessThanOrEqual(2)
   })
 
