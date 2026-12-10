@@ -1460,7 +1460,7 @@ main {
   pointer-events: none;
 }
 .next-card .slide::after {
-  border-color: var(--line-hi);
+  border-color: var(--color-border-primary);
 }
 .program[data-state='live'] .screen::after {
   border: 2px solid var(--color-border-brand);
@@ -1794,7 +1794,7 @@ main {
 /* Until the first slide has decoded (e.g. coming from the end card) the card shows the
    placeholder, never the letterbox black; decoded layers are opaque and cover it. */
 .next-card .next-slide {
-  background: var(--placeholder);
+  background: var(--color-bg-tertiary);
 }
 /* Up next layers stack like the Program ones: the new slide covers the old one once decoded. */
 .next-card .next-layer {
@@ -1806,7 +1806,8 @@ main {
   opacity: 0;
 }
 .next-card[data-kind='slide'] .slide::after {
-  border: 2px solid var(--accent);
+  /* Same dashed blue as Next in the Slide strip; solid accent means Live. */
+  border: 2px dashed var(--color-utility-blue-500);
 }
 
 /* strip: a timeline. Thumbnails on top, one 52px bar below. */

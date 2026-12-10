@@ -102,7 +102,7 @@ export const UpNext = memo(function UpNext({
       cap = `Next section: ${nx.nextSection}. Press N.`
     }
   } else {
-    card = <EndCard title="No slides yet" />
+    card = <EndCard title="No slides yet" sub="Add files in the Decks panel." />
   }
 
   if (webText !== null) {
