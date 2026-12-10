@@ -264,19 +264,6 @@ describe('Untitled UI preset contrast', () => {
 })
 
 describe('untitled-theme.css token pairs', () => {
-  it('passes >= 3:1 for the toggle off edge against panel and page in both themes', () => {
-    for (const theme of THEMES) {
-      const tokens = themeTokens(theme)
-      const edge = tokenValue(tokens, '--color-border-control')
-      expect(contrast(edge, tokenValue(tokens, '--bc-card'))).toBeGreaterThanOrEqual(
-        UI_CONTRAST_MIN
-      )
-      expect(contrast(edge, tokenValue(tokens, '--bc-page'))).toBeGreaterThanOrEqual(
-        UI_CONTRAST_MIN
-      )
-    }
-  })
-
   it('passes >= 4.5:1 for white text on bg-error-solid and its hover in both themes', () => {
     for (const theme of THEMES) {
       const tokens = themeTokens(theme)

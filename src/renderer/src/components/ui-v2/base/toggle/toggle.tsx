@@ -60,7 +60,7 @@ export const ToggleBase = ({
     <div
       className={cx(
         'shrink-0 cursor-pointer rounded-full bg-tertiary ring-[0.5px] ring-secondary outline-focus-ring transition duration-150 ease-linear ring-inset',
-        !isSelected && 'ring-1 ring-control',
+        !isSelected && 'ring-1 ring-primary',
         isSelected && 'bg-brand-solid',
         isSelected && isHovered && 'bg-brand-solid_hover',
         isDisabled && 'cursor-not-allowed opacity-50',
