@@ -963,8 +963,8 @@ main {
 }
 .deck.live,
 .deck.frozen {
-  background: color-mix(in srgb, var(--color-bg-brand-solid) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--color-bg-brand-solid);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 /* e2e/layout.mjs: the live row's secondary text is --text-2. */
 .deck.live .sub,
@@ -1269,24 +1269,13 @@ main {
 }
 
 /* Grid view C: 16:9 cards, name and meta below, the status over the thumbnail.
-   Columns follow the panel width: 2 at the default dock column, 3 when it is wide,
-   1 at the narrowest. */
+   A card is never narrower than 240px: a narrower panel gets fewer columns. */
 .decks[data-view='grid'] {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 8px;
   align-content: start;
   padding: 4px 12px 12px;
-}
-@container decks (max-width: 240px) {
-  .decks[data-view='grid'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container decks (min-width: 420px) {
-  .decks[data-view='grid'] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 .decks[data-view='grid'] .deck-row {
   min-width: 0;
@@ -1322,23 +1311,25 @@ main {
 .decks[data-view='grid'] .deck > .chip,
 .decks[data-view='grid'] .deck > .row-end {
   position: absolute;
-  top: 6px;
-  right: 36px;
+  top: 12px;
+  left: 12px;
+  margin: 0;
   z-index: 1;
 }
 .decks[data-view='grid'] .deck-more {
-  top: 6px;
-  right: 6px;
+  top: 12px;
+  right: 12px;
   transform: none;
   background: var(--color-bg-primary_alt);
   box-shadow: inset 0 0 0 1px var(--color-border-secondary);
 }
-.decks[data-view='grid'] .deck.live,
-.decks[data-view='grid'] .deck.frozen {
-  box-shadow: inset 0 0 0 2px var(--color-bg-brand-solid);
-}
 .decks[data-view='grid'] .deck[aria-current='true'] {
   box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
+}
+/* After the current rule: the live card is usually the current one too. */
+.decks[data-view='grid'] .deck.live,
+.decks[data-view='grid'] .deck.frozen {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .decks[data-view='grid'] .section-row,
 .decks[data-view='grid'] .empty-lib,
@@ -1353,6 +1344,40 @@ main {
   top: 8px;
   transform: none;
   right: 4px;
+}
+/* Too narrow for a readable preview: no thumbnail, the card is laid out like a list row. */
+@container decks (max-width: 260px) {
+  .decks[data-view='grid'] .deck-row > .deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 8px 32px 8px 8px;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .tile {
+    display: none;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .name {
+    grid-column: 1 / -1;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .sub {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .stag,
+  .decks[data-view='grid'] .deck-row > .deck > .chip,
+  .decks[data-view='grid'] .deck-row > .deck > .row-end {
+    position: static;
+    grid-column: 2;
+    grid-row: 2;
+    margin-block: -4px;
+  }
+  .decks[data-view='grid'] .deck-row > .deck-more {
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    background: none;
+    box-shadow: none;
+  }
 }
 
 /* slides */

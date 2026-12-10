@@ -389,8 +389,8 @@ const WEB_BADGE: Record<WebChipKind, 'loading' | 'ready' | 'error' | 'hold'> = {
 function DeckTag({ kind }: { kind: DeckRowTag }): React.JSX.Element {
   if (kind !== 'live') return <StatusBadge status={kind} size="sm" className="stag" />
   return (
-    <Badge type="pill-color" size="sm" color="brand" className="stag" data-kind="live">
-      <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-white" />
+    <Badge type="pill-color" size="sm" color="brand" className="stag gap-1 pl-1.5" data-kind="live">
+      <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
       LIVE
     </Badge>
   )
