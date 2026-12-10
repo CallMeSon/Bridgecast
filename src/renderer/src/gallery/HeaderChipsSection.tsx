@@ -25,7 +25,7 @@ export function HeaderChipsSection({
           label={
             density === 'compact'
               ? 'Active density (compact < 1280 px): icon-only with tooltips, Off air on air'
-              : 'Standard density (>= 1280 px): icon + label + state word, Canvas, Clicker, Off air'
+              : 'Standard density (>= 1280 px): icon + label + state word (on: dot only), Canvas, Clicker, Off air'
           }
         >
           <div className="flex flex-wrap items-center gap-1 rounded-xl bg-bg-primary px-3 py-2 ring-1 ring-secondary ring-inset">

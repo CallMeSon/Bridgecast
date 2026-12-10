@@ -25,7 +25,7 @@ export interface HeaderStatusChipProps {
   label: string
   /** Optional status indicator dot state. */
   status?: HeaderChipStatus
-  /** Optional explicit status word (e.g. "On", "Off", "Error") displayed inline or in tooltip. */
+  /** Optional explicit status word (e.g. "On", "Off", "Error") shown in the accessible name and tooltip, and inline unless `on`. */
   statusWord?: string
   /** Standard shows icon + label (+ optional statusWord); compact shows icon-only with tooltip. */
   density?: HeaderDensity
@@ -62,8 +62,7 @@ const DOT_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
   error: 'bg-fg-error-primary'
 }
 
-const WORD_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
-  on: 'text-success-primary',
+const WORD_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none' | 'on'>, string> = {
   off: 'text-quaternary',
   warning: 'text-warning-primary',
   error: 'text-error-primary'
@@ -140,7 +139,7 @@ export function HeaderStatusChip({
       {!isCompactIconOnly && (
         <span className={cx('inline-flex items-center gap-1.5', tabularNums && 'tabular-nums')}>
           <span>{label}</span>
-          {statusWord && status !== 'none' && (
+          {statusWord && status !== 'none' && status !== 'on' && (
             <span className={cx('text-xs font-medium', WORD_STATUS_CLASS[status])}>
               {statusWord}
             </span>
@@ -182,7 +181,7 @@ export interface OutputStatusChipProps {
 }
 
 /**
- * HDMI / OMT / NDI output status chip with status dot and optional status word ("On", "Off", "Error").
+ * HDMI / OMT / NDI output status chip with status dot and, unless on, a status word ("Off", "Error").
  */
 export function OutputStatusChip({
   kind,
