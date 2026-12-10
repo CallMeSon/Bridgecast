@@ -1614,7 +1614,7 @@ function App({
         disabled={newEventOpen}
         onDrop={({ files, folders }) => importFiles(files, folders)}
       />
-      <WebPrecapture deckIds={precapture} onGone={pages.refresh} />
+      <WebPrecapture deckIds={precapture} canvas={program.canvas} onGone={pages.refresh} />
     </div>
   )
 }

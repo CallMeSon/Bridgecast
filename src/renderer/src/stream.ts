@@ -12,11 +12,11 @@ const clampInt = (n: number, lo: number, hi: number, fallback: number): number =
   Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback
 
 /**
- * Size cap of every capture: the largest canvas side. Chromium then delivers the captured
- * window's own size and follows it when it is resized, so a canvas change needs no new
- * capture. A cap of the canvas at open time kept a live page at the old size.
+ * Size cap of a window capture (`chromeMediaSource: 'desktop'`): the largest canvas side, so
+ * Chromium delivers the window's own size and follows a resize. A slide show window is not the
+ * canvas size, and a WebView2 page window is resized with the canvas while it is captured.
  */
-export const CAPTURE_MAX = { width: 7680, height: 7680 }
+const CAPTURE_MAX = { width: 7680, height: 7680 }
 
 /**
  * getUserMedia constraints for a web deck page (`webContents.getMediaSourceId`,
@@ -127,6 +127,18 @@ export async function openCropped(
  */
 export const VIDEO_ONLY_FPS = 30
 
+/**
+ * The ready-gate pre-capture's format: the Canvas at VIDEO_ONLY_FPS, the same as the
+ * monitor and Prepare. A smaller or slower one (it used to be 320x180 at 5 fps) left
+ * every video-only capture that joined while it ran at that size and rate.
+ */
+export function precaptureFormat(canvas: { width: number; height: number }): {
+  canvas: { width: number; height: number }
+  fps: number
+} {
+  return { canvas: { width: canvas.width, height: canvas.height }, fps: VIDEO_ONLY_FPS }
+}
+
 /** Output capture frame rate: the network fps while OMT or NDI runs, else 30 (spec 3). */
 export function streamFps(networkFps: number | undefined, networkRunning: boolean): number {
   return networkRunning && networkFps === 60 ? 60 : 30
@@ -188,6 +200,7 @@ export function posterWithVersion(url: string, version: number): string {
  */
 export async function openWebStream(
   id: string,
+  canvas: { width: number; height: number },
   fps: number,
   audio: boolean
 ): Promise<MediaStream> {
@@ -195,7 +208,7 @@ export async function openWebStream(
   return navigator.mediaDevices.getUserMedia(
     source.kind === 'desktop'
       ? desktopConstraints(source.id, CAPTURE_MAX, fps)
-      : tabConstraints(source.id, CAPTURE_MAX, fps, audio)
+      : tabConstraints(source.id, canvas, fps, audio)
   )
 }
 
@@ -203,12 +216,13 @@ export async function openWebStream(
 export async function openStream(
   source: StreamSourceKind,
   id: string,
+  canvas: { width: number; height: number },
   fps: number,
   audio: boolean
 ): Promise<MediaStream> {
   switch (source) {
     case 'tab':
-      return openWebStream(id, fps, audio)
+      return openWebStream(id, canvas, fps, audio)
     case 'desktop': {
       // Video only: PowerPoint's sound arrives through the audio pipe, not the capture.
       const sourceId = await window.api.slideshowSourceId(id)
