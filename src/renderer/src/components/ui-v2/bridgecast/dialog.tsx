@@ -211,6 +211,7 @@ export function DialogContent({
   const overlay = (
     <ModalOverlay
       isOpen
+      className="duration-150"
       isDismissable={!alert}
       isKeyboardDismissDisabled
       shouldCloseOnInteractOutside={(el) => (el as HTMLElement).dataset?.slot === 'dialog-viewport'}
@@ -222,7 +223,13 @@ export function DialogContent({
       // Above dockview's sash (z 99); the overlay's own class stays at z-50.
       style={{ zIndex: 200 }}
     >
-      <Modal className={cx('flex flex-col', size === 'lg' ? 'max-w-4xl' : 'max-w-md', className)}>
+      <Modal
+        className={cx(
+          'flex flex-col duration-200',
+          size === 'lg' ? 'max-w-4xl' : 'max-w-md',
+          className
+        )}
+      >
         <PortalContainer.Provider value={box ?? container}>
           {/* Around the dialog element: a click on its text focuses that element, and Escape
               from there must close too. */}

@@ -890,6 +890,31 @@ async function behaviourChecks(win, tally, pos) {
     }
     await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
     await sleep(100)
+
+    // Enter animations (menu, strip, panel body): there normally, none with reduced motion.
+    for (const reduced of [false, true]) {
+      if (reduced) await win.evaluate(() => (document.documentElement.dataset.reduceMotion = ''))
+      await win.locator(`[data-deck-id="${start[0]}"]`).click({ button: 'right' })
+      await win.getByTestId('deck-menu').waitFor()
+      const names = await win.evaluate(() =>
+        [
+          document.querySelector('[data-testid=deck-menu]').closest('.animate-in'),
+          document.querySelector('.th'),
+          document.querySelector(
+            '.dv-render-overlay:not([style*="visibility: hidden"]) > *:not(.program):not(:has(.program))'
+          )
+        ].map((el) => (el ? getComputedStyle(el).animationName : 'missing'))
+      )
+      check(
+        names.every((n) => n !== 'missing' && (n === 'none') === reduced),
+        reduced
+          ? `reduced motion: menu, strip and panel body do not animate (${names})`
+          : `menu, strip and panel body animate in (${names})`
+      )
+      await win.keyboard.press('Escape')
+      await win.getByTestId('deck-menu').waitFor({ state: 'detached', timeout: 1000 })
+    }
+    await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
   }
 
   // Deck context menu: arrows between items, Move down, disabled at the ends.

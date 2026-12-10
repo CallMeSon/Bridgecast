@@ -15,6 +15,18 @@
 @source '../components/*.tsx';
 @source '../gallery';
 
+/* Reduce motion (OS or the app's setting): every enter and exit animation is instant. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-in,
+  .animate-out {
+    animation: none !important;
+  }
+}
+:root[data-reduce-motion] .animate-in,
+:root[data-reduce-motion] .animate-out {
+  animation: none !important;
+}
+
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* Font stacks (--font-sans, --font-mono) are already defined in tokens.css inside layer(base),

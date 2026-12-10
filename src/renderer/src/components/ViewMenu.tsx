@@ -67,8 +67,9 @@ function Preview({ slots }: { slots: PreviewSlot[] }): React.JSX.Element {
     >
       {slots.map((s) => (
         <div
-          key={s.groupId}
-          className="absolute p-0.5"
+          // A new key for a changed slot, so a changed template fades in.
+          key={[s.groupId, s.x, s.y, s.w, s.h, ...s.views].join()}
+          className="absolute p-0.5 duration-150 ease-out animate-in fade-in-0"
           style={{
             left: percent(s.x),
             top: percent(s.y),

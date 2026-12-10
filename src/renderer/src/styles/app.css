@@ -2424,8 +2424,6 @@ footer .empty {
   gap: 8px;
 }
 
-
-
 :root[data-reduce-motion] .gear {
   transition: none;
 }
@@ -2507,6 +2505,22 @@ button > svg,
   }
   :root:not([data-reduce-motion]) .th .im::after {
     transition: box-shadow 0.15s var(--ease-out);
+  }
+  /* A thumbnail that arrives (new slide, another deck) fades in; a removed one goes at once. */
+  :root:not([data-reduce-motion]) .th {
+    animation: bc-fade-in 0.15s var(--ease-out);
+  }
+  /* Tab switch: the panel body fades in. Never the Program panel (it holds the monitor).
+     dockview keeps every panel mounted and hides it with an inline `visibility`. */
+  :root:not([data-reduce-motion])
+    .dv-render-overlay:not([style*='visibility: hidden'])
+    > *:not(.program):not(:has(.program)) {
+    animation: bc-fade-in 0.15s var(--ease-out);
+  }
+  @keyframes bc-fade-in {
+    from {
+      opacity: 0;
+    }
   }
   @keyframes tag-in {
     from {
@@ -2637,8 +2651,6 @@ button > svg,
 :root[data-theme='dark'] .about-digioh-dark {
   display: block;
 }
-
-
 
 /* Zoomed monitor: drag to pan. */
 .screen[data-zoomed='true'] {
