@@ -2815,14 +2815,6 @@ button > svg,
   color: var(--color-text-tertiary);
 }
 
-/* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
-.view-chip {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  justify-content: center;
-}
 .view-confirm {
   display: flex;
   flex-direction: column;
@@ -2838,13 +2830,6 @@ button > svg,
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-}
-/* The View chip takes 36 px of the header: under 1280 it sits close to the clicker chip and an
-   event tab may shrink to 96 px (the tab list and the on-air tab still fit side by side). */
-@media (max-width: 1279px) {
-  .view-chip {
-    margin-left: -4px;
-  }
 }
 
 /* Layouts dialog: the text is short. */

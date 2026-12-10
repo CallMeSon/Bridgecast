@@ -6,7 +6,8 @@ import { errorMessage } from '../model'
 export function useClickerStatus(): {
   status: ClickerStatus | null
   error: string | null
-  setOn(on: boolean): void
+  /** Resolves true when the change went through. */
+  setOn(on: boolean): Promise<boolean>
   setKeys(keys: ClickerKeyId[]): void
 } {
   const [status, setStatus] = useState<ClickerStatus | null>(null)
@@ -25,9 +26,18 @@ export function useClickerStatus(): {
     }
   }, [])
 
-  const save = (change: Promise<ClickerStatus>): void => {
+  const save = (change: Promise<ClickerStatus>): Promise<boolean> => {
     setError(null)
-    change.then(setStatus, (e: unknown) => setError(errorMessage(e)))
+    return change.then(
+      (s) => {
+        setStatus(s)
+        return true
+      },
+      (e: unknown) => {
+        setError(errorMessage(e))
+        return false
+      }
+    )
   }
 
   return {

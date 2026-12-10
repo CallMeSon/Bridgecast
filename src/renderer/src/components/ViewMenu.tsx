@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ChevronDown, LayoutAlt01, RefreshCcw01 } from './icons'
 import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
@@ -8,7 +8,9 @@ import { Checkbox } from './ui-v2/base/checkbox/checkbox'
 import { RadioButton, RadioGroup } from './ui-v2/base/radio-buttons/radio-buttons'
 import { Select } from './ui-v2/base/select/select'
 import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
+import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { MenuItem, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { LayoutDialog } from './LayoutDialog'
 
 export interface LayoutItem {
@@ -98,6 +100,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
   const [manage, setManage] = useState(false)
   const [resetting, setResetting] = useState(false)
   const manageRef = useRef<HTMLDivElement>(null)
+  const panelsId = useId()
   const active = p.layouts.items.find((l) => l.id === p.layouts.activeId)
   const saved = active?.kind === 'saved'
   const newer = p.layouts.readOnly ? NEWER : undefined
@@ -110,21 +113,25 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
 
   return (
     <>
-      <button
-        type="button"
-        className="output-chip view-chip rounded-lg text-tertiary hover:bg-secondary_hover hover:text-secondary"
+      <ButtonWithTooltip
+        size="sm"
+        color="tertiary"
+        iconLeading={LayoutAlt01}
+        className="size-9 p-0 hover:bg-secondary_hover"
         data-testid="view-chip"
-        aria-label="View"
+        aria-label="Layout"
+        aria-description={`View: ${p.sourceName}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={`View: ${p.sourceName}`}
-        onClick={() => {
+        tooltip="Layout"
+        tooltipDescription={`View: ${p.sourceName}`}
+        tooltipPlacement="bottom"
+        onPressStart={headerPressStart}
+        onPress={headerPress(() => {
           p.onOpen()
           setOpen(true)
-        }}
-      >
-        <LayoutAlt01 size={16} aria-hidden="true" />
-      </button>
+        })}
+      />
       <Dialog
         open={open}
         onOpenChange={(_, reason) => {
@@ -219,7 +226,10 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
               <RadioButton value="under" label="Under Program" data-testid="timeline-under" />
               <RadioButton value="full" label="Full width" data-testid="timeline-full" />
             </RadioGroup>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Panels">
+            <span id={panelsId} className="text-sm font-semibold text-secondary">
+              Panels
+            </span>
+            <div className="-mt-2 grid grid-cols-3 gap-2" role="group" aria-labelledby={panelsId}>
               {PANELS.filter((x) => !x.locked).map(({ id, title }) => (
                 <Checkbox
                   key={id}

@@ -256,7 +256,8 @@ export function HeaderOutput({
     statusWord: string | undefined,
     tip: string,
     extra?: React.ReactNode,
-    ariaLabel?: string
+    ariaLabel?: string,
+    tabularNums?: boolean
   ): React.JSX.Element | null =>
     out.headerHidden.includes(id) ? null : (
       <HeaderStatusChip
@@ -269,6 +270,7 @@ export function HeaderOutput({
         isPressed={isOpen(id)}
         isExpanded={isOpen(id)}
         ariaLabel={ariaLabel}
+        tabularNums={tabularNums}
         testId={`output-chip-${id}`}
         tooltipDescription={tip}
         onPress={(e) => openAt(id, e)}
@@ -329,7 +331,9 @@ export function HeaderOutput({
         `Canvas ${canvasText}`,
         <span data-testid="canvas-badge" className="sr-only">
           {canvasText}
-        </span>
+        </span>,
+        undefined,
+        true
       )}
       {open && (
         <AnchoredPopover at={open.at} className="w-80 rounded-xl">

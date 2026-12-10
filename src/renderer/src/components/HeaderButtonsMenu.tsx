@@ -1,7 +1,7 @@
 import { HEADER_BUTTONS, type HeaderButtonId } from '../../../shared/settings'
-import { Button } from './ui-v2/base/buttons/button'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
 import { headerPressStart } from './ui-v2/bridgecast/header-press'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { Sliders04 } from './icons'
 import type { OutputSettingsState } from './useOutputSettings'
 
@@ -18,11 +18,13 @@ const NAMES: Record<HeaderButtonId, string> = {
 export function HeaderButtonsMenu({ out }: { out: OutputSettingsState }): React.JSX.Element {
   return (
     <Dropdown.Root>
-      <Button
+      <ButtonWithTooltip
         size="sm"
         color="tertiary"
         iconLeading={Sliders04}
         aria-label="Header buttons"
+        tooltip="Header buttons"
+        tooltipPlacement="bottom"
         data-testid="header-buttons"
         className="size-9 p-0 hover:bg-secondary_hover"
         onPressStart={headerPressStart}

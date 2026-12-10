@@ -3285,6 +3285,7 @@ try {
       'one click on the clicker chip turns the clicker off'
     )
     await chip.click()
+    await win.click('[data-testid=clicker-confirm-yes]')
     await win.locator('[data-testid=clicker-chip][aria-pressed=true]').waitFor()
     check(
       (await chip.getAttribute('data-state')) !== 'off',
