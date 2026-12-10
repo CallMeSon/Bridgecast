@@ -3217,7 +3217,7 @@ try {
   await win.click('button.gear')
   await win.locator('[data-testid=settings-theme]').waitFor()
   check(
-    (await win.locator('[data-testid=settings-theme] [aria-checked=true]').textContent()) ===
+    (await win.locator('[data-testid=settings-theme] [aria-selected=true]').textContent()) ===
       'Light',
     'Settings keep a changed value after the dialog is closed and opened again'
   )

@@ -320,23 +320,7 @@ button.clicker-chip[data-state='taken']:hover {
     justify-content: center;
   }
 }
-/* Settings > Clicker: one row of key toggles per action. */
-.clicker-keys {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.clicker-keys-label {
-  width: 72px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.clicker-key {
-  min-width: 56px;
-}
-/* Output popovers (ui/popover, size output): 320 wide, 16 padding, sections stacked 16 apart
+/* Output popovers (bridgecast/anchored, 320 wide): the sections inside are stacked 16 apart
    (Header-Popovers board); the section after the first is cut by a hairline. */
 .output-pop > .pop-section {
   display: flex;
@@ -384,10 +368,6 @@ button.clicker-chip[data-state='taken']:hover {
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text-primary);
-}
-/* Dialog title: 16px/600 (DESIGN.md "Title"); the 12/14px titles below belong to popovers. */
-.add-web .pop-title {
-  font-size: 16px;
 }
 /* Label of a setting row in a popover section (same size as .field label). */
 .row-label {
@@ -704,9 +684,6 @@ button.clicker-chip[data-state='taken']:hover {
   display: flex;
   gap: 8px;
   margin-top: 4px;
-}
-.canvas-dialog .pop-title {
-  font-size: 12px;
 }
 
 .field {
@@ -2501,17 +2478,6 @@ footer .empty {
   justify-content: flex-end;
   gap: 8px;
 }
-.add-web .pop-error,
-.add-web .pop-status {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-.add-web .pop-error svg,
-.add-web .pop-status svg {
-  flex: none;
-  margin-top: 1px;
-}
 
 /* HOLD: the live page lost its connection. Same band as the action error, a pause icon. */
 .t-hold {
@@ -2529,139 +2495,9 @@ footer .empty {
   display: flex;
   gap: 8px;
 }
-/* Linux: what an imported PowerPoint file becomes */
-.import-format {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.import-format-label {
-  color: var(--text-2);
-  font-size: 12px;
-}
-.import-format p {
-  color: var(--text-3);
-  font-size: 12px;
-}
 
-/* Settings dialog (the box is components/ui/dialog.tsx) */
-.set-head {
-  background: var(--panel);
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--pad);
-  height: 56px;
-  border-bottom: 1px solid var(--line);
-}
-.set-head h2 {
-  flex: none;
-  font-size: 16px;
-  font-weight: 600;
-}
-.set-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--pad);
-}
-.set-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: var(--pad) 0;
-  border-bottom: 1px solid var(--line);
-}
-.set-section:last-child {
-  border-bottom: 0;
-}
-.set-section h3 {
-  font-size: 14px;
-  font-weight: 600;
-}
-.set-section > .field {
-  margin-top: 8px;
-}
-.set-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.swatch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--h-md);
-  padding: 0 12px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--text);
-  font-size: 14px;
-}
-.swatch:hover {
-  background: var(--raised);
-}
-.swatch[aria-checked='true'] {
-  border-color: var(--accent);
-  font-weight: 600;
-}
-.swatch .chip {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-round);
-  background: var(--sw);
-  box-shadow: inset 0 0 0 1px var(--sw-edge, transparent);
-}
-.custom-accent {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.custom-accent label {
-  font-size: 14px;
-  font-weight: 500;
-}
-.custom-accent input[type='color'] {
-  width: 48px;
-  height: var(--h-sm);
-  padding: 2px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--bg);
-}
-.about-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding-top: 8px;
-  text-align: center;
-}
-.about-brand .brand-mark {
-  color: var(--text);
-}
-.about-name {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  color: var(--text);
-}
-.about-line {
-  font-size: 14px;
-  color: var(--text-2);
-}
-:root[data-reduce-motion] .swatch,
+
+
 :root[data-reduce-motion] .gear {
   transition: none;
 }
@@ -2796,35 +2632,6 @@ button > svg,
 /* First-run tour (plan 2026-11-06-app-tour). Three cards over a scrim, then three spotlights on
    the real controls. The ring is Text ink, never the accent (the accent is for on-air and next).
    Dialog spec for the cards: Panel, 1px Line High, 6px radius, the pop shadow. */
-.tour-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-}
-.tour-card {
-  width: min(560px, 100%);
-  padding: 24px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-}
-.tour-title {
-  margin: 0 0 8px;
-  font: 600 16px/1.3 var(--font-sans);
-  letter-spacing: -0.015em;
-}
-.tour-body,
-.tour-tip-body {
-  margin: 0 0 16px;
-  font: 400 14px/1.5 var(--font-sans);
-  color: var(--text-2);
-}
 .tour-spot {
   position: fixed;
   inset: 0;
@@ -2840,39 +2647,6 @@ button > svg,
 }
 .tour-ring-plain {
   box-shadow: none;
-}
-.tour-tip {
-  position: fixed;
-  width: 320px;
-  padding: 16px 20px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-  pointer-events: auto;
-}
-.tour-count {
-  margin: 0 0 6px;
-  font: 500 12px/1 var(--font-mono);
-  color: var(--text-3);
-}
-.tour-tip-title {
-  margin: 0 0 6px;
-  font: 600 16px/1.3 var(--font-sans);
-  letter-spacing: -0.015em;
-}
-.tour-tip-body {
-  margin-bottom: 12px;
-  font-size: 14px;
-}
-.tour-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.tour-spacer {
-  flex: 1;
 }
 /* About: the update block sits between the powered-by line and the tour action. */
 .about-update {
@@ -2912,24 +2686,6 @@ button > svg,
   font-weight: 600;
   color: var(--text);
 }
-.about-actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .tour-card,
-  :root:not([data-reduce-motion]) .tour-tip {
-    animation: tour-in 0.18s var(--ease-out) both;
-  }
-}
-@keyframes tour-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 /* Powered by DigiOH (About): the colour logo on light, the white one on dark. */
 .about-powered {
   display: flex;
@@ -2954,103 +2710,7 @@ button > svg,
   display: block;
 }
 
-/* New event: Canvas (custom size fields) and Outputs (one switch per row). */
-.ne-custom {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: center;
-  gap: 8px;
-}
-.ne-custom .px {
-  color: var(--text-3);
-  font: 400 12px var(--font-mono);
-}
-.ne-label {
-  font-size: 12px;
-  font-weight: 500;
-}
-.ne-outputs {
-  display: grid;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-.ne-output {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: var(--h-md);
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.ne-output + .ne-output {
-  border-top: 1px solid var(--line);
-}
 
-/* New event: optional decks. A quiet dashed well; the list below it scrolls on its own. */
-.ne-drop {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 16px 12px;
-  border: 1px dashed var(--line-hi);
-  border-radius: var(--r);
-  color: var(--text-2);
-  text-align: center;
-}
-.ne-drop.over {
-  border-color: var(--text);
-  background: var(--raised);
-  color: var(--text);
-}
-.ne-drop p {
-  max-width: 36ch;
-  font-size: 12px;
-}
-.ne-drop-actions {
-  display: flex;
-  gap: 8px;
-}
-.ne-files {
-  display: grid;
-  gap: 2px;
-  max-height: 160px;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-.ne-files li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--r-sm);
-  background: var(--raised);
-  font-size: 12px;
-}
-.ne-file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ne-file-x {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-sm);
-  color: var(--text-2);
-}
-.ne-file-x:hover:not(:disabled) {
-  background: var(--raised-hi);
-  color: var(--text);
-}
 
 /* Zoomed monitor: drag to pan. */
 .screen[data-zoomed='true'] {

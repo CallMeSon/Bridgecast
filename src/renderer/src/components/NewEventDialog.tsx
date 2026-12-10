@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from 'react'
-import { CircleAlert, Upload, X } from 'lucide-react'
 import { displayCanvas, type Canvas } from '../../../shared/canvas'
 import { pickDisplay } from '../../../shared/displays'
 import type { EventOutputs, NewEventOptions } from '../../../shared/event-outputs'
@@ -11,12 +10,12 @@ import {
   checkEventName,
   EVENT_NAME_MAX
 } from '../new-event'
-import { Switch } from './Switch'
 import type { OutputSettingsState } from './useOutputSettings'
-import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
-import { Input } from './ui/input'
-import { Label } from './ui/label'
+import { AlertCircle, Upload01, XClose } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
+import { FieldInput } from './ui-v2/bridgecast/field-input'
+import { SwitchControl } from './ui-v2/bridgecast/settings-controls'
 import { Select } from './ui/select'
 
 interface Props {
@@ -122,12 +121,13 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     e.target.value = ''
     if (picked.length) addFiles(picked)
   }
-  const onDrop = (e: React.DragEvent): void => {
-    if (!hasFiles(e.dataTransfer.types)) return
+  const onDrop = (e: DragEvent): void => {
+    const dt = e.dataTransfer
+    if (!dt || !hasFiles(dt.types)) return
     e.preventDefault()
     setOver(false)
     if (busy) return
-    void filesOfDrop(e.dataTransfer).then(addFiles)
+    void filesOfDrop(dt).then(addFiles)
   }
 
   const submit = async (): Promise<void> => {
@@ -166,6 +166,9 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
     OUTPUTS.some((o) => outputs[o.key] !== outputs0[o.key])
 
   const errorId = `${id}-error`
+  const fieldLabel = 'text-sm font-medium text-secondary'
+  const hint = 'm-0 text-sm text-tertiary'
+  const errorLine = 'm-0 flex items-start gap-1.5 text-sm text-error-primary'
   return (
     <Dialog
       open
@@ -176,64 +179,60 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
       }}
     >
       <DialogContent
-        className="add-web"
         data-testid="new-event-dialog"
         initialFocus={input}
         finalFocus={false}
         // The whole window takes a drop, not only the dialog.
-        viewportProps={{
-          onDragOver: (e) => {
-            if (!hasFiles(e.dataTransfer.types)) return
+        viewportEvents={{
+          dragover: (e) => {
+            if (!e.dataTransfer || !hasFiles(e.dataTransfer.types)) return
             e.preventDefault()
-            e.dataTransfer.dropEffect = 'copy'
+            if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
             setOver(true)
           },
-          onDragLeave: (e) => {
+          dragleave: (e) => {
             if (e.target === e.currentTarget) setOver(false)
           },
-          onDrop
+          drop: onDrop
         }}
       >
         <form
-          className="pop-section"
+          className="flex flex-col gap-4 overflow-y-auto p-6"
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
           }}
         >
-          <div className="pop-head">
-            <DialogTitle className="pop-title">New event</DialogTitle>
-          </div>
-          <div className="field">
-            <label htmlFor={`${id}-name`}>Name</label>
-            <Input
-              ref={input}
-              id={`${id}-name`}
-              type="text"
+          <DialogTitle>New event</DialogTitle>
+          <div className="flex flex-col gap-1.5">
+            <FieldInput
+              label="Name"
+              inputRef={input}
               maxLength={EVENT_NAME_MAX}
               placeholder="Annual gala"
               value={name}
               autoComplete="off"
-              required
-              aria-required="true"
-              aria-invalid={error !== null}
-              aria-describedby={error ? errorId : undefined}
-              data-testid="new-event-name"
-              onChange={(e) => {
-                setName(e.target.value)
+              isRequired
+              isInvalid={error !== null}
+              describedBy={error ? errorId : undefined}
+              testId="new-event-name"
+              onChange={(v) => {
+                setName(v)
                 setError(null)
               }}
             />
             {error && (
-              <p id={errorId} className="pop-error" role="alert" data-testid="new-event-error">
-                <CircleAlert size={16} />
+              <p id={errorId} className={errorLine} role="alert" data-testid="new-event-error">
+                <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
                 {error}
               </p>
             )}
           </div>
-          <div className="field">
-            <Label htmlFor={`${id}-canvas`}>Canvas</Label>
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`${id}-canvas`} className={fieldLabel}>
+              Canvas
+            </label>
             <Select
               id={`${id}-canvas`}
               value={canvasChoice}
@@ -250,53 +249,54 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
               }))}
             />
             {canvasChoice === 'custom' && (
-              <div className="ne-custom" role="group" aria-label="Custom size">
+              <div className="flex items-center gap-2" role="group" aria-label="Custom size">
                 {(['width', 'height'] as const).map((side) => (
-                  <Input
+                  <FieldInput
                     key={side}
-                    ref={side === 'width' ? customWidth : undefined}
+                    inputRef={side === 'width' ? customWidth : undefined}
                     type="number"
                     inputMode="numeric"
-                    aria-label={side === 'width' ? 'Width' : 'Height'}
+                    ariaLabel={side === 'width' ? 'Width' : 'Height'}
                     placeholder={side === 'width' ? '1920' : '1080'}
                     value={custom[side]}
-                    disabled={busy}
-                    aria-invalid={canvasError !== null || undefined}
-                    aria-describedby={canvasError ? `${id}-canvas-error` : undefined}
-                    data-testid={`new-event-${side}`}
-                    onChange={(e) => {
-                      setCustom((c) => ({ ...c, [side]: e.target.value }))
+                    isDisabled={busy}
+                    isInvalid={canvasError !== null}
+                    describedBy={canvasError ? `${id}-canvas-error` : undefined}
+                    testId={`new-event-${side}`}
+                    onChange={(v) => {
+                      setCustom((c) => ({ ...c, [side]: v }))
                       setCanvasError(null)
                     }}
                   />
                 ))}
-                <span className="px">px</span>
+                <span className="text-sm text-tertiary">px</span>
               </div>
             )}
             {canvasError ? (
               <p
                 id={`${id}-canvas-error`}
-                className="pop-error"
+                className={errorLine}
                 role="alert"
                 data-testid="new-event-canvas-error"
               >
-                <CircleAlert size={16} />
+                <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
                 {canvasError}
               </p>
             ) : (
-              <span className="hint">The size of the picture this event sends to the outputs.</span>
+              <span className={hint}>The size of the picture this event sends to the outputs.</span>
             )}
           </div>
-          <div className="field" role="group" aria-labelledby={`${id}-outputs`}>
-            <span className="ne-label" id={`${id}-outputs`}>
+          <div className="flex flex-col gap-2" role="group" aria-labelledby={`${id}-outputs`}>
+            <span className={fieldLabel} id={`${id}-outputs`}>
               Outputs
             </span>
-            <div className="ne-outputs">
+            <div className="flex flex-col gap-2">
               {OUTPUTS.map(({ key, label }) => (
-                <div className="ne-output" key={key}>
-                  <span id={`${id}-out-${key}`}>{label}</span>
-                  <Switch
-                    id={`${id}-sw-${key}`}
+                <div className="flex items-center justify-between gap-4" key={key}>
+                  <span id={`${id}-out-${key}`} className="text-sm text-secondary">
+                    {label}
+                  </span>
+                  <SwitchControl
                     labelledBy={`${id}-out-${key}`}
                     checked={outputs[key]}
                     disabled={busy}
@@ -306,35 +306,43 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
                 </div>
               ))}
             </div>
-            <span className="hint">
+            <span className={hint}>
               {outputs.hdmi && !hdmiDisplay
                 ? 'No second display is connected: HDMI stays off until one is. '
                 : ''}
               Switched when this event takes the output. The Output panel can still change them.
             </span>
           </div>
-          <div className="field">
-            <label htmlFor={`${id}-files`}>
-              Decks <span className="hint">(optional)</span>
-            </label>
-            <div className={over ? 'ne-drop over' : 'ne-drop'} data-testid="new-event-drop">
-              <Upload size={20} aria-hidden="true" />
-              <p>Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.</p>
-              <div className="ne-drop-actions">
+          <div className="flex flex-col gap-1.5">
+            <span className={fieldLabel}>
+              Decks <span className="font-normal text-tertiary">(optional)</span>
+            </span>
+            <div
+              className={
+                over
+                  ? 'flex flex-col items-center gap-2 rounded-lg bg-brand-primary p-4 text-center ring-2 ring-brand ring-inset'
+                  : 'flex flex-col items-center gap-2 rounded-lg bg-secondary_alt p-4 text-center ring-1 ring-secondary ring-inset'
+              }
+              data-testid="new-event-drop"
+            >
+              <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" />
+              <p className="m-0 text-sm text-tertiary">
+                Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
                 <Button
-                  id={`${id}-files`}
-                  variant="outline"
                   size="sm"
-                  disabled={busy}
-                  onClick={() => filePicker.current?.click()}
+                  color="secondary"
+                  isDisabled={busy}
+                  onPress={() => filePicker.current?.click()}
                 >
                   Choose files
                 </Button>
                 <Button
-                  variant="outline"
                   size="sm"
-                  disabled={busy}
-                  onClick={() => folderPicker.current?.click()}
+                  color="secondary"
+                  isDisabled={busy}
+                  onPress={() => folderPicker.current?.click()}
                 >
                   Choose folder
                 </Button>
@@ -345,7 +353,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
               type="file"
               multiple
               accept=".pptx,.ppt,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.mp4,.m4v,.webm,.mov,.mkv"
-              className="visually-hidden"
+              className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
               data-testid="new-event-files"
@@ -357,44 +365,49 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
                 el?.setAttribute('webkitdirectory', '')
               }}
               type="file"
-              className="visually-hidden"
+              className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
               data-testid="new-event-folder"
               onChange={onPicked}
             />
             {files.length > 0 && (
-              <ul className="ne-files" aria-label="Decks to import" data-testid="new-event-list">
+              <ul
+                className="m-0 flex list-none flex-col gap-1 p-0"
+                aria-label="Decks to import"
+                data-testid="new-event-list"
+              >
                 {files.map((f) => (
-                  <li key={`${f.name}:${f.size}`}>
-                    <span className="ne-file-name">{f.name}</span>
-                    <button
-                      type="button"
-                      className="ne-file-x"
+                  <li
+                    key={`${f.name}:${f.size}`}
+                    className="flex items-center justify-between gap-2 text-sm text-secondary"
+                  >
+                    <span className="min-w-0 truncate">{f.name}</span>
+                    <Button
+                      size="xs"
+                      color="tertiary"
+                      iconLeading={XClose}
                       aria-label={`Remove ${f.name}`}
-                      title="Remove"
-                      disabled={busy}
-                      onClick={() => setFiles((xs) => xs.filter((x) => x !== f))}
-                    >
-                      <X size={12} />
-                    </button>
+                      isDisabled={busy}
+                      onPress={() => setFiles((xs) => xs.filter((x) => x !== f))}
+                    />
                   </li>
                 ))}
               </ul>
             )}
             {skipped > 0 && (
-              <p className="hint" role="status" data-testid="new-event-skipped">
+              <p className={hint} role="status" data-testid="new-event-skipped">
                 {skipped === 1 ? '1 item was' : `${skipped} items were`} left out: only PPTX, PPT,
                 PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV or MKV files can be
                 imported.
               </p>
             )}
           </div>
-          <div className="modal-actions">
-            <Button variant="outline" onClick={() => close(true)}>
+          <div className="flex justify-end gap-3">
+            <Button size="md" color="secondary" onPress={() => close(true)}>
               Cancel
             </Button>
-            <Button type="submit" variant="default" disabled={busy}>
+            <Button size="md" color="primary" type="submit" isDisabled={busy}>
               Create event
             </Button>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { TOUR_STEPS, isLastStep, nextStep, previousStep, spotNumber } from '../app-tour'
-import { Button } from './ui/button'
+import { ArrowRight } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
 
 /**
  * First-run tour: three cards over a scrim, then three spotlights on real controls. The
@@ -48,7 +49,7 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
   const box = measured && step.kind === 'spot' && measured.id === step.id ? measured.box : null
   const seen = useRef(false)
   const tip = useRef<HTMLDivElement>(null)
-  const primary = useRef<HTMLButtonElement>(null)
+  const primary = useRef<HTMLSpanElement>(null)
   // Latest handlers for the window listeners, which are set up once.
   const latest = useRef({ index, step, onFinish })
   useEffect(() => {
@@ -68,7 +69,7 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
   // Cards focus their primary button. A spotlight keeps focus where it was and has no button
   // to press but Skip: the operator moves on by using the highlighted control.
   useEffect(() => {
-    if (step.kind === 'card') primary.current?.focus()
+    if (step.kind === 'card') primary.current?.querySelector('button')?.focus()
   }, [index, step.kind])
   useEffect(() => {
     const was = opener.current
@@ -159,36 +160,62 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
   const hasBack = index > 0
 
   if (step.kind === 'card') {
+    const cards = TOUR_STEPS.filter((x) => x.kind === 'card')
     return (
-      <div className="tour-scrim" data-testid="app-tour">
+      <div
+        className="tour-scrim fixed inset-0 z-45 grid place-items-center bg-overlay/70 p-4"
+        data-testid="app-tour"
+      >
         <div
           ref={tip}
-          className="tour-card"
+          className="tour-card flex w-full max-w-md flex-col gap-4 rounded-2xl bg-bg-primary p-6 shadow-xl"
           role="dialog"
           aria-modal="true"
           aria-labelledby="tour-title"
           aria-describedby="tour-body"
           data-step={step.id}
         >
-          <h2 id="tour-title" className="tour-title">
-            {step.title}
-          </h2>
-          <p id="tour-body" className="tour-body">
-            {step.body}
-          </p>
-          <div className="tour-actions">
-            <Button variant="ghost" size="sm" onClick={finish} data-testid="app-tour-skip">
+          <div className="flex flex-col gap-2">
+            <h2 id="tour-title" className="m-0 text-lg font-semibold text-primary">
+              {step.title}
+            </h2>
+            <p id="tour-body" className="m-0 text-sm text-tertiary">
+              {step.body}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="flex flex-none gap-1.5" aria-hidden="true">
+              {cards.map((c) => (
+                <span
+                  key={c.id}
+                  className={
+                    c.id === step.id
+                      ? 'size-1.5 rounded-full bg-brand-solid'
+                      : 'size-1.5 rounded-full bg-quaternary'
+                  }
+                />
+              ))}
+            </span>
+            <span className="flex-1" />
+            <Button size="md" color="tertiary" onPress={finish} data-testid="app-tour-skip">
               Skip
             </Button>
-            <span className="tour-spacer" />
             {hasBack && (
-              <Button variant="outline" size="sm" onClick={back}>
+              <Button size="md" color="secondary" onPress={back}>
                 Back
               </Button>
             )}
-            <Button ref={primary} variant="default" onClick={advance} data-testid="app-tour-next">
-              {step.action}
-            </Button>
+            <span ref={primary}>
+              <Button
+                size="md"
+                color="primary"
+                iconTrailing={step.action === 'Next' ? ArrowRight : undefined}
+                onPress={advance}
+                data-testid="app-tour-next"
+              >
+                {step.action}
+              </Button>
+            </span>
           </div>
         </div>
       </div>
@@ -227,7 +254,7 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
       ) : null}
       <div
         ref={tip}
-        className="tour-tip"
+        className="tour-tip fixed flex w-80 flex-col gap-1.5 rounded-xl bg-bg-primary p-4 shadow-lg ring-1 ring-secondary_alt ring-inset pointer-events-auto"
         role="dialog"
         aria-modal="false"
         aria-labelledby="tour-tip-title"
@@ -237,18 +264,18 @@ export function AppTour({ onFinish }: Props): React.JSX.Element {
         style={placement}
       >
         {counter && (
-          <p className="tour-count num">
+          <p className="tour-count m-0 text-xs font-medium text-tertiary tabular-nums">
             {counter.n} / {counter.total}
           </p>
         )}
-        <h2 id="tour-tip-title" className="tour-tip-title">
+        <h2 id="tour-tip-title" className="m-0 text-md font-semibold text-primary">
           {step.title}
         </h2>
-        <p id="tour-tip-body" className="tour-tip-body">
+        <p id="tour-tip-body" className="m-0 text-sm text-tertiary">
           {step.body}
         </p>
-        <div className="tour-actions">
-          <Button variant="ghost" size="sm" onClick={finish} data-testid="app-tour-skip">
+        <div className="mt-2 flex items-center">
+          <Button size="sm" color="tertiary" onPress={finish} data-testid="app-tour-skip">
             Skip
           </Button>
         </div>
