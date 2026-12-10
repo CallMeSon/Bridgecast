@@ -8,12 +8,10 @@ import {
   deckCountLabel,
   eventSubLine,
   eventTail,
-  FILTER_LABEL,
   homeList,
   loadHomePrefs,
   loadSingleKeys,
   saveHomePrefs,
-  type HomeFilter,
   type HomePrefs,
   type HomeTab
 } from '../home'
@@ -27,20 +25,12 @@ import {
   saveGuideHidden,
   tutorialSteps
 } from '../tutorial'
-import {
-  ChevronDown,
-  DotsHorizontal,
-  FilterLines,
-  LayoutGrid01,
-  Plus,
-  PresentationChart01,
-  SearchLg
-} from './icons'
+import { DotsHorizontal, LayoutGrid01, Plus, PresentationChart01 } from './icons'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
-import { Input } from './ui-v2/base/input/input'
 import { ButtonGroup, ButtonGroupItem } from './ui-v2/base/button-group/button-group'
 import { FeaturedIcon } from './ui-v2/foundations/featured-icon/featured-icon'
+import { SearchBar } from './ui-v2/patterns/search-bar'
 import { DeckViewSwitch } from './ui-v2/bridgecast/deck-view-switch'
 import { DeckThumbnail } from './ui-v2/bridgecast/deck-thumbnail'
 import { StatusBadge } from './ui-v2/status-badge'
@@ -76,14 +66,6 @@ const TABS: { id: HomeTab; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'archive', label: 'Archive' }
 ]
-const FILTERS: HomeFilter[] = ['all', 'live', 'web', 'empty']
-const FILTER_ITEM: Record<HomeFilter, string> = {
-  all: 'All events',
-  live: 'On air',
-  web: 'With web pages',
-  empty: 'No decks yet'
-}
-
 const CARD = 'rounded-2xl bg-primary_alt shadow-sm ring-1 ring-secondary_alt ring-inset'
 
 /**
@@ -111,19 +93,17 @@ export function Home(p: Props): React.JSX.Element {
     () =>
       homeList(p.events, p.summaries, {
         tab: prefs.tab,
-        filter: prefs.filter,
         query,
         airEvent: p.airEvent,
         onAir
       }),
-    [p.events, p.summaries, prefs.tab, prefs.filter, query, p.airEvent, onAir]
+    [p.events, p.summaries, prefs.tab, query, p.airEvent, onAir]
   )
   // Standby hero: the event opened last that is not archived.
   const resume = useMemo(
     () =>
       homeList(p.events, p.summaries, {
         tab: 'recent',
-        filter: 'all',
         query: '',
         airEvent: p.airEvent,
         onAir
@@ -169,10 +149,6 @@ export function Home(p: Props): React.JSX.Element {
     return () => removeEventListener('keydown', onKey)
   }, [onBack, onNew])
 
-  const clearAll = (): void => {
-    setQuery('')
-    choose({ filter: 'all' })
-  }
   const [guideHidden, setGuideHidden] = useState(() => loadGuideHidden(localStorage))
   const hideGuide = (next: boolean): void => {
     setGuideHidden(next)
@@ -187,23 +163,13 @@ export function Home(p: Props): React.JSX.Element {
   const mode = guideMode(steps, guideHidden, p.events.length)
   const q = query.trim()
   const singleKeys = loadSingleKeys(localStorage)
-  // One primary per view: New event steps back when the hero already has one.
-  const newQuiet = onAir || (hasEvents && resume !== undefined)
-  const where = [
-    prefs.filter !== 'all' && `with the filter “${FILTER_ITEM[prefs.filter]}”`,
-    prefs.tab === 'archive' && 'in Archive'
-  ]
-    .filter(Boolean)
-    .join(' ')
   const emptyText = !hasEvents
     ? 'No events yet. Create one to add decks.'
     : q
-      ? `No events match “${q}”${where && ` ${where}`}.`
-      : prefs.filter !== 'all'
-        ? `No events ${where}.`
-        : prefs.tab === 'archive'
-          ? 'No archived events.'
-          : 'No events here.'
+      ? `No events match “${q}”${prefs.tab === 'archive' ? ' in Archive' : ''}.`
+      : prefs.tab === 'archive'
+        ? 'No archived events.'
+        : 'No events here.'
 
   // The hero's picture: first slide of the event it talks about.
   const heroEvent = onAir ? p.events.find((e) => e.id === p.airEvent) : resume
@@ -212,19 +178,16 @@ export function Home(p: Props): React.JSX.Element {
   const newButton = (
     <Button
       size="md"
-      color={newQuiet ? 'secondary' : 'primary'}
+      color="primary"
       iconLeading={Plus}
       onPress={p.onNew}
       aria-keyshortcuts={singleKeys ? 'N' : undefined}
       data-testid="home-new"
-      data-variant={newQuiet ? 'outline' : 'default'}
+      data-variant="default"
     >
       New event
       {singleKeys && (
-        <span
-          aria-hidden="true"
-          className="ml-1 rounded bg-bg-secondary_alt px-1 text-xs text-tertiary ring-1 ring-secondary ring-inset"
-        >
+        <span aria-hidden="true" className="ml-1 rounded bg-white/20 px-1 text-xs">
           N
         </span>
       )}
@@ -332,13 +295,13 @@ export function Home(p: Props): React.JSX.Element {
       <div
         key={ev.id}
         className={cx(
-          'relative rounded-xl bg-primary_alt shadow-xs ring-1 ring-secondary ring-inset hover:bg-secondary_hover',
+          'relative rounded-2xl bg-primary_alt shadow-xs ring-1 ring-secondary ring-inset hover:bg-secondary_hover',
           live && 'ring-2 ring-brand'
         )}
       >
         <button
           type="button"
-          className="flex w-full cursor-pointer flex-col gap-3 rounded-xl p-3 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="flex w-full cursor-pointer flex-col gap-3 rounded-2xl p-3 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
           aria-label={`Open ${ev.name}`}
           data-open={p.openIds.includes(ev.id)}
           data-live={live}
@@ -365,7 +328,7 @@ export function Home(p: Props): React.JSX.Element {
 
   const tabs = (
     <ButtonGroup
-      size="sm"
+      size="md"
       aria-label="Event lists"
       disallowEmptySelection
       selectedKeys={[prefs.tab]}
@@ -406,7 +369,7 @@ export function Home(p: Props): React.JSX.Element {
               <span className="text-md text-tertiary">{p.airHeadline ?? airName}</span>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Button
-                  size="lg"
+                  size="md"
                   color="primary"
                   onPress={p.onBack}
                   data-testid="home-back"
@@ -441,14 +404,14 @@ export function Home(p: Props): React.JSX.Element {
               </span>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Button
-                  size="lg"
+                  size="md"
                   color="primary"
                   onPress={() => p.onOpen(resume.id)}
                   data-testid="home-continue"
                 >
                   Open console
                 </Button>
-                <Button size="lg" color="secondary" onPress={() => search.current?.focus()}>
+                <Button size="md" color="secondary" onPress={() => search.current?.focus()}>
                   Find an event
                 </Button>
               </div>
@@ -514,57 +477,23 @@ export function Home(p: Props): React.JSX.Element {
             </div>
           </div>
 
-          {/* Filter bar: search on the left, filters and view on the right. */}
+          {/* Search on the left, view on the right. */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="w-64">
-              <Input
-                ref={search}
-                size="sm"
-                type="search"
-                icon={SearchLg}
-                aria-label="Search events and decks"
-                placeholder="Search"
-                shortcut={singleKeys ? '/' : undefined}
-                value={query}
-                onChange={setQuery}
-                autoComplete="off"
-                data-testid="home-search"
-              />
-            </div>
-            <div className="flex items-center gap-3">
-              <Dropdown.Root>
-                <Button
-                  size="sm"
-                  color="secondary"
-                  iconLeading={FilterLines}
-                  iconTrailing={ChevronDown}
-                  id="home-filter"
-                  data-testid="home-filter"
-                >
-                  {FILTER_LABEL[prefs.filter]}
-                </Button>
-                <Dropdown.Popover placement="bottom end" className="w-48">
-                  <Dropdown.Menu
-                    aria-label="Filter events"
-                    selectionMode="single"
-                    disallowEmptySelection
-                    selectedKeys={[prefs.filter]}
-                    onSelectionChange={(keys) => choose({ filter: [...keys][0] as HomeFilter })}
-                  >
-                    {FILTERS.map((f) => (
-                      <Dropdown.Item key={f} id={f} textValue={FILTER_ITEM[f]}>
-                        {FILTER_ITEM[f]}
-                      </Dropdown.Item>
-                    ))}
-                  </Dropdown.Menu>
-                </Dropdown.Popover>
-              </Dropdown.Root>
-              <DeckViewSwitch
-                label="View"
-                value={prefs.layout}
-                onChange={(layout) => choose({ layout })}
-              />
-            </div>
+            <SearchBar
+              ref={search}
+              className="w-64"
+              aria-label="Search events and decks"
+              shortcut={singleKeys ? '/' : undefined}
+              value={query}
+              onChange={setQuery}
+              data-testid="home-search"
+            />
+            <DeckViewSwitch
+              size="md"
+              label="View"
+              value={prefs.layout}
+              onChange={(layout) => choose({ layout })}
+            />
           </div>
 
           <p role="status" className="sr-only">
@@ -584,12 +513,12 @@ export function Home(p: Props): React.JSX.Element {
                 />
                 <p className="text-sm text-tertiary">{emptyText}</p>
                 <div className="flex items-center gap-3">
-                  {hasEvents && (q || prefs.filter !== 'all') && (
-                    <Button size="sm" color="secondary" onPress={clearAll}>
-                      Clear search and filter
+                  {hasEvents && q && (
+                    <Button size="md" color="secondary" onPress={() => setQuery('')}>
+                      Clear search
                     </Button>
                   )}
-                  <Button size="sm" color={newQuiet ? 'secondary' : 'primary'} onPress={p.onNew}>
+                  <Button size="md" color="primary" iconLeading={Plus} onPress={p.onNew}>
                     New event
                   </Button>
                 </div>

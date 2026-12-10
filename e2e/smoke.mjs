@@ -3739,12 +3739,12 @@ try {
     await win.getByTestId('home-btn').click()
     await win.getByTestId('home').waitFor()
     check(await win.getByTestId('home-onair').isVisible(), 'Home shows the on-air banner')
-    // One solid accent button besides LIVE: Back to console. New event is outline while on air.
+    // Back to console and New event are both primary (owner decision, 2026-12-11).
     const solid = (id) =>
       win.getByTestId(id).evaluate((el) => el.getAttribute('data-variant') === 'default')
     check(
-      (await solid('home-back')) && !(await solid('home-new')),
-      'on air, Back to console is primary and New event is outline'
+      (await solid('home-back')) && (await solid('home-new')),
+      'on air, Back to console and New event are primary'
     )
     await win.getByTestId('home-offair').click()
     const confirm = win.getByTestId('home-offair-confirm')
