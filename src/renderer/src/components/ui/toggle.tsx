@@ -9,10 +9,10 @@ import { cn } from '../../lib/cn'
  * glides between segments (app.css), so the segment itself stays clear then.
  */
 export const SEGMENT = cn(
-  'relative inline-flex h-[var(--h-sm)] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-0 font-medium whitespace-nowrap text-[var(--text-2)] outline-offset-[-2px]',
-  'hover:bg-[var(--raised-hi)] hover:text-[var(--text)]',
-  'data-pressed:bg-[var(--panel)] data-pressed:font-semibold data-pressed:text-[var(--accent-ink)] data-pressed:shadow-[var(--shadow-0)]',
-  'data-checked:bg-[var(--panel)] data-checked:font-semibold data-checked:text-[var(--accent-ink)] data-checked:shadow-[var(--shadow-0)]',
+  'relative inline-flex h-[var(--h-sm)] min-w-0 cursor-pointer items-center justify-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-0 font-medium whitespace-nowrap text-text-secondary outline-offset-[-2px]',
+  'hover:bg-bg-secondary_hover hover:text-text-primary',
+  'data-pressed:bg-bg-primary dark:data-pressed:bg-bg-tertiary data-pressed:font-semibold data-pressed:text-[var(--accent-ink)] data-pressed:shadow-xs',
+  'data-checked:bg-bg-primary dark:data-checked:bg-bg-tertiary data-checked:font-semibold data-checked:text-[var(--accent-ink)] data-checked:shadow-xs',
   'group-data-[glide]/seg:data-checked:bg-transparent group-data-[glide]/seg:data-checked:shadow-none',
   'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50'
 )

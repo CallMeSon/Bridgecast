@@ -2741,7 +2741,7 @@ button > svg,
    a hairline, then one strip per deck scrolling sideways only. The rail takes the panel height
    (container query), so nothing clips vertically; a very short panel scrolls the panel. */
 .mixer {
-  --rail-h: clamp(72px, calc(100cqh - 200px), 250px);
+  --rail-h: clamp(72px, calc(100cqh - 216px), 250px);
   container: mixer / size;
   display: flex;
   flex-direction: column;
@@ -2785,9 +2785,6 @@ button > svg,
   width: 72px;
   padding: 8px 0;
 }
-.mstrip[data-dim='true'] .mstrip-name {
-  opacity: 0.55;
-}
 .mstrip-name {
   display: -webkit-box;
   align-self: stretch;
@@ -2801,6 +2798,12 @@ button > svg,
   text-align: center;
   word-break: break-word;
   color: var(--color-text-secondary);
+}
+.mstrip-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 32px; /* two lines in every strip so the rails line up */
 }
 .mstrip-tag {
   min-height: 16px;

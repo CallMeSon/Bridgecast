@@ -10,7 +10,7 @@ import { useReducedMotion } from './motion-look'
 
 /** The raised track the segments sit on. `fill` stretches it over the row. */
 const TRACK =
-  'group/seg seg inline-flex gap-0.5 rounded-[var(--r)] border border-[var(--line)] bg-[var(--raised)] p-[3px]'
+  'group/seg seg inline-flex gap-0.5 rounded-[var(--r)] border border-border-secondary bg-bg-secondary p-[3px]'
 const FILL = 'seg fill flex w-full'
 /** `bare`: no track, spaced segments (Light / Dark in the header). `tight`: a 1 px track. */
 const LOOKS = { track: '', bare: 'gap-1 border-0 bg-transparent p-0', tight: 'gap-0 p-px' }
@@ -130,7 +130,7 @@ function SegmentThumb({ x, w }: { x: number; w: number }): React.JSX.Element {
       initial={false}
       animate={off ? undefined : { x, width: w }}
       style={off ? { x, width: w } : undefined}
-      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[var(--r-sm)] bg-[var(--panel)] shadow-[var(--shadow-0)]"
+      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[var(--r-sm)] bg-bg-primary shadow-xs dark:bg-bg-tertiary"
     />
   )
 }

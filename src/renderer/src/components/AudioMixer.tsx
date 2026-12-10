@@ -205,9 +205,12 @@ function DeckStrip({
       <h3 className="mstrip-name" title={strip.name}>
         {strip.name}
       </h3>
-      <span className="mstrip-tag" data-testid="mixer-onair">
-        {strip.onAir ? 'ON AIR' : !strip.hasSound ? 'No sound' : ''}
-      </span>
+      <div className="mstrip-tags">
+        <span className="mstrip-tag" data-testid="mixer-onair">
+          {strip.onAir ? 'ON AIR' : !strip.hasSound ? 'No sound' : ''}
+        </span>
+        {strip.onAir && !strip.hasSound && <span className="mstrip-tag">No sound</span>}
+      </div>
       <MixerFader
         id={`${id}-vol`}
         label={`Volume of ${strip.name}`}
