@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { CircleAlert, CirclePause, Timer } from 'lucide-react'
 import type { DeckEditErrorEvent } from '../../../shared/ipc'
 import {
   APPLY_NOW_CONFIRM,
@@ -9,8 +8,10 @@ import {
   NATIVE_PENDING,
   type NativeNotice
 } from '../model'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
-import { Button } from './ui/button'
+import { AlertCircle, AlertTriangle, Clock } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { Alert, BANNER_PLACE } from './ui-v2/patterns/alert'
 
 type AppName = 'PowerPoint' | 'LibreOffice'
 
@@ -45,37 +46,35 @@ export function NativeFallbackWarning({
   const resumable = notice === 'notResponding'
   return (
     <Alert
-      variant="banner"
-      className="action-error hold-warning"
-      role="alert"
+      tone="warning"
+      className={BANNER_PLACE}
       data-testid="native-warning"
-    >
-      <CirclePause className="ph" size={20} />
-      <div className="txt">
-        <AlertTitle>{textFor(notice, app, helperText)}</AlertTitle>
-        {resumable && !canResume && (
-          <AlertDescription id={hintId}>
-            Resume {app} is available when the slide show is ready.
-          </AlertDescription>
-        )}
-      </div>
-      {resumable && (
-        <AlertAction>
+      icon={AlertTriangle}
+      title={textFor(notice, app, helperText)}
+      description={
+        resumable &&
+        !canResume && (
+          <span id={hintId}>Resume {app} is available when the slide show is ready.</span>
+        )
+      }
+      actions={
+        resumable && (
           <Button
-            variant="outline"
+            color="secondary"
             size="sm"
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
             aria-disabled={!canResume}
             aria-describedby={canResume ? undefined : hintId}
             data-testid="resume-native"
-            onClick={() => {
+            onPress={() => {
               if (canResume) onResume()
             }}
           >
             Resume {app}
           </Button>
-        </AlertAction>
-      )}
-    </Alert>
+        )
+      }
+    />
   )
 }
 
@@ -101,54 +100,57 @@ export function PendingBanner({
   }, [asking])
   return (
     <Alert
-      variant="banner"
-      className="action-error"
+      className={BANNER_PLACE}
       role="group"
       aria-label={`Changes to ${deckName} are waiting`}
       data-no-shortcuts
       data-testid="native-pending"
+      icon={Clock}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !asking) return
         e.stopPropagation()
         setAsking(false)
       }}
-    >
-      <Timer className="ph" size={20} />
-      <div className="txt">
-        <AlertTitle role="status">{NATIVE_PENDING}</AlertTitle>
-        <AlertDescription>{asking ? APPLY_NOW_CONFIRM : deckName}</AlertDescription>
-      </div>
-      {asking ? (
-        <AlertAction className="actions">
-          <Button
-            variant="destructive"
-            size="sm"
-            data-testid="apply-now-yes"
-            onClick={() => {
-              setAsking(false)
-              onApplyNow()
-            }}
-          >
-            Apply now
-          </Button>
-          <Button ref={cancel} variant="outline" size="sm" onClick={() => setAsking(false)}>
-            Cancel
-          </Button>
-        </AlertAction>
-      ) : (
-        <AlertAction>
-          <Button
+      title={<div role="status">{NATIVE_PENDING}</div>}
+      description={asking ? APPLY_NOW_CONFIRM : deckName}
+      actions={
+        asking ? (
+          <>
+            <Button
+              key="yes"
+              color="primary-destructive"
+              size="sm"
+              data-testid="apply-now-yes"
+              onPress={() => {
+                setAsking(false)
+                onApplyNow()
+              }}
+            >
+              Apply now
+            </Button>
+            <ButtonWithTooltip
+              ref={cancel}
+              color="secondary"
+              size="sm"
+              onPress={() => setAsking(false)}
+            >
+              Cancel
+            </ButtonWithTooltip>
+          </>
+        ) : (
+          <ButtonWithTooltip
+            key="ask"
             ref={open}
-            variant="outline"
+            color="secondary"
             size="sm"
             data-testid="apply-now"
-            onClick={() => setAsking(true)}
+            onPress={() => setAsking(true)}
           >
             Apply now
-          </Button>
-        </AlertAction>
-      )}
-    </Alert>
+          </ButtonWithTooltip>
+        )
+      }
+    />
   )
 }
 
@@ -161,16 +163,12 @@ export function EditErrorBanner({
   onDismiss(): void
 }): React.JSX.Element {
   return (
-    <Alert variant="banner" className="action-error" role="alert" data-testid="edit-error">
-      <CircleAlert className="ph" size={20} />
-      <div className="txt">
-        <AlertTitle>{error.message}</AlertTitle>
-      </div>
-      <AlertAction>
-        <Button variant="outline" size="sm" onClick={onDismiss}>
-          Dismiss
-        </Button>
-      </AlertAction>
-    </Alert>
+    <Alert
+      className={BANNER_PLACE}
+      data-testid="edit-error"
+      icon={AlertCircle}
+      title={error.message}
+      onDismiss={onDismiss}
+    />
   )
 }

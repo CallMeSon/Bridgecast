@@ -1,6 +1,7 @@
 import { LazyMotion, MotionConfig, domMax } from 'motion/react'
 import * as m from 'motion/react-m'
-import { Alert } from './alert'
+import { Notification } from '../ui-v2/notification'
+import { Alert } from '../ui-v2/patterns/alert'
 import { EASE, MOTION_MS, useReducedMotion } from './motion-look'
 
 /**
@@ -24,6 +25,8 @@ export function MotionProvider({ children }: { children: React.ReactNode }): Rea
 
 /** An Alert that can enter and leave inside `AnimatePresence` without a wrapper (layout stays as is). */
 export const MotionAlert = m.create(Alert)
+
+export const MotionNotification = m.create(Notification)
 
 export const MotionDiv = m.div
 export { AnimatePresence } from 'motion/react'

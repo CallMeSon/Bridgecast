@@ -170,8 +170,8 @@ function isTyping(target: EventTarget | null): boolean {
   } | null
   if (!el) return false
   // Panels marked data-no-shortcuts (the output popover) own the keyboard: Space
-  // there toggles a switch, it must not take the next slide live.
-  if (el.closest?.('[data-no-shortcuts]')) return true
+  // there toggles a switch, it must not take the next slide live. So does an open list.
+  if (el.closest?.('[data-no-shortcuts]') || el.closest?.('[role=listbox]')) return true
   const tag = (el.tagName ?? '').toUpperCase()
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable
 }

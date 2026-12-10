@@ -80,3 +80,5 @@ Source of truth for every free Untitled UI React component (`@untitledui` / `htt
 ## Composed / non-free notes
 
 - **Toast / Notification** (`src/renderer/src/components/ui-v2/notification.tsx`): Toast notifications are PRO-only in Untitled UI React. Bridgecast composes `notification.tsx` from free parts (`FeaturedIcon`, `Button`, `@untitledui/icons`) and Bridgecast theme tokens (in repo, updated in Phase 2.1).
+- **Alert** (`src/renderer/src/components/ui-v2/patterns/alert.tsx`): Alerts are PRO-only. Bridgecast composes them from `FeaturedIcon` and `Button`; used by the banners under the header (HOLD, still-slide fallback, capture, edit and orphan-deck notices) and Settings > Web pages. The download popover uses `notification.tsx`. Reference: [`docs/design/untitled-ui-reference.md`](../design/untitled-ui-reference.md).
+- **Select over plain options** (`ui-v2/patterns/select-field.tsx`): wrapper over the free `select` for HDMI display, audio devices and the New event canvas.

@@ -894,7 +894,10 @@ try {
     await win
       .locator('[data-testid=output-popover][data-popover=sound][data-open]')
       .waitFor({ timeout: 3000 })
-    const trigger = pops.first().locator('[data-slot=select-trigger]:not([disabled])').first()
+    const trigger = pops
+      .first()
+      .locator('[data-slot=select-trigger] button:not([disabled])')
+      .first()
     check(
       'the Sound popover has an enabled Select',
       (await trigger.count()) === 1,
@@ -902,7 +905,7 @@ try {
     )
     if (await trigger.count()) {
       await trigger.click()
-      const list = win.locator('[data-slot=select-content][data-open]')
+      const list = win.locator('[role=listbox]')
       await list.waitFor({ timeout: 3000 })
       check(
         'a Select list opens inside the popover and the popover stays',

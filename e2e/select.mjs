@@ -1,26 +1,28 @@
 // The library Select (a button that opens a list) replaces the native <select>. These helpers
 // give the same few moves the suites used: pick by value, read the options, read the choice.
-// `trigger` is the button (the old select's test id or label now lands on it).
+// `trigger` is the select's wrapper (test id, data-value) or its button (found by label).
 
-// A closed list stays in the body, hidden (Base UI keeps it to read labels): only an open one counts.
-const LIST = '[data-slot=select-content][data-open]'
+// The list exists only while open.
+const LIST = '[role=listbox]'
 
 const list = (trigger) => trigger.page().locator(LIST)
 const items = (trigger) => list(trigger).locator('[data-slot=select-item]')
+const button = (trigger) => trigger.locator('xpath=descendant-or-self::button')
 
 async function open(trigger) {
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click()
+  if ((await button(trigger).getAttribute('aria-expanded')) !== 'true')
+    await button(trigger).click()
   await list(trigger).waitFor({ state: 'visible' })
 }
 
 async function close(trigger) {
-  if ((await trigger.getAttribute('aria-expanded')) === 'true') {
+  if ((await button(trigger).getAttribute('aria-expanded')) === 'true') {
     // Escape with focus still on the trigger would close the popover around the list too
     // (OutputMenu takes the key); wait until focus is inside the open list.
     await trigger
       .page()
       .waitForFunction(
-        () => !!document.activeElement?.closest('[data-slot=select-content]'),
+        () => !!document.activeElement?.closest('[role=listbox]'),
         null,
         {
           timeout: 2000
@@ -67,7 +69,8 @@ export async function waitForOption(trigger, test, timeout = 10_000, reopen = nu
 }
 
 /** The chosen value (the old select's inputValue). */
-export const selectedValue = (trigger) => trigger.getAttribute('data-value')
+export const selectedValue = (trigger) =>
+  trigger.evaluate((e) => e.closest('[data-slot=select-trigger]').getAttribute('data-value'))
 
 /** The text shown for the choice (the old `option:checked` text). */
-export const selectedText = async (trigger) => (await trigger.innerText()).trim()
+export const selectedText = async (trigger) => (await button(trigger).innerText()).trim()

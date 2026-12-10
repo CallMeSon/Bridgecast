@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -22,7 +22,9 @@ const DEFAULT_TONE_ICON: Record<NotificationTone, IconComponent> = {
   error: AlertCircle
 }
 
-export interface NotificationProps {
+export type NotificationProps = Omit<ComponentProps<'div'>, 'title'> & {
+  /** Content under the text (notes, a progress bar). */
+  children?: ReactNode
   /** Semantic tone driving the FeaturedIcon colour and default icon. */
   tone?: NotificationTone
   title: ReactNode
@@ -49,23 +51,28 @@ export function Notification({
   actions,
   onDismiss,
   dismissLabel = 'Dismiss notification',
-  className
+  className,
+  children,
+  role,
+  ...props
 }: NotificationProps): ReactElement {
   const Icon = icon ?? DEFAULT_TONE_ICON[tone]
 
   return (
     <div
-      role={tone === 'error' || tone === 'warning' ? 'alert' : 'status'}
+      role={role ?? (tone === 'error' || tone === 'warning' ? 'alert' : 'status')}
       className={cx(
         'flex w-full max-w-sm items-start gap-3 rounded-xl bg-primary_alt p-4 shadow-lg ring-1 ring-secondary_alt ring-inset',
         className
       )}
+      {...props}
     >
       <FeaturedIcon theme="light" color={tone} size="md" icon={Icon} />
 
       <div className="flex min-w-0 flex-1 flex-col gap-1 pt-0.5">
         <div className="text-sm font-semibold text-primary">{title}</div>
         {description && <div className="text-sm text-tertiary">{description}</div>}
+        {children}
         {actions && <div className="mt-2 flex flex-wrap items-center gap-3">{actions}</div>}
       </div>
 
