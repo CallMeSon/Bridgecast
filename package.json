@@ -37,6 +37,8 @@
     "test:e2e:import-lag": "electron-vite build && node e2e/import-lag.mjs",
     "test:e2e:web": "electron-vite build && node e2e/web.mjs",
     "test:e2e:native": "electron-vite build && node e2e/native.mjs",
+    "test:e2e:web-regression": "electron-vite build && node e2e/web-regression.mjs",
+    "test:e2e:display-mode": "electron-vite build && node e2e/display-mode.mjs",
     "test:e2e:web-bridge": "electron-vite build && node e2e/web-bridge.mjs",
     "test:e2e:web-bridge:real": "electron-vite build && node e2e/web-bridge-real.mjs",
     "test:e2e:web-bridge:canvas": "electron-vite build && node e2e/web-bridge-canvas-real.mjs",
