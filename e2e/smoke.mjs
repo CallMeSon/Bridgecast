@@ -1234,7 +1234,7 @@ async function hdmiChecks(win) {
     await sw.click({ force: true })
     await sleep(500)
     check(
-      (await sw.getAttribute('aria-checked')) === 'false' &&
+      (await sw.getAttribute('data-selected')) === null &&
         (await msg.textContent()) === NO_SECOND &&
         (await hdmiWindows()).length === 0,
       'toggling HDMI with one display keeps it off, shows the message, creates no window'
@@ -1304,7 +1304,7 @@ async function realHdmiChecks(win, pop, real) {
   const section = pop.getByTestId('hdmi-section')
   const target = real.all.find((d) => d.id !== real.primary)
   await selectOption(section.getByLabel('Target display'), String(target.id))
-  if ((await section.getByTestId('hdmi-switch').getAttribute('aria-checked')) !== 'true') {
+  if ((await section.getByTestId('hdmi-switch').getAttribute('data-selected')) === null) {
     await section.getByTestId('hdmi-switch').click()
   }
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
@@ -1844,7 +1844,7 @@ async function videoChecks(win, tally) {
   await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')
   check(
-    (await muteSw.getAttribute('aria-checked')) === 'false',
+    (await muteSw.getAttribute('data-selected')) === null,
     'Mute audio starts off (the output plays with sound)'
   )
   await muteSw.click()
@@ -1854,7 +1854,7 @@ async function videoChecks(win, tally) {
   )
   await win.waitForFunction(
     () =>
-      document.querySelector('[data-testid=audio-mute]')?.getAttribute('aria-checked') === 'true'
+      document.querySelector('[data-testid=audio-mute]')?.getAttribute('data-selected') === 'true'
   )
   check(
     topMuted.muted && savedAudio().muted === true,
@@ -3513,7 +3513,7 @@ try {
   await mpop.getByTestId('audio-mute').click()
   await win.waitForFunction(
     () =>
-      document.querySelector('[data-testid=audio-mute]')?.getAttribute('aria-checked') === 'true'
+      document.querySelector('[data-testid=audio-mute]')?.getAttribute('data-selected') === 'true'
   )
   check(savedAudio().muted === true, 'Mute audio on is written to settings.json')
   await app.close()
@@ -3525,7 +3525,7 @@ try {
   const mute2 = win2.getByTestId('audio-mute')
   await mute2.waitFor()
   check(
-    (await mute2.getAttribute('aria-checked')) === 'true',
+    (await mute2.getAttribute('data-selected')) === 'true',
     'Mute audio is still on after restarting the app'
   )
   const dev2 = win2.getByTestId('audio-device')
