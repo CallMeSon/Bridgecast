@@ -142,8 +142,6 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 ## Motion
 
-Quiet and short, never in the operator's way.
-
 - Enter 120 to 200 ms, ease-out (`MOTION_MS`, `EASE`). Exit faster than enter, or instant.
 - Opacity plus a 4 to 8 px slide or a 0.96 to 1 scale. No bounce, no spring, no animated blur.
 - Reduce motion (OS or app setting): no movement. `animate-in` / `animate-out` are switched off globally in `styles/main.css`.

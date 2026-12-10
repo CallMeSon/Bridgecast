@@ -97,7 +97,8 @@ export function AnchoredPopover({
       className={cx(
         'flex flex-col overflow-x-hidden overflow-y-auto bg-primary_alt text-primary shadow-lg ring-1 ring-secondary_alt outline-hidden',
         // Enter only: Escape and a press outside close at once.
-        'animate-in fade-in-0 zoom-in-95 duration-150 ease-out',
+        // No `duration-*`: it would also transition the position and size. The default is 150 ms.
+        'animate-in fade-in-0 zoom-in-95 ease-out',
         className
       )}
     >

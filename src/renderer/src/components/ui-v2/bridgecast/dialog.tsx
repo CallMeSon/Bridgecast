@@ -211,7 +211,8 @@ export function DialogContent({
   const overlay = (
     <ModalOverlay
       isOpen
-      className="duration-150"
+      // Only while entering: a lasting `duration-*` also transitions the size on resize.
+      className={(s) => (s.isEntering ? 'duration-150' : '')}
       isDismissable={!alert}
       isKeyboardDismissDisabled
       shouldCloseOnInteractOutside={(el) => (el as HTMLElement).dataset?.slot === 'dialog-viewport'}
@@ -224,11 +225,14 @@ export function DialogContent({
       style={{ zIndex: 200 }}
     >
       <Modal
-        className={cx(
-          'flex flex-col duration-200',
-          size === 'lg' ? 'max-w-4xl' : 'max-w-md',
-          className
-        )}
+        className={(s) =>
+          cx(
+            'flex flex-col',
+            s.isEntering && 'duration-200',
+            size === 'lg' ? 'max-w-4xl' : 'max-w-md',
+            className
+          )
+        }
       >
         <PortalContainer.Provider value={box ?? container}>
           {/* Around the dialog element: a click on its text focuses that element, and Escape

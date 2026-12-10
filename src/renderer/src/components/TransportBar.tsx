@@ -246,9 +246,7 @@ export function TransportBar({
         iconLeading={Image01}
         aria-pressed={kvActive}
         isDisabled={state.kvUrl === null}
-        tooltip={
-          state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined
-        }
+        tooltip={state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined}
         onPressStart={headerPressStart}
         onPress={headerPress(() => onAction({ type: 'toggleKv' }))}
         className={cx(
@@ -321,9 +319,9 @@ export function TransportBar({
       ) : (
         <>
           <span
-            className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
-            aria-hidden="true"
-          />
+        className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
+        aria-hidden="true"
+      />
           <div className="tsound ml-auto flex flex-none items-center gap-1.5">
             <AudioMeter sound={sound} muted={muted === true} />
             <LiveDeckSound
