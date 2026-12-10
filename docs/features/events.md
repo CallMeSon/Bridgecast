@@ -27,6 +27,7 @@
 - Area: operator / Home
 - Behavior:
   - Event browser with Recent (last-opened time), All and Archive, search, filter and grid or list view; Archive and Unarchive in the card menu. A first run opens on Home with the Welcome hero and a Getting started checklist.
+  - N (new event) and / (search) work on Home; Settings > Appearance > Single-key shortcuts turns them off (on by default).
   - When something is on air Home shows an on-air banner (Back to console is primary, New event is outline, Off air asks for confirmation).
 - Code: src/renderer/src/components/Home.tsx, src/renderer/src/home.ts, src/renderer/src/components/GettingStarted.tsx, src/renderer/src/components/BrandMark.tsx
 - Tests:
@@ -35,6 +36,8 @@
   - e2e/smoke.mjs › "Home shows the Getting started checklist"
   - e2e/smoke.mjs › "Home shows the on-air banner"
 - Manual: docs/test-checklist.md › "Home dan tab event (Windows)"
+- Changed:
+  - 2026-12-11 filter bar row, Filters menu, Single-key shortcuts switch; approved by owner (Home review findings 1-11)
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 
 ### F-037 New event and per-event outputs

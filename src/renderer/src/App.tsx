@@ -144,6 +144,7 @@ function App({
   useRenderCount('app')
   const density = useDensity()
   const [events, setEvents] = useState<EventMeta[]>([])
+  const [eventsLoaded, setEventsLoaded] = useState(false)
   const [eventId, setEventId] = useState<string | null>(null)
   // Open event tabs (this run only) and what the main area shows. Home opens first, alone.
   const [openIds, setOpenIds] = useState<string[]>([])
@@ -325,6 +326,7 @@ function App({
       const [session, evs] = await Promise.all([api.getSession(), api.listEvents()])
       eventRef.current = session.eventId
       setEvents(evs)
+      setEventsLoaded(true)
       // An install that already has events is not surprised by the tour: it counts as seen.
       if (evs.length > 0 && !tourDone(localStorage)) markTourDone(localStorage)
       setTourOpen(
@@ -349,7 +351,10 @@ function App({
         .orphanDecks()
         .then(setOrphans)
         .catch(() => undefined)
-    })().catch((e) => reportError('Decks', e))
+    })().catch((e) => {
+      setEventsLoaded(true)
+      reportError('Decks', e)
+    })
     return () => {
       offState()
       offUpdate()
@@ -1586,6 +1591,7 @@ function App({
       />
       {view === 'home' && (
         <Home
+          loading={!eventsLoaded}
           events={events}
           summaries={summaries}
           current={eventId}
