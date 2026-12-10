@@ -23,11 +23,11 @@ export function ZoomToolbarSection(): ReactElement {
     <GallerySectionCard
       id="zoom-toolbar"
       title="Program zoom toolbar"
-      subtitle="components/ui-v2/bridgecast/program-zoom-toolbar.tsx — overlay bottom-right on the Program monitor, pan + mini-map when zoomed."
+      subtitle="components/ui-v2/bridgecast/program-zoom-toolbar.tsx — button group in the Program status row, pan + mini-map when zoomed."
     >
       <div className="flex flex-col gap-6">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <GallerySpecimen label="At rest (1×, 65% opacity)">
+          <GallerySpecimen label="At rest (1×)">
             <div className="relative aspect-video w-full overflow-hidden rounded-lg border-2 border-brand bg-black">
               <div className="flex size-full flex-col justify-end bg-primary-solid p-5">
                 <span className="text-lg font-bold text-white">The year ahead</span>
@@ -47,7 +47,6 @@ export function ZoomToolbarSection(): ReactElement {
                 level={level}
                 zoomed={level > 1}
                 viewportRect={viewportRectFromZoom(level, center.x, center.y)}
-                isEmphasized
                 showMinimap
                 onZoomOut={() => setLevel((z) => clampZoomLevel(z - 0.5))}
                 onZoomIn={() => setLevel((z) => clampZoomLevel(z + 0.5))}
@@ -63,10 +62,10 @@ export function ZoomToolbarSection(): ReactElement {
 
         <div className="flex flex-wrap items-center gap-6">
           <GallerySpecimen label="Multiplier format (1×)">
-            <ProgramZoomToolbar level={1} zoomed={false} isEmphasized />
+            <ProgramZoomToolbar level={1} zoomed={false} />
           </GallerySpecimen>
           <GallerySpecimen label="Percent format (200% zoomed)">
-            <ProgramZoomToolbar level={2} zoomed labelFormat="percent" isEmphasized />
+            <ProgramZoomToolbar level={2} zoomed labelFormat="percent" />
           </GallerySpecimen>
         </div>
       </div>

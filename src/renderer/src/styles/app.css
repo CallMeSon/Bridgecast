@@ -400,7 +400,8 @@ button.clicker-chip[data-state='taken']:hover {
   align-items: baseline;
   justify-content: flex-end;
   width: 4ch;
-  font: 600 14px var(--font-mono);
+  font: 600 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 /* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
@@ -1424,9 +1425,8 @@ main {
 
 /* program */
 .program {
-  /* Heights of the meta line and the zoom controls; the Black toast rises above both. */
-  --meta-h: 32px;
-  --zoom-h: 48px;
+  /* Height of the status row (32px zoom buttons + top padding); the Black toast rises above it. */
+  --meta-h: 44px;
 }
 .pgm-view {
   /* The monitor hugs the framed screen. Its box is as tall as the picture, or as tall as the
@@ -1538,10 +1538,9 @@ main {
 }
 /* One meta line: what the audience sees first, canvas size last; overflow clips cleanly. */
 .pgm-meta {
-  align-content: flex-start;
-  height: var(--meta-h);
+  min-height: var(--meta-h);
 }
-.pgm-meta > * {
+.pgm-meta .pgm-status > * {
   flex: none;
   line-height: 20px;
 }
@@ -2290,7 +2289,8 @@ footer .empty {
 
 .pgm-meta .stp {
   flex: none;
-  font: 500 14px var(--font-mono);
+  font: 500 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 

@@ -773,54 +773,59 @@ try {
       )
     }
 
-    // Zoom overlay toolbar rests at 65% opacity and rises to 100% on monitor hover or keyboard focus.
-    const zoomOpacity = () =>
-      win.evaluate(() =>
-        parseFloat(getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity)
+    // Zoom controls: a button group at the right end of the Program status row, never over the
+    // picture, and at full opacity (a control that rests faded reads as disabled).
+    const zoomState = () =>
+      win.evaluate(() => {
+        const z = document.querySelector('[data-testid=zoom-controls]')
+        const m = document.querySelector('.pgm-meta')
+        const v = document.querySelector('.pgm-view')
+        if (!z || !m || !v) return null
+        const zr = z.getBoundingClientRect()
+        const mr = m.getBoundingClientRect()
+        const vr = v.getBoundingClientRect()
+        const status = m.querySelector('.pgm-status').getBoundingClientRect()
+        return {
+          opacity: parseFloat(getComputedStyle(z).opacity),
+          inMeta: m.contains(z) && zr.top >= mr.top - 1 && zr.bottom <= mr.bottom + 1,
+          atRight: mr.right - zr.right < 24,
+          clearOfPicture: zr.top >= vr.bottom - 1,
+          clearOfStatus: zr.left >= status.right - 1,
+          font: getComputedStyle(document.querySelector('[data-testid=zoom-scale]')).fontFamily
+        }
+      })
+    for (const [w, h] of [
+      [1440, 900],
+      [1024, 640]
+    ]) {
+      await setSize(w, h)
+      await win.mouse.move(2, 2)
+      await sleep(150)
+      const z = await zoomState()
+      check(
+        w +
+          'x' +
+          h +
+          ': zoom controls sit in the Program status row at its right end, at full opacity',
+        !!z && z.opacity === 1 && z.inMeta && z.atRight && z.clearOfPicture && z.clearOfStatus,
+        JSON.stringify(z)
       )
-    await setSize(1440, 900)
-    await win.mouse.move(2, 2)
-    await sleep(150)
-    check(
-      'zoom controls rest at 65% opacity in a tall window',
-      Math.abs((await zoomOpacity()) - 0.65) < 0.02
-    )
-    await setSize(1024, 640)
-    await win.mouse.move(900, 600)
-    await sleep(150)
-    check(
-      'small window: zoom controls rest at 65% opacity',
-      Math.abs((await zoomOpacity()) - 0.65) < 0.02
-    )
-    // Hover is applied on the next frame and a busy window can be late: look for up to 2 s.
-    const view = win.getByTestId('zoom-controls')
-    await view.hover()
-    let shown = false
-    for (let i = 0; i < 10 && !shown; i++) {
-      await sleep(200)
-      shown = Math.abs((await zoomOpacity()) - 1) < 0.02
-      if (!shown) await view.hover({ position: { x: 4 + i, y: 4 } })
     }
-    check('small window: zoom controls show at 100% while the pointer is over them', shown)
-    await win.mouse.move(900, 600)
-    await sleep(150)
-    await win.getByRole('button', { name: 'Zoom in' }).focus()
-    await sleep(150)
     check(
-      'small window: zoom controls show at 100% on keyboard focus',
-      Math.abs((await zoomOpacity()) - 1) < 0.02
+      'zoom level readout uses the UI font, not a monospace one',
+      !/mono|consolas|courier/i.test((await zoomState()).font)
     )
-    await win.evaluate(() => document.activeElement?.blur())
     const meta = await win.evaluate(() => {
       const m = document.querySelector('.pgm-meta')
-      const mr = m.getBoundingClientRect()
-      const kids = [...m.children].map((c) => ({ c: c.className, r: c.getBoundingClientRect() }))
+      const st = m.querySelector('.pgm-status')
+      const mr = st.getBoundingClientRect()
+      const kids = [...st.children].map((c) => ({ c: c.className, r: c.getBoundingClientRect() }))
       const note = kids.find((k) => k.c === 'note')
       return {
-        noteFirst: m.firstElementChild.className === 'note',
-        canvasLast: m.lastElementChild.className === 'mono',
+        noteFirst: st.firstElementChild.className === 'note',
+        canvasLast: st.lastElementChild.className === 'mono',
         noteInside: !!note && note.r.right <= mr.right + 1 && note.r.bottom <= mr.bottom + 1,
-        text: m.firstElementChild.textContent
+        text: st.firstElementChild.textContent
       }
     })
     check(

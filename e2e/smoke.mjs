@@ -1531,16 +1531,16 @@ async function simulatedHdmiChecks(win, real) {
     const my = screenBox.y + screenBox.height * 0.5
     await win.mouse.move(mx, my)
     await win.keyboard.down('Control')
-    await win.mouse.wheel(0, -50)
-    await win.mouse.wheel(0, -50)
+    // One 100-unit notch is x1.1, so ten of them reach about x2.6 (the pan checks below need a real zoom).
+    for (let i = 0; i < 10; i++) await win.mouse.wheel(0, -100)
     await win.keyboard.up('Control')
     const z1 = await waitHdmiZoom(
-      (z) => Number(z.zoom) > 2.7 && z.transform !== 'none',
+      (z) => Number(z.zoom) > 2.4 && z.transform !== 'none',
       'Ctrl+wheel on the monitor zooms the HDMI window'
     )
     check(true, `HDMI window zoomed: ${JSON.stringify(z1)}`)
     await win.waitForFunction(
-      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.7×'
+      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.6×'
     )
     await win.mouse.move(mx, my)
     await win.mouse.down()

@@ -28,8 +28,13 @@ import { OverlayPopover } from './ui-v2/popover'
 
 /** How long the Black toast stays up. */
 const TOAST_MS = 4000
-/** Minimum transport bar width (px) to show the full inline sound group. */
-const INLINE_SOUND_MIN_W = 780
+/**
+ * Minimum transport bar width (px) for the inline sound group on its own line: its natural width
+ * (meter, deck mute, slider, number, Monitor, Mute: about 280 px, 250 px with the xs buttons) plus
+ * the bar padding, with some margin. Wider bars wrap it under the controls; only narrower ones
+ * use the Sound popover.
+ */
+const INLINE_SOUND_MIN_W = 340
 /** Minimum transport bar width (px) to show F / K / B shortcut chips on hold buttons. */
 const KEY_HINT_MIN_W = 580
 /** Below this width (px), transport tightens spacing and uses xs buttons so 412 px fits in one row. */
@@ -166,113 +171,118 @@ export function TransportBar({
     <div
       ref={barRef}
       className={cx(
-        'transport relative flex flex-none flex-nowrap items-center bg-primary_alt whitespace-nowrap',
-        tight ? 'gap-1 px-2 pt-2 pb-3' : 'gap-1.5 px-4 pt-3 pb-4'
+        'transport relative flex flex-none flex-wrap items-center bg-primary_alt whitespace-nowrap',
+        tight ? 'gap-x-1 gap-y-2 px-2 pt-2 pb-3' : 'gap-x-1.5 gap-y-2 px-4 pt-3 pb-4'
       )}
       data-testid="transport"
       data-transport="1"
     >
-      <ButtonWithTooltip
-        size={btnSize}
-        color="secondary"
-        iconLeading={ArrowLeft}
-        aria-label="Previous slide"
-        tooltip="Previous (←)"
-        isDisabled={!canPrev}
-        onPressStart={headerPressStart}
-        onPress={headerPress(() => onAction({ type: 'prev' }))}
-      />
+      {/* The controls stay in order; when the bar is too narrow the sound group wraps under them. */}
+      <div className={cx('flex flex-none flex-wrap items-center', tight ? 'gap-1' : 'gap-1.5')}>
+        <ButtonWithTooltip
+          size={btnSize}
+          color="secondary"
+          iconLeading={ArrowLeft}
+          aria-label="Previous slide"
+          tooltip="Previous (←)"
+          isDisabled={!canPrev}
+          onPressStart={headerPressStart}
+          onPress={headerPress(() => onAction({ type: 'prev' }))}
+        />
 
-      {deck?.source !== 'web' && (
+        {deck?.source !== 'web' && (
+          <span
+            className={cx(
+              'tpos flex-none text-center font-semibold tabular-nums',
+              deck ? 'text-primary' : 'text-quaternary',
+              tight ? 'min-w-8 text-xs' : 'min-w-13 text-sm'
+            )}
+            title="Operator position. While Freeze is on, it can differ from what is on air."
+            data-testid="pos"
+          >
+            {deck ? (
+              <>
+                {cur}
+                <small className="font-normal text-quaternary"> / {total}</small>
+              </>
+            ) : (
+              <>
+                00
+                <small className="font-normal text-quaternary"> / 00</small>
+              </>
+            )}
+          </span>
+        )}
+
+        <ButtonWithTooltip
+          size={btnSize}
+          color="primary"
+          iconLeading={ArrowRight}
+          aria-label="Next slide"
+          tooltip="Next (Space or →)"
+          isDisabled={!canNext}
+          onPressStart={headerPressStart}
+          onPress={headerPress(() => onAction({ type: 'next' }))}
+        />
+
         <span
+          className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
+          aria-hidden="true"
+        />
+
+        <Button
+          size={btnSize}
+          color="secondary"
+          iconLeading={Snowflake01}
+          aria-pressed={state.frozen}
+          isDisabled={!canFreeze}
+          onPressStart={headerPressStart}
+          onPress={headerPress(() => onAction({ type: 'toggleFreeze' }))}
           className={cx(
-            'tpos flex-none text-center font-semibold tabular-nums',
-            deck ? 'text-primary' : 'text-quaternary',
-            tight ? 'min-w-8 text-xs' : 'min-w-13 text-sm'
+            state.frozen &&
+              'bg-utility-blue-50 text-utility-blue-700 ring-utility-blue-300 hover:bg-utility-blue-100 hover:text-utility-blue-700 *:data-icon:text-utility-blue-600'
           )}
-          title="Operator position. While Freeze is on, it can differ from what is on air."
-          data-testid="pos"
         >
-          {deck ? (
-            <>
-              {cur}
-              <small className="font-normal text-quaternary"> / {total}</small>
-            </>
-          ) : (
-            <>
-              00
-              <small className="font-normal text-quaternary"> / 00</small>
-            </>
+          <span>Freeze</span>
+          {showHints && <KeyHint>F</KeyHint>}
+        </Button>
+
+        <ButtonWithTooltip
+          size={btnSize}
+          color="secondary"
+          iconLeading={Image01}
+          aria-pressed={kvActive}
+          isDisabled={state.kvUrl === null}
+          tooltip={
+            state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined
+          }
+          onPressStart={headerPressStart}
+          onPress={headerPress(() => onAction({ type: 'toggleKv' }))}
+          className={cx(
+            kvActive &&
+              'bg-utility-brand-50 text-utility-brand-700 ring-utility-brand-300 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
           )}
-        </span>
-      )}
+        >
+          <span>KV</span>
+          {showHints && <KeyHint>K</KeyHint>}
+        </ButtonWithTooltip>
 
-      <ButtonWithTooltip
-        size={btnSize}
-        color="primary"
-        iconLeading={ArrowRight}
-        aria-label="Next slide"
-        tooltip="Next (Space or →)"
-        isDisabled={!canNext}
-        onPressStart={headerPressStart}
-        onPress={headerPress(() => onAction({ type: 'next' }))}
-      />
-
-      <span
-        className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
-        aria-hidden="true"
-      />
-
-      <Button
-        size={btnSize}
-        color="secondary"
-        iconLeading={Snowflake01}
-        aria-pressed={state.frozen}
-        isDisabled={!canFreeze}
-        onPressStart={headerPressStart}
-        onPress={headerPress(() => onAction({ type: 'toggleFreeze' }))}
-        className={cx(
-          state.frozen &&
-            'bg-utility-blue-50 text-utility-blue-700 ring-utility-blue-300 hover:bg-utility-blue-100 hover:text-utility-blue-700 *:data-icon:text-utility-blue-600'
-        )}
-      >
-        <span>Freeze</span>
-        {showHints && <KeyHint>F</KeyHint>}
-      </Button>
-
-      <ButtonWithTooltip
-        size={btnSize}
-        color="secondary"
-        iconLeading={Image01}
-        aria-pressed={kvActive}
-        isDisabled={state.kvUrl === null}
-        tooltip={state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined}
-        onPressStart={headerPressStart}
-        onPress={headerPress(() => onAction({ type: 'toggleKv' }))}
-        className={cx(
-          kvActive &&
-            'bg-utility-brand-50 text-utility-brand-700 ring-utility-brand-300 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
-        )}
-      >
-        <span>KV</span>
-        {showHints && <KeyHint>K</KeyHint>}
-      </ButtonWithTooltip>
-
-      <Button
-        size={btnSize}
-        color="secondary"
-        iconLeading={EyeOff}
-        aria-pressed={state.black}
-        onPressStart={headerPressStart}
-        onPress={headerPress(() => onAction({ type: 'toggleBlack' }))}
-        className={cx(
-          state.black &&
-            'bg-utility-gray-100 text-primary ring-border-primary hover:bg-utility-gray-200 hover:text-primary *:data-icon:text-primary'
-        )}
-      >
-        <span>Black</span>
-        {showHints && <KeyHint>B</KeyHint>}
-      </Button>
+        <Button
+          size={btnSize}
+          color="secondary"
+          iconLeading={EyeOff}
+          aria-pressed={state.black}
+          onPressStart={headerPressStart}
+          onPress={headerPress(() => onAction({ type: 'toggleBlack' }))}
+          className={cx(
+            state.black &&
+              'bg-utility-gray-100 text-primary ring-border-primary hover:bg-utility-gray-200 hover:text-primary *:data-icon:text-primary'
+          )}
+        >
+          <span>Black</span>
+          {showHints && <KeyHint>B</KeyHint>}
+        </Button>
+      </div>
 
       {narrowSound ? (
         <div className="tsound ml-auto flex flex-none items-center">
@@ -318,11 +328,16 @@ export function TransportBar({
         </div>
       ) : (
         <>
-          <span
-        className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
-        aria-hidden="true"
-      />
-          <div className="tsound ml-auto flex flex-none items-center gap-1.5">
+          <div
+            className={cx(
+              'tsound ml-auto flex flex-none items-center',
+              tight ? 'gap-1' : 'gap-1.5'
+            )}
+          >
+            <span
+              className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
+              aria-hidden="true"
+            />
             <AudioMeter sound={sound} muted={muted === true} />
             <LiveDeckSound
               key={liveSound?.deckId ?? ''}
@@ -349,7 +364,7 @@ export function TransportBar({
               position: 'absolute',
               left: '50%',
               x: '-50%',
-              bottom: 'calc(100% + var(--meta-h) + var(--zoom-h) + 16px)'
+              bottom: 'calc(100% + var(--meta-h) + 16px)'
             }}
           >
             <span>Black on air. The audience sees black.</span>
