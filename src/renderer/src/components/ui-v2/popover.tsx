@@ -10,7 +10,6 @@ import { cx } from './cx'
 export interface OverlayPopoverProps {
   /** Trigger element (typically a ui-v2 Button). */
   trigger: ReactElement
-  /** Accessible name for the popover dialog. */
   ariaLabel: string
   placement?: AriaPopoverProps['placement']
   isOpen?: boolean

@@ -3,19 +3,13 @@ import { SearchLg } from '../icons'
 import { Input } from './base/input/input'
 
 export interface SearchInputProps {
-  /** Label text displayed above the search field. */
   label?: string
-  /** Helper text displayed below the search field. */
   hint?: ReactNode
-  /** Placeholder text. */
   placeholder?: string
   /** Optional shortcut chip (e.g. "⌘/") rendered on the right. */
   shortcut?: string | boolean
-  /** Input size. */
   size?: 'sm' | 'md' | 'lg'
-  /** Initial value. */
   defaultValue?: string
-  /** Whether the field is disabled. */
   isDisabled?: boolean
   /** Accessible name when no visible label is rendered. */
   'aria-label'?: string

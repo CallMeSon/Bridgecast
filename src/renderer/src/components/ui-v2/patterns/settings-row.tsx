@@ -12,9 +12,7 @@ export interface SettingsRowProps {
   layout?: 'inline' | 'stacked'
   /** Dims the row and blocks pointer input on the control; disable the control itself too. */
   isDisabled?: boolean
-  /** Additional classes on the row. */
   className?: string
-  /** Additional classes on the control wrapper. */
   controlClassName?: string
 }
 

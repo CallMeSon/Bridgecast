@@ -15,19 +15,15 @@ export interface DeckCardProps {
   meta: string
   /** Deck source kind for thumbnail placeholder. */
   kind: DeckKind
-  /** Optional preview image URL. */
   thumbnailUrl?: string
   /** Optional import progress (0..100) when `kind === 'importing'`. */
   importProgress?: number
   /** Primary status badge overlaid top-right on the 16:9 thumbnail. */
   status?: DeckStatusEntry
-  /** Whether this deck is currently live on Program. */
   isLive?: boolean
   /** Whether this deck is queued next (dashed blue outline). */
   isNext?: boolean
-  /** Whether this deck is selected. */
   isSelected?: boolean
-  /** Dropdown menu items for the "…" button. */
   menuItems?: readonly DeckMenuItem[]
   /** Always show the "…" menu button (useful for gallery showcase). */
   alwaysShowMenu?: boolean

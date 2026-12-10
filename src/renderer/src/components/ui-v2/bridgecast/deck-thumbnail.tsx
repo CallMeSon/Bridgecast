@@ -7,9 +7,7 @@ export type DeckKind = 'ppt' | 'pdf' | 'video' | 'web' | 'importing'
 export interface DeckThumbnailProps {
   /** Deck source kind (used for placeholder surface & icon when `thumbnailUrl` is absent). */
   kind: DeckKind
-  /** Optional slide/page preview image URL. */
   thumbnailUrl?: string
-  /** Alt text for the thumbnail image. */
   alt?: string
   /** Import progress (0..100) shown as a bottom progress bar when `kind === 'importing'`. */
   importProgress?: number

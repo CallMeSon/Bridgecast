@@ -10,7 +10,6 @@ export interface DeckViewSwitchProps {
   value: DeckView
   /** Called with the view the operator picked; the group never goes empty. */
   onChange(view: DeckView): void
-  /** Extra classes on the group. */
   className?: string
   /** Accessible name of the group (default "Deck view"; Home uses "View"). */
   label?: string

@@ -8,11 +8,8 @@ export interface ButtonWithTooltipProps extends ButtonProps {
   ref?: Ref<HTMLButtonElement>
   /** Tooltip title shown on hover/focus (required on icon-only controls per DESIGN.md). */
   tooltip?: ReactNode
-  /** Optional supporting description inside the tooltip. */
   tooltipDescription?: ReactNode
-  /** Tooltip placement relative to the button. */
   tooltipPlacement?: TooltipProps['placement']
-  /** Whether to draw the tooltip pointer arrow. */
   tooltipArrow?: boolean
 }
 

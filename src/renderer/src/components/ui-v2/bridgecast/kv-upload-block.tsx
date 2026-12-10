@@ -9,7 +9,6 @@ import { StatusBadge } from '../status-badge'
 export interface KvUploadBlockProps {
   /** Key visual file name when set (e.g. "welcome-screen.png"). Omit for empty state. */
   fileName?: string
-  /** Optional preview image URL when set. */
   imageUrl?: string
   /** Whether the Key visual is currently live on air (shows the KV badge). */
   isOnAir?: boolean

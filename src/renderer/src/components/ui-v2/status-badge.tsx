@@ -50,7 +50,6 @@ export interface StatusBadgeProps {
   size?: Sizes
   /** Shows only the icon/dot; the word stays in the DOM, visually hidden (header tab tag). */
   iconOnly?: boolean
-  /** Optional extra classes on the badge root. */
   className?: string
 }
 

@@ -19,11 +19,9 @@ export type HeaderChipStatus = 'on' | 'off' | 'warning' | 'error' | 'none'
 export type HeaderDensity = 'standard' | 'compact'
 
 export interface HeaderStatusChipProps {
-  /** Leading Untitled icon component. */
   icon: FC<{ className?: string }>
   /** Primary chip label (e.g. "HDMI", "OMT", "NDI", "Sound", "1920×1080", "Clicker"). */
   label: string
-  /** Optional status indicator dot state. */
   status?: HeaderChipStatus
   /** Optional explicit status word (e.g. "On", "Off", "Error") shown in the accessible name and tooltip, and inline unless `on`. */
   statusWord?: string
@@ -43,7 +41,6 @@ export interface HeaderStatusChipProps {
   tooltipDescription?: ReactNode
   /** Content rendered inside the button after the label (e.g. a visually hidden status word). */
   children?: ReactNode
-  /** Optional `data-testid` on the button, for the e2e suites. */
   testId?: string
   /** Optional accessible name override (defaults to the label, plus the status word when shown). */
   ariaLabel?: string
@@ -318,7 +315,6 @@ export interface OffAirButtonProps {
   /** Disabled when nothing is on air. */
   isOnAir: boolean
   onPress?: () => void
-  /** Optional `data-testid` on the button, for the e2e suites. */
   testId?: string
   className?: string
 }

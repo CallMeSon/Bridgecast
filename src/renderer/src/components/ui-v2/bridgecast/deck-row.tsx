@@ -30,7 +30,6 @@ export interface DeckRowProps {
   meta: string
   /** Deck source kind for thumbnail placeholder. */
   kind: DeckKind
-  /** Optional preview image URL. */
   thumbnailUrl?: string
   /** Optional import progress (0..100) when `kind === 'importing'`. */
   importProgress?: number
@@ -38,13 +37,11 @@ export interface DeckRowProps {
   statuses?: readonly DeckStatusEntry[]
   /** Whether this deck is currently live on Program (10% brand wash + 3 px brand left bar). */
   isLive?: boolean
-  /** Whether this deck is selected in the list. */
   isSelected?: boolean
   /** Hide the 64×36 thumbnail in very narrow panels (<= 200 px). */
   hideThumbnail?: boolean
   /** Compact density adjusts vertical height and horizontal padding. */
   density?: 'standard' | 'compact'
-  /** Dropdown menu items for the "…" button. */
   menuItems?: readonly DeckMenuItem[]
   /** Always reveal the "…" menu button (useful for touch or gallery showcase). */
   alwaysShowMenu?: boolean

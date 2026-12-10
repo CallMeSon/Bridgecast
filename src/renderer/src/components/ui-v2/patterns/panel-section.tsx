@@ -14,15 +14,12 @@ export interface PanelSectionProps {
   badge?: ReactNode
   /** Optional controls on the right of the header (icon buttons, links). */
   actions?: ReactNode
-  /** Section body. */
   children?: ReactNode
   /** Panel density: standard (>= 1280 px) or compact (< 1280 px). Defaults to standard. */
   density?: PanelSectionDensity
   /** Draw a top hairline separating this section from the content above it. */
   divider?: boolean
-  /** Additional classes on the section root. */
   className?: string
-  /** Additional classes on the body wrapper. */
   bodyClassName?: string
 }
 

@@ -18,9 +18,7 @@ export type PanDirection = 'left' | 'up' | 'down' | 'right'
 export interface ProgramZoomMinimapProps {
   /** Normalized visible viewport rectangle in [0, 1] coordinates. */
   viewportRect: ZoomViewportRect
-  /** Optional accessible label. */
   ariaLabel?: string
-  /** Optional extra classes on the minimap root. */
   className?: string
 }
 
@@ -76,11 +74,8 @@ export interface ProgramZoomToolbarProps {
   hoverGroup?: boolean
   /** Render the mini-map together as a monitor overlay pair (parent must be `relative`). */
   showMinimap?: boolean
-  /** Optional `data-testid` on the toolbar root. */
   testId?: string
-  /** Optional `data-testid` on the zoom scale readout. */
   scaleTestId?: string
-  /** Accessible label for the reset zoom button. */
   resetAriaLabel?: string
   onZoomOut?: () => void
   onZoomIn?: () => void
@@ -90,7 +85,6 @@ export interface ProgramZoomToolbarProps {
   onPanStart?: (direction: PanDirection) => void
   /** Hold-to-pan press end (`tap=true` on normal release, `false` on cancel/blur). */
   onPanEnd?: (direction: PanDirection, tap: boolean) => void
-  /** Optional extra classes on the toolbar root. */
   className?: string
 }
 

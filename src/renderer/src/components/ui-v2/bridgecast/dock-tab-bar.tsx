@@ -29,9 +29,7 @@ export interface DockGroupMenuItem {
 }
 
 export interface DockTabBarProps {
-  /** Tabs in this dock group. */
   tabs: readonly DockTabItem[]
-  /** Currently active tab ID. */
   activeTabId: string
   /** Standard (36 px) or compact (32 px) density. */
   density?: 'standard' | 'compact'
@@ -49,7 +47,6 @@ export interface DockTabBarProps {
   onCloseTab?: (tabId: string) => void
   onAddPanel?: (panelId: string) => void
   onGroupAction?: (actionId: string) => void
-  /** Optional extra classes on the tab bar root. */
   className?: string
 }
 

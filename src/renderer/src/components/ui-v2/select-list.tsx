@@ -3,7 +3,6 @@ import { ListBox as AriaListBox, type ListBoxProps } from 'react-aria-components
 import { cx } from './cx'
 
 export interface SelectListProps<T extends object> extends Omit<ListBoxProps<T>, 'className'> {
-  /** Additional classes merged onto the list surface. */
   className?: string
 }
 
