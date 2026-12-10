@@ -6,6 +6,7 @@ import { MenuChoices, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
 import { StatusBadge } from './ui-v2/status-badge'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { cx } from './ui-v2/cx'
 import { stickyPadding } from './tab-overflow'
 import { Tip } from './ui/tooltip'
 
@@ -155,7 +156,10 @@ export function EventTabs({
         aria-label="Events home"
         aria-pressed={view === 'home'}
         data-testid="home-btn"
-        className={view === 'home' ? 'bg-primary_hover text-primary' : undefined}
+        className={cx(
+          'hover:bg-secondary_hover',
+          view === 'home' && 'bg-secondary_hover text-primary'
+        )}
         onPressStart={headerPressStart}
         onPress={headerPress(onHome)}
       />
@@ -263,7 +267,7 @@ export function EventTabs({
         tooltip="New event"
         tooltipPlacement="bottom"
         iconLeading={Plus}
-        className={compact ? 'newbtn w-8' : 'newbtn'}
+        className={cx('newbtn hover:bg-secondary_hover', compact && 'w-8')}
         aria-label="New event"
         aria-haspopup="dialog"
         onPressStart={headerPressStart}

@@ -112,7 +112,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
     <>
       <button
         type="button"
-        className="output-chip view-chip rounded-md text-tertiary hover:bg-primary_hover hover:text-secondary"
+        className="output-chip view-chip rounded-lg text-tertiary hover:bg-secondary_hover hover:text-secondary"
         data-testid="view-chip"
         aria-label="View"
         aria-haspopup="dialog"

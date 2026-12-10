@@ -17,6 +17,7 @@ import {
 } from '../home'
 import { BrandMark } from './BrandMark'
 import { OffAirButton } from './OffAirButton'
+import { DeleteEventDialog } from './DeleteEventDialog'
 import { GettingStarted } from './GettingStarted'
 import {
   currentStep,
@@ -28,8 +29,9 @@ import {
 import { DotsHorizontal, LayoutGrid01, Plus, PresentationChart01 } from './icons'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
-import { ButtonGroup, ButtonGroupItem } from './ui-v2/base/button-group/button-group'
+import { Tab, TabList, Tabs } from './ui-v2/application/tabs/tabs'
 import { FeaturedIcon } from './ui-v2/foundations/featured-icon/featured-icon'
+import { DropdownDestructiveItem } from './ui-v2/dropdown-destructive-item'
 import { SearchBar } from './ui-v2/patterns/search-bar'
 import { DeckViewSwitch } from './ui-v2/bridgecast/deck-view-switch'
 import { DeckThumbnail } from './ui-v2/bridgecast/deck-thumbnail'
@@ -59,6 +61,8 @@ interface Props {
   onNew(): void
   /** Archive or unarchive; resolves when main has answered (errors are shown by the caller). */
   onArchive(id: string, archived: boolean): void
+  /** Deletes the event and its decks from disk; only after the confirmation. */
+  onDelete(id: string): void
 }
 
 const TABS: { id: HomeTab; label: string }[] = [
@@ -78,6 +82,7 @@ export function Home(p: Props): React.JSX.Element {
   // Home is mounted fresh each time it opens, so "now" is current enough for the sub lines.
   const [now] = useState(() => Date.now())
   const search = useRef<HTMLInputElement>(null)
+  const [deleting, setDeleting] = useState<EventMeta | null>(null)
   const choose = (next: Partial<HomePrefs>): void => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
@@ -207,9 +212,10 @@ export function Home(p: Props): React.JSX.Element {
       <Dropdown.Popover placement="bottom end" className="w-56">
         <Dropdown.Menu
           aria-label={`Actions for ${ev.name}`}
-          disabledKeys={live && !ev.archived ? ['archive'] : []}
+          disabledKeys={live ? (ev.archived ? ['delete'] : ['archive', 'delete']) : []}
           onAction={(key) => {
             if (key === 'open') p.onOpen(ev.id)
+            else if (key === 'delete') setDeleting(ev)
             else p.onArchive(ev.id, key === 'archive')
           }}
         >
@@ -230,6 +236,12 @@ export function Home(p: Props): React.JSX.Element {
               Archive
             </Dropdown.Item>
           )}
+          <DropdownDestructiveItem
+            id="delete"
+            label="Delete…"
+            addon={live ? 'On air' : undefined}
+            data-testid="home-delete"
+          />
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown.Root>
@@ -301,15 +313,15 @@ export function Home(p: Props): React.JSX.Element {
       >
         <button
           type="button"
-          className="flex w-full cursor-pointer flex-col gap-3 rounded-2xl p-3 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+          className="flex w-full cursor-pointer flex-col gap-2 rounded-2xl p-2 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
           aria-label={`Open ${ev.name}`}
           data-open={p.openIds.includes(ev.id)}
           data-live={live}
           data-testid="home-card"
           onClick={() => p.onOpen(ev.id)}
         >
-          {thumb(ev, 'aspect-video w-full')}
-          <span className="flex min-w-0 flex-col gap-0.5">
+          {thumb(ev, 'aspect-video w-full rounded-lg')}
+          <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-1">
             <span className="flex items-center gap-2">
               {live && <StatusBadge status={kind === 'live' ? 'live' : kind} size="sm" />}
               <span title={ev.name} className="en truncate text-sm font-semibold text-primary">
@@ -321,25 +333,21 @@ export function Home(p: Props): React.JSX.Element {
             </span>
           </span>
         </button>
-        <span className="absolute top-4 right-4 rounded-lg bg-primary_alt">{more(ev, live)}</span>
+        <span className="absolute top-3 right-3 rounded bg-primary_alt">{more(ev, live)}</span>
       </div>
     )
   }
 
   const tabs = (
-    <ButtonGroup
-      size="md"
-      aria-label="Event lists"
-      disallowEmptySelection
-      selectedKeys={[prefs.tab]}
-      onSelectionChange={(keys) => choose({ tab: [...keys][0] as HomeTab })}
-    >
-      {TABS.map((t) => (
-        <ButtonGroupItem key={t.id} id={t.id}>
-          {t.label}
-        </ButtonGroupItem>
-      ))}
-    </ButtonGroup>
+    <Tabs selectedKey={prefs.tab} onSelectionChange={(k) => choose({ tab: k as HomeTab })}>
+      <TabList type="button-border" size="sm" aria-label="Event lists">
+        {TABS.map((t) => (
+          <Tab key={t.id} id={t.id}>
+            {t.label}
+          </Tab>
+        ))}
+      </TabList>
+    </Tabs>
   )
 
   // Not the first-run hero before the library answers: it would claim there are no events.
@@ -541,6 +549,15 @@ export function Home(p: Props): React.JSX.Element {
             )}
           </div>
         </div>
+
+        <DeleteEventDialog
+          event={deleting}
+          onCancel={() => setDeleting(null)}
+          onConfirm={(id) => {
+            setDeleting(null)
+            p.onDelete(id)
+          }}
+        />
 
         <p className="keys text-xs text-tertiary">
           Space, F, B and K are paused here and work again in the console. N and Esc work on this

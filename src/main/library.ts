@@ -362,6 +362,18 @@ export class Library {
     return copyEvent(ev)
   }
 
+  /** Removes the event, its deck folders (slides, originals) and its KV folder. */
+  deleteEvent(eventId: string): void {
+    const ev = this.findEvent(eventId)
+    this.events = this.events.filter((e) => e.id !== eventId)
+    this.saveEvents()
+    for (const id of ev.deckIds) {
+      this.deckCache.delete(id)
+      fs.rmSync(this.deckDir(id), { recursive: true, force: true })
+    }
+    fs.rmSync(this.kvDir(ev.id), { recursive: true, force: true })
+  }
+
   eventOfDeck(deckId: string): string | null {
     return this.events.find((e) => e.deckIds.includes(deckId))?.id ?? null
   }

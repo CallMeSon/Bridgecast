@@ -277,22 +277,6 @@ describe('untitled-theme.css token pairs', () => {
     }
   })
 
-  it('passes >= 3:1 for border-primary against panel and page in both themes', () => {
-    for (const theme of THEMES) {
-      const tokens = themeTokens(theme)
-      // The parser must resolve each theme's own surfaces, not a neighbour's.
-      expect(tokenValue(tokens, '--bc-card')).toBe(UNTITLED_PANEL[theme])
-      expect(tokenValue(tokens, '--bc-page')).toBe(UNTITLED_PAGE[theme])
-      const border = tokenValue(tokens, '--color-border-primary')
-      expect(contrast(border, tokenValue(tokens, '--bc-card'))).toBeGreaterThanOrEqual(
-        UI_CONTRAST_MIN
-      )
-      expect(contrast(border, tokenValue(tokens, '--bc-page'))).toBeGreaterThanOrEqual(
-        UI_CONTRAST_MIN
-      )
-    }
-  })
-
   it('passes >= 4.5:1 for white text on bg-error-solid and its hover in both themes', () => {
     for (const theme of THEMES) {
       const tokens = themeTokens(theme)

@@ -253,6 +253,26 @@ export class AppState {
     return this.refresh()
   }
 
+  /** Delete an event. Refused while a slide of it, or its KV, is on the output. */
+  removeEvent(eventId: string): ProgramState {
+    const s = this.current
+    if (
+      (s.airEvent === eventId && s.shown !== null) ||
+      (kvOnAir(s) && this.kvOwner(s.kvUrl) === eventId)
+    ) {
+      throw new Error('This event is on air. Take a slide of another event, then delete it.')
+    }
+    this.lib.deleteEvent(eventId)
+    this.positions.delete(eventId)
+    let pos = {}
+    if (this.activeEvent === eventId) {
+      this.activeEvent = this.lib.listEvents()[0]?.id ?? null
+      pos = this.positions.get(this.activeEvent ?? '') ?? { deckId: null, index: 0 }
+    }
+    const airEvent = s.airEvent === eventId ? null : s.airEvent
+    return this.commit(this.normalize({ ...s, ...pos, airEvent }))
+  }
+
   /** `shown` re-located in its deck (any event), or null when that slide is gone. */
   private locate(s: ProgramState): ProgramState['shown'] {
     if (!s.shown) return null

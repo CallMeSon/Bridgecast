@@ -37,7 +37,7 @@ export function tutorialSteps(f: TutorialFacts): TutorialStep[] {
     {
       id: 'hdmi',
       title: 'Connect the HDMI display',
-      hint: 'Plug in the projector or LED screen, then turn on HDMI output from the output status in the header.',
+      hint: 'Plug in the projector or LED screen, then open an event and turn on HDMI output from the output status in the header.',
       done: f.hdmiEnabled === true
     },
     {

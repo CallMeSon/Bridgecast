@@ -3552,6 +3552,8 @@ try {
   await installConsoleGuard(app2)
   const win2 = await app2.firstWindow()
   await win2.waitForSelector('.app')
+  // The output chips are in the console header only.
+  await win2.getByTestId('home-continue').click()
   await win2.getByTestId('output-chip-sound').click()
   const mute2 = win2.getByTestId('audio-mute')
   await mute2.waitFor()

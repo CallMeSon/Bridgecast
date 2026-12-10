@@ -257,27 +257,28 @@ export function HeaderOutput({
     tip: string,
     extra?: React.ReactNode,
     ariaLabel?: string
-  ): React.JSX.Element => (
-    <HeaderStatusChip
-      key={id}
-      icon={icon}
-      label={label}
-      status={status}
-      statusWord={statusWord}
-      density={density}
-      isPressed={isOpen(id)}
-      isExpanded={isOpen(id)}
-      ariaLabel={ariaLabel}
-      testId={`output-chip-${id}`}
-      tooltipDescription={tip}
-      onPress={(e) => openAt(id, e)}
-    >
-      {extra}
-    </HeaderStatusChip>
-  )
+  ): React.JSX.Element | null =>
+    out.headerHidden.includes(id) ? null : (
+      <HeaderStatusChip
+        key={id}
+        icon={icon}
+        label={label}
+        status={status}
+        statusWord={statusWord}
+        density={density}
+        isPressed={isOpen(id)}
+        isExpanded={isOpen(id)}
+        ariaLabel={ariaLabel}
+        testId={`output-chip-${id}`}
+        tooltipDescription={tip}
+        onPress={(e) => openAt(id, e)}
+      >
+        {extra}
+      </HeaderStatusChip>
+    )
 
   return (
-    <div data-output-chips className="flex items-center gap-0.5">
+    <div data-output-chips className="flex items-center gap-1">
       {chip(
         'hdmi',
         Monitor01,

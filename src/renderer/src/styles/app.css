@@ -472,7 +472,7 @@ button.clicker-chip[data-state='taken']:hover {
   padding: 0 6px;
   border-radius: 8px;
   background: var(--color-bg-primary);
-  box-shadow: inset 0 0 0 1px var(--color-border-control);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
   font-size: 12px;
   font-weight: 500;
   color: var(--color-text-primary);
@@ -603,6 +603,11 @@ button.clicker-chip[data-state='taken']:hover {
   gap: 8px;
 }
 .canvas-custom-head {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2813,7 +2818,8 @@ button > svg,
 /* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
 .view-chip {
   flex: none;
-  width: var(--h-sm);
+  width: 36px;
+  height: 36px;
   padding: 0;
   justify-content: center;
 }

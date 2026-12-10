@@ -30,8 +30,8 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 | `text-brand-secondary` | brand-700 | neutral-300 |
 | `text-error-primary` | red-600 | red-400 |
 | `fg-primary` / `fg-secondary` / `fg-tertiary` / `fg-quaternary` | neutral-900 / 700 / 600 / 400 | white / neutral-300 / 400 / 600 |
-| `border-primary` (inputs) | neutral-500 | neutral-500 |
-| `border-control` (control edges >= 3:1 vs panel and page: inputs, selects, unchecked checkbox/radio, off toggle) | neutral-500 | neutral-500 |
+| `border-primary` (buttons, inputs, selects, checkbox, radio, button group; soft stock Untitled edge, owner 2026-12-11) | neutral-300 | neutral-700 |
+| `border-control` (>= 3:1 vs panel and page: off toggle, muted slider thumb) | neutral-500 | neutral-500 |
 | `border-secondary` (dividers, tab bar line) | neutral-200 | neutral-800 |
 | `border-secondary_alt` (panel and card ring) | `rgb(0 0 0 / 0.1)` | neutral-800 |
 | `border-brand` / focus ring | brand-500 | brand-400 (ring: brand-500) |
@@ -49,7 +49,7 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 
 ### Contrast
 
-Text >= 4.5:1. Icons, control edges and the focus ring >= 3:1. Every state, both themes, every accent preset (unit test holds the pairs). Custom accent: the picker shows the ratio against white and warns below 3:1 (warning informs, does not block).
+Text >= 4.5:1. Icons, the off toggle edge and the focus ring >= 3:1 (other control edges use the soft `border-primary`). Every state, both themes, every accent preset (unit test holds the pairs). Custom accent: the picker shows the ratio against white and warns below 3:1 (warning informs, does not block).
 
 ## Type
 

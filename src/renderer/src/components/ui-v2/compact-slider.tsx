@@ -136,7 +136,7 @@ export function CompactSlider({
               {markPct !== null && (
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-border-primary"
+                  className="pointer-events-none absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg-quaternary"
                   style={{ left: `${markPct}%` }}
                 />
               )}
@@ -150,7 +150,7 @@ export function CompactSlider({
                 className={({ isFocusVisible, isDragging, isDisabled: thumbDisabled }) =>
                   cx(
                     'top-1/2 box-border size-4 rounded-full bg-slider-handle-bg shadow-sm ring-2 ring-inset',
-                    muted ? 'ring-border-primary' : 'ring-slider-handle-border',
+                    muted ? 'ring-control' : 'ring-slider-handle-border',
                     isFocusVisible && !thumbDisabled
                       ? 'outline-2 outline-offset-2 outline-focus-ring'
                       : 'outline-hidden',
