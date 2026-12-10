@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { CircleAlert } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AlertCircle } from './icons'
 import type { Settings } from '../../../shared/settings'
 import { NETWORK_CHANGE_CONFIRM, hasConnections, type NetStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
 import { Segmented } from './Segmented'
 import { Switch } from './Switch'
-import { Button } from './ui/button'
+import { Button } from './ui-v2/base/buttons/button'
+import { PopStatus } from './ui-v2/patterns/pop-status'
 
 interface Props {
   fps: 30 | 60
@@ -43,12 +44,7 @@ export function NetworkSection({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [pendingFps, setPendingFps] = useState<30 | 60 | null>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
   const fpsBox = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (pendingFps !== null) cancel.current?.focus()
-  }, [pendingFps])
 
   const focusChosen = (): void => {
     // The group was inert while asking: focus returns to the chosen rate.
@@ -112,7 +108,7 @@ export function NetworkSection({
             dismiss()
           }}
         >
-          <CircleAlert className="ph" size={20} />
+          <AlertCircle aria-hidden="true" className="ph size-5" />
           <p>
             <strong>{NETWORK_CHANGE_CONFIRM}</strong>
             <span>
@@ -121,7 +117,7 @@ export function NetworkSection({
           </p>
           <span className="actions">
             <Button
-              variant="destructive"
+              color="primary-destructive"
               size="sm"
               data-testid="network-confirm-yes"
               onClick={() => {
@@ -132,7 +128,7 @@ export function NetworkSection({
             >
               Change frame rate
             </Button>
-            <Button ref={cancel} variant="outline" size="sm" onClick={dismiss}>
+            <Button autoFocus color="secondary" size="sm" onClick={dismiss}>
               Cancel
             </Button>
           </span>
@@ -161,9 +157,9 @@ export function NetworkSection({
       </div>
 
       {error && (
-        <p className="pop-error" role="alert" data-testid="network-error">
+        <PopStatus tone="error" role="alert" testId="network-error" className="pop-error">
           {error}
-        </p>
+        </PopStatus>
       )}
     </>
   )
@@ -171,7 +167,7 @@ export function NetworkSection({
   if (variant === 'shared') {
     return (
       <div className="shared" data-testid="network-shared">
-        <div className="t">Shared by OMT and NDI</div>
+        <div className="t sr-only">Shared by OMT and NDI</div>
         {body}
       </div>
     )

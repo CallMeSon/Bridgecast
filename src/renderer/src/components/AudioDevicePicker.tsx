@@ -1,4 +1,4 @@
-import { Label } from './ui/label'
+import { PopStatus } from './ui-v2/patterns/pop-status'
 import { Select } from './ui/select'
 import { defaultDeviceLabel, pickSink, useAudioOutputs } from '../audio'
 
@@ -44,7 +44,7 @@ export function AudioDevicePicker({
   const missing = outputs !== null && pickSink(deviceId, outputs).missing
   return (
     <div className="field">
-      <Label htmlFor={id}>{label}</Label>
+      <label htmlFor={id}>{label}</label>
       <Select
         id={id}
         data-testid={testId}
@@ -63,9 +63,9 @@ export function AudioDevicePicker({
         ]}
       />
       {missing && (
-        <p className="pop-status warn" role="status" data-testid={missingTestId}>
+        <PopStatus tone="warn" testId={missingTestId}>
           {missingText}
-        </p>
+        </PopStatus>
       )}
       <span className="hint">{hint}</span>
     </div>

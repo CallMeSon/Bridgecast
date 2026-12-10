@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { LayoutAlt01, RefreshCcw01 } from './icons'
 import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
-import { Button } from './ui/button'
+import { Button } from './ui-v2/base/buttons/button'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -48,17 +48,11 @@ export interface ViewMenuProps {
  */
 export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
   const [state, setState] = useState<'closed' | 'menu' | 'confirm'>('closed')
-  const cancel = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const shown = state !== 'closed'
   const active = p.layouts.items.find((l) => l.id === p.layouts.activeId)
   const saved = active?.kind === 'saved'
   const newer = p.layouts.readOnly ? NEWER : undefined
-
-  // Focus goes to Cancel on the question (the menu focuses its own first item).
-  useEffect(() => {
-    if (state === 'confirm') cancel.current?.focus()
-  }, [state])
 
   const close = (): void => setState('closed')
 
@@ -161,11 +155,13 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
                 them.
               </p>
               <span className="actions">
-                <Button ref={cancel} variant="outline" onClick={close}>
+                {/* Focus goes to Cancel on the question (the menu focuses its own first item). */}
+                <Button autoFocus color="secondary" size="sm" onClick={close}>
                   Cancel
                 </Button>
                 <Button
-                  variant="outline"
+                  color="secondary"
+                  size="sm"
                   data-testid="view-reset-yes"
                   onClick={() => {
                     p.onReset()

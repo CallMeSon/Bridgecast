@@ -5,6 +5,7 @@ import type { AudioRoute } from '../../../shared/omt'
 import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
 import { Segmented } from './Segmented'
 import { Switch } from './Switch'
+import { PopStatus } from './ui-v2/patterns/pop-status'
 import { VolumeSlider } from './VolumeSlider'
 import { useDebouncedSave } from './useDebouncedSave'
 
@@ -61,9 +62,36 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
     <section className="pop-section" aria-labelledby="audio-title" data-testid="audio-section">
       <div className="pop-head">
         <h3 className="pop-title" id="audio-title">
-          Audio
+          Sound
         </h3>
       </div>
+
+      <VolumeSlider
+        id="audio-master"
+        label="Master volume"
+        value={volume}
+        testId="audio-master"
+        onChange={(v) => {
+          setVolume(v)
+          volumeSave.schedule(v)
+        }}
+      />
+
+      <div className="pop-head">
+        <label className="row-label" id="audio-mute-title" htmlFor="audio-mute">
+          Mute all
+        </label>
+        <Switch
+          id="audio-mute"
+          labelledBy="audio-mute-title"
+          checked={audio.muted}
+          disabled={busy}
+          testId="audio-mute"
+          onChange={(muted) => void saveAudio({ muted })}
+        />
+      </div>
+
+      <hr className="pop-divider" />
 
       <AudioDevicePicker
         id="audio-device"
@@ -101,35 +129,10 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
         </span>
       </div>
 
-      <VolumeSlider
-        id="audio-master"
-        label="Master volume"
-        value={volume}
-        testId="audio-master"
-        onChange={(v) => {
-          setVolume(v)
-          volumeSave.schedule(v)
-        }}
-      />
-
-      <div className="pop-head">
-        <label className="row-label" id="audio-mute-title" htmlFor="audio-mute">
-          Mute all
-        </label>
-        <Switch
-          id="audio-mute"
-          labelledBy="audio-mute-title"
-          checked={audio.muted}
-          disabled={busy}
-          testId="audio-mute"
-          onChange={(muted) => void saveAudio({ muted })}
-        />
-      </div>
-
       {error && (
-        <p className="pop-error" role="alert" data-testid="audio-error">
+        <PopStatus tone="error" role="alert" testId="audio-error" className="pop-error">
           {error}
-        </p>
+        </PopStatus>
       )}
     </section>
   )

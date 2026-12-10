@@ -336,29 +336,29 @@ button.clicker-chip[data-state='taken']:hover {
 .clicker-key {
   min-width: 56px;
 }
-/* Output popovers (ui/popover, size output): the sections inside carry their own padding. */
+/* Output popovers (ui/popover, size output): 320 wide, 16 padding, sections stacked 16 apart
+   (Header-Popovers board); the section after the first is cut by a hairline. */
 .output-pop > .pop-section {
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-.output-pop > .pop-section + .pop-section,
-.output-pop > .shared {
+.pop-divider {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--color-border-secondary);
+}
+.output-pop > .pop-section + .pop-section {
+  padding-top: 0;
   border-top: 0;
 }
 .output-pop .shared {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin: 0 16px 16px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--raised);
-}
-.output-pop .shared > .t {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text-2);
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-secondary);
 }
 .ind {
   display: inline-flex;
@@ -380,7 +380,10 @@ button.clicker-chip[data-state='taken']:hover {
 }
 .pop-title {
   flex: 1;
+  margin: 0;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--color-text-primary);
 }
 /* Dialog title: 16px/600 (DESIGN.md "Title"); the 12/14px titles below belong to popovers. */
 .add-web .pop-title {
@@ -389,8 +392,9 @@ button.clicker-chip[data-state='taken']:hover {
 /* Label of a setting row in a popover section (same size as .field label). */
 .row-label {
   flex: 1;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
+  color: var(--color-text-secondary);
 }
 /* Switch + its visible state (components/Switch.tsx); the same markup everywhere. */
 .switch-ctl {
@@ -398,6 +402,11 @@ button.clicker-chip[data-state='taken']:hover {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+}
+/* In the output popovers and Deck sound the knob says the state (Untitled toggle, no word). */
+.output-pop .switch-label,
+[data-testid='deck-sound'] .switch-label {
+  display: none;
 }
 /* The word sits left of the track (the markup keeps it after, for reading order). */
 .switch-label {
@@ -408,21 +417,18 @@ button.clicker-chip[data-state='taken']:hover {
   font-weight: 500;
   color: var(--text-2);
 }
+/* One status line (components/ui-v2/patterns/pop-status.tsx): icon shape plus sentence. */
 .pop-status,
 .pop-error {
-  font-size: 12px;
-  color: var(--text-2);
-  padding: 8px 12px;
-  border-radius: var(--r);
-  background: var(--raised);
+  font-size: 14px;
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
-/* Problems are marked by full-strength text, never by color. */
 .pop-status.warn,
 .pop-status.error,
 .pop-error {
-  color: var(--text);
-  font-weight: 600;
+  color: var(--color-text-primary);
+  font-weight: 500;
 }
 /* Volume: range with its number (components/VolumeSlider.tsx). The filled part of the track
    and the thumb are the accent; the number says the level in words. */
@@ -434,32 +440,38 @@ button.clicker-chip[data-state='taken']:hover {
 .level-num {
   flex: none;
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: flex-end;
-  width: 4ch;
-  font: 600 14px var(--font-mono);
-  color: var(--text);
+  gap: 4px;
+  width: 80px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--color-bg-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
+  font: 500 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+.level-num:focus-within {
+  box-shadow: inset 0 0 0 2px var(--color-border-brand);
+}
+.level-num > span {
+  color: var(--color-text-tertiary);
 }
 /* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
 .level-num input {
-  flex: none;
-  box-sizing: content-box;
-  width: 3ch;
+  flex: 1;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 2px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: right;
   cursor: text;
-}
-.level-num input:focus-visible,
-.level-num input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  background: var(--raised);
+  outline: none;
 }
 .level-num input:disabled {
   cursor: not-allowed;
@@ -568,62 +580,45 @@ button.clicker-chip[data-state='taken']:hover {
 .canvas-opts {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--bg);
+  gap: 2px;
 }
 .canvas-opt {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 8px;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
-  min-height: var(--h-md);
-  padding: 8px 12px;
-  border-radius: 0;
+  padding: 8px 0;
+  border-radius: 8px;
   text-align: left;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
-.canvas-opt + .canvas-opt {
-  border-top: 1px solid var(--line);
-}
-.canvas-opt:hover {
-  background: var(--raised);
+.canvas-opt .txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .canvas-opt:focus-visible {
-  outline-offset: -3px;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 .canvas-opt .chk {
   flex: none;
-  color: var(--text);
 }
 .canvas-opt .nm {
-  flex: 1;
-}
-.canvas-opt .meta {
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
 .canvas-opt .sub {
-  flex-basis: 100%;
-  padding-left: 24px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.canvas-opt[aria-pressed='true'] {
-  background: var(--raised-hi);
-  color: var(--text);
-  font-weight: 600;
-}
-.canvas-opt[aria-pressed='true'] .meta {
-  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--color-text-tertiary);
 }
 .canvas-opt:disabled {
-  background: transparent;
   cursor: not-allowed;
 }
 .canvas-opt:disabled .nm {
-  color: var(--text-3);
+  color: var(--color-text-quaternary);
 }
 .canvas-custom {
   display: flex;
@@ -633,9 +628,10 @@ button.clicker-chip[data-state='taken']:hover {
 .canvas-custom-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 12px;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--color-text-primary);
 }
 .canvas-custom-head .chk {
   flex: none;
@@ -647,17 +643,19 @@ button.clicker-chip[data-state='taken']:hover {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  padding-left: 28px;
 }
 .canvas-custom .field {
-  flex: 1;
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .canvas-custom .px {
-  height: var(--h-md);
+  height: 36px;
   display: flex;
   align-items: center;
-  color: var(--text-3);
-  font: 400 12px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-size: 14px;
 }
 .omt-source {
   display: flex;
@@ -667,12 +665,9 @@ button.clicker-chip[data-state='taken']:hover {
 .omt-source .num {
   flex: 1;
   min-width: 0;
-  padding: 8px 8px;
-  font: 400 12px var(--font-mono);
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -684,14 +679,14 @@ button.clicker-chip[data-state='taken']:hover {
   display: grid;
   grid-template-columns: 20px 1fr;
   gap: 4px 12px;
-  padding: 12px 12px;
-  background: var(--raised-hi);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
+  padding: 12px;
+  background: var(--color-bg-secondary);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--color-border-secondary);
 }
 .canvas-confirm .ph {
   margin-top: 1px;
-  color: var(--text);
+  color: var(--color-fg-warning-secondary);
 }
 .canvas-confirm p {
   display: flex;
@@ -702,7 +697,7 @@ button.clicker-chip[data-state='taken']:hover {
   font-weight: 600;
 }
 .canvas-confirm .num {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .canvas-confirm .actions {
   grid-column: 2;
@@ -720,12 +715,13 @@ button.clicker-chip[data-state='taken']:hover {
   gap: 8px;
 }
 .field label {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
+  color: var(--color-text-secondary);
 }
 .hint {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-tertiary);
 }
 
 /* theme switch: two labelled segments, the pressed one is the active theme */
@@ -3353,6 +3349,11 @@ button > svg,
 }
 .mfader .level-num.mfader-num {
   width: auto;
+  height: auto;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  gap: 0;
   font: 600 12px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-primary);

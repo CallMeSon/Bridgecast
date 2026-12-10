@@ -4,7 +4,7 @@ import type { HdmiSettings, Settings } from '../../../shared/settings'
 import { NO_SECOND_DISPLAY, displayText, type DisplayInfo } from '../../../shared/displays'
 import { errorMessage, hdmiBadge, hdmiStatusText } from '../model'
 import { Switch } from './Switch'
-import { Label } from './ui/label'
+import { PopStatus } from './ui-v2/patterns/pop-status'
 import { Select } from './ui/select'
 
 interface Props {
@@ -61,17 +61,16 @@ export function HdmiSection({ hdmi, displays, status, onSaved }: Props): React.J
         />
       </div>
 
-      <p
+      <PopStatus
         id="hdmi-message"
-        className={`pop-status ${blocked ? 'warn' : tone}`}
-        role="status"
-        data-testid="hdmi-message"
+        tone={blocked ? 'warn' : tone}
+        testId="hdmi-message"
       >
         {blocked ? NO_SECOND_DISPLAY : hdmiStatusText(status, hdmi)}
-      </p>
+      </PopStatus>
 
       <div className="field">
-        <Label htmlFor="hdmi-display">Target display</Label>
+        <label htmlFor="hdmi-display">Target display</label>
         <Select
           id="hdmi-display"
           value={selected === null ? '' : String(selected)}
@@ -103,9 +102,9 @@ export function HdmiSection({ hdmi, displays, status, onSaved }: Props): React.J
       </div>
 
       {error && (
-        <p className="pop-error" role="alert" data-testid="hdmi-error">
+        <PopStatus tone="error" role="alert" testId="hdmi-error" className="pop-error">
           {error}
-        </p>
+        </PopStatus>
       )}
     </section>
   )
