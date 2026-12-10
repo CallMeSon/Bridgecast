@@ -237,16 +237,14 @@ function DeckStrip({
         <ButtonWithTooltip
           size="xs"
           color="secondary"
-          iconLeading={a.muted ? VolumeX : undefined}
+          iconLeading={a.muted ? VolumeX : VolumeMax}
           aria-pressed={a.muted}
           aria-label={`Mute ${strip.name}`}
           data-testid="mixer-deck-mute"
           tooltip={a.muted ? 'Deck muted. Click to unmute.' : 'Mute this deck'}
           onPress={() => change({ ...a, muted: !a.muted })}
-          className={cx('mstrip-m', a.muted && PRESSED_ERROR)}
-        >
-          {a.muted ? null : 'M'}
-        </ButtonWithTooltip>
+          className={cx(a.muted && PRESSED_ERROR)}
+        />
         <ButtonWithTooltip
           size="xs"
           color="tertiary"

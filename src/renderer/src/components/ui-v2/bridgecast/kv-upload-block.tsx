@@ -114,9 +114,9 @@ export function KvUploadBlock({
           >
             <Image01 aria-hidden="true" className="size-5" />
           </span>
-          <span className="text-sm font-semibold text-primary">No KV yet</span>
+          <span className="text-sm font-semibold text-primary">No key visual yet</span>
           <span className="text-xs text-secondary">
-            {isCompact ? 'Click or drop · PNG, JPG, WebP' : 'Click to choose or drop an image here'}
+            {isCompact ? 'PNG, JPG or WebP · K shows it' : 'Click to choose or drop an image here'}
           </span>
           {!isCompact && <span className="text-xs text-tertiary">PNG, JPG or WebP · K shows it</span>}
         </button>

@@ -1331,12 +1331,7 @@ main {
   right: 6px;
   transform: none;
   background: var(--color-bg-primary_alt);
-  opacity: 0;
-}
-.decks[data-view='grid'] .deck-row:hover .deck-more,
-.decks[data-view='grid'] .deck-more:focus-visible,
-.decks[data-view='grid'] .deck-more[aria-expanded='true'] {
-  opacity: 1;
+  box-shadow: inset 0 0 0 1px var(--color-border-secondary);
 }
 .decks[data-view='grid'] .deck.live,
 .decks[data-view='grid'] .deck.frozen {

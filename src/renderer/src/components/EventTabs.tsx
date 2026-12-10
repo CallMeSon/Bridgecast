@@ -4,7 +4,7 @@ import type { Tally } from '../model'
 import { ChevronDown, HomeLine, Plus, X } from './icons'
 import { MenuChoices, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
 import { StatusBadge } from './ui-v2/status-badge'
-import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
+import { HEADER_ICON, headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
 import { stickyPadding } from './tab-overflow'
@@ -157,6 +157,7 @@ export function EventTabs({
         aria-pressed={view === 'home'}
         data-testid="home-btn"
         className={cx(
+          HEADER_ICON,
           'hover:bg-secondary_hover',
           view === 'home' && 'bg-secondary_hover text-primary'
         )}
@@ -216,7 +217,7 @@ export function EventTabs({
               {!live && (
                 <button
                   type="button"
-                  className="x rounded text-quaternary hover:bg-primary_hover hover:text-secondary"
+                  className="x rounded text-tertiary hover:bg-primary_hover hover:text-secondary"
                   aria-label={`Close ${ev.name}`}
                   title="Close tab"
                   tabIndex={isStop ? 0 : -1}
@@ -237,7 +238,7 @@ export function EventTabs({
           tooltip="All open events"
           tooltipPlacement="bottom"
           iconLeading={ChevronDown}
-          className="flex-none"
+          className={cx(HEADER_ICON, 'flex-none')}
           data-testid="tab-overflow"
           aria-label="All open events"
           aria-haspopup="menu"
@@ -267,7 +268,7 @@ export function EventTabs({
         tooltip="New event"
         tooltipPlacement="bottom"
         iconLeading={Plus}
-        className={cx('newbtn hover:bg-secondary_hover', compact && 'w-8')}
+        className={cx(HEADER_ICON, 'newbtn hover:bg-secondary_hover', compact && 'w-8')}
         aria-label="New event"
         aria-haspopup="dialog"
         onPressStart={headerPressStart}

@@ -8,8 +8,9 @@ import { Checkbox } from './ui-v2/base/checkbox/checkbox'
 import { RadioButton, RadioGroup } from './ui-v2/base/radio-buttons/radio-buttons'
 import { Select } from './ui-v2/base/select/select'
 import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
-import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
+import { HEADER_ICON, headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { MenuItem, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
+import { cx } from './ui-v2/cx'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { LayoutDialog } from './LayoutDialog'
 
@@ -117,7 +118,7 @@ export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
         size="sm"
         color="tertiary"
         iconLeading={LayoutAlt01}
-        className="size-9 p-0 hover:bg-secondary_hover"
+        className={cx(HEADER_ICON, 'size-9 p-0 hover:bg-secondary_hover')}
         data-testid="view-chip"
         aria-label="Layout"
         aria-description={`View: ${p.sourceName}`}

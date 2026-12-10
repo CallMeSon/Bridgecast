@@ -482,7 +482,7 @@ export function deckSoundLabel(a: DeckAudio | undefined): string | null {
 }
 
 /** Short confirmations shown in a polite live region. */
-export const SAVED = { kv: 'KV saved', order: 'Order saved' } as const
+export const SAVED = { kv: 'Key visual saved', order: 'Order saved' } as const
 
 /** What the Prepare banner says: this web deck is not on air, is on air, or is on air and frozen. */
 export type PrepareBanner = 'idle' | 'live' | 'frozen'

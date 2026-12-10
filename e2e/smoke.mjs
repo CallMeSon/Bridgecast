@@ -2770,7 +2770,7 @@ try {
   const kvRemove = () => win.getByTestId('kv-block').getByRole('button', { name: 'Remove' })
   check(await kvBtn.isDisabled(), 'no KV: the KV button is disabled')
   check(
-    (await win.getByTestId('kv-block').textContent()).includes('No KV yet'),
+    (await win.getByTestId('kv-block').textContent()).includes('No key visual yet'),
     'no KV: the library shows "No KV yet"'
   )
   await win.setInputFiles('[data-testid=kv-input]', kvPath)

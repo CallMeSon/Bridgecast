@@ -730,7 +730,7 @@ function KvBlock({
     if (editable) input.current?.click()
   }
   return (
-    <div className="kv-block" role="group" aria-label="Key visual (KV)" data-testid="kv-block">
+    <div className="kv-block" role="group" aria-label="Key visual" data-testid="kv-block">
       <KvUploadBlock
         imageUrl={kvUrl ?? undefined}
         fileName={kvName ?? undefined}

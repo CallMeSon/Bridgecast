@@ -222,7 +222,7 @@ export function Program({
                     imgAttrs={(_key, url) => ({
                       alt:
                         url === state.kvUrl
-                          ? 'KV on Program'
+                          ? 'Key visual on Program'
                           : `Slide ${(shown?.index ?? 0) + 1} on Program`
                     })}
                   />

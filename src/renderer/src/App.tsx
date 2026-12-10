@@ -1094,10 +1094,10 @@ function App({
   const setKv = useCallback(
     async (file: File) => {
       const target = eventRef.current
-      if (!target) throw new Error('Choose an event first, then choose the KV image.')
+      if (!target) throw new Error('Choose an event first, then choose the key visual image.')
       const p = api.pathForFile(file)
       if (!p) {
-        throw new Error('Could not find the file location. Choose a KV image from disk.')
+        throw new Error('Could not find the file location. Choose a key visual image from disk.')
       }
       const ev = await api.setKv(target, p)
       setEvents((xs) => xs.map((x) => (x.id === ev.id ? ev : x)))

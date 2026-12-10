@@ -1,7 +1,8 @@
 import { HEADER_BUTTONS, type HeaderButtonId } from '../../../shared/settings'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
-import { headerPressStart } from './ui-v2/bridgecast/header-press'
+import { HEADER_ICON, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { cx } from './ui-v2/cx'
 import { Sliders04 } from './icons'
 import type { OutputSettingsState } from './useOutputSettings'
 
@@ -26,7 +27,7 @@ export function HeaderButtonsMenu({ out }: { out: OutputSettingsState }): React.
         tooltip="Header buttons"
         tooltipPlacement="bottom"
         data-testid="header-buttons"
-        className="size-9 p-0 hover:bg-secondary_hover"
+        className={cx(HEADER_ICON, 'size-9 p-0 hover:bg-secondary_hover')}
         onPressStart={headerPressStart}
       />
       <Dropdown.Popover placement="bottom end" className="w-48">
