@@ -1052,6 +1052,22 @@ try {
     const pop = await popOut('audio')
     const fader = pop.locator('[data-testid=mixer-master-fader]')
     check('Master fader in the pop-out', (await fader.count()) === 1)
+
+    // A React Aria tooltip must open in the pop-out too, not on the main window's body.
+    await pop.locator('[data-testid=mixer-mute]').hover()
+    const tip = pop.locator('[data-slot=tooltip-content]')
+    await tip.waitFor({ timeout: 3000 }).catch(() => {})
+    const tipIn =
+      (await tip.count()) === 1 &&
+      (await tip.evaluate((e) => {
+        const r = e.getBoundingClientRect()
+        return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+      }))
+    check(
+      'an Audio tooltip in a pop-out sits inside the pop-out, not in main',
+      tipIn && (await win.locator('[data-slot=tooltip-content]').count()) === 0
+    )
+    await pop.mouse.move(2, 2)
     await fader.fill('60')
     const t0 = Date.now()
     let master1
