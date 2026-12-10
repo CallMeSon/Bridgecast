@@ -114,6 +114,21 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     cap?.capture()
   }, [generation, cap])
 
+  // A new Canvas size: a tab capture keeps the size it was opened with, so open it again.
+  // A window capture (WebView2, slide show) follows its window.
+  const { width, height } = props.canvas
+  const openedAt = useRef(`${width}x${height}`)
+  useEffect(() => {
+    if (openedAt.current === `${width}x${height}` || source !== 'tab') return
+    openedAt.current = `${width}x${height}`
+    window.api.webSourceId(id).then(
+      (s) => {
+        if (s.kind === 'tab') cap?.reopen()
+      },
+      (e: unknown) => console.warn('[stream] no source after a canvas change:', e)
+    )
+  }, [width, height, source, id, cap])
+
   useEffect(() => {
     cap?.setPaused(paused)
   }, [paused, cap])

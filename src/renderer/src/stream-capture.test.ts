@@ -4,6 +4,7 @@ import {
   STREAM_OPEN_TIMEOUT_MS,
   STREAM_PENDING_MS,
   STILL_COPY_MS,
+  STREAM_REOPEN_MS,
   type CaptureHost,
   type CaptureView
 } from './stream-capture'
@@ -396,5 +397,41 @@ describe('StreamCapture', () => {
 
   it('a web page still is refreshed at most once a second while it plays', () => {
     expect(STILL_COPY_MS).toBeGreaterThanOrEqual(1000)
+  })
+})
+
+describe('StreamCapture.reopen', () => {
+  it('lets go of the stream, holds the still, then captures again', async () => {
+    const t = setup({ tap: true })
+    t.c.start()
+    await flush()
+    t.render()
+    await t.frame(0)
+    t.render()
+    t.c.reopen()
+    expect(t.opened[0].track.stop).toHaveBeenCalled()
+    expect(t.view()).toMatchObject({ entries: [], still: true, poster: false })
+    await vi.advanceTimersByTimeAsync(STREAM_REOPEN_MS)
+    expect(t.host.open).toHaveBeenCalledTimes(2)
+  })
+  it('stops a capture that was still opening: it has the old size', async () => {
+    const t = setup()
+    t.c.start()
+    t.c.reopen()
+    await flush()
+    expect(t.opened[0].track.stop).toHaveBeenCalled()
+    expect(t.view().entries).toHaveLength(0)
+  })
+  it('waits for the resume while the frame is held', async () => {
+    const t = setup({ tap: true })
+    t.c.start()
+    await flush()
+    t.render()
+    await t.frame(0)
+    t.setPaused(true)
+    t.c.reopen()
+    expect(t.view().entries).toHaveLength(1)
+    t.setPaused(false)
+    expect(t.view().entries).toHaveLength(0)
   })
 })

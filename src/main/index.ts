@@ -1810,7 +1810,14 @@ function createSlideShow(
       }
     },
     undefined,
-    canCapture
+    canCapture,
+    () => {
+      const d = screen.getPrimaryDisplay()
+      return {
+        width: Math.round(d.size.width * d.scaleFactor),
+        height: Math.round(d.size.height * d.scaleFactor)
+      }
+    }
   )
   if (process.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptEngine', {
@@ -1897,7 +1904,6 @@ function sendRectOf(lib: Library, sendContentOnly: boolean, s: ProgramState): Co
     deck.source !== 'image'
   )
     return whole
-  if ((shown.playback ?? playbackOf(deck)) === 'native') return whole
   return contentRect(s.canvas, { width: deck.width, height: deck.height }, shown.fit ?? 'fit')
 }
 

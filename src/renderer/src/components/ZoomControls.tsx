@@ -7,7 +7,7 @@ import { ProgramZoomToolbar } from './ui-v2/bridgecast/program-zoom-toolbar'
 const nowMs = (): number => performance.now()
 
 /**
- * Zoom overlay toolbar and top-left mini-map for the Program monitor.
+ * Zoom toolbar under the Program monitor: never over the picture, so Interact gets every click.
  * Pointer zoom and pan happen on the monitor itself (`use-monitor-zoom.ts`).
  * Everything dispatches reducer actions; the reducer clamps.
  */
@@ -67,8 +67,6 @@ export function ZoomControls({
       panDisabled={edge}
       viewportRect={{ x: r.x, y: r.y, width: r.w, height: r.h }}
       maxLevel={ZOOM_MAX}
-      showMinimap
-      hoverGroup
       testId="zoom-controls"
       scaleTestId="zoom-scale"
       resetAriaLabel="Reset zoom"

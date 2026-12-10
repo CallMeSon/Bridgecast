@@ -3,6 +3,7 @@ import {
   DECK_FITS,
   canvasLabel,
   contentRect,
+  slideShowSize,
   displayCanvas,
   isDeckFit,
   resolveCanvas,
@@ -117,6 +118,25 @@ describe('deck fit', () => {
     expect(DECK_FITS).toEqual(['fit', 'fill', 'stretch'])
     expect(isDeckFit('stretch')).toBe(true)
     expect(isDeckFit('x')).toBe(false)
+  })
+})
+
+describe('slideShowSize', () => {
+  const hd = { width: 1920, height: 1080 }
+  const uhd = { width: 3840, height: 2160 }
+  const wide = { width: 1920, height: 1080 }
+  it('is the slides shape inside 1920x1080, whatever the canvas', () => {
+    expect(slideShowSize({ width: 1440, height: 1080 }, wide, hd)).toEqual(hd)
+    expect(slideShowSize(hd, { width: 1440, height: 1080 }, hd)).toEqual({
+      width: 1440,
+      height: 1080
+    })
+    expect(slideShowSize(hd, undefined, hd)).toEqual(hd)
+  })
+  it('doubles for a larger canvas only when the screen holds it', () => {
+    expect(slideShowSize({ width: 2550, height: 1080 }, wide, hd)).toEqual(hd)
+    expect(slideShowSize({ width: 2550, height: 1080 }, wide, uhd)).toEqual(uhd)
+    expect(slideShowSize(hd, wide, uhd)).toEqual(hd)
   })
 })
 
