@@ -1,7 +1,8 @@
-import { useEffect, useRef, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 import {
   Label as AriaLabel,
   Slider as AriaSlider,
+  SliderStateContext,
   SliderOutput as AriaSliderOutput,
   SliderThumb as AriaSliderThumb,
   SliderTrack as AriaSliderTrack,
@@ -32,6 +33,26 @@ export interface FaderProps extends Omit<AriaSliderProps, 'orientation' | 'class
   inputAttrs?: Record<string, string>
   /** Content drawn beside the rail, in the same row (a level meter). */
   beside?: ReactNode
+}
+
+/**
+ * React Aria (3.54) compares a new level with the last one set through the slider itself, so after
+ * an outside change (wheel, typed level, reset) that older level was ignored. Starting a drag is
+ * the one public call that makes it read the current value again.
+ */
+function SyncValue({ value }: { value: number | number[] | undefined }): null {
+  const state = useContext(SliderStateContext)
+  const latest = useRef(state)
+  useEffect(() => {
+    latest.current = state
+  })
+  useEffect(() => {
+    const s = latest.current
+    if (!s || s.isThumbDragging(0)) return
+    s.setThumbDragging(0, true)
+    s.setThumbDragging(0, false)
+  }, [value])
+  return null
 }
 
 /**
@@ -81,6 +102,7 @@ export function Fader({
         )
       }
     >
+      <SyncValue value={props.value} />
       {!hideOutput && (
         <AriaSliderOutput className="min-w-10 text-center text-xs font-semibold text-secondary tabular-nums">
           {({ state }) => {

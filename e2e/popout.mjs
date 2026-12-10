@@ -637,7 +637,7 @@ try {
       '...and the main window stays usable',
       await win.evaluate(() => {
         const r = document.getElementById('root')
-        return !r.inert && !r.hasAttribute('data-base-ui-inert')
+        return !document.body.inert && !r.inert && !r.hasAttribute('data-base-ui-inert')
       })
     )
     await pop.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
@@ -1082,7 +1082,7 @@ try {
     await waitPopouts(0)
     await sleep(500)
     const master2 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
-    check('master volume unchanged by dock back', master2 === 60)
+    check('master volume unchanged by dock back', master2 === 60, String(master2))
     await win.locator('[data-testid=mixer-master-fader]').fill(String(master0 ?? 100))
     await sleep(700)
   })
@@ -1304,16 +1304,28 @@ try {
         `${TITLES[id]}: accent in the pop-out equals the main window's`,
         (await accentOf(pop)) === accentMain
       )
-      const rule = await pop.evaluate((accent) => {
+      const rule = await pop.evaluate(() => {
         const tab = document.querySelector('.dv-tab.dv-active-tab')
-        const thumbEl = document.querySelector('.mfader div:has(> input[type=range])')
+        const thumbEl = document.querySelector('.mfader div:has(> div > input[type=range])')
+        // The utility rules must have been copied into this document: the thumb is painted with
+        // its handle tokens (the brand fill in dark, a brand ring in light).
+        const token = (name) => {
+          const probe = document.createElement('i')
+          probe.style.background = `var(${name})`
+          document.body.append(probe)
+          const c = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return c
+        }
+        const s = thumbEl && getComputedStyle(thumbEl)
         return {
           underline: tab ? getComputedStyle(tab).boxShadow : '',
-          // The utility rules must have been copied into this document: the thumb is painted
-          // with the accent.
-          thumb: thumbEl ? getComputedStyle(thumbEl).boxShadow.includes(accent) : null
+          thumb: s
+            ? s.backgroundColor === token('--color-slider-handle-bg') &&
+              s.boxShadow.includes(token('--color-slider-handle-border'))
+            : null
         }
-      }, accentMain)
+      })
       check(
         `${TITLES[id]}: active tab underline is the accent`,
         rule.underline.includes(accentMain),
@@ -1321,7 +1333,7 @@ try {
       )
       if (id === 'audio')
         check(
-          'Audio: fader thumb rule (accent) is in the pop-out',
+          'Audio: fader thumb rule is in the pop-out',
           rule.thumb === true,
           String(rule.thumb)
         )

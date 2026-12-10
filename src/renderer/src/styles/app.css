@@ -751,6 +751,8 @@ main {
 .left {
   background: var(--bc-card);
   container: decks / inline-size;
+  /* A short window (a small pop-out) scrolls the panel instead of squeezing the list to nothing. */
+  overflow-y: auto;
 }
 .stage-col {
   background: var(--bg);
@@ -800,7 +802,7 @@ main {
 }
 .decks {
   flex: 1;
-  min-height: 0;
+  min-height: 96px;
   overflow: auto;
   display: flex;
   flex-direction: column;
