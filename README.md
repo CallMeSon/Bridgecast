@@ -6,6 +6,14 @@ From slide to screen, live.
 
 An Electron application with React and TypeScript
 
+## Documentation
+
+Developer documentation lives in [`docs/`](docs/index.md): architecture, code map, domain
+model, data and storage, IPC, development guide and one file per subsystem. Product
+behavior is in [`FEATURES.md`](FEATURES.md), scope and UX rules in [`PRODUCT.md`](PRODUCT.md),
+the UI rules in [`DESIGN.md`](DESIGN.md), and `docs/superpowers/` keeps the historical specs,
+plans and notes.
+
 ## Recommended IDE Setup
 
 - [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
