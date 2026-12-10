@@ -49,7 +49,9 @@ const RED = {
 } as const
 
 // Token values are read from the stylesheet itself so these pairs cannot drift from it.
-const THEME_CSS = readFileSync(new URL('./styles/untitled-theme.css', import.meta.url), 'utf8')
+const read = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8')
+// The dark surfaces are aliases of tokens.css neutrals, so both sheets are read.
+const THEME_CSS = read('./styles/tokens.css') + read('./styles/untitled-theme.css')
 
 interface CssBlock {
   selectors: string[]
@@ -98,7 +100,9 @@ function themeTokens(theme: Theme): Map<string, string> {
     const applies = block.selectors.some(
       (s) =>
         s.startsWith('@theme') ||
-        (s.includes(`[data-theme='${theme}']`) && !s.includes('[data-accent'))
+        (s.includes(`[data-theme='${theme}']`) &&
+          !s.includes('[data-accent') &&
+          !s.includes('[data-trigger'))
     )
     if (!applies) continue
     for (const [name, value] of block.declarations) tokens.set(name, value)

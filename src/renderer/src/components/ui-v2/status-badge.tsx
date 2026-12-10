@@ -63,7 +63,9 @@ export function StatusBadge({
   const spec = getStatusBadgeSpec(status)
   const text = label ?? spec.label
   const content = iconOnly ? <span className="sr-only">{text}</span> : text
-  const cls = iconOnly ? cx('pr-1.5 [&_svg]:size-3', className) : className
+  const cls = iconOnly
+    ? cx('size-5 shrink-0 justify-center p-0 [&_svg]:size-3', className)
+    : className
 
   if (spec.icon === 'dot') {
     return (

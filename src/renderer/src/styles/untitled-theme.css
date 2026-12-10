@@ -619,13 +619,13 @@
     --color-text-error-primary_hover: var(--color-red-300);
     --color-text-brand-secondary_hover: var(--color-neutral-200);
 
-    --color-border-secondary: var(--color-neutral-800);
+    --color-border-secondary: var(--line-hi);
     --color-border-error_subtle: var(--color-red-500);
     --color-border-primary: var(--color-neutral-500);
     --color-border-control: var(--color-border-primary);
     --color-border-brand: var(--color-brand-400);
     --color-border-error: var(--color-red-400);
-    --color-border-tertiary: var(--color-neutral-800);
+    --color-border-tertiary: var(--line);
     --color-border-brand_alt: var(--color-neutral-700);
     --color-border-secondary_alt: var(--color-neutral-800);
 
@@ -649,8 +649,8 @@
     --color-fg-brand-secondary_alt: var(--color-neutral-600);
     --color-fg-brand-secondary_hover: var(--color-neutral-500);
 
-    --color-bg-primary: var(--color-neutral-950);
-    --color-bg-tertiary: var(--color-neutral-800);
+    --color-bg-primary: var(--panel);
+    --color-bg-tertiary: var(--raised-hi);
     --color-bg-brand-primary: var(--color-brand-500);
     --color-bg-error-secondary: var(--color-red-600);
     --color-bg-warning-primary: var(--color-yellow-950);
@@ -663,19 +663,19 @@
     --color-bg-error-solid: var(--color-red-600);
     --color-bg-warning-solid: var(--color-yellow-600);
     --color-bg-success-solid: var(--color-green-600);
-    --color-bg-secondary_hover: var(--color-neutral-800);
-    --color-bg-primary_hover: var(--color-neutral-900);
+    --color-bg-secondary_hover: var(--raised-hi);
+    --color-bg-primary_hover: var(--raised);
     --color-bg-brand-solid_hover: var(--color-brand-800);
     --color-bg-error-primary: var(--color-red-950);
     --color-bg-brand-secondary: var(--color-brand-600);
-    --color-bg-secondary: var(--color-neutral-900);
-    --color-bg-quaternary: var(--color-neutral-700);
-    --color-bg-primary_alt: var(--color-bg-secondary);
+    --color-bg-secondary: var(--raised);
+    --color-bg-quaternary: var(--line-hi);
+    --color-bg-primary_alt: var(--panel);
     --color-bg-brand-primary_alt: var(--color-bg-secondary);
-    --color-bg-secondary_alt: var(--color-bg-primary);
-    --color-bg-overlay: var(--color-neutral-800);
+    --color-bg-secondary_alt: var(--bg);
+    --color-bg-overlay: var(--color-neutral-950);
     --color-bg-brand-section: var(--color-bg-secondary);
-    --color-bg-brand-section_subtle: var(--color-bg-primary);
+    --color-bg-brand-section_subtle: var(--bg);
     --color-bg-primary-solid: var(--color-bg-secondary);
     --color-bg-error-solid_hover: var(--color-red-700);
 
@@ -702,6 +702,15 @@
 
     --bc-strip: var(--bc-page);
     --background-color-border-tertiary: var(--color-border-tertiary);
+  }
+
+  /* Popovers and menus float above panels, so they sit one step higher. */
+  [data-theme='dark'] [data-trigger] {
+    --color-bg-primary: var(--raised);
+    --color-bg-primary_alt: var(--raised);
+    --color-bg-primary_hover: var(--raised-hi);
+    --background-color-primary_alt: var(--raised);
+    --background-color-primary_hover: var(--raised-hi);
   }
 
   /* ACCENT PRESETS (recolour brand-25..950 and contrast-mapped semantic tokens; --bc-signal stays #f26f1c) */
