@@ -1,4 +1,4 @@
-import type { Canvas } from '../../shared/canvas'
+import { slideShowSize, type Canvas } from '../../shared/canvas'
 import type { CropRect } from '../../shared/crop'
 import { playbackOf } from '../../shared/playback'
 import type { ProgramState } from '../../shared/program'
@@ -89,7 +89,9 @@ export class SlideShowManager {
     private fileOf: (deckId: string) => string,
     private timers: ManagerTimers = realTimers,
     /** False when the slide show window cannot be captured (Wayland, no engine): nothing opens, takes use images. */
-    private canCapture = true
+    private canCapture = true,
+    /** Primary screen in physical pixels: a show window is never made larger. */
+    private screenSize: () => Canvas = () => ({ width: 1920, height: 1080 })
   ) {
     this.lastOk = timers.now()
     engine.on('position', (p) => this.onPosition(p.deckId, p.index, p.step))
@@ -164,6 +166,12 @@ export class SlideShowManager {
     if (!e?.session || e.closing) return null
     if (e.session.captureId !== undefined) return e.session.captureId
     return e.session.windowId
+  }
+
+  /** Size the deck's slide show window was opened at, null without a session. */
+  showSize(deckId: string): Canvas | null {
+    const e = this.entries.get(deckId)
+    return e?.session && !e.closing ? e.canvas : null
   }
 
   /** Updates the parked mirror window coordinates (physical px). */
@@ -243,14 +251,16 @@ export class SlideShowManager {
 
     for (const e of this.entries.values()) {
       const keep = wanted.includes(e.deckId) && !this.held.has(e.deckId)
-      const stale = e.deckId !== live && !sameCanvas(e.canvas, canvas)
+      const size = slideShowSize(canvas, decks.find((d) => d.id === e.deckId), this.screenSize())
+      const stale = e.deckId !== live && !sameCanvas(e.canvas, size)
       if (!e.closing && (!keep || stale)) this.closeEntry(e)
     }
     if (!this.down && this.canCapture) {
       for (const id of wanted) {
         if (this.entries.has(id) || this.blocked.has(id) || this.held.has(id)) continue
         if (this.entries.size >= MAX_SESSIONS) break // wait for a close to finish
-        this.openEntry(id, canvas)
+        const deck = decks.find((d) => d.id === id)
+        this.openEntry(id, slideShowSize(canvas, deck, this.screenSize()))
       }
     }
     if (live) this.drive(live)

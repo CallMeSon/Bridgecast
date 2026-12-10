@@ -114,7 +114,7 @@ swaps files with a backup and restores them on failure.
 - Unit: `src/main/import/*.test.ts`, `import-queue.test.ts`, `library.test.ts`,
   `src/renderer/src/import/pdf.test.ts`, `image.test.ts`,
   `src/main/import/page-staging.test.ts`.
-- E2E: `smoke.mjs` (import of fixtures), `media.mjs` (video decks), `new-event.mjs`
+- E2E: `smoke.mjs` (import of fixtures), `journey-show.mjs` (video decks), `new-event.mjs`
   (import from the New event dialog), `import-lag.mjs` (responsiveness during import).
 - Fixtures live in `fixtures/` (`sample.pdf`, `sample-4x3.pdf`, `sample-4x3.pptx`,
   `sample-12.pptx`).

@@ -23,8 +23,9 @@ export function nativeSource(s: ProgramState): string | null {
 /**
  * The deck whose PowerPoint window may be ABOVE the output window, or null. Only while Program really shows that
  * native deck live (not Black, KV, Freeze or Zoom, which only Bridgecast can draw), its engine is up, the output
- * display has exactly the Canvas pixels (else the Canvas is letterboxed by the output window), and the output
- * window already shows that deck's stream with its transition finished.
+ * display has exactly the Canvas pixels (else the Canvas is letterboxed by the output window), the show window
+ * has that size too (else only Bridgecast draws the deck's fit), and the output window already shows that deck's
+ * stream with its transition finished.
  */
 export function raisedDeck(
   s: ProgramState,
@@ -32,11 +33,14 @@ export function raisedDeck(
     display: { width: number; height: number } | null
     ready: (deckId: string) => boolean
     settled: string | null
+    showSize: (deckId: string) => { width: number; height: number } | null
   }
 ): string | null {
   const id = nativeSource(s)
   if (!id || s.frozen || s.zoom.scale !== 1) return null
   if (v.display?.width !== s.canvas.width || v.display.height !== s.canvas.height) return null
+  const show = v.showSize(id)
+  if (show?.width !== s.canvas.width || show.height !== s.canvas.height) return null
   return v.settled === id && v.ready(id) ? id : null
 }
 
@@ -66,6 +70,7 @@ export class ShowStage {
       manager: {
         ready(deckId: string): boolean
         windowId(deckId: string): string | null
+        showSize(deckId: string): { width: number; height: number } | null
         /** False when the shows could not be placed. */
         setPlacement(x: number, y: number, live: UnderOutput | null): Promise<boolean>
       }
@@ -121,7 +126,8 @@ export class ShowStage {
     const deck = raisedDeck(this.d.state(), {
       display: this.display,
       ready: (id) => this.d.manager.ready(id),
-      settled: this.settled
+      settled: this.settled,
+      showSize: (id) => this.d.manager.showSize(id)
     })
     return deck ? this.d.manager.windowId(deck) : null
   }

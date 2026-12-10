@@ -48,12 +48,12 @@ The console is a [dockview](https://dockview.dev) area with seven panels:
 
 Rules:
 
-- Panels can be dragged anywhere, stacked as tabs, resized by their edges, popped out and
+- Panels can be dragged between the slots of five fixed templates (`dock/templates.ts`), stacked as tabs, resized by their edges, popped out and
   closed. Program cannot be closed, moved, popped out, hidden or stacked with another
   panel; nothing dropped on it joins it.
 - A panel header has two buttons: Pop out (Dock back inside a pop-out) and Close. Tabs have
   no X.
-- Layouts: presets **Default**, **Audio**, **Compact**, plus saved layouts (name 1–40
+- Layouts are chosen in the Layout dialog (View chip): presets **Default**, **Audio**, plus saved layouts (name 1–40
   characters, preset names reserved) with save, rename, delete, reset. The screen keeps
   its last layout and open pop-outs across restarts.
 - Unsaved changes are asked about before switching layouts (Save as / Discard). A layout

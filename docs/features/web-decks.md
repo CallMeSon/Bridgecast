@@ -95,6 +95,11 @@
     [manual: test-checklist › "Deck web (browser source)"]
   - AC-031.45 Given no network, then a web deck is the only part of the show that fails: other decks still play, and a page already loaded keeps showing what it has until it fails.
     [manual: test-checklist › "Deck web (browser source)"]
+  - AC-031.46 Given a live web page, when the Canvas changes, then the page is resized and its capture
+    follows without a reopen; the old size is never kept.
+    [none]
+  - AC-031.47 Given a web deck, then it has no Fit, Fill or Stretch: the page is Canvas-sized.
+    [none]
 - Code: src/main/web, src/shared/web.ts, src/renderer/src/web-pages.ts, src/renderer/src/stream.ts, src/renderer/src/stream-capture.ts, src/renderer/src/components/AddWebDialog.tsx, src/renderer/src/components/WebPrecapture.tsx
 - Tests:
   - src/main/web/web-host.test.ts
@@ -107,6 +112,8 @@
   - e2e/web.mjs › "switching event keeps the live web page on air"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
+- Changed:
+  - 2026-12-11 (owner): a live page's capture follows a Canvas change
 
 ### F-032 Web page HOLD
 - Status: active

@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from 'react'
-import { Headphones, Settings, Volume2, VolumeX } from 'lucide-react'
 import {
   DECK_VOLUME_MAX,
   MASTER_VOLUME_MAX,
@@ -11,6 +10,9 @@ import type { DeckMeta } from '../../../shared/types'
 import { buildStrips, resetVolume, type StripModel } from '../mixer-model'
 import type { MonitorSound } from '../use-monitor-sound'
 import { DeckSound } from './DeckSound'
+import { Headphones01, Settings01, VolumeMax, VolumeX } from './icons'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { cx } from './ui-v2/cx'
 import { MixerFader } from './MixerFader'
 import { useDebouncedSave } from './useDebouncedSave'
 import { useDeckAudioDraft } from './useDeckAudioDraft'
@@ -77,60 +79,60 @@ export function AudioMixer({
       <div className="mixer-body">
         <div className="mstrip master" data-testid="mixer-master">
           <h3 className="mstrip-name">Master</h3>
-          <div className="mstrip-main">
-            <MixerFader
-              id={`${id}-master`}
-              label="Master volume"
-              value={master}
-              max={MASTER_VOLUME_MAX}
-              onChange={(v) => {
-                setMaster(v)
-                saveMaster.schedule(v)
-              }}
-              testId="mixer-master-fader"
-            />
-            <ZoneMeter
-              out={sound.out}
-              muted={muted === true}
-              active={active}
-              resetKey={shownDeckId}
-              size="large"
-              orient="v"
-            />
-          </div>
+          <span className="mstrip-tag" />
+          <MixerFader
+            id={`${id}-master`}
+            label="Master volume"
+            value={master}
+            max={MASTER_VOLUME_MAX}
+            onChange={(v) => {
+              setMaster(v)
+              saveMaster.schedule(v)
+            }}
+            testId="mixer-master-fader"
+            meter={
+              <ZoneMeter
+                out={sound.out}
+                muted={muted === true}
+                active={active}
+                resetKey={shownDeckId}
+                size="large"
+                orient="v"
+              />
+            }
+          />
           <div className="mstrip-btns">
-            <button
-              className="tbtn icon sound"
+            <ButtonWithTooltip
+              size="xs"
+              color="tertiary"
+              iconLeading={Headphones01}
               aria-label="Monitor on this PC"
               aria-pressed={monitor === true}
-              disabled={monitor === null}
-              title={
+              isDisabled={monitor === null}
+              data-testid="mixer-monitor"
+              tooltip={
                 monitor
                   ? 'Monitor on: this window plays the Program sound too. Click to stop.'
                   : 'Monitor: also play the Program sound in this window (for headphones).'
               }
-              data-testid="mixer-monitor"
-              onClick={onToggleMonitor}
-            >
-              <Headphones size={18} strokeWidth={monitor ? 2.5 : 1.75} aria-hidden="true" />
-            </button>
-            <button
-              className="tbtn icon sound"
+              onPress={onToggleMonitor}
+              className={cx(monitor === true && PRESSED_BRAND)}
+            />
+            <ButtonWithTooltip
+              size="xs"
+              color="tertiary"
+              iconLeading={muted ? VolumeX : VolumeMax}
               aria-label="Mute output sound"
               aria-pressed={muted === true}
-              disabled={muted === null}
-              title={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
+              isDisabled={muted === null}
               data-testid="mixer-mute"
-              onClick={onToggleMute}
-            >
-              {muted ? (
-                <VolumeX size={18} aria-hidden="true" />
-              ) : (
-                <Volume2 size={18} aria-hidden="true" />
-              )}
-            </button>
+              tooltip={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
+              onPress={onToggleMute}
+              className={cx(muted === true && PRESSED_ERROR)}
+            />
           </div>
         </div>
+        <span className="mixer-divider" aria-hidden="true" />
         <div className="mixer-decks" role="group" aria-label="Deck channels">
           {strips.length === 0 && <p className="hint">This event has no decks yet.</p>}
           {strips.map((s) => (
@@ -165,6 +167,11 @@ export function AudioMixer({
     </section>
   )
 }
+
+const PRESSED_BRAND =
+  'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
+const PRESSED_ERROR =
+  'bg-utility-error-50 text-utility-error-700 hover:bg-utility-error-100 hover:text-utility-error-700 *:data-icon:text-utility-error-600'
 
 function DeckStrip({
   strip,
@@ -201,51 +208,56 @@ function DeckStrip({
       <span className="mstrip-tag" data-testid="mixer-onair">
         {strip.onAir ? 'ON AIR' : !strip.hasSound ? 'No sound' : ''}
       </span>
-      <div className="mstrip-main">
-        <MixerFader
-          id={`${id}-vol`}
-          label={`Volume of ${strip.name}`}
-          value={a.volume}
-          max={DECK_VOLUME_MAX}
-          detent={100}
-          db
-          testId="mixer-deck-fader"
-          onChange={(volume) => change({ ...a, volume })}
-          onReset={() => change({ ...a, volume: resetVolume() })}
-        />
-        <ZoneMeter
-          out={sound.out}
-          muted={a.muted || masterMuted}
-          active={active && strip.onAir}
-          resetKey={null}
-          size="small"
-          orient="v"
-        />
-      </div>
+      <MixerFader
+        id={`${id}-vol`}
+        label={`Volume of ${strip.name}`}
+        value={a.volume}
+        max={DECK_VOLUME_MAX}
+        detent={100}
+        db
+        dim={!strip.hasSound}
+        testId="mixer-deck-fader"
+        onChange={(volume) => change({ ...a, volume })}
+        onReset={() => change({ ...a, volume: resetVolume() })}
+        meter={
+          <ZoneMeter
+            out={sound.out}
+            muted={a.muted || masterMuted}
+            active={active && strip.onAir}
+            resetKey={null}
+            size="small"
+            orient="v"
+          />
+        }
+      />
       <div className="mstrip-btns">
-        <button
-          className="tbtn sound mstrip-m"
+        <ButtonWithTooltip
+          size="xs"
+          color="secondary"
+          iconLeading={a.muted ? VolumeX : undefined}
           aria-pressed={a.muted}
           aria-label={`Mute ${strip.name}`}
-          title={a.muted ? 'Deck muted. Click to unmute.' : 'Mute this deck'}
           data-testid="mixer-deck-mute"
-          onClick={() => change({ ...a, muted: !a.muted })}
+          tooltip={a.muted ? 'Deck muted. Click to unmute.' : 'Mute this deck'}
+          onPress={() => change({ ...a, muted: !a.muted })}
+          className={cx('mstrip-m', a.muted && PRESSED_ERROR)}
         >
-          {a.muted ? 'Muted' : 'M'}
-        </button>
-        <button
-          className="tbtn icon sound"
+          {a.muted ? null : 'M'}
+        </ButtonWithTooltip>
+        <ButtonWithTooltip
+          size="xs"
+          color="tertiary"
+          iconLeading={Settings01}
           aria-label={`Sound settings of ${strip.name}`}
-          title="Deck sound"
           data-testid="mixer-deck-gear"
-          ref={gearRef}
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
+          tooltip="Deck sound"
+          onPress={(e) => {
+            const btn = e.target as HTMLElement
+            gearRef(btn as HTMLButtonElement)
+            const r = btn.getBoundingClientRect()
             onOpenSound(strip.deckId, { x: r.left, y: r.bottom + 4 })
           }}
-        >
-          <Settings size={16} aria-hidden="true" />
-        </button>
+        />
       </div>
       {strip.boostBlocked && (
         <p className="mixer-note" data-testid="mixer-boost-note">

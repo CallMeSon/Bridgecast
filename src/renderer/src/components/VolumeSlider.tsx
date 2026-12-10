@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { faderStep } from '../mixer-model'
-import { Slider } from './ui/slider'
+import { CompactSlider } from './ui-v2/compact-slider'
 import { useVolumeWheel } from './useVolumeWheel'
 import { VolumeNumber } from './VolumeNumber'
 
@@ -51,25 +51,29 @@ export function VolumeSlider({
         {label}
       </label>
       <div className="level" ref={row}>
-        <Slider
-          className="level-range"
-          max={max}
-          mark={max > 100 ? 100 : undefined}
-          disabled={disabled}
-          value={value}
-          testId={testId}
-          onValueChange={onChange}
-          thumb={{
-            ...(ariaLabel ? { 'aria-label': ariaLabel } : { 'aria-labelledby': `${id}-label` }),
-            'aria-valuetext': `${value}%`,
-            onKeyDown: (e) => {
-              // Base UI pages by its own step; the volume pages by 10 through `faderStep`.
-              if (e.key !== 'PageUp' && e.key !== 'PageDown') return
-              e.preventDefault()
-              onChange(faderStep(value, e.key, max))
-            }
+        <div
+          className="level-range flex-1"
+          // Capture: the volume pages by 10 through `faderStep`, not by the slider's own page.
+          onKeyDownCapture={(e) => {
+            if (disabled || (e.key !== 'PageUp' && e.key !== 'PageDown')) return
+            e.preventDefault()
+            e.stopPropagation()
+            onChange(faderStep(value, e.key, max))
           }}
-        />
+        >
+          <CompactSlider
+            maxValue={max}
+            mark={max > 100 ? 100 : undefined}
+            isDisabled={disabled}
+            muted={muted}
+            value={value}
+            inputTestId={testId}
+            onChange={onChange}
+            ariaLabel={ariaLabel ?? label}
+            ariaValueText={`${value}%`}
+            blurOnPointerUp
+          />
+        </div>
         <VolumeNumber
           value={value}
           max={max}

@@ -3,8 +3,9 @@ import type { AudioSettings, Settings } from '../../../shared/settings'
 import { errorMessage } from '../model'
 import type { AudioRoute } from '../../../shared/omt'
 import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
-import { Segmented } from './Segmented'
+import { Choice } from './ui-v2/bridgecast/settings-controls'
 import { Switch } from './Switch'
+import { PopStatus } from './ui-v2/patterns/pop-status'
 import { VolumeSlider } from './VolumeSlider'
 import { useDebouncedSave } from './useDebouncedSave'
 
@@ -61,44 +62,8 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
     <section className="pop-section" aria-labelledby="audio-title" data-testid="audio-section">
       <div className="pop-head">
         <h3 className="pop-title" id="audio-title">
-          Audio
+          Sound
         </h3>
-      </div>
-
-      <AudioDevicePicker
-        id="audio-device"
-        testId="audio-device"
-        missingTestId="audio-missing"
-        deviceId={audio.deviceId}
-        disabled={busy}
-        onChange={(deviceId) => void saveAudio({ deviceId })}
-      />
-      <AudioDevicePicker
-        {...MONITOR_PICKER}
-        id="audio-monitor-device"
-        testId="audio-monitor-device"
-        missingTestId="audio-monitor-missing"
-        deviceId={audio.monitorDeviceId}
-        disabled={busy}
-        onChange={(monitorDeviceId) => void saveAudio({ monitorDeviceId })}
-      />
-
-      <div className="field">
-        <span className="row-label" id="audio-route-title">
-          Sound to
-        </span>
-        <Segmented<AudioRoute>
-          label="Sound to"
-          value={audio.route}
-          options={ROUTES}
-          disabled={busy}
-          testId="audio-route"
-          onChange={(route) => void saveAudio({ route })}
-        />
-        <span className="hint">
-          Local device is the HDMI output (or this PC when HDMI is off). Network sends it to OMT and
-          NDI receivers.
-        </span>
       </div>
 
       <VolumeSlider
@@ -126,10 +91,49 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
         />
       </div>
 
+      <hr className="pop-divider" />
+
+      <AudioDevicePicker
+        id="audio-device"
+        testId="audio-device"
+        missingTestId="audio-missing"
+        deviceId={audio.deviceId}
+        disabled={busy}
+        onChange={(deviceId) => void saveAudio({ deviceId })}
+      />
+      <AudioDevicePicker
+        {...MONITOR_PICKER}
+        id="audio-monitor-device"
+        testId="audio-monitor-device"
+        missingTestId="audio-monitor-missing"
+        deviceId={audio.monitorDeviceId}
+        disabled={busy}
+        onChange={(monitorDeviceId) => void saveAudio({ monitorDeviceId })}
+      />
+
+      <div className="field">
+        <span className="row-label" id="audio-route-title">
+          Sound to
+        </span>
+        <Choice<AudioRoute>
+          className="w-full"
+          label="Sound to"
+          value={audio.route}
+          options={ROUTES}
+          disabled={busy}
+          testId="audio-route"
+          onChange={(route) => void saveAudio({ route })}
+        />
+        <span className="hint">
+          Local device is the HDMI output (or this PC when HDMI is off). Network sends it to OMT and
+          NDI receivers.
+        </span>
+      </div>
+
       {error && (
-        <p className="pop-error" role="alert" data-testid="audio-error">
+        <PopStatus tone="error" role="alert" testId="audio-error" className="pop-error">
           {error}
-        </p>
+        </PopStatus>
       )}
     </section>
   )

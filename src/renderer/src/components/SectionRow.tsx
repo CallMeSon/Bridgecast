@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, EllipsisVertical, Pencil, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, DotsVertical, Edit02, Trash01 } from './icons'
 import { DECK_NAME_MAX, type SectionMeta } from '../../../shared/types'
 import { errorMessage } from '../model'
-import { ContextMenu } from './ui/context-menu'
-import { DropdownMenuItem } from './ui/dropdown-menu'
-import { Input } from './ui/input'
+import { MenuItem, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
+import { InputBase } from './ui-v2/base/input/input'
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
 
@@ -33,38 +32,32 @@ export function SectionMenu({
   onClose(): void
 }): React.JSX.Element {
   return (
-    <ContextMenu
+    <MenuShell
       at={at}
       onClose={onClose}
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>(`.decks [data-section-id="${CSS.escape(at.sectionId)}"]`)
       }
-      aria-label="Section menu"
-      data-testid="section-menu"
     >
-      <DropdownMenuItem icon={<Pencil size={16} />} shortcut="F2" onClick={onRename}>
-        Rename…
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowUp size={16} />}
-        shortcut="Alt+↑"
-        disabled={!canUp}
-        onClick={() => onMove(-1)}
-      >
-        Move up
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowDown size={16} />}
-        shortcut="Alt+↓"
-        disabled={!canDown}
-        onClick={() => onMove(1)}
-      >
-        Move down
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<Trash2 size={16} />} onClick={onRemove}>
-        Remove section
-      </DropdownMenuItem>
-    </ContextMenu>
+      <MenuList aria-label="Section menu" data-testid="section-menu" onClose={onClose}>
+        <MenuItem icon={Edit02} label="Rename…" addon="F2" onAction={onRename} />
+        <MenuItem
+          icon={ArrowUp}
+          label="Move up"
+          addon="Alt+↑"
+          disabled={!canUp}
+          onAction={() => onMove(-1)}
+        />
+        <MenuItem
+          icon={ArrowDown}
+          label="Move down"
+          addon="Alt+↓"
+          disabled={!canDown}
+          onAction={() => onMove(1)}
+        />
+        <MenuItem icon={Trash01} label="Remove section" destructive onAction={onRemove} />
+      </MenuList>
+    </MenuShell>
   )
 }
 
@@ -115,13 +108,14 @@ export function SectionRenameRow({
   }
   return (
     <div className="section rename" data-no-shortcuts data-testid="rename-section">
-      <span className="tag">SECTION</span>
-      <Input
+      <ChevronDown aria-hidden="true" className="tag" size={12} />
+      <InputBase
         ref={input}
+        size="sm"
         aria-label={`New name for section ${section.name}`}
         value={value}
         maxLength={DECK_NAME_MAX}
-        aria-invalid={!!error}
+        isInvalid={!!error}
         aria-describedby={error ? errorId : undefined}
         spellCheck={false}
         onChange={(e) => {
@@ -198,9 +192,7 @@ export function SectionRow({
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        <span className="tag" aria-hidden="true">
-          SECTION
-        </span>
+        <ChevronDown aria-hidden="true" className="tag" size={12} />
         <span className="name" title={section.name}>
           {section.name}
         </span>
@@ -214,7 +206,7 @@ export function SectionRow({
         data-testid="section-more"
         onClick={onOptions}
       >
-        <EllipsisVertical size={18} strokeWidth={2.5} />
+        <DotsVertical size={16} aria-hidden="true" />
       </button>
     </m.div>
   )

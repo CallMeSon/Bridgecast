@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { EventMeta, EventSummary } from '../../shared/types'
 import {
+  canvasLabel,
+  deckCountLabel,
   eventSubLine,
   FILTER_LABEL,
   homeList,
@@ -139,5 +141,19 @@ describe('loadHomePrefs', () => {
       filter: 'web',
       layout: 'list'
     })
+  })
+})
+
+describe('canvasLabel and deckCountLabel', () => {
+  const base: EventMeta = { id: 'a', name: 'A', deckIds: [] }
+  it('names an own canvas, else Default', () => {
+    expect(canvasLabel({ ...base, canvas: { width: 3840, height: 2160 } })).toBe('3840×2160')
+    expect(canvasLabel(base)).toBe('Default')
+  })
+  it('counts decks from the summary first', () => {
+    expect(deckCountLabel(base, undefined)).toBe('No decks yet')
+    expect(
+      deckCountLabel(base, { id: 'a', deckCount: 1, deckNames: [], hasWeb: false, first: null })
+    ).toBe('1 deck')
   })
 })

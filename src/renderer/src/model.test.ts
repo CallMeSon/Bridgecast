@@ -393,7 +393,8 @@ describe('outputSource with a native slide show', () => {
     deckId,
     poster,
     paused,
-    take: 9
+    take: 9,
+    fit: 'fit'
   })
   it('a live native deck is the desktop capture, the PNG of the same slide as poster', () => {
     expect(outputSource({ ...initialState, shown, take: 9 })).toEqual(stream(false))

@@ -10,7 +10,7 @@ const hd = { width: 1920, height: 1080 }
 
 describe('raisedDeck', () => {
   const ask = (s: ProgramState, o: Partial<Parameters<typeof raisedDeck>[1]> = {}): string | null =>
-    raisedDeck(s, { display: hd, ready: () => true, settled: 'a', ...o })
+    raisedDeck(s, { display: hd, ready: () => true, settled: 'a', showSize: () => hd, ...o })
 
   it('is the native deck that is live and complete on the output', () => {
     expect(ask(live)).toBe('a')
@@ -33,6 +33,10 @@ describe('raisedDeck', () => {
     expect(ask(live, { ready: () => false })).toBeNull()
     expect(ask(live, { settled: null })).toBeNull()
     expect(ask(live, { settled: 'b' })).toBeNull()
+  })
+  it('is nothing when the show window is not the Canvas size (a 4:3 deck): the fit is drawn here', () => {
+    expect(ask(live, { showSize: () => ({ width: 1440, height: 1080 }) })).toBeNull()
+    expect(ask(live, { showSize: () => null })).toBeNull()
   })
   it('keeps the source while frozen or zoomed, not under Black', () => {
     expect(nativeSource({ ...live, frozen: true })).toBe('a')
@@ -61,6 +65,7 @@ describe('ShowStage', () => {
       manager: {
         ready: (id) => ready.has(id),
         windowId: (id) => `w-${id}`,
+        showSize: () => hd,
         setPlacement: async (x: number, y: number, l: UnderOutput | null) => {
           log.push(`place ${x},${y} ${l ? `${l.windowId} under ${l.under}` : '-'}`)
           return !fail.on

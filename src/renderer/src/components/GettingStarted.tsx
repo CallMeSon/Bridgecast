@@ -1,12 +1,14 @@
 import { useState } from 'react'
-import { Circle, CircleCheck } from 'lucide-react'
 import { currentStep, type GuideMode, type TutorialStep } from '../tutorial'
-import { Button } from './ui/button'
+import { Button } from './ui-v2/base/buttons/button'
+import { CheckboxBase } from './ui-v2/base/checkbox/checkbox'
+import { cx } from './ui-v2/cx'
 
 /**
  * Getting started on Home. Steps are ticked from the app's own state; only the first step that is
- * not done shows its hint. Done is an icon and a hidden word, never colour alone. `full` is the
- * whole checklist (no events yet); `compact` is one row that can expand for this view only.
+ * not done shows its hint. Done is a ticked box and a hidden word, never colour alone. `full` is
+ * the whole checklist (no events yet); `compact` is one row that can expand for this view only.
+ * The `guide` and `compact` class names are test hooks (e2e measures the compact row).
  */
 export function GettingStarted({
   steps,
@@ -24,48 +26,76 @@ export function GettingStarted({
 
   return (
     <section
-      className={compact ? 'guide compact' : 'guide'}
+      className={cx(
+        'guide',
+        compact
+          ? 'compact flex flex-col rounded-xl bg-primary_alt ring-1 ring-secondary ring-inset'
+          : 'flex flex-col gap-3.5'
+      )}
       aria-labelledby="guide-title"
       data-testid="guide"
     >
-      <div className="guide-head">
-        <h2 id="guide-title">Getting started</h2>
-        <span className="guide-count">
-          {done} of {steps.length} done
-        </span>
-        {compact && next && <span className="guide-next">Next: {next.title}</span>}
+      <div className={cx('flex items-center gap-3', compact && 'h-13 px-4')}>
+        <h2 id="guide-title" className="text-sm font-semibold text-primary">
+          Getting started
+        </h2>
+        {compact && (
+          <span className="text-sm text-tertiary">
+            {done} of {steps.length} done
+          </span>
+        )}
+        {compact && next && (
+          <span className="min-w-0 flex-1 truncate text-sm text-secondary">Next: {next.title}</span>
+        )}
         {compact && (
           <>
             <Button
-              variant="outline"
               size="sm"
+              color="secondary"
               aria-expanded={open}
-              onClick={() => setOpen((o) => !o)}
+              onPress={() => setOpen((o) => !o)}
               data-testid="guide-steps-toggle"
             >
               {open ? 'Hide steps' : 'Show steps'}
             </Button>
-            <Button variant="outline" size="sm" onClick={onHide} data-testid="guide-hide">
+            <Button size="sm" color="secondary" onPress={onHide} data-testid="guide-hide">
               Hide
             </Button>
           </>
         )}
       </div>
       {(!compact || open) && (
-        <ol className="guide-steps">
+        <ol className={cx('m-0 flex list-none flex-col gap-3', compact ? 'px-4 pt-0 pb-4' : 'p-0')}>
           {steps.map((s) => (
-            <li key={s.id} className="guide-step" data-done={s.done} data-testid="guide-step">
-              <span className="guide-icon" aria-hidden="true">
-                {s.done ? <CircleCheck size={16} strokeWidth={2.25} /> : <Circle size={16} />}
+            <li
+              key={s.id}
+              className="flex items-start gap-2"
+              data-done={s.done}
+              data-testid="guide-step"
+            >
+              <span aria-hidden="true" className="mt-0.5">
+                <CheckboxBase isSelected={s.done} />
               </span>
-              <span className="visually-hidden">{s.done ? 'Done: ' : 'To do: '}</span>
-              <div className="guide-body">
-                <p className="guide-name">{s.title}</p>
-                {next?.id === s.id && <p className="guide-hint">{s.hint}</p>}
+              <span className="sr-only">{s.done ? 'Done: ' : 'To do: '}</span>
+              <div className="flex flex-col gap-0.5">
+                <p
+                  className={cx(
+                    'text-sm font-medium',
+                    s.done ? 'text-tertiary line-through' : 'text-primary'
+                  )}
+                >
+                  {s.title}
+                </p>
+                {next?.id === s.id && <p className="text-sm text-tertiary">{s.hint}</p>}
               </div>
             </li>
           ))}
         </ol>
+      )}
+      {!compact && (
+        <span className="text-xs text-tertiary">
+          {done} of {steps.length} done
+        </span>
       )}
     </section>
   )

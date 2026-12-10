@@ -434,7 +434,7 @@ silently.
 
 ## Audio Mixer and limiter (Windows)
 
-**UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` and `test:e2e:media` on a generated tone; these checks need the real outputs and PowerPoint.
+**UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` on a generated tone; these checks need the real outputs and PowerPoint.
 
 - [ ] PowerPoint deck on the pipe route: at 250% it is louder than at 100%, and the Master meter moves.
 - [ ] PowerPoint in fallback mode (pipe unavailable): its strip shows "Boost above 100% does not apply to this deck right now." and its level stops at 100%.
@@ -522,10 +522,11 @@ palsu. Catatan pass dihapus 2026-12-09; lihat git history.
 **BELUM DIJALANKAN oleh pengguna.** Diuji otomatis hanya di Electron biasa (`npm run test:e2e:dock`, `test:e2e:popout`, `test:e2e:layouts`) tanpa monitor kedua sungguhan, tanpa clicker fisik, dan tanpa PowerPoint atau perangkat audio asli. Rencana: `docs/superpowers/plans/2026-11-28-dockable-layout.md`.
 
 - [ ] Installer baru terpasang dan terbuka; tema dan warna aksen tetap seperti sebelum update. Layout awal sama dengan konsol lama (Decks kiri, Program dengan strip di bawahnya, Up next di atas Deck settings/Notes/Audio di kanan).
+- [ ] Seret panel: hanya zona template yang muncul (tidak ada kolom baru di tepi, tidak ada sel ketiga, tidak ada baris bawah kedua, tidak ada apa pun di atas Program). Dialog Layout: Timeline Under Program/Full width, Cancel mengembalikan susunan semula.
 - [ ] Program tidak punya header tab, tombol Pop out maupun Close; panel tidak bisa ditumpuk ke grup Program; Delete tidak menutup Program.
-- [ ] Tab panel tidak punya X; header grup punya Pop out dan satu Close. Close menutup panel aktif; panel kembali lewat chip View > Panels.
+- [ ] Tab panel tidak punya X; header grup punya Pop out dan satu Close. Close menutup panel aktif; panel kembali lewat chip View (dialog Layout, centang panel).
 - [ ] Chip View (ikon saja) ada di header pada lebar 1024, 1280 dan 1920; tab event masih muat (di bawah 1280 boleh menyusut sampai 96px).
-- [ ] Preset Default, Audio dan Compact berpindah dengan benar; Simpan layout sendiri, ganti nama, hapus. Hapus layout yang sedang aktif: layar tetap, sumbernya tampil "Default (modified)". Pindah layout dengan perubahan belum disimpan: muncul pertanyaan Save as / Discard.
+- [ ] Preset Default dan Audio berpindah dengan benar; Simpan layout sendiri, ganti nama, hapus. Hapus layout yang sedang aktif: layar tetap, sumbernya tampil "Default (modified)". Pindah layout dengan perubahan belum disimpan: muncul pertanyaan Save as / Discard.
 - [ ] Pop-out Audio ke monitor kedua: Space, panah, `F` `B` `K` `N` `D` dengan fokus di pop-out menggerakkan Program sungguhan; clicker fisik (dengan fokus di pop-out) maju satu slide per tekan.
 - [ ] Jendela utama diminimalkan: pop-out terus diperbarui dan meter bergerak.
 - [ ] Pop-out Audio mengubah level suara keluaran sungguhan (telinga atau meter perangkat).
@@ -535,7 +536,7 @@ palsu. Catatan pass dihapus 2026-12-09; lihat git history.
 - [ ] File dari Explorer dijatuhkan di pop-out diabaikan (tidak ada impor, tidak ada overlay).
 - [ ] macOS: capture native slide show tidak terganggu oleh ganti layout.
 - [ ] Dengan Settings atau New event terbuka di jendela utama, tombol di pop-out (Space, panah) tidak memajukan Program; clicker tetap maju.
-- [ ] Batas yang diketahui (tidak diperbaiki, keputusan R18): pop-out di layar yang sama dengan target HDMI berada di belakang Program selagi HDMI on (tidak pernah menutupinya). Panel dibawa kembali lewat View > Panels.
+- [ ] Batas yang diketahui (tidak diperbaiki, keputusan R18): pop-out di layar yang sama dengan target HDMI berada di belakang Program selagi HDMI on (tidak pernah menutupinya). Panel dibawa kembali lewat centang panel di dialog Layout.
 
 ## UI library: pop-out, skala dan sentuh (Windows)
 
@@ -556,7 +557,7 @@ palsu. Catatan pass dihapus 2026-12-09; lihat git history.
 npm run test:e2e:real-media
 ```
 
-CI menjalankan journey yang sama dengan fixture kecil di `fixtures/` (`npm run test:e2e:journey`).
+`npm run test:e2e:all` menyertakan journey ini. CI tidak menjalankan journey; `npm run test:e2e:journey` menjalankannya dengan fixture kecil di `fixtures/`.
 
 - [ ] Perintah selesai dengan `JOURNEY PASSED` dan menyebut `real media from C:/bridgecast-test-media`.
 - [ ] Setiap langkah (impor PPT/PDF/video/gambar lalu KV, take slide 1, Next/Prev, Freeze lalu geser preview, Black dan Black off, KV dan KV off, D ke deck video dan gambar, Off air) mencetak `ok -` untuk HDMI dan OMT: tally benar, posisi deck/slide sama, frame berisi (bukan hitam, bukan desktop; minimal 5% titik sampel tidak hitam), tanpa kursor, kontrol video, slider atau UI operator.

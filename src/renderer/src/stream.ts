@@ -12,6 +12,13 @@ const clampInt = (n: number, lo: number, hi: number, fallback: number): number =
   Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : fallback
 
 /**
+ * Size cap of a window capture (`chromeMediaSource: 'desktop'`): the largest canvas side, so
+ * Chromium delivers the window's own size and follows a resize. A slide show window is not the
+ * canvas size, and a WebView2 page window is resized with the canvas while it is captured.
+ */
+const CAPTURE_MAX = { width: 7680, height: 7680 }
+
+/**
  * getUserMedia constraints for a web deck page (`webContents.getMediaSourceId`,
  * `chromeMediaSource: 'tab'`; shape verified in the spike). Video is capped at the
  * canvas and `fps`; audio, when asked, names the same source; without it the
@@ -200,7 +207,7 @@ export async function openWebStream(
   const source = await window.api.webSourceId(id)
   return navigator.mediaDevices.getUserMedia(
     source.kind === 'desktop'
-      ? desktopConstraints(source.id, canvas, fps)
+      ? desktopConstraints(source.id, CAPTURE_MAX, fps)
       : tabConstraints(source.id, canvas, fps, audio)
   )
 }
@@ -222,14 +229,14 @@ export async function openStream(
       if (usesDisplayMedia(navigator.userAgent)) {
         // Main answers this request with the window it just looked up for this renderer.
         try {
-          return await navigator.mediaDevices.getDisplayMedia(displayMediaOptions(canvas, fps))
+          return await navigator.mediaDevices.getDisplayMedia(displayMediaOptions(CAPTURE_MAX, fps))
         } catch (e) {
           console.warn('[slideshow] getDisplayMedia failed, using desktop capture:', e)
           const again = await window.api.slideshowSourceId(id)
-          return navigator.mediaDevices.getUserMedia(desktopConstraints(again, canvas, fps))
+          return navigator.mediaDevices.getUserMedia(desktopConstraints(again, CAPTURE_MAX, fps))
         }
       }
-      return navigator.mediaDevices.getUserMedia(desktopConstraints(sourceId, canvas, fps))
+      return navigator.mediaDevices.getUserMedia(desktopConstraints(sourceId, CAPTURE_MAX, fps))
     }
   }
 }

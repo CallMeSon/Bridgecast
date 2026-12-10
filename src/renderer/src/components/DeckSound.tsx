@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react'
 import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
-import { Popover, PopoverContent } from './ui/popover'
+import { AnchoredPopover } from './ui-v2/bridgecast/anchored'
+import { useCloseOnWindowLeave } from './ui/portal'
 import { VolumeSlider } from './VolumeSlider'
 import { useDeckAudioDraft } from './useDeckAudioDraft'
 import { BOOST_HINT, boosted } from './volume'
@@ -27,6 +28,7 @@ interface Props {
 export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Element {
   // The box mounts a moment after this component (portal): the listeners wait for it.
   const [el, setEl] = useState<HTMLDivElement | null>(null)
+  useCloseOnWindowLeave(() => onClose(false))
 
   useEffect(() => {
     if (!el) return
@@ -55,14 +57,15 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
   }, [el])
 
   return (
-    <Popover open onOpenChange={(o, reason) => !o && reason === 'window' && onClose(false)}>
-      <PopoverContent
+    <AnchoredPopover at={at} className="w-80 rounded-xl">
+      <div
         ref={setEl}
-        size="form"
-        at={at}
-        side="bottom"
-        align="start"
+        role="dialog"
+        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
         aria-label={`Sound of ${deck.name}`}
+        data-slot="popover-content"
+        data-open=""
+        data-no-shortcuts=""
         data-testid="deck-sound"
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return
@@ -82,8 +85,8 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
           </p>
         </div>
         <DeckSoundFields deck={deck} onSave={onSave} />
-      </PopoverContent>
-    </Popover>
+      </div>
+    </AnchoredPopover>
   )
 }
 

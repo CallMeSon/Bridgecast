@@ -24,3 +24,6 @@ export function MotionProvider({ children }: { children: React.ReactNode }): Rea
 
 /** An Alert that can enter and leave inside `AnimatePresence` without a wrapper (layout stays as is). */
 export const MotionAlert = m.create(Alert)
+
+export const MotionDiv = m.div
+export { AnimatePresence } from 'motion/react'

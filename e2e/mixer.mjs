@@ -64,7 +64,7 @@ try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
 
-  // --- Output on a simulated second display (same as media.mjs) ---
+  // --- Output on a simulated second display ---
   const fakeDisplays = (list) => app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
   const p = await app.evaluate(({ screen }) => {
     const d = screen.getPrimaryDisplay()
@@ -272,7 +272,14 @@ try {
   check((await listDecks())[0].audio.muted === true, 'the strip mute saves muted true')
   await toneStrip.getByTestId('mixer-deck-mute').click()
   await sleep(400)
-  const transportMute = win.locator('.transport button[aria-label="Mute output sound"]')
+  // The bar shows the Mute button inline only when it is wide enough (else it sits in a popover).
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI'))
+      ?.setContentSize(1920, 1000)
+  })
+  await sleep(800)
+  const transportMute = win.getByTestId('transport-mute')
   await mixer.getByTestId('mixer-mute').click()
   await until(
     async () => (await transportMute.getAttribute('aria-pressed')) === 'true',

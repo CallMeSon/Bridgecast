@@ -257,9 +257,9 @@ try {
   // ---- Source falls back to a preset when the stored layout is unusable.
   {
     const d = dir()
-    await seed(d, { 'dock-working': JSON.stringify({ sourceId: 'compact', layout: 7 }) })
+    await seed(d, { 'dock-working': JSON.stringify({ sourceId: 'audio', layout: 7 }) })
     await launch(d)
-    check('a broken layout falls back to its source preset', (await source()).id === 'compact')
+    check('a broken layout falls back to its source preset', (await source()).id === 'audio')
     check('...shown unmodified', !(await source()).modified)
     await usable('preset fallback')
     await close()
@@ -283,32 +283,31 @@ try {
     await close()
   }
 
-  // ---- View menu: Panels and Reset layout.
+  // ---- Layout dialog: Timeline, Panels, Reset, Cancel and Done.
   {
     const d = dir()
     await launch(d)
-    let chip, menu, ask
-    const bind = () => {
-      chip = win.locator('[data-testid=view-chip]')
-      menu = win.locator('[data-testid=view-menu]')
-      ask = win.locator('[data-testid=view-menu][role=alertdialog]')
+    const chip = () => win.locator('[data-testid=view-chip]')
+    const dialog = () => win.locator('[data-testid=view-menu]')
+    const openDialog = async () => {
+      if (!(await dialog().count())) await chip().click()
+      await dialog().waitFor({ timeout: 3000 })
+      await sleep(300)
     }
-    bind()
-    const row = (id) => menu.locator(`[data-panel=${id}]`)
-    const openMenu = async () => {
-      if (!(await menu.count())) await chip.click()
-      await menu.waitFor({ timeout: 3000 })
+    const press = async (testid) => {
+      await win.getByTestId(testid).click()
+      await sleep(600)
     }
-    const checked = async (id) => (await row(id).getAttribute('aria-checked')) === 'true'
-    const groupOf = (id) =>
-      win.evaluate(
-        (p) =>
-          window.__dock
-            .api()
-            .getPanel(p)
-            ?.group.panels.map((x) => x.id) ?? [],
-        id
-      )
+    const box = (id) => dialog().locator(`[data-panel=${id}]`)
+    const checked = (id) => box(id).locator('input').isChecked()
+    const toggle = async (id) => {
+      await box(id).click()
+      await sleep(600)
+    }
+    const preview = () =>
+      dialog()
+        .locator('[data-slot-views]')
+        .evaluateAll((els) => els.map((e) => e.getAttribute('data-slot-views')))
     const session = async () =>
       JSON.stringify(await win.evaluate(() => window.api.getSession().then((s) => s.state)))
 
@@ -327,7 +326,7 @@ try {
     )
     check(
       'View chip tooltip names the layout',
-      (await chip.getAttribute('title')) === 'View: Default'
+      (await chip().getAttribute('title')) === 'View: Default'
     )
 
     // A deck on air and frozen: the menu must never touch any of it.
@@ -348,235 +347,197 @@ try {
     const onAir = await session()
     check('a deck is on air and frozen for the menu checks', onAir.includes('"frozen":true'), onAir)
 
-    await openMenu()
+    await openDialog()
     check(
-      'menu: role menu, no-shortcuts',
-      await menu.evaluate(
-        (m) => m.getAttribute('role') === 'menu' && m.hasAttribute('data-no-shortcuts')
-      )
+      'dialog: no-shortcuts, six panel checkboxes, all ticked',
+      (await dialog().getAttribute('data-no-shortcuts')) !== null &&
+        (await dialog().locator('[data-panel]').count()) === 6 &&
+        (await dialog().locator('[data-panel] input:checked').count()) === 6
     )
     check(
-      'menu: 7 panels, all checked',
-      (await menu.locator('[role=menuitemcheckbox]').count()) === 7 &&
-        (await menu.locator('[role=menuitemcheckbox][aria-checked=true]').count()) === 7
-    )
-    check(
-      'menu: Program checked and aria-disabled',
-      (await checked('program')) && (await row('program').getAttribute('aria-disabled')) === 'true'
-    )
-    check(
-      'menu: titles come from the registry',
-      (await row('audio').innerText()).trim() === 'Audio'
+      'dialog: the preview shows the slots',
+      (await preview()).join('|') === 'decks|program|strip|up-next|deck-settings notes audio',
+      (await preview()).join('|')
     )
 
-    // Program row does nothing.
-    const before = JSON.stringify(await live())
-    await row('program').click({ force: true })
-    await sleep(300)
-    check('Program row does nothing', JSON.stringify(await live()) === before)
+    // Close and reopen a panel, live.
+    await toggle('decks')
     check(
-      'Program has no visible tab or close control',
-      await win.evaluate(() => {
-        const tab = document.querySelector('[data-tab-panel-id=program]')
-        const g = tab.closest('.dv-groupview')
-        const hidden = (e) => !e || e.offsetParent === null || e.getBoundingClientRect().width === 0
-        return (
-          hidden(tab) &&
-          [...g.querySelectorAll('.dv-default-tab-action, .dv-tab, .dock-act')].every(hidden)
-        )
+      'unticking Decks closes it and keeps an empty left slot',
+      !(await ids()).includes('decks') && (await preview())[0] === '',
+      (await preview()).join('|')
+    )
+    await toggle('decks')
+    check(
+      'ticking Decks puts it back on the left',
+      (await preview())[0] === 'decks',
+      (await preview()).join('|')
+    )
+
+    // Timeline.
+    await dialog().locator('[data-testid=timeline-full]').click()
+    await sleep(800)
+    const bottom = () =>
+      win.evaluate(() => {
+        const r = (id) =>
+          document
+            .querySelector(`[data-tab-panel-id=${id}]`)
+            .closest('.dv-groupview')
+            .getBoundingClientRect()
+        const host = document.querySelector('.dock-host').getBoundingClientRect()
+        return { strip: Math.round(r('strip').width), host: Math.round(host.width) }
       })
+    let b = await bottom()
+    check('Full width: the strip spans the dock', b.strip >= b.host - 4, JSON.stringify(b))
+    await dialog().locator('[data-testid=timeline-under]').click()
+    await sleep(800)
+    b = await bottom()
+    check(
+      'Under Program: the strip is in the center again',
+      b.strip < b.host - 300,
+      JSON.stringify(b)
     )
 
-    // Close Notes: its row unchecked; choosing it brings it back to the Deck settings group.
+    // Cancel restores what was on screen when the dialog opened.
+    await press('layout-cancel')
+    check('Cancel closes', (await dialog().count()) === 0)
+    await openDialog()
+    const before = JSON.stringify(await live())
+    await toggle('notes')
+    await dialog().locator('[data-testid=timeline-full]').click()
+    await sleep(800)
+    await press('layout-cancel')
+    check(
+      'Cancel restores the layout from when it opened',
+      (await ids()).length === 7 &&
+        JSON.stringify((await live()).grid.root) === JSON.stringify(JSON.parse(before).grid.root),
+      JSON.stringify([JSON.parse(before).grid.root, (await live()).grid.root])
+    )
+    check('...unmodified again', !(await source()).modified)
+    await openDialog()
+    await toggle('notes')
     await win.keyboard.press('Escape')
-    await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
-    await sleep(300)
-    await openMenu()
-    check('closed Notes shows unchecked', !(await checked('notes')))
-    await row('notes').click()
-    await sleep(500)
-    check(
-      'choosing Notes puts it back in the Deck settings group',
-      (await groupOf('notes')).includes('deck-settings')
-    )
-    check('choosing closes the menu', (await menu.count()) === 0)
-    check('Notes is active again', await activeOf('notes'))
-    // Open and not active: choosing brings it to the front, never closes it.
-    await win.evaluate(() => window.__dock.api().getPanel('deck-settings').api.setActive())
-    await sleep(200)
-    await openMenu()
-    await row('notes').click()
-    await sleep(400)
-    check(
-      'choosing an open panel makes it active, still one',
-      (await activeOf('notes')) && (await ids()).filter((x) => x === 'notes').length === 1
-    )
-    await win.evaluate(() => window.__dock.api().getPanel('notes').api.setActive())
-
-    // Drag Slide strip into the Up next group; it survives a restart.
-    await win.dragAndDrop('[data-tab-panel-id=strip]', '[data-tab-panel-id=up-next]', {
-      targetPosition: { x: 20, y: 10 }
-    })
     await sleep(600)
-    let moved = (await groupOf('strip')).includes('up-next')
-    if (!moved) {
-      await win.dragAndDrop('[data-tab-panel-id=strip]', '[data-tab-panel-id=up-next]')
-      await sleep(600)
-      moved = (await groupOf('strip')).includes('up-next')
-    }
-    check('dragging Slide strip into the Up next group works', moved)
-    check('...and the layout counts as modified', (await source()).modified)
+    check('Escape cancels too', (await dialog().count()) === 0 && (await ids()).length === 7)
+    await openDialog()
+    await toggle('notes')
+    await press('layout-done')
+    check(
+      'Done keeps the change',
+      (await dialog().count()) === 0 && !(await ids()).includes('notes')
+    )
+    check(
+      'the focus is back on the View button',
+      await win.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'view-chip')
+    )
     await sleep(600)
     await close()
     await launch(d)
-    bind()
+    await openDialog()
     check(
-      'after a restart Slide strip is still in the Up next group',
-      (await groupOf('strip')).includes('up-next')
+      'restored layout with Notes closed: Notes unticked at once',
+      !(await checked('notes')) && (await checked('decks'))
     )
-    check('...still modified', (await source()).modified)
 
-    // Reset, with the show running.
+    // Reset asks first.
     const state0 = await session()
-    await openMenu()
-    await menu.locator('[role=menuitem]', { hasText: 'Reset layout' }).click()
-    await ask.waitFor({ timeout: 3000 })
+    await press('view-reset')
+    const ask = win.locator('[data-testid=layout-dialog]')
     check(
       'Reset asks first',
       (await ask.innerText()).includes(
         'Reset the layout? Pop-out windows close and panels return to where this layout puts them.'
       )
     )
-    await ask.locator('button', { hasText: 'Cancel' }).click()
-    check(
-      'Cancel changes nothing',
-      (await groupOf('strip')).includes('up-next') && (await source()).modified
-    )
-    await openMenu()
-    await menu.locator('[role=menuitem]', { hasText: 'Reset layout' }).click()
-    await win.locator('[data-testid=view-reset-yes]').click()
+    await ask.getByRole('button', { name: 'Cancel' }).click()
+    await sleep(400)
+    check('Cancel on the question changes nothing', !(await ids()).includes('notes'))
+    await press('view-reset')
+    await ask.getByRole('button', { name: 'Reset', exact: true }).click()
     await sleep(800)
-    const src2 = await source()
     check(
       'Reset puts the source layout back, unmodified',
-      src2.id === 'default' &&
-        !src2.modified &&
-        !(await groupOf('strip')).includes('up-next') &&
-        (await ids()).length === 7,
-      JSON.stringify(src2)
+      (await ids()).length === 7 && !(await source()).modified
     )
     check('Reset leaves the Program state identical', (await session()) === state0)
-    check(
-      'nothing took focus after a mouse Reset',
-      await win.evaluate(() => document.activeElement === document.body)
-    )
-
-    // Keyboard only.
-    const k0 = await session()
-    await win.evaluate(() => window.__dock.api().getPanel('audio').api.close())
-    await sleep(300)
-    await win.focus('[data-testid=view-chip]')
-    await win.keyboard.press('Enter')
-    await menu.waitFor({ timeout: 3000 })
-    const focused = () =>
-      win.evaluate(
-        () =>
-          document.activeElement?.getAttribute('data-panel') ??
-          document.activeElement?.getAttribute('data-layout') ??
-          document.activeElement?.textContent.trim()
-      )
-    check('keyboard: Enter opens, first item focused', (await focused()) === 'default')
-    await win.keyboard.press('ArrowDown')
-    check('keyboard: ArrowDown moves on', (await focused()) === 'audio')
-    await win.keyboard.press('End')
-    check('keyboard: End goes to Reset layout', (await focused()) === 'Reset layout')
-    await win.keyboard.press('Home')
-    // Arrow down to a panel row (a disabled row is a stop too: it keeps its reason readable).
-    const arrowTo = async (name) => {
-      for (let i = 0; i < 14 && (await focused()) !== name; i++)
-        await win.keyboard.press('ArrowDown')
-    }
-    await arrowTo('program')
-    check('keyboard: reached Program', (await focused()) === 'program')
-    await win.keyboard.press(' ')
-    await win.keyboard.press('Enter')
-    await sleep(300)
-    check(
-      'keyboard: Space/Enter on Program do nothing',
-      (await menu.count()) === 1 && (await ids()).length === 6
-    )
-    await arrowTo('audio')
-    check('keyboard: reached Audio', (await focused()) === 'audio')
-    await win.keyboard.press(' ')
-    await sleep(500)
-    check(
-      'keyboard: Space on Audio reopens it',
-      (await ids()).length === 7 && (await activeOf('audio'))
-    )
-    check(
-      'keyboard: menu closed, focus back on the chip',
-      (await menu.count()) === 0 &&
-        (await win.evaluate(() => document.activeElement?.getAttribute('data-testid'))) ===
-          'view-chip'
-    )
-    await win.keyboard.press('Enter')
-    await menu.waitFor({ timeout: 3000 })
-    await win.keyboard.press('Escape')
-    check(
-      'keyboard: Escape closes and returns to the chip',
-      (await menu.count()) === 0 &&
-        (await win.evaluate(() => document.activeElement?.getAttribute('data-testid'))) ===
-          'view-chip'
-    )
-    await win.keyboard.press('Enter')
-    await menu.waitFor({ timeout: 3000 })
-    await win.keyboard.press('End')
-    await win.keyboard.press('Enter')
-    await ask.waitFor({ timeout: 3000 })
-    check(
-      'keyboard: the question focuses Cancel',
-      (await win.evaluate(() => document.activeElement?.textContent.trim())) === 'Cancel'
-    )
-    await win.keyboard.press('Escape')
-    check('keyboard: Escape on the question closes it', (await menu.count()) === 0)
-    check('keyboard pass left the Program position and state alone', (await session()) === k0)
-    // Click outside closes.
-    await chip.click()
-    await menu.waitFor({ timeout: 3000 })
-    await win.mouse.click(700, 500)
-    await sleep(200)
-    check('a click outside closes the menu', (await menu.count()) === 0)
+    await press('layout-done')
     await close()
   }
 
-  // ---- View menu after a restart, and Tab.
+  // ---- Real drags: only template shapes come out.
   {
-    const d = dir()
-    await launch(d)
-    await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
-    await sleep(800)
-    await close()
-    await launch(d)
-    await win.click('[data-testid=view-chip]')
-    const menu = win.locator('[data-testid=view-menu]')
-    await menu.waitFor({ timeout: 3000 })
+    await launch(dir())
+    await resize(1440, 850)
+    await win.evaluate(() => window.__dock.preset('default'))
+    await sleep(500)
+    const rect = (id) =>
+      win.evaluate((p) => {
+        const r = document
+          .querySelector(`[data-tab-panel-id=${p}]`)
+          .closest('.dv-groupview')
+          .getBoundingClientRect()
+        return { x: r.x, y: r.y, w: r.width, h: r.height }
+      }, id)
+    const groups = async () => {
+      const g = await win.evaluate(() =>
+        window.__dock.api().groups.map((x) => x.panels.map((p) => p.id))
+      )
+      return g.map((v) => v.join('+')).sort()
+    }
+    const drag = async (id, x, y) => {
+      await win.dragAndDrop(`[data-tab-panel-id=${id}]`, 'body', {
+        targetPosition: { x: Math.round(x), y: Math.round(y) }
+      })
+      await sleep(700)
+    }
+    const start = await groups()
+    const refused = async (name, id, x, y) => {
+      await drag(id, x, y)
+      check(
+        `drag refused: ${name}`,
+        JSON.stringify(await groups()) === JSON.stringify(start),
+        (await groups()).join(' ')
+      )
+    }
+    const p = await rect('program')
+    const dk = await rect('decks')
+    await refused('a tab onto the Program', 'notes', p.x + p.w / 2, p.y + p.h / 2)
+    await refused('above the Program', 'notes', p.x + p.w / 2, p.y + 10)
+    await refused('a second bottom row at the window edge', 'notes', p.x + p.w / 2, 848)
+    await refused('a column at the left window edge', 'notes', 3, dk.y + dk.h / 2)
+    await refused('a column beside Decks', 'notes', dk.x + dk.w - 20, dk.y + dk.h / 2)
+
+    await drag('notes', dk.x + dk.w / 2, dk.y + dk.h - 30)
+    const n = await rect('notes')
+    const d2 = await rect('decks')
     check(
-      'restored layout with Notes closed: Notes unchecked at once',
-      (await menu.locator('[data-panel=notes]').getAttribute('aria-checked')) === 'false' &&
-        (await menu.locator('[data-panel=decks]').getAttribute('aria-checked')) === 'true'
+      'drag allowed: a second cell under Decks',
+      Math.abs(n.x - d2.x) <= 2 && n.y > d2.y + 100,
+      JSON.stringify([d2, n])
     )
-    await win.keyboard.press('Tab')
-    await sleep(200)
-    check('Tab closes the menu', (await menu.count()) === 0)
-    await win.focus('[data-testid=view-chip]')
-    await win.keyboard.press('Enter')
-    await menu.waitFor({ timeout: 3000 })
-    await win.keyboard.press('End')
-    await win.keyboard.press('Enter')
-    await win.locator('[data-testid=view-reset-yes]').waitFor({ timeout: 3000 })
-    await win.keyboard.press('Tab')
-    await sleep(200)
-    check('Tab closes the Reset question', (await menu.count()) === 0)
+    const un = await rect('up-next')
+    const before = await groups()
+    await drag('audio', un.x + un.w / 2, un.y + un.h - 30)
+    check(
+      'drag refused: a third cell on the right',
+      JSON.stringify(await groups()) === JSON.stringify(before),
+      (await groups()).join(' ')
+    )
+
+    const st = await rect('strip')
+    await drag('strip', st.x + st.w / 2, 848)
+    const wide = await rect('strip')
+    check('drag allowed: the strip to a full-width bottom row', wide.w > 1400, JSON.stringify(wide))
+
+    // Emptying a side keeps the column as a placeholder.
+    await win.evaluate(() => {
+      const api = window.__dock.api()
+      api.getPanel('decks').api.close()
+      api.getPanel('notes').api.close()
+    })
+    await sleep(700)
+    const left = await rect('program')
+    check('an emptied side keeps its column', left.x >= 190, JSON.stringify(left))
     await close()
   }
 
@@ -606,6 +567,8 @@ try {
       await win.click('[data-testid=view-chip]')
       await win.locator(`[data-testid=view-menu] [data-panel=${id}]`).click()
       await sleep(500)
+      await win.getByTestId('layout-done').click()
+      await sleep(500)
     }
     const start = await all()
     for (const id of ['decks', 'strip']) {
@@ -630,39 +593,6 @@ try {
         JSON.stringify([start, back])
       )
     }
-    await close()
-  }
-
-  // ---- Compact, Notes beside the Slide strip under Program, Close Notes: Program keeps its width.
-  {
-    await launch(dir())
-    await resize(1440, 850)
-    await win.evaluate(() => window.__dock.preset('compact'))
-    await sleep(400)
-    const programWidth = () =>
-      win.evaluate(() =>
-        Math.round(
-          document
-            .querySelector('[data-tab-panel-id=program]')
-            .closest('.dv-groupview')
-            .getBoundingClientRect().width
-        )
-      )
-    await win.evaluate(() => {
-      const api = window.__dock.api()
-      api.getPanel('notes').api.moveTo({ group: api.getPanel('strip').group, position: 'right' })
-    })
-    await sleep(500)
-    const before = await programWidth()
-    await win.evaluate(() => window.__dock.api().getPanel('notes').api.setActive())
-    await win.getByRole('button', { name: 'Close Notes' }).click()
-    await sleep(500)
-    const after = await programWidth()
-    check(
-      'Close Notes beside the strip keeps Program width (+-2 px)',
-      Math.abs(after - before) <= 2,
-      `${before} -> ${after}`
-    )
     await close()
   }
 } catch (e) {

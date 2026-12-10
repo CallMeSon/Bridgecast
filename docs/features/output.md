@@ -69,12 +69,15 @@
   - AC-015.6 Given the slide strip and the Up next card, then their thumbnails stay Fit regardless of the deck's display mode. [none]
   - AC-015.7 Given a web deck is selected, then Deck settings offers no Display mode (its page viewport is the canvas). [none]
   - AC-015.8 Given a deck saved by an older build without a fit value, then it plays Fit. [none]
+  - AC-015.9 Given a PPT deck in Native playback, then its captured slide show follows the deck's Fit, Fill or Stretch like a still slide (Fit by default); the show window is the slides' shape inside 1920×1080, or a whole multiple of it when the canvas is larger and the primary screen holds it. On macOS the cropped capture stays Fit. [none]
 - Code: src/renderer/src/components/deck-fit.ts, src/renderer/src/components/DeckSettings.tsx, src/renderer/src/components/SlideLayers.tsx
 - Tests:
   - src/renderer/src/layers.test.ts
   - e2e/smoke.mjs › "KV on: the top layer is data-fit="fit" though the deck is Stretch"
 - Manual: docs/test-checklist.md › "Canvas dan Fit"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
+- Changed:
+  - 2026-12-11 (owner): Display mode also applies to PowerPoint's own playback, which was always stretched to the canvas
 
 ### F-016 OMT network output
 - Status: active
@@ -141,13 +144,14 @@
 - Acceptance:
   - AC-021.1 Given a live slide, when Ctrl+wheel (or a trackpad pinch) is used on the Program monitor, then the HDMI output and the monitor zoom together about the pointer, clamped between 1× and 4×. [auto: smoke › "HDMI window zoomed:"]
   - AC-021.2 Given the picture is zoomed, when the operator drags on the monitor, then the picture pans and the zoom scale stays the same. [auto: smoke › "a drag keeps the zoom at"]
-  - AC-021.3 Given 1×, then all four pan arrows are disabled and there is no minimap. [auto: smoke › "pan arrows present (disabled at 1x), no minimap"]
+  - AC-021.3 Given 1×, then the pan arrows and minimap are hidden (they appear once zoomed). [auto: smoke › "pan arrows and minimap are hidden at 1x"]
   - AC-021.4 Given the picture is zoomed, when a pan arrow is held, then the view keeps moving until it is released or the edge is reached. [auto: smoke › "holding Pan right keeps moving the HDMI window"]
   - AC-021.5 Given the view has reached an edge, then the arrow facing that edge is disabled. [auto: smoke › "Pan right is disabled at the right edge"]
   - AC-021.6 Given the picture is zoomed, when a new slide is taken, then the zoom resets to 1.00 with no transform on HDMI and the monitor. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
   - AC-021.7 Given the KV is on air, then zoom does not apply (the output shows no transform) while the zoom value is kept and returns when the KV is off. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
   - AC-021.8 Given a pan arrow, then a short press moves the view by half the visible window, and a press held past 220 ms pans smoothly at 0.6 visible windows per second. [none]
   - AC-021.9 Given STANDBY (nothing shown), when a zoom action arrives, then it is ignored; Off air has already reset the zoom to 1× with no transform. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
+  - AC-021.10 Given the Program monitor, then the zoom controls sit under the preview, never over the picture, so an Interact click anywhere on the picture reaches the page. [none]
 - Code: src/renderer/src/components/ZoomControls.tsx, src/shared/zoom.ts, src/shared/pan-hold.ts, src/renderer/src/use-instant-zoom.ts, src/renderer/src/use-monitor-zoom.ts
 - Tests:
   - src/shared/zoom.test.ts
@@ -156,6 +160,8 @@
   - e2e/smoke.mjs › "Pan right is disabled at the right edge"
 - Manual: docs/test-checklist.md › "Zoom (HDMI dan monitor)"
 - Spec: docs/superpowers/specs/2026-11-20-realtime-zoom-design.md
+- Changed:
+  - 2026-12-11 (owner): zoom controls moved off the preview to a row under it; the minimap stays on the picture
 
 ### F-048 HDMI desktop guard (Linux GNOME)
 - Status: active

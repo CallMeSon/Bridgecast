@@ -3,7 +3,7 @@ import type { AudioSettings } from '../../../shared/settings'
 import type { AudioRoute } from '../../../shared/omt'
 import { errorMessage } from '../model'
 import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
-import { Segmented } from './Segmented'
+import { Choice } from './ui-v2/bridgecast/settings-controls'
 
 const ROUTES: readonly { value: AudioRoute; label: string }[] = [
   { value: 'local', label: 'Local device' },
@@ -34,10 +34,16 @@ export function SoundSection({ audio, onSaved }: Props): React.JSX.Element {
   }
 
   return (
-    <section className="set-section" aria-labelledby="set-sound" data-testid="settings-sound">
-      <h3 id="set-sound">Sound</h3>
+    <section
+      className="flex flex-col gap-4"
+      aria-labelledby="set-sound"
+      data-testid="settings-sound"
+    >
+      <h3 id="set-sound" className="m-0 text-md font-semibold text-primary">
+        Sound
+      </h3>
       {!audio ? (
-        <p className="hint" role="status">
+        <p className="m-0 text-sm text-tertiary" role="status">
           Loading sound settings.
         </p>
       ) : (
@@ -61,10 +67,11 @@ export function SoundSection({ audio, onSaved }: Props): React.JSX.Element {
           />
           <div className="field">
             <span className="row-label">Sound to</span>
-            <Segmented<AudioRoute>
+            <Choice<AudioRoute>
               label="Sound to"
               value={audio.route}
               options={ROUTES}
+              className="w-full"
               disabled={busy}
               testId="settings-audio-route"
               onChange={(route) => void save({ route })}
@@ -79,7 +86,11 @@ export function SoundSection({ audio, onSaved }: Props): React.JSX.Element {
             network output.
           </p>
           {error && (
-            <p className="pop-error" role="alert" data-testid="settings-audio-error">
+            <p
+              className="m-0 text-sm text-error-primary"
+              role="alert"
+              data-testid="settings-audio-error"
+            >
               {error}
             </p>
           )}

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
 import { BrandMark } from './BrandMark'
 import digiohLogo from '../assets/digioh/digioh-logo.svg'
 import digiohLogoWhite from '../assets/digioh/digioh-logo-white.svg'
@@ -11,9 +10,10 @@ import { ClickerSection } from './ClickerSection'
 import { ReleaseNotes } from './ReleaseNotes'
 import type { AudioSettings, PptImportFormat } from '../../../shared/settings'
 import { isUpdateSupported, type ReleaseNotesLine, type UpdateStatus } from '../../../shared/update'
-import type { AccentId, Theme, ThemePref } from '../appearance'
-import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
+import type { AccentId, PanelStyle, Theme, ThemePref } from '../appearance'
+import { XClose } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
 
 interface Props {
   open: boolean
@@ -25,6 +25,8 @@ interface Props {
   onAccent(a: AccentId): void
   customHex: string
   onCustomHex(hex: string): void
+  panelStyle: PanelStyle
+  onPanelStyle(s: PanelStyle): void
   reduceMotion: boolean
   onReduceMotion(on: boolean): void
   audio: AudioSettings | null
@@ -87,100 +89,128 @@ function AboutSection({
     )
   }
   return (
-    <section className="set-section about" aria-labelledby="set-about">
-      <h3 id="set-about">About</h3>
-      <div className="about-brand">
-        <BrandMark size={48} />
-        <div>
-          <p className="about-name">Bridgecast</p>
-          {version && <p className="about-line num">{version}</p>}
-          <p className="about-line">From slide to screen, live.</p>
+    <section
+      className="flex flex-col gap-3 border-t border-secondary px-6 py-4"
+      aria-labelledby="set-about"
+    >
+      <h3 id="set-about" className="sr-only">
+        About
+      </h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-4">
+          <BrandMark size={40} />
+          <div className="flex min-w-0 flex-col">
+            <p className="m-0 text-sm font-semibold text-primary">
+              Bridgecast {version && <span className="about-line tabular-nums">{version}</span>}
+            </p>
+            <p className="m-0 text-sm text-tertiary">
+              From slide to screen, live.{' '}
+              {isUpdateSupported(update) && (
+                <span className="about-update-status" role="status" aria-live="polite">
+                  {updateStatusLine(update, checkedIdle)}
+                </span>
+              )}
+            </p>
+            <p className="m-0 flex items-center gap-2 text-xs text-tertiary">
+              <span>Powered by</span>
+              <img
+                className="about-digioh about-digioh-light"
+                src={digiohLogo}
+                alt="DigiOH"
+                height={18}
+              />
+              <img
+                className="about-digioh about-digioh-dark"
+                src={digiohLogoWhite}
+                alt=""
+                height={18}
+              />
+            </p>
+          </div>
         </div>
-      </div>
-      <p className="about-powered">
-        <span>Powered by</span>
-        <img
-          className="about-digioh about-digioh-light"
-          src={digiohLogo}
-          alt="DigiOH"
-          height={18}
-        />
-        <img className="about-digioh about-digioh-dark" src={digiohLogoWhite} alt="" height={18} />
-      </p>
-      {isUpdateSupported(update) && (
-        <div className="about-update" data-update-ui>
-          <div className="about-update-row">
-            <span className="about-update-status" role="status" aria-live="polite">
-              {updateStatusLine(update, checkedIdle)}
-            </span>
+        <div
+          className="flex flex-wrap items-center gap-3"
+          data-update-ui={isUpdateSupported(update) || undefined}
+        >
+          {isUpdateSupported(update) && (
             <Button
-              variant="outline"
-              size="sm"
+              size="md"
+              color="secondary"
               data-testid="update-check"
-              disabled={update.kind === 'checking' || update.kind === 'downloading'}
-              onClick={check}
+              isDisabled={update.kind === 'checking' || update.kind === 'downloading'}
+              onPress={check}
             >
               Check for updates
             </Button>
-          </div>
-          {updateNotes.length > 0 && (
-            <div className="about-update-notes">
-              <strong>What&apos;s new</strong>
-              <ReleaseNotes lines={updateNotes} />
-            </div>
           )}
+          <Button size="md" color="secondary" onPress={onReplayTour} data-testid="show-tour">
+            Show the tour again
+          </Button>
+        </div>
+      </div>
+      {isUpdateSupported(update) && updateNotes.length > 0 && (
+        <div className="about-update-notes flex flex-col gap-1 text-sm text-tertiary">
+          <strong className="text-secondary">What&apos;s new</strong>
+          <ReleaseNotes lines={updateNotes} />
         </div>
       )}
-      <div className="about-actions">
-        <Button variant="outline" size="sm" onClick={onReplayTour} data-testid="show-tour">
-          Show the tour again
-        </Button>
-      </div>
     </section>
   )
 }
 
 export function SettingsDialog(p: Props): React.JSX.Element {
   const { open, onClose } = p
-  const close = useRef<HTMLButtonElement>(null)
+  const close = useRef<HTMLSpanElement>(null)
   // Escape, a click on the scrim and Close all close it; the focus goes back to the gear.
   return (
     <Dialog open={open} onOpenChange={() => onClose()}>
-      <DialogContent size="lg" data-testid="settings-dialog" initialFocus={close}>
-        <div className="set-head">
-          <DialogTitle>Settings</DialogTitle>
-          <Button
-            ref={close}
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            data-testid="settings-close"
-          >
-            <X size={14} />
-            Close
-          </Button>
-        </div>
-        <div className="set-body">
-          <AppearanceSection {...p} />
-          {p.importFormat && (
-            <section
-              className="set-section"
-              aria-labelledby="set-import"
-              data-testid="settings-import"
+      <DialogContent
+        size="lg"
+        data-testid="settings-dialog"
+        initialFocus={() => close.current?.querySelector('button')}
+        className="settings-dialog"
+      >
+        <div className="flex flex-none items-center justify-between border-b border-secondary px-6 py-3">
+          <DialogTitle className="text-lg">Settings</DialogTitle>
+          <span ref={close}>
+            <Button
+              size="sm"
+              color="secondary"
+              iconLeading={XClose}
+              onPress={onClose}
+              data-testid="settings-close"
             >
-              <h3 id="set-import">Import</h3>
-              <ImportFormat value={p.importFormat.value} onChange={p.importFormat.onChange} />
-            </section>
-          )}
-          <ClickerSection />
-          <WebChromeSection />
-          <SoundSection audio={p.audio} onSaved={p.onAudioSaved} />
-          <AboutSection
-            onReplayTour={p.onReplayTour}
-            update={p.update}
-            updateNotes={p.updateNotes}
-          />
+              Close
+            </Button>
+          </span>
         </div>
+        <div className="set-body grid min-h-0 flex-1 grid-cols-1 items-start gap-x-10 gap-y-5 overflow-y-auto px-6 py-5 md:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-5">
+            <AppearanceSection {...p} />
+            <hr className="m-0 border-0 border-t border-secondary" />
+            <ClickerSection />
+            <WebChromeSection />
+          </div>
+          <div className="flex min-w-0 flex-col gap-5">
+            <SoundSection audio={p.audio} onSaved={p.onAudioSaved} />
+            {p.importFormat && (
+              <>
+                <hr className="m-0 border-0 border-t border-secondary" />
+                <section
+                  className="flex flex-col gap-4"
+                  aria-labelledby="set-import"
+                  data-testid="settings-import"
+                >
+                  <h3 id="set-import" className="m-0 text-md font-semibold text-primary">
+                    Import
+                  </h3>
+                  <ImportFormat value={p.importFormat.value} onChange={p.importFormat.onChange} />
+                </section>
+              </>
+            )}
+          </div>
+        </div>
+        <AboutSection onReplayTour={p.onReplayTour} update={p.update} updateNotes={p.updateNotes} />
       </DialogContent>
     </Dialog>
   )

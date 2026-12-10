@@ -23,6 +23,11 @@ const LEGACY_ALLOWLIST: Record<string, string> = {
   'components/ui/tooltip.tsx': 'legacy Base UI component using var() arbitrary shadow'
 }
 
+// Verbatim Untitled CLI output keeps its own class strings (owner rule: no look edits); ui-v2-guards.test.ts still checks wrappers.
+const CLI_DIRS = ['application/', 'base/', 'foundations/', 'shared-assets/'].map(
+  (d) => 'components/ui-v2/' + d
+)
+
 const ARBITRARY_UNIT_RE = /-\[\d+(?:\.\d+)?(?:px|rem)\]/
 const GRADIENT_RE = /\bbg-gradient\b|linear-gradient\(/
 const ARBITRARY_SHADOW_RE = /\bshadow-\[/
@@ -45,7 +50,7 @@ describe('ui-taste guard', () => {
     const violations: string[] = []
     for (const file of collectTsxFiles(RENDERER_SRC)) {
       const rel = path.relative(RENDERER_SRC, file).split(path.sep).join('/')
-      if (rel in LEGACY_ALLOWLIST) continue
+      if (rel in LEGACY_ALLOWLIST || CLI_DIRS.some((d) => rel.startsWith(d))) continue
       const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/)
       lines.forEach((line, idx) => {
         if (ARBITRARY_UNIT_RE.test(line)) {

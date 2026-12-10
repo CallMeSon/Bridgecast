@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckMeta, EventMeta, EventSummary, SectionMeta } from '../../shared/types'
 import { orderItems, splitOrder } from '../../shared/sections'
-import { initialState, reduce, type Action, type ProgramState } from '../../shared/program'
+import { initialState, kvOnAir, reduce, type Action, type ProgramState } from '../../shared/program'
 import { kvThumbUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
 import { IMPORT_WIDTH, type DeckFit } from '../../shared/canvas'
 import type { Playback } from '../../shared/types'
 import type { NewEventOptions } from '../../shared/event-outputs'
 import type { DeckAudio } from '../../shared/audio-levels'
-import { Header } from './components/Header'
+import { AppHeader } from './components/AppHeader'
 import { Home } from './components/Home'
+import { useDensity } from './use-density'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
 import { SettingsDialog } from './components/SettingsDialog'
 import { NewEventDialog } from './components/NewEventDialog'
@@ -83,16 +84,20 @@ import { deckRowTag } from './components/deck-row'
 import { liveDeckTarget } from './components/live-deck-sound'
 import {
   applyAppearance,
+  applyPanelStyle,
   applyReduceMotion,
   loadAccent,
   loadCustomAccent,
+  loadPanelStyle,
   loadReduceMotion,
   loadThemePref,
   saveAccent,
   saveCustomAccent,
+  savePanelStyle,
   saveReduceMotion,
   saveThemePref,
   type AccentId,
+  type PanelStyle,
   type Theme,
   type ThemePref
 } from './theme'
@@ -138,6 +143,7 @@ function App({
 }): React.JSX.Element {
   const api = window.api
   useRenderCount('app')
+  const density = useDensity()
   const [events, setEvents] = useState<EventMeta[]>([])
   const [eventId, setEventId] = useState<string | null>(null)
   // Open event tabs (this run only) and what the main area shows. Home opens first, alone.
@@ -158,6 +164,7 @@ function App({
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref)
   const [accent, setAccent] = useState(loadAccent)
   const [customHex, setCustomHex] = useState(() => loadCustomAccent() ?? DEFAULT_ACCENT_HEX)
+  const [panelStyle, setPanelStyle] = useState<PanelStyle>(loadPanelStyle)
   const [reduceMotion, setReduceMotion] = useState(loadReduceMotion)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Update state is owned here and passed to the chip, banner and About. The banner is
@@ -177,6 +184,7 @@ function App({
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   )
   useEffect(() => applyAppearance(themePref, accent, setTheme), [themePref, accent, customHex])
+  useEffect(() => applyPanelStyle(panelStyle), [panelStyle])
   useEffect(() => applyReduceMotion(reduceMotion), [reduceMotion])
   const sections = useMemo<SectionMeta[]>(
     () => events.find((e) => e.id === decksEventId)?.sections ?? [],
@@ -1126,6 +1134,10 @@ function App({
     saveCustomAccent(hex)
     setCustomHex(hex)
   }
+  const choosePanelStyle = (s: PanelStyle): void => {
+    savePanelStyle(s)
+    setPanelStyle(s)
+  }
   const chooseReduceMotion = (on: boolean): void => {
     saveReduceMotion(on)
     setReduceMotion(on)
@@ -1423,8 +1435,11 @@ function App({
       airTag,
       canImport: eventId !== null,
       kvUrl: activeKvUrl,
+      kvName: activeEvent?.kv ?? null,
+      kvOnAir: kvOnAir(program),
       onSetKv: setKv,
       onClearKv: clearKv,
+      onToggleKv: () => dispatch({ type: 'toggleKv' }),
       onSelectDeck: selectDeck,
       onDismissImport: dismissImport,
       onFiles: importFiles,
@@ -1495,14 +1510,15 @@ function App({
       versions,
       navigation
     },
-    deckPanel: { state: steady, onAction: dispatch, deckSettings },
+    deckPanel: { state: steady, onAction: dispatch, deckName: deck?.name, deckSettings },
     notes: { decks, state: steady, sections },
     audio
   }
 
   return (
     <div className="app" data-view={view}>
-      <Header
+      <AppHeader
+        density={density}
         events={events}
         eventId={eventId}
         openIds={openIds}
@@ -1520,7 +1536,8 @@ function App({
         onOpenSettings={() => setSettingsOpen(true)}
         viewMenu={{
           open: dockPanels,
-          onChoosePanel: (id) => dockRef.current?.openPanel(id),
+          onTogglePanel: (id, on) =>
+            on ? dockRef.current?.openPanel(id) : dockRef.current?.closePanel(id),
           ...layouts.menu,
           onReset: () => void dockRef.current?.reset()
         }}
@@ -1534,7 +1551,7 @@ function App({
           onLater={laterUpdate}
           onSkip={skipUpdate}
         />
-      </Header>
+      </AppHeader>
       {newEventOpen && (
         <NewEventDialog
           existing={events.map((e) => e.name)}
@@ -1555,6 +1572,8 @@ function App({
         onAccent={chooseAccent}
         customHex={customHex}
         onCustomHex={chooseCustom}
+        panelStyle={panelStyle}
+        onPanelStyle={choosePanelStyle}
         reduceMotion={reduceMotion}
         onReduceMotion={chooseReduceMotion}
         audio={outputAudio}

@@ -503,12 +503,14 @@ try {
     )
     const openLayoutDialog = async () => {
       await win.getByTestId('view-chip').click()
-      await win
-        .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Save current layout as' })
-        .click()
+      await win.getByTestId('layout-save-as').click()
       await win.getByTestId('layout-dialog').waitFor()
     }
-    await blocked('Layout dialog', openLayoutDialog, () => win.keyboard.press('Escape'))
+    await blocked('Layout dialog', openLayoutDialog, async () => {
+      await win.keyboard.press('Escape')
+      await sleep(300)
+      await win.keyboard.press('Escape')
+    })
     // Keys in the main window itself: a focused button of the dialog never steps the Program.
     await openLayoutDialog()
     const dialogBefore = await programKey()
@@ -523,6 +525,8 @@ try {
       `${dialogBefore} -> ${await programKey()}`
     )
     await win.getByTestId('layout-dialog').getByRole('button', { name: 'Cancel' }).click()
+    await sleep(300)
+    await win.getByTestId('layout-done').click()
     await sleep(300)
     const after = await step('ArrowRight', pop)
     check(
@@ -637,7 +641,7 @@ try {
       '...and the main window stays usable',
       await win.evaluate(() => {
         const r = document.getElementById('root')
-        return !r.inert && !r.hasAttribute('data-base-ui-inert')
+        return !document.body.inert && !r.inert && !r.hasAttribute('data-base-ui-inert')
       })
     )
     await pop.locator('[data-slot=dialog-viewport]').click({ position: { x: 4, y: 4 } })
@@ -1052,6 +1056,22 @@ try {
     const pop = await popOut('audio')
     const fader = pop.locator('[data-testid=mixer-master-fader]')
     check('Master fader in the pop-out', (await fader.count()) === 1)
+
+    // A React Aria tooltip must open in the pop-out too, not on the main window's body.
+    await pop.locator('[data-testid=mixer-mute]').hover()
+    const tip = pop.locator('[data-slot=tooltip-content]')
+    await tip.waitFor({ timeout: 3000 }).catch(() => {})
+    const tipIn =
+      (await tip.count()) === 1 &&
+      (await tip.evaluate((e) => {
+        const r = e.getBoundingClientRect()
+        return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+      }))
+    check(
+      'an Audio tooltip in a pop-out sits inside the pop-out, not in main',
+      tipIn && (await win.locator('[data-slot=tooltip-content]').count()) === 0
+    )
+    await pop.mouse.move(2, 2)
     await fader.fill('60')
     const t0 = Date.now()
     let master1
@@ -1082,7 +1102,7 @@ try {
     await waitPopouts(0)
     await sleep(500)
     const master2 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
-    check('master volume unchanged by dock back', master2 === 60)
+    check('master volume unchanged by dock back', master2 === 60, String(master2))
     await win.locator('[data-testid=mixer-master-fader]').fill(String(master0 ?? 100))
     await sleep(700)
   })
@@ -1224,10 +1244,13 @@ try {
     // Reset closes pop-outs.
     const p0 = await programKey()
     await win.getByTestId('view-chip').click()
+    await win.getByTestId('view-reset').click()
     await win
-      .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Reset layout' })
+      .getByTestId('layout-dialog')
+      .getByRole('button', { name: 'Reset', exact: true })
       .click()
-    await win.locator('[data-testid=view-reset-yes]').click()
+    await sleep(300)
+    await win.getByTestId('layout-done').click()
     await waitPopouts(0)
     await sleep(800)
     check(
@@ -1242,7 +1265,7 @@ try {
     check('Reset leaves the Program alone', (await programKey()) === p0)
     // A preset over a pop-out.
     await popOut('strip')
-    await win.evaluate(() => window.__dock.preset('compact'))
+    await win.evaluate(() => window.__dock.preset('audio'))
     await sleep(1200)
     check(
       'a preset over a pop-out closes it and keeps 7 panels',
@@ -1304,27 +1327,35 @@ try {
         `${TITLES[id]}: accent in the pop-out equals the main window's`,
         (await accentOf(pop)) === accentMain
       )
-      const rule = await pop.evaluate((accent) => {
+      const rule = await pop.evaluate(() => {
         const tab = document.querySelector('.dv-tab.dv-active-tab')
-        const thumbEl = document.querySelector('.mfader-range [data-slot=slider-thumb]')
+        const thumbEl = document.querySelector('.mfader div:has(> div > input[type=range])')
+        // The utility rules must have been copied into this document: the thumb is painted with
+        // its handle tokens (the brand fill in dark, a brand ring in light).
+        const token = (name) => {
+          const probe = document.createElement('i')
+          probe.style.background = `var(${name})`
+          document.body.append(probe)
+          const c = getComputedStyle(probe).backgroundColor
+          probe.remove()
+          return c
+        }
+        const s = thumbEl && getComputedStyle(thumbEl)
         return {
           underline: tab ? getComputedStyle(tab).boxShadow : '',
-          // The utility rules must have been copied into this document: the thumb is painted
-          // with the accent.
-          thumb: thumbEl ? getComputedStyle(thumbEl).backgroundColor === accent : null
+          thumb: s
+            ? s.backgroundColor === token('--color-slider-handle-bg') &&
+              s.boxShadow.includes(token('--color-slider-handle-border'))
+            : null
         }
-      }, accentMain)
+      })
       check(
         `${TITLES[id]}: active tab underline is the accent`,
         rule.underline.includes(accentMain),
         rule.underline
       )
       if (id === 'audio')
-        check(
-          'Audio: fader thumb rule (accent) is in the pop-out',
-          rule.thumb === true,
-          String(rule.thumb)
-        )
+        check('Audio: fader thumb rule is in the pop-out', rule.thumb === true, String(rule.thumb))
       if (shots) await pop.screenshot({ path: path.join(shots, `popout-${id}-dark.png`) })
       if (shots && (id === 'audio' || id === 'decks')) {
         await win.evaluate(() => (document.documentElement.dataset.theme = 'light'))
@@ -1443,10 +1474,13 @@ try {
       await same('a pop-out closed by its window')
       await popOut('strip')
       await win.getByTestId('view-chip').click()
+      await win.getByTestId('view-reset').click()
       await win
-        .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Reset layout' })
+        .getByTestId('layout-dialog')
+        .getByRole('button', { name: 'Reset', exact: true })
         .click()
-      await win.locator('[data-testid=view-reset-yes]').click()
+      await sleep(300)
+      await win.getByTestId('layout-done').click()
       await waitPopouts(0)
       await sleep(800)
       await same('Reset with a pop-out open')

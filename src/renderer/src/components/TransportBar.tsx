@@ -1,34 +1,55 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ChevronLeft,
-  ChevronRight,
-  EyeOff,
-  Headphones,
-  Image,
-  Snowflake,
-  Volume2,
-  VolumeX
-} from 'lucide-react'
 import type { DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
-import { positionParts } from './transport'
+import { useDensity } from '../use-density'
+import type { MonitorSound } from '../use-monitor-sound'
 import { AudioMeter } from './AudioMeter'
+import {
+  ArrowLeft,
+  ArrowRight,
+  EyeOff,
+  Headphones01,
+  Image01,
+  Snowflake01,
+  VolumeMax,
+  VolumeX
+} from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { LiveDeckSound } from './LiveDeckSound'
-import type { MonitorSound } from '../use-monitor-sound'
-import { Button } from './ui/button'
-import { Kbd } from './ui/kbd'
-import { Toast } from './ui/toast'
-import { Tip } from './ui/tooltip'
+import { positionParts } from './transport'
+import { AnimatePresence, MotionDiv } from './ui/motion'
+import { TOAST } from './ui/motion-look'
+import { Button } from './ui-v2/base/buttons/button'
+import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { cx } from './ui-v2/cx'
+import { OverlayPopover } from './ui-v2/popover'
 
 /** How long the Black toast stays up. */
 const TOAST_MS = 4000
+/** Minimum transport bar width (px) to show the full inline sound group. */
+const INLINE_SOUND_MIN_W = 780
+/** Minimum transport bar width (px) to show F / K / B shortcut chips on hold buttons. */
+const KEY_HINT_MIN_W = 580
+/** Below this width (px), transport tightens spacing and uses xs buttons so 412 px fits in one row. */
+const TIGHT_BAR_MAX_W = 540
+
+function KeyHint({ children }: { children: string }): React.JSX.Element {
+  return (
+    <kbd
+      aria-hidden="true"
+      className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-xs px-1 text-xs leading-none font-medium text-quaternary ring-1 ring-border-secondary ring-inset"
+    >
+      {children}
+    </kbd>
+  )
+}
 
 /**
- * The one slim transport row under the monitor: Prev, position, Next, then the hold
- * buttons Freeze and KV, a gap, Black alone, and at the right end the sound of the
- * deck on air, Monitor and the output sound button (the same flag as Mute all in Controls > Output).
+ * The one slim transport row under the monitor: Prev, position, Next (icon-only primary),
+ * then Freeze, KV, Black, and at the right end the sound group (collapses into a popover
+ * when narrow or at compact density).
  */
 export function TransportBar({
   state,
@@ -69,8 +90,22 @@ export function TransportBar({
   onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
   onAction(a: Action): void
 }): React.JSX.Element {
+  const compact = useDensity() === 'compact'
+  const barRef = useRef<HTMLDivElement>(null)
+  const [barWidth, setBarWidth] = useState(0)
   const [toast, setToast] = useState(false)
   const was = useRef(state.black)
+
+  useEffect(() => {
+    const el = barRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const update = (): void => setBarWidth(el.clientWidth)
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   // Black turned on (button or B): say so and offer Undo. Off again: the toast goes.
   useEffect(() => {
     if (state.black === was.current) return
@@ -80,140 +115,263 @@ export function TransportBar({
     const t = window.setTimeout(() => setToast(false), TOAST_MS)
     return () => window.clearTimeout(t)
   }, [state.black])
-  const [cur, total] = deck ? positionParts(state.index, deck.slides.length) : ['', '']
+
+  const [cur, total] = deck ? positionParts(state.index, deck.slides.length) : ['00', '00']
+  const narrowSound = compact || (barWidth > 0 && barWidth < INLINE_SOUND_MIN_W)
+  const tight = compact || (barWidth > 0 && barWidth < TIGHT_BAR_MAX_W)
+  const showHints = !compact && (barWidth === 0 || barWidth >= KEY_HINT_MIN_W)
+  const btnSize = tight ? 'xs' : 'sm'
+  const kvActive = kvOnAir(state)
+
+  const monitorBtn = (
+    <ButtonWithTooltip
+      size={btnSize}
+      color="tertiary"
+      iconLeading={Headphones01}
+      aria-label="Monitor on this PC"
+      aria-pressed={monitor === true}
+      isDisabled={monitor === null}
+      data-testid="transport-monitor"
+      tooltip={
+        monitor
+          ? 'Monitor on: this window plays the Program sound too. Click to stop.'
+          : 'Monitor: also play the Program sound in this window (for headphones).'
+      }
+      onPressStart={headerPressStart}
+      onPress={headerPress(onToggleMonitor)}
+      className={cx(
+        monitor === true &&
+          'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
+      )}
+    />
+  )
+
+  const muteBtn = (
+    <ButtonWithTooltip
+      size={btnSize}
+      color="tertiary"
+      iconLeading={muted ? VolumeX : VolumeMax}
+      aria-label="Mute output sound"
+      aria-pressed={muted === true}
+      isDisabled={muted === null}
+      data-testid="transport-mute"
+      tooltip={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
+      onPressStart={headerPressStart}
+      onPress={headerPress(onToggleMute)}
+      className={cx(
+        muted === true &&
+          'bg-utility-error-50 text-utility-error-700 hover:bg-utility-error-100 hover:text-utility-error-700 *:data-icon:text-utility-error-600'
+      )}
+    />
+  )
+
   return (
-    <div className="transport" data-testid="transport">
-      <Tip content="Previous (←)">
-        <Button
-          variant="outline"
-          size="transport"
-          aria-label="Previous slide"
-          disabled={!canPrev}
-          onClick={() => onAction({ type: 'prev' })}
-        >
-          <ChevronLeft size={18} strokeWidth={2.5} aria-hidden="true" />
-        </Button>
-      </Tip>
+    <div
+      ref={barRef}
+      className={cx(
+        'transport relative flex flex-none flex-nowrap items-center bg-primary_alt whitespace-nowrap',
+        tight ? 'gap-1 px-2 pt-2 pb-3' : 'gap-1.5 px-4 pt-3 pb-4'
+      )}
+      data-testid="transport"
+      data-transport="1"
+    >
+      <ButtonWithTooltip
+        size={btnSize}
+        color="secondary"
+        iconLeading={ArrowLeft}
+        aria-label="Previous slide"
+        tooltip="Previous (←)"
+        isDisabled={!canPrev}
+        onPressStart={headerPressStart}
+        onPress={headerPress(() => onAction({ type: 'prev' }))}
+      />
+
       {deck?.source !== 'web' && (
         <span
-          className="tpos"
+          className={cx(
+            'tpos flex-none text-center font-semibold tabular-nums',
+            deck ? 'text-primary' : 'text-quaternary',
+            tight ? 'min-w-8 text-xs' : 'min-w-13 text-sm'
+          )}
           title="Operator position. While Freeze is on, it can differ from what is on air."
           data-testid="pos"
         >
           {deck ? (
             <>
               {cur}
-              <small> / {total}</small>
+              <small className="font-normal text-quaternary"> / {total}</small>
             </>
           ) : (
-            ''
+            <>
+              00
+              <small className="font-normal text-quaternary"> / 00</small>
+            </>
           )}
         </span>
       )}
-      <Tip content="Next (Space or →)">
-        <Button
-          variant="outline"
-          size="transport"
-          aria-label="Next slide"
-          disabled={!canNext}
-          onClick={() => onAction({ type: 'next' })}
-        >
-          <ChevronRight size={18} strokeWidth={2.5} aria-hidden="true" />
-        </Button>
-      </Tip>
-      <span className="sepv" aria-hidden="true" />
-      <button
-        className="tbtn hold"
+
+      <ButtonWithTooltip
+        size={btnSize}
+        color="primary"
+        iconLeading={ArrowRight}
+        aria-label="Next slide"
+        tooltip="Next (Space or →)"
+        isDisabled={!canNext}
+        onPressStart={headerPressStart}
+        onPress={headerPress(() => onAction({ type: 'next' }))}
+      />
+
+      <span
+        className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
+        aria-hidden="true"
+      />
+
+      <ButtonWithTooltip
+        size={btnSize}
+        color="secondary"
+        iconLeading={Snowflake01}
         aria-pressed={state.frozen}
-        disabled={!canFreeze}
-        title={freezeHint ?? undefined}
-        onClick={() => onAction({ type: 'toggleFreeze' })}
+        tooltip={freezeHint ?? undefined}
+        isDisabled={!canFreeze}
+        onPressStart={headerPressStart}
+        onPress={headerPress(() => onAction({ type: 'toggleFreeze' }))}
+        className={cx(
+          state.frozen &&
+            'bg-utility-blue-50 text-utility-blue-700 ring-utility-blue-300 hover:bg-utility-blue-100 hover:text-utility-blue-700 *:data-icon:text-utility-blue-600'
+        )}
       >
-        <Snowflake size={16} aria-hidden="true" />
-        Freeze <Kbd>F</Kbd>
-      </button>
-      <button
-        className="tbtn hold"
-        aria-pressed={kvOnAir(state)}
-        disabled={state.kvUrl === null}
-        title={state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined}
-        onClick={() => onAction({ type: 'toggleKv' })}
+        <span>Freeze</span>
+        {showHints && <KeyHint>F</KeyHint>}
+      </ButtonWithTooltip>
+
+      <ButtonWithTooltip
+        size={btnSize}
+        color="secondary"
+        iconLeading={Image01}
+        aria-pressed={kvActive}
+        isDisabled={state.kvUrl === null}
+        tooltip={state.kvUrl === null ? 'No key visual yet. Add one in the Decks panel.' : undefined}
+        onPressStart={headerPressStart}
+        onPress={headerPress(() => onAction({ type: 'toggleKv' }))}
+        className={cx(
+          kvActive &&
+            'bg-utility-brand-50 text-utility-brand-700 ring-utility-brand-300 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
+        )}
       >
-        <Image size={16} aria-hidden="true" />
-        KV <Kbd>K</Kbd>
-      </button>
-      <span className="sepv" aria-hidden="true" />
-      <button
-        className="tbtn hold"
+        <span>KV</span>
+        {showHints && <KeyHint>K</KeyHint>}
+      </ButtonWithTooltip>
+
+      <Button
+        size={btnSize}
+        color="secondary"
+        iconLeading={EyeOff}
         aria-pressed={state.black}
-        onClick={() => onAction({ type: 'toggleBlack' })}
+        onPressStart={headerPressStart}
+        onPress={headerPress(() => onAction({ type: 'toggleBlack' }))}
+        className={cx(
+          state.black &&
+            'bg-utility-gray-100 text-primary ring-border-primary hover:bg-utility-gray-200 hover:text-primary *:data-icon:text-primary'
+        )}
       >
-        <EyeOff size={16} aria-hidden="true" />
-        Black <Kbd>B</Kbd>
-      </button>
-      <span className="spacer" />
-      <div className="tsound">
-        <AudioMeter sound={sound} muted={muted === true} />
-        <LiveDeckSound
-          key={liveSound?.deckId ?? ''}
-          target={liveSound}
-          name={liveDeckName}
-          onSave={onSetLiveSound}
-        />
-        <Tip
-          content={
-            monitor
-              ? 'Monitor on: this window plays the Program sound too. Click to stop.'
-              : 'Monitor: also play the Program sound in this window (for headphones).'
-          }
-        >
-          <button
-            className="tbtn icon sound"
-            aria-label="Monitor on this PC"
-            aria-pressed={monitor === true}
-            disabled={monitor === null}
-            data-testid="transport-monitor"
-            onClick={onToggleMonitor}
+        <span>Black</span>
+        {showHints && <KeyHint>B</KeyHint>}
+      </Button>
+
+      {narrowSound ? (
+        <div className="tsound ml-auto flex flex-none items-center">
+          <OverlayPopover
+            ariaLabel="Sound"
+            testId="transport-sound-popover"
+            placement="top end"
+            trigger={
+              <ButtonWithTooltip
+                size={btnSize}
+                color="secondary"
+                iconLeading={muted ? VolumeX : VolumeMax}
+                aria-label="Sound"
+                tooltip={muted ? 'Sound (muted)' : 'Sound'}
+                data-testid="transport-sound-trigger"
+                onPressStart={headerPressStart}
+                className={cx(
+                  muted === true &&
+                    'bg-utility-error-50 text-utility-error-700 ring-utility-error-300 hover:bg-utility-error-100 hover:text-utility-error-700 *:data-icon:text-utility-error-600'
+                )}
+              />
+            }
           >
-            <Headphones size={18} strokeWidth={monitor ? 2.5 : 1.75} aria-hidden="true" />
-          </button>
-        </Tip>
-        <Tip content={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}>
-          <button
-            className="tbtn icon sound"
-            aria-label="Mute output sound"
-            aria-pressed={muted === true}
-            disabled={muted === null}
-            data-testid="transport-mute"
-            onClick={onToggleMute}
-          >
-            {muted ? (
-              <VolumeX size={18} aria-hidden="true" />
-            ) : (
-              <Volume2 size={18} aria-hidden="true" />
-            )}
-          </button>
-        </Tip>
-      </div>
-      {toast && state.black && (
-        <Toast
-          data-testid="black-toast"
-          style={{ bottom: 'calc(100% + var(--meta-h) + var(--zoom-h) + 8px)' }}
-        >
-          <span>Black on air. The audience sees black.</span>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs font-semibold"
-            onClick={() => {
-              setToast(false)
-              onAction({ type: 'toggleBlack' })
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-tertiary">Program sound</span>
+                <div className="flex items-center gap-1.5">
+                  <AudioMeter sound={sound} muted={muted === true} />
+                  {monitorBtn}
+                  {muteBtn}
+                </div>
+              </div>
+              <div className="border-t border-secondary pt-2.5">
+                <LiveDeckSound
+                  key={liveSound?.deckId ?? ''}
+                  target={liveSound}
+                  name={liveDeckName}
+                  onSave={onSetLiveSound}
+                />
+              </div>
+            </div>
+          </OverlayPopover>
+        </div>
+      ) : (
+        <>
+          <span
+        className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
+        aria-hidden="true"
+      />
+          <div className="tsound ml-auto flex flex-none items-center gap-1.5">
+            <AudioMeter sound={sound} muted={muted === true} />
+            <LiveDeckSound
+              key={liveSound?.deckId ?? ''}
+              target={liveSound}
+              name={liveDeckName}
+              onSave={onSetLiveSound}
+            />
+            {monitorBtn}
+            {muteBtn}
+          </div>
+        </>
+      )}
+
+      <AnimatePresence>
+        {toast && state.black && (
+          <MotionDiv
+            key="black-toast"
+            {...TOAST}
+            role="status"
+            aria-live="polite"
+            data-testid="black-toast"
+            className="fixed z-40 flex items-center gap-3 rounded-xl bg-primary_alt px-3.5 py-2 text-xs font-medium text-primary shadow-lg ring-1 ring-secondary_alt"
+            style={{
+              position: 'absolute',
+              left: '50%',
+              x: '-50%',
+              bottom: 'calc(100% + var(--meta-h) + var(--zoom-h) + 16px)'
             }}
           >
-            Undo <Kbd>B</Kbd>
-          </Button>
-        </Toast>
-      )}
+            <span>Black on air. The audience sees black.</span>
+            <Button
+              size="xs"
+              color="secondary"
+              onPressStart={headerPressStart}
+              onPress={headerPress(() => {
+                setToast(false)
+                onAction({ type: 'toggleBlack' })
+              })}
+            >
+              <span>Undo</span>
+              <KeyHint>B</KeyHint>
+            </Button>
+          </MotionDiv>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
