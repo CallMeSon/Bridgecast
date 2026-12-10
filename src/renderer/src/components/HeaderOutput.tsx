@@ -336,7 +336,7 @@ export function HeaderOutput({
             id={`${baseId}-${open.id}`}
             role="dialog"
             aria-label={CHIP_LABEL[open.id]}
-            className="output-pop flex flex-col gap-4 p-4"
+            className="output-pop flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
             data-slot="popover-content"
             data-open=""
             data-no-shortcuts=""

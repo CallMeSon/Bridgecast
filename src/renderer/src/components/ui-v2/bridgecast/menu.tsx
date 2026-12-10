@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -45,6 +47,9 @@ const marks =
     else el.removeAttribute('aria-disabled')
   }
 
+/** Whether the open menu was opened with the keyboard: then its first item takes the focus. */
+const ByKeyboard = createContext(false)
+
 const OFF = 'cursor-not-allowed opacity-50'
 const nothing = (): void => {}
 
@@ -59,8 +64,18 @@ export function MenuShell({
 }: MenuShellProps): ReactElement {
   const container = usePortalContainer()
   const keyboard = useRef(false)
+  // The popover would hand the focus back to whatever had it, also after a mouse close. Take
+  // it off before the popover looks; the keyboard path puts it back itself (below).
+  const [{ opener, byKeyboard }] = useState(() => {
+    const active = container?.ownerDocument.activeElement as HTMLElement | null | undefined
+    if (!active || active === active.ownerDocument.body) return { opener: null, byKeyboard: false }
+    const byKeyboard = active.matches(':focus-visible')
+    active.blur()
+    return { opener: active, byKeyboard }
+  })
   // The first item takes the focus as soon as it is in the page: React Aria's own autofocus
-  // comes a few hundred ms late with sections, and a key pressed meanwhile is lost.
+  // comes a few hundred ms late with sections, and a key pressed meanwhile is lost. Opened by
+  // the pointer, the menu itself takes it: Space must not run an item nobody chose.
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = box.current
@@ -69,25 +84,19 @@ export function MenuShell({
     let frame = 0
     let tries = 60
     const enter = (): void => {
-      const first = el!.querySelector<HTMLElement>('[role^=menuitem]:not([aria-disabled=true])')
+      const first = el!.querySelector<HTMLElement>(
+        byKeyboard ? '[role^=menuitem]:not([aria-disabled=true])' : '[role=menu]'
+      )
       first?.focus()
       if (first && el!.ownerDocument.activeElement === first) return
       if (--tries > 0) frame = win.requestAnimationFrame(enter)
     }
     enter()
     return () => win.cancelAnimationFrame(frame)
-  }, [])
+  }, [byKeyboard])
   const back = useRef(returnTo)
   useEffect(() => {
     back.current = returnTo
-  })
-  // The popover would hand the focus back to whatever had it, also after a mouse close. Take
-  // it off before the popover looks; the keyboard path puts it back itself (below).
-  const [opener] = useState(() => {
-    const active = container?.ownerDocument.activeElement as HTMLElement | null | undefined
-    if (!active || active === active.ownerDocument.body) return null
-    active.blur()
-    return active
   })
   useCloseOnWindowLeave(onClose)
   useCloseOnWindowEvents(true, onClose, true)
@@ -124,7 +133,7 @@ export function MenuShell({
       placement={at ? 'bottom start' : 'bottom end'}
       dismiss
       onClose={onClose}
-      className="flex w-62 flex-col rounded-lg"
+      className="w-62 rounded-lg"
     >
       <div
         ref={box}
@@ -137,7 +146,7 @@ export function MenuShell({
           onClose()
         }}
       >
-        {children}
+        <ByKeyboard.Provider value={byKeyboard}>{children}</ByKeyboard.Provider>
       </div>
     </AnchoredPopover>
   )
@@ -153,8 +162,15 @@ export function MenuList({
   'data-testid': string
   children: ReactNode
 }): ReactElement {
+  const byKeyboard = useContext(ByKeyboard)
   return (
-    <Dropdown.Menu {...name} {...BOX} className="min-h-0" autoFocus="first" onClose={onClose}>
+    <Dropdown.Menu
+      {...name}
+      {...BOX}
+      className="min-h-0"
+      autoFocus={byKeyboard ? 'first' : true}
+      onClose={onClose}
+    >
       {children}
     </Dropdown.Menu>
   )

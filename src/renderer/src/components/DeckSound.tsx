@@ -61,7 +61,7 @@ export function DeckSound({ deck, at, onSave, onClose }: Props): React.JSX.Eleme
       <div
         ref={setEl}
         role="dialog"
-        className="flex flex-col gap-4 p-4"
+        className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4"
         aria-label={`Sound of ${deck.name}`}
         data-slot="popover-content"
         data-open=""
