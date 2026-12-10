@@ -37,7 +37,7 @@ import {
 import { Button } from './ui-v2/base/buttons/button'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
 import { Input } from './ui-v2/base/input/input'
-import { Tab, TabList, Tabs } from './ui-v2/application/tabs/tabs'
+import { ButtonGroup, ButtonGroupItem } from './ui-v2/base/button-group/button-group'
 import { FeaturedIcon } from './ui-v2/foundations/featured-icon/featured-icon'
 import { DeckViewSwitch } from './ui-v2/bridgecast/deck-view-switch'
 import { DeckThumbnail } from './ui-v2/bridgecast/deck-thumbnail'
@@ -329,15 +329,19 @@ export function Home(p: Props): React.JSX.Element {
   }
 
   const tabs = (
-    <Tabs selectedKey={prefs.tab} onSelectionChange={(k) => choose({ tab: k as HomeTab })}>
-      <TabList type="button-border" size="sm" aria-label="Event lists">
-        {TABS.map((t) => (
-          <Tab key={t.id} id={t.id}>
-            {t.label}
-          </Tab>
-        ))}
-      </TabList>
-    </Tabs>
+    <ButtonGroup
+      size="sm"
+      aria-label="Event lists"
+      disallowEmptySelection
+      selectedKeys={[prefs.tab]}
+      onSelectionChange={(keys) => choose({ tab: [...keys][0] as HomeTab })}
+    >
+      {TABS.map((t) => (
+        <ButtonGroupItem key={t.id} id={t.id}>
+          {t.label}
+        </ButtonGroupItem>
+      ))}
+    </ButtonGroup>
   )
 
   return (
@@ -506,7 +510,7 @@ export function Home(p: Props): React.JSX.Element {
             </div>
           </div>
 
-          <div role="tabpanel" data-testid="home-grid">
+          <div data-testid="home-grid">
             {list.length === 0 ? (
               <div
                 className={cx(CARD, 'flex flex-col items-center gap-4 px-6 py-12 text-center')}
