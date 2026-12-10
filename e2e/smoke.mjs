@@ -3730,7 +3730,16 @@ try {
     )
     // Modal alert: a click outside does nothing, keys never reach Home, Escape cancels and the
     // focus goes back to the Off air button.
+    // Not even for one frame: an Escape pressed while the focus is on the body is lost.
+    await confirm.evaluate((el) => {
+      window.__blurred = false
+      el.addEventListener('focusout', () => (window.__blurred = true))
+    })
     await win.mouse.click(5, 5)
+    check(
+      !(await win.evaluate(() => window.__blurred)),
+      'a click on the scrim leaves the focus in the Off air alert'
+    )
     await win.keyboard.press('n')
     await win.keyboard.press('Escape')
     await confirm.waitFor({ state: 'detached' })
@@ -3744,6 +3753,13 @@ try {
     await confirm.waitFor()
     await win.mouse.click(5, 5)
     check((await confirm.count()) === 1, 'a click outside the Off air alert does not close it')
+    // A click on the text moves the focus to the alert itself; Escape still cancels.
+    await confirm.getByText('The output goes to STANDBY.').click()
+    await win.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached', timeout: 5000 })
+    check(true, 'Escape cancels the Off air alert after a click on its text')
+    await win.getByTestId('home-offair').click()
+    await confirm.waitFor()
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await confirm.waitFor({ state: 'detached' })
     check(

@@ -522,6 +522,14 @@ try {
     await win.keyboard.press('Enter')
     await menu.waitFor({ timeout: 3000 })
     await win.keyboard.press('Escape')
+    // The menu hands the focus back a tick after it has gone.
+    await win
+      .waitForFunction(
+        () => document.activeElement?.getAttribute('data-testid') === 'view-chip',
+        null,
+        { timeout: 3000 }
+      )
+      .catch(() => {})
     check(
       'keyboard: Escape closes and returns to the chip',
       (await menu.count()) === 0 &&

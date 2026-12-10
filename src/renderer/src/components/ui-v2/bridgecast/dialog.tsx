@@ -89,7 +89,8 @@ export function DialogContent({
   const openChange = host?.onOpenChange
   // The box (the modal element) is where the legacy select lists portal.
   useLayoutEffect(() => {
-    setBox(dialog.current?.parentElement?.parentElement ?? null)
+    const content = dialog.current?.closest('[data-slot=dialog-content]')
+    setBox(content?.parentElement?.parentElement ?? null)
   }, [])
   useLayoutEffect(() => {
     events.current = viewportEvents
@@ -180,6 +181,18 @@ export function DialogContent({
     }
   }, [])
 
+  // React Aria leaves the scrim's mousedown alone, so a click on it parks the focus on the body
+  // for a frame and an Escape pressed then is lost.
+  useEffect(() => {
+    const el = dialog.current?.closest<HTMLElement>('[data-slot=dialog-viewport]')
+    if (!el) return
+    const keep = (e: MouseEvent): void => {
+      if (e.target === el) e.preventDefault()
+    }
+    el.addEventListener('mousedown', keep)
+    return () => el.removeEventListener('mousedown', keep)
+  }, [])
+
   const eventNames = Object.keys(viewportEvents ?? {}).join()
   useEffect(() => {
     const el = dialog.current?.closest<HTMLElement>('[data-slot=dialog-viewport]')
@@ -211,29 +224,32 @@ export function DialogContent({
     >
       <Modal className={cx('flex flex-col', size === 'lg' ? 'max-w-4xl' : 'max-w-md', className)}>
         <PortalContainer.Provider value={box ?? container}>
-          <AriaDialog
-            role={alert ? 'alertdialog' : 'dialog'}
-            data-slot="dialog-content"
-            data-open=""
-            data-no-shortcuts=""
-            data-testid={testId}
-            className="flex min-h-0 flex-col"
+          {/* Around the dialog element: a click on its text focuses that element, and Escape
+              from there must close too. */}
+          <div
+            className="contents"
+            // React bubbling: a control that used Escape (a confirmation, an open list) has
+            // stopped it already; a list portaled into the box is outside this element.
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || e.defaultPrevented) return
+              if (!e.currentTarget.contains(e.target as Node)) return
+              e.stopPropagation()
+              openChange?.(false, 'escape')
+            }}
           >
-            <div
-              ref={dialog}
-              className="flex min-h-0 flex-1 flex-col"
-              // React bubbling: a control that used Escape (a confirmation, an open list) has
-              // stopped it already; a list portaled into the box is outside this element.
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape' || e.defaultPrevented) return
-                if (!dialog.current?.contains(e.target as Node)) return
-                e.stopPropagation()
-                openChange?.(false, 'escape')
-              }}
+            <AriaDialog
+              role={alert ? 'alertdialog' : 'dialog'}
+              data-slot="dialog-content"
+              data-open=""
+              data-no-shortcuts=""
+              data-testid={testId}
+              className="flex min-h-0 flex-col"
             >
-              {children}
-            </div>
-          </AriaDialog>
+              <div ref={dialog} className="flex min-h-0 flex-1 flex-col">
+                {children}
+              </div>
+            </AriaDialog>
+          </div>
         </PortalContainer.Provider>
       </Modal>
     </ModalOverlay>
