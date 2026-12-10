@@ -16,7 +16,7 @@ import { Button } from './ui-v2/base/buttons/button'
 import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
 import { FieldInput } from './ui-v2/bridgecast/field-input'
 import { SwitchControl } from './ui-v2/bridgecast/settings-controls'
-import { Select } from './ui/select'
+import { SelectField } from './ui-v2/patterns/select-field'
 
 interface Props {
   /** Names of the existing events, to refuse a duplicate. */
@@ -230,11 +230,11 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
             )}
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${id}-canvas`} className={fieldLabel}>
+            <label id={`${id}-canvas-label`} className={fieldLabel}>
               Canvas
             </label>
-            <Select
-              id={`${id}-canvas`}
+            <SelectField
+              aria-labelledby={`${id}-canvas-label`}
               value={canvasChoice}
               disabled={busy}
               data-testid="new-event-canvas"

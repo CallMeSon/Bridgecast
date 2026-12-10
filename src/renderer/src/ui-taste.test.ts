@@ -9,12 +9,10 @@ const RENDERER_SRC = __dirname
  * New `.tsx` files must have zero violations; do not add new entries here.
  */
 const LEGACY_ALLOWLIST: Record<string, string> = {
-  'components/ui/alert.tsx': 'legacy Base UI component using var() arbitrary classes',
   'components/ui/badge.tsx': 'legacy Base UI component with arbitrary icon size',
   'components/ui/dropdown-menu.tsx':
     'legacy Base UI component with arbitrary min-w and inset shadow',
   'components/ui/popover.tsx': 'legacy Base UI component with fixed popover width',
-  'components/ui/select.tsx': 'legacy Base UI component using var() arbitrary classes',
   'components/ui/slider.tsx': 'legacy Base UI component with 18px seek thumb',
   'components/ui/switch.tsx': 'legacy Base UI component with fixed track/thumb px dimensions',
   'components/ui/toast.tsx': 'legacy Base UI component using var() arbitrary shadow',

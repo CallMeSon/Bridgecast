@@ -1,8 +1,8 @@
 import { useId } from 'react'
-import { CirclePause } from 'lucide-react'
 import { WEB_HOLD_NAVIGATING_TEXT, WEB_HOLD_TEXT } from '../model'
-import { Alert, AlertAction, AlertDescription, AlertTitle } from './ui/alert'
-import { Button } from './ui/button'
+import { AlertTriangle } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { Alert, BANNER_PLACE } from './ui-v2/patterns/alert'
 
 /**
  * The live web page lost its connection and the output holds its last good frame
@@ -22,34 +22,29 @@ export function HoldWarning({
   const hintId = useId()
   return (
     <Alert
-      variant="banner"
-      className="action-error hold-warning"
-      role="alert"
+      tone="warning"
+      className={BANNER_PLACE}
       data-testid="hold-warning"
-    >
-      <CirclePause className="ph" size={20} />
-      <div className="txt">
-        <AlertTitle>{lost ? WEB_HOLD_TEXT : WEB_HOLD_NAVIGATING_TEXT}</AlertTitle>
-        {!canResume && (
-          <AlertDescription id={hintId}>
-            Resume web is available when the page is ready.
-          </AlertDescription>
-        )}
-      </div>
-      <AlertAction>
+      icon={AlertTriangle}
+      title={lost ? WEB_HOLD_TEXT : WEB_HOLD_NAVIGATING_TEXT}
+      description={
+        !canResume && <span id={hintId}>Resume web is available when the page is ready.</span>
+      }
+      actions={
         <Button
-          variant="outline"
+          color="secondary"
           size="sm"
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           aria-disabled={!canResume}
           aria-describedby={canResume ? undefined : hintId}
           data-testid="resume-web"
-          onClick={() => {
+          onPress={() => {
             if (canResume) onResume()
           }}
         >
           Resume web
         </Button>
-      </AlertAction>
-    </Alert>
+      }
+    />
   )
 }

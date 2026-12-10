@@ -103,7 +103,7 @@ export function HeaderOutput({
       }
       // A select inside owns its keys: its open list (in the body, outside this popover) takes
       // all of them, its trigger all but Escape, which closes the popover as before.
-      if (t?.closest?.('[data-slot=select-content]')) return
+      if (t?.closest?.('[role=listbox]')) return
       if (e.key !== 'Escape' && t?.closest?.('[data-slot=select-trigger]')) return
       // A section inside (canvas or frame-rate question) handles its own Esc first.
       if (e.key !== 'Escape') {
@@ -120,7 +120,7 @@ export function HeaderOutput({
       const t = e.target as HTMLElement | null
       // The open list of a select is in the body, not in the popover, but it belongs to it.
       if (
-        t?.closest?.('[data-slot=popover-content], [data-slot=select-content]') ||
+        t?.closest?.('[data-slot=popover-content], [role=listbox]') ||
         t?.closest?.('[data-output-chips]')
       )
         return

@@ -162,7 +162,7 @@ try {
   check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')
   // Escape with a list open inside the dialog closes only the list (Base UI, no guard of ours).
   await monitor.click()
-  const openList = page.locator('[data-slot=select-content][data-open]')
+  const openList = page.locator('[role=listbox]')
   await openList.waitFor()
   await page.keyboard.press('Escape')
   await openList.waitFor({ state: 'detached' })
@@ -176,7 +176,7 @@ try {
   for (let i = 0; i < 40 && !hitSelect; i++) {
     await page.keyboard.press('Tab')
     hitSelect = await page.evaluate(
-      () => document.activeElement?.dataset.testid === 'settings-audio-device'
+      () => !!document.activeElement?.closest('[data-testid=settings-audio-device]')
     )
   }
   check(hitSelect, 'Tab reaches the Output device select')
