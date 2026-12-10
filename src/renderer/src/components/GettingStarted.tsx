@@ -29,7 +29,7 @@ export function GettingStarted({
       className={cx(
         'guide',
         compact
-          ? 'compact flex flex-col rounded-xl bg-bg-secondary_alt ring-1 ring-secondary ring-inset'
+          ? 'compact flex flex-col rounded-xl bg-primary_alt ring-1 ring-secondary ring-inset'
           : 'flex flex-col gap-3.5'
       )}
       aria-labelledby="guide-title"

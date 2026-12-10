@@ -2441,7 +2441,9 @@ footer .empty {
   z-index: 5;
   overflow: auto;
   padding: 0 var(--pad) 64px;
-  background: var(--bg);
+  /* Untitled neutrals only: the console's slightly blue tokens.css colours stay off Home. */
+  background: var(--color-bg-secondary_alt);
+  color: var(--color-text-primary);
 }
 .screen[data-interact='true'] {
   box-shadow: 0 0 0 2px var(--color-border-brand);
@@ -2472,6 +2474,9 @@ footer .empty {
 .decks {
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
+}
+.home {
+  scrollbar-color: var(--color-bg-quaternary) transparent;
 }
 
 /* After a pointer press the ring stays off buttons; Tab brings it back (main.tsx, operator only).
