@@ -767,6 +767,8 @@ main {
 .left {
   background: var(--bc-card);
   container: decks / inline-size;
+  /* A short window (a small pop-out) scrolls the panel instead of squeezing the list to nothing. */
+  overflow-y: auto;
 }
 .stage-col {
   background: var(--bg);
@@ -816,7 +818,7 @@ main {
 }
 .decks {
   flex: 1;
-  min-height: 0;
+  min-height: 96px;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -2278,19 +2280,9 @@ footer .empty {
     display: block;
   }
 }
-.prepare-address input {
-  width: 100%;
-  height: var(--h-md);
-  padding: 0 12px;
-  font: 400 14px var(--font-mono);
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-}
-.prepare-address input:disabled {
-  color: var(--text-3);
-  border: 1px dashed var(--line-hi);
+/* The disabled toolbar button keeps a drawn outline (its ring is off). */
+.prepare-bar .prepare-icon:disabled {
+  border: 1px solid var(--line);
 }
 .prepare-more {
   position: relative;
@@ -2375,84 +2367,6 @@ footer .empty {
   gap: 8px;
   padding: 8px 16px 0;
 }
-.prepare-seg {
-  display: inline-flex;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  overflow: hidden;
-}
-.prepare-segbtn {
-  height: var(--h-sm);
-  min-width: 56px;
-  padding: 0 12px;
-  font: 600 14px var(--font-sans);
-  color: var(--text-2);
-  background: var(--panel);
-  border: 0;
-  cursor: pointer;
-}
-.prepare-segicon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  padding: 0;
-}
-.prepare-segpct {
-  min-width: 64px;
-  font-variant-numeric: tabular-nums;
-}
-.prepare-segbtn:disabled {
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.prepare-segbtn + .prepare-segbtn {
-  border-left: 1px solid var(--edge);
-}
-.prepare-segbtn:hover {
-  background: var(--raised);
-}
-.prepare-segbtn:focus-visible,
-.prepare-togglebtn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-/* Fit and Interact toggles: pressed = filled accent plus the word On, so state is not colour alone. */
-.prepare-togglebtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-sm);
-  padding: 0 12px;
-  font: 600 14px var(--font-sans);
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  cursor: pointer;
-  transition:
-    background-color 0.12s,
-    border-color 0.12s,
-    color 0.12s;
-}
-.prepare-togglebtn svg {
-  flex: none;
-}
-.prepare-togglebtn:hover:not(:disabled) {
-  background: var(--raised);
-}
-.prepare-togglebtn[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.prepare-togglebtn[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--accent-soft-hi);
-}
-.prepare-togglebtn:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
 .prepare-zoomlabel {
   display: inline-flex;
   align-items: center;
@@ -2466,12 +2380,6 @@ footer .empty {
 }
 .prepare-interact {
   margin-left: auto;
-}
-.prepare-togglestate {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 12px;
 }
 .prepare-released {
   margin-left: 12px;

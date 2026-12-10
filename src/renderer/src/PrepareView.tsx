@@ -1,17 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  EllipsisVertical,
-  House,
-  LogOut,
-  Minus,
-  MousePointerClick,
-  Plus,
-  RotateCw,
-  TriangleAlert,
-  X
-} from 'lucide-react'
 import { slideUrl } from '../../shared/ipc'
 import type { ProgramState } from '../../shared/program'
 import type { DeckMeta } from '../../shared/types'
@@ -24,19 +11,26 @@ import {
   type WebNavState,
   type WebStatus
 } from '../../shared/web'
-import { StatusTag } from './components/StatusTag'
-import { Button } from './components/ui/button'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from './components/ui/dropdown-menu'
-import { Tip } from './components/ui/tooltip'
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CursorClick01,
+  DotsVertical,
+  HomeLine,
+  LogOut01,
+  Minus,
+  Plus,
+  RefreshCw01,
+  XClose,
+  type IconComponent
+} from './components/icons'
+import { Button } from './components/ui-v2/base/buttons/button'
+import { Dropdown } from './components/ui-v2/base/dropdown/dropdown'
+import { InputBase, TextField } from './components/ui-v2/base/input/input'
+import { ButtonWithTooltip } from './components/ui-v2/button-with-tooltip'
+import { cx } from './components/ui-v2/cx'
+import { StatusBadge } from './components/ui-v2/status-badge'
 import { StreamLayer } from './components/StreamLayer'
 import {
   errorMessage,
@@ -111,6 +105,45 @@ function useDpr(): number {
 
 const SIGN_OUT_CONFIRM = 'Sign out of all websites on this PC? Web decks will reload.'
 
+/** A toggle that is on: brand tint, as the mixer's toggles, besides its aria-pressed. */
+const PRESSED =
+  'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
+
+/**
+ * One square toolbar button. The tooltip says what it does; a disabled button takes no hover,
+ * so its reason sits on a wrapper.
+ */
+function NavButton({
+  label,
+  title,
+  icon,
+  disabled = false,
+  onPress
+}: {
+  label: string
+  title: string
+  icon: IconComponent
+  disabled?: boolean
+  onPress: () => void
+}): React.JSX.Element {
+  return (
+    <span className="inline-flex" title={disabled ? title : undefined}>
+      <ButtonWithTooltip
+        size="xs"
+        color="secondary"
+        // The disabled outline is drawn by `.prepare-icon:disabled` (app.css).
+        className="prepare-icon disabled:ring-0"
+        aria-label={label}
+        tooltip={disabled ? undefined : title}
+        tooltipPlacement="bottom"
+        iconLeading={icon}
+        isDisabled={disabled}
+        onPress={onPress}
+      />
+    </span>
+  )
+}
+
 /**
  * Prepare window (route `#/prepare?deck=<id>`): opens a web deck's page in a
  * preview with the canvas aspect so the operator can sign in and set the page up
@@ -130,7 +163,6 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   const [nav, setNav] = useState<WebNavState | null>(null)
   const [focused, setFocused] = useState(false)
   const [edited, setEdited] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [box, setBox] = useState({ width: 0, height: 0 })
   const [zoomState, setZoomState] = useState(readZoom)
   const { mode, zoom: previewZoom } = zoomState
@@ -544,9 +576,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
     )
   }
 
-  const closeMenu = (): void => setMenuOpen(false)
   const signOut = (): void => {
-    closeMenu()
     if (!window.confirm(SIGN_OUT_CONFIRM)) return
     setAddressNote(null)
     run(api.signOutWeb())
@@ -555,7 +585,6 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   const zoom = nav?.zoom ?? deck?.web?.zoom ?? 1
   const zoomText = zoomLabel(zoom)
   const chooseZoom = (z: number): void => {
-    closeMenu()
     setAddressNote(null)
     // Main decides (live and not frozen is refused); its message shows in the note.
     run(api.setWebZoom(deckId, z))
@@ -588,56 +617,39 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
   return (
     <main className="prepare">
       <div className="prepare-bar" role="toolbar" aria-label="Web page">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="prepare-icon"
-          aria-label="Back"
+        <NavButton
+          label="Back"
           title={live ? 'Locked while on air' : canBack ? 'Back' : 'No earlier page'}
+          icon={ArrowLeft}
           disabled={live || !canBack}
-          onClick={() => run(api.navWeb(deckId, 'back'))}
-        >
-          <ArrowLeft size={16} strokeWidth={2.25} aria-hidden="true" />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="prepare-icon"
-          aria-label="Forward"
+          onPress={() => run(api.navWeb(deckId, 'back'))}
+        />
+        <NavButton
+          label="Forward"
           title={live ? 'Locked while on air' : canForward ? 'Forward' : 'No later page'}
+          icon={ArrowRight}
           disabled={live || !canForward}
-          onClick={() => run(api.navWeb(deckId, 'forward'))}
-        >
-          <ArrowRight size={16} strokeWidth={2.25} aria-hidden="true" />
-        </Button>
+          onPress={() => run(api.navWeb(deckId, 'forward'))}
+        />
         {loading ? (
-          <Button
-            variant="outline"
-            size="icon-sm"
-            className="prepare-icon"
-            aria-label="Stop loading"
+          <NavButton
+            key="stop"
+            label="Stop loading"
             title="Stop loading"
-            onClick={() => run(api.stopWeb(deckId))}
-          >
-            <X size={16} strokeWidth={2.25} aria-hidden="true" />
-          </Button>
+            icon={XClose}
+            onPress={() => run(api.stopWeb(deckId))}
+          />
         ) : (
-          <Button
-            variant="outline"
-            size="icon-sm"
-            className="prepare-icon"
-            aria-label="Reload"
+          <NavButton
+            key="reload"
+            label="Reload"
             title={live ? 'Reload (on air: the output goes to HOLD first)' : 'Reload'}
-            onClick={() => run(api.reloadWeb(deckId))}
-          >
-            <RotateCw size={16} strokeWidth={2.25} aria-hidden="true" />
-          </Button>
+            icon={RefreshCw01}
+            onPress={() => run(api.reloadWeb(deckId))}
+          />
         )}
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="prepare-icon"
-          aria-label="Go to the deck address"
+        <NavButton
+          label="Go to the deck address"
           title={
             noHome
               ? 'Already at the deck address'
@@ -645,41 +657,42 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
                 ? 'Go to the deck address (on air: the output goes to HOLD first)'
                 : 'Go to the deck address'
           }
+          icon={HomeLine}
           disabled={noHome}
-          onClick={() => run(api.homeWeb(deckId))}
-        >
-          <House size={16} strokeWidth={2.25} aria-hidden="true" />
-        </Button>
+          onPress={() => run(api.homeWeb(deckId))}
+        />
         <form className="prepare-address" onSubmit={submitAddress}>
-          <label className="visually-hidden" htmlFor="prepare-url">
-            Web address
-          </label>
-          <input
+          <TextField
             id="prepare-url"
-            ref={urlField}
-            type="text"
-            inputMode="url"
-            spellCheck={false}
-            autoComplete="off"
-            value={shownAddress}
-            disabled={live}
+            aria-label="Web address"
             aria-describedby={addressNote ? 'prepare-note' : undefined}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            onChange={(e) => {
+            size="sm"
+            value={shownAddress}
+            isDisabled={live}
+            onChange={(v) => {
               setEdited(true)
-              setAddress(e.target.value)
+              setAddress(v)
               setAddressNote(null)
             }}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return
-              e.preventDefault()
-              setEdited(false)
-              setAddressNote(null)
-              setAddress(nav?.url ?? deck?.web?.url ?? '')
-              stage.current?.focus()
-            }}
-          />
+          >
+            <InputBase
+              ref={urlField}
+              size="sm"
+              inputMode="url"
+              spellCheck={false}
+              autoComplete="off"
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return
+                e.preventDefault()
+                setEdited(false)
+                setAddressNote(null)
+                setAddress(nav?.url ?? deck?.web?.url ?? '')
+                stage.current?.focus()
+              }}
+            />
+          </TextField>
           {loading && (
             <>
               <span className="prepare-loadbar" aria-hidden="true" />
@@ -690,37 +703,46 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
           )}
         </form>
         <div className="prepare-more">
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-            <Tip content="More" side="bottom">
-              <DropdownMenuTrigger
-                render={<Button variant="outline" size="icon-sm" className="prepare-icon" />}
-                aria-label="More"
-              >
-                <EllipsisVertical size={16} strokeWidth={2.25} aria-hidden="true" />
-              </DropdownMenuTrigger>
-            </Tip>
-            <DropdownMenuContent role="menu" aria-label="More" size="sm" side="bottom" align="end">
-              <DropdownMenuLabel id="prepare-zoom-label">
-                Page zoom (changes the output)
-              </DropdownMenuLabel>
-              {live && <DropdownMenuLabel>{ZOOM_LIVE_REFUSED}</DropdownMenuLabel>}
-              <DropdownMenuRadioGroup
-                value={String(zoom)}
-                aria-labelledby="prepare-zoom-label"
-                onValueChange={(v) => chooseZoom(Number(v))}
-              >
-                {PAGE_ZOOMS.map((z) => (
-                  <DropdownMenuRadioItem key={z} value={String(z)} disabled={live} closeOnClick>
-                    {Math.round(z * 100)}%
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem icon={<LogOut size={16} aria-hidden="true" />} onClick={signOut}>
-                Sign out of all websites
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Dropdown.Root>
+            <ButtonWithTooltip
+              size="xs"
+              color="secondary"
+              className="prepare-icon"
+              aria-label="More"
+              tooltip="More"
+              tooltipPlacement="bottom"
+              iconLeading={DotsVertical}
+            />
+            <Dropdown.Popover placement="bottom end">
+              <Dropdown.Menu aria-label="More" data-no-shortcuts="">
+                <Dropdown.Section
+                  selectionMode="single"
+                  selectedKeys={[String(zoom)]}
+                  disallowEmptySelection
+                >
+                  <Dropdown.SectionHeader className="block border-0 bg-transparent px-4 py-1 text-xs font-semibold text-quaternary">
+                    <div>Page zoom (changes the output)</div>
+                    {live && <div className="font-medium">{ZOOM_LIVE_REFUSED}</div>}
+                  </Dropdown.SectionHeader>
+                  {PAGE_ZOOMS.map((z) => (
+                    <Dropdown.Item
+                      key={z}
+                      id={String(z)}
+                      selectionIndicator="radio"
+                      isDisabled={live}
+                      onAction={() => chooseZoom(z)}
+                    >
+                      {`${Math.round(z * 100)}%`}
+                    </Dropdown.Item>
+                  ))}
+                </Dropdown.Section>
+                <Dropdown.Separator />
+                <Dropdown.Item icon={LogOut01} onAction={signOut}>
+                  Sign out of all websites
+                </Dropdown.Item>
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown.Root>
         </div>
       </div>
 
@@ -735,7 +757,9 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
       )}
 
       <div className="prepare-banner" data-state={banner ?? 'idle'} role="status">
-        {banner && banner !== 'idle' && <StatusTag kind={banner === 'live' ? 'live' : 'frozen'} />}
+        {banner && banner !== 'idle' && (
+          <StatusBadge status={banner === 'live' ? 'live' : 'frozen'} />
+        )}
         {banner && <span>{prepareBannerText(banner, interact)}</span>}
         {released && (
           <span className="prepare-released">Keyboard released. Click the page to type again.</span>
@@ -750,83 +774,78 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
 
       <div className="prepare-viewrow">
         <div
-          className="prepare-seg"
+          className="flex items-center gap-1"
           role="group"
           aria-label="Preview zoom"
           title="Preview zoom (does not change the output)"
         >
-          <button
-            type="button"
-            className="prepare-segbtn prepare-segicon"
+          <ButtonWithTooltip
+            size="xs"
+            color="secondary"
             aria-label="Zoom out preview"
-            title="Zoom out the preview (Ctrl+-). Does not change the output."
-            disabled={shownZoom <= 0.25}
-            onClick={() => stepBy(-1)}
-          >
-            <Minus size={16} strokeWidth={2.25} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="prepare-segbtn prepare-segpct"
+            tooltip="Zoom out the preview (Ctrl+-). Does not change the output."
+            iconLeading={Minus}
+            isDisabled={shownZoom <= 0.25}
+            onPress={() => stepBy(-1)}
+          />
+          <ButtonWithTooltip
+            size="xs"
+            color="secondary"
+            className="min-w-16 tabular-nums"
             aria-label={`Preview zoom ${Math.round(shownZoom * 100)}%. Click to cycle 100%, 200%, 50%, Fit.`}
-            title="Preview zoom (does not change the output). Click to cycle 100%, 200%, 50%, Fit."
-            onClick={cycle}
+            tooltip="Preview zoom (does not change the output). Click to cycle 100%, 200%, 50%, Fit."
+            onPress={cycle}
           >
-            {Math.round(shownZoom * 100)}%
-          </button>
-          <button
-            type="button"
-            className="prepare-segbtn prepare-segicon"
+            {`${Math.round(shownZoom * 100)}%`}
+          </ButtonWithTooltip>
+          <ButtonWithTooltip
+            size="xs"
+            color="secondary"
             aria-label="Zoom in preview"
-            title="Zoom in the preview (Ctrl+=). Does not change the output."
-            disabled={shownZoom >= 4}
-            onClick={() => stepBy(1)}
-          >
-            <Plus size={16} strokeWidth={2.25} aria-hidden="true" />
-          </button>
+            tooltip="Zoom in the preview (Ctrl+=). Does not change the output."
+            iconLeading={Plus}
+            isDisabled={shownZoom >= 4}
+            onPress={() => stepBy(1)}
+          />
         </div>
-        <button
-          type="button"
-          className="prepare-togglebtn"
+        <ButtonWithTooltip
+          size="xs"
+          color="tertiary"
+          className={cx(mode === 'fit' && PRESSED)}
           aria-pressed={mode === 'fit'}
-          title="Fit the whole page in the window (Ctrl+0). Preview only."
-          onClick={setFit}
+          tooltip="Fit the whole page in the window (Ctrl+0). Preview only."
+          onPress={setFit}
         >
           Fit
-        </button>
+        </ButtonWithTooltip>
         {zoomText && (
           <span
             className="prepare-zoomlabel"
             title="The zoom changes the page itself, so the output shows it too."
           >
-            <TriangleAlert size={16} strokeWidth={2.25} aria-hidden="true" />
+            <AlertTriangle size={16} aria-hidden="true" />
             {zoomText}
             <span className="visually-hidden">. It changes the output.</span>
           </span>
         )}
-        <button
+        <ButtonWithTooltip
           ref={interactButton}
-          type="button"
-          className="prepare-togglebtn prepare-interact"
+          size="xs"
+          color="tertiary"
+          className={cx('prepare-interact', interact && PRESSED)}
           aria-pressed={interact}
-          title={
+          tooltip={
             interact
               ? live
                 ? 'Interact is on: your clicks reach the audience. Esc stops.'
                 : 'Interact is on: clicks, scroll and typing go to the page. Esc releases the keyboard.'
               : 'Interact is off: you only look. Turn on to click and type in the page.'
           }
-          onClick={toggleInteract}
+          iconLeading={CursorClick01}
+          onPress={toggleInteract}
         >
-          <MousePointerClick
-            size={16}
-            fill={interact ? 'currentColor' : 'none'}
-            strokeWidth={2.25}
-            aria-hidden="true"
-          />
-          Interact
-          <span className="prepare-togglestate">{interact ? 'On' : 'Off'}</span>
-        </button>
+          {`Interact ${interact ? 'On' : 'Off'}`}
+        </ButtonWithTooltip>
       </div>
 
       <div className="prepare-wrap">
@@ -897,7 +916,7 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
         </div>
       </div>
       <div className="prepare-footer">
-        <Button variant="default" data-testid="prepare-done" onClick={done}>
+        <Button size="sm" data-testid="prepare-done" onPress={done}>
           Done
         </Button>
       </div>

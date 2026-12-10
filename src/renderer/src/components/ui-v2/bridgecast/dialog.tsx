@@ -159,6 +159,27 @@ export function DialogContent({
     []
   )
 
+  // React Aria makes the outside inert from the main window's body, also for a dialog in a
+  // pop-out: free the main window and make the pop-out's own content inert instead.
+  useEffect(() => {
+    const doc = dialog.current?.ownerDocument
+    if (!doc || doc === document) return
+    const free = (): void => {
+      if (document.body.inert) document.body.inert = false
+    }
+    free()
+    const observer = new MutationObserver(free)
+    observer.observe(document.body, { attributes: true, attributeFilter: ['inert'] })
+    const others = [...doc.body.children].filter(
+      (el) => !el.contains(dialog.current) && !(el as HTMLElement).inert
+    ) as HTMLElement[]
+    others.forEach((el) => (el.inert = true))
+    return () => {
+      observer.disconnect()
+      others.forEach((el) => (el.inert = false))
+    }
+  }, [])
+
   const eventNames = Object.keys(viewportEvents ?? {}).join()
   useEffect(() => {
     const el = dialog.current?.closest<HTMLElement>('[data-slot=dialog-viewport]')
