@@ -121,7 +121,7 @@ describe('eventSubLine', () => {
 
 describe('FILTER_LABEL', () => {
   it('labels', () => {
-    expect(FILTER_LABEL.all).toBe('Filter')
+    expect(FILTER_LABEL.all).toBe('Filters')
     expect(FILTER_LABEL.web).toBe('With web pages')
   })
 })

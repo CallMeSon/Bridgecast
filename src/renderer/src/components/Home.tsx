@@ -11,6 +11,7 @@ import {
   FILTER_LABEL,
   homeList,
   loadHomePrefs,
+  loadSingleKeys,
   saveHomePrefs,
   type HomeFilter,
   type HomePrefs,
@@ -27,12 +28,13 @@ import {
   tutorialSteps
 } from '../tutorial'
 import {
-  Check,
+  ChevronDown,
   DotsHorizontal,
   FilterLines,
   LayoutGrid01,
   Plus,
-  PresentationChart01
+  PresentationChart01,
+  SearchLg
 } from './icons'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dropdown } from './ui-v2/base/dropdown/dropdown'
@@ -45,6 +47,8 @@ import { StatusBadge } from './ui-v2/status-badge'
 import { cx } from './ui-v2/cx'
 
 interface Props {
+  /** The library has not answered yet. */
+  loading: boolean
   events: EventMeta[]
   summaries: EventSummary[]
   current: string | null
@@ -151,6 +155,7 @@ export function Home(p: Props): React.JSX.Element {
         onBack()
         return
       }
+      if (!loadSingleKeys(localStorage)) return
       const k = e.key.toLowerCase()
       if (k === '/') {
         e.preventDefault()
@@ -181,6 +186,24 @@ export function Home(p: Props): React.JSX.Element {
   })
   const mode = guideMode(steps, guideHidden, p.events.length)
   const q = query.trim()
+  const singleKeys = loadSingleKeys(localStorage)
+  // One primary per view: New event steps back when the hero already has one.
+  const newQuiet = onAir || (hasEvents && resume !== undefined)
+  const where = [
+    prefs.filter !== 'all' && `with the filter “${FILTER_ITEM[prefs.filter]}”`,
+    prefs.tab === 'archive' && 'in Archive'
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const emptyText = !hasEvents
+    ? 'No events yet. Create one to add decks.'
+    : q
+      ? `No events match “${q}”${where && ` ${where}`}.`
+      : prefs.filter !== 'all'
+        ? `No events ${where}.`
+        : prefs.tab === 'archive'
+          ? 'No archived events.'
+          : 'No events here.'
 
   // The hero's picture: first slide of the event it talks about.
   const heroEvent = onAir ? p.events.find((e) => e.id === p.airEvent) : resume
@@ -189,16 +212,22 @@ export function Home(p: Props): React.JSX.Element {
   const newButton = (
     <Button
       size="md"
-      color={onAir ? 'secondary' : 'primary'}
+      color={newQuiet ? 'secondary' : 'primary'}
       iconLeading={Plus}
       onPress={p.onNew}
+      aria-keyshortcuts={singleKeys ? 'N' : undefined}
       data-testid="home-new"
-      data-variant={onAir ? 'outline' : 'default'}
+      data-variant={newQuiet ? 'outline' : 'default'}
     >
       New event
-      <span className="ml-1 rounded bg-bg-secondary_alt px-1 text-xs text-tertiary ring-1 ring-secondary ring-inset">
-        N
-      </span>
+      {singleKeys && (
+        <span
+          aria-hidden="true"
+          className="ml-1 rounded bg-bg-secondary_alt px-1 text-xs text-tertiary ring-1 ring-secondary ring-inset"
+        >
+          N
+        </span>
+      )}
     </Button>
   )
 
@@ -276,7 +305,9 @@ export function Home(p: Props): React.JSX.Element {
         >
           {thumb(ev, 'h-13.5 w-24')}
           <span className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="en truncate text-sm font-semibold text-primary">{ev.name}</span>
+            <span title={ev.name} className="en truncate text-sm font-semibold text-primary">
+              {ev.name}
+            </span>
             {live && <StatusBadge status={kind === 'live' ? 'live' : kind} size="sm" />}
           </span>
           <span className="hidden w-24 shrink-0 text-sm text-tertiary sm:block">
@@ -318,9 +349,13 @@ export function Home(p: Props): React.JSX.Element {
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="flex items-center gap-2">
               {live && <StatusBadge status={kind === 'live' ? 'live' : kind} size="sm" />}
-              <span className="en truncate text-sm font-semibold text-primary">{ev.name}</span>
+              <span title={ev.name} className="en truncate text-sm font-semibold text-primary">
+                {ev.name}
+              </span>
             </span>
-            <span className="truncate text-xs text-tertiary">{eventSubLine(ev, s, now)}</span>
+            <span title={eventSubLine(ev, s, now)} className="truncate text-xs text-tertiary">
+              {eventSubLine(ev, s, now)}
+            </span>
           </span>
         </button>
         <span className="absolute top-4 right-4 rounded-lg bg-primary_alt">{more(ev, live)}</span>
@@ -344,6 +379,16 @@ export function Home(p: Props): React.JSX.Element {
     </ButtonGroup>
   )
 
+  // Not the first-run hero before the library answers: it would claim there are no events.
+  if (p.loading)
+    return (
+      <section className="home" aria-label="Events home" aria-busy="true" data-testid="home">
+        <p role="status" className="sr-only">
+          Loading events
+        </p>
+      </section>
+    )
+
   return (
     <section className="home" aria-label="Events home" data-testid="home">
       <div className="mx-auto flex w-full max-w-300 flex-col gap-7 pt-6">
@@ -355,7 +400,9 @@ export function Home(p: Props): React.JSX.Element {
               data-testid="home-onair"
             >
               <StatusBadge status="live" size="md" />
-              <h1 className="text-display-xs font-semibold text-primary">{airName}</h1>
+              <h1 className="text-display-xs font-semibold wrap-anywhere text-primary">
+                {airName}
+              </h1>
               <span className="text-md text-tertiary">{p.airHeadline ?? airName}</span>
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <Button
@@ -386,7 +433,9 @@ export function Home(p: Props): React.JSX.Element {
                 Continue where you left off
               </span>
               <StatusBadge status="standby" size="md" />
-              <h1 className="text-display-xs font-semibold text-primary">{resume.name}</h1>
+              <h1 className="text-display-xs font-semibold wrap-anywhere text-primary">
+                {resume.name}
+              </h1>
               <span className="text-md text-tertiary">
                 {eventSubLine(resume, sums.get(resume.id), now)}
               </span>
@@ -400,7 +449,7 @@ export function Home(p: Props): React.JSX.Element {
                   Open console
                 </Button>
                 <Button size="lg" color="secondary" onPress={() => search.current?.focus()}>
-                  Open another…
+                  Find an event
                 </Button>
               </div>
             </div>
@@ -413,8 +462,11 @@ export function Home(p: Props): React.JSX.Element {
             )}
           </div>
         ) : (
-          <div className={cx(CARD, 'flex items-center gap-8 p-6')} data-testid="home-hero">
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
+          <div
+            className={cx(CARD, 'flex flex-wrap items-center gap-8 p-6')}
+            data-testid="home-hero"
+          >
+            <div className="flex min-w-0 flex-1 basis-80 flex-col items-start gap-3">
               <p className="text-sm font-semibold text-tertiary">Welcome to</p>
               <p className="hero-title flex items-center gap-3 text-xl font-semibold text-primary">
                 <BrandMark size={40} />
@@ -430,7 +482,7 @@ export function Home(p: Props): React.JSX.Element {
               <div className="mt-3">{newButton}</div>
             </div>
             {mode !== 'off' && (
-              <div className="w-85 shrink-0 rounded-xl bg-tertiary p-5 ring-1 ring-secondary ring-inset">
+              <div className="w-85 max-w-full rounded-xl bg-tertiary p-5 ring-1 ring-secondary ring-inset">
                 <GettingStarted steps={steps} mode={mode} onHide={() => hideGuide(true)} />
               </div>
             )}
@@ -458,13 +510,35 @@ export function Home(p: Props): React.JSX.Element {
                   Show the guide again
                 </Button>
               )}
+              {hasEvents && newButton}
+            </div>
+          </div>
+
+          {/* Filter bar: search on the left, filters and view on the right. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="w-64">
+              <Input
+                ref={search}
+                size="sm"
+                type="search"
+                icon={SearchLg}
+                aria-label="Search events and decks"
+                placeholder="Search"
+                shortcut={singleKeys ? '/' : undefined}
+                value={query}
+                onChange={setQuery}
+                autoComplete="off"
+                data-testid="home-search"
+              />
+            </div>
+            <div className="flex items-center gap-3">
               <Dropdown.Root>
                 <Button
                   size="sm"
                   color="secondary"
                   iconLeading={FilterLines}
+                  iconTrailing={ChevronDown}
                   id="home-filter"
-                  aria-pressed={prefs.filter !== 'all'}
                   data-testid="home-filter"
                 >
                   {FILTER_LABEL[prefs.filter]}
@@ -472,15 +546,13 @@ export function Home(p: Props): React.JSX.Element {
                 <Dropdown.Popover placement="bottom end" className="w-48">
                   <Dropdown.Menu
                     aria-label="Filter events"
-                    onAction={(key) => choose({ filter: key as HomeFilter })}
+                    selectionMode="single"
+                    disallowEmptySelection
+                    selectedKeys={[prefs.filter]}
+                    onSelectionChange={(keys) => choose({ filter: [...keys][0] as HomeFilter })}
                   >
                     {FILTERS.map((f) => (
-                      <Dropdown.Item
-                        key={f}
-                        id={f}
-                        textValue={FILTER_ITEM[f]}
-                        icon={f === prefs.filter ? Check : undefined}
-                      >
+                      <Dropdown.Item key={f} id={f} textValue={FILTER_ITEM[f]}>
                         {FILTER_ITEM[f]}
                       </Dropdown.Item>
                     ))}
@@ -492,24 +564,12 @@ export function Home(p: Props): React.JSX.Element {
                 value={prefs.layout}
                 onChange={(layout) => choose({ layout })}
               />
-              <div className="w-64">
-                <Input
-                  ref={search}
-                  size="sm"
-                  type="search"
-                  aria-label="Search events and decks"
-                  placeholder="Search events and decks…"
-                  shortcut="/"
-                  value={query}
-                  onChange={setQuery}
-                  autoComplete="off"
-                  data-testid="home-search"
-                />
-              </div>
-              {hasEvents && newButton}
             </div>
           </div>
 
+          <p role="status" className="sr-only">
+            {list.length === 0 ? emptyText : `${list.length} events shown`}
+          </p>
           <div data-testid="home-grid">
             {list.length === 0 ? (
               <div
@@ -522,22 +582,14 @@ export function Home(p: Props): React.JSX.Element {
                   theme="modern"
                   size="lg"
                 />
-                <p className="text-sm text-tertiary">
-                  {!hasEvents
-                    ? 'No events yet. Create one to add decks.'
-                    : q
-                      ? `No events match “${q}”.`
-                      : prefs.tab === 'archive'
-                        ? 'No archived events.'
-                        : 'No events here.'}
-                </p>
+                <p className="text-sm text-tertiary">{emptyText}</p>
                 <div className="flex items-center gap-3">
                   {hasEvents && (q || prefs.filter !== 'all') && (
                     <Button size="sm" color="secondary" onPress={clearAll}>
                       Clear search and filter
                     </Button>
                   )}
-                  <Button size="sm" color={onAir ? 'secondary' : 'primary'} onPress={p.onNew}>
+                  <Button size="sm" color={newQuiet ? 'secondary' : 'primary'} onPress={p.onNew}>
                     New event
                   </Button>
                 </div>

@@ -45,4 +45,4 @@ Loading state: finding 11. Narrow widths: findings 7 and 10.
 
 ## Verdict
 
-Block: findings 1 and 2 are HIGH. Nothing here is implemented; the owner chooses.
+Findings 1 to 11 (all HIGH and MEDIUM) are fixed in PR #69 at the owner's request; not verified in the running app. Findings 12 to 15 (LOW) are open. Locations above refer to the code before the fixes.

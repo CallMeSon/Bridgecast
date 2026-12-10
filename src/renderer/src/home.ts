@@ -6,7 +6,7 @@ export type HomeFilter = 'all' | 'live' | 'web' | 'empty'
 export const RECENT_MAX = 12
 
 export const FILTER_LABEL: Record<HomeFilter, string> = {
-  all: 'Filter',
+  all: 'Filters',
   live: 'On air',
   web: 'With web pages',
   empty: 'No decks yet'
@@ -108,6 +108,25 @@ export interface HomePrefs {
   filter: HomeFilter
   layout: HomeLayout
 }
+const SINGLE_KEYS_KEY = 'single-key-shortcuts'
+
+/** Whether N and / work on Home (WCAG 2.1.4: single-key shortcuts can be turned off). */
+export function loadSingleKeys(storage: Pick<Storage, 'getItem'> | null): boolean {
+  try {
+    return storage?.getItem(SINGLE_KEYS_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export function saveSingleKeys(storage: Pick<Storage, 'setItem'> | null, on: boolean): void {
+  try {
+    storage?.setItem(SINGLE_KEYS_KEY, on ? 'on' : 'off')
+  } catch {
+    // Blocked storage: the choice just is not kept.
+  }
+}
+
 const PREFS_KEY = 'home-view'
 export const DEFAULT_HOME_PREFS: HomePrefs = { tab: 'recent', filter: 'all', layout: 'grid' }
 

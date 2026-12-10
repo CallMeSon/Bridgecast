@@ -35,7 +35,7 @@ export function GettingStarted({
       aria-labelledby="guide-title"
       data-testid="guide"
     >
-      <div className={cx('flex items-center gap-3', compact && 'h-13 px-4')}>
+      <div className={cx('flex items-center gap-3', compact && 'min-h-13 flex-wrap px-4 py-2')}>
         <h2 id="guide-title" className="text-sm font-semibold text-primary">
           Getting started
         </h2>
@@ -45,7 +45,9 @@ export function GettingStarted({
           </span>
         )}
         {compact && next && (
-          <span className="min-w-0 flex-1 truncate text-sm text-secondary">Next: {next.title}</span>
+          <span title={next.title} className="min-w-0 flex-1 truncate text-sm text-secondary">
+            Next: {next.title}
+          </span>
         )}
         {compact && (
           <>
