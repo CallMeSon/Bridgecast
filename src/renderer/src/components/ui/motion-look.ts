@@ -27,6 +27,13 @@ const reduced = (): boolean =>
 /** True when the system or the app asks for reduced motion. */
 export const useReducedMotion = (): boolean => useSyncExternalStore(subscribe, reduced)
 
+/** Toast: rises 4 px, leaves faster than it came and takes no press while leaving. */
+export const TOAST = {
+  initial: { opacity: 0, y: 4 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, pointerEvents: 'none', transition: { duration: 0.12 } }
+} as const
+
 /** Banner enter and leave: opacity and a 4 px slide, never a height (the Program monitor must not resize). */
 export const BANNER = {
   initial: { opacity: 0, y: -4 },

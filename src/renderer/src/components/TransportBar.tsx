@@ -18,6 +18,8 @@ import {
 import type { LiveDeckTarget } from './live-deck-sound'
 import { LiveDeckSound } from './LiveDeckSound'
 import { positionParts } from './transport'
+import { AnimatePresence, MotionDiv } from './ui/motion'
+import { TOAST } from './ui/motion-look'
 import { Button } from './ui-v2/base/buttons/button'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
@@ -334,34 +336,38 @@ export function TransportBar({
         </>
       )}
 
-      {toast && state.black && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-testid="black-toast"
-          className="fixed z-40 flex items-center gap-3 rounded-xl bg-primary_alt px-3.5 py-2 text-xs font-medium text-primary shadow-lg ring-1 ring-secondary_alt"
-          style={{
-            position: 'absolute',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            bottom: 'calc(100% + var(--meta-h) + var(--zoom-h) + 16px)'
-          }}
-        >
-          <span>Black on air. The audience sees black.</span>
-          <Button
-            size="xs"
-            color="secondary"
-            onPressStart={headerPressStart}
-            onPress={headerPress(() => {
-              setToast(false)
-              onAction({ type: 'toggleBlack' })
-            })}
+      <AnimatePresence>
+        {toast && state.black && (
+          <MotionDiv
+            key="black-toast"
+            {...TOAST}
+            role="status"
+            aria-live="polite"
+            data-testid="black-toast"
+            className="fixed z-40 flex items-center gap-3 rounded-xl bg-primary_alt px-3.5 py-2 text-xs font-medium text-primary shadow-lg ring-1 ring-secondary_alt"
+            style={{
+              position: 'absolute',
+              left: '50%',
+              x: '-50%',
+              bottom: 'calc(100% + var(--meta-h) + var(--zoom-h) + 16px)'
+            }}
           >
-            <span>Undo</span>
-            <KeyHint>B</KeyHint>
-          </Button>
-        </div>
-      )}
+            <span>Black on air. The audience sees black.</span>
+            <Button
+              size="xs"
+              color="secondary"
+              onPressStart={headerPressStart}
+              onPress={headerPress(() => {
+                setToast(false)
+                onAction({ type: 'toggleBlack' })
+              })}
+            >
+              <span>Undo</span>
+              <KeyHint>B</KeyHint>
+            </Button>
+          </MotionDiv>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

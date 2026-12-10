@@ -140,6 +140,16 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 `@untitledui/icons` free set only (line, 24 px grid, stroke 2) across all UI v2 code, imported through `src/renderer/src/components/icons/`; no second icon pack. Sizes by role (`ICON_SIZE`): 20 px in standard buttons, 16 px in xs buttons, tabs, menu rows and dense rows, 12 px in sm badges and tab close, 14 px in md badges, 24 px in the icon gallery. Live state uses a filled shape or badge, never an icon weight change. When the free Untitled set has no suitable match, add a custom SVG in Untitled style (`viewBox 0 0 24 24`, `fill none`, `stroke currentColor`, `strokeWidth 2`, round caps and joins; API: `size` default 24, `color`, `className`, `aria-hidden`) in `src/renderer/src/components/icons/custom/`, one file per icon, re-exported from `components/icons/`, shown in the icon gallery next to its nearest Untitled neighbour at 16 / 20 / 24 px light and dark, and approved by the owner. Phosphor (`@phosphor-icons/react`) and `lucide-react` are banned in UI v2 code (guard test); legacy files outside UI v2 keep Phosphor until Phase 6 cleanup. Icon-only controls carry an `aria-label` and a tooltip.
 
+## Motion
+
+- Enter 120 to 200 ms, ease-out (`MOTION_MS`, `EASE`). Exit faster than enter, or instant.
+- Opacity plus a 4 to 8 px slide or a 0.96 to 1 scale. No bounce, no spring, no animated blur.
+- Reduce motion (OS or app setting): no movement. `animate-in` / `animate-out` are switched off globally in `styles/main.css`.
+- No animation delays focus, a key or a show command. Escape closes at once.
+- Never animate Program, the monitor, output windows, network or HDMI output, video playback or an on-air slide change (Cut / Fade is its own contract).
+- Where: popovers and menus fade and scale in; dialogs fade the scrim and scale the box; the Black toast and banners enter and fade out; slide thumbnails and the dock panel body fade in; the Layout preview fades a changed slot.
+- CSS and `tw-animate-css` first; `motion` only through `components/ui/motion.tsx`.
+
 ## Do not
 
 - **No arbitrary Tailwind values** (such as `p-[13px]`, `text-[15px]`, `rounded-[10px]`) — use the Untitled spacing, type, and radius tokens (guard test).
