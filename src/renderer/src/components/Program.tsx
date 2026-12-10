@@ -3,7 +3,7 @@ import type { DeckAudio } from '../../../shared/audio-levels'
 import { zoomApplies, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
 import type { PrepareInput } from '../../../shared/web'
-import { isZoomed, zoomTransform } from '../../../shared/zoom'
+import { isZoomed, viewRect, zoomTransform } from '../../../shared/zoom'
 import { errorMessage, INTERACTING_TEXT, outputSource, tally } from '../model'
 import { listenOperatorWindows } from '../operator-windows'
 import { useDensity } from '../use-density'
@@ -24,6 +24,7 @@ import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
 import { StatusBadge } from './ui-v2/status-badge'
 import { ZoomControls } from './ZoomControls'
+import { ProgramZoomMinimap } from './ui-v2/bridgecast/program-zoom-toolbar'
 
 /**
  * The Program column: title row with the state tag, the monitor fitted to its canvas
@@ -92,6 +93,8 @@ export function Program({
   // Only the live slide zooms; the KV and STANDBY stay whole (and the controls rest).
   const zoomOn = zoomApplies(state)
   const zoomed = zoomOn && isZoomed(state.zoom)
+  const { x, y, w: width, h: height } = viewRect(state.zoom)
+  const zoomRect = { x, y, width, height }
   // A take (the reducer resets the zoom with it) or the KV changes the zoom without motion.
   const zoomCut = useInstantZoom(state.take, zoomOn)
   const screen = useRef<HTMLDivElement>(null)
@@ -245,8 +248,18 @@ export function Program({
               )}
             </div>
           </div>
-          <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
+          {zoomed && (
+            <ProgramZoomMinimap
+              viewportRect={zoomRect}
+              className="absolute top-2 left-2 z-10"
+            />
+          )}
         </div>
+      </div>
+      <div
+        className={cx('pgm-zoom-row flex flex-none justify-end pt-2', compact ? 'px-3' : 'px-4')}
+      >
+        <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
       </div>
 
       {monitor.on && (

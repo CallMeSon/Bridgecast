@@ -132,29 +132,6 @@ header > .evtabs {
   scrollbar-width: none;
   /* scroll-padding is set per selection in EventTabs: it clears the on-air tab on its side only. */
 }
-.tab-overflow {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  color: var(--text-2);
-}
-.tab-overflow:hover,
-.tab-overflow[aria-expanded='true'] {
-  background: var(--raised);
-  color: var(--text);
-}
-.tab-overflow:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-.tab-menu .tn {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .otab {
   display: flex;
   align-items: center;
@@ -1644,11 +1621,6 @@ main {
   align-items: center;
   gap: 8px;
 }
-.controls-extra .cbtn {
-  min-width: 0;
-  width: 100%;
-  justify-content: center;
-}
 @container side (max-width: 319px) {
   .controls-extra kbd {
     display: none !important;
@@ -1659,28 +1631,6 @@ main {
   .up-next-panel .controls-extra kbd {
     display: inline-flex !important;
   }
-}
-.cbtn {
-  height: var(--h-sm);
-  padding: 0 12px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--raised);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-  font-size: 14px;
-  white-space: nowrap;
-}
-.cbtn:hover:not(:disabled) {
-  background: var(--raised-hi);
-}
-.cbtn:disabled {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
 }
 
 /* Segmented control (mock): a raised track, the chosen segment lifts to the panel colour
@@ -2082,82 +2032,14 @@ footer .empty {
   }
 }
 
-/* behaviour wave: action error notice, save note, frozen on-air marks */
-.action-error .ph {
-  flex: none;
-  margin-top: 1px;
-}
-.action-error .txt {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.action-error [data-slot='button'] {
-  flex: none;
-}
-
-/* Update popover: anchored under the header at the right edge. Compact, at most 420px. */
-.update-banner > .ph {
-  margin-top: 2px;
-  color: var(--accent-ink);
-}
-.update-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.update-title {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.update-detail,
-.update-reason {
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.update-detail {
-  color: var(--text-2);
-}
-.update-reason {
-  font-weight: 600;
-}
-.update-more {
-  margin-top: 4px;
-}
-.update-notes-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-ink);
-}
-.update-notes-toggle:hover {
-  text-decoration: underline;
-}
-.update-notes-toggle svg {
-  transition: transform 0.15s var(--ease-out);
-}
-.update-notes-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
+/* Release notes list inside the update popover. */
 .update-notes {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-2);
 }
 .update-notes-line[data-kind='heading'] {
@@ -2168,40 +2050,6 @@ footer .empty {
   content: '•';
   margin-right: 6px;
   color: var(--text-3);
-}
-.update-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-}
-/* The three controls stay on one row at normal widths; they only wrap when the popover
-   itself becomes too narrow (a narrow right panel or a small window). */
-.update-actions {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-:root[data-reduce-motion] .update-notes-toggle svg {
-  transition: none;
-}
-.save-note {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 30;
-  padding: 8px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  color: var(--text);
-  font-size: 12px;
-  pointer-events: none;
-}
-.save-note:empty {
-  display: none;
 }
 /* Prepare window (PrepareView.tsx): toolbar, on-air banner, page preview in the canvas aspect. */
 .prepare {
@@ -2417,11 +2265,6 @@ footer .empty {
   flex: none;
   font: 500 14px var(--font-mono);
   color: var(--text);
-}
-.action-error .actions {
-  flex: none;
-  display: flex;
-  gap: 8px;
 }
 
 :root[data-reduce-motion] .gear {

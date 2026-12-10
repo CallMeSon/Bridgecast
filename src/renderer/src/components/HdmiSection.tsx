@@ -5,7 +5,7 @@ import { NO_SECOND_DISPLAY, displayText, type DisplayInfo } from '../../../share
 import { errorMessage, hdmiBadge, hdmiStatusText } from '../model'
 import { Switch } from './Switch'
 import { PopStatus } from './ui-v2/patterns/pop-status'
-import { Select } from './ui/select'
+import { SelectField } from './ui-v2/patterns/select-field'
 
 interface Props {
   hdmi: HdmiSettings
@@ -61,18 +61,16 @@ export function HdmiSection({ hdmi, displays, status, onSaved }: Props): React.J
         />
       </div>
 
-      <PopStatus
-        id="hdmi-message"
-        tone={blocked ? 'warn' : tone}
-        testId="hdmi-message"
-      >
+      <PopStatus id="hdmi-message" tone={blocked ? 'warn' : tone} testId="hdmi-message">
         {blocked ? NO_SECOND_DISPLAY : hdmiStatusText(status, hdmi)}
       </PopStatus>
 
       <div className="field">
-        <label htmlFor="hdmi-display">Target display</label>
-        <Select
+        <label id="hdmi-display-label">Target display</label>
+        <SelectField
           id="hdmi-display"
+          aria-labelledby="hdmi-display-label"
+          data-testid="hdmi-display"
           value={selected === null ? '' : String(selected)}
           disabled={busy || !hasSecond}
           onValueChange={(v) => void save({ enabled: hdmi.enabled, displayId: Number(v) })}

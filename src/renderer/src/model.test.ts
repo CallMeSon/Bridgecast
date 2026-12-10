@@ -219,6 +219,8 @@ describe('keyToAction', () => {
     expect(keyToAction({ key: 'k', repeat: true, target: body })).toBeNull()
     expect(keyToAction({ key: 'k', ctrlKey: true, target: body })).toBeNull()
     expect(keyToAction({ key: 'x', target: body })).toBeNull()
+    const inList = { tagName: 'DIV', closest: (s: string) => s.includes('[role=listbox]') } as never
+    expect(keyToAction({ key: ' ', target: inList })).toBeNull()
   })
   it('maps D to nextDeck and Shift+D to prevDeck, Shift decides not the case', () => {
     expect(keyToAction({ key: 'd', target: body })).toEqual({ type: 'nextDeck' })
@@ -392,7 +394,8 @@ describe('outputSource with a native slide show', () => {
     deckId,
     poster,
     paused,
-    take: 9
+    take: 9,
+    fit: 'fit'
   })
   it('a live native deck is the desktop capture, the PNG of the same slide as poster', () => {
     expect(outputSource({ ...initialState, shown, take: 9 })).toEqual(stream(false))

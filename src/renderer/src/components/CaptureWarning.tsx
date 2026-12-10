@@ -1,7 +1,7 @@
-import { CircleAlert } from 'lucide-react'
-import { captureWarningText, type WebCaptureWarning } from '../../../shared/web'
-import { AlertTitle } from './ui/alert'
 import { AnimatePresence } from 'motion/react'
+import { captureWarningText, type WebCaptureWarning } from '../../../shared/web'
+import { AlertTriangle } from './icons'
+import { BANNER_PLACE } from './ui-v2/patterns/alert'
 import { MotionAlert } from './ui/motion'
 import { BANNER } from './ui/motion-look'
 
@@ -32,21 +32,14 @@ export function CaptureWarning({
         <MotionAlert
           key="capture-warning"
           {...BANNER}
-          variant="banner"
-          className="action-error"
-          role="alert"
+          tone="warning"
+          className={BANNER_PLACE}
           data-testid="capture-warning"
-        >
-          <CircleAlert className="ph" size={20} />
-          <div className="txt">
-            {texts.map((t) => (
-              <AlertTitle key={t}>{t}</AlertTitle>
-            ))}
-            {extraTexts.map((t) => (
-              <AlertTitle key={t}>{t}</AlertTitle>
-            ))}
-          </div>
-        </MotionAlert>
+          icon={AlertTriangle}
+          title={[...texts, ...extraTexts].map((t) => (
+            <div key={t}>{t}</div>
+          ))}
+        />
       )}
     </AnimatePresence>
   )

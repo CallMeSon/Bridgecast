@@ -11,6 +11,8 @@ export const STREAM_OPEN_TIMEOUT_MS = 5000
  * an ended track; a pause takes a fresh one). A slide show's still is taken only at a pause.
  */
 export const STILL_COPY_MS = 1000
+/** How long `reopen` holds the still before capturing, so every window has let go. */
+export const STREAM_REOPEN_MS = 700
 
 export interface CaptureEntry {
   key: number
@@ -94,6 +96,10 @@ export class StreamCapture {
   private unwatch: (() => void) | null = null
   /** The visible capture's track ended (its <video> is gone). */
   private shownGone = false
+  /** A `reopen` that waits for the pause to end. */
+  private stale = false
+  /** Bumped by `reopen`: a capture still opening from before it is of the old size. */
+  private era = 0
   private readonly tap: FrameTap
 
   constructor(private readonly host: CaptureHost) {
@@ -126,6 +132,7 @@ export class StreamCapture {
   capture(): void {
     if (!this.alive) return
     this.clearRetry()
+    const era = this.era
     // A source id or getUserMedia that never answers must not stop the retries.
     let settled = false
     const timer = setTimeout(() => {
@@ -145,7 +152,7 @@ export class StreamCapture {
     }
     this.host.open().then(
       (stream) => {
-        if (!settle() || !this.alive) {
+        if (!settle() || !this.alive || era !== this.era) {
           stopStream(stream)
           return
         }
@@ -171,6 +178,34 @@ export class StreamCapture {
     )
   }
 
+  /**
+   * Stops every capture, holds the still, then captures again. Chromium runs one tab capture
+   * per page for all windows, in the size of the request that opened it: all of them must let
+   * go before one can ask for a new size. A held frame (Freeze, HOLD) waits for the resume.
+   */
+  reopen(): void {
+    if (!this.alive) return
+    this.stale = this.host.paused()
+    if (this.stale) return
+    const v = this.shown !== null ? this.videos.get(this.shown) : undefined
+    if (v) this.copyNow(v)
+    this.unwatch?.()
+    this.unwatch = null
+    this.host.sound(null)
+    this.era++
+    this.openTimers.forEach(clearTimeout)
+    this.openTimers.clear()
+    for (const e of [...this.entries]) this.drop(e.key)
+    this.shown = null
+    this.shownGone = true
+    this.emit()
+    this.clearRetry()
+    this.retry = setTimeout(() => {
+      this.retry = null
+      this.capture()
+    }, STREAM_REOPEN_MS)
+  }
+
   /** The <video> of an entry is in the DOM: play it (first frame callback registered before play). */
   bind(key: number, v: HTMLVideoElement): void {
     this.videos.set(key, v)
@@ -190,6 +225,10 @@ export class StreamCapture {
 
   /** Pause holds the visible frame; resuming shows the newest capture that has a frame. */
   setPaused(paused: boolean): void {
+    if (!paused && this.stale) {
+      this.reopen()
+      return
+    }
     if (!paused) {
       const newest = [...this.entries].reverse().find((e) => this.framed.has(e.key))
       if (newest && newest.key !== this.shown) {

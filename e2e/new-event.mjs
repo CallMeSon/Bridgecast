@@ -140,7 +140,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     )
     // Escape with the list open closes only the list (Base UI, no guard of ours).
     await win.getByTestId('new-event-canvas').click()
-    const openList = win.locator('[data-slot=select-content][data-open]')
+    const openList = win.locator('[role=listbox]')
     await openList.waitFor()
     await win.keyboard.press('Escape')
     await openList.waitFor({ state: 'detached' })

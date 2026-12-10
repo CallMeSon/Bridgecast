@@ -9,6 +9,7 @@
   - Live, a page cannot open pop-ups or ask for camera, microphone, location or notifications; downloads are cancelled; the page blocks ads and trackers (`PPT_ADBLOCK=0` turns it off). The page is one normal browser profile for the whole machine; "Sign out of all websites" is refused while a page is on air.
   - The page zoom (50% to 200%) changes the page itself, is saved per deck, and is refused while the page is live and not frozen.
   - Switching event or opening Home leaves a live web page on air. Needs the network, so it is the only part of a show that does. Known limits: a captured page has no focus (`document.hasFocus()` is false), DRM video does not play, and on Windows a page window clamped below the canvas size shows a warning above Program.
+  - A Canvas change while a page is open resizes the page and its capture follows: no reopen, and the old size is never kept. A web deck has no Fit, Fill or Stretch: the page is Canvas-sized.
 - Code: src/main/web, src/shared/web.ts, src/renderer/src/web-pages.ts, src/renderer/src/stream.ts, src/renderer/src/stream-capture.ts, src/renderer/src/components/AddWebDialog.tsx, src/renderer/src/components/WebPrecapture.tsx
 - Tests:
   - src/main/web/web-host.test.ts
@@ -21,6 +22,8 @@
   - e2e/web.mjs › "switching event keeps the live web page on air"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
+- Changed:
+  - 2026-12-11 (owner): a live page's capture follows a Canvas change
 
 ### F-032 Web page HOLD
 - Status: active

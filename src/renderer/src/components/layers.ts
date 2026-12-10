@@ -66,7 +66,7 @@ export function layerFor(
       poster: media.poster,
       paused: media.paused,
       take: media.take,
-      fit: 'stretch'
+      fit: media.fit ?? 'stretch'
     }
   }
   const id = `v:${media.url}#${media.take}`

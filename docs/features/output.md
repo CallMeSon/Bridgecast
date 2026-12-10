@@ -64,12 +64,15 @@
   - AC-015.6 Given the slide strip and the Up next card, then their thumbnails stay Fit regardless of the deck's display mode. [none]
   - AC-015.7 Given a web deck is selected, then Deck settings offers no Display mode (its page viewport is the canvas). [none]
   - AC-015.8 Given a deck saved by an older build without a fit value, then it plays Fit. [none]
+  - AC-015.9 Given a PPT deck in Native playback, then its captured slide show follows the deck's Fit, Fill or Stretch like a still slide (Fit by default); the show window is the slides' shape inside 1920×1080, or a whole multiple of it when the canvas is larger and the primary screen holds it. On macOS the cropped capture stays Fit. [none]
 - Code: src/renderer/src/components/deck-fit.ts, src/renderer/src/components/DeckSettings.tsx, src/renderer/src/components/SlideLayers.tsx
 - Tests:
   - src/renderer/src/layers.test.ts
   - e2e/smoke.mjs › "KV on: the top layer is data-fit="fit" though the deck is Stretch"
 - Manual: docs/test-checklist.md › "Canvas dan Fit"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
+- Changed:
+  - 2026-12-11 (owner): Display mode also applies to PowerPoint's own playback, which was always stretched to the canvas
 
 ### F-016 OMT network output
 - Status: active
@@ -143,6 +146,7 @@
   - AC-021.7 Given the KV is on air, then zoom does not apply (the output shows no transform) while the zoom value is kept and returns when the KV is off. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
   - AC-021.8 Given a pan arrow, then a short press moves the view by half the visible window, and a press held past 220 ms pans smoothly at 0.6 visible windows per second. [none]
   - AC-021.9 Given STANDBY (nothing shown), when a zoom action arrives, then it is ignored; Off air has already reset the zoom to 1× with no transform. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
+  - AC-021.10 Given the Program monitor, then the zoom controls sit under the preview, never over the picture, so an Interact click anywhere on the picture reaches the page. [none]
 - Code: src/renderer/src/components/ZoomControls.tsx, src/shared/zoom.ts, src/shared/pan-hold.ts, src/renderer/src/use-instant-zoom.ts, src/renderer/src/use-monitor-zoom.ts
 - Tests:
   - src/shared/zoom.test.ts
@@ -151,6 +155,8 @@
   - e2e/smoke.mjs › "Pan right is disabled at the right edge"
 - Manual: docs/test-checklist.md › "Zoom (HDMI dan monitor)"
 - Spec: docs/superpowers/specs/2026-11-20-realtime-zoom-design.md
+- Changed:
+  - 2026-12-11 (owner): zoom controls moved off the preview to a row under it; the minimap stays on the picture
 
 ### F-048 HDMI desktop guard (Linux GNOME)
 - Status: active
