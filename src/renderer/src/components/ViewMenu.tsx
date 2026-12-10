@@ -1,15 +1,31 @@
 import { useRef, useState } from 'react'
-import { LayoutAlt01, RefreshCcw01 } from './icons'
+import { ChevronDown, LayoutAlt01, RefreshCcw01 } from './icons'
 import { PANELS, type PanelId } from '../dock/panels'
 import { NEWER } from '../dock/saved-layouts'
+import type { Timeline } from '../dock/templates'
 import { Button } from './ui-v2/base/buttons/button'
-import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
+import { Checkbox } from './ui-v2/base/checkbox/checkbox'
+import { RadioButton, RadioGroup } from './ui-v2/base/radio-buttons/radio-buttons'
+import { Select } from './ui-v2/base/select/select'
+import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
+import { MenuItem, MenuList, MenuShell } from './ui-v2/bridgecast/menu'
+import { LayoutDialog } from './LayoutDialog'
 
 export interface LayoutItem {
   id: string
   name: string
   kind: 'preset' | 'saved'
   broken: boolean
+}
+
+/** One slot of the screen as fractions of the dock area. */
+export interface PreviewSlot {
+  groupId: string
+  views: string[]
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 export interface ViewMenuProps {
@@ -19,150 +35,234 @@ export interface ViewMenuProps {
   onSaveAs(): void
   onSaveChanges(): void
   onRename(): void
-  /** A broken layout row also lands here: it can only be deleted. */
+  /** A broken layout also lands here: it can only be deleted. */
   onDelete(id: string): void
   /** Panels now on screen. */
   open: ReadonlySet<PanelId>
-  /** Shows a panel: a closed one reopens at its default place, an open one comes to the front. */
-  onChoosePanel(id: PanelId): void
+  /** Shows a closed panel or closes an open one. */
+  onTogglePanel(id: PanelId, on: boolean): void
+  slots: PreviewSlot[]
+  /** Where the timeline is; null: there is none. */
+  timeline: Timeline | null
+  onTimeline(to: Timeline): void
   /** The layout the screen started from, with "(modified)" when it moved away (tooltip). */
   sourceName: string
   /** Puts the layout it started from back (after the confirm). */
   onReset(): void
+  /** The dialog opens (the screen is remembered) and closes with Cancel (it is put back). */
+  onOpen(): void
+  onCancel(): void
+}
+
+const titleOf = (id: string): string => PANELS.find((p) => p.id === id)?.title ?? id
+const percent = (v: number): string => `${v * 100}%`
+
+function Preview({ slots }: { slots: PreviewSlot[] }): React.JSX.Element {
+  return (
+    <div
+      className="relative h-56 w-full rounded-lg border border-dashed border-primary"
+      data-testid="layout-preview"
+      role="img"
+      aria-label={`Layout preview: ${slots.map((s) => s.views.map(titleOf).join(', ') || 'Empty').join('; ')}`}
+    >
+      {slots.map((s) => (
+        <div
+          key={s.groupId}
+          className="absolute p-0.5"
+          style={{
+            left: percent(s.x),
+            top: percent(s.y),
+            width: percent(s.w),
+            height: percent(s.h)
+          }}
+        >
+          <div
+            className="flex size-full items-center justify-center overflow-hidden rounded-md border border-secondary bg-secondary px-1 text-center text-xs font-medium text-secondary"
+            data-slot-views={s.views.join(' ')}
+          >
+            {s.views.map(titleOf).join(' · ') || 'Empty'}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 /**
- * Header chip: the View menu. Layouts, Panels (a tick per open one) and Reset layout. While it is open it
- * owns the keyboard (`data-no-shortcuts`), so its keys never reach Next / Black; it never touches
- * the Program, HOLD, what is on air or sound.
+ * Header chip: opens the Layout dialog. Changes apply at once; Cancel puts back the screen from
+ * when it opened. It never touches the Program, HOLD, what is on air or sound.
  */
 export function ViewMenu(p: ViewMenuProps): React.JSX.Element {
-  const [state, setState] = useState<'closed' | 'menu' | 'confirm'>('closed')
-  const trigger = useRef<HTMLButtonElement>(null)
-  const shown = state !== 'closed'
+  const [open, setOpen] = useState(false)
+  const [manage, setManage] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const manageRef = useRef<HTMLDivElement>(null)
   const active = p.layouts.items.find((l) => l.id === p.layouts.activeId)
   const saved = active?.kind === 'saved'
   const newer = p.layouts.readOnly ? NEWER : undefined
 
-  const close = (): void => setState('closed')
+  const done = (): void => setOpen(false)
+  const cancel = (): void => {
+    p.onCancel()
+    setOpen(false)
+  }
 
   return (
     <>
       <button
         type="button"
-        ref={trigger}
         className="output-chip view-chip rounded-md text-tertiary hover:bg-primary_hover hover:text-secondary"
         data-testid="view-chip"
         aria-label="View"
-        aria-haspopup="menu"
-        aria-expanded={shown}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         title={`View: ${p.sourceName}`}
-        onClick={() => setState(shown ? 'closed' : 'menu')}
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowDown') return
-          e.preventDefault()
-          setState('menu')
+        onClick={() => {
+          p.onOpen()
+          setOpen(true)
         }}
       >
         <LayoutAlt01 size={16} aria-hidden="true" />
       </button>
-      {shown && (
-        <MenuShell
-          anchorRef={trigger}
-          onClose={close}
-          question={
-            state === 'confirm'
-              ? { 'aria-label': 'Reset layout', 'data-testid': 'view-menu' }
-              : undefined
-          }
-        >
-          {state === 'menu' ? (
-            <MenuList
-              aria-label="View"
-              data-testid="view-menu"
-              onClose={() => setState((s) => (s === 'menu' ? 'closed' : s))}
-            >
-              <MenuChoices
-                heading="Layouts"
-                chosen={[p.layouts.activeId]}
-                choices={p.layouts.items.map((l) => ({
-                  value: l.id,
+      <Dialog
+        open={open}
+        onOpenChange={(_, reason) => {
+          // A stray click on the scrim neither keeps nor throws away what was just arranged.
+          if (reason === 'outside') return
+          if (reason === 'window') done()
+          else cancel()
+        }}
+      >
+        <DialogContent className="max-w-xl" data-testid="view-menu">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
+            <DialogTitle>Layout</DialogTitle>
+            <div className="flex items-end gap-2">
+              <Select
+                aria-label="Layout"
+                data-testid="layout-select"
+                className="min-w-0 flex-1"
+                size="sm"
+                selectedKey={p.layouts.activeId}
+                onSelectionChange={(key) => p.onSwitch(String(key))}
+                items={p.layouts.items.map((l) => ({
+                  id: l.id,
                   label:
                     l.name +
                     (l.broken ? ' (broken)' : '') +
-                    (l.id === p.layouts.activeId && p.layouts.modified ? ' (modified)' : ''),
-                  data: { 'data-layout': l.id }
+                    (l.id === p.layouts.activeId && p.layouts.modified ? ' (modified)' : '')
                 }))}
-                onChoose={p.onSwitch}
-              />
-              <MenuSeparator />
-              <MenuItem
-                disabled={p.layouts.readOnly}
-                title={newer}
-                label="Save current layout as..."
-                onAction={p.onSaveAs}
-              />
-              {(
-                [
-                  ['Save changes', !saved || !p.layouts.modified, p.onSaveChanges],
-                  ['Rename...', !saved, p.onRename],
-                  ['Delete...', !saved, () => p.onDelete(p.layouts.activeId)]
-                ] as const
-              ).map(([label, off, run]) => (
-                <MenuItem
-                  key={label}
-                  disabled={off || p.layouts.readOnly}
-                  title={newer}
-                  label={label}
-                  onAction={run}
-                />
-              ))}
-              <MenuSeparator />
-              <MenuChoices
-                heading="Panels"
-                mode="multiple"
-                chosen={[...p.open]}
-                choices={PANELS.map(({ id, title, locked }) => ({
-                  value: id,
-                  label: title,
-                  disabled: locked,
-                  data: { 'data-panel': id }
-                }))}
-                onChoose={(id) => p.onChoosePanel(id as PanelId)}
-              />
-              <MenuSeparator />
-              <MenuItem
-                icon={RefreshCcw01}
-                keepOpen
-                label="Reset layout"
-                onAction={() => setState('confirm')}
-              />
-            </MenuList>
-          ) : (
-            <div className="view-confirm">
-              <p>
-                Reset the layout? Pop-out windows close and panels return to where this layout puts
-                them.
-              </p>
-              <span className="actions">
-                <Button autoFocus color="secondary" size="sm" onClick={close}>
-                  Cancel
-                </Button>
+              >
+                {(item) => (
+                  <Select.Item id={item.id} data-layout={item.id}>
+                    {item.label}
+                  </Select.Item>
+                )}
+              </Select>
+              <Button
+                color="secondary"
+                size="sm"
+                data-testid="layout-save-as"
+                isDisabled={p.layouts.readOnly}
+                onPress={p.onSaveAs}
+              >
+                Save as…
+              </Button>
+              <div ref={manageRef}>
                 <Button
                   color="secondary"
                   size="sm"
-                  data-testid="view-reset-yes"
-                  onClick={() => {
-                    p.onReset()
-                    close()
-                  }}
+                  iconTrailing={ChevronDown}
+                  data-testid="layout-manage"
+                  aria-haspopup="menu"
+                  aria-expanded={manage}
+                  onPress={() => setManage(!manage)}
                 >
-                  Reset
+                  Manage
                 </Button>
-              </span>
+              </div>
+              {manage && (
+                <MenuShell anchorRef={manageRef} onClose={() => setManage(false)}>
+                  <MenuList
+                    aria-label="Manage layout"
+                    data-testid="layout-manage-menu"
+                    onClose={() => setManage(false)}
+                  >
+                    {(
+                      [
+                        ['Save changes', !saved || !p.layouts.modified, p.onSaveChanges],
+                        ['Rename...', !saved, p.onRename],
+                        ['Delete...', !saved, () => p.onDelete(p.layouts.activeId)]
+                      ] as const
+                    ).map(([label, off, run]) => (
+                      <MenuItem
+                        key={label}
+                        disabled={off || p.layouts.readOnly}
+                        title={newer}
+                        label={label}
+                        onAction={run}
+                      />
+                    ))}
+                  </MenuList>
+                </MenuShell>
+              )}
             </div>
-          )}
-        </MenuShell>
+            {newer && <p className="text-sm text-tertiary">{newer}</p>}
+            <Preview slots={p.slots} />
+            <RadioGroup
+              aria-label="Timeline"
+              className="flex-row items-center gap-4"
+              value={p.timeline}
+              onChange={(v) => p.onTimeline(v as Timeline)}
+            >
+              <span className="text-sm font-semibold text-secondary">Timeline</span>
+              <RadioButton value="under" label="Under Program" data-testid="timeline-under" />
+              <RadioButton value="full" label="Full width" data-testid="timeline-full" />
+            </RadioGroup>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Panels">
+              {PANELS.filter((x) => !x.locked).map(({ id, title }) => (
+                <Checkbox
+                  key={id}
+                  data-panel={id}
+                  label={title}
+                  isSelected={p.open.has(id)}
+                  onChange={(on) => p.onTogglePanel(id, on)}
+                />
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-secondary px-6 py-4">
+            <Button
+              color="tertiary"
+              size="sm"
+              iconLeading={RefreshCcw01}
+              data-testid="view-reset"
+              onPress={() => setResetting(true)}
+            >
+              Reset layout
+            </Button>
+            <div className="flex gap-3">
+              <Button color="secondary" size="sm" data-testid="layout-cancel" onPress={cancel}>
+                Cancel
+              </Button>
+              <Button color="primary" size="sm" data-testid="layout-done" onPress={done}>
+                Done
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      {resetting && (
+        <LayoutDialog
+          kind="confirm"
+          title="Reset layout"
+          message="Reset the layout? Pop-out windows close and panels return to where this layout puts them."
+          confirmLabel="Reset"
+          onConfirm={() => {
+            p.onReset()
+            setResetting(false)
+          }}
+          onCancel={() => setResetting(false)}
+        />
       )}
     </>
   )

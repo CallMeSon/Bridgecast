@@ -1534,7 +1534,8 @@ function App({
         onOpenSettings={() => setSettingsOpen(true)}
         viewMenu={{
           open: dockPanels,
-          onChoosePanel: (id) => dockRef.current?.openPanel(id),
+          onTogglePanel: (id, on) =>
+            on ? dockRef.current?.openPanel(id) : dockRef.current?.closePanel(id),
           ...layouts.menu,
           onReset: () => void dockRef.current?.reset()
         }}

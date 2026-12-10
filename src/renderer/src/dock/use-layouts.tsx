@@ -1,9 +1,9 @@
-// The View menu's layouts: the store (read once), its writes, and the dialogs for switching,
+// The Layout dialog's data: the store (read once), its writes, and the dialogs for switching,
 // saving, renaming and deleting. Switching only applies a layout: it never touches the Program.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutDialog } from '../components/LayoutDialog'
-import type { ViewMenuProps } from '../components/ViewMenu'
-import type { DockHandle, DockSource } from './DockArea'
+import type { PreviewSlot, ViewMenuProps } from '../components/ViewMenu'
+import type { DockHandle, DockSnapshot, DockSource } from './DockArea'
 import {
   isBroken,
   BACKUP_KEY,
@@ -18,6 +18,7 @@ import {
   type Store
 } from './saved-layouts'
 import { PRESETS } from './panels'
+import { slotRects, timelineOf, type Timeline } from './templates'
 
 type Dialog =
   | { kind: 'name'; mode: 'save' | 'rename'; error?: string; then?: () => void }
@@ -41,7 +42,18 @@ export function useLayouts(p: {
 }): {
   menu: Pick<
     ViewMenuProps,
-    'layouts' | 'sourceName' | 'onSwitch' | 'onSaveAs' | 'onSaveChanges' | 'onRename' | 'onDelete'
+    | 'layouts'
+    | 'sourceName'
+    | 'onSwitch'
+    | 'onSaveAs'
+    | 'onSaveChanges'
+    | 'onRename'
+    | 'onDelete'
+    | 'slots'
+    | 'timeline'
+    | 'onTimeline'
+    | 'onOpen'
+    | 'onCancel'
   >
   dialog: React.ReactNode
 } {
@@ -72,15 +84,18 @@ export function useLayouts(p: {
     store.layouts.find((l) => l.id === id)
   const activeSaved = saved(source.id)
   const close = (): void => setDialog(null)
-  // The View button gets the focus back once the dialog has lifted the inert state.
-  const wasOpen = useRef(false)
-  useEffect(() => {
-    if (dialog) wasOpen.current = true
-    else if (wasOpen.current) {
-      wasOpen.current = false
-      document.querySelector<HTMLElement>('[data-testid=view-chip]')?.focus() // main-window-only: the header is there
-    }
-  }, [dialog])
+  // The preview follows the screen while the dialog is open.
+  const [screen, setScreen] = useState<{ slots: PreviewSlot[]; timeline: Timeline | null }>({
+    slots: [],
+    timeline: null
+  })
+  const opened = useRef<DockSnapshot | null>(null)
+  const unwatch = useRef<(() => void) | undefined>(undefined)
+  useEffect(() => () => unwatch.current?.(), [])
+  const look = (): void => {
+    const layout = dock.current?.api()?.toJSON()
+    if (layout) setScreen({ slots: slotRects(layout), timeline: timelineOf(layout) })
+  }
 
   /** Applies the target layout and makes it the source. */
   const go = (target: string): Promise<void> => dock.current?.switchTo(target) ?? Promise.resolve()
@@ -140,11 +155,26 @@ export function useLayouts(p: {
         }
       },
       onRename: () => setDialog({ kind: 'name', mode: 'rename' }),
-      onDelete: (id) => setDialog({ kind: 'delete', id })
+      onDelete: (id) => setDialog({ kind: 'delete', id }),
+      ...screen,
+      onTimeline: (to) => void dock.current?.setTimeline(to),
+      onOpen: () => {
+        opened.current = dock.current?.snapshot() ?? null
+        unwatch.current?.()
+        unwatch.current = dock.current?.onLayout(look)
+        look()
+      },
+      onCancel: () => {
+        const snap = opened.current
+        if (!snap) return
+        // A layout deleted while the dialog was open cannot be the source again.
+        const gone = !PRESETS.some((l) => l.id === snap.sourceId) && !saved(snap.sourceId)
+        void dock.current?.restore(gone ? { ...snap, sourceId: 'default', baseline: null } : snap)
+      }
     }),
     // choose, persist and the refs only read current values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store, source.id, source.modified]
+    [store, source.id, source.modified, screen]
   )
 
   let view: React.ReactNode = null

@@ -25,36 +25,48 @@
 - Status: active
 - Area: operator / console
 - Behavior:
-  - The console is a set of panels the operator drags into any place, stacks as tabs, resizes by their edges, pops out into their own window and closes. Panel names: Program, Decks, Slide strip, Up next, Deck settings, Notes, Audio. Program is locked: no tab, cannot be closed, moved, popped out or hidden, and nothing dropped on it stacks with it.
-  - A panel has no X on its tab; its header has Pop out (Dock back in a pop-out) and one Close; a closed panel returns from View > Panels. A reopened Decks or Slide strip comes back at its default size.
+  - The console is a set of panels the operator drags between slots, stacks as tabs, resizes by their edges, pops out into their own window and closes. Panel names: Program, Decks, Slide strip, Up next, Deck settings, Notes, Audio. Program is locked: no tab, cannot be closed, moved, popped out or hidden, and nothing dropped on it stacks with it.
+  - The screen is always one of five templates: three columns (side, Program, side), each side holding one or two cells, and at most one timeline, under the Program or as a full-width bottom bar. T4 and T5 are the shape without a timeline at different widths. A drag shows only the drop zones that keep a template: no column at a window or panel edge, no third cell in a side, no second timeline, nothing above or on the Program.
+  - A side with no panels (closed or popped out) keeps its column as an empty placeholder at the same width; dividers resize and never change the shape.
+  - A panel has no X on its tab; its header has Pop out (Dock back in a pop-out) and one Close; a closed panel returns from its checkbox in the Layout dialog, into the slot it belongs to. A reopened Slide strip comes back at its default size.
   - Default layout looks like the old console. A layout change never touches the Program, HOLD, what is on air or the sound.
   - The three fixed columns and their splitters are gone.
 - Code: src/renderer/src/dock, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/layout.ts, src/renderer/src/styles/dock.css
 - Tests:
   - src/renderer/src/dock/panels.test.ts
+  - src/renderer/src/dock/templates.test.ts
   - src/renderer/src/dock/panel-components.test.ts
   - src/renderer/src/dock/resize.test.ts
   - src/renderer/src/layout.test.ts
   - e2e/dock.mjs › "moving a sash marks it modified"
+  - e2e/dock.mjs › "an emptied side keeps its column"
+  - e2e/dock.mjs › "drag allowed: a second cell under Decks"
+  - e2e/dock.mjs › "drag refused: a third cell on the right"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
+  - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
 
 ### F-044 Layout presets and saved layouts
 - Status: active
-- Area: operator / View menu
+- Area: operator / Layout dialog (View chip)
 - Behavior:
-  - Presets Default, Audio and Compact; the operator saves the current layout under a name (1 to 40 characters, preset names reserved), saves changes to it, renames and deletes it. The screen keeps its last layout and open pop-outs across restarts.
+  - The View chip opens the Layout dialog: layout select (presets and saved), Save as, Manage (Save changes, Rename, Delete), a live preview of the slots, Timeline (Under Program or Full width), a checkbox per panel (six; Program is not listed), Reset layout, Cancel and Done. Changes apply at once; Cancel and Escape restore the layout from when the dialog opened; a click outside does nothing.
+  - Presets Default and Audio; the operator saves the current layout under a name (1 to 40 characters, preset names reserved), saves changes to it, renames and deletes it. The screen keeps its last layout and open pop-outs across restarts.
   - Choosing another layout while the current one has unsaved changes asks Save as or Discard (a change of the active tab is not a change). Deleting the active saved layout, or a layout that can no longer be read at start, shows "Default (modified)".
-  - Reset layout (View, with a confirm) puts back the layout the screen started from and closes pop-outs. A layout from a newer version is read-only; an unreadable one is listed as broken and can only be deleted.
-- Code: src/renderer/src/dock/saved-layouts.ts, src/renderer/src/dock/use-layouts.tsx, src/renderer/src/dock/layout-saver.ts, src/renderer/src/components/LayoutDialog.tsx, src/renderer/src/dock/panels.ts
+  - A stored or saved layout that matches no template is repaired to the closest one on load, with every panel kept; stored entries are never deleted by the repair.
+  - Reset layout (in the dialog, with a confirm) puts back the layout the screen started from and closes pop-outs. A layout from a newer version is read-only; an unreadable one is listed as broken and can only be deleted.
+- Code: src/renderer/src/dock/saved-layouts.ts, src/renderer/src/dock/use-layouts.tsx, src/renderer/src/dock/layout-saver.ts, src/renderer/src/components/LayoutDialog.tsx, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/dock/panels.ts, src/renderer/src/dock/templates.ts
 - Tests:
   - src/renderer/src/dock/saved-layouts.test.ts
   - src/renderer/src/dock/layout-saver.test.ts
-  - e2e/layouts.mjs › "menu order: Layouts, presets, Save as, Save changes, Rename, Delete, Panels, Reset"
+  - e2e/layouts.mjs › "the select lists the presets"
+  - e2e/dock.mjs › "Cancel restores the layout from when it opened"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
+- Changed:
+  - 2026-12-10 the View menu is the Layout dialog; Compact preset removed, approved by owner
 
 ### F-045 Pop-out windows
 - Status: windows-only
@@ -62,7 +74,7 @@
 - Behavior:
   - A panel can pop out into its own window (for example Audio on a second monitor). A pop-out keeps working with the keyboard (Space, arrows, F B K N D, clicker) and keeps updating (meters move) when the main window is minimised. Files dropped on a pop-out are ignored.
   - A key pressed in a pop-out is ignored while a dialog (Settings, New event, a layout dialog) is open in the main window; the clicker still steps.
-  - Main allows only `popout.html` in `setWindowOpenHandler`. A pop-out placed on the display chosen for HDMI sits behind Program while HDMI is on; bring the panel back through View > Panels.
+  - Main allows only `popout.html` in `setWindowOpenHandler`. A pop-out placed on the display chosen for HDMI sits behind Program while HDMI is on; bring the panel back through its checkbox in the Layout dialog.
   - Not run on Windows with real second monitors.
 - Code: src/main/popout-policy.ts, src/renderer/src/dock/popout-window.ts, src/renderer/src/operator-windows.ts, src/renderer/src/dock/ConsoleContext.tsx
 - Tests:

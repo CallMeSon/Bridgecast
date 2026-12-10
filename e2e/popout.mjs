@@ -503,12 +503,14 @@ try {
     )
     const openLayoutDialog = async () => {
       await win.getByTestId('view-chip').click()
-      await win
-        .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Save current layout as' })
-        .click()
+      await win.getByTestId('layout-save-as').click()
       await win.getByTestId('layout-dialog').waitFor()
     }
-    await blocked('Layout dialog', openLayoutDialog, () => win.keyboard.press('Escape'))
+    await blocked('Layout dialog', openLayoutDialog, async () => {
+      await win.keyboard.press('Escape')
+      await sleep(300)
+      await win.keyboard.press('Escape')
+    })
     // Keys in the main window itself: a focused button of the dialog never steps the Program.
     await openLayoutDialog()
     const dialogBefore = await programKey()
@@ -523,6 +525,8 @@ try {
       `${dialogBefore} -> ${await programKey()}`
     )
     await win.getByTestId('layout-dialog').getByRole('button', { name: 'Cancel' }).click()
+    await sleep(300)
+    await win.getByTestId('layout-done').click()
     await sleep(300)
     const after = await step('ArrowRight', pop)
     check(
@@ -1240,10 +1244,13 @@ try {
     // Reset closes pop-outs.
     const p0 = await programKey()
     await win.getByTestId('view-chip').click()
+    await win.getByTestId('view-reset').click()
     await win
-      .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Reset layout' })
+      .getByTestId('layout-dialog')
+      .getByRole('button', { name: 'Reset', exact: true })
       .click()
-    await win.locator('[data-testid=view-reset-yes]').click()
+    await sleep(300)
+    await win.getByTestId('layout-done').click()
     await waitPopouts(0)
     await sleep(800)
     check(
@@ -1258,7 +1265,7 @@ try {
     check('Reset leaves the Program alone', (await programKey()) === p0)
     // A preset over a pop-out.
     await popOut('strip')
-    await win.evaluate(() => window.__dock.preset('compact'))
+    await win.evaluate(() => window.__dock.preset('audio'))
     await sleep(1200)
     check(
       'a preset over a pop-out closes it and keeps 7 panels',
@@ -1348,11 +1355,7 @@ try {
         rule.underline
       )
       if (id === 'audio')
-        check(
-          'Audio: fader thumb rule is in the pop-out',
-          rule.thumb === true,
-          String(rule.thumb)
-        )
+        check('Audio: fader thumb rule is in the pop-out', rule.thumb === true, String(rule.thumb))
       if (shots) await pop.screenshot({ path: path.join(shots, `popout-${id}-dark.png`) })
       if (shots && (id === 'audio' || id === 'decks')) {
         await win.evaluate(() => (document.documentElement.dataset.theme = 'light'))
@@ -1471,10 +1474,13 @@ try {
       await same('a pop-out closed by its window')
       await popOut('strip')
       await win.getByTestId('view-chip').click()
+      await win.getByTestId('view-reset').click()
       await win
-        .locator('[data-testid=view-menu] [role=menuitem]', { hasText: 'Reset layout' })
+        .getByTestId('layout-dialog')
+        .getByRole('button', { name: 'Reset', exact: true })
         .click()
-      await win.locator('[data-testid=view-reset-yes]').click()
+      await sleep(300)
+      await win.getByTestId('layout-done').click()
       await waitPopouts(0)
       await sleep(800)
       await same('Reset with a pop-out open')
