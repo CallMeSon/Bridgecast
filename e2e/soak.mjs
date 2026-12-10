@@ -118,7 +118,7 @@ try {
   win.setDefaultTimeout(8000)
   await win.waitForSelector('.app')
 
-  // HDMI on a simulated second display (same as media.mjs), then OMT + NDI (offscreen window).
+  // HDMI on a simulated second display, then OMT + NDI (offscreen window).
   const p = await app.evaluate(({ screen }) => {
     const d = screen.getPrimaryDisplay()
     return { id: d.id, label: d.label, bounds: d.bounds }

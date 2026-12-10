@@ -3,9 +3,9 @@
 // the offscreen network renderer) show the right slide, with no cursor, video controls,
 // sliders or operator UI on them.
 //
-// Run: npm run test:e2e:journey        (small fixtures, also in test:e2e:all / CI)
+// Run: npm run test:e2e:journey        (small fixtures, a quick check without the owner's media)
 //      npm run test:e2e:real-media    (the owner's C:/bridgecast-test-media folder; also
-//                                     BRIDGECAST_TEST_MEDIA=<folder>)
+//                                     BRIDGECAST_TEST_MEDIA=<folder>; part of test:e2e:all)
 //
 // Native PowerPoint playback is not part of the journey (manual Windows check): the
 // PowerPoint deck plays as still images, set before it is taken. The real engine stays
