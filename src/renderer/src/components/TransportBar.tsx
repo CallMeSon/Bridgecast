@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { PPT_MONITOR_OFF, pptSoundNote, type DeckAudio } from '../../../shared/audio-levels'
-import { Tip } from './ui/tooltip'
+import { pptSoundNote, type DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
 import { useDensity } from '../use-density'
@@ -129,15 +128,8 @@ export function TransportBar({
   const btnSize = tight ? 'xs' : 'sm'
   const kvActive = kvOnAir(state)
 
-  const monitorOn = monitor === true && !pptSound
-  const deckSound = pptSound ? (
-    <p
-      className="w-44 text-xs leading-4 whitespace-normal text-tertiary"
-      data-testid="live-sound-note"
-    >
-      {pptSoundNote(navigator.platform)}
-    </p>
-  ) : (
+  const monitorOn = monitor === true
+  const deckSound = (
     <LiveDeckSound
       key={liveSound?.deckId ?? ''}
       target={liveSound}
@@ -145,22 +137,19 @@ export function TransportBar({
       onSave={onSetLiveSound}
     />
   )
-  const monitorControl = (
+  const monitorBtn = (
     <ButtonWithTooltip
       size={btnSize}
       color="tertiary"
       iconLeading={Headphones01}
       aria-label="Monitor on this PC"
       aria-pressed={monitorOn}
-      isDisabled={monitor === null || pptSound}
-      aria-description={pptSound ? PPT_MONITOR_OFF : undefined}
+      isDisabled={monitor === null}
       data-testid="transport-monitor"
       tooltip={
-        pptSound
-          ? undefined
-          : monitorOn
-            ? 'Monitor on: this window plays the Program sound too. Click to stop.'
-            : 'Monitor: also play the Program sound in this window (for headphones).'
+        monitorOn
+          ? 'Monitor on: this window plays the Program sound too. Click to stop.'
+          : 'Monitor: also play the Program sound in this window (for headphones).'
       }
       onPressStart={headerPressStart}
       onPress={headerPress(onToggleMonitor)}
@@ -170,32 +159,20 @@ export function TransportBar({
       )}
     />
   )
-  // A disabled button takes no hover: the explanation hangs on a wrapper.
-  const monitorBtn = pptSound ? (
-    <Tip content={PPT_MONITOR_OFF}>
-      <span className="inline-flex">{monitorControl}</span>
-    </Tip>
-  ) : (
-    monitorControl
-  )
-
   const muteBtn = (
     <ButtonWithTooltip
       size={btnSize}
       color="tertiary"
       iconLeading={muted ? VolumeX : VolumeMax}
       aria-label="Mute output sound"
-      aria-pressed={muted === true && !pptSound}
-      isDisabled={muted === null || pptSound}
+      aria-pressed={muted === true}
+      isDisabled={muted === null}
       data-testid="transport-mute"
-      tooltip={
-        pptSound ? undefined : muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'
-      }
+      tooltip={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
       onPressStart={headerPressStart}
       onPress={headerPress(onToggleMute)}
       className={cx(
         muted === true &&
-          !pptSound &&
           'bg-utility-error-50 text-utility-error-700 hover:bg-utility-error-100 hover:text-utility-error-700 *:data-icon:text-utility-error-600'
       )}
     />
@@ -318,7 +295,21 @@ export function TransportBar({
         </Button>
       </div>
 
-      {narrowSound ? (
+      {pptSound ? (
+        // PowerPoint plays the sound itself, so the row has no sound controls, only the reason.
+        // The note wraps its words, then takes its own line; it is never cut off.
+        <div
+          className={cx(
+            'tsound flex min-w-0 flex-1 basis-56 items-center justify-end whitespace-normal',
+            tight ? 'gap-1.5 text-xs' : 'gap-2 text-sm'
+          )}
+        >
+          <VolumeX className="size-4 flex-none text-fg-quaternary" aria-hidden="true" />
+          <p className="min-w-0 text-pretty text-tertiary" data-testid="live-sound-note">
+            {pptSoundNote(navigator.platform)}
+          </p>
+        </div>
+      ) : narrowSound ? (
         <div className="tsound ml-auto flex flex-none items-center">
           <OverlayPopover
             ariaLabel="Sound"

@@ -9,7 +9,7 @@
   - The mouse wheel over a level changes it (5 per notch, 1 with Shift); the number is an editable field clamped to 0 to 400 (decks) or 0 to 100 (master). A deck not on air is set in its menu or the Audio mixer.
   - Output sound goes through the Web Audio API and falls back to the video's own volume.
   - A build older than 2026-11-27 cuts a deck volume above 100 down to 100.
-  - PowerPoint decks (Native, not LibreOffice on Linux), for now: PowerPoint plays its own video sound, so while one is on air (or selected with nothing on air) the transport level is replaced by "PowerPoint plays its own sound. Change its volume in Windows.", and Mute, Monitor and the master level are disabled. Its mixer strip and its menu "Sound…" are always disabled. No saved deck or master level or mute applies to its copies; Black and KV still stop them. Bridgecast cannot silence PowerPoint's own playback on this PC.
+  - PowerPoint decks (Native, not LibreOffice on Linux), for now: PowerPoint plays its own video sound, so while one is on air (or selected with nothing on air) the transport bar has no meter, level, Mute or Monitor, only a speaker-off icon with "PowerPoint plays its own sound. Change its volume in Windows."; the master level and Mute outside the transport bar are disabled. Its mixer strip and its menu "Sound…" are always disabled. No saved deck or master level or mute applies to its copies; Black and KV still stop them. Bridgecast cannot silence PowerPoint's own playback on this PC.
 - Code: src/shared/audio-levels.ts, src/renderer/src/output-audio.ts, src/renderer/src/components/VolumeSlider.tsx, src/renderer/src/components/VolumeNumber.tsx, src/renderer/src/components/LiveDeckSound.tsx, src/renderer/src/components/DeckSound.tsx, src/renderer/src/components/useVolumeWheel.ts
 - Tests:
   - src/shared/audio-levels.test.ts
@@ -25,6 +25,7 @@
   - 2026-12-03 volume range 0 to 400
   - 2026-12-05 wheel and typed percentage; the level of the deck on air is set only in the transport bar
   - 2026-12-11 sound controls disabled for PowerPoint decks (until #83)
+  - 2026-12-11 the transport bar drops its sound controls for a PowerPoint deck and shows one note (owner request)
 
 
 ### F-019 Sound devices and routes

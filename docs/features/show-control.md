@@ -35,6 +35,7 @@
   - 2026-10-30 one slim transport bar replaces the old controls (operator redesign)
   - 2026-11-27 live sound controls added to the bar
   - 2026-12-11 the transport sound controls are disabled, with a note, for PowerPoint decks (F-018)
+  - 2026-12-11 for PowerPoint decks the transport sound controls give way to one note (F-018, owner request)
 
 
 ### F-002 Tally and Program state

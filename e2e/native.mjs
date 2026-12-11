@@ -267,7 +267,7 @@ async function main() {
     if (ppt) {
       await win.getByTestId('live-sound-note').first().waitFor({ timeout: 5000 })
       for (const id of ['transport-mute', 'transport-monitor'])
-        check(await win.getByTestId(id).isDisabled(), `a PowerPoint deck on air disables ${id}`)
+        check((await win.getByTestId(id).count()) === 0, `a PowerPoint deck on air has no ${id}`)
     }
 
     // ---- Next walks the steps, take changes only at the slide change
