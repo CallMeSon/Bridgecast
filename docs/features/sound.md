@@ -46,6 +46,14 @@
   - AC-018.15 Given output sound, then it plays through one Web Audio gain node; when Web Audio
     is unavailable, the video's own volume is used instead (never above 100%) and the video
     keeps playing. [none]
+  - AC-018.16 Given a PowerPoint deck (Native, not LibreOffice on Linux) is on air, or selected with
+    nothing on air, then the transport bar has no meter, level, Mute or Monitor, only a speaker-off
+    icon with "PowerPoint plays its own sound. Change its volume in Windows.". [none]
+  - AC-018.17 Given the same, then the master level and Mute outside the transport bar are disabled;
+    the deck's mixer strip and menu "Sound…" are always disabled. [none]
+  - AC-018.18 Given a PowerPoint deck's copies of the sound, then no saved deck or master level or
+    mute applies to them; Black and KV still stop them. Bridgecast cannot silence PowerPoint's own
+    playback on this PC. [none]
 - Code: src/shared/audio-levels.ts, src/renderer/src/output-audio.ts, src/renderer/src/components/VolumeSlider.tsx, src/renderer/src/components/VolumeNumber.tsx, src/renderer/src/components/LiveDeckSound.tsx, src/renderer/src/components/DeckSound.tsx, src/renderer/src/components/useVolumeWheel.ts
 - Tests:
   - src/shared/audio-levels.test.ts
@@ -60,6 +68,9 @@
   - 2026-11-27 volume range 0 to 200 and live sound controls
   - 2026-12-03 volume range 0 to 400
   - 2026-12-05 wheel and typed percentage; the level of the deck on air is set only in the transport bar
+  - 2026-12-11 sound controls disabled for PowerPoint decks (until #83)
+  - 2026-12-11 the transport bar drops its sound controls for a PowerPoint deck and shows one note (owner request)
+
 
 ### F-019 Sound devices and routes
 
@@ -118,6 +129,10 @@
     device, then the warning shows and the sound follows the default device (not yet verified
     on real hardware).
     [manual: test-checklist › "Program sound meter and operator Monitor (Windows)"]
+  - AC-019.19 Given PowerPoint deck video sound, then OMT/NDI keep Bridgecast's copy and the
+    operator window never plays it. [none]
+  - AC-019.20 (Windows) Given the same, then an output window adds its copy only when its audio
+    device is not the PC's default device, so the sound is not doubled. [none]
 - Code: src/renderer/src/components/SoundSection.tsx, src/renderer/src/components/AudioDevicePicker.tsx, src/renderer/src/components/AudioSection.tsx, src/renderer/src/audio.ts, src/renderer/src/use-monitor-sound.ts
 - Tests:
   - src/renderer/src/audio.test.ts
@@ -129,6 +144,8 @@
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
 - Changed:
   - 2026-11-27 Monitor device added
+  - 2026-12-11 no second copy of PowerPoint's sound on the default device or in the operator window
+
 
 ### F-020 Audio mixer and level meter
 
@@ -176,6 +193,8 @@
     [manual: test-checklist › "Audio Mixer and limiter (Windows)"]
   - AC-020.16 Given a deck strip's gear, then it opens the deck sound popover and leaves the
     Program unchanged. [auto-blocked: #24]
+  - AC-020.17 Given a PowerPoint deck, then its strip is disabled, and while one is on air or
+    selected so are the master level, Mute and Monitor, with one note (AC-018.16). [none]
 - Code: src/renderer/src/components/AudioMixer.tsx, src/renderer/src/components/MixerFader.tsx, src/renderer/src/components/AudioMeter.tsx, src/renderer/src/components/ZoneMeter.tsx, src/renderer/src/mixer-model.ts, src/shared/limiter.ts, src/shared/audio-meter.ts, src/renderer/src/limiter.worklet.ts
 - Tests:
   - src/renderer/src/mixer-model.test.ts
@@ -184,3 +203,4 @@
   - e2e/mixer.mjs › "a fader at 250 saves audio.volume 250"
 - Manual: docs/test-checklist.md › "Audio Mixer and limiter (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-audio-mixer-design.md
+  - 2026-12-11 PowerPoint strips and, while one is live, the master controls disabled

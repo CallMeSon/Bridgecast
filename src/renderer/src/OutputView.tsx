@@ -11,7 +11,8 @@ import { stageRect } from './stage'
 import tapModuleUrl from './omt-tap.worklet.ts?worker&url'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
-import { AUDIO_SETUP_MS, outputGateOpen, pickSink, useAudioOutputs } from './audio'
+import { AUDIO_SETUP_MS, outputGateOpen, pickSink, sinkIsDefault, useAudioOutputs } from './audio'
+import { pptOwnsSound } from '../../shared/audio-levels'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
 import type { LayerSpec } from './components/layers'
 import { WebPrecapture } from './components/WebPrecapture'
@@ -216,17 +217,20 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   // network sender runs); the OMT window also taps it for the sender.
   const route = audio?.route ?? 'local'
   const plan = audioPlan(role, onScreen, networkRunning(omtState, ndiState), route)
-  useEffect(() => {
-    out
-      .setPlan({ local: plan.local, tap: plan.tap }, audioPort)
-      .catch((e: unknown) => console.warn('[audio] sound plan failed:', e))
-  }, [out, plan.local, plan.tap, audioPort])
-
   // A saved device is looked up in the device list, so wait (briefly) for the
   // list before the first video. A missing device, or a list that is late,
   // plays on the default one; a late list re-routes through SlideLayers.
   const sink = pickSink(audio?.deviceId ?? null, outputs ?? []).sinkId
-  const gain = program ? outputGain(program, audio) : 1
+  // A PowerPoint deck's sound controls are disabled, so no saved level or mute applies to it.
+  const ppt = pptOwnsSound(program?.shown?.playback, navigator.platform)
+  // PowerPoint already sounds on the default device: no second copy there. The OMT tap stays.
+  const local = plan.local && !(ppt && sinkIsDefault(sink, outputs ?? []))
+  useEffect(() => {
+    out
+      .setPlan({ local, tap: plan.tap }, audioPort)
+      .catch((e: unknown) => console.warn('[audio] sound plan failed:', e))
+  }, [out, local, plan.tap, audioPort])
+  const gain = program && !ppt ? outputGain(program, audio) : 1
   // data-gain shows the level OutputAudio holds after this call, so the e2e
   // reads what the audio path received, not what React computed.
   const root = useRef<HTMLDivElement>(null)

@@ -1,6 +1,7 @@
-// The only shapes the console's dock may take. Three columns: a side, the Program, a side. Each
-// side has one or two cells (an empty side keeps a placeholder). One timeline at most, under the
-// Program or as a full-width bottom row. Pop-out windows are not part of the shape. No DOM.
+// The only shapes the console's dock may take (owner's rules, 2026-12-11). The Program in the
+// centre, a side column on its left and/or right with one or two cells each, and one bottom row at
+// most, under the Program or full width. A side or bottom row without panels is removed and the
+// Program takes its room. Pop-out windows are not part of the shape. No DOM.
 import type { SerializedDockview } from 'dockview-react'
 
 export interface Group {
@@ -33,19 +34,27 @@ export type Slot =
   | 'right-top'
   | 'right-bottom'
 
-export type TemplateId = 'T1' | 'T2' | 'T3' | 'T4' | 'T5'
+export type TemplateId = 'T1' | 'T2' | 'T3' | 'T4'
 
-/** The owner's five templates. A side may also hold one cell where the other holds two. */
-export const TEMPLATES: Record<TemplateId, { slots: readonly Slot[]; widths?: number[] }> = {
+/**
+ * The owner's four templates. Each also comes with one side only (Program + left, Program +
+ * right), and a side may hold one cell where the other holds two.
+ */
+export const TEMPLATES: Record<TemplateId, { slots: readonly Slot[] }> = {
   T1: { slots: ['left', 'center', 'right', 'bottom'] },
   T2: { slots: ['left', 'center', 'strip', 'right'] },
   T3: { slots: ['left-top', 'left-bottom', 'center', 'strip', 'right-top', 'right-bottom'] },
-  T4: { slots: ['left', 'center', 'right'], widths: [0.2, 0.6, 0.2] },
-  T5: { slots: ['left', 'center', 'right'], widths: [1 / 3, 1 / 3, 1 / 3] }
+  T4: { slots: ['left', 'center', 'right'] }
 }
 
-type Side = 'left' | 'right'
-type Zone = Side | 'stage' | 'timeline'
+/** Smallest sizes in px that keep each dock's content readable; resizing stops there. */
+export const MIN = { side: 240, program: 480, bottom: 120 } as const
+
+/** T4's side widths as a share of the dock (a stored three-equal-columns layout comes back so). */
+const T4_SIDE = 0.2
+
+export type Side = 'left' | 'right'
+export type Zone = Side | 'stage' | 'timeline'
 
 /** One visible cell as fractions of the dock. */
 export interface SlotRect {
@@ -57,9 +66,6 @@ export interface SlotRect {
   h: number
 }
 
-const PLACEHOLDER_WIDTH = 256
-const MIN_HEIGHT = 120
-const MIN_CENTER = 420
 const EPS = 0.005
 
 const gridOf = (layout: SerializedDockview): { root: Node; orientation: string } =>
@@ -87,13 +93,13 @@ export function slotRects(layout: SerializedDockview): SlotRect[] {
   return out
 }
 
-function zoneOf(r: SlotRect, stage: SlotRect): Zone {
+export function zoneOf(r: SlotRect, stage: SlotRect): Zone {
   if (r === stage) return 'stage'
   if (r.x < stage.x + stage.w - EPS && r.x + r.w > stage.x + EPS) return 'timeline'
   return r.x + r.w / 2 < stage.x + stage.w / 2 ? 'left' : 'right'
 }
 
-const stageOf = (rects: SlotRect[]): SlotRect | undefined =>
+export const stageOf = (rects: SlotRect[]): SlotRect | undefined =>
   rects.find((r) => r.views.includes('program'))
 
 const isFull = (r: SlotRect, stage: SlotRect): boolean =>
@@ -119,32 +125,48 @@ const isProgram = (n: Node): boolean => n.type === 'leaf' && n.data.views.includ
 
 const isCell = (n: Node): boolean => n.type === 'leaf' && !isProgram(n) && n.data.views.length > 0
 
+// An empty side cell is no cell: its side or row goes.
 const isSide = (n: Node): boolean =>
-  n.type === 'leaf' ? !isProgram(n) : n.data.length === 2 && n.data.every(isCell)
+  n.type === 'leaf' ? isCell(n) : n.data.length === 2 && n.data.every(isCell)
+
+const shownChildren = (n: Node): Node[] =>
+  n.type === 'branch' ? n.data.map(visible).filter((c) => c !== null) : [n]
+
+const isStage = (c: Node): boolean =>
+  isProgram(c) ||
+  (c.type === 'branch' && c.data.length === 2 && isProgram(c.data[0]) && isCell(c.data[1]))
+
+// The Program, with at most one side column on each of its sides.
+function isRow(list: Node[], center: (n: Node) => boolean): boolean {
+  const at = list.findIndex(center)
+  return at >= 0 && at <= 1 && list.length - at <= 2 && list.every((n, i) => i === at || isSide(n))
+}
 
 export function fitsTemplate(layout: SerializedDockview): boolean {
   const { root, orientation } = gridOf(layout)
   if (root.type !== 'branch') return false
-  const shown = root.data.map(visible).filter((n) => n !== null)
-  const columns = (list: Node[], center: (n: Node) => boolean): boolean =>
-    list.length === 3 && isSide(list[0]) && center(list[1]) && isSide(list[2])
+  const shown = shownChildren(root)
   if (orientation === 'VERTICAL') {
     const [row, bottom, ...rest] = shown
-    return (
-      row?.type === 'branch' &&
-      columns(
-        row.data.map(visible).filter((n) => n !== null),
-        isProgram
-      ) &&
-      (!bottom || isCell(bottom)) &&
-      rest.length === 0
-    )
+    if (!row || rest.length > 0) return false
+    // A bottom row and a cell under the Program would be two timelines.
+    return bottom
+      ? isCell(bottom) && isRow(shownChildren(row), isProgram)
+      : isRow(shownChildren(row), isStage)
   }
-  return columns(
-    shown,
-    (c) =>
-      isProgram(c) ||
-      (c.type === 'branch' && c.data.length === 2 && isProgram(c.data[0]) && isCell(c.data[1]))
+  return isRow(shown, isStage)
+}
+
+/** A stored layout with three equal columns (the old T5): the Program is no wider than a side. */
+function isEqualColumns(layout: SerializedDockview): boolean {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  if (!stage || timelineOf(layout)) return false
+  const sides = rects.filter((r) => r !== stage)
+  return (
+    sides.some((r) => zoneOf(r, stage) === 'left') &&
+    sides.some((r) => zoneOf(r, stage) === 'right') &&
+    sides.every((r) => r.w >= stage.w - EPS)
   )
 }
 
@@ -177,7 +199,7 @@ function merge(into: Cell, more: Cell): Cell {
 }
 
 /** The closest template to a layout: each cell goes by where it sits next to the Program. */
-function build(layout: SerializedDockview, to?: Timeline): SerializedDockview {
+function build(layout: SerializedDockview, to?: Timeline, t4 = false): SerializedDockview {
   const rects = slotRects(layout)
   const stage = stageOf(rects)
   if (!stage) return layout
@@ -204,13 +226,15 @@ function build(layout: SerializedDockview, to?: Timeline): SerializedDockview {
   const position = to ?? (cells.timeline.some((c) => isFull(c.rect, stage)) ? 'full' : 'under')
 
   const widthOf = (side: Side): number =>
-    cells[side].length
-      ? Math.round(Math.max(...cells[side].map((c) => c.rect.w)) * W)
-      : PLACEHOLDER_WIDTH
+    cells[side].length ? Math.round(Math.max(...cells[side].map((c) => c.rect.w)) * W) : 0
   let left = widthOf('left')
   let right = widthOf('right')
+  if (t4) {
+    left = left && Math.round(W * T4_SIDE)
+    right = right && Math.round(W * T4_SIDE)
+  }
   // The Program keeps its room.
-  const room = Math.max(0, W - MIN_CENTER)
+  const room = Math.max(0, W - MIN.program)
   if (left + right > room && room > 0) {
     const scale = room / (left + right)
     left = Math.round(left * scale)
@@ -218,20 +242,24 @@ function build(layout: SerializedDockview, to?: Timeline): SerializedDockview {
   }
 
   const bottom = timeline
-    ? Math.max(MIN_HEIGHT, Math.min(Math.round(timeline.rect.h * H), Math.round(H / 2)))
+    ? Math.max(MIN.bottom, Math.min(Math.round(timeline.rect.h * H), Math.round(H / 2)))
     : 0
   const columnHeight = position === 'full' ? H - bottom : H
 
-  const column = (side: Side, size: number): Node => {
+  // null: the side has no column (its pop-out homes stay, hidden).
+  const column = (side: Side, size: number): Node | null => {
     let list = cells[side]
     if (list.length > 2) list = [list[0], list.slice(1).reduce(merge)]
     const hidden = homes(side)
-    const only = list.length ? list[0].group : { id: `slot-${side}`, views: [] }
-    if (list.length < 2 && !hidden.length) return leaf(only, size)
+    if (!list.length) {
+      if (!hidden.length) return null
+      return hidden.length === 1
+        ? { ...hidden[0], size }
+        : { ...branch(hidden, size), visible: false }
+    }
+    if (list.length < 2 && !hidden.length) return leaf(list[0].group, size)
     const total = list.reduce((sum, c) => sum + c.rect.h, 0)
-    const shown = list.length
-      ? list.map((c) => leaf(c.group, Math.round((c.rect.h / total) * columnHeight)))
-      : [leaf(only, columnHeight)]
+    const shown = list.map((c) => leaf(c.group, Math.round((c.rect.h / total) * columnHeight)))
     return branch([...shown, ...hidden], size)
   }
 
@@ -244,7 +272,7 @@ function build(layout: SerializedDockview, to?: Timeline): SerializedDockview {
       ? branch([leaf(program, H - bottom), leaf(timeline.group, bottom)], center)
       : leaf(program, center),
     column('right', right)
-  ]
+  ].filter((n) => n !== null)
   const full = timeline && position === 'full'
   const root = full
     ? branch([branch(row, H - bottom), leaf(timeline.group, bottom)], W)
@@ -259,9 +287,10 @@ function build(layout: SerializedDockview, to?: Timeline): SerializedDockview {
   }
 }
 
-/** The same object when the layout already is a template. */
+/** The same object when the layout already is a template; three equal columns come back as T4. */
 export function fitTemplate(layout: SerializedDockview): SerializedDockview {
-  return fitsTemplate(layout) ? layout : build(layout)
+  const t4 = isEqualColumns(layout)
+  return fitsTemplate(layout) && !t4 ? layout : build(layout, undefined, t4)
 }
 
 /** Moves the timeline under the Program or to the bottom row; nothing without a timeline. */
@@ -279,60 +308,184 @@ export interface Drop {
   targetGroupId?: string
 }
 
-export function dropAllowed(layout: SerializedDockview, drop: Drop): boolean {
-  const rects = slotRects(layout)
-  const stage = stageOf(rects)
-  if (!stage) return false
-  const source = rects.find((r) => r.groupId === drop.sourceGroupId)
-  if (source === stage) return false
-  const vanishes = !!source && (drop.panelId === null || source.views.length === 1)
-  const stays = rects.filter((r) => !(vanishes && r === source))
-  const hasTimeline = stays.some((r) => zoneOf(r, stage) === 'timeline')
-  if (drop.kind === 'edge') return drop.position === 'bottom' && !hasTimeline
-  const target = rects.find((r) => r.groupId === drop.targetGroupId)
-  if (!target) return false
-  const onTab = drop.kind !== 'content' || drop.position === 'center'
-  const zone = zoneOf(target, stage)
-  if (zone === 'stage') return !onTab && drop.position === 'bottom' && !hasTimeline
-  if (onTab) return true
-  if (zone === 'timeline' || drop.position === 'left' || drop.position === 'right') return false
-  // Splitting the group that is leaving would put the panel nowhere new.
-  if (vanishes && target === source) return false
-  return stays.filter((r) => zoneOf(r, stage) === zone).length < 2
-}
-
 /**
- * Where a closed panel reopens without leaving the templates. `place` is the preferred neighbour
- * (see placementFor); null when there is no Program.
+ * What a drop does. null: refused, no drop target. 'native': dockview's own drop already gives a
+ * template. Otherwise the dropped panels join the bottom row `join` as tabs (none: it is the bottom
+ * row itself) and the bottom row moves to `timeline`.
  */
-export function openPosition(
-  layout: SerializedDockview,
-  id: string,
-  place: { referencePanel: string; direction: string }
-): { group: string; direction: 'within' | 'above' | 'below' } | null {
+export type DropPlan = null | 'native' | { join?: string; timeline: Timeline }
+
+export function dropPlan(layout: SerializedDockview, drop: Drop): DropPlan {
   const rects = slotRects(layout)
   const stage = stageOf(rects)
   if (!stage) return null
-  const inZone = (zone: Zone): SlotRect[] => rects.filter((r) => zoneOf(r, stage) === zone)
-  const within = (r: SlotRect): { group: string; direction: 'within' } => ({
-    group: r.groupId,
-    direction: 'within'
-  })
-  if (id === 'strip') {
-    const timeline = inZone('timeline')[0]
-    return timeline ? within(timeline) : { group: stage.groupId, direction: 'below' }
+  const source = rects.find((r) => r.groupId === drop.sourceGroupId)
+  if (source === stage) return null
+  const vanishes = !!source && (drop.panelId === null || source.views.length === 1)
+  const stays = rects.filter((r) => !(vanishes && r === source))
+  const count = (zone: Zone): number => stays.filter((r) => zoneOf(r, stage) === zone).length
+  const timeline = stays.find((r) => zoneOf(r, stage) === 'timeline')
+  // Where the bottom row sits now, the dragged one included.
+  const now = timelineOf(layout)
+  // No other bottom row: dockview's drop makes it (or moves the dragged one) as it should.
+  const toBottom = (to: Timeline): DropPlan =>
+    timeline ? { join: timeline.groupId, timeline: to } : 'native'
+  const newSide = (side: Side, edge: boolean): DropPlan =>
+    // A window edge spans a full-width bottom row, a Program edge splits the Program's column.
+    count(side) === 0 && now !== (edge ? 'full' : 'under') ? 'native' : null
+
+  if (drop.kind === 'edge') {
+    if (drop.position === 'bottom') return toBottom('full')
+    if (drop.position === 'left' || drop.position === 'right') return newSide(drop.position, true)
+    return null
   }
-  const side = id === 'decks' ? 'left' : 'right'
-  const near =
-    id === 'decks' ? undefined : rects.find((r) => r.views.includes(place.referencePanel))
-  if (near && near !== stage) {
-    const zone = zoneOf(near, stage)
-    const split = place.direction === 'above' || place.direction === 'below'
-    if (split && zone !== 'timeline' && inZone(zone).length < 2) {
-      return { group: near.groupId, direction: place.direction as 'above' | 'below' }
+  const target = rects.find((r) => r.groupId === drop.targetGroupId)
+  if (!target) return null
+  const onTab = drop.kind !== 'content' || drop.position === 'center'
+  const zone = zoneOf(target, stage)
+  if (zone === 'stage') {
+    if (onTab || drop.position === 'top') return null
+    if (drop.position === 'bottom') return toBottom('under')
+    return newSide(drop.position as Side, false)
+  }
+  if (onTab) return 'native'
+  if (zone === 'timeline' || drop.position === 'left' || drop.position === 'right') return null
+  // Splitting the group that is leaving would put the panel nowhere new.
+  if (vanishes && target === source) return null
+  return count(zone) < 2 ? 'native' : null
+}
+
+/** Where a panel sat: its side and row, or the bottom row, with its size in px. */
+export type Place =
+  | { zone: Side; row: number; rows: number; width: number; height: number }
+  | { zone: 'timeline'; timeline: Timeline; height: number }
+
+export function placesOf(layout: SerializedDockview): Record<string, Place> {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  const out: Record<string, Place> = {}
+  if (!stage) return out
+  const { width: W, height: H } = layout.grid
+  const timeline = timelineOf(layout)
+  for (const side of ['left', 'right'] as const) {
+    const column = rects
+      .filter((r) => zoneOf(r, stage) === side && r.views.length)
+      .sort((a, b) => a.y - b.y)
+    column.forEach((r, row) => {
+      const place: Place = {
+        zone: side,
+        row,
+        rows: column.length,
+        width: Math.round(r.w * W),
+        height: Math.round(r.h * H)
+      }
+      r.views.forEach((v) => (out[v] = place))
+    })
+  }
+  for (const r of rects) {
+    if (timeline && zoneOf(r, stage) === 'timeline') {
+      r.views.forEach((v) => (out[v] = { zone: 'timeline', timeline, height: Math.round(r.h * H) }))
     }
-    return within(near)
   }
-  const column = inZone(side)
-  return column.length ? within(column[column.length - 1]) : null
+  return out
+}
+
+/** Default places: Decks on the left, the Slide strip under the Program, the rest on the right. */
+export function defaultPlace(id: string): Place {
+  if (id === 'strip') return { zone: 'timeline', timeline: 'under', height: 200 }
+  return { zone: id === 'decks' ? 'left' : 'right', row: 0, rows: 1, width: 288, height: 0 }
+}
+
+/**
+ * Where a closed panel reopens: its own cell when it is still there, else a new cell or column on
+ * the same side. No `group`: at the window's edge. null when there is no Program.
+ */
+export function reopenAt(
+  layout: SerializedDockview,
+  place: Place
+): {
+  group?: string
+  direction: 'within' | 'above' | 'below' | Side
+  width?: number
+  height?: number
+} | null {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  if (!stage) return null
+  const now = timelineOf(layout)
+  if (place.zone === 'timeline') {
+    const timeline = rects.find((r) => zoneOf(r, stage) === 'timeline')
+    if (timeline) return { group: timeline.groupId, direction: 'within' }
+    return place.timeline === 'full'
+      ? { direction: 'below', height: place.height }
+      : { group: stage.groupId, direction: 'below', height: place.height }
+  }
+  const column = rects
+    .filter((r) => zoneOf(r, stage) === place.zone && r.views.length)
+    .sort((a, b) => a.y - b.y)
+  if (!column.length) {
+    // A Program edge would split the Program's column; a window edge would span a full bottom row.
+    return now === 'under'
+      ? { direction: place.zone, width: place.width }
+      : { group: stage.groupId, direction: place.zone, width: place.width }
+  }
+  if (place.rows === 2 && column.length === 1) {
+    return {
+      group: column[0].groupId,
+      direction: place.row === 0 ? 'above' : 'below',
+      height: place.height
+    }
+  }
+  return { group: column[Math.min(place.row, column.length - 1)].groupId, direction: 'within' }
+}
+
+/** Below this dock width three columns no longer fit at their minimums. */
+export const NARROW_WIDTH = MIN.side * 2 + MIN.program
+// The right column comes back a little wider than it left, so a window at the edge does not flap.
+const RESTORE_MARGIN = 40
+
+/** The right column's panels, row by row, while they sit as tabs in the left column. */
+export interface Merged {
+  width: number
+  rows: string[][]
+}
+
+const columnOf = (rects: SlotRect[], stage: SlotRect, side: Side): SlotRect[] =>
+  rects.filter((r) => zoneOf(r, stage) === side && r.views.length).sort((a, b) => a.y - b.y)
+
+/**
+ * In a narrow dock the right column's panels join the left column as tabs, row by row (right-top
+ * into left-top, right-bottom into left-bottom). null: nothing to merge.
+ */
+export function narrowMerge(
+  layout: SerializedDockview
+): { moves: { panel: string; into: string }[]; merged: Merged } | null {
+  const W = layout.grid.width
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  if (!stage || W >= NARROW_WIDTH) return null
+  const left = columnOf(rects, stage, 'left')
+  const right = columnOf(rects, stage, 'right')
+  if (!left.length || !right.length) return null
+  const moves = right.flatMap((r, i) =>
+    r.views.map((panel) => ({ panel, into: left[Math.min(i, left.length - 1)].groupId }))
+  )
+  const width = Math.round(Math.max(...right.map((r) => r.w)) * W)
+  return { moves, merged: { width, rows: right.map((r) => [...r.views]) } }
+}
+
+/**
+ * Once the dock is wide again, the merged panels still in the left column go back to a right
+ * column, row by row, at its old width. null: still narrow, keep the record. No rows: there is
+ * nothing to put back (a right column came back another way, or the panels moved on).
+ */
+export function narrowRestore(layout: SerializedDockview, merged: Merged): Merged | null {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  if (!stage) return { width: merged.width, rows: [] }
+  if (layout.grid.width < NARROW_WIDTH + RESTORE_MARGIN) return null
+  if (columnOf(rects, stage, 'right').length) return { width: merged.width, rows: [] }
+  const onLeft = new Set(columnOf(rects, stage, 'left').flatMap((r) => r.views))
+  const rows = merged.rows.map((row) => row.filter((v) => onLeft.has(v))).filter((r) => r.length)
+  return { width: merged.width, rows }
 }

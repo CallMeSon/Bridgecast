@@ -47,15 +47,33 @@ export function outputGateOpen(
   return audio.deviceId === null || outputs !== null
 }
 
+interface AudioOutput {
+  deviceId: string
+  label: string
+  /** This device is the PC's default output. */
+  isDefault?: boolean
+}
+
+/**
+ * Whether `sinkId` plays on the PC's default device. Chromium names the virtual default entry
+ * "Default - <device>"; `audioOutputs` marks that device.
+ */
+export function sinkIsDefault(
+  sinkId: string,
+  devices: { deviceId: string; isDefault?: boolean }[]
+): boolean {
+  return sinkId === '' || devices.some((d) => d.deviceId === sinkId && d.isDefault === true)
+}
+
 /** The picker's name for the system default output; `platform` is `navigator.platform`. */
 export function defaultDeviceLabel(platform: string): string {
   return platform.startsWith('Win') ? 'Default (Windows)' : 'Default (system)'
 }
 
 /** Audio outputs for the device picker; null until the first listing arrives. */
-export function useAudioOutputs(): { deviceId: string; label: string }[] | null {
+export function useAudioOutputs(): AudioOutput[] | null {
   // No media API at all: an empty list, never an error.
-  const [outputs, setOutputs] = useState<{ deviceId: string; label: string }[] | null>(() =>
+  const [outputs, setOutputs] = useState<AudioOutput[] | null>(() =>
     navigator.mediaDevices ? null : []
   )
   useEffect(() => {
@@ -88,7 +106,8 @@ export function useAudioOutputs(): { deviceId: string; label: string }[] | null 
  * devices as the real ones, so they are left out (the default option covers them).
  * `pptshare_lo` is the private LibreOffice capture sink on Linux: never an output to pick.
  */
-export function audioOutputs(all: MediaDeviceInfo[]): { deviceId: string; label: string }[] {
+export function audioOutputs(all: MediaDeviceInfo[]): AudioOutput[] {
+  const def = all.find((d) => d.kind === 'audiooutput' && d.deviceId === 'default')?.label ?? ''
   return all
     .filter(
       (d) =>
@@ -97,5 +116,9 @@ export function audioOutputs(all: MediaDeviceInfo[]): { deviceId: string; label:
         d.deviceId !== 'communications' &&
         !d.label.toLowerCase().includes('pptshare_lo')
     )
-    .map((d) => ({ deviceId: d.deviceId, label: d.label }))
+    .map((d) => ({
+      deviceId: d.deviceId,
+      label: d.label,
+      ...(d.label && def.endsWith(d.label) ? { isDefault: true } : {})
+    }))
 }

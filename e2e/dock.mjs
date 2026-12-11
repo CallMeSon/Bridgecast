@@ -363,8 +363,8 @@ try {
     // Close and reopen a panel, live.
     await toggle('decks')
     check(
-      'unticking Decks closes it and keeps an empty left slot',
-      !(await ids()).includes('decks') && (await preview())[0] === '',
+      'unticking Decks closes it and its side column goes',
+      !(await ids()).includes('decks') && (await preview())[0] === 'program',
       (await preview()).join('|')
     )
     await toggle('decks')
@@ -503,7 +503,6 @@ try {
     const dk = await rect('decks')
     await refused('a tab onto the Program', 'notes', p.x + p.w / 2, p.y + p.h / 2)
     await refused('above the Program', 'notes', p.x + p.w / 2, p.y + 10)
-    await refused('a second bottom row at the window edge', 'notes', p.x + p.w / 2, 848)
     await refused('a column at the left window edge', 'notes', 3, dk.y + dk.h / 2)
     await refused('a column beside Decks', 'notes', dk.x + dk.w - 20, dk.y + dk.h / 2)
 
@@ -529,7 +528,7 @@ try {
     const wide = await rect('strip')
     check('drag allowed: the strip to a full-width bottom row', wide.w > 1400, JSON.stringify(wide))
 
-    // Emptying a side keeps the column as a placeholder.
+    // Emptying a side removes its column: the Program takes its width.
     await win.evaluate(() => {
       const api = window.__dock.api()
       api.getPanel('decks').api.close()
@@ -537,7 +536,11 @@ try {
     })
     await sleep(700)
     const left = await rect('program')
-    check('an emptied side keeps its column', left.x >= 190, JSON.stringify(left))
+    check(
+      'an emptied side column goes and the Program takes its width',
+      left.x <= 10,
+      JSON.stringify(left)
+    )
     await close()
   }
 

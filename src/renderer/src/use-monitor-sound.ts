@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { pptOwnsSound } from '../../shared/audio-levels'
 import { operatorPlays } from '../../shared/omt'
 import type { ProgramState } from '../../shared/program'
 import { DEFAULT_AUDIO, type AudioSettings } from '../../shared/settings'
@@ -42,12 +43,14 @@ export function useMonitorSound(
   // Silent until the settings and the HDMI state are known, so nothing starts doubled.
   const known = audio !== null && hdmiShowing !== null
   const plan = operatorPlays(!!hdmiShowing, networkRunning, !!audio?.monitor)
-  const local = known && plan.local
+  // PowerPoint plays its own deck on this PC: no Monitor or stand-in copy here. The meter stays.
+  const ppt = pptOwnsSound(program.shown?.playback, navigator.platform)
+  const local = known && plan.local && !ppt
   useEffect(() => {
     out.setPlan({ local, tap: false }, null).catch(() => undefined)
   }, [out, local])
 
-  const gain = outputGain(program, audio)
+  const gain = ppt ? 1 : outputGain(program, audio)
   useEffect(() => out.setGain(gain), [out, gain])
   const outputs = useAudioOutputs()
   const auto = known && plan.auto

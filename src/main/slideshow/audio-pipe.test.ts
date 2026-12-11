@@ -243,24 +243,9 @@ describe('soundWanted', () => {
 describe('fallbackVolume', () => {
   const shown = { deckId: 'd', index: 0, file: '001.png', playback: 'native' as const }
   const audio = { ...DEFAULT_AUDIO }
-  it('is deck level times master for the live native deck', () => {
-    const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: false } } }
-    expect(fallbackVolume(s, { ...audio, masterVolume: 80 })).toBeCloseTo(0.4)
-  })
-  it('never exceeds 1 (PowerPoint session volume max), boost or not', () => {
-    const at = (volume: number, masterVolume: number): number | null =>
-      fallbackVolume(
-        { ...initialState, shown: { ...shown, audio: { volume, muted: false } } },
-        { ...audio, masterVolume }
-      )
-    expect(at(400, 100)).toBe(1)
-    expect(at(250, 40)).toBe(1)
-    expect(at(50, 100)).toBe(0.5)
-  })
-  it('is 0 when the deck or the master is muted', () => {
+  it("leaves PowerPoint at full level: Bridgecast's own deck and master controls are off", () => {
     const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: true } } }
-    expect(fallbackVolume(s, audio)).toBe(0)
-    expect(fallbackVolume({ ...initialState, shown }, { ...audio, muted: true })).toBe(0)
+    expect(fallbackVolume(s, { ...audio, masterVolume: 80, muted: true })).toBe(1)
   })
   it('is 0 while Black or a KV with an image covers the slide, and comes back after', () => {
     const base = { ...initialState, shown }
@@ -341,7 +326,7 @@ describe('SlideSound', () => {
     sound.program(live(50), { ...DEFAULT_AUDIO, masterVolume: 80 })
     expect(sockets).toHaveLength(0)
     expect(volumes).toHaveLength(1)
-    expect(volumes[0]).toBeCloseTo(0.4)
+    expect(volumes[0]).toBe(1)
     expect(notes.at(-1)).toBe(COPY)
   })
   it('pipe mode: Black and KV stop the forwarded sound and it resumes after', () => {
@@ -358,7 +343,7 @@ describe('SlideSound', () => {
     sockets[0].emit('data', pcm(PCM_FRAMES))
     expect(ports[0].sent).toHaveLength(1)
   })
-  it('fallback: level 0 on Black or KV, then the effective gain again', () => {
+  it('fallback: level 0 on Black or KV, then full level again', () => {
     const { sound, volumes } = setup()
     sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
     sound.program(live(50), DEFAULT_AUDIO)
@@ -366,15 +351,15 @@ describe('SlideSound', () => {
     sound.program(live(50), DEFAULT_AUDIO)
     sound.program({ ...live(50), kv: true, kvUrl: 'slide://kv/k.png' }, DEFAULT_AUDIO)
     sound.program({ ...live(50), kv: true, kvUrl: null }, DEFAULT_AUDIO)
-    expect(volumes).toEqual([0.5, 0, 0.5, 0, 0.5])
+    expect(volumes).toEqual([1, 0, 1, 0, 1])
   })
-  it('sends a level only when it changes, and 0 on mute', () => {
+  it('sends a level only when it changes; a saved mute does not apply', () => {
     const { sound, volumes } = setup()
     sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
     sound.program(live(50), DEFAULT_AUDIO)
     sound.program(live(50), DEFAULT_AUDIO)
     sound.program(live(50), { ...DEFAULT_AUDIO, muted: true })
-    expect(volumes).toEqual([0.5, 0])
+    expect(volumes).toEqual([1])
   })
   it('a foreign PowerPoint (device) keeps the copy and sends nothing', () => {
     const { sound, volumes, notes } = setup()

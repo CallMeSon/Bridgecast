@@ -49,3 +49,28 @@ export function effectiveGain(
   if (deck.muted || master.muted) return 0
   return (deck.volume / 100) * (master.masterVolume / 100)
 }
+
+/**
+ * Off for now (#62, #83): PowerPoint plays a deck's video sound itself, on this PC's default
+ * device, so a copy from Bridgecast on the same device doubles it. true brings the copy back.
+ */
+const PPT_LOCAL_COPY: boolean = false
+
+/** Shown in place of the sound controls of a PowerPoint deck. */
+export function pptSoundNote(platform: string): string {
+  const os = platform.startsWith('Mac') ? 'macOS' : 'Windows'
+  return `PowerPoint plays its own sound. Change its volume in ${os}.`
+}
+
+/** The Monitor button's explanation while a PowerPoint deck keeps it off. */
+export const PPT_MONITOR_OFF =
+  "Monitor is off for PowerPoint decks for now. Volume, Mute, Black and KV cannot silence PowerPoint's own playback on this PC."
+
+/**
+ * PowerPoint itself is audible for this deck, so Bridgecast adds no copy where it would double:
+ * the operator window never, an output window when its device is the default one. Linux plays
+ * native decks with LibreOffice into a private sink, so the copy there is the only sound.
+ */
+export function pptOwnsSound(playback: string | undefined, platform: string): boolean {
+  return !PPT_LOCAL_COPY && playback === 'native' && !/^linux/i.test(platform)
+}
