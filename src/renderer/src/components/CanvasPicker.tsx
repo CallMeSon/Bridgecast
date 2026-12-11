@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { Check, CircleAlert } from 'lucide-react'
+import { AlertCircle } from './icons'
 import {
   CANVAS_DISPLAY_TOO_LARGE,
   CANVAS_INVALID,
@@ -13,8 +13,10 @@ import {
 import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
 import { errorMessage } from '../model'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { RadioButtonBase } from './ui-v2/base/radio-buttons/radio-buttons'
+import { Button } from './ui-v2/base/buttons/button'
+import { InputBase } from './ui-v2/base/input/input'
+import { PopStatus } from './ui-v2/patterns/pop-status'
 
 interface PickerProps {
   /** The canvas in force; null = "Use default" (an event without an override). */
@@ -40,7 +42,7 @@ const size = (c: Canvas): string => `${c.width}×${c.height}`
 interface Option {
   key: string
   label: string
-  /** Numbers on the right, set in mono. */
+  /** The size in pixels; it leads the row when there is one, the label sits under it. */
   meta?: string
   /** Why the option cannot be used; shown in the row, which is disabled. */
   unavailable?: string
@@ -83,13 +85,16 @@ export function CanvasPicker({
   ]
 
   // Exactly one thing is current: default, then a preset, then the display's size, else custom.
-  const checked =
+  const [customPicked, setCustomPicked] = useState(false)
+  const current =
     value === null
       ? allowDefault
         ? 'default'
         : null
       : (options.find((o) => o.key !== 'default' && o.key !== 'match' && same(o.canvas, value))
           ?.key ?? (match && same(match, value) ? 'match' : 'custom'))
+  // Picked before its size is typed: nothing is applied yet, but it reads as chosen.
+  const checked = customPicked ? 'custom' : current
 
   const baseW = value ? String(value.width) : ''
   const baseH = value ? String(value.height) : ''
@@ -107,6 +112,7 @@ export function CanvasPicker({
   }
 
   const choose = (o: Option): void => {
+    setCustomPicked(false)
     if (!same(o.canvas, value)) onChange(o.canvas)
   }
 
@@ -141,29 +147,37 @@ export function CanvasPicker({
             data-testid={`canvas-opt-${o.key}`}
             onClick={() => choose(o)}
           >
-            <Check
-              className="chk"
-              size={16}
-              style={{ visibility: o.key === checked ? 'visible' : 'hidden' }}
+            <RadioButtonBase
+              className="chk mt-0.5"
+              isSelected={o.key === checked}
+              isDisabled={!!o.unavailable}
             />
-            <span className="nm">{o.label}</span>
-            {o.meta && <span className="meta">{o.meta}</span>}
-            {o.unavailable && <span className="sub">{o.unavailable}</span>}
+            <span className="txt">
+              <span className="nm">{o.key.startsWith('p') && o.meta ? o.meta : o.label}</span>
+              {o.key.startsWith('p') && <span className="sub">{o.label}</span>}
+              {o.key === 'match' && o.meta && !o.unavailable && (
+                <span className="sub">{o.meta}</span>
+              )}
+              {o.unavailable && <span className="sub">{o.unavailable}</span>}
+            </span>
           </button>
         ))}
       </div>
 
       <div className="canvas-custom" role="group" aria-labelledby={`${id}-custom`}>
-        <div className="canvas-custom-head" id={`${id}-custom`}>
-          <Check
-            className="chk"
-            size={16}
-            style={{ visibility: checked === 'custom' ? 'visible' : 'hidden' }}
-          />
+        <button
+          type="button"
+          className="canvas-custom-head"
+          id={`${id}-custom`}
+          aria-pressed={checked === 'custom'}
+          data-testid="canvas-opt-custom"
+          onClick={() => setCustomPicked(true)}
+        >
+          <RadioButtonBase className="chk" isSelected={checked === 'custom'} />
           <span className={checked === 'custom' ? 'on' : undefined}>
-            Custom size{checked === 'custom' ? ' (current)' : ''}
+            Custom size{current === 'custom' ? ' (current)' : ''}
           </span>
-        </div>
+        </button>
         <div className="canvas-custom-row">
           {(
             [
@@ -173,7 +187,8 @@ export function CanvasPicker({
           ).map(([label, text, set], i) => (
             <div className="field" key={label}>
               <label htmlFor={`${id}-${i}`}>{label}</label>
-              <Input
+              <InputBase
+                size="sm"
                 id={`${id}-${i}`}
                 type="number"
                 inputMode="numeric"
@@ -182,6 +197,7 @@ export function CanvasPicker({
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? errorId : rounded ? noteId : undefined}
                 data-testid={`canvas-${label.toLowerCase()}`}
+                onFocus={() => setCustomPicked(true)}
                 onChange={(e) => {
                   set(e.target.value)
                   setRounded(null)
@@ -205,10 +221,21 @@ export function CanvasPicker({
           </span>
         </div>
       </div>
-      {invalid && (
-        <p id={errorId} className="pop-error" role="alert" data-testid="canvas-invalid">
-          {CANVAS_INVALID}
+      {checked === 'custom' && !invalid && (!w || !h) && (
+        <p className="hint" role="status" data-testid="canvas-custom-hint">
+          Fill in both width and height.
         </p>
+      )}
+      {invalid && (
+        <PopStatus
+          tone="error"
+          id={errorId}
+          role="alert"
+          testId="canvas-invalid"
+          className="pop-error"
+        >
+          {CANVAS_INVALID}
+        </PopStatus>
       )}
       {rounded && !invalid && (
         <p id={noteId} className="hint" role="status" data-testid="canvas-rounded">
@@ -249,7 +276,6 @@ export function CanvasSetting({
   const [reset, setReset] = useState(0)
   // Counts confirmed changes that finished (saved or failed).
   const [settled, setSettled] = useState(0)
-  const cancel = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
 
   /** The current choice (or the first control): where focus belongs after the question. */
@@ -262,7 +288,9 @@ export function CanvasSetting({
     to?.focus()
   }
 
-  // Asking: focus the safe answer (Cancel).
+  // Asking: focus the safe answer (Cancel). Not `autoFocus`: React Aria delays it after a
+  // virtual click, and an Escape pressed meanwhile would be lost.
+  const cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (pending) cancel.current?.focus()
   }, [pending])
@@ -318,7 +346,7 @@ export function CanvasSetting({
             dismiss()
           }}
         >
-          <CircleAlert className="ph" size={20} />
+          <AlertCircle aria-hidden="true" className="ph size-5" />
           <p>
             <strong>{canvasChangeConfirm(onAir, networkReceivers)}</strong>
             <span>
@@ -334,7 +362,7 @@ export function CanvasSetting({
           </p>
           <span className="actions">
             <Button
-              variant="destructive"
+              color="primary-destructive"
               size="sm"
               data-testid="canvas-confirm-yes"
               onClick={() => {
@@ -345,16 +373,16 @@ export function CanvasSetting({
             >
               Change canvas
             </Button>
-            <Button ref={cancel} variant="outline" size="sm" onClick={dismiss}>
+            <Button {...({ ref: cancel } as object)} color="secondary" size="sm" onClick={dismiss}>
               Cancel
             </Button>
           </span>
         </div>
       )}
       {error && (
-        <p className="pop-error" role="alert" data-testid="canvas-error">
+        <PopStatus tone="error" role="alert" testId="canvas-error" className="pop-error">
           {error}
-        </p>
+        </PopStatus>
       )}
     </div>
   )

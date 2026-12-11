@@ -1,4 +1,4 @@
-/* dockview mapped onto the app's tokens (tokens.css), both themes. */
+/* dockview mapped onto the app's tokens (untitled-theme.css + tokens.css), both themes. */
 .dock-host {
   /* A panel dockview has not placed yet sits below the dock: clipped, so the page never scrolls. */
   position: relative;
@@ -6,54 +6,135 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
+  background: var(--bc-page);
 }
 .dockview-theme-bridgecast {
-  --dv-paneview-active-outline-color: var(--focus);
-  --dv-paneview-header-border-color: var(--line);
+  --bc-panel-inset: 16px;
+  /* The legacy neutrals (tokens.css) are blue-tinted: docks read the Untitled neutrals instead. */
+  --bg: var(--bc-page);
+  --panel: var(--bc-card);
+  --raised: var(--color-bg-tertiary);
+  --raised-hi: var(--color-bg-quaternary);
+  --line: var(--color-border-secondary);
+  --line-hi: var(--color-border-primary);
+  --edge: var(--color-border-control);
+  --text: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-tertiary);
+  --focus: var(--color-text-primary);
+  --dv-paneview-active-outline-color: var(--color-focus-ring);
+  --dv-paneview-header-border-color: var(--color-border-secondary);
   --dv-tabs-and-actions-container-font-size: 14px;
-  --dv-tabs-and-actions-container-height: var(--h-sm);
-  --dv-tabs-and-actions-container-background-color: var(--panel);
-  --dv-group-view-background-color: var(--panel);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--panel);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--panel);
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--panel);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--panel);
-  --dv-activegroup-visiblepanel-tab-color: var(--text);
-  --dv-activegroup-hiddenpanel-tab-color: var(--text-3);
-  --dv-inactivegroup-visiblepanel-tab-color: var(--text);
-  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
-  --dv-tab-divider-color: var(--line);
-  --dv-separator-border: var(--line);
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-background-color: var(--bc-strip);
+  --dv-group-view-background-color: var(--bc-card);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bc-card);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bc-card);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--color-text-primary);
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-text-tertiary);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-text-primary);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-tertiary);
+  --dv-tab-divider-color: var(--color-border-secondary);
+  --dv-separator-border: transparent;
   --dv-tab-font-size: inherit;
   --dv-tab-margin: 0;
   --dv-tab-border-radius: 0;
   --dv-tab-close-icon-size: inherit;
-  --dv-border-radius: 0;
+  --dv-border-radius: var(--radius-xl);
   --dv-spacing-padding: 0;
   --dv-sash-color: transparent;
-  --dv-active-sash-color: var(--text-3);
+  --dv-active-sash-color: var(--color-fg-quaternary);
   --dv-active-sash-transition-duration: 0.1s;
   --dv-active-sash-transition-delay: 0.2s;
   --dv-sash-border-radius: 0;
-  --dv-dropdown-border-radius: var(--r);
-  --dv-icon-hover-background-color: var(--raised-hi);
-  --dv-tabs-container-scrollbar-color: var(--line-hi);
-  --dv-scrollbar-background-color: var(--line-hi);
-  --dv-drag-over-background-color: color-mix(in srgb, var(--text-3) 25%, transparent);
-  --dv-drag-over-border-color: var(--edge);
-  --dv-drag-over-border: 1px solid var(--edge);
-  --dv-edge-dock-indicator-color: var(--edge);
+  --dv-dropdown-border-radius: var(--radius-lg);
+  --dv-icon-hover-background-color: var(--color-bg-primary_hover);
+  --dv-tabs-container-scrollbar-color: var(--color-border-secondary);
+  --dv-scrollbar-background-color: var(--color-border-secondary);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--color-bg-brand-solid) 12%, transparent);
+  --dv-drag-over-border-color: var(--color-border-brand);
+  --dv-drag-over-border: 2px solid var(--color-border-brand);
+  --dv-edge-dock-indicator-color: var(--color-border-brand);
   --dv-edge-drop-strip-size: 8px;
   --dv-overlay-z-index: 999;
-  --dv-floating-border: 1px solid var(--line-hi);
-  --dv-floating-box-shadow: var(--pop-shadow);
+  --dv-floating-border: 1px solid var(--color-border-secondary_alt);
+  --dv-floating-box-shadow: var(--shadow-lg);
   --dv-floating-group-border: none;
   --dv-floating-group-dragging-opacity: 0.5;
   --dv-floating-titlebar-height: 22px;
-  --dv-floating-titlebar-background-color: var(--panel);
-  --dv-floating-titlebar-border-bottom: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
+  --dv-floating-titlebar-background-color: var(--bc-card);
+  --dv-floating-titlebar-border-bottom: 1px solid var(--color-border-secondary);
+  background: var(--bc-page);
+  color: var(--color-text-primary);
+}
+/* Rounded (default): the 8 px gap between groups and the 8 px inset from the window edge are drawn
+   inside .dv-groupview (border-box padding), so dockview's measured, stored and restored group
+   sizes never change. Inner sides get 4 px (two neighbours make 8), window-edge sides 8 px: a
+   side drops to 4 px when the group sits inside a later (or, for the far side, earlier) view of a
+   split on that axis. */
+.dockview-theme-bridgecast .dv-groupview {
+  --bc-pad-t: 8px;
+  --bc-pad-r: 8px;
+  --bc-pad-b: 8px;
+  --bc-pad-l: 8px;
+  position: relative;
+  box-sizing: border-box;
+  padding: var(--bc-pad-t) var(--bc-pad-r) var(--bc-pad-b) var(--bc-pad-l);
+  background: var(--bc-page);
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-horizontal
+  > .dv-view-container
+  > .dv-view:not(:first-child)
+  .dv-groupview {
+  --bc-pad-l: 4px;
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-horizontal
+  > .dv-view-container
+  > .dv-view:not(:last-child)
+  .dv-groupview {
+  --bc-pad-r: 4px;
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-vertical
+  > .dv-view-container
+  > .dv-view:not(:first-child)
+  .dv-groupview {
+  --bc-pad-t: 4px;
+}
+.dockview-theme-bridgecast
+  .dv-split-view-container.dv-vertical
+  > .dv-view-container
+  > .dv-view:not(:last-child)
+  .dv-groupview {
+  --bc-pad-b: 4px;
+}
+.dockview-theme-bridgecast .dv-groupview > .dv-tabs-and-actions-container {
+  overflow: hidden;
+  border-top-left-radius: var(--radius-xl);
+  border-top-right-radius: var(--radius-xl);
+}
+.dockview-theme-bridgecast .dv-groupview > .dv-content-container {
+  overflow: hidden;
+  background: var(--bc-card);
+  border-bottom-left-radius: var(--radius-xl);
+  border-bottom-right-radius: var(--radius-xl);
+}
+.dockview-theme-bridgecast .dv-groupview:has(> .dv-tabs-and-actions-container.dv-tabs-and-actions-container--hidden) > .dv-content-container,
+.dockview-theme-bridgecast .dv-groupview:not(:has(> .dv-tabs-and-actions-container)) > .dv-content-container {
+  border-radius: var(--radius-xl);
+}
+.dockview-theme-bridgecast .dv-groupview::after {
+  content: '';
+  position: absolute;
+  inset: var(--bc-pad-t) var(--bc-pad-r) var(--bc-pad-b) var(--bc-pad-l);
+  z-index: 5;
+  pointer-events: none;
+  border-radius: var(--radius-xl);
+  box-shadow: inset 0 0 0 1px var(--color-border-secondary_alt);
 }
 /* dockview isolates and transforms each always-rendered panel, which would trap and clip the
    `position: fixed` menus and popovers a panel opens. Overflow still clips what is not fixed, so
@@ -66,14 +147,69 @@
   transform: none;
   backface-visibility: visible;
   overflow: hidden;
+  border-bottom-left-radius: var(--radius-xl);
+  border-bottom-right-radius: var(--radius-xl);
 }
+.dockview-theme-bridgecast .dv-render-overlay:has(> .stage-col) {
+  border-radius: var(--radius-xl);
+}
+/* The bar's bottom line is an under-layer, not a border: the active tab covers it (sits 1 px over
+   the line) and its underline then lies inside the bar's clip box, never cut by its overflow. */
 .dockview-theme-bridgecast .dv-tabs-and-actions-container {
-  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.dockview-theme-bridgecast .dv-tabs-and-actions-container::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--color-border-secondary);
+}
+.dockview-theme-bridgecast .dv-tabs-and-actions-container > * {
+  position: relative;
+  z-index: 1;
+}
+/* Square panel style: edge to edge, radius 0, no gaps or inset, 1 px right & bottom lines only. */
+[data-panel-style='square'] .dockview-theme-bridgecast {
+  --dv-border-radius: 0;
+}
+[data-panel-style='square'] .dockview-theme-bridgecast .dv-groupview {
+  padding: 0;
+  background: var(--bc-card);
+}
+[data-panel-style='square'] .dockview-theme-bridgecast .dv-groupview > .dv-tabs-and-actions-container,
+[data-panel-style='square'] .dockview-theme-bridgecast .dv-groupview > .dv-content-container,
+[data-panel-style='square'] .dockview-theme-bridgecast .dv-render-overlay,
+[data-panel-style='square'] .dockview-theme-bridgecast .dv-render-overlay:has(> .stage-col) {
+  border-radius: 0;
+}
+[data-panel-style='square'] .dockview-theme-bridgecast .dv-groupview::after {
+  inset: 0;
+  border-radius: 0;
+  box-shadow:
+    inset -1px 0 0 0 var(--color-border-secondary),
+    inset 0 -1px 0 0 var(--color-border-secondary);
+}
+/* Compact density (< 1280 px): 32 px tab bar, 12 px panel inset. */
+[data-density='compact'] .dockview-theme-bridgecast {
+  --dv-tabs-and-actions-container-height: 32px;
+  --bc-panel-inset: 12px;
 }
 /* The app's tab look: ink and a 2px accent rule on the chosen one. */
 .dockview-theme-bridgecast .dv-tab {
   padding: 0 8px;
   font-weight: 500;
+  transition: color 150ms ease-out;
+}
+/* dockview paints tab text from its own per-group variables (a higher-specificity rule), so the
+   hover colour is set through the same variables on the tab itself: one rule for every group. */
+@media (hover: hover) {
+  .dockview-theme-bridgecast .dv-tab:not(.dv-active-tab):hover {
+    --dv-activegroup-hiddenpanel-tab-color: var(--color-text-secondary);
+    --dv-inactivegroup-hiddenpanel-tab-color: var(--color-text-secondary);
+  }
 }
 .dockview-theme-bridgecast .dv-tab.dv-active-tab {
   box-shadow: inset 0 -2px 0 var(--accent);
@@ -101,18 +237,18 @@
 .panel-scroll {
   overflow-x: hidden;
   overflow-y: auto;
-  background: var(--panel);
+  background: var(--bc-card);
   scrollbar-width: thin;
-  scrollbar-color: var(--line-hi) transparent;
+  scrollbar-color: var(--color-border-secondary) transparent;
 }
 .side-panel {
   container: side / inline-size;
 }
 .sb.up-next {
-  padding-top: 16px;
+  padding-top: var(--bc-panel-inset, 16px);
 }
 .sb.divided {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--color-border-secondary);
 }
 
 /* Header buttons (HeaderActions): always visible, 32px square as the icon button, icon 16. */

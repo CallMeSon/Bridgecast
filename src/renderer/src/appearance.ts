@@ -1,8 +1,24 @@
-// Pure theme and accent logic. No DOM, no storage: theme.ts layers those on top.
+// Pure theme, brand scale, and accent logic. No DOM, no storage: theme.ts layers those on top.
+
+import {
+  TEXT_CONTRAST_MIN,
+  UI_CONTRAST_MIN,
+  contrast,
+  mixHex,
+  parseHex,
+  reachContrast
+} from './contrast'
+
+export { contrast, parseHex }
 
 export type ThemePref = 'system' | 'light' | 'dark'
 export type Theme = 'light' | 'dark'
 export type AccentId = 'orange' | 'violet' | 'blue' | 'rose' | 'sand' | 'custom'
+export type PanelStyle = 'rounded' | 'square'
+export type Density = 'standard' | 'compact'
+
+/** Window inner width (px) at and above which density is `standard`; below is `compact`. */
+export const DENSITY_BREAKPOINT = 1280
 
 export const ACCENT_IDS: readonly AccentId[] = [
   'orange',
@@ -13,8 +29,15 @@ export const ACCENT_IDS: readonly AccentId[] = [
   'custom'
 ]
 
-/** Panel surface per theme; equals `--panel` in tokens.css. */
+/** Fixed logo dot colour (`SIGNAL` in DESIGN.md). Never follows the accent preset. */
+export const SIGNAL_HEX = '#f26f1c'
+
+/** Panel surface per theme for legacy theme; equals `--panel` in tokens.css. */
 export const PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#1c1d27' }
+
+/** Untitled UI panel (`--bc-card` / `bg-primary_alt`) and page (`--bc-page` / `bg-secondary_alt`) surfaces. */
+export const UNTITLED_PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#171717' }
+export const UNTITLED_PAGE: Record<Theme, string> = { light: '#fafafa', dark: '#0a0a0a' }
 
 export interface AccentTokens {
   /** Rings and tints. */
@@ -26,6 +49,10 @@ export interface AccentTokens {
   /** Text on `fill`. */
   on: string
 }
+
+export const BRAND_STEPS = [25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950] as const
+export type BrandStep = (typeof BRAND_STEPS)[number]
+export type BrandScale = Record<BrandStep, string>
 
 export function parseThemePref(v: unknown): ThemePref {
   return v === 'light' || v === 'dark' || v === 'system' ? v : 'system'
@@ -39,6 +66,14 @@ export function parseAccent(v: unknown): AccentId {
 
 export function resolveTheme(pref: ThemePref, systemDark: boolean): Theme {
   return pref === 'system' ? (systemDark ? 'dark' : 'light') : pref
+}
+
+export function parsePanelStyle(v: unknown): PanelStyle {
+  return v === 'square' ? 'square' : 'rounded'
+}
+
+export function densityFor(width: number): Density {
+  return width >= DENSITY_BREAKPOINT ? 'standard' : 'compact'
 }
 
 const same = (accent: string, ink: string, on: string): AccentTokens => ({
@@ -78,46 +113,192 @@ export const ACCENTS: Record<AccentId, Record<Theme, AccentTokens>> = {
   }
 }
 
-function channel(n: number): number {
-  const c = n / 255
-  return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+/** Untitled UI 12-step brand scales per preset (DESIGN.md + Untitled UI palettes). */
+export const BRAND_SCALES: Record<Exclude<AccentId, 'custom'>, BrandScale> = {
+  orange: {
+    25: '#fefaf5',
+    50: '#fef6ee',
+    100: '#fdead7',
+    200: '#f9dbaf',
+    300: '#f7b27a',
+    400: '#f38744',
+    500: '#ef6820',
+    600: '#e04f16',
+    700: '#b93815',
+    800: '#932f19',
+    900: '#772917',
+    950: '#511c10'
+  },
+  violet: {
+    25: '#fbfaff',
+    50: '#f5f3ff',
+    100: '#ede9fe',
+    200: '#ddd6fe',
+    300: '#c4b5fd',
+    400: '#a78bfa',
+    500: '#8b5cf6',
+    600: '#7c3aed',
+    700: '#6d28d9',
+    800: '#5b21b6',
+    900: '#4c1d95',
+    950: '#2e1065'
+  },
+  blue: {
+    25: '#f5faff',
+    50: '#eff6ff',
+    100: '#dbeafe',
+    200: '#bfdbfe',
+    300: '#93c5fd',
+    400: '#60a5fa',
+    500: '#3b82f6',
+    600: '#2563eb',
+    700: '#1d4ed8',
+    800: '#1e40af',
+    900: '#1e3a8a',
+    950: '#172554'
+  },
+  rose: {
+    25: '#fff5f6',
+    50: '#fff1f2',
+    100: '#ffe4e6',
+    200: '#fecdd3',
+    300: '#fda4af',
+    400: '#fb7185',
+    500: '#f43f5e',
+    600: '#e11d48',
+    700: '#be123c',
+    800: '#9f1239',
+    900: '#881337',
+    950: '#4c0519'
+  },
+  sand: {
+    25: '#fffcf5',
+    50: '#fffbeb',
+    100: '#fef3c7',
+    200: '#fde68a',
+    300: '#fcd34d',
+    400: '#fbbf24',
+    500: '#f59e0b',
+    600: '#d97706',
+    700: '#b45309',
+    800: '#92400e',
+    900: '#78350f',
+    950: '#451a03'
+  }
 }
 
-function luminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16)
-  return (
-    0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
+export interface BrandSemanticSteps {
+  bgBrandSolid: BrandStep
+  bgBrandSolidHover: BrandStep
+  focusRing: BrandStep
+  borderBrand: BrandStep
+  textBrandSecondary: BrandStep | null
+  textBrandTertiary: BrandStep | null
+  fgBrandPrimary: BrandStep
+  utilityBrand500: BrandStep
+}
+
+function firstPassingStep(
+  scale: BrandScale,
+  candidates: readonly BrandStep[],
+  bg: string,
+  min: number,
+  fallback: BrandStep
+): BrandStep {
+  return candidates.find((step) => contrast(scale[step], bg) >= min) ?? fallback
+}
+
+const DARK_STEPS_FROM_500: readonly BrandStep[] = [500, 400, 300, 200, 100, 50, 25]
+const DARK_STEPS_FROM_400: readonly BrandStep[] = [400, 300, 200, 100, 50, 25]
+const LIGHT_STEPS_FROM_600: readonly BrandStep[] = [600, 700, 800, 900, 950]
+const LIGHT_STEPS_FROM_500: readonly BrandStep[] = [500, 600, 700, 800, 900, 950]
+const LIGHT_STEPS_FROM_700: readonly BrandStep[] = [700, 800, 900, 950]
+
+/**
+ * Picks the lowest passing step in `scale` for each semantic brand token so WCAG contrast rules
+ * (`>= 4.5:1` for text, `>= 3:1` for focus rings, borders and icons) hold without altering the
+ * scale values themselves.
+ */
+export function resolveBrandSemantics(scale: BrandScale, theme: Theme): BrandSemanticSteps {
+  const panel = UNTITLED_PANEL[theme]
+  const bgBrandSolid = firstPassingStep(
+    scale,
+    LIGHT_STEPS_FROM_600,
+    '#ffffff',
+    TEXT_CONTRAST_MIN,
+    950
   )
+  const solidIdx = BRAND_STEPS.indexOf(bgBrandSolid)
+  const darkerSteps = BRAND_STEPS.slice(solidIdx + 1) as readonly BrandStep[]
+  const bgBrandSolidHover = firstPassingStep(
+    scale,
+    darkerSteps.length ? darkerSteps : [bgBrandSolid],
+    '#ffffff',
+    TEXT_CONTRAST_MIN,
+    bgBrandSolid
+  )
+
+  if (theme === 'light') {
+    const focusRing = firstPassingStep(scale, LIGHT_STEPS_FROM_500, panel, UI_CONTRAST_MIN, 950)
+    return {
+      bgBrandSolid,
+      bgBrandSolidHover,
+      focusRing,
+      borderBrand: focusRing,
+      textBrandSecondary: firstPassingStep(
+        scale,
+        LIGHT_STEPS_FROM_700,
+        panel,
+        TEXT_CONTRAST_MIN,
+        950
+      ),
+      textBrandTertiary: firstPassingStep(
+        scale,
+        LIGHT_STEPS_FROM_600,
+        panel,
+        TEXT_CONTRAST_MIN,
+        950
+      ),
+      fgBrandPrimary: firstPassingStep(scale, LIGHT_STEPS_FROM_600, panel, UI_CONTRAST_MIN, 950),
+      utilityBrand500: firstPassingStep(
+        scale,
+        LIGHT_STEPS_FROM_500,
+        scale[50],
+        UI_CONTRAST_MIN,
+        950
+      )
+    }
+  }
+
+  return {
+    bgBrandSolid,
+    bgBrandSolidHover,
+    focusRing: firstPassingStep(scale, DARK_STEPS_FROM_500, panel, UI_CONTRAST_MIN, 25),
+    borderBrand: firstPassingStep(scale, DARK_STEPS_FROM_400, panel, UI_CONTRAST_MIN, 25),
+    textBrandSecondary: null,
+    textBrandTertiary: null,
+    fgBrandPrimary: firstPassingStep(scale, DARK_STEPS_FROM_500, panel, UI_CONTRAST_MIN, 25),
+    utilityBrand500: firstPassingStep(scale, DARK_STEPS_FROM_500, scale[950], UI_CONTRAST_MIN, 25)
+  }
 }
 
-/** WCAG 2.1 contrast ratio of two `#rrggbb` colours. */
-export function contrast(fg: string, bg: string): number {
-  const a = luminance(fg)
-  const b = luminance(bg)
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-}
-
-/** Accepts `#rgb` or `#rrggbb`; returns lower-case `#rrggbb` or null. */
-export function parseHex(v: unknown): string | null {
-  if (typeof v !== 'string') return null
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v.trim())
-  if (!m) return null
-  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
-  return '#' + h.toLowerCase()
-}
-
-function mix(a: string, b: string, t: number): string {
-  const x = parseInt(a.slice(1), 16)
-  const y = parseInt(b.slice(1), 16)
-  const ch = (s: number): number => Math.round(((x >> s) & 255) * (1 - t) + ((y >> s) & 255) * t)
-  return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1)
-}
-
-/** Move `hex` toward `toward` in small steps until it reaches `min` contrast on `bg`. */
-function reach(hex: string, toward: string, bg: string, min: number): string {
-  let out = hex
-  for (let t = 0; t <= 1.0001 && contrast(out, bg) < min; t += 0.05) out = mix(hex, toward, t)
-  return out
+/** Derives a 12-step Untitled UI brand scale (`25..950`) from an arbitrary custom `#rrggbb` hex. */
+export function deriveBrandScale(hex: string): BrandScale {
+  const base = parseHex(hex) ?? DEFAULT_ACCENT_HEX
+  return {
+    25: mixHex(base, '#ffffff', 0.96),
+    50: mixHex(base, '#ffffff', 0.92),
+    100: mixHex(base, '#ffffff', 0.84),
+    200: mixHex(base, '#ffffff', 0.68),
+    300: mixHex(base, '#ffffff', 0.5),
+    400: mixHex(base, '#ffffff', 0.25),
+    500: mixHex(base, '#ffffff', 0.1),
+    600: base,
+    700: mixHex(base, '#000000', 0.18),
+    800: mixHex(base, '#000000', 0.34),
+    900: mixHex(base, '#000000', 0.48),
+    950: mixHex(base, '#000000', 0.66)
+  }
 }
 
 /**
@@ -127,9 +308,9 @@ function reach(hex: string, toward: string, bg: string, min: number): string {
 export function deriveAccent(hex: string, theme: Theme): AccentTokens {
   const panel = PANEL[theme]
   const away = theme === 'light' ? '#000000' : '#ffffff'
-  const accent = reach(hex, away, panel, 3)
-  const ink = reach(hex, away, panel, 4.5)
+  const accent = reachContrast(hex, away, panel, 3)
+  const ink = reachContrast(hex, away, panel, 4.5)
   const on = contrast('#ffffff', hex) >= contrast('#000000', hex) ? '#ffffff' : '#000000'
-  const fill = reach(hex, on === '#ffffff' ? '#000000' : '#ffffff', on, 4.5)
+  const fill = reachContrast(hex, on === '#ffffff' ? '#000000' : '#ffffff', on, 4.5)
   return { accent, fill, ink, on }
 }

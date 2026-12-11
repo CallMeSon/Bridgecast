@@ -162,7 +162,7 @@ const measure = () => {
     pageH: html.scrollHeight,
     stageScroll: stage ? [stage.scrollWidth, stage.clientWidth] : null,
     transportScroll: transport ? [transport.scrollWidth, transport.clientWidth] : null,
-    mute: rect('[data-testid=transport-mute]'),
+    mute: rect('[data-testid=transport-mute], [data-testid=transport-sound-trigger]'),
     transport: rect('[data-testid=transport]'),
     screen: rect('.screen'),
     where: where ? rect('.ptitle .where') : null,
@@ -476,6 +476,26 @@ try {
           : 'missing'
       )
     }
+    // Narrow sound popover: clicking the Sound trigger opens the popover with transport-mute and toggles mute.
+    const soundTrigger = win.locator('[data-testid=transport-sound-trigger]')
+    if ((await soundTrigger.count()) > 0) {
+      await soundTrigger.click()
+      const popMute = win.locator('[data-testid=transport-mute]')
+      await popMute.waitFor({ state: 'visible', timeout: SHORT_WAIT })
+      const beforeMute = await popMute.getAttribute('aria-pressed')
+      await popMute.click()
+      await sleep(150)
+      const afterMute = await popMute.getAttribute('aria-pressed')
+      check(
+        'narrow sound popover exposes transport-mute and toggles mute',
+        beforeMute !== afterMute,
+        `${beforeMute} -> ${afterMute}`
+      )
+      await popMute.click()
+      await sleep(150)
+      await win.keyboard.press('Escape')
+      await sleep(150)
+    }
     await preset('default')
   })
 
@@ -714,7 +734,7 @@ try {
     await api('dispatch', { type: 'toggleBlack' })
     await sleep(300)
 
-    // Prev and Next are a matching pair of 40 px arrow buttons.
+    // Prev is secondary icon-only and Next is primary icon-only (matching heights per density).
     const buttons = () =>
       win.evaluate(() => {
         const n = document.querySelector('[aria-label="Next slide"]')
@@ -722,9 +742,8 @@ try {
         const look = (b) => {
           const r = b?.getBoundingClientRect()
           return {
-            size: [r?.width, r?.height],
-            // A disabled button has no fill (Prev is disabled on the first slide).
-            fill: b && !b.disabled ? getComputedStyle(b).backgroundColor : '',
+            size: [Math.round(r?.width ?? 0), Math.round(r?.height ?? 0)],
+            fill: b ? getComputedStyle(b).backgroundColor : '',
             text: (b?.textContent || '').trim(),
             icon: !!b?.querySelector('svg')
           }
@@ -740,56 +759,73 @@ try {
       // The page's mouse may rest on Next from an earlier step, and hover would fill it.
       await win.mouse.move(2, 2)
       const b = await buttons()
+      const expectedH = w < 1280 ? 32 : 36
       check(
-        `Prev and Next are the same 40 px arrow button at ${w}x${hh}`,
-        b.next.size[1] === 40 &&
+        `Prev (secondary) and Next (primary) are matching ${expectedH} px icon-only buttons at ${w}x${hh}`,
+        b.next.size[1] === expectedH &&
+          b.prev.size[1] === expectedH &&
           b.next.icon &&
+          b.prev.icon &&
           b.next.text === '' &&
-          JSON.stringify({ ...b.next, fill: 0 }) === JSON.stringify({ ...b.prev, fill: 0 }) &&
-          (!b.prev.fill || b.prev.fill === b.next.fill),
+          b.prev.text === '' &&
+          b.next.fill !== b.prev.fill,
         JSON.stringify(b)
       )
     }
 
-    // F3: in a small window the zoom controls show on hover or keyboard focus, the audience
-    // sentence leads the meta line and the canvas size is last.
-    const zoomOpacity = () =>
-      win.evaluate(
-        () => getComputedStyle(document.querySelector('[data-testid=zoom-controls]')).opacity
+    // Zoom controls: a button group at the right end of the Program status row, never over the
+    // picture, and at full opacity (a control that rests faded reads as disabled).
+    const zoomState = () =>
+      win.evaluate(() => {
+        const z = document.querySelector('[data-testid=zoom-controls]')
+        const m = document.querySelector('.pgm-meta')
+        const v = document.querySelector('.pgm-view')
+        if (!z || !m || !v) return null
+        const zr = z.getBoundingClientRect()
+        const mr = m.getBoundingClientRect()
+        const vr = v.getBoundingClientRect()
+        const status = m.querySelector('.pgm-status').getBoundingClientRect()
+        return {
+          opacity: parseFloat(getComputedStyle(z).opacity),
+          inMeta: m.contains(z) && zr.top >= mr.top - 1 && zr.bottom <= mr.bottom + 1,
+          atRight: mr.right - zr.right < 24,
+          clearOfPicture: zr.top >= vr.bottom - 1,
+          clearOfStatus: zr.left >= status.right - 1,
+          font: getComputedStyle(document.querySelector('[data-testid=zoom-scale]')).fontFamily
+        }
+      })
+    for (const [w, h] of [
+      [1440, 900],
+      [1024, 640]
+    ]) {
+      await setSize(w, h)
+      await win.mouse.move(2, 2)
+      await sleep(150)
+      const z = await zoomState()
+      check(
+        w +
+          'x' +
+          h +
+          ': zoom controls sit in the Program status row at its right end, at full opacity',
+        !!z && z.opacity === 1 && z.inMeta && z.atRight && z.clearOfPicture && z.clearOfStatus,
+        JSON.stringify(z)
       )
-    await setSize(1440, 900)
-    check('zoom controls are always shown in a tall window', (await zoomOpacity()) === '1')
-    await setSize(1024, 640)
-    await win.mouse.move(900, 600)
-    await sleep(150)
-    check('small window: zoom controls rest out of sight', (await zoomOpacity()) === '0')
-    // Hover is applied on the next frame and a busy window can be late: look for up to 2 s,
-    // nudging the pointer inside the monitor each time (the page's mouse, not the OS pointer).
-    const view = win.locator('.pgm-view')
-    await view.hover()
-    let shown = false
-    for (let i = 0; i < 10 && !shown; i++) {
-      await sleep(200)
-      shown = (await zoomOpacity()) === '1'
-      if (!shown) await view.hover({ position: { x: 20 + i, y: 20 } })
     }
-    check('small window: zoom controls show while the pointer is over the monitor', shown)
-    await win.mouse.move(900, 600)
-    await sleep(150)
-    await win.getByRole('button', { name: 'Zoom in' }).focus()
-    await sleep(150)
-    check('small window: zoom controls show on keyboard focus', (await zoomOpacity()) === '1')
-    await win.evaluate(() => document.activeElement?.blur())
+    check(
+      'zoom level readout uses the UI font, not a monospace one',
+      !/mono|consolas|courier/i.test((await zoomState()).font)
+    )
     const meta = await win.evaluate(() => {
       const m = document.querySelector('.pgm-meta')
-      const mr = m.getBoundingClientRect()
-      const kids = [...m.children].map((c) => ({ c: c.className, r: c.getBoundingClientRect() }))
+      const st = m.querySelector('.pgm-status')
+      const mr = st.getBoundingClientRect()
+      const kids = [...st.children].map((c) => ({ c: c.className, r: c.getBoundingClientRect() }))
       const note = kids.find((k) => k.c === 'note')
       return {
-        noteFirst: m.firstElementChild.className === 'note',
-        canvasLast: m.lastElementChild.className === 'mono',
+        noteFirst: st.firstElementChild.className === 'note',
+        canvasLast: st.lastElementChild.className === 'mono',
         noteInside: !!note && note.r.right <= mr.right + 1 && note.r.bottom <= mr.bottom + 1,
-        text: m.firstElementChild.textContent
+        text: st.firstElementChild.textContent
       }
     })
     check(
@@ -882,16 +918,6 @@ try {
         const cs = getComputedStyle(e)
         return { border: cs.borderTopColor, bg: cs.backgroundColor }
       })
-    const lineColor = await win.evaluate(() => {
-      const c = getComputedStyle(document.documentElement).getPropertyValue('--line').trim()
-      const t = document.createElement('i')
-      t.style.cssText = `border:1px solid ${c};position:fixed;top:0;left:0`
-      t.id = 'line-probe'
-      document.body.appendChild(t)
-      const rgb = getComputedStyle(t).borderTopColor
-      t.remove()
-      return rgb
-    })
 
     await win.click('[data-testid=home-btn]')
     await win.getByTestId('home-back').waitFor({ timeout: SHORT_WAIT })
@@ -913,8 +939,8 @@ try {
     await sleep(250)
     const d = await css(dLoc)
     check(
-      'destructive keeps its alert border on hover',
-      d.border === d.bg && d.bg !== d0.bg,
+      'destructive keeps its border and darkens its fill on hover',
+      d.border === d0.border && d.bg !== d0.bg,
       `${d0.border}/${d0.bg} -> ${d.border}/${d.bg}`
     )
 
@@ -937,14 +963,15 @@ try {
     await win.getByTestId('settings-dialog').waitFor({ timeout: SHORT_WAIT })
     await win.getByTestId('settings-global-clicker').click()
     const disabledBtn = win.getByTestId('clicker-key-b')
-    await win.waitForFunction(
-      () => document.querySelector('[data-testid=clicker-key-b]')?.disabled === true
+    await win.waitForFunction(() =>
+      document.querySelector('[data-testid=clicker-key-b]')?.hasAttribute('data-disabled')
     )
-    const dis = await css(disabledBtn)
+    // The keys are checkboxes now (no border to compare): the disabled state is the check.
     check(
       'disabled button has the disabled border',
-      dis.border === lineColor,
-      `${dis.border} vs ${lineColor}`
+      (await disabledBtn.getAttribute('data-disabled')) !== null &&
+        (await disabledBtn.locator('input').isDisabled()),
+      'checkbox key is disabled'
     )
     await win.getByTestId('settings-global-clicker').click()
     await win.keyboard.press('Escape')
@@ -965,8 +992,8 @@ try {
         inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
       }
     })
-    check('View chip fits the header at 1024', m.spill <= 0 && m.chip === 32, JSON.stringify(m))
-    check('View menu stays inside the window at 1024x640', m.inside)
+    check('View chip fits the header at 1024', m.spill <= 0 && m.chip === 36, JSON.stringify(m))
+    check('Layout dialog stays inside the window at 1024x640', m.inside)
     await win.keyboard.press('Escape')
   })
 
@@ -1182,11 +1209,9 @@ try {
         g.notes.t === g['deck-settings'].t &&
         g.audio.t === g['deck-settings'].t,
       audio: (g) =>
-        right(g.decks, g.program) && below(g.program, g.strip) && right(g.program, g.audio),
-      compact: (g) =>
-        right(g.decks, g.program) && below(g.program, g.strip) && g.audio.l === g.decks.l
+        right(g.decks, g.program) && below(g.program, g.strip) && right(g.program, g.audio)
     }
-    for (const id of ['audio', 'compact', 'default']) {
+    for (const id of ['audio', 'default']) {
       await preset(id)
       const g = await groups()
       check(

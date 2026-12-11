@@ -1,5 +1,5 @@
-import { Label } from './ui/label'
-import { Select } from './ui/select'
+import { PopStatus } from './ui-v2/patterns/pop-status'
+import { SelectField } from './ui-v2/patterns/select-field'
 import { defaultDeviceLabel, pickSink, useAudioOutputs } from '../audio'
 
 interface Props {
@@ -24,7 +24,7 @@ export const MONITOR_PICKER = {
   missingText: 'The saved Monitor device is not connected. Monitor plays on the output device.'
 } as const
 
-/** Audio device `<select>` with the "saved device not connected" warning and hint. */
+/** Audio device picker with the "saved device not connected" warning and hint. */
 export function AudioDevicePicker({
   id,
   testId,
@@ -44,9 +44,10 @@ export function AudioDevicePicker({
   const missing = outputs !== null && pickSink(deviceId, outputs).missing
   return (
     <div className="field">
-      <Label htmlFor={id}>{label}</Label>
-      <Select
+      <label id={`${id}-label`}>{label}</label>
+      <SelectField
         id={id}
+        aria-labelledby={`${id}-label`}
         data-testid={testId}
         value={deviceId ?? ''}
         disabled={disabled}
@@ -63,9 +64,9 @@ export function AudioDevicePicker({
         ]}
       />
       {missing && (
-        <p className="pop-status warn" role="status" data-testid={missingTestId}>
+        <PopStatus tone="warn" testId={missingTestId}>
           {missingText}
-        </p>
+        </PopStatus>
       )}
       <span className="hint">{hint}</span>
     </div>

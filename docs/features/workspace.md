@@ -80,22 +80,21 @@
   - AC-043.3 Given a stored layout where Program is hidden, shares a group with another panel,
     sits in a pop-out or is under a maximized group, then it is repaired: Program is alone,
     visible, the active tab, in the grid and never in a pop-out. [none]
-  - AC-043.4 Given the View menu, then the Program row is checked and disabled, and choosing it
-    changes nothing. [auto-blocked: #17]
+  - AC-043.4 (removed 2026-12-10, approved by owner) The Program row in the View menu; the Layout
+    dialog does not list Program (AC-044.18). [none]
   - AC-043.5 Given a panel tab, then it shows no close X (no middle-click close either); the
     group header has one Close and Pop out in the main window (Dock back in a pop-out).
     [auto-blocked: #17]
-  - AC-043.6 Given a closed panel, when View > Panels is opened, then its row is unchecked;
-    choosing it reopens the panel at its default place, makes it active and closes the menu.
+  - AC-043.6 Given a closed panel, when the Layout dialog is opened, then its checkbox is
+    unticked; ticking it puts the panel back into the slot it belongs to.
     [auto-blocked: #17]
-  - AC-043.7 Given Decks or Slide strip was closed and reopened, then it comes back at the
-    default layout size (288 px wide, or 208 px high for the strip, at a 1440-wide window; 256 px
-    at 1024) and the other panels keep their sizes (±2 px). [auto-blocked: #17]
+  - AC-043.7 Given Decks or Slide strip was closed and reopened, then it comes back at its
+    previous size and the other side panels keep theirs (±2 px). [auto-blocked: #17]
   - AC-043.8 Given a fresh install at 1440×900, then Default looks like the old console (Decks
     left, Program centre with the strip under it, Up next above Deck settings, Notes and Audio
     right) with columns 288, 800 and 352 px and a 208 px strip. [auto-blocked: #17]
   - AC-043.9 Given the presets, then Audio puts the Audio panel in Program's row at 420 px (360
-    px under a 1280-wide window) and Compact has two columns. [none]
+    px under a 1280-wide window). [none]
   - AC-043.10 Given the console, then a window resize alone does not mark the layout modified and
     a change of active tab is not a change either, while moving a sash does; the sizes and the
     modified mark survive a restart. [auto-blocked: #17]
@@ -124,23 +123,33 @@
     first. [none]
   - AC-043.20 Given the console, then a panel resizes by its edges and can be dropped into another
     group as a tab, while Program's group refuses every drop. [auto-blocked: #17]
+  - AC-043.21 Given any drag, then the screen stays one of the five templates: no column at a window
+    or panel edge, no third cell in a side, no second timeline, nothing above or on the Program.
+    [auto-blocked: #17]
+  - AC-043.22 Given a side with no panels (closed or popped out), then it keeps its column as an
+    empty placeholder at the same width. [auto-blocked: #17]
 - Code: src/renderer/src/dock, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/layout.ts, src/renderer/src/styles/dock.css
 - Tests:
   - src/renderer/src/dock/panels.test.ts
+  - src/renderer/src/dock/templates.test.ts
   - src/renderer/src/dock/panel-components.test.ts
   - src/renderer/src/dock/resize.test.ts
   - src/renderer/src/layout.test.ts
   - e2e/dock.mjs › "moving a sash marks it modified"
+  - e2e/dock.mjs › "an emptied side keeps its column"
+  - e2e/dock.mjs › "drag allowed: a second cell under Decks"
+  - e2e/dock.mjs › "drag refused: a third cell on the right"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
+  - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
 
 ### F-044 Layout presets and saved layouts
 - Status: active
-- Area: operator / View menu
+- Area: operator / Layout dialog (View chip)
 - Acceptance:
-  - AC-044.1 Given the View menu, then its layouts are the presets Default, Audio and Compact
+  - AC-044.1 Given the Layout dialog, then its layout select lists the presets Default and Audio
     first, then the saved ones. [auto-blocked: #19]
   - AC-044.2 Given Save current layout as..., then the name is trimmed and must be 1 to 40
     characters; empty reads "Enter a name.", 41 reads "Use 40 characters or fewer.", and a name
@@ -169,7 +178,7 @@
   - AC-044.11 Given a layout was used and pop-outs were open, then after a restart the same
     layout is the source with its pop-outs.
     [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]
-  - AC-044.12 Given Reset layout in the View menu, then it asks first (the text in AC-043.16),
+  - AC-044.12 Given Reset layout in the Layout dialog, then it asks first (the text in AC-043.16),
     and Reset puts back the layout the screen started from and closes the pop-outs.
     [auto-blocked: #19]
   - AC-044.13 Given a stored store from a newer version, then it is read-only: Save as, Save
@@ -179,21 +188,30 @@
     choosing it offers only Delete. [auto-blocked: #19]
   - AC-044.15 Given the stored layout list is unreadable, then it is kept once in
     dock-layouts.bak before the first write over it. [auto-blocked: #19]
-  - AC-044.16 Given the View menu is open, then it owns the keyboard: its keys never reach Next or
-    Black, and Escape or a click outside closes it. [auto-blocked: #17]
+  - AC-044.16 Given the Layout dialog is open, then it owns the keyboard: its keys never reach Next
+    or Black, and Escape closes it; a click outside does nothing. [auto-blocked: #17]
   - AC-044.17 Given the name dialog, then Enter confirms, Escape or Cancel closes it, a click
     outside keeps a typed name, an error shows under the field with role alert and clears when
-    typing, and the focus returns to the View chip when the dialog closes. [auto-blocked: #19]
-  - AC-044.18 Given the View menu, then the order is Layouts (presets and saved), Save current
-    layout as..., Save changes, Rename..., Delete..., Panels (seven rows, Program checked and
-    disabled) and Reset layout. [auto-blocked: #19]
-- Code: src/renderer/src/dock/saved-layouts.ts, src/renderer/src/dock/use-layouts.tsx, src/renderer/src/dock/layout-saver.ts, src/renderer/src/components/LayoutDialog.tsx, src/renderer/src/dock/panels.ts
+    typing, and the focus returns to the dialog or chip it came from; closing the Layout dialog
+    returns the focus to the View chip. [auto-blocked: #19]
+  - AC-044.18 Given the Layout dialog, then it holds the layout select, Save as, Manage (Save
+    changes, Rename, Delete), a live preview of the slots, Timeline (Under Program or Full width),
+    six panel checkboxes (Program is not listed), Reset layout, Cancel and Done.
+    [auto-blocked: #17]
+  - AC-044.19 Given the Layout dialog, then changes apply at once, and Cancel or Escape restores the
+    layout from when the dialog opened. [auto-blocked: #17]
+  - AC-044.20 Given a stored or saved layout that matches no template, then it is repaired to the
+    closest one on load with every panel kept; stored entries are never deleted by the repair. [none]
+- Code: src/renderer/src/dock/saved-layouts.ts, src/renderer/src/dock/use-layouts.tsx, src/renderer/src/dock/layout-saver.ts, src/renderer/src/components/LayoutDialog.tsx, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/dock/panels.ts, src/renderer/src/dock/templates.ts
 - Tests:
   - src/renderer/src/dock/saved-layouts.test.ts
   - src/renderer/src/dock/layout-saver.test.ts
-  - e2e/layouts.mjs › "menu order: Layouts, presets, Save as, Save changes, Rename, Delete, Panels, Reset"
+  - e2e/layouts.mjs › "the select lists the presets"
+  - e2e/dock.mjs › "Cancel restores the layout from when it opened"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
+- Changed:
+  - 2026-12-10 the View menu is the Layout dialog; Compact preset removed, approved by owner
 
 ### F-045 Pop-out windows
 - Status: windows-only
@@ -237,7 +255,7 @@
   - AC-045.13 Given a pop-out, then it cannot open further windows, cannot navigate away from
     popout.html, and permission requests from it are denied. [none]
   - AC-045.14 Given a pop-out placed on the HDMI display while HDMI is on, then it sits behind
-    Program (never covers it); the panel is brought back with View > Panels.
+    Program (never covers it); the panel is brought back with its checkbox in the Layout dialog.
     [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]
   - AC-045.15 Given a pop-out was open, then after a restart it reopens, and a pop-out saved on
     an unplugged monitor appears on a remaining display.

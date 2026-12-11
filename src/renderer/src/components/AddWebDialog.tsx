@@ -1,11 +1,11 @@
 import { useId, useRef, useState } from 'react'
-import { CircleAlert } from 'lucide-react'
 import { DECK_NAME_MAX } from '../../../shared/types'
 import { sanitizeWebUrl, webDomain } from '../../../shared/web'
 import { errorMessage } from '../model'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { AlertCircle } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
+import { FieldInput } from './ui-v2/bridgecast/field-input'
 
 interface Props {
   /** Edit mode: changes the page of this web deck (no name field). */
@@ -72,7 +72,6 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
       }}
     >
       <DialogContent
-        className="add-web"
         data-testid="add-web-dialog"
         initialFocus={() => {
           urlInput.current?.select()
@@ -81,52 +80,57 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
         finalFocus={false}
       >
         <form
-          className="pop-section"
+          className="flex flex-col gap-4 overflow-y-auto p-6"
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
           }}
         >
-          <div className="pop-head">
-            <DialogTitle className="pop-title">{edit ? 'Edit URL' : 'Add web page'}</DialogTitle>
-          </div>
+          <DialogTitle>{edit ? 'Edit URL' : 'Add web page'}</DialogTitle>
           {edit && (
-            <p className="hint deck-sound-name" title={edit.deckName}>
+            <p className="m-0 truncate text-sm text-tertiary" title={edit.deckName}>
               {edit.deckName}
             </p>
           )}
-          <div className="field">
-            <label htmlFor={`${id}-url`}>Web address</label>
-            <Input
-              ref={urlInput}
-              id={`${id}-url`}
-              type="text"
+          <div className="flex flex-col gap-1.5">
+            <FieldInput
+              label="Web address"
+              inputRef={urlInput}
               inputMode="url"
               placeholder="https://www.canva.com/design/…"
               value={url}
               spellCheck={false}
               autoComplete="off"
-              aria-invalid={error !== null}
-              aria-describedby={error ? errorId : warning ? hintId : undefined}
-              data-testid="add-web-url"
-              onChange={(e) => {
-                setUrl(e.target.value)
+              isInvalid={error !== null}
+              describedBy={error ? errorId : warning ? hintId : undefined}
+              testId="add-web-url"
+              onChange={(v) => {
+                setUrl(v)
                 setError(null)
               }}
             />
             {error ? (
-              <p id={errorId} className="pop-error" role="alert" data-testid="add-web-error">
-                <CircleAlert size={16} />
+              <p
+                id={errorId}
+                className="m-0 flex items-start gap-1.5 text-sm text-error-primary"
+                role="alert"
+                data-testid="add-web-error"
+              >
+                <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
                 {error}
               </p>
             ) : warning ? (
-              <p id={hintId} className="pop-status warn" data-testid="add-web-warning">
-                <CircleAlert size={16} />
+              <p
+                id={hintId}
+                className="m-0 flex items-start gap-1.5 text-sm text-warning-primary"
+                data-testid="add-web-warning"
+              >
+                <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
                 {warning}
               </p>
             ) : (
-              <p className="hint">
+              <p className="m-0 text-sm text-tertiary">
                 {'url' in checked && url.trim() !== ''
                   ? `Opens ${webDomain(checked.url)}.`
                   : 'Paste the page address. https:// is added when missing.'}
@@ -134,25 +138,21 @@ export function AddWebDialog({ edit, onSubmit, onClose }: Props): React.JSX.Elem
             )}
           </div>
           {!edit && (
-            <div className="field">
-              <label htmlFor={`${id}-name`}>Name (optional)</label>
-              <Input
-                id={`${id}-name`}
-                type="text"
-                maxLength={DECK_NAME_MAX}
-                placeholder="Defaults to the page title"
-                value={name}
-                autoComplete="off"
-                data-testid="add-web-name"
-                onChange={(e) => setName(e.target.value)}
-              />
-            </div>
+            <FieldInput
+              label="Name (optional)"
+              maxLength={DECK_NAME_MAX}
+              placeholder="Defaults to the page title"
+              value={name}
+              autoComplete="off"
+              testId="add-web-name"
+              onChange={setName}
+            />
           )}
-          <div className="modal-actions">
-            <Button variant="outline" onClick={() => close(true)}>
+          <div className="flex justify-end gap-3">
+            <Button size="md" color="secondary" onPress={() => close(true)}>
               Cancel
             </Button>
-            <Button type="submit" variant="default" disabled={busy}>
+            <Button size="md" color="primary" type="submit" isDisabled={busy}>
               {edit ? 'Save' : 'Add web page'}
             </Button>
           </div>

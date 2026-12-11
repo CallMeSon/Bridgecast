@@ -636,12 +636,17 @@ describe('Library', () => {
     it('addDeck generates a thumbnail per slide in the background', async () => {
       const lib = new Library(root, fakeThumb)
       const d = await lib.addDeck(lib.createEvent('E').id, deckInput(3))
-      await flush()
-      for (const [i, f] of ['001.jpg', '002.jpg', '003.jpg'].entries()) {
-        expect(fs.readFileSync(path.join(root, 'decks', d.id, 'thumbs', f), 'utf8')).toBe(
-          `thumb-of-png-${i}`
-        )
-      }
+      // A busy CI runner takes longer than a fixed wait, so wait for the files themselves.
+      await vi.waitFor(
+        () => {
+          for (const [i, f] of ['001.jpg', '002.jpg', '003.jpg'].entries()) {
+            expect(fs.readFileSync(path.join(root, 'decks', d.id, 'thumbs', f), 'utf8')).toBe(
+              `thumb-of-png-${i}`
+            )
+          }
+        },
+        { timeout: 5000 }
+      )
     })
 
     it('creates a missing thumbnail lazily and caches it', async () => {
@@ -1778,5 +1783,24 @@ describe('replaceDeckFiles while the deck goes on air', () => {
     expect(fs.readdirSync(path.join(root, 'decks', d.id)).filter((f) => f.startsWith('.'))).toEqual(
       []
     )
+  })
+})
+
+describe('deleteEvent', () => {
+  it('removes the event with its own decks and KV, keeps a deck another event references', async () => {
+    const lib = new Library(root)
+    const gone = lib.createEvent('Gone')
+    const kept = lib.createEvent('Kept')
+    const own = await lib.addDeck(gone.id, deckInput())
+    const shared = await lib.addDeck(gone.id, deckInput())
+    lib.restoreDeck(shared.id, kept.id)
+    const png = path.join(root, 'kv.png')
+    fs.writeFileSync(png, 'k')
+    lib.setKv(gone.id, png)
+    lib.deleteEvent(gone.id)
+    expect(lib.listEvents().map((e) => e.id)).toEqual([kept.id])
+    expect(fs.existsSync(path.join(root, 'decks', own.id))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'kv', gone.id))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'decks', shared.id, 'deck.json'))).toBe(true)
   })
 })

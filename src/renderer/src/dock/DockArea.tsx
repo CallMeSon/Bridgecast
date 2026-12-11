@@ -7,6 +7,8 @@ import {
   type DockviewGroupPanel,
   type DockviewReadyEvent,
   type DockviewTheme,
+  type DockviewWillShowOverlayLocationEvent,
+  type DockviewWillDropEvent,
   type SerializedDockview
 } from 'dockview-react'
 import { installTabKeys, operatorWindows } from '../operator-windows'
@@ -37,11 +39,26 @@ import {
   type Signature
 } from './panels'
 import { rebaselineAfterResize } from './resize'
+import {
+  dropAllowed,
+  openPosition,
+  setTimeline,
+  slotRects,
+  timelineOf,
+  type Timeline
+} from './templates'
 import { hasSource, LAYOUTS_KEY, parseStore, parseWorking, WORKING_KEY } from './saved-layouts'
 
 export interface DockSource {
   id: string
   modified: boolean
+}
+
+/** The screen as it was, to put back (the Layout dialog's Cancel). */
+export interface DockSnapshot {
+  layout: SerializedDockview
+  sourceId: string
+  baseline: Signature | null
 }
 
 export interface DockHandle {
@@ -50,6 +67,13 @@ export interface DockHandle {
   size(): [number, number]
   /** Shows a panel; a closed one reopens at its default place. */
   openPanel(id: PanelId): void
+  closePanel(id: PanelId): void
+  /** Moves the Slide strip under the Program or to the full-width bottom row. */
+  setTimeline(to: Timeline): Promise<void>
+  snapshot(): DockSnapshot | null
+  restore(snap: DockSnapshot): Promise<void>
+  /** Any change of what is on screen (the Layout dialog's preview). */
+  onLayout(cb: () => void): () => void
   /** Puts a (repaired) layout on screen; the screen then counts as unmodified. */
   apply(layout: SerializedDockview): Promise<void>
   /** Which layout the screen started from, and whether it moved away from it. */
@@ -72,6 +96,7 @@ export interface DockHandle {
 }
 
 const SAVE_DELAY_MS = 400
+const PLACEHOLDER_WIDTH = 256
 // A window resize can change proportions (minimum sizes): it does not count as a change.
 const RESIZE_SETTLE_MS = 500
 
@@ -110,6 +135,71 @@ function growProgram(api: DockviewApi): void {
   } catch (e) {
     console.warn('Program priority tweak skipped', e)
   }
+}
+
+// Keeps the screen a template after a change: a side column that lost its last panel keeps an
+// empty placeholder, and a placeholder goes once its column has a real cell again. Public calls
+// only, never fromJSON: that would close the pop-out windows.
+function keepTemplate(api: DockviewApi, widths: Record<'left' | 'right', number>): void {
+  try {
+    const program = api.getPanel('program')?.group
+    if (!program) return
+    const rects = slotRects(api.toJSON())
+    const stage = rects.find((r) => r.views.includes('program'))
+    if (!stage) return
+    for (const side of ['left', 'right'] as const) {
+      const cells = rects.filter((r) =>
+        side === 'left' ? r.x + r.w / 2 < stage.x : r.x + r.w / 2 > stage.x + stage.w
+      )
+      if (cells.length === 0) {
+        // Full-width timeline: the root is a column, so the window edge would span it.
+        const full = timelineOf(api.toJSON()) === 'full'
+        // The placeholder is as wide as the column was: the other columns keep their size.
+        const group = keepSizes(api, () =>
+          api.addGroup({
+            id: `slot-${side}`,
+            direction: side,
+            ...(full && { referenceGroup: program })
+          })
+        )
+        group.api.setSize({ width: widths[side] })
+        continue
+      }
+      const empties = cells.filter((r) => r.views.length === 0)
+      if (empties.length === 0 || empties.length === cells.length) {
+        widths[side] = Math.round(Math.max(...cells.map((r) => r.w)) * api.width)
+        continue
+      }
+      // A real cell is back beside the placeholder: it takes the column at its old width.
+      keepSizes(api, () => {
+        for (const empty of empties) {
+          const group = api.getGroup(empty.groupId)
+          if (group) api.removeGroup(group)
+        }
+      })
+      const real = cells.find((r) => r.views.length > 0)!
+      api.getGroup(real.groupId)?.api.setSize({ width: widths[side] })
+    }
+  } catch (e) {
+    console.warn('layout template not kept', e)
+  }
+}
+
+// Only the main window's shape is limited: a pop-out window is not part of the template.
+function veto(
+  api: DockviewApi,
+  e: DockviewWillShowOverlayLocationEvent | DockviewWillDropEvent
+): void {
+  const data = e.getData()
+  if (!data?.groupId || e.group?.api.location.type === 'popout') return
+  const allowed = dropAllowed(api.toJSON(), {
+    sourceGroupId: data.groupId,
+    panelId: data.panelId,
+    kind: e.kind,
+    position: e.position,
+    targetGroupId: e.group?.id
+  })
+  if (!allowed) e.preventDefault()
 }
 
 // A pop-out the new layout also has would be dropped by fromJSON (its restore races the close of the
@@ -181,6 +271,9 @@ export const DockArea = memo(function DockArea({
     pending: 0,
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
+    layoutListeners: new Set<() => void>(),
+    // The last width of each side column, for the placeholder that replaces an emptied one.
+    widths: { left: PLACEHOLDER_WIDTH, right: PLACEHOLDER_WIDTH },
     openPanels: null as ReadonlySet<PanelId> | null,
     // Set below: the handle and onReady need each other.
     announce: (): void => {},
@@ -269,16 +362,59 @@ export const DockArea = memo(function DockArea({
         )
         const { contentComponent, ...panel0 } = panelState(id)
         const size = startSize(api, id)
+        // The slot it belongs to, following the default layout.
+        const at = openPosition(api.toJSON(), id, placementFor(id, open))
         keepSizes(api, () =>
           api.addPanel({
             ...panel0,
             component: contentComponent!,
-            // Decks is a column at the left edge; the others follow the default layout.
-            position: id === 'decks' ? { direction: 'left' } : placementFor(id, open),
+            position: at ? { referenceGroup: at.group, direction: at.direction } : undefined,
             initialWidth: size.width,
             initialHeight: size.height
           })
         )
+      },
+      closePanel: (id) => {
+        const api = apiRef.current
+        const panel = api?.getPanel(id)
+        if (api && panel) keepSizes(api, () => panel.api.close())
+      },
+      setTimeline: (to) =>
+        enqueue(async () => {
+          const api = apiRef.current
+          const program = api?.getPanel('program')?.group
+          if (!api || !program) return
+          if (!timelineOf(api.toJSON())) {
+            // The strip sits in a side column (or is closed): bring it under the Program first.
+            if (!api.getPanel('strip')) handle.openPanel('strip')
+            api.getPanel('strip')?.api.moveTo({ group: program, position: 'bottom' })
+          }
+          const now = api.toJSON()
+          if (timelineOf(now) !== to) await applyTo(api, setTimeline(now, to))
+        }),
+      snapshot: () =>
+        apiRef.current && {
+          layout: apiRef.current.toJSON(),
+          sourceId: state.sourceId,
+          baseline: state.baseline
+        },
+      restore: (snap) =>
+        enqueue(async () => {
+          const api = apiRef.current
+          if (!api) return
+          // Nothing moved: leave the pop-out windows alone.
+          if (JSON.stringify(api.toJSON()) !== JSON.stringify(snap.layout)) {
+            await applyTo(api, snap.layout)
+          }
+          state.sourceId = snap.sourceId
+          state.baseline = snap.baseline
+          state.baselineSize = size()
+          announce()
+          state.save()
+        }),
+      onLayout: (cb) => {
+        state.layoutListeners.add(cb)
+        return () => void state.layoutListeners.delete(cb)
       },
       apply: (layout) => enqueue(() => applyLayout(layout)),
       source: () => ({ id: state.sourceId, modified: state.ready ? isModified() : false }),
@@ -302,11 +438,12 @@ export const DockArea = memo(function DockArea({
   }, [])
 
   useImperativeHandle(handleRef, () => handle, [handle])
-  useEffect(() => () => disposeRef.current?.(), [])
   // The tab key rules (see tabKeyPolicy) on the main window and on every pop-out.
   useEffect(() => operatorWindows.each(installTabKeys), [])
 
-    const onReady = ({ api }: DockviewReadyEvent): void => {
+  // All the wiring of a ready dockview. onReady runs it once; the effect below runs it again
+  // when StrictMode's simulated unmount (dev only) disposed it.
+  const wire = (api: DockviewApi): void => {
     disposeRef.current?.()
     apiRef.current = api
     state.openPanels = null
@@ -317,6 +454,8 @@ export const DockArea = memo(function DockArea({
       onOpenPanels(next)
     }
     state.reportOpenPanels = reportOpenPanels
+    api.onWillShowOverlay((e) => veto(api, e))
+    api.onWillDrop((e) => veto(api, e))
     api.onWillDragPanel((e) => {
       if (e.panel.id === 'program') e.nativeEvent.preventDefault()
     })
@@ -434,9 +573,12 @@ export const DockArea = memo(function DockArea({
         forgetOrigins(ids)
       }),
       api.onDidLayoutChange(() => {
+        // An apply in progress is a template already (repairLayout).
+        if (state.ready && state.pending === 0) keepTemplate(api, state.widths)
         growProgram(api)
         reportOpenPanels()
         changed()
+        state.layoutListeners.forEach((cb) => cb())
       }),
       api.onDidPopoutGroupPositionChange(changed),
       // Any of these is the user's doing (or an apply, which rebaselines afterwards).
@@ -530,6 +672,7 @@ export const DockArea = memo(function DockArea({
         if (stale()) return
         // The first layout pass at the real size can shift proportions too.
         state.ready = true
+        keepTemplate(api, state.widths)
         state.announced = { id: state.sourceId, modified: isModified() }
         state.listeners.forEach((cb) => cb(state.announced))
         // A restored layout may have panels closed: the View menu must know at once.
@@ -546,6 +689,16 @@ export const DockArea = memo(function DockArea({
       ;(window as unknown as { __dock?: unknown }).__dock = { ...handle, preset }
     }
   }
+
+  const onReady = ({ api }: DockviewReadyEvent): void => wire(api)
+
+  useEffect(() => {
+    // dockview does not call onReady again after StrictMode's cleanup: wire the same api once more.
+    if (apiRef.current && !disposeRef.current) wire(apiRef.current)
+    return () => disposeRef.current?.()
+    // wire only reads refs and the first render's props: it never changes meaning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div ref={hostRef} className="dock-host">

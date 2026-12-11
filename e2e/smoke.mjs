@@ -901,6 +901,31 @@ async function behaviourChecks(win, tally, pos) {
     }
     await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
     await sleep(100)
+
+    // Enter animations (menu, strip, panel body): there normally, none with reduced motion.
+    for (const reduced of [false, true]) {
+      if (reduced) await win.evaluate(() => (document.documentElement.dataset.reduceMotion = ''))
+      await win.locator(`[data-deck-id="${start[0]}"]`).click({ button: 'right' })
+      await win.getByTestId('deck-menu').waitFor()
+      const names = await win.evaluate(() =>
+        [
+          document.querySelector('[data-testid=deck-menu]').closest('.animate-in'),
+          document.querySelector('.th'),
+          document.querySelector(
+            '.dv-render-overlay:not([style*="visibility: hidden"]) > *:not(.program):not(:has(.program))'
+          )
+        ].map((el) => (el ? getComputedStyle(el).animationName : 'missing'))
+      )
+      check(
+        names.every((n) => n !== 'missing' && (n === 'none') === reduced),
+        reduced
+          ? `reduced motion: menu, strip and panel body do not animate (${names})`
+          : `menu, strip and panel body animate in (${names})`
+      )
+      await win.keyboard.press('Escape')
+      await win.getByTestId('deck-menu').waitFor({ state: 'detached', timeout: 1000 })
+    }
+    await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
   }
 
   // Deck context menu: arrows between items, Move down, disabled at the ends.
@@ -1025,8 +1050,8 @@ async function sectionChecks(win, tally, pos) {
       ([s, i, k, v]) => [...document.querySelectorAll(s)][i]?.dataset[k] === v,
       [allSel, index, key, val]
     )
-  const autoOn = win.locator('[data-testid=auto-advance][aria-checked=true]')
-  const autoOff = win.locator('[data-testid=auto-advance][aria-checked=false]')
+  const autoOn = win.locator('[data-testid=auto-advance][data-selected=true]')
+  const autoOff = win.locator('[data-testid=auto-advance]:not([data-selected=true])')
   const firstSlide = () =>
     win.waitForFunction(() =>
       /^01 \//.test(document.querySelector('[data-testid=pos]')?.textContent ?? '')
@@ -1245,7 +1270,7 @@ async function hdmiChecks(win) {
     await sw.click({ force: true })
     await sleep(500)
     check(
-      (await sw.getAttribute('aria-checked')) === 'false' &&
+      (await sw.getAttribute('data-selected')) === null &&
         (await msg.textContent()) === NO_SECOND &&
         (await hdmiWindows()).length === 0,
       'toggling HDMI with one display keeps it off, shows the message, creates no window'
@@ -1315,7 +1340,7 @@ async function realHdmiChecks(win, pop, real) {
   const section = pop.getByTestId('hdmi-section')
   const target = real.all.find((d) => d.id !== real.primary)
   await selectOption(section.getByLabel('Target display'), String(target.id))
-  if ((await section.getByTestId('hdmi-switch').getAttribute('aria-checked')) !== 'true') {
+  if ((await section.getByTestId('hdmi-switch').getAttribute('data-selected')) === null) {
     await section.getByTestId('hdmi-switch').click()
   }
   await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 15_000 })
@@ -1419,7 +1444,8 @@ async function simulatedHdmiChecks(win, real) {
       )
       await selectOption(select, String(proj.id))
       await win.waitForFunction(
-        (id) => document.querySelector('#hdmi-display')?.getAttribute('data-value') === id,
+        (id) =>
+          document.querySelector('[data-testid=hdmi-display]')?.getAttribute('data-value') === id,
         String(proj.id)
       )
     }
@@ -1445,6 +1471,12 @@ async function simulatedHdmiChecks(win, real) {
       (await section.getByTestId('hdmi-message').textContent()) === 'Live' &&
         (await win.getByTestId('hdmi-status').textContent()) === 'HDMI live',
       'popover says "Live", header "HDMI live"'
+    )
+    const hdmiChip = win.getByTestId('output-chip-hdmi')
+    check(
+      (await hdmiChip.getAttribute('aria-label')) === 'HDMI: On' &&
+        !(await hdmiChip.innerText()).includes('On'),
+      'live HDMI chip shows the dot only, "On" stays in its accessible name'
     )
     check(savedHdmi().enabled && savedHdmi().displayId === proj.id, 'settings.json hdmi saved')
     await pop.screenshot({ path: path.join(path.dirname(shot), 'task-11-popover-showing.png') })
@@ -1503,24 +1535,24 @@ async function simulatedHdmiChecks(win, real) {
     // Pointer zoom on the monitor: Ctrl+wheel zooms about the pointer, a drag pans.
     check(
       (await win.locator('.pgm-zoom-box').count()) === 0 &&
-        (await win.locator('.pgm-zoom button[aria-label^="Pan"]:disabled').count()) === 4,
-      'pan arrows present (disabled at 1x), no minimap'
+        (await win.locator('.pgm-zoom button[aria-label^="Pan"]').count()) === 0,
+      'pan arrows and minimap are hidden at 1x'
     )
     const screenBox = await win.locator('.pgm-stack .screen').boundingBox()
     const mx = screenBox.x + screenBox.width * 0.5
     const my = screenBox.y + screenBox.height * 0.5
     await win.mouse.move(mx, my)
     await win.keyboard.down('Control')
-    await win.mouse.wheel(0, -50)
-    await win.mouse.wheel(0, -50)
+    // One 100-unit notch is x1.1, so ten of them reach about x2.6 (the pan checks below need a real zoom).
+    for (let i = 0; i < 10; i++) await win.mouse.wheel(0, -100)
     await win.keyboard.up('Control')
     const z1 = await waitHdmiZoom(
-      (z) => Number(z.zoom) > 2.7 && z.transform !== 'none',
+      (z) => Number(z.zoom) > 2.4 && z.transform !== 'none',
       'Ctrl+wheel on the monitor zooms the HDMI window'
     )
     check(true, `HDMI window zoomed: ${JSON.stringify(z1)}`)
     await win.waitForFunction(
-      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.72x'
+      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.6×'
     )
     await win.mouse.move(mx, my)
     await win.mouse.down()
@@ -1855,7 +1887,7 @@ async function videoChecks(win, tally) {
   await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')
   check(
-    (await muteSw.getAttribute('aria-checked')) === 'false',
+    (await muteSw.getAttribute('data-selected')) === null,
     'Mute audio starts off (the output plays with sound)'
   )
   await muteSw.click()
@@ -1865,7 +1897,7 @@ async function videoChecks(win, tally) {
   )
   await win.waitForFunction(
     () =>
-      document.querySelector('[data-testid=audio-mute]')?.getAttribute('aria-checked') === 'true'
+      document.querySelector('[data-testid=audio-mute]')?.getAttribute('data-selected') === 'true'
   )
   check(
     topMuted.muted && savedAudio().muted === true,
@@ -2756,7 +2788,7 @@ try {
   const kvRemove = () => win.getByTestId('kv-block').getByRole('button', { name: 'Remove' })
   check(await kvBtn.isDisabled(), 'no KV: the KV button is disabled')
   check(
-    (await win.getByTestId('kv-block').textContent()).includes('No KV yet'),
+    (await win.getByTestId('kv-block').textContent()).includes('No key visual yet'),
     'no KV: the library shows "No KV yet"'
   )
   await win.setInputFiles('[data-testid=kv-input]', kvPath)
@@ -3144,7 +3176,7 @@ try {
   const nextBtn = win.getByRole('button', { name: 'Next slide', exact: true })
   const savedAuto = () =>
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).autoAdvance
-  check((await autoSw.getAttribute('aria-checked')) === 'false', 'auto advance is off by default')
+  check((await autoSw.getAttribute('data-selected')) === null, 'auto advance is off by default')
   await win.keyboard.press('PageDown') // clicker Next
   await waitPos('03 / 03')
   check(
@@ -3161,7 +3193,7 @@ try {
     'off: PageDown and Space on the last slide stay in the live deck'
   )
   await autoSw.click()
-  await win.locator('[data-testid=auto-advance][aria-checked=true]').waitFor()
+  await win.locator('[data-testid=auto-advance][data-selected=true]').waitFor()
   check(
     (await cap.textContent()) === 'Next deck: sample-4x3' && !(await nextBtn.isDisabled()),
     'on: Next panel names the next deck, Next enabled'
@@ -3174,7 +3206,7 @@ try {
   check(true, 'on: PageUp on the first slide goes back to the previous deck')
   check(savedAuto() === true, 'auto advance saved in settings.json')
   await autoSw.click()
-  await win.locator('[data-testid=auto-advance][aria-checked=false]').waitFor()
+  await win.locator('[data-testid=auto-advance]:not([data-selected=true])').waitFor()
   check(savedAuto() === false, 'turning it off is saved too')
   await win.keyboard.press('PageUp')
   await waitPos('02 / 03')
@@ -3234,7 +3266,7 @@ try {
   await win.click('button.gear')
   await win.locator('[data-testid=settings-theme]').waitFor()
   check(
-    (await win.locator('[data-testid=settings-theme] [aria-checked=true]').textContent()) ===
+    (await win.locator('[data-testid=settings-theme] [aria-selected=true]').textContent()) ===
       'Light',
     'Settings keep a changed value after the dialog is closed and opened again'
   )
@@ -3271,6 +3303,7 @@ try {
       'one click on the clicker chip turns the clicker off'
     )
     await chip.click()
+    await win.click('[data-testid=clicker-confirm-yes]')
     await win.locator('[data-testid=clicker-chip][aria-pressed=true]').waitFor()
     check(
       (await chip.getAttribute('data-state')) !== 'off',
@@ -3533,7 +3566,7 @@ try {
   await mpop.getByTestId('audio-mute').click()
   await win.waitForFunction(
     () =>
-      document.querySelector('[data-testid=audio-mute]')?.getAttribute('aria-checked') === 'true'
+      document.querySelector('[data-testid=audio-mute]')?.getAttribute('data-selected') === 'true'
   )
   check(savedAudio().muted === true, 'Mute audio on is written to settings.json')
   await app.close()
@@ -3545,7 +3578,7 @@ try {
   const mute2 = win2.getByTestId('audio-mute')
   await mute2.waitFor()
   check(
-    (await mute2.getAttribute('aria-checked')) === 'true',
+    (await mute2.getAttribute('data-selected')) === 'true',
     'Mute audio is still on after restarting the app'
   )
   const dev2 = win2.getByTestId('audio-device')
@@ -3728,12 +3761,12 @@ try {
     await win.getByTestId('home-btn').click()
     await win.getByTestId('home').waitFor()
     check(await win.getByTestId('home-onair').isVisible(), 'Home shows the on-air banner')
-    // One solid accent button besides LIVE: Back to console. New event is outline while on air.
+    // Back to console and New event are both primary (owner decision, 2026-12-11).
     const solid = (id) =>
       win.getByTestId(id).evaluate((el) => el.getAttribute('data-variant') === 'default')
     check(
-      (await solid('home-back')) && !(await solid('home-new')),
-      'on air, Back to console is primary and New event is outline'
+      (await solid('home-back')) && (await solid('home-new')),
+      'on air, Back to console and New event are primary'
     )
     await win.getByTestId('home-offair').click()
     const confirm = win.getByTestId('home-offair-confirm')
@@ -3750,7 +3783,16 @@ try {
     )
     // Modal alert: a click outside does nothing, keys never reach Home, Escape cancels and the
     // focus goes back to the Off air button.
+    // Not even for one frame: an Escape pressed while the focus is on the body is lost.
+    await confirm.evaluate((el) => {
+      window.__blurred = false
+      el.addEventListener('focusout', () => (window.__blurred = true))
+    })
     await win.mouse.click(5, 5)
+    check(
+      !(await win.evaluate(() => window.__blurred)),
+      'a click on the scrim leaves the focus in the Off air alert'
+    )
     await win.keyboard.press('n')
     await win.keyboard.press('Escape')
     await confirm.waitFor({ state: 'detached' })
@@ -3764,6 +3806,13 @@ try {
     await confirm.waitFor()
     await win.mouse.click(5, 5)
     check((await confirm.count()) === 1, 'a click outside the Off air alert does not close it')
+    // A click on the text moves the focus to the alert itself; Escape still cancels.
+    await confirm.getByText('The output goes to STANDBY.').click()
+    await win.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached', timeout: 5000 })
+    check(true, 'Escape cancels the Off air alert after a click on its text')
+    await win.getByTestId('home-offair').click()
+    await confirm.waitFor()
     await confirm.getByRole('button', { name: 'Cancel' }).click()
     await confirm.waitFor({ state: 'detached' })
     check(

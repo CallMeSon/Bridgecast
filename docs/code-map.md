@@ -252,7 +252,7 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 `network.mjs`, `web.mjs`, `web-bridge.mjs`, `web-bridge-real.mjs`,
 `web-bridge-canvas-real.mjs`, `web-linux-real.mjs`, `native.mjs`, `native-real.mjs`,
 `native-real-open.mjs`, `journey-show.mjs` (the whole show with real media types),
-`settings.mjs`, `layout.mjs`, `layouts.mjs`, `dock.mjs`, `popout.mjs`, `media.mjs`,
+`settings.mjs`, `layout.mjs`, `layouts.mjs`, `dock.mjs`, `popout.mjs`,
 `media-omt.mjs`, `soak.mjs`, `import-lag.mjs`, `clicker.mjs`, `mixer.mjs`, `tour.mjs`,
 `update.mjs`, `new-event.mjs`, `app-scheme.mjs` and `packaged.mjs`. Shared helpers:
 `launch-args.mjs` (Linux/X11 launch args), `console-guard.mjs` with

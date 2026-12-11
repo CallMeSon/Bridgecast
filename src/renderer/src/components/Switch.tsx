@@ -1,4 +1,4 @@
-import { Switch as UiSwitch } from './ui/switch'
+import { Toggle } from './ui-v2/base/toggle/toggle'
 
 interface Props {
   id: string
@@ -27,16 +27,16 @@ export function Switch({
 }: Props): React.JSX.Element {
   return (
     <span className="switch-ctl">
-      <UiSwitch
+      <Toggle
         id={id}
-        checked={checked}
+        isSelected={checked}
+        // Disabled stays focusable, so its reason can be read: read-only, dimmed.
+        isReadOnly={disabled}
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
-        aria-disabled={disabled || undefined}
         data-testid={testId}
-        onCheckedChange={(next) => {
-          if (!disabled) onChange(next)
-        }}
+        className={disabled ? 'opacity-50' : undefined}
+        onChange={onChange}
       />
       <span className="switch-label" aria-hidden="true">
         {checked ? 'On' : 'Off'}

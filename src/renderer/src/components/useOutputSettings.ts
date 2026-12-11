@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import type { HdmiStatus } from '../../../shared/ipc'
 import type { Canvas } from '../../../shared/canvas'
 import type { DisplayInfo } from '../../../shared/displays'
-import type { AudioSettings, HdmiSettings } from '../../../shared/settings'
+import type { AudioSettings, HdmiSettings, HeaderButtonId } from '../../../shared/settings'
 import type { NdiSettings, NetStatus, OmtSettings } from '../../../shared/omt'
 import { useNdiStatus, useOmtStatus } from '../omt'
 
 export interface OutputSettingsState {
+  /** Console header buttons the operator turned off. */
+  headerHidden: HeaderButtonId[]
+  setHeaderHidden(v: HeaderButtonId[]): void
   hdmi: HdmiSettings | null
   audio: AudioSettings | null
   canvas: Canvas | null
@@ -34,6 +37,7 @@ export interface OutputSettingsState {
  */
 export function useOutputSettings(): OutputSettingsState {
   const api = window.api
+  const [headerHidden, setHidden] = useState<HeaderButtonId[]>([])
   const [hdmi, setHdmi] = useState<HdmiSettings | null>(null)
   const [audio, setAudio] = useState<AudioSettings | null>(null)
   const [canvas, setCanvas] = useState<Canvas | null>(null)
@@ -58,6 +62,7 @@ export function useOutputSettings(): OutputSettingsState {
       })
     ]
     api.getSettings().then((s) => {
+      setHidden(s.headerHidden)
       setHdmi(s.hdmi)
       setAudio((cur) => cur ?? s.audio)
       setCanvas(s.canvas)
@@ -82,7 +87,17 @@ export function useOutputSettings(): OutputSettingsState {
     api.listDisplays().then(setDisplays)
   }, [api])
 
+  const setHeaderHidden = useCallback(
+    (v: HeaderButtonId[]) => {
+      setHidden(v)
+      void api.setHeaderHidden(v)
+    },
+    [api]
+  )
+
   return {
+    headerHidden,
+    setHeaderHidden,
     hdmi,
     audio,
     canvas,

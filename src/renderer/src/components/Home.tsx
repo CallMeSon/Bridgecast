@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Ellipsis, Film, Funnel, Globe, LayoutGrid, List, Plus, Search } from 'lucide-react'
 import type { EventMeta, EventSummary } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
 import { thumbUrl } from '../../../shared/ipc'
 import { tally } from '../model'
 import {
+  canvasLabel,
+  deckCountLabel,
   eventSubLine,
-  FILTER_LABEL,
+  eventTail,
   homeList,
   loadHomePrefs,
+  loadSingleKeys,
   saveHomePrefs,
-  type HomeFilter,
   type HomePrefs,
   type HomeTab
 } from '../home'
-import { StatusTag } from './StatusTag'
 import { BrandMark } from './BrandMark'
 import { OffAirButton } from './OffAirButton'
+import { DeleteEventDialog } from './DeleteEventDialog'
 import { GettingStarted } from './GettingStarted'
 import {
   currentStep,
@@ -25,20 +26,21 @@ import {
   saveGuideHidden,
   tutorialSteps
 } from '../tutorial'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger
-} from './ui/dropdown-menu'
-import { Button } from './ui/button'
-import { Kbd } from './ui/kbd'
-import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import { DotsHorizontal, LayoutGrid01, Plus, PresentationChart01 } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dropdown } from './ui-v2/base/dropdown/dropdown'
+import { Tab, TabList, Tabs } from './ui-v2/application/tabs/tabs'
+import { FeaturedIcon } from './ui-v2/foundations/featured-icon/featured-icon'
+import { DropdownDestructiveItem } from './ui-v2/dropdown-destructive-item'
+import { SearchBar } from './ui-v2/patterns/search-bar'
+import { DeckViewSwitch } from './ui-v2/bridgecast/deck-view-switch'
+import { DeckThumbnail } from './ui-v2/bridgecast/deck-thumbnail'
+import { StatusBadge } from './ui-v2/status-badge'
+import { cx } from './ui-v2/cx'
 
 interface Props {
+  /** The library has not answered yet. */
+  loading: boolean
   events: EventMeta[]
   summaries: EventSummary[]
   current: string | null
@@ -59,6 +61,8 @@ interface Props {
   onNew(): void
   /** Archive or unarchive; resolves when main has answered (errors are shown by the caller). */
   onArchive(id: string, archived: boolean): void
+  /** Deletes the event and its decks from disk; only after the confirmation. */
+  onDelete(id: string): void
 }
 
 const TABS: { id: HomeTab; label: string }[] = [
@@ -66,13 +70,7 @@ const TABS: { id: HomeTab; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'archive', label: 'Archive' }
 ]
-const FILTERS: HomeFilter[] = ['all', 'live', 'web', 'empty']
-const FILTER_ITEM: Record<HomeFilter, string> = {
-  all: 'All events',
-  live: 'On air',
-  web: 'With web pages',
-  empty: 'No decks yet'
-}
+const CARD = 'rounded-2xl bg-primary_alt shadow-sm ring-1 ring-secondary_alt ring-inset'
 
 /**
  * Home: find, open or create an event. The console stays mounted behind it, so nothing on the
@@ -83,10 +81,8 @@ export function Home(p: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
   // Home is mounted fresh each time it opens, so "now" is current enough for the sub lines.
   const [now] = useState(() => Date.now())
-  const [menuOpen, setMenuOpen] = useState(false)
   const search = useRef<HTMLInputElement>(null)
-  // The card whose More menu is open (one at a time).
-  const [moreFor, setMoreFor] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<EventMeta | null>(null)
   const choose = (next: Partial<HomePrefs>): void => {
     const merged = { ...prefs, ...next }
     setPrefs(merged)
@@ -102,12 +98,22 @@ export function Home(p: Props): React.JSX.Element {
     () =>
       homeList(p.events, p.summaries, {
         tab: prefs.tab,
-        filter: prefs.filter,
         query,
         airEvent: p.airEvent,
         onAir
       }),
-    [p.events, p.summaries, prefs.tab, prefs.filter, query, p.airEvent, onAir]
+    [p.events, p.summaries, prefs.tab, query, p.airEvent, onAir]
+  )
+  // Standby hero: the event opened last that is not archived.
+  const resume = useMemo(
+    () =>
+      homeList(p.events, p.summaries, {
+        tab: 'recent',
+        query: '',
+        airEvent: p.airEvent,
+        onAir
+      })[0],
+    [p.events, p.summaries, p.airEvent, onAir]
   )
 
   const { onBack, onNew } = p
@@ -127,13 +133,14 @@ export function Home(p: Props): React.JSX.Element {
         return
       }
       // A menu owns the keyboard: its keys never reach N, / or Esc of this page.
-      if (el?.closest?.('[data-slot="menu-content"]')) return
+      if (el?.closest?.('[role=menu]')) return
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
       if (e.key === 'Escape') {
         e.preventDefault()
         onBack()
         return
       }
+      if (!loadSingleKeys(localStorage)) return
       const k = e.key.toLowerCase()
       if (k === '/') {
         e.preventDefault()
@@ -147,10 +154,6 @@ export function Home(p: Props): React.JSX.Element {
     return () => removeEventListener('keydown', onKey)
   }, [onBack, onNew])
 
-  const clearAll = (): void => {
-    setQuery('')
-    choose({ filter: 'all' })
-  }
   const [guideHidden, setGuideHidden] = useState(() => loadGuideHidden(localStorage))
   const hideGuide = (next: boolean): void => {
     setGuideHidden(next)
@@ -164,252 +167,399 @@ export function Home(p: Props): React.JSX.Element {
   })
   const mode = guideMode(steps, guideHidden, p.events.length)
   const q = query.trim()
+  const singleKeys = loadSingleKeys(localStorage)
+  const emptyText = !hasEvents
+    ? 'No events yet. Create one to add decks.'
+    : q
+      ? `No events match “${q}”${prefs.tab === 'archive' ? ' in Archive' : ''}.`
+      : prefs.tab === 'archive'
+        ? 'No archived events.'
+        : 'No events here.'
+
+  // The hero's picture: first slide of the event it talks about.
+  const heroEvent = onAir ? p.events.find((e) => e.id === p.airEvent) : resume
+  const heroFirst = heroEvent ? sums.get(heroEvent.id)?.first : null
+
+  const newButton = (
+    <Button
+      size="md"
+      color="primary"
+      iconLeading={Plus}
+      onPress={p.onNew}
+      aria-keyshortcuts={singleKeys ? 'N' : undefined}
+      data-testid="home-new"
+      data-variant="default"
+    >
+      New event
+      {singleKeys && (
+        <span aria-hidden="true" className="ml-1 rounded bg-white/20 px-1 text-xs">
+          N
+        </span>
+      )}
+    </Button>
+  )
+
+  const more = (ev: EventMeta, live: boolean): React.JSX.Element => (
+    <Dropdown.Root>
+      <Button
+        size="xs"
+        color="tertiary"
+        iconLeading={DotsHorizontal}
+        aria-label={`More actions for ${ev.name}`}
+        data-testid="home-more"
+        className="size-7 p-0"
+      />
+      <Dropdown.Popover placement="bottom end" className="w-56">
+        <Dropdown.Menu
+          aria-label={`Actions for ${ev.name}`}
+          disabledKeys={live ? (ev.archived ? ['delete'] : ['archive', 'delete']) : []}
+          onAction={(key) => {
+            if (key === 'open') p.onOpen(ev.id)
+            else if (key === 'delete') setDeleting(ev)
+            else p.onArchive(ev.id, key === 'archive')
+          }}
+        >
+          <Dropdown.Item id="open" textValue="Open">
+            Open
+          </Dropdown.Item>
+          {ev.archived ? (
+            <Dropdown.Item id="unarchive" textValue="Unarchive" data-testid="home-unarchive">
+              Unarchive
+            </Dropdown.Item>
+          ) : (
+            <Dropdown.Item
+              id="archive"
+              textValue="Archive"
+              addon={live ? 'On air' : undefined}
+              data-testid="home-archive"
+            >
+              Archive
+            </Dropdown.Item>
+          )}
+          <DropdownDestructiveItem
+            id="delete"
+            label="Delete…"
+            addon={live ? 'On air' : undefined}
+            data-testid="home-delete"
+          />
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown.Root>
+  )
+
+  const thumb = (ev: EventMeta, className: string): React.JSX.Element => {
+    const f = sums.get(ev.id)?.first
+    return (
+      <DeckThumbnail
+        kind={f?.web ? 'web' : 'ppt'}
+        thumbnailUrl={f ? thumbUrl(f.deckId, f.file) : undefined}
+        className={className}
+      />
+    )
+  }
+
+  const row = (ev: EventMeta): React.JSX.Element => {
+    const s = sums.get(ev.id)
+    const live = onAir && ev.id === p.airEvent
+    return (
+      <div
+        key={ev.id}
+        className={cx(
+          'group/row flex items-center border-t border-secondary pr-3 hover:bg-secondary_hover',
+          live && 'bg-brand-primary_alt'
+        )}
+      >
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-4 px-5 py-2.5 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+          aria-label={`Open ${ev.name}`}
+          data-open={p.openIds.includes(ev.id)}
+          data-live={live}
+          data-testid="home-card"
+          onClick={() => p.onOpen(ev.id)}
+        >
+          {thumb(ev, 'h-13.5 w-24')}
+          <span className="flex min-w-0 flex-1 items-center gap-2.5">
+            <span title={ev.name} className="en truncate text-sm font-semibold text-primary">
+              {ev.name}
+            </span>
+            {live && <StatusBadge status={kind === 'live' ? 'live' : kind} size="sm" />}
+          </span>
+          <span className="hidden w-24 shrink-0 text-sm text-tertiary sm:block">
+            {deckCountLabel(ev, s)}
+          </span>
+          <span className="hidden w-28 shrink-0 text-sm text-tertiary md:block">
+            {canvasLabel(ev)}
+          </span>
+          <span className="hidden w-44 shrink-0 text-sm text-tertiary md:block">
+            {eventTail(ev, now)}
+          </span>
+        </button>
+        {more(ev, live)}
+      </div>
+    )
+  }
+
+  const card = (ev: EventMeta): React.JSX.Element => {
+    const s = sums.get(ev.id)
+    const live = onAir && ev.id === p.airEvent
+    return (
+      <div
+        key={ev.id}
+        className={cx(
+          'relative rounded-2xl bg-primary_alt shadow-xs ring-1 ring-secondary ring-inset hover:bg-secondary_hover',
+          live && 'ring-2 ring-brand'
+        )}
+      >
+        <button
+          type="button"
+          className="flex w-full cursor-pointer flex-col gap-2 rounded-2xl p-2 text-left outline-focus-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+          aria-label={`Open ${ev.name}`}
+          data-open={p.openIds.includes(ev.id)}
+          data-live={live}
+          data-testid="home-card"
+          onClick={() => p.onOpen(ev.id)}
+        >
+          {thumb(ev, 'aspect-video w-full rounded-lg')}
+          <span className="flex min-w-0 flex-col gap-0.5 px-1 pb-1">
+            <span className="flex items-center gap-2">
+              {live && <StatusBadge status={kind === 'live' ? 'live' : kind} size="sm" />}
+              <span title={ev.name} className="en truncate text-sm font-semibold text-primary">
+                {ev.name}
+              </span>
+            </span>
+            <span title={eventSubLine(ev, s, now)} className="truncate text-xs text-tertiary">
+              {eventSubLine(ev, s, now)}
+            </span>
+          </span>
+        </button>
+        <span className="absolute top-3 right-3 rounded bg-primary_alt">{more(ev, live)}</span>
+      </div>
+    )
+  }
+
+  const tabs = (
+    <Tabs selectedKey={prefs.tab} onSelectionChange={(k) => choose({ tab: k as HomeTab })}>
+      <TabList type="button-border" size="sm" aria-label="Event lists">
+        {TABS.map((t) => (
+          <Tab key={t.id} id={t.id}>
+            {t.label}
+          </Tab>
+        ))}
+      </TabList>
+    </Tabs>
+  )
+
+  // Not the first-run hero before the library answers: it would claim there are no events.
+  if (p.loading)
+    return (
+      <section className="home" aria-label="Events home" aria-busy="true" data-testid="home">
+        <p role="status" className="sr-only">
+          Loading events
+        </p>
+      </section>
+    )
 
   return (
     <section className="home" aria-label="Events home" data-testid="home">
-      <div className="hwrap">
-        {hasEvents && <h1 className="visually-hidden">Events</h1>}
-        <div className={hasEvents ? 'hero compact' : 'hero'} data-testid="home-hero">
-          <p className="hero-kicker">Welcome to</p>
-          {hasEvents ? (
-            <p className="hero-title">
-              <BrandMark size={56} />
-              <span>Bridgecast</span>
-            </p>
-          ) : (
-            <h1 className="hero-title">
-              <BrandMark size={56} />
-              <span>Bridgecast</span>
-            </h1>
-          )}
-        </div>
-
-        {onAir && (
-          <div className="onair" role="status" data-testid="home-onair">
-            <StatusTag kind={kind} variant="word" />
-            <span className="msg">
-              <b>{p.airHeadline ?? airName}</b>
-              <i>{airName}</i>
-            </span>
-            <Button variant="default" onClick={p.onBack} data-testid="home-back">
-              Back to console
-              <Kbd>Esc</Kbd>
-            </Button>
-            <OffAirButton eventName={airName} onConfirm={p.onOffAir} testId="home-offair" />
-          </div>
-        )}
-
-        <div className="toolbar">
-          <label className="bigsearch">
-            <Search size={16} aria-hidden="true" />
-            <input
-              ref={search}
-              type="search"
-              placeholder="Search events and decks…"
-              aria-label="Search events and decks"
-              autoComplete="off"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              data-testid="home-search"
-            />
-            <Kbd aria-hidden="true">/</Kbd>
-          </label>
-          <Button variant={onAir ? 'outline' : 'default'} onClick={p.onNew} data-testid="home-new">
-            <Plus size={16} aria-hidden="true" />
-            New event
-            <Kbd>N</Kbd>
-          </Button>
-        </div>
-
-        {mode !== 'off' && (
-          <GettingStarted steps={steps} mode={mode} onHide={() => hideGuide(true)} />
-        )}
-
-        <div className="lhead">
-          <Tabs value={prefs.tab} onValueChange={(t) => choose({ tab: t as HomeTab })}>
-            <TabsList aria-label="Event lists">
-              {TABS.map((t) => (
-                <TabsTrigger key={t.id} value={t.id}>
-                  {t.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-          <div className="lright">
-            {mode === 'off' && guideHidden && currentStep(steps) !== null && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => hideGuide(false)}
-                data-testid="guide-show"
-              >
-                Show the guide again
-              </Button>
-            )}
-            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    id="home-filter"
-                    aria-pressed={prefs.filter !== 'all'}
-                    data-testid="home-filter"
-                  />
-                }
-              >
-                <Funnel size={14} aria-hidden="true" />
-                {FILTER_LABEL[prefs.filter]}
-              </DropdownMenuTrigger>
-              {menuOpen && (
-                <DropdownMenuContent size="sm" aria-label="Filter events">
-                  <DropdownMenuRadioGroup value={prefs.filter}>
-                    {FILTERS.map((f) => (
-                      <DropdownMenuRadioItem
-                        key={f}
-                        value={f}
-                        mark="dot"
-                        closeOnClick
-                        onClick={() => choose({ filter: f })}
-                      >
-                        <span>{FILTER_ITEM[f]}</span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              )}
-            </DropdownMenu>
-            <ToggleGroup
-              aria-label="View"
-              value={prefs.layout}
-              onValueChange={(v) => choose({ layout: v as HomePrefs['layout'] })}
-              look="tight"
+      <div className="mx-auto flex w-full max-w-300 flex-col gap-7 pt-6">
+        {onAir && heroEvent ? (
+          <div className={cx(CARD, 'flex items-center gap-8 p-6')}>
+            <div
+              className="flex min-w-0 flex-1 flex-col items-start gap-3"
+              role="status"
+              data-testid="home-onair"
             >
-              <ToggleGroupItem value="grid" aria-label="Grid view" title="Grid view" icon>
-                <LayoutGrid size={16} aria-hidden="true" />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" aria-label="List view" title="List view" icon>
-                <List size={16} aria-hidden="true" />
-              </ToggleGroupItem>
-            </ToggleGroup>
+              <StatusBadge status="live" size="md" />
+              <h1 className="text-display-xs font-semibold wrap-anywhere text-primary">
+                {airName}
+              </h1>
+              <span className="text-md text-tertiary">{p.airHeadline ?? airName}</span>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button
+                  size="md"
+                  color="primary"
+                  onPress={p.onBack}
+                  data-testid="home-back"
+                  data-variant="default"
+                >
+                  Back to console
+                  <span className="ml-1 rounded bg-white/20 px-1 text-xs">Esc</span>
+                </Button>
+                <OffAirButton eventName={airName} onConfirm={p.onOffAir} testId="home-offair" />
+              </div>
+            </div>
+            {heroFirst && (
+              <DeckThumbnail
+                kind={heroFirst.web ? 'web' : 'ppt'}
+                thumbnailUrl={thumbUrl(heroFirst.deckId, heroFirst.file)}
+                className="hidden aspect-video w-96 rounded-lg lg:block"
+              />
+            )}
           </div>
-        </div>
-
-        <div
-          className={prefs.layout === 'list' ? 'evgrid list' : 'evgrid'}
-          role="tabpanel"
-          data-testid="home-grid"
-        >
-          {list.length === 0 ? (
-            <div className="empty" data-testid="home-empty">
-              <span className="empty-tile" aria-hidden="true">
-                {q ? <Search size={20} /> : <LayoutGrid size={20} />}
+        ) : hasEvents && resume ? (
+          <div className={cx(CARD, 'flex items-center gap-8 p-6')} data-testid="home-resume">
+            <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
+              <span className="text-sm font-semibold text-tertiary">
+                Continue where you left off
               </span>
-              <p>
-                {!hasEvents
-                  ? 'No events yet. Create one to add decks.'
-                  : q
-                    ? `No events match “${q}”.`
-                    : prefs.tab === 'archive'
-                      ? 'No archived events.'
-                      : 'No events here.'}
-              </p>
-              <div className="row2">
-                {hasEvents && (q || prefs.filter !== 'all') && (
-                  <Button variant="outline" size="sm" onClick={clearAll}>
-                    Clear search and filter
-                  </Button>
-                )}
-                <Button variant={onAir ? 'outline' : 'default'} size="sm" onClick={p.onNew}>
-                  New event
+              <StatusBadge status="standby" size="md" />
+              <h1 className="text-display-xs font-semibold wrap-anywhere text-primary">
+                {resume.name}
+              </h1>
+              <span className="text-md text-tertiary">
+                {eventSubLine(resume, sums.get(resume.id), now)}
+              </span>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <Button
+                  size="md"
+                  color="primary"
+                  onPress={() => p.onOpen(resume.id)}
+                  data-testid="home-continue"
+                >
+                  Open console
+                </Button>
+                <Button size="md" color="secondary" onPress={() => search.current?.focus()}>
+                  Find an event
                 </Button>
               </div>
             </div>
-          ) : (
-            list.map((ev) => {
-              const s = sums.get(ev.id)
-              const live = onAir && ev.id === p.airEvent
-              const open = p.openIds.includes(ev.id)
-              return (
-                <div key={ev.id} className="evc">
-                  <button
-                    className="ev"
-                    aria-label={`Open ${ev.name}`}
-                    data-open={open}
-                    data-live={live}
-                    data-testid="home-card"
-                    onClick={() => p.onOpen(ev.id)}
-                  >
-                    <div className="evp">
-                      {s?.first ? (
-                        <div className="pv">
-                          <img
-                            src={thumbUrl(s.first.deckId, s.first.file)}
-                            alt=""
-                            loading="lazy"
-                            draggable={false}
-                          />
-                          <span className="n">
-                            {s.hasWeb ? <Globe size={12} aria-hidden="true" /> : s.deckCount}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="none">
-                          <Film size={32} aria-hidden="true" />
-                        </span>
-                      )}
-                    </div>
-                    <div className="evf">
-                      <h3>
-                        {live && <StatusTag kind={kind} variant="word" />}
-                        <span className="en">{ev.name}</span>
-                      </h3>
-                      <p>{eventSubLine(ev, s, now)}</p>
-                    </div>
-                  </button>
-                  <DropdownMenu
-                    open={moreFor === ev.id}
-                    onOpenChange={(o) => setMoreFor(o ? ev.id : null)}
-                  >
-                    <DropdownMenuTrigger
-                      className="evmore"
-                      aria-label={`More actions for ${ev.name}`}
-                      title="More actions"
-                      data-testid="home-more"
-                    >
-                      <Ellipsis size={20} strokeWidth={2.5} aria-hidden="true" />
-                    </DropdownMenuTrigger>
-                    {moreFor === ev.id && (
-                      <DropdownMenuContent aria-label={`Actions for ${ev.name}`}>
-                        <DropdownMenuItem onClick={() => p.onOpen(ev.id)}>Open</DropdownMenuItem>
-                        {ev.archived ? (
-                          <DropdownMenuItem
-                            data-testid="home-unarchive"
-                            onClick={() => p.onArchive(ev.id, false)}
-                          >
-                            Unarchive
-                          </DropdownMenuItem>
-                        ) : (
-                          <DropdownMenuItem
-                            disabled={live}
-                            note={live && 'On air. Take a slide of another event first.'}
-                            noteBelow
-                            data-testid="home-archive"
-                            onClick={() => p.onArchive(ev.id, true)}
-                          >
-                            Archive
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    )}
-                  </DropdownMenu>
+            {heroFirst && (
+              <DeckThumbnail
+                kind={heroFirst.web ? 'web' : 'ppt'}
+                thumbnailUrl={thumbUrl(heroFirst.deckId, heroFirst.file)}
+                className="hidden aspect-video w-96 rounded-lg lg:block"
+              />
+            )}
+          </div>
+        ) : (
+          <div
+            className={cx(CARD, 'flex flex-wrap items-center gap-8 p-6')}
+            data-testid="home-hero"
+          >
+            <div className="flex min-w-0 flex-1 basis-80 flex-col items-start gap-3">
+              <p className="text-sm font-semibold text-tertiary">Welcome to</p>
+              <p className="hero-title flex items-center gap-3 text-xl font-semibold text-primary">
+                <BrandMark size={40} />
+                <span>Bridgecast</span>
+              </p>
+              <h1 className="text-display-xs font-semibold text-primary">
+                Create your first event
+              </h1>
+              <p className="max-w-lg text-md text-tertiary">
+                An event holds your decks, the canvas size and the output settings. Make one, add
+                your slides, then take the show live.
+              </p>
+              <div className="mt-3">{newButton}</div>
+            </div>
+            {mode !== 'off' && (
+              <div className="w-85 max-w-full rounded-xl bg-tertiary p-5 ring-1 ring-secondary ring-inset">
+                <GettingStarted steps={steps} mode={mode} onHide={() => hideGuide(true)} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {hasEvents && mode !== 'off' && (
+          <GettingStarted steps={steps} mode={mode} onHide={() => hideGuide(true)} />
+        )}
+
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-4">
+              <h2 className="text-lg font-semibold text-primary">Events</h2>
+              {tabs}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {mode === 'off' && guideHidden && currentStep(steps) !== null && (
+                <Button
+                  size="sm"
+                  color="tertiary"
+                  onPress={() => hideGuide(false)}
+                  data-testid="guide-show"
+                >
+                  Show the guide again
+                </Button>
+              )}
+              {hasEvents && newButton}
+            </div>
+          </div>
+
+          {/* Search fills the row, view on the right. Below 240px of search room the row wraps and search takes its own line. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SearchBar
+              ref={search}
+              className="min-w-0 grow basis-60"
+              aria-label="Search events and decks"
+              shortcut={singleKeys ? '/' : undefined}
+              value={query}
+              onChange={setQuery}
+              data-testid="home-search"
+            />
+            <DeckViewSwitch
+              size="md"
+              label="View"
+              value={prefs.layout}
+              onChange={(layout) => choose({ layout })}
+            />
+          </div>
+
+          <p role="status" className="sr-only">
+            {list.length === 0 ? emptyText : `${list.length} events shown`}
+          </p>
+          <div data-testid="home-grid">
+            {list.length === 0 ? (
+              <div
+                className={cx(CARD, 'flex flex-col items-center gap-4 px-6 py-12 text-center')}
+                data-testid="home-empty"
+              >
+                <FeaturedIcon
+                  icon={q ? PresentationChart01 : LayoutGrid01}
+                  color="gray"
+                  theme="modern"
+                  size="lg"
+                />
+                <p className="text-sm text-tertiary">{emptyText}</p>
+                <div className="flex items-center gap-3">
+                  {hasEvents && q && (
+                    <Button size="md" color="secondary" onPress={() => setQuery('')}>
+                      Clear search
+                    </Button>
+                  )}
+                  <Button size="md" color="primary" iconLeading={Plus} onPress={p.onNew}>
+                    New event
+                  </Button>
                 </div>
-              )
-            })
-          )}
+              </div>
+            ) : prefs.layout === 'list' ? (
+              <div className={cx(CARD, 'overflow-hidden')}>
+                <div className="flex items-center gap-4 bg-tertiary px-5 py-2.5 pr-15 text-xs font-semibold text-tertiary">
+                  <span className="w-24 shrink-0" />
+                  <span className="flex-1">Event</span>
+                  <span className="hidden w-24 shrink-0 sm:block">Decks</span>
+                  <span className="hidden w-28 shrink-0 md:block">Canvas</span>
+                  <span className="hidden w-44 shrink-0 md:block">Last opened</span>
+                </div>
+                {list.map(row)}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-4">
+                {list.map(card)}
+              </div>
+            )}
+          </div>
         </div>
 
-        <p className="keys">
+        <DeleteEventDialog
+          event={deleting}
+          onCancel={() => setDeleting(null)}
+          onConfirm={(id) => {
+            setDeleting(null)
+            p.onDelete(id)
+          }}
+        />
+
+        <p className="keys text-xs text-tertiary">
           Space, F, B and K are paused here and work again in the console. N and Esc work on this
           page.
         </p>

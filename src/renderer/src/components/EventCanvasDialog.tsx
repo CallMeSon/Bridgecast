@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
 import type { Canvas } from '../../../shared/canvas'
 import type { EventMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
@@ -8,8 +7,9 @@ import { needsCanvasConfirm } from '../model'
 import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
 import { CanvasSetting } from './CanvasPicker'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
-import { Button } from './ui/button'
+import { XClose } from './icons'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
 
 interface Props {
   event: EventMeta
@@ -49,40 +49,28 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
     }
   }, [api])
 
-  // Portal events still bubble to the React parent (the Canvas row of the right panel).
-  const contain = (e: React.SyntheticEvent): void => e.stopPropagation()
   return (
     <Dialog open onOpenChange={(_, reason) => onClose(reason === 'escape' || reason === 'close')}>
       <DialogContent
-        className="canvas-dialog"
+        size="default"
         data-testid="event-canvas-dialog"
         // The current choice; with a custom size, its Width field.
         initialFocus={() =>
           box.current?.querySelector<HTMLElement>('.canvas-opt[aria-pressed="true"]') ??
           box.current?.querySelector<HTMLElement>('.canvas-custom input') ??
-          true
+          box.current?.querySelector<HTMLElement>('button')
         }
         finalFocus={false}
-        ref={box}
-        viewportProps={{
-          onClick: contain,
-          onKeyDown: (e) => {
-            // Escape goes on to Base UI; other keys stay out of the right panel.
-            if (e.key !== 'Escape') e.stopPropagation()
-          },
-          onKeyUp: contain,
-          onPointerDown: contain
-        }}
+        contain
       >
-        <section className="pop-section">
-          <div className="pop-head">
-            <DialogTitle className="pop-title">Canvas for this event</DialogTitle>
-            <Button variant="outline" size="sm" onClick={() => onClose(true)}>
-              <X size={14} />
+        <div ref={box} className="flex flex-col gap-4 overflow-y-auto p-6">
+          <div className="flex items-center justify-between gap-3">
+            <DialogTitle>Canvas for this event</DialogTitle>
+            <Button size="sm" color="secondary" iconLeading={XClose} onPress={() => onClose(true)}>
               Close
             </Button>
           </div>
-          <p className="hint">
+          <p className="hint m-0 text-sm text-tertiary">
             {event.name}. Use default follows the canvas in the output settings.
           </p>
           <CanvasSetting
@@ -94,7 +82,7 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
             networkReceivers={hasConnections(omt, ndi)}
             apply={async (c) => onSaved(await api.setEventCanvas(event.id, c))}
           />
-        </section>
+        </div>
       </DialogContent>
     </Dialog>
   )

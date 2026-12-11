@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { WebChromeStatus } from '../../../shared/web'
 import { errorMessage } from '../model'
-import { Switch } from './Switch'
-import { Alert } from './ui/alert'
-import { Button } from './ui/button'
+import { AlertCircle, InfoCircle } from './icons'
+import { Alert } from './ui-v2/patterns/alert'
+import { Button } from './ui-v2/base/buttons/button'
+import { SettingsRow } from './ui-v2/patterns/settings-row'
+import { SwitchControl } from './ui-v2/bridgecast/settings-controls'
 
 /**
  * Settings > Web pages (Linux only): host web decks in the PC's own Chrome, and sign in to Google
@@ -45,59 +47,60 @@ export function WebChromeSection(): React.JSX.Element | null {
   const usable = status.enabled && !status.problem && status.browser !== null
 
   return (
-    <section className="set-section" aria-labelledby="set-chrome" data-testid="settings-chrome">
-      <div className="set-row">
-        <div>
-          <h3 id="set-chrome">Use Chrome for web pages</h3>
-          <p className="hint">
-            Runs web decks in Google Chrome on this PC, so sites that refuse embedded browsers and
-            Sign in with Google work. Off uses the built-in browser.
-          </p>
-        </div>
-        <Switch
-          id="web-chrome"
-          labelledBy="set-chrome"
+    <section
+      className="flex flex-col gap-4"
+      aria-labelledby="set-chrome"
+      data-testid="settings-chrome"
+    >
+      <h3 id="set-chrome" className="m-0 text-md font-semibold text-primary">
+        Web pages
+      </h3>
+      <SettingsRow
+        label={<span id="set-chrome-use">Use Chrome for web pages</span>}
+        description="Runs web decks in Google Chrome on this PC, so sites that refuse embedded browsers and Sign in with Google work. Off uses the built-in browser."
+      >
+        <SwitchControl
+          labelledBy="set-chrome-use"
           checked={status.enabled}
           disabled={busy}
           onChange={(on) => void run(() => window.api.setWebChrome(on))}
           testId="settings-web-chrome"
         />
-      </div>
+      </SettingsRow>
       {status.enabled && status.problem && (
-        <Alert role="status" data-testid="settings-chrome-problem">
-          {status.problem}
-        </Alert>
+        <Alert
+          role="status"
+          data-testid="settings-chrome-problem"
+          icon={AlertCircle}
+          title={status.problem}
+        />
       )}
       {status.restartNeeded && (
-        <Alert role="status" data-testid="settings-chrome-restart">
-          Applies the next time Bridgecast starts. Web pages on air are not changed.
-        </Alert>
+        <Alert
+          role="status"
+          data-testid="settings-chrome-restart"
+          icon={InfoCircle}
+          title="Applies the next time Bridgecast starts. Web pages on air are not changed."
+        />
       )}
       {usable && (
-        <div className="set-row">
-          <div>
-            <span className="row-label">Google account</span>
-            <p className="hint">
-              Opens {status.browser} with Bridgecast&apos;s own profile. Your personal Chrome
-              profile is never used. Close the window when you are done; web pages then reuse the
-              sign-in.
-            </p>
-          </div>
+        <SettingsRow
+          label="Google account"
+          description={`Opens ${status.browser} with Bridgecast's own profile. Your personal Chrome profile is never used. Close the window when you are done; web pages then reuse the sign-in.`}
+        >
           <Button
-            variant="outline"
             size="sm"
-            disabled={busy || status.signInOpen}
-            onClick={() => void run(() => window.api.signInGoogle())}
+            color="secondary"
+            isDisabled={busy || status.signInOpen}
+            onPress={() => void run(() => window.api.signInGoogle())}
             data-testid="settings-chrome-signin"
           >
             {status.signInOpen ? 'Window open' : 'Sign in to Google'}
           </Button>
-        </div>
+        </SettingsRow>
       )}
       {error && (
-        <Alert role="alert" data-testid="settings-chrome-error">
-          {error}
-        </Alert>
+        <Alert role="alert" data-testid="settings-chrome-error" icon={AlertCircle} title={error} />
       )}
     </section>
   )

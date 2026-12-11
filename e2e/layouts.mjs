@@ -144,36 +144,63 @@ const session = async () =>
   JSON.stringify((await win.evaluate(() => window.api.getSession())).state)
 const level = () => win.evaluate(() => window.__monitorLevel?.() ?? null)
 
-// ---- The View menu and its dialogs.
+// ---- The Layout dialog (the View chip) and its small dialogs.
 const chip = () => win.locator('[data-testid=view-chip]')
 const menu = () => win.locator('[data-testid=view-menu]')
 const dlg = () => win.locator('[data-testid=layout-dialog]')
-const layoutRow = (id) => menu().locator(`[data-layout="${id}"]`)
-const action = (text) => menu().locator('[role=menuitem]', { hasText: text })
+const select = () => win.locator('[data-testid=layout-select] button')
+const option = (id) => win.locator(`[role=option][data-layout="${id}"]`)
+const manage = () => win.locator('[data-testid=layout-manage-menu]')
+const action = (text) => manage().locator('[role=menuitem]', { hasText: text })
 async function openMenu() {
   if (!(await menu().count())) await chip().click()
   await menu().waitFor({ timeout: 3000 })
 }
-async function pick(id) {
+/** Closes the Layout dialog, unless one of its small dialogs is asking something. */
+async function done() {
+  if ((await menu().count()) && !(await dlg().count())) {
+    await win.getByTestId('layout-done').click()
+    await sleep(300)
+  }
+}
+async function openSelect() {
   await openMenu()
-  await layoutRow(id).click()
-  await sleep(500)
+  await select().click()
+  await option('default').waitFor({ timeout: 3000 })
+}
+async function pick(id) {
+  await openSelect()
+  await option(id).click()
+  await sleep(600)
+  await done()
 }
 async function act(text) {
   await openMenu()
-  await action(text).click()
+  if (text.startsWith('Save current')) await win.getByTestId('layout-save-as').click()
+  else {
+    await win.getByTestId('layout-manage').click()
+    await action(text).click()
+  }
   await sleep(300)
+}
+async function reset() {
+  await openMenu()
+  await win.getByTestId('view-reset').click()
+  await btn('Reset').click()
+  await sleep(600)
+  await done()
 }
 const btn = (name) => dlg().getByRole('button', { name, exact: true })
 async function nameDialog(name) {
   await dlg().waitFor({ timeout: 3000 })
-  await win.fill('[data-testid=layout-name]', name)
+  await win.fill('[data-testid=layout-name] input', name)
 }
 async function saveAs(name) {
   await act('Save current layout as')
   await nameDialog(name)
   await btn('Save').click()
   await sleep(500)
+  await done()
 }
 const errorText = async () =>
   (await win.locator('[data-testid=layout-error]').count())
@@ -181,8 +208,15 @@ const errorText = async () =>
     : ''
 const savedList = async () => JSON.parse((await stored('dock-layouts')) ?? '{"layouts":[]}').layouts
 const idOf = async (name) => (await savedList()).find((l) => l.name === name)?.id
-const rowLabel = async (id) => (await layoutRow(id).innerText()).trim()
-const title = () => chip().getAttribute('title')
+/** The text of a layout in the select. */
+const rowLabel = async (id) => {
+  await openSelect()
+  const text = (await option(id).innerText()).trim()
+  await win.keyboard.press('Escape')
+  await sleep(200)
+  return text
+}
+const title = () => chip().getAttribute('aria-description')
 /** A deck on air and frozen, the Program node marked: the checks compare against it later. */
 async function goLive() {
   const ev = await win.evaluate(() => window.api.createEvent('Layouts'))
@@ -205,7 +239,7 @@ async function goLive() {
 const kept = () => win.evaluate(() => document.querySelector('.stage-col')?.__kept === true)
 
 try {
-  await section('Default, Audio, Compact and back; the show is never touched', async () => {
+  await section('Default, Audio and back; the show is never touched', async () => {
     await launch(dir())
     await goLive()
     const s0 = await session()
@@ -223,31 +257,26 @@ try {
     }
 
     await openMenu()
-    const order = await menu().evaluate((m) =>
-      [...m.querySelectorAll('[role^=menuitem], [data-slot=menu-label]')].map(
-        (e) => e.getAttribute('data-layout') ?? e.textContent.trim()
-      )
-    )
+    await select().click()
+    await option('default').waitFor()
+    const order = await win
+      .locator('[role=option][data-layout]')
+      .evaluateAll((els) => els.map((e) => e.getAttribute('data-layout')))
+    check('the select lists the presets', order.join() === 'default,audio', order.join())
     check(
-      'menu order: Layouts, presets, Save as, Save changes, Rename, Delete, Panels, Reset',
-      order[0] === 'Layouts' &&
-        order.slice(1, 4).join() === 'default,audio,compact' &&
-        /^Save current layout as/.test(order[4]) &&
-        order[5] === 'Save changes' &&
-        /^Rename/.test(order[6]) &&
-        /^Delete/.test(order[7]) &&
-        order[8] === 'Panels' &&
-        order.at(-1).startsWith('Reset layout'),
-      order.join(' | ')
-    )
-    check(
-      'Default is checked; Save changes, Rename, Delete are disabled for a preset',
-      (await layoutRow('default').getAttribute('aria-checked')) === 'true' &&
-        (await action('Save changes').isDisabled()) &&
-        (await action('Rename').isDisabled()) &&
-        (await action('Delete').isDisabled())
+      'Default is the selected layout',
+      (await option('default').getAttribute('aria-selected')) === 'true'
     )
     await win.keyboard.press('Escape')
+    await win.getByTestId('layout-manage').click()
+    check(
+      'Save changes, Rename, Delete are disabled for a preset',
+      (await action('Save changes').getAttribute('aria-disabled')) === 'true' &&
+        (await action('Rename').getAttribute('aria-disabled')) === 'true' &&
+        (await action('Delete').getAttribute('aria-disabled')) === 'true'
+    )
+    await win.keyboard.press('Escape')
+    await done()
 
     await pick('audio')
     src = await source()
@@ -273,14 +302,10 @@ try {
     await same('Default -> Audio')
     if (shots) await shot('layouts-audio-1440x900-dark.png')
 
-    await pick('compact')
-    src = await source()
-    check('Compact is the source', src.id === 'compact' && !src.modified, JSON.stringify(src))
-    await same('Audio -> Compact')
     await resize(1024, 640)
-    if (shots) await shot('layouts-compact-1024x640-dark.png')
+    if (shots) await shot('layouts-audio-1024x640-dark.png')
     check(
-      'Compact at 1024x640: header and transport are not clipped',
+      'Audio at 1024x640: header and transport are not clipped',
       await win.evaluate(() => {
         const w = window.innerWidth
         const h = window.innerHeight
@@ -297,25 +322,35 @@ try {
         )
       })
     )
+    await openMenu()
+    if (shots) await shot('layouts-dialog-1024x640-dark.png')
+    check(
+      'the Layout dialog fits the window at 1024x640',
+      await win.evaluate(() => {
+        const r = document.querySelector('[data-testid=view-menu]').getBoundingClientRect()
+        const b = document.querySelector('[data-testid=layout-done]').getBoundingClientRect()
+        return r.top >= 0 && b.bottom <= window.innerHeight && b.right <= window.innerWidth
+      })
+    )
+    await done()
+    await resize(1920, 1080)
+    await openMenu()
+    if (shots) await shot('layouts-dialog-1920x1080-dark.png')
+    await done()
     await resize(1440, 900)
 
     await pick('default')
     src = await source()
     check('Default again', src.id === 'default' && !src.modified, JSON.stringify(src))
     check('Default shows all seven panels', (await ids()).length === 7)
-    await same('Compact -> Default')
+    await same('Audio -> Default')
 
     await pick('default')
-    check('choosing the active layout does nothing', (await menu().count()) === 0 && (await kept()))
+    check('choosing the active layout does nothing', (await dlg().count()) === 0 && (await kept()))
     if (shots) await shot('layouts-default-1440x900-dark.png')
     await resize(1024, 640)
     if (shots) await shot('layouts-default-1024x640-dark.png')
-    await pick('audio')
-    if (shots) await shot('layouts-audio-1024x640-dark.png')
-    await pick('compact')
     await resize(1440, 900)
-    if (shots) await shot('layouts-compact-1440x900-dark.png')
-    await pick('default')
 
     // Save as, rename, Save changes, delete: the same state throughout.
     await saveAs('Mine')
@@ -339,8 +374,7 @@ try {
     await pick('default')
     await win.evaluate(() => window.__dock.api().getPanel('audio').api.close())
     await sleep(500)
-    await act('Reset layout')
-    await win.locator('[data-testid=view-reset-yes]').click()
+    await reset()
     await sleep(800)
     await same('Reset')
     check('no page error', pageErrors.length === 0, pageErrors.join(' | '))
@@ -399,6 +433,7 @@ try {
       'Cancel: nothing changed',
       src.id === 'default' && src.modified && !(await ids()).includes('notes')
     )
+    await done()
     check(
       'the focus is back on the View button',
       await win.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'view-chip')
@@ -415,6 +450,7 @@ try {
     await pick('audio')
     await btn('Discard').click()
     await sleep(600)
+    await done()
     src = await source()
     check(
       'Discard: Audio applied, unmodified, Notes back',
@@ -425,22 +461,22 @@ try {
     // Save as... -> name dialog; cancelling it aborts the switch; saving continues to the target.
     await win.evaluate(() => window.__dock.api().getPanel('up-next').api.close())
     await sleep(600)
-    await pick('compact')
+    await pick('default')
     await btn('Save as...').click()
     await nameDialog('Kept')
     await btn('Cancel').click()
     await sleep(300)
     check('cancelling the name dialog aborts the switch', (await source()).id === 'audio')
-    await pick('compact')
+    await pick('default')
     await btn('Save as...').click()
     await nameDialog('')
     await btn('Save').click()
     check('blank name: "Enter a name."', (await errorText()) === 'Enter a name.', await errorText())
-    await win.fill('[data-testid=layout-name]', 'x'.repeat(41))
+    await win.fill('[data-testid=layout-name] input', 'x'.repeat(41))
     check('typing clears the error', (await errorText()) === '')
     await btn('Save').click()
     check('41 characters refused', (await errorText()).includes('40'), await errorText())
-    await win.fill('[data-testid=layout-name]', 'default')
+    await win.fill('[data-testid=layout-name] input', 'default')
     await btn('Save').click()
     check(
       '"default" refused (preset name)',
@@ -453,14 +489,15 @@ try {
       await shot('layouts-name-error-1024x640-dark.png')
       await resize(1440, 900)
     }
-    await win.fill('[data-testid=layout-name]', 'Kept')
+    await win.fill('[data-testid=layout-name] input', 'Kept')
     await btn('Save').click()
     await sleep(800)
+    await done()
     src = await source()
     const keptId = await idOf('Kept')
     check(
-      'Save as then continues to Compact',
-      !!keptId && src.id === 'compact' && !src.modified,
+      'Save as then continues to Default',
+      !!keptId && src.id === 'default' && !src.modified,
       JSON.stringify(src)
     )
     const entry = (await savedList()).find((l) => l.id === keptId)
@@ -482,7 +519,7 @@ try {
     )
     await btn('Cancel').click()
     await sleep(200)
-    await win.keyboard.press('Escape').catch(() => {})
+    await done()
     await pick(keptId)
     check('choosing a saved layout applies it', (await source()).id === keptId)
     check('...with its name in the row and tooltip', (await title()) === 'View: Kept')
@@ -513,10 +550,10 @@ try {
     await win.keyboard.press('Escape')
     // Rename name clash, then Save changes, then delete the active one.
     await act('Rename')
-    await nameDialog('compact')
+    await nameDialog('audio')
     await btn('Rename').click()
     check('rename to a preset name refused', (await errorText()).includes('already exists'))
-    await win.fill('[data-testid=layout-name]', 'Kept two')
+    await win.fill('[data-testid=layout-name] input', 'Kept two')
     await btn('Rename').click()
     await sleep(400)
     check('renamed', (await title()) === 'View: Kept two (modified)', await title())
@@ -586,8 +623,7 @@ try {
     await win.evaluate(() => window.__dock.api().getPanel('decks').api.close())
     await sleep(600)
     check('modified before Reset', (await source()).modified)
-    await act('Reset layout')
-    await win.locator('[data-testid=view-reset-yes]').click()
+    await reset()
     await sleep(1200)
     src = await source()
     check(
@@ -641,7 +677,7 @@ try {
         throw new Error('refused')
       }
     })
-    await win.evaluate(() => window.__dock.switchTo('compact'))
+    await win.evaluate(() => window.__dock.switchTo('audio'))
     await sleep(600)
     src = await source()
     check(
@@ -694,7 +730,7 @@ try {
       await popOut('notes', 'Notes')
       await saveAs('Far')
       const farId = await idOf('Far')
-      await pick('compact')
+      await pick('default')
       await waitPopouts(0)
       await win.evaluate((id) => {
         const store = JSON.parse(localStorage.getItem('dock-layouts'))
@@ -742,7 +778,7 @@ try {
     )
     check(
       '...with the typed name',
-      (await win.inputValue('[data-testid=layout-name]')) === 'Keep me'
+      (await win.inputValue('[data-testid=layout-name] input')) === 'Keep me'
     )
     await win.evaluate(() => (Storage.prototype.setItem = window.__setItem))
     await btn('Save').click()
@@ -791,7 +827,8 @@ try {
       )
       await resize(1440, 900)
     }
-    await layoutRow('b-broken').click()
+    await openSelect()
+    await option('b-broken').click()
     await dlg().waitFor({ timeout: 3000 })
     check(
       'choosing it offers only deletion',
@@ -817,12 +854,11 @@ try {
     await launch(d2)
     await openMenu()
     check(
-      'newer store: Save as, Rename, Delete disabled with the tooltip',
-      (await action('Save current layout as').isDisabled()) &&
-        (await action('Save current layout as').getAttribute('title')) ===
-          'Saved layouts were made by a newer version.'
+      'newer store: Save as is disabled and the reason is shown',
+      (await win.getByTestId('layout-save-as').isDisabled()) &&
+        (await menu().innerText()).includes('Saved layouts were made by a newer version.')
     )
-    await win.keyboard.press('Escape')
+    await done()
     await win.evaluate(() => window.__dock.api().getPanel('notes').api.close())
     await sleep(900)
     await pick('audio').catch(() => {})
@@ -883,13 +919,11 @@ try {
     )
     check('the layout on screen stays', !(await ids()).includes('notes'))
     check('the tooltip says Default (modified)', (await title()) === 'View: Default (modified)')
-    await openMenu()
     check(
-      'Default row is checked and says (modified)',
-      (await layoutRow('default').getAttribute('aria-checked')) === 'true' &&
-        (await rowLabel('default')).includes('Default (modified)')
+      'the select shows Default (modified)',
+      (await rowLabel('default')).includes('Default (modified)')
     )
-    await win.keyboard.press('Escape')
+    await done()
     await quit()
   })
 
@@ -903,39 +937,38 @@ try {
         await sleep(80)
       }
     }
+    const focused = () =>
+      win.evaluate(
+        () =>
+          document.activeElement
+            ?.closest('[data-testid]:not([data-testid=view-menu])')
+            ?.getAttribute('data-testid') ??
+          document.activeElement?.getAttribute('data-layout') ??
+          document.activeElement?.textContent?.trim()
+      )
+    const tabTo = async (want) => {
+      for (let i = 0; i < 20 && !(await want()); i++) await press('Tab')
+      return want()
+    }
+    const onSelect = () =>
+      win.evaluate(() => !!document.activeElement?.closest('[data-testid=layout-select]'))
     await win.focus('[data-testid=view-chip]')
     await press('Enter')
     await menu().waitFor()
-    check(
-      'the menu opens with the first item focused',
-      await win.evaluate(() => document.activeElement?.getAttribute('data-layout') === 'default')
-    )
+    check('the select is reached by Tab', await tabTo(onSelect))
+    await press('Enter')
     await press('ArrowDown')
-    check(
-      'ArrowDown moves to Audio',
-      await win.evaluate(() => document.activeElement?.getAttribute('data-layout') === 'audio')
-    )
     await press('Enter')
     await sleep(600)
-    check('Enter switches to Audio', (await source()).id === 'audio')
+    check('Enter in the select switches to Audio', (await source()).id === 'audio')
     // Save as by keyboard
-    await win.focus('[data-testid=view-chip]')
-    await press('Enter')
-    await press('ArrowDown', 3)
     check(
-      'the Save as item is reached by arrows',
-      await win.evaluate(() =>
-        /^Save current layout as/.test(document.activeElement?.textContent ?? '')
-      )
+      'Save as is reached by Tab',
+      await tabTo(async () => (await focused()) === 'layout-save-as')
     )
     await press('Enter')
     await dlg().waitFor()
-    check(
-      'the name field has the focus',
-      await win.evaluate(
-        () => document.activeElement?.getAttribute('data-testid') === 'layout-name'
-      )
-    )
+    check('the name field has the focus', (await focused()) === 'layout-name')
     await win.keyboard.type('Keys')
     await press('Enter')
     await sleep(600)
@@ -943,12 +976,10 @@ try {
     check(
       'Tab stays inside a dialog',
       await (async () => {
-        await win.focus('[data-testid=view-chip]')
-        await press('Enter')
-        await press('ArrowDown', 4)
+        await win.getByTestId('layout-save-as').focus()
         await press('Enter')
         await dlg().waitFor()
-        await win.fill('[data-testid=layout-name]', 'Tmp')
+        await win.fill('[data-testid=layout-name] input', 'Tmp')
         for (let i = 0; i < 6; i++) await press('Tab')
         const inside = await win.evaluate(
           () => !!document.activeElement?.closest('[data-testid=layout-dialog]')
@@ -957,6 +988,8 @@ try {
         return inside
       })()
     )
+    await press('Escape')
+    await sleep(300)
     check(
       'Escape returned the focus to the View button',
       await win.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'view-chip')

@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DeckMeta, EventMeta, EventSummary, SectionMeta } from '../../shared/types'
 import { orderItems, splitOrder } from '../../shared/sections'
-import { initialState, reduce, type Action, type ProgramState } from '../../shared/program'
+import { initialState, kvOnAir, reduce, type Action, type ProgramState } from '../../shared/program'
 import { kvThumbUrl, type ImportRequest, type OrphanDeck } from '../../shared/ipc'
 import { IMPORT_WIDTH, type DeckFit } from '../../shared/canvas'
 import type { Playback } from '../../shared/types'
 import type { NewEventOptions } from '../../shared/event-outputs'
 import type { DeckAudio } from '../../shared/audio-levels'
-import { Header } from './components/Header'
+import { AppHeader } from './components/AppHeader'
 import { Home } from './components/Home'
+import { useDensity } from './use-density'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
 import { SettingsDialog } from './components/SettingsDialog'
 import { NewEventDialog } from './components/NewEventDialog'
@@ -83,16 +84,20 @@ import { deckRowTag } from './components/deck-row'
 import { liveDeckTarget } from './components/live-deck-sound'
 import {
   applyAppearance,
+  applyPanelStyle,
   applyReduceMotion,
   loadAccent,
   loadCustomAccent,
+  loadPanelStyle,
   loadReduceMotion,
   loadThemePref,
   saveAccent,
   saveCustomAccent,
+  savePanelStyle,
   saveReduceMotion,
   saveThemePref,
   type AccentId,
+  type PanelStyle,
   type Theme,
   type ThemePref
 } from './theme'
@@ -138,7 +143,9 @@ function App({
 }): React.JSX.Element {
   const api = window.api
   useRenderCount('app')
+  const density = useDensity()
   const [events, setEvents] = useState<EventMeta[]>([])
+  const [eventsLoaded, setEventsLoaded] = useState(false)
   const [eventId, setEventId] = useState<string | null>(null)
   // Open event tabs (this run only) and what the main area shows. Home opens first, alone.
   const [openIds, setOpenIds] = useState<string[]>([])
@@ -158,6 +165,7 @@ function App({
   const [themePref, setThemePref] = useState<ThemePref>(loadThemePref)
   const [accent, setAccent] = useState(loadAccent)
   const [customHex, setCustomHex] = useState(() => loadCustomAccent() ?? DEFAULT_ACCENT_HEX)
+  const [panelStyle, setPanelStyle] = useState<PanelStyle>(loadPanelStyle)
   const [reduceMotion, setReduceMotion] = useState(loadReduceMotion)
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Update state is owned here and passed to the chip, banner and About. The banner is
@@ -177,6 +185,7 @@ function App({
     document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
   )
   useEffect(() => applyAppearance(themePref, accent, setTheme), [themePref, accent, customHex])
+  useEffect(() => applyPanelStyle(panelStyle), [panelStyle])
   useEffect(() => applyReduceMotion(reduceMotion), [reduceMotion])
   const sections = useMemo<SectionMeta[]>(
     () => events.find((e) => e.id === decksEventId)?.sections ?? [],
@@ -318,6 +327,7 @@ function App({
       const [session, evs] = await Promise.all([api.getSession(), api.listEvents()])
       eventRef.current = session.eventId
       setEvents(evs)
+      setEventsLoaded(true)
       // An install that already has events is not surprised by the tour: it counts as seen.
       if (evs.length > 0 && !tourDone(localStorage)) markTourDone(localStorage)
       setTourOpen(
@@ -342,7 +352,10 @@ function App({
         .orphanDecks()
         .then(setOrphans)
         .catch(() => undefined)
-    })().catch((e) => reportError('Decks', e))
+    })().catch((e) => {
+      setEventsLoaded(true)
+      reportError('Decks', e)
+    })
     return () => {
       offState()
       offUpdate()
@@ -513,6 +526,29 @@ function App({
       }
     },
     [api, announce]
+  )
+
+  const deleteEvent = useCallback(
+    async (id: string) => {
+      try {
+        const name = events.find((e) => e.id === id)?.name ?? 'the event'
+        const s = await api.deleteEvent(id)
+        setProgram(s)
+        setOpenIds((ids) => ids.filter((x) => x !== id))
+        setEvents(await api.listEvents())
+        // The deleted event was the current one: follow main's choice.
+        if (eventRef.current === id) {
+          const next = (await api.getSession()).eventId
+          eventRef.current = next
+          setEventId(next)
+          await reloadDecks(next)
+        }
+        announce(`Deleted ${name}.`)
+      } catch (e) {
+        announce(errorMessage(e))
+      }
+    },
+    [api, announce, events, reloadDecks]
   )
 
   // Home: summaries are read when it opens and again when decks change under it.
@@ -1059,10 +1095,10 @@ function App({
   const setKv = useCallback(
     async (file: File) => {
       const target = eventRef.current
-      if (!target) throw new Error('Choose an event first, then choose the KV image.')
+      if (!target) throw new Error('Choose an event first, then choose the key visual image.')
       const p = api.pathForFile(file)
       if (!p) {
-        throw new Error('Could not find the file location. Choose a KV image from disk.')
+        throw new Error('Could not find the file location. Choose a key visual image from disk.')
       }
       const ev = await api.setKv(target, p)
       setEvents((xs) => xs.map((x) => (x.id === ev.id ? ev : x)))
@@ -1125,6 +1161,10 @@ function App({
   const chooseCustom = (hex: string): void => {
     saveCustomAccent(hex)
     setCustomHex(hex)
+  }
+  const choosePanelStyle = (s: PanelStyle): void => {
+    savePanelStyle(s)
+    setPanelStyle(s)
   }
   const chooseReduceMotion = (on: boolean): void => {
     saveReduceMotion(on)
@@ -1423,8 +1463,11 @@ function App({
       airTag,
       canImport: eventId !== null,
       kvUrl: activeKvUrl,
+      kvName: activeEvent?.kv ?? null,
+      kvOnAir: kvOnAir(program),
       onSetKv: setKv,
       onClearKv: clearKv,
+      onToggleKv: () => dispatch({ type: 'toggleKv' }),
       onSelectDeck: selectDeck,
       onDismissImport: dismissImport,
       onFiles: importFiles,
@@ -1495,14 +1538,15 @@ function App({
       versions,
       navigation
     },
-    deckPanel: { state: steady, onAction: dispatch, deckSettings },
+    deckPanel: { state: steady, onAction: dispatch, deckName: deck?.name, deckSettings },
     notes: { decks, state: steady, sections },
     audio
   }
 
   return (
     <div className="app" data-view={view}>
-      <Header
+      <AppHeader
+        density={density}
         events={events}
         eventId={eventId}
         openIds={openIds}
@@ -1520,7 +1564,8 @@ function App({
         onOpenSettings={() => setSettingsOpen(true)}
         viewMenu={{
           open: dockPanels,
-          onChoosePanel: (id) => dockRef.current?.openPanel(id),
+          onTogglePanel: (id, on) =>
+            on ? dockRef.current?.openPanel(id) : dockRef.current?.closePanel(id),
           ...layouts.menu,
           onReset: () => void dockRef.current?.reset()
         }}
@@ -1534,7 +1579,7 @@ function App({
           onLater={laterUpdate}
           onSkip={skipUpdate}
         />
-      </Header>
+      </AppHeader>
       {newEventOpen && (
         <NewEventDialog
           existing={events.map((e) => e.name)}
@@ -1555,6 +1600,8 @@ function App({
         onAccent={chooseAccent}
         customHex={customHex}
         onCustomHex={chooseCustom}
+        panelStyle={panelStyle}
+        onPanelStyle={choosePanelStyle}
         reduceMotion={reduceMotion}
         onReduceMotion={chooseReduceMotion}
         audio={outputAudio}
@@ -1569,6 +1616,7 @@ function App({
       />
       {view === 'home' && (
         <Home
+          loading={!eventsLoaded}
           events={events}
           summaries={summaries}
           current={eventId}
@@ -1583,6 +1631,7 @@ function App({
           onOffAir={() => dispatch({ type: 'offAir' })}
           onNew={openNewEvent}
           onArchive={archiveEvent}
+          onDelete={deleteEvent}
         />
       )}
       {/* Stays mounted under Home (hidden by CSS): nothing in the dock is lost or reset. */}

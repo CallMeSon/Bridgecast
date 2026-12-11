@@ -129,7 +129,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     const before = await settings()
     check(!before.omt.enabled && !before.ndi.enabled, 'OMT and NDI are off before the event')
     check(
-      (await win.getByTestId('new-event-out-omt').getAttribute('aria-checked')) === 'false',
+      (await win.getByTestId('new-event-out-omt').getAttribute('data-selected')) === null,
       'the Outputs switches show what is on now'
     )
     await selectOption(win.getByTestId('new-event-canvas'), 'custom')
@@ -140,7 +140,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     )
     // Escape with the list open closes only the list (Base UI, no guard of ours).
     await win.getByTestId('new-event-canvas').click()
-    const openList = win.locator('[data-slot=select-content][data-open]')
+    const openList = win.locator('[role=listbox]')
     await openList.waitFor()
     await win.keyboard.press('Escape')
     await openList.waitFor({ state: 'detached' })
@@ -202,7 +202,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     // OMT was switched by main (the window was told); NDI above went past the window's own
     // state on purpose, so its switch still reads off.
     check(
-      (await win.getByTestId('new-event-out-omt').getAttribute('aria-checked')) === 'true',
+      (await win.getByTestId('new-event-out-omt').getAttribute('data-selected')) === 'true',
       'the next dialog starts from the outputs that are on now'
     )
     await win.getByTestId('new-event-out-omt').click()

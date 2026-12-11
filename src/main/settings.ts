@@ -19,6 +19,7 @@ export type { Settings } from '../shared/settings'
 
 /** Spec defaults: HDMI off, no auto advance to the next deck, default sound device, not muted, 1920×1080 canvas, OMT off, NDI off, sound on this PC. */
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
+  headerHidden: [],
   hdmi: DEFAULT_HDMI,
   autoAdvance: false,
   audio: DEFAULT_AUDIO,

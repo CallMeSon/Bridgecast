@@ -1,6 +1,6 @@
 // The buttons at the right of a group's header, acting on the group's active panel: Pop out and
 // Close in the main window, Dock back and Close in a pop-out. Program's group has none.
-import { SquareArrowDownLeft, SquareArrowOutUpRight, X } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, XClose } from '../components/icons'
 import type { IDockviewHeaderActionsProps } from 'dockview-react'
 import { dockBack, keepSizes, popOut } from './popout-window'
 import { Tip } from '../components/ui/tooltip'
@@ -45,19 +45,19 @@ export function HeaderActions({
       {inPopout
         ? button(
             'Dock back',
-            <SquareArrowDownLeft size={16} />,
+            <ArrowDownLeft size={16} />,
             () => dockBack(containerApi, activePanel),
             'dock-back'
           )
         : button(
             'Pop out',
-            <SquareArrowOutUpRight size={16} />,
+            <ArrowUpRight size={16} />,
             () => void popOut(containerApi, activePanel),
             'dock-pop-out'
           )}
       {button(
         'Close',
-        <X size={16} />,
+        <XClose size={16} />,
         () => keepSizes(containerApi, () => activePanel.api.close()),
         'dock-close'
       )}

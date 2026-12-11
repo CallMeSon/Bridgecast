@@ -48,7 +48,7 @@ describe('checkName', () => {
   it('refuses taken names and preset names, ignoring case', () => {
     const taken = { ok: false, error: 'A layout with this name already exists.' }
     expect(checkName('SHOW', ['Show'])).toEqual(taken)
-    for (const name of ['Default', 'audio', ' COMPACT ']) {
+    for (const name of ['Default', 'audio', ' AUDIO ']) {
       expect(checkName(name, [])).toEqual(taken)
     }
   })
@@ -196,7 +196,7 @@ describe('parseWorking', () => {
 
 describe('sourceLabel', () => {
   it('names presets and saved layouts, marks modified, falls back to Default', () => {
-    expect(sourceLabel(store, 'compact', false)).toBe('Compact')
+    expect(sourceLabel(store, 'audio', false)).toBe('Audio')
     expect(sourceLabel(store, 'a', false)).toBe('Show')
     expect(sourceLabel(store, 'default', true)).toBe('Default (modified)')
     expect(sourceLabel(store, 'gone', false)).toBe('Default')

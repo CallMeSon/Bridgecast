@@ -83,6 +83,16 @@
   height: 100%;
   object-fit: fill;
 }
+/* A slide show window has the slides' shape, so it takes the deck's fit like an image. */
+.output-layer .stream-layer[data-source='desktop'] :is(video, canvas, img) {
+  object-fit: contain;
+}
+.output-layer[data-fit='fill'] .stream-layer[data-source='desktop'] :is(video, canvas, img) {
+  object-fit: cover;
+}
+.output-layer[data-fit='stretch'] .stream-layer[data-source='desktop'] :is(video, canvas, img) {
+  object-fit: fill;
+}
 .stream-layer video[data-incoming] {
   opacity: 0;
 }

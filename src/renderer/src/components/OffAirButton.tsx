@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
-import { Button } from './ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
+import { Button } from './ui-v2/base/buttons/button'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui-v2/bridgecast/dialog'
+import { OffAirButton as OffAirChip } from './ui-v2/bridgecast/header-status-chips'
 
 interface Props {
   /** The event on air; named in the question so the operator knows which show ends. */
@@ -20,29 +21,32 @@ interface Props {
  */
 export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): React.JSX.Element {
   const [asking, setAsking] = useState(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
+  const root = useRef<HTMLSpanElement>(null)
+  const cancel = useRef<HTMLSpanElement>(null)
   // Focus goes back to the button only when the question is dismissed, not when it is confirmed
   // (the button leaves with the show).
   const restore = useRef(false)
 
-  const trigger = (
-    <Button
-      ref={button}
-      variant="destructive"
-      size={popover ? 'sm' : 'default'}
-      data-testid={testId}
-      onClick={() => {
-        restore.current = false
-        setAsking(true)
-      }}
-    >
-      Off air
-    </Button>
+  const open = (): void => {
+    restore.current = false
+    setAsking(true)
+  }
+  // The header wears the UI v2 destructive chip; Home wears the destructive Untitled button.
+  const trigger = popover ? (
+    <span ref={root} className="offair-pop flex">
+      <OffAirChip isOnAir testId={testId} onPress={open} />
+    </span>
+  ) : (
+    <span ref={root} className="flex">
+      <Button size="md" color="primary-destructive" data-testid={testId} onPress={open}>
+        Off air
+      </Button>
+    </span>
   )
+  const triggerElement = (): HTMLElement | null => root.current?.querySelector('button') ?? null
   return (
     <>
-      {popover ? <span className="offair-pop">{trigger}</span> : trigger}
+      {trigger}
       <Dialog
         alert
         open={asking}
@@ -53,34 +57,41 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
         }}
       >
         <DialogContent
-          initialFocus={cancel}
-          finalFocus={() => (restore.current ? button.current : false)}
+          initialFocus={() => cancel.current?.querySelector('button')}
+          finalFocus={() => (restore.current ? (triggerElement() ?? false) : false)}
           data-testid={`${testId}-confirm`}
         >
-          <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>
-          <DialogDescription>The output goes to STANDBY.</DialogDescription>
-          <div className="modal-actions">
-            <Button
-              ref={cancel}
-              variant="outline"
-              onClick={() => {
-                restore.current = true
-                setAsking(false)
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                restore.current = false
-                setAsking(false)
-                onConfirm()
-              }}
-              data-testid={`${testId}-yes`}
-            >
-              Take off air
-            </Button>
+          <div className="flex flex-col gap-4 p-6">
+            <div className="flex flex-col gap-1">
+              <DialogTitle>{`Take ${eventName || 'this event'} off air?`}</DialogTitle>
+              <DialogDescription>The output goes to STANDBY.</DialogDescription>
+            </div>
+            <div className="flex justify-end gap-3">
+              <span ref={cancel}>
+                <Button
+                  size="md"
+                  color="secondary"
+                  onPress={() => {
+                    restore.current = true
+                    setAsking(false)
+                  }}
+                >
+                  Cancel
+                </Button>
+              </span>
+              <Button
+                size="md"
+                color="primary-destructive"
+                onPress={() => {
+                  restore.current = false
+                  setAsking(false)
+                  onConfirm()
+                }}
+                data-testid={`${testId}-yes`}
+              >
+                Take off air
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

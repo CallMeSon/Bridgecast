@@ -134,5 +134,34 @@ export function contentRect(
   return { x, y, width, height }
 }
 
+/** The size PowerPoint decks are authored at; their slide show window is captured at it. */
+const SHOW_BOX: Canvas = { width: 1920, height: 1080 }
+
+/**
+ * Size of a native deck's slide show window: the slides' shape inside 1920×1080, or a whole
+ * multiple of it when the canvas is larger and the screen can hold it. PowerPoint clamps a
+ * window larger than the screen, which stretched the picture. The deck's fit then draws
+ * the captured picture into the canvas.
+ */
+export function slideShowSize(
+  canvas: Canvas,
+  slides: { width?: number; height?: number } | undefined,
+  screen: Canvas
+): Canvas {
+  const { width, height } = contentRect(
+    SHOW_BOX,
+    slides?.width && slides.height ? { width: slides.width, height: slides.height } : null,
+    'fit'
+  )
+  const wanted = Math.ceil(
+    Math.max(canvas.width / SHOW_BOX.width, canvas.height / SHOW_BOX.height)
+  )
+  const held = Math.floor(
+    Math.min(screen.width / SHOW_BOX.width, screen.height / SHOW_BOX.height)
+  )
+  const k = Math.max(1, Math.min(wanted, held))
+  return { width: width * k, height: height * k }
+}
+
 /** Pixel width a PowerPoint file is exported at when imported. */
 export const IMPORT_WIDTH = 1920

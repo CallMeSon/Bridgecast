@@ -48,13 +48,12 @@ cleanup; their file is no longer in this folder but git history keeps it.
 
 ## Blocked e2e suites
 
-The required CI run (`npm run test:e2e:all`) has only the suites that pass reliably on Linux CI: smoke, network (OMT/NDI), web, web-bridge and native.
+The required CI run (`npm run test:e2e:ci`, fakes only) has smoke, network (OMT/NDI), web, web-bridge and native. The local Windows run (`npm run test:e2e:all`) adds clicker and the show journey with the owner's real media.
 Every other suite is listed here with its cause and a GitHub issue. They still run by hand with `npm run test:e2e:blocked` (all of them) or `npm run test:e2e:<name>`.
-Remove a row, and add the suite back to `test:e2e:all`, when it passes on Linux CI.
+Remove a row, and add the suite back to `test:e2e:all`, when it passes.
 
 | Suite | Status | Reason |
 | --- | --- | --- |
-| `e2e/media.mjs` | BLOCKED (fails; needs ffmpeg) | Skipped itself in CI before (no ffmpeg). With ffmpeg it fails at `media.mjs:369`: the Sound… panel does not show the transport level within 5 s. Issue #14. |
 | `e2e/layout.mjs` | BLOCKED (1 of 363 checks fails) | `the deck sound popover lies inside the window, on top`: at 1024x640 the popover ends at y=644, 4 px below the window. Issue #15. |
 | `e2e/popout.mjs` | BLOCKED (2 checks fail) | `main window still takes clicks while a pop-out dialog is open` and `closing the window with a dialog open...`: window focus differs under a window manager. Issue #16. |
 | `e2e/dock.mjs` | BLOCKED (flaky) | The View menu (`view-menu` alertdialog) does not open within 3 s; passed in one run, failed in the next. Issue #17. |
@@ -63,6 +62,5 @@ Remove a row, and add the suite back to `test:e2e:all`, when it passes on Linux 
 | `e2e/tour.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #20. |
 | `e2e/update.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #21. |
 | `e2e/new-event.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #22. |
-| `e2e/clicker.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #23. |
 | `e2e/mixer.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #24. |
 | `e2e/app-scheme.mjs` | BLOCKED (unverified) | Never reached: CI stopped at an earlier suite, so it has never completed on Linux CI. Issue #25. |

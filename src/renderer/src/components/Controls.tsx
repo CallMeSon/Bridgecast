@@ -1,5 +1,6 @@
 import type { Action } from '../../../shared/program'
 import { Kbd } from './ui/kbd'
+import { Button } from './ui-v2/base/buttons/button'
 
 interface Props {
   /** The event has sections: the section buttons show. */
@@ -28,37 +29,45 @@ export function Controls({
     <div className="controls-extra" data-testid="controls-extra">
       {hasSections && (
         <div>
-          <button
-            className="cbtn"
-            disabled={!canPrevSection}
-            onClick={() => onAction({ type: 'prevSection' })}
+          <Button
+            size="xs"
+            color="secondary"
+            className="up-next-deck-button"
+            isDisabled={!canPrevSection}
+            onPress={() => onAction({ type: 'prevSection' })}
           >
             Prev section <Kbd>⇧N</Kbd>
-          </button>
-          <button
-            className="cbtn"
-            disabled={!canNextSection}
-            onClick={() => onAction({ type: 'nextSection' })}
+          </Button>
+          <Button
+            size="xs"
+            color="secondary"
+            className="up-next-deck-button"
+            isDisabled={!canNextSection}
+            onPress={() => onAction({ type: 'nextSection' })}
           >
             Next section <Kbd>N</Kbd>
-          </button>
+          </Button>
         </div>
       )}
       <div className="decks-nav">
-        <button
-          className="cbtn"
-          disabled={!canPrevDeck}
-          onClick={() => onAction({ type: 'prevDeck' })}
+        <Button
+          size="xs"
+          color="secondary"
+          className="up-next-deck-button"
+          isDisabled={!canPrevDeck}
+          onPress={() => onAction({ type: 'prevDeck' })}
         >
           Prev deck <Kbd>⇧D</Kbd>
-        </button>
-        <button
-          className="cbtn"
-          disabled={!canNextDeck}
-          onClick={() => onAction({ type: 'nextDeck' })}
+        </Button>
+        <Button
+          size="xs"
+          color="secondary"
+          className="up-next-deck-button"
+          isDisabled={!canNextDeck}
+          onPress={() => onAction({ type: 'nextDeck' })}
         >
           Next deck <Kbd>D</Kbd>
-        </button>
+        </Button>
       </div>
     </div>
   )

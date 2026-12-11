@@ -24,6 +24,7 @@ describe('loadSettings / saveSettings', () => {
   it('returns the defaults when the file does not exist', () => {
     expect(loadSettings(file)).toEqual({
       hdmi: { enabled: false, displayId: null },
+      headerHidden: [],
       autoAdvance: false,
       audio: {
         deviceId: null,
@@ -49,6 +50,7 @@ describe('loadSettings / saveSettings', () => {
   it('save then load returns the same values', () => {
     const s = {
       hdmi: { enabled: true, displayId: 2528732444 },
+      headerHidden: [],
       autoAdvance: true,
       audio: {
         deviceId: null,
@@ -106,6 +108,7 @@ describe('hdmi settings', () => {
     fs.writeFileSync(file, JSON.stringify({ ndi }))
     expect(loadSettings(file)).toEqual({
       hdmi: { enabled: false, displayId: null },
+      headerHidden: [],
       autoAdvance: false,
       audio: {
         deviceId: null,
@@ -132,6 +135,7 @@ describe('hdmi settings', () => {
     fs.writeFileSync(file, JSON.stringify({ ndi, hdmi: { enabled: true, displayId: 7 } }))
     expect(loadSettings(file)).toEqual({
       hdmi: { enabled: true, displayId: 7 },
+      headerHidden: [],
       autoAdvance: false,
       audio: {
         deviceId: null,

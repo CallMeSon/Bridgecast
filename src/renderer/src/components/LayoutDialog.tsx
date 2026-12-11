@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { CircleAlert } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
+import { useEffect, useRef, useState } from 'react'
+import { Button } from './ui-v2/base/buttons/button'
+import { Input } from './ui-v2/base/input/input'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui-v2/bridgecast/dialog'
 
 interface Props {
   /** `name`: asks for a layout name. `confirm`: a question with up to three answers. */
@@ -21,25 +20,19 @@ interface Props {
   onCancel(): void
 }
 
-/**
- * A small modal for the View menu: a layout name, or a question. Same pattern as AddWebDialog:
- * the rest of its window is inert, focus stays inside (Tab wraps), Escape or a click outside
- * cancels, Enter on the name field confirms. The caller puts the focus back on the View button.
- */
+/** A small modal of the Layout dialog: a layout name, or a question. */
 export function LayoutDialog(p: Props): React.JSX.Element {
-  const input = useRef<HTMLInputElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
-  const id = useId()
+  const field = useRef<HTMLDivElement>(null)
+  const cancel = useRef<HTMLDivElement>(null)
   const [name, setName] = useState(p.initial ?? '')
   // The error text the operator has already reacted to by typing.
   const [typedAt, setTypedAt] = useState<string | undefined>()
   const error = p.error !== undefined && p.error !== typedAt ? p.error : undefined
 
   useEffect(() => {
-    if (error) input.current?.focus()
+    if (error) field.current?.querySelector('input')?.focus()
   }, [error])
 
-  const errorId = `${id}-error`
   return (
     // A layout name that was typed survives a stray click outside (Escape and Cancel still close).
     <Dialog
@@ -50,19 +43,16 @@ export function LayoutDialog(p: Props): React.JSX.Element {
       }}
     >
       <DialogContent
-        className="add-web layout-dialog"
         data-testid="layout-dialog"
         initialFocus={() => {
-          if (p.kind === 'name') {
-            input.current?.select()
-            return input.current
-          }
-          return cancel.current
+          if (p.kind !== 'name') return cancel.current?.querySelector('button')
+          const input = field.current?.querySelector('input')
+          input?.select()
+          return input
         }}
-        finalFocus={false}
       >
         <form
-          className="pop-section"
+          className="flex flex-col gap-4 p-6"
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
@@ -70,51 +60,50 @@ export function LayoutDialog(p: Props): React.JSX.Element {
             if (p.kind === 'name') p.onConfirm(name)
           }}
         >
-          <div className="pop-head">
-            <DialogTitle className="pop-title">{p.title}</DialogTitle>
-          </div>
-          {p.message && <p className="layout-message">{p.message}</p>}
+          <DialogTitle>{p.title}</DialogTitle>
+          {p.message && <DialogDescription>{p.message}</DialogDescription>}
           {p.kind === 'name' && (
-            <div className="field">
-              <label htmlFor={`${id}-name`}>Layout name</label>
+            <div ref={field}>
               <Input
-                ref={input}
-                id={`${id}-name`}
-                type="text"
+                label="Layout name"
+                size="sm"
                 value={name}
                 autoComplete="off"
-                spellCheck={false}
-                aria-invalid={error !== undefined}
-                aria-describedby={error ? errorId : undefined}
+                spellCheck="false"
+                isInvalid={error !== undefined}
+                hint={
+                  error ? (
+                    <span role="alert" data-testid="layout-error">
+                      {error}
+                    </span>
+                  ) : (
+                    '1 to 40 characters.'
+                  )
+                }
                 data-testid="layout-name"
-                onChange={(e) => {
-                  setName(e.target.value)
+                onChange={(v) => {
+                  setName(v)
                   setTypedAt(p.error)
                 }}
               />
-              {error ? (
-                <p id={errorId} className="pop-error" role="alert" data-testid="layout-error">
-                  <CircleAlert size={16} />
-                  {error}
-                </p>
-              ) : (
-                <p className="hint">1 to 40 characters.</p>
-              )}
             </div>
           )}
-          <div className="modal-actions">
-            <Button ref={cancel} variant="outline" onClick={p.onCancel}>
-              Cancel
-            </Button>
+          <div className="flex justify-end gap-3">
+            <div ref={cancel}>
+              <Button color="secondary" size="sm" onPress={p.onCancel}>
+                Cancel
+              </Button>
+            </div>
             {p.extraLabel && (
-              <Button variant="outline" onClick={() => p.onExtra?.()}>
+              <Button color="secondary" size="sm" onPress={() => p.onExtra?.()}>
                 {p.extraLabel}
               </Button>
             )}
             <Button
               type={p.kind === 'name' ? 'submit' : 'button'}
-              variant="default"
-              onClick={p.kind === 'name' ? undefined : () => p.onConfirm()}
+              color="primary"
+              size="sm"
+              onPress={p.kind === 'name' ? undefined : () => p.onConfirm()}
             >
               {p.confirmLabel}
             </Button>

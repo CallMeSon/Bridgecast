@@ -1,29 +1,34 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { MousePointerClick, Pause, TriangleAlert } from 'lucide-react'
-import type { DeckMeta } from '../../../shared/types'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import type { DeckAudio } from '../../../shared/audio-levels'
 import { zoomApplies, type Action, type ProgramState } from '../../../shared/program'
+import type { DeckMeta } from '../../../shared/types'
 import type { PrepareInput } from '../../../shared/web'
+import { isZoomed, viewRect, zoomTransform } from '../../../shared/zoom'
 import { errorMessage, INTERACTING_TEXT, outputSource, tally } from '../model'
 import { listenOperatorWindows } from '../operator-windows'
-import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-interact'
-import { zoomTransform } from '../../../shared/zoom'
-import { useMonitorZoom } from '../use-monitor-zoom'
+import { useDensity } from '../use-density'
+import { useIdlePointer } from '../use-idle-pointer'
 import { useInstantZoom } from '../use-instant-zoom'
-import { EndCard } from './Slide'
-import { StatusTag } from './StatusTag'
-import { SlideLayers, type StreamOptions } from './SlideLayers'
-import { ZoomControls } from './ZoomControls'
-import { TransportBar } from './TransportBar'
+import type { MonitorSound } from '../use-monitor-sound'
+import { useMonitorZoom } from '../use-monitor-zoom'
+import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-interact'
+import { AlertTriangle, CursorClick01 } from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
-import type { DeckAudio } from '../../../shared/audio-levels'
 import { MediaBar } from './MediaBar'
 import { audienceNote, standbyCard } from './program-copy'
-import { useIdlePointer } from '../use-idle-pointer'
-import type { MonitorSound } from '../use-monitor-sound'
+import { EndCard } from './Slide'
+import { SlideLayers, type StreamOptions } from './SlideLayers'
+import { TransportBar } from './TransportBar'
+import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { cx } from './ui-v2/cx'
+import { StatusBadge } from './ui-v2/status-badge'
+import { ZoomControls } from './ZoomControls'
+import { ProgramZoomMinimap } from './ui-v2/bridgecast/program-zoom-toolbar'
 
 /**
- * The Program column: title row with the state tag, the monitor, one meta line and the
- * transport bar.
+ * The Program column: title row with the state tag, the monitor fitted to its canvas
+ * and zoom overlay toolbar, one meta line, optional media bar, and the transport bar.
  * The monitor shows exactly what is on the output (`outputSource`: the shown slide,
  * the KV, or black), not the operator position, in a frame with the canvas aspect.
  */
@@ -48,8 +53,11 @@ export function Program({
   liveSound,
   liveDeckName,
   onSetLiveSound,
-  onAction
+  onAction,
+  notices = null
 }: {
+  /** Stage notices (warnings, errors), shown inside the frame under the title row. */
+  notices?: ReactNode
   state: ProgramState
   deck: DeckMeta | null
   /** Second line of the empty monitor (e.g. a different hint while no event exists). */
@@ -82,12 +90,16 @@ export function Program({
   onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
   onAction(a: Action): void
 }): React.JSX.Element {
+  const compact = useDensity() === 'compact'
   const t = tally(state)
   const shown = state.shown
   const media = outputSource(state, posterVersion)
   const liveWeb = shown?.web?.deckId ?? null
   // Only the live slide zooms; the KV and STANDBY stay whole (and the controls rest).
   const zoomOn = zoomApplies(state)
+  const zoomed = zoomOn && isZoomed(state.zoom)
+  const { x, y, w: width, h: height } = viewRect(state.zoom)
+  const zoomRect = { x, y, width, height }
   // A take (the reducer resets the zoom with it) or the KV changes the zoom without motion.
   const zoomCut = useInstantZoom(state.take, zoomOn)
   const screen = useRef<HTMLDivElement>(null)
@@ -97,73 +109,99 @@ export function Program({
   useMonitorZoom(screen, zoomOn && !monitor.on, state.zoom, onAction)
   // The pointer over the picture rests out of the way (moving shows it again).
   const pointer = useIdlePointer()
+  const standby = standbyCard(deck, state.index, emptyHint)
+
   return (
-    <div className="program" data-state={t} data-testid="program">
-      <div className="ptitle">
+    <div
+      className="program flex min-h-0 flex-1 flex-col overflow-hidden bg-primary_alt"
+      data-state={t}
+      data-testid="program"
+    >
+      <div
+        className={cx(
+          'ptitle flex h-12 flex-none items-center gap-3 border-b border-secondary',
+          compact ? 'pr-2 pl-3' : 'pr-3 pl-4'
+        )}
+      >
         {/* HOLD: the live web page lost its connection (own shape and word). */}
         {state.webHold && shown?.web && (t === 'live' || t === 'frozen') && (
-          <span className="tally t-hold" data-testid="tally-hold">
-            <Pause size={14} fill="currentColor" />
-            HOLD
+          <span className="shrink-0" data-testid="tally-hold">
+            <StatusBadge status="hold" size={compact ? 'sm' : 'md'} />
           </span>
         )}
-        <StatusTag
-          kind={t === 'idle' ? 'standby' : t}
-          variant={t === 'live' ? 'icon' : 'word'}
-          data-testid="tally"
-        />
-        {liveWeb && (
-          <button
-            type="button"
-            className="pgm-interact-btn"
-            aria-pressed={monitor.on}
-            title={
-              monitor.on
-                ? 'Interact is on: your clicks reach the audience. Esc stops.'
-                : 'Turn on Interact to click, scroll and type in the live page.'
-            }
-            onClick={() => (monitor.on ? monitor.stop() : monitor.start())}
-          >
-            <MousePointerClick
-              size={16}
-              fill={monitor.on ? 'currentColor' : 'none'}
-              strokeWidth={2.25}
-              aria-hidden="true"
-            />
-            Interact
-          </button>
-        )}
-        <h2 className="where">
-          <span className="nm" title={deck?.name}>
+        <span className="shrink-0" data-testid="tally">
+          <StatusBadge status={t === 'idle' ? 'standby' : t} size={compact ? 'sm' : 'md'} />
+        </span>
+        <h2 className="where flex min-w-0 flex-1 items-baseline overflow-hidden text-md font-semibold whitespace-nowrap text-primary">
+          <span className="nm min-w-0 shrink truncate" title={deck?.name}>
             {deck?.name ?? 'Program'}
           </span>
-          {deck && <span className="sub"> / Program</span>}
+          {deck && (
+            <span className="sub flex-none font-normal whitespace-pre text-tertiary">
+              {' '}
+              / Program
+            </span>
+          )}
           {deck && airEventName && (
-            <span className="sub air" title={airEventName}>
+            <span
+              className="sub air min-w-0 truncate font-normal text-tertiary"
+              title={airEventName}
+            >
               {' '}
               · {airEventName}
             </span>
           )}
         </h2>
-      </div>
-      <div className="pgm-monitor">
-        <div className="pgm-view" onPointerMove={pointer.poke}>
-          <div
-            className="pgm-stack"
-            style={
-              {
-                '--cw': state.canvas.width,
-                '--ch': state.canvas.height
-              } as React.CSSProperties
+        {liveWeb && (
+          <ButtonWithTooltip
+            size="xs"
+            color={monitor.on ? 'primary' : 'secondary'}
+            iconLeading={CursorClick01}
+            aria-pressed={monitor.on}
+            tooltip={
+              monitor.on
+                ? 'Interact is on: your clicks reach the audience. Esc stops.'
+                : 'Turn on Interact to click, scroll and type in the live page.'
             }
+            className="pgm-interact-btn shrink-0"
+            onPressStart={headerPressStart}
+            onPress={headerPress(() => (monitor.on ? monitor.stop() : monitor.start()))}
           >
+            Interact
+          </ButtonWithTooltip>
+        )}
+      </div>
+
+      <div className={cx('pgm-notices flex flex-none flex-col', compact ? 'px-3' : 'px-4')}>
+        {notices}
+      </div>
+
+      <div
+        className={cx(
+          'pgm-monitor relative min-h-0 flex-initial',
+          compact ? 'px-3 pt-3' : 'px-4 pt-4'
+        )}
+      >
+        <div
+          className="pgm-view group/monitor relative mx-auto flex min-h-0 items-center justify-center overflow-hidden rounded-lg"
+          data-monitor="1"
+          onPointerMove={pointer.poke}
+          // --cw / --ch: the canvas size; the view's box takes its ratio.
+          style={
+            {
+              '--cw': state.canvas.width,
+              '--ch': state.canvas.height
+            } as React.CSSProperties
+          }
+        >
+          <div className="pgm-stack">
             <div
               ref={screen}
               className="screen"
               data-black={state.black}
               data-transition={state.transition}
               data-interact={String(monitor.on)}
-              data-zoomed={zoomOn && state.zoom.scale > 1}
+              data-zoomed={zoomed}
               style={{ cursor: pointer.hidden ? 'none' : undefined }}
             >
               <div
@@ -186,19 +224,25 @@ export function Program({
                     imgAttrs={(_key, url) => ({
                       alt:
                         url === state.kvUrl
-                          ? 'KV on Program'
+                          ? 'Key visual on Program'
                           : `Slide ${(shown?.index ?? 0) + 1} on Program`
                     })}
                   />
                 ) : (
-                  <EndCard {...standbyCard(deck, state.index, emptyHint)} />
+                  <EndCard title={standby.title} sub={standby.sub} />
                 )}
               </div>
               <div className="shade" />
               {/* Operator monitor only: not live, so a word in the frame (never on the output). */}
               {(t === 'frozen' || t === 'black' || t === 'kv') && (
-                <span className="screen-state" aria-hidden="true">
-                  <StatusTag kind={t} size="sm" />
+                <span
+                  className={cx(
+                    'screen-state pointer-events-none absolute top-2 z-10',
+                    zoomed ? 'right-2' : 'left-2'
+                  )}
+                  aria-hidden="true"
+                >
+                  <StatusBadge status={t} size="sm" />
                 </span>
               )}
               {/* Interact: the live page's input comes from here, mapped onto the picture. */}
@@ -221,36 +265,62 @@ export function Program({
               )}
             </div>
           </div>
+          {zoomed && (
+            <ProgramZoomMinimap viewportRect={zoomRect} className="absolute top-2 left-2 z-10" />
+          )}
         </div>
-        <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
       </div>
       {monitor.on && (
-        <p className="pgm-interacting" role="status">
-          <MousePointerClick size={16} fill="currentColor" aria-hidden="true" />
+        <p
+          className={cx(
+            'pgm-interacting flex flex-none items-center gap-2 bg-utility-brand-50 py-1.5 text-xs font-medium text-utility-brand-700',
+            compact ? 'px-3' : 'px-4'
+          )}
+          role="status"
+        >
+          <CursorClick01 className="size-4 shrink-0 text-utility-brand-600" aria-hidden="true" />
           {INTERACTING_TEXT}
         </p>
       )}
       {monitor.note && (
-        <p className="pgm-interact-note" role="alert">
-          <TriangleAlert size={16} strokeWidth={2.25} aria-hidden="true" />
+        <p
+          className={cx(
+            'pgm-interact-note flex flex-none items-center gap-2 bg-utility-warning-50 py-1.5 text-xs font-medium text-utility-warning-700',
+            compact ? 'px-3' : 'px-4'
+          )}
+          role="alert"
+        >
+          <AlertTriangle className="size-4 shrink-0 text-utility-warning-600" aria-hidden="true" />
           {monitor.note}
         </p>
       )}
-      {/* Priority order: what the audience sees first, the canvas size last; what does not fit wraps out of sight. */}
-      <div className="pgm-meta">
-        <span className="note">{audienceNote(state, t, deck?.source === 'web')}</span>
-        {stepLabel && (
-          <span className="stp" data-testid="step-label">
-            {stepLabel}
-          </span>
+
+      {/* Status row: the texts on the left (priority order: what the audience sees first, the canvas
+          size last; what does not fit wraps out of sight), the zoom group fixed at the right. */}
+      <div
+        className={cx(
+          'pgm-meta flex flex-none items-center gap-3 text-xs whitespace-nowrap text-tertiary tabular-nums',
+          compact ? 'px-3 pt-2' : 'px-4 pt-3'
         )}
-        {nextLabel && <span data-testid="next-label">{nextLabel}</span>}
-        <span>Transition: {state.transition === 'fade' ? 'Fade' : 'Cut'}</span>
-        <span className="mono">
-          {state.canvas.width} × {state.canvas.height}
-        </span>
+      >
+        <div className="pgm-status flex h-5 min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
+          <span className="note">{audienceNote(state, t, deck?.source === 'web')}</span>
+          {stepLabel && (
+            <span className="stp" data-testid="step-label">
+              {stepLabel}
+            </span>
+          )}
+          {nextLabel && <span data-testid="next-label">{nextLabel}</span>}
+          <span>Transition: {state.transition === 'fade' ? 'Fade' : 'Cut'}</span>
+          <span className="mono">
+            {state.canvas.width} × {state.canvas.height}
+          </span>
+        </div>
+        <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
       </div>
+
       {state.media && <MediaBar clock={state.media} onAction={onAction} />}
+
       <TransportBar
         state={state}
         deck={deck}

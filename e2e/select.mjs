@@ -1,22 +1,23 @@
 // The library Select (a button that opens a list) replaces the native <select>. These helpers
 // give the same few moves the suites used: pick by value, read the options, read the choice.
-// `trigger` is the button (the old select's test id or label now lands on it).
+// `trigger` is the select's wrapper (test id, data-value) or its button (found by label).
 
-// A closed list stays in the body, hidden (Base UI keeps it to read labels): only an open one counts.
-const LIST = '[data-slot=select-content][data-open]'
+// The list exists only while open.
+const LIST = '[role=listbox]'
 
 const list = (trigger) => trigger.page().locator(LIST)
 const items = (trigger) => list(trigger).locator('[data-slot=select-item]')
+const button = (trigger) => trigger.locator('xpath=descendant-or-self::button')
 
 async function open(trigger) {
-  if ((await trigger.getAttribute('aria-expanded', { timeout: 5000 })) !== 'true') {
-    await trigger.click()
+  if ((await button(trigger).getAttribute('aria-expanded', { timeout: 5000 })) !== 'true') {
+    await button(trigger).click()
   }
   await list(trigger).waitFor({ state: 'visible' })
 }
 
 async function close(trigger) {
-  if ((await trigger.getAttribute('aria-expanded')) === 'true') {
+  if ((await button(trigger).getAttribute('aria-expanded')) === 'true') {
     // Escape sent from the trigger (or the page) also closes the output popover around the
     // list: OutputMenu takes that key there. From an item, the select owns it and only the
     // list closes, so the popover stays open for the next poll.
@@ -74,7 +75,8 @@ export async function waitForOption(trigger, test, timeout = 10_000, reopen = nu
 }
 
 /** The chosen value (the old select's inputValue). */
-export const selectedValue = (trigger) => trigger.getAttribute('data-value')
+export const selectedValue = (trigger) =>
+  trigger.evaluate((e) => e.closest('[data-slot=select-trigger]').getAttribute('data-value'))
 
 /** The text shown for the choice (the old `option:checked` text). */
-export const selectedText = async (trigger) => (await trigger.innerText()).trim()
+export const selectedText = async (trigger) => (await button(trigger).innerText()).trim()

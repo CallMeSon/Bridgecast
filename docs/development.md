@@ -62,7 +62,7 @@ self-relaunch drops Playwright's connection).
 | `npm run test:e2e:journey`, `:real-media`                 | the show journey; `:real-media` uses files in `BRIDGECAST_TEST_MEDIA` |
 | `npm run test:e2e:settings`                               | settings                                                              |
 | `npm run test:e2e:layout`, `:layouts`, `:dock`, `:popout` | dockable layout                                                       |
-| `npm run test:e2e:media`, `:media-omt`                    | video/media player                                                    |
+| `npm run test:e2e:media-omt`                              | sound and level meter with OMT                                        |
 | `npm run test:e2e:mixer`                                  | audio mixer                                                           |
 | `npm run test:e2e:clicker`                                | clicker                                                               |
 | `npm run test:e2e:new-event`                              | new event dialog                                                      |
@@ -70,8 +70,8 @@ self-relaunch drops Playwright's connection).
 | `npm run test:e2e:update`                                 | auto-update with a fake engine                                        |
 | `npm run test:e2e:app-scheme`                             | `app://` protocol                                                     |
 | `npm run test:e2e:import-lag`, `:soak`                    | performance/long-run checks                                           |
-| `npm run test:e2e:all`                                    | CI (Linux): smoke, network, web, web-bridge, native, journey          |
-| `npm run test:e2e:all:windows`                            | CI (Windows): the same without the journey                            |
+| `npm run test:e2e:all`                                    | local Windows: the CI suites plus clicker, journey and media-omt      |
+| `npm run test:e2e:ci`                                     | CI (both jobs): smoke, network, web, web-bridge, native               |
 | `npm run test:e2e:blocked`                                | the suites that CI does not require                                   |
 | `npm run test:packaged`                                   | against an installed build                                            |
 

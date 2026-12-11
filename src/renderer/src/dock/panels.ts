@@ -1,6 +1,14 @@
 // Panel registry, preset layouts, repair and comparison of dockview layouts. No DOM.
 import type { SerializedDockview } from 'dockview-react'
 import { parseStored, resolveLayout } from '../layout'
+import {
+  fitTemplate,
+  type Group,
+  type Node,
+  type Orientation,
+  type Slot,
+  type TemplateId
+} from './templates'
 
 export type PanelId =
   'program' | 'decks' | 'strip' | 'up-next' | 'deck-settings' | 'notes' | 'audio'
@@ -15,12 +23,38 @@ export const PANELS: readonly { id: PanelId; title: string; locked: boolean }[] 
   { id: 'audio', title: 'Audio', locked: false }
 ]
 
-export type PresetId = 'default' | 'audio' | 'compact'
+export type PresetId = 'default' | 'audio'
 
-export const PRESETS: readonly { id: PresetId; name: 'Default' | 'Audio' | 'Compact' }[] = [
-  { id: 'default', name: 'Default' },
-  { id: 'audio', name: 'Audio' },
-  { id: 'compact', name: 'Compact' }
+/** A preset is a template and the panels of each of its slots (the first one is on top). */
+export const PRESETS: readonly {
+  id: PresetId
+  name: 'Default' | 'Audio'
+  template: TemplateId
+  slots: Partial<Record<Slot, PanelId[]>>
+}[] = [
+  {
+    id: 'default',
+    name: 'Default',
+    template: 'T3',
+    slots: {
+      left: ['decks'],
+      center: ['program'],
+      strip: ['strip'],
+      'right-top': ['up-next'],
+      'right-bottom': ['deck-settings', 'notes', 'audio']
+    }
+  },
+  {
+    id: 'audio',
+    name: 'Audio',
+    template: 'T2',
+    slots: {
+      left: ['decks', 'up-next', 'deck-settings', 'notes'],
+      center: ['program'],
+      strip: ['strip'],
+      right: ['audio']
+    }
+  }
 ]
 
 export interface Sizes {
@@ -34,21 +68,6 @@ type Tab = 'deck-settings' | 'notes' | 'audio'
 /** Height of a group's tab bar (--h-sm in dock.css). */
 export const TAB_BAR = 32
 
-interface Group {
-  id: string
-  views: string[]
-  activeView?: string
-  locked?: 'no-drop-target'
-  // Program's group has no tab header (ruling R6): the monitor gets the 32 px back.
-  hideHeader?: boolean
-  tabGroups?: unknown
-}
-
-type Node =
-  | { type: 'leaf'; data: Group; size: number; visible?: boolean }
-  | { type: 'branch'; data: Node[]; size: number; visible?: boolean }
-
-type Orientation = SerializedDockview['grid']['orientation']
 type GridRoot = SerializedDockview['grid']['root']
 type PopoutGroup = NonNullable<SerializedDockview['popoutGroups']>[number]
 
@@ -72,8 +91,10 @@ export function presetLayout(
   opts: { sizes?: Sizes; activeTab?: Tab } = {}
 ): SerializedDockview {
   const sizes = opts.sizes ?? legacySizes(null, width, height)
+  const { slots } = PRESETS.find((p) => p.id === id)!
 
-  const leaf = (size: number, ...views: PanelId[]): Node => {
+  const leaf = (size: number, slot: Slot): Node => {
+    const views: string[] = slots[slot]!
     const tab = opts.activeTab
     const data: Group = {
       // Not a number: dockview numbers its own (and its temporary) groups.
@@ -81,8 +102,8 @@ export function presetLayout(
       views,
       activeView: tab && views.includes(tab) ? tab : views[0]
     }
-    if (views[0] === 'program') {
-      data.locked = 'no-drop-target'
+    if (slot === 'center') {
+      data.locked = true
       data.hideHeader = true
     }
     return { type: 'leaf', data, size }
@@ -90,7 +111,7 @@ export function presetLayout(
   const column = (size: number, ...data: Node[]): Node => ({ type: 'branch', data, size })
   // `strip` is the height of the slide strip itself, under its tab bar.
   const stage = (size: number, strip: number): Node =>
-    column(size, leaf(height - strip - TAB_BAR, 'program'), leaf(strip + TAB_BAR, 'strip'))
+    column(size, leaf(height - strip - TAB_BAR, 'center'), leaf(strip + TAB_BAR, 'strip'))
 
   let columns: Node[]
   if (id === 'default') {
@@ -101,22 +122,13 @@ export function presetLayout(
     const card = Math.round(((right - 40) * 9) / 16)
     const upper = Math.max(120, Math.min(224 + card, height - 200))
     columns = [
-      leaf(left, 'decks'),
+      leaf(left, 'left'),
       stage(width - left - right, strip),
-      column(right, leaf(upper, 'up-next'), leaf(height - upper, 'deck-settings', 'notes', 'audio'))
-    ]
-  } else if (id === 'audio') {
-    const mixer = width < 1280 ? 360 : 420
-    columns = [
-      leaf(256, 'decks', 'up-next', 'deck-settings', 'notes'),
-      stage(width - 256 - mixer, 176),
-      leaf(mixer, 'audio')
+      column(right, leaf(upper, 'right-top'), leaf(height - upper, 'right-bottom'))
     ]
   } else {
-    columns = [
-      leaf(256, 'decks', 'up-next', 'deck-settings', 'notes', 'audio'),
-      stage(width - 256, 140)
-    ]
+    const mixer = width < 1280 ? 360 : 420
+    columns = [leaf(256, 'left'), stage(width - 256 - mixer, 176), leaf(mixer, 'right')]
   }
 
   return {
@@ -182,7 +194,8 @@ function repair(json: unknown): Repaired {
   const group = (g: Group): Group | null => {
     const views = g.views.filter((v) => known.has(v) && !placed.has(v))
     views.forEach((v) => placed.add(v))
-    if (!views.length && !homes.has(g.id)) return null
+    // A side column's placeholder stays: it holds the column's width.
+    if (!views.length && !homes.has(g.id) && !String(g.id).startsWith('slot-')) return null
     const out: Group = { ...g, views }
     // Junk in it makes dockview's fromJSON throw after it removed every panel; panels carry the tabs.
     delete out.tabGroups
@@ -191,7 +204,7 @@ function repair(json: unknown): Repaired {
     if (views.includes('program')) {
       // Never behind another tab.
       out.activeView = 'program'
-      out.locked = 'no-drop-target'
+      out.locked = true
       out.hideHeader = true
     }
     return out
@@ -271,7 +284,8 @@ function repair(json: unknown): Repaired {
   delete layout.edgeGroups
   if (popouts.length) layout.popoutGroups = popouts
   else delete layout.popoutGroups
-  return { ok: true, layout: layout as unknown as SerializedDockview }
+  // Stored and saved layouts from before the templates come back as the closest one.
+  return { ok: true, layout: fitTemplate(layout as unknown as SerializedDockview) }
 }
 
 type Direction = 'left' | 'right' | 'above' | 'below' | 'within'

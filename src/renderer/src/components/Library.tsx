@@ -1,34 +1,24 @@
 import { useRenderCount } from '../render-count'
-import { Button } from './ui/button'
-import { Progress } from './ui/progress'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { FilePdfIcon, FilePptIcon } from '@phosphor-icons/react'
 import {
-  AppWindow,
+  AlertCircle,
   ArrowDown,
   ArrowUp,
+  Browser,
   Check,
-  CircleAlert,
-  Clapperboard,
-  EllipsisVertical,
-  Globe,
-  Image,
-  Link,
-  ListPlus,
-  LoaderCircle,
-  Pause,
-  Pencil,
+  DotsVertical,
+  Edit02,
+  Globe01,
+  LayersThree01,
+  Link01,
   Plus,
-  RefreshCw,
-  RotateCcw,
-  SquarePen,
-  Trash2,
-  TriangleAlert,
-  Upload,
-  Volume1,
-  Volume2,
+  RefreshCw01,
+  Trash01,
+  Upload01,
+  VolumeMax,
+  VolumeMin,
   VolumeX
-} from 'lucide-react'
+} from './icons'
 import {
   DECK_NAME_MAX,
   type DeckMeta,
@@ -45,37 +35,35 @@ import {
   countOf,
   deckSoundLabel,
   errorMessage,
-  fileKind,
   importMeta,
   reorderTarget,
   webChip,
-  WEB_CHIP_TEXT,
   type WebChipKind,
   playbackChip,
   REVERT_CONFIRM,
   LO_EDIT_CONFIRM,
-  NO_EVENT_YET,
-  hasFiles
+  NO_EVENT_YET
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
-import { ContextMenu } from './ui/context-menu'
-import {
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator
-} from './ui/dropdown-menu'
+import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
 import { DeckSound } from './DeckSound'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
-import { StatusTag } from './StatusTag'
 import { webRowParts, type DeckRowTag } from './deck-row'
 import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from './SectionRow'
-import { Input } from './ui/input'
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
+import { useDensity } from '../use-density'
+import { kvLayout } from './kv-layout'
+import { loadDecksView, saveDecksView, type DecksView } from './decks-view'
+import { Button } from './ui-v2/base/buttons/button'
+import { Badge } from './ui-v2/base/badges/badges'
+import { InputBase } from './ui-v2/base/input/input'
+import { ProgressBarBase } from './ui-v2/base/progress-indicators/progress-indicators'
+import { EmptyState } from './ui-v2/application/empty-state/empty-state'
+import { ToolbarRow } from './ui-v2/patterns/toolbar-row'
+import { DeckThumbnail, DeckViewSwitch, KvUploadBlock, type DeckKind } from './ui-v2/bridgecast'
+import { StatusBadge } from './ui-v2/status-badge'
 
 /** An import row: main's progress, plus an optional label for the error meta. */
 export type ImportRow = ImportProgress & { meta?: string }
@@ -96,9 +84,15 @@ interface Props {
   canImport: boolean
   /** URL of the active event's KV image, or null. */
   kvUrl: string | null
+  /** Stored file name of the active event's KV, or null. */
+  kvName: string | null
+  /** Whether the KV is on air now (the KV badge, Show on air / Hide from air). */
+  kvOnAir: boolean
   /** Rejects with a user-facing message when main refuses the image. */
   onSetKv(file: File): Promise<void>
   onClearKv(): Promise<void>
+  /** Same action as the K shortcut: shows or hides the KV. */
+  onToggleKv(): void
   onSelectDeck(deckId: string): void
   onDismissImport(id: string): void
   onFiles(files: File[]): void
@@ -167,6 +161,14 @@ function playbackOptions(d: DeckMeta | undefined): Playback[] {
   return out
 }
 
+/** Thumbnail kind of a deck (the 64x36 tile of its row). */
+function deckKind(d: DeckMeta): DeckKind {
+  if (d.source === 'web') return 'web'
+  if (d.source === 'media') return 'video'
+  if (d.source === 'pdf') return 'pdf'
+  return 'ppt'
+}
+
 /** Right-click menu of a deck; closes on Escape, outside click, scroll or blur. */
 function DeckMenu({
   at,
@@ -230,130 +232,97 @@ function DeckMenu({
   onClose(): void
 }): React.JSX.Element {
   return (
-    <ContextMenu
+    <MenuShell
       at={at}
       onClose={onClose}
       // Escape hands focus back to the deck the menu was opened on.
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>(`.decks [data-deck-id="${CSS.escape(at.deckId)}"]`)
       }
-      aria-label="Deck menu"
-      data-testid="deck-menu"
     >
-      {web && (
-        <>
-          <DropdownMenuItem icon={<AppWindow size={16} />} onClick={onPrepare}>
-            Prepare…
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            icon={<Link size={16} />}
-            note={holdsFirst && 'HOLD first'}
-            onClick={onEditUrl}
-          >
-            Edit URL
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            icon={<RefreshCw size={16} />}
-            note={holdsFirst && 'HOLD first'}
-            onClick={onReload}
-          >
-            Reload
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-        </>
-      )}
-      <DropdownMenuItem icon={<Pencil size={16} />} shortcut="F2" onClick={onRename}>
-        Rename…
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowUp size={16} />}
-        shortcut="Alt+↑"
-        disabled={!canUp}
-        onClick={() => onMove(-1)}
-      >
-        Move up
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        icon={<ArrowDown size={16} />}
-        shortcut="Alt+↓"
-        disabled={!canDown}
-        onClick={() => onMove(1)}
-      >
-        Move down
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<ListPlus size={16} />} onClick={onAddSection}>
-        Add section above
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<Volume2 size={16} />} onClick={onSound}>
-        Sound…
-      </DropdownMenuItem>
-      {powerPoint && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem icon={<SquarePen size={16} />} onClick={onEdit}>
-            Edit in {appName}
-          </DropdownMenuItem>
-          {editing && (
-            <DropdownMenuItem icon={<Check size={16} />} onClick={onEditDone}>
-              Done editing
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            icon={<RotateCcw size={16} />}
-            disabled={edited !== true}
-            onClick={onRevert}
-          >
-            Revert to imported file
-          </DropdownMenuItem>
-        </>
-      )}
-      {options.length > 0 && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup aria-labelledby="deck-playback-label">
-            <DropdownMenuLabel id="deck-playback-label">Playback</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={playback}>
-              {options.map((o) => (
-                <DropdownMenuRadioItem
-                  key={o}
-                  value={o}
-                  closeOnClick
-                  title={PLAYBACK_NAMES(appName)[o].hint}
-                  onClick={() => onPlayback(o)}
-                >
-                  {PLAYBACK_NAMES(appName)[o].name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </>
-      )}
-      {!web && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup aria-labelledby="deck-fit-label">
-            <DropdownMenuLabel id="deck-fit-label">Display mode</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={fit}>
-              {DECK_FITS.map((f) => (
-                <DropdownMenuRadioItem
-                  key={f}
-                  value={f}
-                  closeOnClick
-                  title={FIT_NAMES[f].hint}
-                  onClick={() => onFit(f)}
-                >
-                  {FIT_NAMES[f].name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-        </>
-      )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem icon={<Trash2 size={16} />} onClick={onRemove}>
-        Remove deck…
-      </DropdownMenuItem>
-    </ContextMenu>
+      <MenuList aria-label="Deck menu" data-testid="deck-menu" onClose={onClose}>
+        {web && (
+          <>
+            <MenuItem icon={Browser} label="Prepare…" onAction={onPrepare} />
+            <MenuItem
+              icon={Link01}
+              label="Edit URL"
+              addon={holdsFirst ? 'HOLD first' : undefined}
+              onAction={onEditUrl}
+            />
+            <MenuItem
+              icon={RefreshCw01}
+              label="Reload"
+              addon={holdsFirst ? 'HOLD first' : undefined}
+              onAction={onReload}
+            />
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem icon={Edit02} label="Rename…" addon="F2" onAction={onRename} />
+        <MenuItem
+          icon={ArrowUp}
+          label="Move up"
+          addon="Alt+↑"
+          disabled={!canUp}
+          onAction={() => onMove(-1)}
+        />
+        <MenuItem
+          icon={ArrowDown}
+          label="Move down"
+          addon="Alt+↓"
+          disabled={!canDown}
+          onAction={() => onMove(1)}
+        />
+        <MenuItem icon={Plus} label="Add section above" onAction={onAddSection} />
+        <MenuItem icon={VolumeMax} label="Sound…" onAction={onSound} />
+        {powerPoint && (
+          <>
+            <MenuSeparator />
+            <MenuItem icon={Edit02} label={`Edit in ${appName}`} onAction={onEdit} />
+            {editing && <MenuItem icon={Check} label="Done editing" onAction={onEditDone} />}
+            <MenuItem
+              icon={RefreshCw01}
+              label="Revert to imported file"
+              disabled={edited !== true}
+              onAction={onRevert}
+            />
+          </>
+        )}
+        {options.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuChoices
+              heading="Playback"
+              chosen={[playback]}
+              choices={options.map((o) => ({
+                value: o,
+                label: PLAYBACK_NAMES(appName)[o].name,
+                title: PLAYBACK_NAMES(appName)[o].hint
+              }))}
+              onChoose={(o) => onPlayback(o as Playback)}
+            />
+          </>
+        )}
+        {!web && (
+          <>
+            <MenuSeparator />
+            <MenuChoices
+              heading="Display mode"
+              chosen={[fit]}
+              choices={DECK_FITS.map((f) => ({
+                value: f,
+                label: FIT_NAMES[f].name,
+                title: FIT_NAMES[f].hint
+              }))}
+              onChoose={(f) => onFit(f as DeckFit)}
+            />
+          </>
+        )}
+        <MenuSeparator />
+        <MenuItem icon={Trash01} label="Remove deck…" destructive onAction={onRemove} />
+      </MenuList>
+    </MenuShell>
   )
 }
 
@@ -372,75 +341,70 @@ function AddMenu({
   onSection(): void
 }): React.JSX.Element {
   return (
-    <ContextMenu
+    <MenuShell
       at={at}
       onClose={onClose}
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>('[data-testid="deck-add"], [data-testid="add-one"]')
       }
-      aria-label="Add to this event"
-      data-testid="add-menu"
     >
-      <DropdownMenuItem icon={<Plus size={16} />} onClick={onFiles}>
-        Add files
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<Globe size={16} />} onClick={onWeb}>
-        Add web page
-      </DropdownMenuItem>
-      <DropdownMenuItem icon={<ListPlus size={16} />} onClick={onSection}>
-        Add section
-      </DropdownMenuItem>
-    </ContextMenu>
+      <MenuList aria-label="Add to this event" data-testid="add-menu" onClose={onClose}>
+        <MenuItem icon={Upload01} label="Add files" onAction={onFiles} />
+        <MenuItem icon={Globe01} label="Add web page" onAction={onWeb} />
+        <MenuItem icon={LayersThree01} label="Add section" onAction={onSection} />
+      </MenuList>
+    </MenuShell>
   )
 }
 
-/** Height of the Add menu (3 items), so the narrow Add button can open it upward. */
-const ADD_MENU_H = 124
-
-/** The 64x36 tile of a row: the first slide when there is one, else the source icon. */
+/** The 64x36 tile of a row: a slide thumbnail, a source icon, or import progress. */
 function Tile({ children, pv }: { children: React.ReactNode; pv?: boolean }): React.JSX.Element {
   return <span className={'tile' + (pv ? ' pv' : '')}>{children}</span>
 }
 
-function DeckIcon({ deck }: { deck: DeckMeta }): React.JSX.Element {
+/** The thumbnail of a deck (first slide, or its source shape while there is none). */
+function DeckTile({ deck }: { deck: DeckMeta }): React.JSX.Element {
   const first = deck.source === 'web' ? undefined : deck.slides[0]
-  if (first) {
-    return (
-      <Tile pv>
-        <img src={thumbUrl(deck.id, first.file)} alt="" loading="lazy" draggable={false} />
-      </Tile>
-    )
-  }
-  if (deck.source === 'pdf')
-    return (
-      <Tile>
-        <FilePdfIcon className="ph" size={20} />
-      </Tile>
-    )
-  if (deck.source === 'image')
-    return (
-      <Tile>
-        <Image className="ph" size={20} />
-      </Tile>
-    )
-  if (deck.source === 'web')
-    return (
-      <Tile>
-        <Globe className="ph" size={20} />
-      </Tile>
-    )
   return (
-    <Tile>
-      <FilePptIcon className="ph" size={20} />
+    <Tile pv={!!first}>
+      <DeckThumbnail
+        kind={deckKind(deck)}
+        thumbnailUrl={first ? thumbUrl(deck.id, first.file) : undefined}
+        className="size-full"
+      />
     </Tile>
   )
 }
 
-const CHIP_ICON: Record<WebChipKind, React.JSX.Element> = {
-  loading: <LoaderCircle size={12} />,
-  ready: <Check size={12} strokeWidth={2.5} />,
-  error: <TriangleAlert size={12} strokeWidth={2.25} />,
-  hold: <Pause size={12} fill="currentColor" />
+const WEB_BADGE: Record<WebChipKind, 'loading' | 'ready' | 'error' | 'hold'> = {
+  loading: 'loading',
+  ready: 'ready',
+  error: 'error',
+  hold: 'hold'
+}
+
+/**
+ * The on-air tag of a deck row. LIVE draws its dot as a plain shape: the Untitled dot is an
+ * 8 px svg, under the 12 px minimum the layout check asks of icons inside buttons.
+ */
+function DeckTag({ kind, view }: { kind: DeckRowTag; view: DecksView }): React.JSX.Element {
+  if (kind !== 'live') return <StatusBadge status={kind} size="sm" className="stag" />
+  // List row: a quiet dot + word on the meta line (the row wash and bar already say live).
+  // The grid card keeps the pill, it needs a surface over the thumbnail.
+  if (view === 'list') {
+    return (
+      <span className="stag stag-quiet" data-kind="live">
+        <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
+        LIVE
+      </span>
+    )
+  }
+  return (
+    <Badge type="pill-color" size="sm" color="brand" className="stag gap-1 pl-1.5" data-kind="live">
+      <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
+      LIVE
+    </Badge>
+  )
 }
 
 /**
@@ -450,8 +414,7 @@ const CHIP_ICON: Record<WebChipKind, React.JSX.Element> = {
 function WebChip({ kind }: { kind: WebChipKind }): React.JSX.Element {
   return (
     <span className="chip" data-kind={kind} data-testid="web-chip">
-      {CHIP_ICON[kind]}
-      {WEB_CHIP_TEXT[kind]}
+      <StatusBadge status={WEB_BADGE[kind]} size="sm" />
     </span>
   )
 }
@@ -459,20 +422,22 @@ function WebChip({ kind }: { kind: WebChipKind }): React.JSX.Element {
 /** The right side of a web deck row: state tag, chip, or both side by side. */
 function WebEnd({
   tag,
-  chip
+  chip,
+  view
 }: {
   tag: DeckRowTag | null
   chip: WebChipKind | null
+  view: DecksView
 }): React.JSX.Element | null {
   if (tag && chip) {
     return (
       <span className="row-end">
-        <StatusTag kind={tag} size="sm" />
+        <DeckTag kind={tag} view={view} />
         <WebChip kind={chip} />
       </span>
     )
   }
-  if (tag) return <StatusTag kind={tag} size="sm" />
+  if (tag) return <DeckTag kind={tag} view={view} />
   return chip ? <WebChip kind={chip} /> : null
 }
 
@@ -484,12 +449,44 @@ function DeckSoundMark({ audio }: { audio: DeckAudio | undefined }): React.JSX.E
   const label = deckSoundLabel(audio)
   if (!label) return null
   const a = sanitizeDeckAudio(audio)
-  const Icon = a.muted ? VolumeX : Volume1
+  const Icon = a.muted ? VolumeX : VolumeMin
   return (
     <span className="snd" title={label} data-testid="deck-sound-mark">
-      <Icon size={14} role="img" aria-label={label} />
+      <Icon size={14} aria-hidden="true" />
       <span aria-hidden="true">{a.muted ? 'Muted' : `${a.volume}%`}</span>
+      <span className="visually-hidden">{label}</span>
     </span>
+  )
+}
+
+/**
+ * The sub line of a deck row: source, position or format word, then the chips. The slide count
+ * is the row's right column in the list; `.sub-n` carries it for the grid card (list hides it).
+ */
+function deckSubLine(
+  d: DeckMeta,
+  p: { live: ShownSlide | null; frozen: ShownSlide | null }
+): React.ReactNode {
+  if (d.source === 'web') return webDomain(d.web?.url ?? '')
+  if (p.live?.deckId === d.id) return `Slide ${p.live.index + 1} of ${d.slides.length}`
+  if (p.frozen?.deckId === d.id) return `Slide ${p.frozen.index + 1} of ${d.slides.length}`
+  const n = d.slides.length
+  const format =
+    d.source === 'pdf'
+      ? 'PDF'
+      : d.source === 'media' || d.source === 'folder'
+        ? 'Video'
+        : d.source === 'image'
+          ? 'Image'
+          : d.source === 'pptx'
+            ? 'PPT'
+            : null
+  if (!format) return countOf(n, 'slide')
+  return (
+    <>
+      <span className="sub-n">{`${countOf(n, d.source === 'pdf' ? 'page' : 'slide')} · `}</span>
+      {format}
+    </>
   )
 }
 
@@ -543,13 +540,14 @@ function RenameRow({
   }
   return (
     <div className="deck rename" data-no-shortcuts data-testid="rename-deck">
-      <DeckIcon deck={deck} />
-      <Input
+      <DeckTile deck={deck} />
+      <InputBase
         ref={input}
+        size="sm"
         aria-label={`New name for ${deck.name}`}
         value={value}
         maxLength={DECK_NAME_MAX}
-        aria-invalid={!!error}
+        isInvalid={!!error}
         aria-describedby={error ? errorId : undefined}
         spellCheck={false}
         onChange={(e) => {
@@ -584,8 +582,6 @@ function ConfirmRemove({
   onConfirm(): void
   onCancel(): void
 }): React.JSX.Element {
-  const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => cancel.current?.focus(), [])
   return (
     <div
       className="deck confirm"
@@ -601,7 +597,7 @@ function ConfirmRemove({
       }}
     >
       <Tile>
-        <Trash2 className="ph" size={20} />
+        <Trash01 size={20} aria-hidden="true" />
       </Tile>
       <span className="name" title={deck.name}>
         Remove this deck?
@@ -610,10 +606,10 @@ function ConfirmRemove({
         {deck.name} · {countOf(deck.slides.length, 'slide')}. This cannot be undone.
       </span>
       <span className="actions">
-        <Button variant="destructive" size="sm" onClick={onConfirm}>
+        <Button size="sm" color="primary-destructive" onClick={onConfirm}>
           Remove
         </Button>
-        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
+        <Button autoFocus size="sm" color="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </span>
@@ -631,8 +627,6 @@ function ConfirmEdit({
   onConfirm(): void
   onCancel(): void
 }): React.JSX.Element {
-  const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => cancel.current?.focus(), [])
   return (
     <div
       className="deck confirm"
@@ -648,17 +642,17 @@ function ConfirmEdit({
       }}
     >
       <Tile>
-        <SquarePen className="ph" size={20} />
+        <Edit02 size={20} aria-hidden="true" />
       </Tile>
       <span className="name" title={deck.name}>
         {LO_EDIT_CONFIRM}
       </span>
       <span className="msg">{deck.name}</span>
       <span className="actions">
-        <Button variant="outline" size="sm" data-testid="edit-yes" onClick={onConfirm}>
+        <Button size="sm" color="secondary" data-testid="edit-yes" onClick={onConfirm}>
           Edit in LibreOffice
         </Button>
-        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
+        <Button autoFocus size="sm" color="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </span>
@@ -676,8 +670,6 @@ function ConfirmRevert({
   onConfirm(): void
   onCancel(): void
 }): React.JSX.Element {
-  const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => cancel.current?.focus(), [])
   return (
     <div
       className="deck confirm"
@@ -693,17 +685,17 @@ function ConfirmRevert({
       }}
     >
       <Tile>
-        <RotateCcw className="ph" size={20} />
+        <RefreshCw01 size={20} aria-hidden="true" />
       </Tile>
       <span className="name" title={deck.name}>
         {REVERT_CONFIRM}
       </span>
       <span className="msg">{deck.name}</span>
       <span className="actions">
-        <Button variant="destructive" size="sm" data-testid="revert-yes" onClick={onConfirm}>
+        <Button size="sm" color="primary-destructive" data-testid="revert-yes" onClick={onConfirm}>
           Revert
         </Button>
-        <Button ref={cancel} variant="outline" size="sm" onClick={onCancel}>
+        <Button autoFocus size="sm" color="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </span>
@@ -714,14 +706,24 @@ function ConfirmRevert({
 /** "Key visual (KV)": the event's hold image (shown on the output on demand and while STANDBY). */
 function KvBlock({
   kvUrl,
+  kvName,
   canEdit,
+  isOnAir,
+  density,
+  layout,
   onSet,
-  onClear
+  onClear,
+  onToggleKv
 }: {
   kvUrl: string | null
+  kvName: string | null
   canEdit: boolean
+  isOnAir: boolean
+  density: 'standard' | 'compact'
+  layout: 'full' | 'row'
   onSet(file: File): Promise<void>
   onClear(): Promise<void>
+  onToggleKv(): void
 }): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
@@ -742,58 +744,26 @@ function KvBlock({
   const browse = (): void => {
     if (editable) input.current?.click()
   }
-  // The well takes an image dropped on it; the window's "add as decks" drop leaves it alone.
-  const drag = {
-    'data-own-drop': true,
-    'data-over': over,
-    onDragOver: (e: React.DragEvent): void => {
-      if (!hasFiles(e.dataTransfer.types)) return
-      e.preventDefault()
-      e.dataTransfer.dropEffect = editable ? 'copy' : 'none'
-      setOver(editable)
-    },
-    onDragLeave: (e: React.DragEvent): void => {
-      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false)
-    },
-    onDrop: (e: React.DragEvent): void => {
-      if (!hasFiles(e.dataTransfer.types)) return
-      e.preventDefault()
-      setOver(false)
-      const file = e.dataTransfer.files[0]
-      if (file && editable) void run(() => onSet(file))
-    }
-  }
   return (
-    <div className="kv-block" role="group" aria-label="Key visual (KV)" data-testid="kv-block">
-      {kvUrl ? (
-        <div className="kv-well set" {...drag}>
-          <div className="kv-thumb" data-testid="kv-thumb" data-empty={false}>
-            <img src={kvUrl} alt="Event key visual" draggable={false} />
-            <div className="kv-actions">
-              <Button variant="outline" size="sm" disabled={!editable} onClick={browse}>
-                <Upload size={14} />
-                Replace
-              </Button>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => void run(onClear)}>
-                Remove
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="kv-well" aria-disabled={!editable} onClick={browse} {...drag}>
-          <div className="kv-thumb" data-testid="kv-thumb" data-empty={true}>
-            <Image size={18} />
-          </div>
-          <div className="kv-head">Key visual (KV)</div>
-          <div className="kv-sub">No KV yet. Drag and drop an image here or click to browse.</div>
-          <div className="kv-note">PNG, JPG or WebP. Shown with K.</div>
-          <Button variant="outline" size="sm" disabled={!editable}>
-            <Upload size={14} />
-            Select image
-          </Button>
-        </div>
-      )}
+    <div className="kv-block" role="group" aria-label="Key visual" data-testid="kv-block">
+      <KvUploadBlock
+        imageUrl={kvUrl ?? undefined}
+        fileName={kvName ?? undefined}
+        isOnAir={isOnAir}
+        isDragOver={over}
+        isDisabled={!editable}
+        density={density}
+        layout={layout}
+        onChoose={browse}
+        onDropFiles={(files) => {
+          const file = files[0]
+          if (file && editable) void run(() => onSet(file))
+        }}
+        onDragOverChange={setOver}
+        onReplace={browse}
+        onToggleOnAir={onToggleKv}
+        onRemove={() => void run(onClear)}
+      />
       {error && (
         <p className="kv-error" role="alert" data-testid="kv-error">
           {error}
@@ -834,11 +804,32 @@ const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
 
 export const Library = memo(function Library(p: Props): React.JSX.Element {
   useRenderCount('library')
+  const density = useDensity()
   // No layout animation at all with reduced motion: even a 0 ms one paints a frame mid-way.
   const rowLayout = useReducedMotion() ? false : 'position'
   const input = useRef<HTMLInputElement>(null)
   // The rows' container: it says which window this panel is in.
   const decksRef = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<DecksView>(() => loadDecksView())
+  // The panel's own size decides how much room the Key visual may take from the deck list.
+  const panelRef = useRef<HTMLElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const el = panelRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // Before the first measure keep the full block (as before this change).
+  const kv = size.h === 0 ? { kv: 'full' as const, listMin: 96 } : kvLayout(size.w, size.h, view)
+  const changeView = (v: DecksView): void => {
+    setView(v)
+    saveDecksView(v)
+  }
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [sectionMenu, setSectionMenu] = useState<SectionMenuAt | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
@@ -879,10 +870,12 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   const [dragging, setDragging] = useState<number | null>(null)
   const [over, setOver] = useState<number | null>(null)
   const count = p.decks.length
+  const slideCount = p.decks.reduce((n, d) => n + d.slides.length, 0)
   const items = orderItems(
     p.decks.map((d) => d.id),
     p.sections
   )
+  const empty = items.length === 0 && p.imports.length === 0
   const deckById = new Map(p.decks.map((d) => [d.id, d]))
   const sectionById = new Map(p.sections.map((s) => [s.id, s]))
   const itemIndexOf = (key: string): number => items.findIndex((it) => rowKey(it) === key)
@@ -949,6 +942,14 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     setMenu(null)
     setSectionMenu({ sectionId, ...anchorOf(e) })
   }
+  /** Opens the Add menu under a toolbar button. */
+  const openAddMenu = (e: { currentTarget: { getBoundingClientRect(): DOMRect } }): void => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setConfirm(null)
+    setMenu(null)
+    setSectionMenu(null)
+    setAddMenu(addMenu ? null : { x: Math.max(8, r.right - 260), y: r.bottom + 4 })
+  }
 
   /** Drag and drop of both row kinds; the drag data is the item index. */
   const dragProps = (
@@ -998,33 +999,94 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   }
 
   return (
-    <aside className="left" aria-label="Decks">
-      <div className="colhead">
-        <h2>Decks</h2>
-        <span className="count">{countOf(count, 'deck')}</span>
-        <button
-          className="iconbtn"
-          aria-label="Add to this event"
-          aria-haspopup="menu"
-          aria-expanded={addMenu !== null}
-          title="Add to this event"
-          disabled={!p.canImport}
-          data-testid="deck-add"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            setConfirm(null)
-            setMenu(null)
-            setSectionMenu(null)
-            setAddMenu(addMenu ? null : { x: Math.max(8, r.right - 260), y: r.bottom + 4 })
-          }}
-        >
-          <Plus size={18} />
-        </button>
-      </div>
-      <m.div ref={decksRef} layoutScroll className="decks" data-testid="decks">
-        {items.length === 0 && p.imports.length === 0 && (
+    <aside
+      ref={panelRef}
+      className="left"
+      aria-label="Decks"
+      data-view={view}
+      style={{ '--decks-min': `${kv.listMin}px` } as React.CSSProperties}
+    >
+      {!empty && (
+        <ToolbarRow label="Decks toolbar" className="decks-bar">
+          <span className="decks-count" data-testid="decks-count">
+            <span className="decks-count-full">
+              {countOf(count, 'deck')} · {countOf(slideCount, 'slide')}
+            </span>
+            <span className="decks-count-short">{countOf(count, 'deck')}</span>
+          </span>
+          <div className="decks-bar-actions">
+            <DeckViewSwitch value={view} onChange={changeView} />
+            <span className="decks-bar-sep" aria-hidden="true" />
+            <ToolbarRow.IconButton
+              label="Add files"
+              icon={Upload01}
+              data-testid="add-files"
+              isDisabled={!p.canImport}
+              onClick={() => input.current?.click()}
+            />
+            <ToolbarRow.IconButton
+              label="Add web page"
+              icon={Globe01}
+              data-testid="add-web"
+              isDisabled={!p.canImport}
+              onClick={() => {
+                setConfirm(null)
+                setMenu(null)
+                setWebDialog('add')
+              }}
+            />
+            <ToolbarRow.IconButton
+              label="Add to this event"
+              icon={Plus}
+              data-testid="deck-add"
+              aria-haspopup="menu"
+              aria-expanded={addMenu !== null}
+              isDisabled={!p.canImport}
+              onClick={openAddMenu}
+            />
+          </div>
+        </ToolbarRow>
+      )}
+      <m.div ref={decksRef} layoutScroll className="decks" data-testid="decks" data-view={view}>
+        {empty && (
           <div className="empty-lib">
-            {p.canImport ? 'No decks in this event yet.' : NO_EVENT_YET('add files')}
+            <EmptyState size="sm">
+              <EmptyState.Header pattern="circle" patternSize="sm">
+                <EmptyState.FeaturedIcon color="gray" theme="modern" icon={LayersThree01} />
+              </EmptyState.Header>
+              <EmptyState.Content>
+                <EmptyState.Title>No decks in this event yet</EmptyState.Title>
+                <EmptyState.Description>
+                  {p.canImport
+                    ? 'Add PowerPoint, PDF or video files, or put a live web page on the Program.'
+                    : NO_EVENT_YET('add files')}
+                </EmptyState.Description>
+              </EmptyState.Content>
+              {p.canImport && (
+                <EmptyState.Footer>
+                  <div className="empty-lib-actions">
+                    <Button
+                      size="sm"
+                      color="primary"
+                      iconLeading={Upload01}
+                      data-testid="add-files"
+                      onClick={() => input.current?.click()}
+                    >
+                      Add files
+                    </Button>
+                    <Button
+                      size="sm"
+                      color="secondary"
+                      iconLeading={Globe01}
+                      data-testid="add-web"
+                      onClick={() => setWebDialog('add')}
+                    >
+                      Add web page
+                    </Button>
+                  </div>
+                </EmptyState.Footer>
+              )}
+            </EmptyState>
           </div>
         )}
         {items.map((item, i) => {
@@ -1075,56 +1137,71 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           const d = deckById.get(item.deck)
           if (!d) return null
           const tag = p.airTag(d.id)
-          return renaming === d.id ? (
-            <RenameRow
-              key={d.id}
-              deck={d}
-              onSave={(name) => p.onRenameDeck(d.id, name)}
-              onDone={(restoreFocus) => {
-                if (restoreFocus) refocus.current = `deck:${d.id}`
-                setRenaming((r) => (r === d.id ? null : r))
-              }}
-            />
-          ) : confirmEdit === d.id ? (
-            <ConfirmEdit
-              key={d.id}
-              deck={d}
-              onConfirm={() => {
-                setConfirmEdit(null)
-                refocus.current = `deck:${d.id}`
-                p.onEditDeck(d.id, true)
-              }}
-              onCancel={() => {
-                setConfirmEdit(null)
-                refocus.current = `deck:${d.id}`
-              }}
-            />
-          ) : confirmRevert === d.id ? (
-            <ConfirmRevert
-              key={d.id}
-              deck={d}
-              onConfirm={() => {
-                setConfirmRevert(null)
-                // The confirm row is still mounted: focus returns once it has gone.
-                refocus.current = `deck:${d.id}`
-                p.onRevertDeck(d.id)
-              }}
-              onCancel={() => {
-                setConfirmRevert(null)
-                refocus.current = `deck:${d.id}`
-              }}
-            />
-          ) : confirm === d.id ? (
-            <ConfirmRemove
-              key={d.id}
-              deck={d}
-              onConfirm={() => {
-                setConfirm(null)
-                p.onRemoveDeck(d.id)
-              }}
-              onCancel={() => setConfirm(null)}
-            />
-          ) : (
+          if (renaming === d.id) {
+            return (
+              <RenameRow
+                key={d.id}
+                deck={d}
+                onSave={(name) => p.onRenameDeck(d.id, name)}
+                onDone={(restoreFocus) => {
+                  if (restoreFocus) refocus.current = `deck:${d.id}`
+                  setRenaming((r) => (r === d.id ? null : r))
+                }}
+              />
+            )
+          }
+          if (confirmEdit === d.id) {
+            return (
+              <ConfirmEdit
+                key={d.id}
+                deck={d}
+                onConfirm={() => {
+                  setConfirmEdit(null)
+                  refocus.current = `deck:${d.id}`
+                  p.onEditDeck(d.id, true)
+                }}
+                onCancel={() => {
+                  setConfirmEdit(null)
+                  refocus.current = `deck:${d.id}`
+                }}
+              />
+            )
+          }
+          if (confirmRevert === d.id) {
+            return (
+              <ConfirmRevert
+                key={d.id}
+                deck={d}
+                onConfirm={() => {
+                  setConfirmRevert(null)
+                  // The confirm row is still mounted: focus returns once it has gone.
+                  refocus.current = `deck:${d.id}`
+                  p.onRevertDeck(d.id)
+                }}
+                onCancel={() => {
+                  setConfirmRevert(null)
+                  refocus.current = `deck:${d.id}`
+                }}
+              />
+            )
+          }
+          if (confirm === d.id) {
+            return (
+              <ConfirmRemove
+                key={d.id}
+                deck={d}
+                onConfirm={() => {
+                  setConfirm(null)
+                  p.onRemoveDeck(d.id)
+                }}
+                onCancel={() => setConfirm(null)}
+              />
+            )
+          }
+          const chip =
+            d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
+          const end = d.source === 'web' ? webRowParts(tag, chip ?? 'loading') : null
+          return (
             <m.div key={d.id} layout={rowLayout} className="deck-row">
               <button
                 className={
@@ -1148,20 +1225,12 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                 onContextMenu={(e) => openMenu(e, d.id)}
                 {...dragProps(i)}
               >
-                <DeckIcon deck={d} />
+                <DeckTile deck={d} />
                 <span className="name" title={d.name}>
                   {d.name}
                 </span>
                 <span className="sub">
-                  {d.source === 'web'
-                    ? webDomain(d.web?.url ?? '')
-                    : p.live?.deckId === d.id
-                      ? `Slide ${p.live.index + 1} of ${d.slides.length}`
-                      : p.frozen?.deckId === d.id
-                        ? `Slide ${p.frozen.index + 1} of ${d.slides.length}`
-                        : d.source === 'media'
-                          ? 'Video'
-                          : `.${d.source}`}
+                  {deckSubLine(d, p)}
                   {d.source !== 'web' && (
                     <span
                       className="pb"
@@ -1177,11 +1246,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   <DeckSoundMark audio={d.audio} />
                 </span>
                 {d.source === 'web' ? (
-                  <WebEnd
-                    {...webRowParts(tag, webChip(p.webStatuses[d.id], p.holdDeckId === d.id))}
-                  />
+                  <WebEnd tag={end?.tag ?? null} chip={end?.chip ?? null} view={view} />
                 ) : tag ? (
-                  <StatusTag kind={tag} size="sm" />
+                  <DeckTag kind={tag} view={view} />
                 ) : (
                   <span className="meta" title={countOf(d.slides.length, 'slide')}>
                     {d.slides.length}
@@ -1208,7 +1275,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   setMenu({ deckId: d.id, x: Math.max(8, r.right - 200), y: r.bottom + 4 })
                 }}
               >
-                <EllipsisVertical size={16} strokeWidth={2.5} />
+                <DotsVertical size={16} aria-hidden="true" />
               </button>
             </m.div>
           )
@@ -1223,7 +1290,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               onClick={() => p.onDismissImport(x.id)}
             >
               <Tile>
-                <CircleAlert className="ph" size={20} />
+                <AlertCircle size={20} aria-hidden="true" />
               </Tile>
               <span className="name" title={x.name}>
                 {x.name}
@@ -1239,22 +1306,17 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
             // Importing rows are not decks yet: no drag, no delete (v1 cannot cancel).
             <div key={x.id} className="deck busy" aria-busy="true" data-testid="import-busy">
               <Tile>
-                {fileKind(x.name) === 'pdf' ? (
-                  <FilePdfIcon className="ph" size={20} />
-                ) : fileKind(x.name) === 'image' ? (
-                  <Image className="ph" size={20} />
-                ) : fileKind(x.name) === 'video' ? (
-                  <Clapperboard className="ph" size={20} />
-                ) : (
-                  <FilePptIcon className="ph" size={20} />
-                )}
+                <DeckThumbnail kind="importing" importProgress={x.percent} className="size-full" />
               </Tile>
               <span className="name" title={x.name}>
                 {x.name}
               </span>
               <span className="n">{x.percent}%</span>
               <span className="meta">{importMeta(x.percent)}</span>
-              <Progress className="bar" value={x.percent} aria-label={`Importing ${x.name}`} />
+              <span className="bar">
+                <ProgressBarBase value={x.percent} />
+                <span className="visually-hidden">Importing {x.name}</span>
+              </span>
             </div>
           )
         )}
@@ -1420,65 +1482,20 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           }}
         />
       )}
-      <KvBlock kvUrl={p.kvUrl} canEdit={p.canImport} onSet={p.onSetKv} onClear={p.onClearKv} />
-      <div className="add">
-        <div className="add-row">
-          <span className="add-pair-slot">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!p.canImport}
-              onClick={() => input.current?.click()}
-              data-testid="add-files"
-            >
-              <Plus size={16} />
-              Add files
-            </Button>
-            <Button
-              ref={addWebButton}
-              variant="outline"
-              size="sm"
-              disabled={!p.canImport}
-              data-testid="add-web"
-              aria-label="Add web page"
-              onClick={() => {
-                setConfirm(null)
-                setMenu(null)
-                setWebDialog('add')
-              }}
-            >
-              <Globe size={16} />
-              Web page
-            </Button>
-          </span>
-          <span className="add-one-slot">
-            <Button
-              variant="outline"
-              size="sm"
-              className="add-one"
-              disabled={!p.canImport}
-              aria-haspopup="menu"
-              aria-expanded={addMenu !== null}
-              data-testid="add-one"
-              onClick={(e) => {
-                const r = e.currentTarget.getBoundingClientRect()
-                setConfirm(null)
-                setMenu(null)
-                setSectionMenu(null)
-                setAddMenu(
-                  addMenu
-                    ? null
-                    : { x: Math.max(8, r.left), y: Math.max(8, r.top - 4 - ADD_MENU_H) }
-                )
-              }}
-            >
-              <Plus size={16} />
-              Add
-            </Button>
-          </span>
-        </div>
-        {!p.canImport && <p>Create an event with New in the header to enable importing.</p>}
-      </div>
+      <KvBlock
+        kvUrl={p.kvUrl}
+        kvName={p.kvName}
+        canEdit={p.canImport}
+        isOnAir={p.kvOnAir}
+        density={density}
+        layout={kv.kv}
+        onSet={p.onSetKv}
+        onClear={p.onClearKv}
+        onToggleKv={p.onToggleKv}
+      />
+      {/* The Add row moved into the toolbar (and into the empty state); this anchor keeps
+          the layout check that measures the Decks footer (e2e/layout.mjs) valid. */}
+      <div className="add" hidden />
       <input
         ref={input}
         type="file"

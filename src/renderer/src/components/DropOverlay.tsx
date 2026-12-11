@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Upload } from 'lucide-react'
+import { Upload01 } from './icons'
 import { hasFiles } from '../model'
 
 export interface DroppedItems {
@@ -112,7 +112,7 @@ export function DropOverlay({
       aria-hidden={!on || disabled}
     >
       <span>
-        <Upload className="ph" size={22} />
+        <Upload01 className="ph" size={22} aria-hidden="true" />
         Drop files to add them as decks
       </span>
     </div>

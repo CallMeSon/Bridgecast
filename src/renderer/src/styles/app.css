@@ -78,9 +78,6 @@ header > * {
     padding: 0 12px;
     gap: 8px;
   }
-  .brand-word {
-    display: none;
-  }
   .hsep {
     margin: 0 4px;
   }
@@ -134,29 +131,6 @@ header > .evtabs {
   overflow-x: auto;
   scrollbar-width: none;
   /* scroll-padding is set per selection in EventTabs: it clears the on-air tab on its side only. */
-}
-.tab-overflow {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  color: var(--text-2);
-}
-.tab-overflow:hover,
-.tab-overflow[aria-expanded='true'] {
-  background: var(--raised);
-  color: var(--text);
-}
-.tab-overflow:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-.tab-menu .tn {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .otab {
   display: flex;
@@ -323,45 +297,29 @@ button.clicker-chip[data-state='taken']:hover {
     justify-content: center;
   }
 }
-/* Settings > Clicker: one row of key toggles per action. */
-.clicker-keys {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.clicker-keys-label {
-  width: 72px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-}
-.clicker-key {
-  min-width: 56px;
-}
-/* Output popovers (ui/popover, size output): the sections inside carry their own padding. */
+/* Output popovers (bridgecast/anchored, 320 wide): the sections inside are stacked 16 apart
+   (Header-Popovers board); the section after the first is cut by a hairline. */
 .output-pop > .pop-section {
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-.output-pop > .pop-section + .pop-section,
-.output-pop > .shared {
+.pop-divider {
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--color-border-secondary);
+}
+.output-pop > .pop-section + .pop-section {
+  padding-top: 0;
   border-top: 0;
 }
 .output-pop .shared {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin: 0 16px 16px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--raised);
-}
-.output-pop .shared > .t {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--text-2);
+  gap: 14px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-secondary);
 }
 .ind {
   display: inline-flex;
@@ -383,17 +341,17 @@ button.clicker-chip[data-state='taken']:hover {
 }
 .pop-title {
   flex: 1;
+  margin: 0;
+  font-size: 14px;
   font-weight: 600;
-}
-/* Dialog title: 16px/600 (DESIGN.md "Title"); the 12/14px titles below belong to popovers. */
-.add-web .pop-title {
-  font-size: 16px;
+  color: var(--color-text-primary);
 }
 /* Label of a setting row in a popover section (same size as .field label). */
 .row-label {
   flex: 1;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
+  color: var(--color-text-secondary);
 }
 /* Switch + its visible state (components/Switch.tsx); the same markup everywhere. */
 .switch-ctl {
@@ -401,6 +359,11 @@ button.clicker-chip[data-state='taken']:hover {
   display: inline-flex;
   align-items: center;
   gap: 12px;
+}
+/* In the output popovers and Deck sound the knob says the state (Untitled toggle, no word). */
+.output-pop .switch-label,
+[data-testid='deck-sound'] .switch-label {
+  display: none;
 }
 /* The word sits left of the track (the markup keeps it after, for reading order). */
 .switch-label {
@@ -411,21 +374,18 @@ button.clicker-chip[data-state='taken']:hover {
   font-weight: 500;
   color: var(--text-2);
 }
+/* One status line (components/ui-v2/patterns/pop-status.tsx): icon shape plus sentence. */
 .pop-status,
 .pop-error {
-  font-size: 12px;
-  color: var(--text-2);
-  padding: 8px 12px;
-  border-radius: var(--r);
-  background: var(--raised);
+  font-size: 14px;
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
-/* Problems are marked by full-strength text, never by color. */
 .pop-status.warn,
 .pop-status.error,
 .pop-error {
-  color: var(--text);
-  font-weight: 600;
+  color: var(--color-text-primary);
+  font-weight: 500;
 }
 /* Volume: range with its number (components/VolumeSlider.tsx). The filled part of the track
    and the thumb are the accent; the number says the level in words. */
@@ -440,7 +400,8 @@ button.clicker-chip[data-state='taken']:hover {
   align-items: baseline;
   justify-content: flex-end;
   width: 4ch;
-  font: 600 14px var(--font-mono);
+  font: 600 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 /* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
@@ -464,6 +425,32 @@ button.clicker-chip[data-state='taken']:hover {
   outline-offset: 1px;
   background: var(--raised);
 }
+/* In the popovers (VolumeSlider) the number sits in an input box of its own. */
+.vol .level-num {
+  align-items: center;
+  gap: 4px;
+  width: 80px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--color-bg-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
+  font: 500 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
+}
+.vol .level-num:focus-within {
+  box-shadow: inset 0 0 0 2px var(--color-border-brand);
+}
+.vol .level-num > span {
+  color: var(--color-text-tertiary);
+}
+.vol .level-num input {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  background: transparent;
+}
 .level-num input:disabled {
   cursor: not-allowed;
 }
@@ -475,13 +462,39 @@ button.clicker-chip[data-state='taken']:hover {
   width: 80px;
   min-width: 80px;
 }
-/* Sound of the deck on air (LiveDeckSound.tsx): mute, compact slider and number in the transport. */
-.live-sound {
-  flex: none;
+/* Sound of the deck on air (LiveDeckSound.tsx): Untitled sm number input look. */
+.live-vol-num.level-num {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-right: 4px;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 56px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--color-bg-primary);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.live-vol-num.level-num:focus-within {
+  box-shadow: inset 0 0 0 2px var(--color-border-brand);
+}
+.live-vol-num.level-num input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: right;
+  font: inherit;
+  color: inherit;
+  outline: none;
+}
+.live-vol-num.level-num > span {
+  color: var(--color-text-tertiary);
 }
 /* Muted and disabled levels share one dimmed look; only disabled refuses the pointer. */
 .vol.muted .level-range {
@@ -545,62 +558,45 @@ button.clicker-chip[data-state='taken']:hover {
 .canvas-opts {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--bg);
+  gap: 2px;
 }
 .canvas-opt {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 8px;
+  align-items: flex-start;
+  gap: 12px;
   width: 100%;
-  min-height: var(--h-md);
-  padding: 8px 12px;
-  border-radius: 0;
+  padding: 8px 0;
+  border-radius: 8px;
   text-align: left;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
-.canvas-opt + .canvas-opt {
-  border-top: 1px solid var(--line);
-}
-.canvas-opt:hover {
-  background: var(--raised);
+.canvas-opt .txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 .canvas-opt:focus-visible {
-  outline-offset: -3px;
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 .canvas-opt .chk {
   flex: none;
-  color: var(--text);
 }
 .canvas-opt .nm {
-  flex: 1;
-}
-.canvas-opt .meta {
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
 .canvas-opt .sub {
-  flex-basis: 100%;
-  padding-left: 24px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-.canvas-opt[aria-pressed='true'] {
-  background: var(--raised-hi);
-  color: var(--text);
-  font-weight: 600;
-}
-.canvas-opt[aria-pressed='true'] .meta {
-  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--color-text-tertiary);
 }
 .canvas-opt:disabled {
-  background: transparent;
   cursor: not-allowed;
 }
 .canvas-opt:disabled .nm {
-  color: var(--text-3);
+  color: var(--color-text-quaternary);
 }
 .canvas-custom {
   display: flex;
@@ -608,11 +604,17 @@ button.clicker-chip[data-state='taken']:hover {
   gap: 8px;
 }
 .canvas-custom-head {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 12px;
+  font-size: 14px;
   font-weight: 600;
+  color: var(--color-text-primary);
 }
 .canvas-custom-head .chk {
   flex: none;
@@ -624,17 +626,19 @@ button.clicker-chip[data-state='taken']:hover {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  padding-left: 28px;
 }
 .canvas-custom .field {
-  flex: 1;
-  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .canvas-custom .px {
-  height: var(--h-md);
+  height: 36px;
   display: flex;
   align-items: center;
-  color: var(--text-3);
-  font: 400 12px var(--font-mono);
+  color: var(--color-text-tertiary);
+  font-size: 14px;
 }
 .omt-source {
   display: flex;
@@ -644,12 +648,9 @@ button.clicker-chip[data-state='taken']:hover {
 .omt-source .num {
   flex: 1;
   min-width: 0;
-  padding: 8px 8px;
-  font: 400 12px var(--font-mono);
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -661,14 +662,14 @@ button.clicker-chip[data-state='taken']:hover {
   display: grid;
   grid-template-columns: 20px 1fr;
   gap: 4px 12px;
-  padding: 12px 12px;
-  background: var(--raised-hi);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
+  padding: 12px;
+  background: var(--color-bg-secondary);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--color-border-secondary);
 }
 .canvas-confirm .ph {
   margin-top: 1px;
-  color: var(--text);
+  color: var(--color-fg-warning-secondary);
 }
 .canvas-confirm p {
   display: flex;
@@ -679,16 +680,13 @@ button.clicker-chip[data-state='taken']:hover {
   font-weight: 600;
 }
 .canvas-confirm .num {
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .canvas-confirm .actions {
   grid-column: 2;
   display: flex;
   gap: 8px;
   margin-top: 4px;
-}
-.canvas-dialog .pop-title {
-  font-size: 12px;
 }
 
 .field {
@@ -697,12 +695,13 @@ button.clicker-chip[data-state='taken']:hover {
   gap: 8px;
 }
 .field label {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
+  color: var(--color-text-secondary);
 }
 .hint {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--color-text-tertiary);
 }
 
 /* theme switch: two labelled segments, the pressed one is the active theme */
@@ -749,48 +748,15 @@ main {
   flex-direction: column;
 }
 .left {
-  background: var(--panel);
+  background: var(--bc-card);
+  container: decks / inline-size;
+  /* A short window (a small pop-out) scrolls the panel instead of squeezing the list to nothing. */
+  overflow-y: auto;
 }
 .stage-col {
   background: var(--bg);
   overflow: auto;
   container: stage / inline-size;
-}
-.colhead {
-  height: 56px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 var(--pad);
-}
-.iconbtn {
-  width: var(--h-sm);
-  height: var(--h-sm);
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-2);
-}
-.iconbtn:hover:not(:disabled) {
-  background: var(--raised);
-  color: var(--text);
-}
-.iconbtn:disabled {
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.colhead h2 {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.colhead .count {
-  flex: 1;
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
 }
 .tag {
   margin-left: 12px;
@@ -798,43 +764,123 @@ main {
   color: var(--text-3);
 }
 
-/* library: soft rows, a 64x36 tile (first slide or source icon), name and sub line */
+/* library: flat rows filling the panel edge to edge, a 64x36 thumbnail, name and sub line.
+   The toolbar (with the list A / grid C switch), the KV block and the empty state are UI v2
+   parts; this block styles the row shell and the legacy hooks the app and e2e rely on. */
+.decks-bar {
+  margin: 4px 0;
+  gap: 4px;
+}
+.decks-count {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.decks-count-short {
+  display: none;
+}
+.decks-bar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.decks-bar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  flex: none;
+  background: var(--color-border-secondary);
+}
 .decks {
   flex: 1;
-  min-height: 0;
+  /* One full row or card stays visible; Library.tsx sets it from the panel size. */
+  min-height: var(--decks-min, 96px);
   overflow: auto;
-  padding: 0 8px 12px;
-  display: grid;
-  gap: 2px;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
 }
+/* overflow: clip cuts the 336 px circle pattern at the panel edge (it is wider than a narrow
+   panel); the .decks scroller still scrolls real content that is taller than the panel. */
 .empty-lib {
-  padding: 12px;
-  color: var(--text-3);
-  font-size: 14px;
-  line-height: 1.5;
+  flex: 1 0 auto;
+  overflow: clip;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+/* The bare `header` rule (top bar) would paint a panel box behind the featured icon. */
+.empty-lib header {
+  display: block;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+.empty-lib-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 208px;
+}
+.deck-row {
+  position: relative;
+  min-width: 0;
 }
 .deck {
   position: relative;
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
   gap: 2px 12px;
   align-items: center;
   width: 100%;
-  padding: 8px 12px;
-  border-radius: var(--r);
+  min-height: 52px;
+  padding: 8px 32px 8px 16px;
+  border-radius: 0;
   text-align: left;
+  color: var(--color-text-primary);
 }
 .deck:hover {
-  background: var(--raised);
+  background: var(--color-bg-primary_hover);
 }
 .deck:active {
-  background: var(--raised-hi);
+  background: var(--color-bg-secondary_hover);
 }
-/* The list scrolls and clips: its focus ring sits inside the row. */
 .deck:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+.deck.dragging {
+  opacity: 0.4;
+}
+.deck.over {
+  outline: 2px dashed var(--color-fg-quaternary);
+  outline-offset: -2px;
+}
+/* One height for list rows (the layout check measures 52 px); the busy, error, rename and
+   confirm rows keep their own height. */
+.decks[data-view='list'] .deck {
+  height: 52px;
+  overflow: hidden;
+}
+.decks[data-view='list'] .deck.busy,
+.decks[data-view='list'] .deck.err,
+.decks[data-view='list'] .deck.rename,
+.decks[data-view='list'] .deck.confirm {
+  height: auto;
+  min-height: 52px;
+  overflow: visible;
+}
+/* The 64x36 tile: first slide, source shape, or import progress. */
 .deck .tile {
   grid-column: 1;
   grid-row: 1 / 3;
@@ -842,83 +888,31 @@ main {
   overflow: hidden;
   width: 64px;
   height: 36px;
-  border-radius: var(--r-sm);
-  background: var(--raised);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-tertiary);
   display: grid;
   place-items: center;
-  color: var(--text-2);
+  color: var(--color-fg-quaternary);
 }
-.deck .tile.pv {
-  background: var(--letterbox);
-}
-/* The ring is an overlay: the thumbnail keeps its own 16:9 box. */
-.deck .tile.pv::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: var(--r-sm);
-  pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--line-hi);
-}
+/* A white slide keeps an edge on a white or tinted row. Real images only, not the icons. */
 .deck .tile img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+:root[data-theme='dark'] .deck .tile img {
+  outline-color: oklch(1 0 0 / 0.1);
 }
 .deck .name {
   grid-column: 2 / -1;
   grid-row: 1;
   min-width: 0;
-  font-weight: 500;
   font-size: 14px;
-  line-height: 1.3;
+  line-height: 1.2;
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A deck row: the deck button plus its options button on the right. */
-.deck-row {
-  position: relative;
-}
-.deck-more {
-  position: absolute;
-  top: 3px;
-  right: 6px;
-  width: 22px;
-  height: 22px;
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  color: var(--text-3);
-}
-.deck-more:hover,
-.deck-more[aria-expanded='true'] {
-  color: var(--text);
-  background: var(--raised-hi);
-}
-/* Faint at rest, full on hover, keyboard focus or while its menu is open. Right-click and F2
-   reach the same menu. */
-.deck-more {
-  opacity: 0.5;
-}
-.deck-row:hover .deck-more,
-.deck-more:focus-visible,
-.deck-more[aria-expanded='true'] {
-  opacity: 1;
-  background: var(--raised-hi);
-}
-.deck-more:focus-visible {
-  outline-offset: -2px;
-}
-/* The options button sits in the top right corner, above the row's status tag, chip and count
-   (row 2), which are never hidden for it; only the name stops before it. */
-.deck-row > .deck > .name {
-  padding-right: 24px;
-}
-/* Row 2: the sub line on the left (ellipsis), the tag, chip or count on the right. */
 .deck .sub {
   grid-column: 2;
   grid-row: 2;
@@ -927,20 +921,25 @@ main {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
-  line-height: 1.3;
-  color: var(--text-3);
+  line-height: 1.2;
+  color: var(--color-text-tertiary);
 }
-/* Sound mark on a deck row: icon beside its words, in mono because it is a level. */
 .deck .sub > * {
   margin-left: 8px;
   vertical-align: middle;
+}
+/* The list shows the count in the right column; only the grid card keeps it in the sub line. */
+.deck .sub > .sub-n {
+  margin-left: 0;
+}
+.decks[data-view='list'] .deck .sub-n {
+  display: none;
 }
 .deck .snd {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 400 12px var(--font-mono);
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .deck .meta,
 .deck .n {
@@ -948,27 +947,142 @@ main {
   grid-row: 2;
   min-width: 0;
   text-align: right;
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
-/* The current deck: neutral Raised High wash. The live deck keeps the wash and shows its tag. */
-.deck[aria-current='true'],
-.deck.live,
-.deck.frozen {
-  background: var(--raised-hi);
+/* The current deck: neutral tertiary wash and a quiet bar. A deck on air keeps the brand
+   wash below (the live row is also the current one most of the time). */
+.deck[aria-current='true'] {
+  background: var(--color-bg-tertiary);
+  box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
 }
-.deck[aria-current='true'] .tile {
-  color: var(--text);
-}
-/* On the Raised High wash --text-3 is 3.78:1 in the dark theme: these rows use --text-2. */
 .deck[aria-current='true'] .sub,
 .deck[aria-current='true'] .meta,
-.deck[aria-current='true'] .n,
+.deck[aria-current='true'] .n {
+  color: var(--color-text-secondary);
+}
+.deck.live,
+.deck.frozen {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+/* e2e/layout.mjs: the live row's secondary text is --text-2. */
 .deck.live .sub,
 .deck.frozen .sub,
 .deck.live .meta,
-.deck.frozen .meta {
+.deck.frozen .meta,
+.deck.live .n,
+.deck.frozen .n {
   color: var(--text-2);
+}
+/* Options button of a row: tertiary at rest (3:1 needs no opacity), primary on hover, keyboard
+   focus or while open. */
+.deck-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+}
+.deck-row:hover .deck-more,
+.deck-more:hover,
+.deck-more:focus-visible,
+.deck-more[aria-expanded='true'] {
+  color: var(--color-text-primary);
+}
+.deck-more[aria-expanded='true'] {
+  background: var(--color-bg-secondary_hover);
+}
+.deck-more:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+/* Row status: the tag, web chip and row-end sit at the right of the second line. */
+.deck > .row-end,
+.deck > .stag,
+.deck > .chip {
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+  /* Taller than the sub line: the negative margin keeps row 2, and the row, as high as before. */
+  margin-block: -4px;
+}
+.deck > .row-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Never wraps: at narrow widths the sub line gives way (it ellipsizes), not this. */
+  white-space: nowrap;
+}
+/* List row LIVE: a quiet dot + word on the meta line, no pill. The row wash and the left bar
+   already say live; text-primary on the accent wash keeps contrast far above 4.5:1. */
+.deck .stag-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+.deck > .stag-quiet {
+  margin-block: 0;
+}
+.deck .chip {
+  display: inline-flex;
+  align-items: center;
+}
+/* Playback chip of a deck row: the native engine state stays a chip, the format is words. */
+.deck .pb {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 16px;
+  padding: 0 6px;
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deck .pb[data-engine='opening'] {
+  border-style: dashed;
+}
+.deck .pb[data-engine='ready'] {
+  border-color: var(--color-border-brand);
+  color: var(--color-text-primary);
+}
+.deck .pb[data-engine='fallback'] {
+  border-width: 2px;
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+.deck .pb:not([data-engine]) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--color-text-tertiary);
+}
+.deck .pb:not([data-engine])::before {
+  content: '\00b7';
+  margin-right: 8px;
+}
+.deck.live .pb:not([data-engine]),
+.deck.frozen .pb:not([data-engine]) {
+  display: none;
 }
 .deck.busy {
   cursor: default;
@@ -978,15 +1092,15 @@ main {
 }
 .deck.busy .name {
   grid-column: 2;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .deck.busy .meta,
 .deck.err .meta {
   grid-column: 2;
   grid-row: 2;
   text-align: left;
-  font: 400 12px var(--font-sans);
-  color: var(--text-3);
+  font-size: 12px;
+  color: var(--color-text-tertiary);
 }
 .deck.busy .n {
   grid-column: 3;
@@ -998,13 +1112,13 @@ main {
   margin-top: 4px;
 }
 .deck.err .tile {
-  color: var(--text);
+  color: var(--color-text-primary);
 }
 .deck.err .name {
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .deck.err .meta {
-  color: var(--text);
+  color: var(--color-text-primary);
   font-weight: 600;
 }
 .deck .msg {
@@ -1018,257 +1132,270 @@ main {
   overflow-wrap: anywhere;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
-.deck.dragging,
-.th.dragging {
-  opacity: 0.4;
-}
-.deck.over {
-  outline: 2px dashed var(--text-2);
-  outline-offset: -2px;
-}
-.th.over {
-  outline: 2px dashed var(--text-2);
-  outline-offset: 2px;
-}
-.deck.rename {
-  grid-template-columns: 64px minmax(0, 1fr);
-  background: var(--raised);
-  cursor: default;
-}
-.deck.rename [data-slot='input'] {
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
-  min-width: 0;
-}
-.deck.rename .msg {
-  grid-column: 2;
-  grid-row: 2;
-}
+/* Inline rename and confirm rows: the tile stays, the field and actions take the rest. */
+.deck.rename,
 .deck.confirm {
   grid-template-columns: 64px minmax(0, 1fr);
-  background: var(--raised-hi);
+  align-items: center;
+  padding-right: 16px;
+  background: var(--color-bg-primary_hover);
   cursor: default;
 }
-.deck.confirm .tile {
-  grid-row: 1;
-  color: var(--text);
+.deck.rename > .tile,
+.deck.confirm > .tile {
+  grid-row: 1 / 3;
+}
+.deck.rename .msg {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .deck.confirm .name {
   font-weight: 600;
 }
 .deck.confirm .msg {
-  grid-column: 2;
-  grid-row: 2;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
 }
 .deck.confirm .actions {
-  grid-column: 2;
-  grid-row: 3;
   display: flex;
   gap: 8px;
   margin-top: 4px;
 }
-/* A section divider in the deck list: thinner than a deck row, no thumbnail. An uppercase
-   12px label, the name at 500, one hairline under it. */
+/* A section divider in the deck list: a quiet label with a disclosure mark. */
 .section {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  min-height: 32px;
-  padding: 5px 16px;
-  border-bottom: 1px solid var(--line);
+  min-height: 28px;
+  padding: 10px 32px 4px 16px;
+  border: 0;
   border-radius: 0;
   background: transparent;
   text-align: left;
 }
-.section-row > .section {
-  padding-right: 44px;
-}
 .section:hover {
-  background: var(--raised);
+  background: var(--color-bg-primary_hover);
 }
 .section:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
 .section .tag {
   flex: none;
-  font: 500 12px/1 var(--font-sans);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-3);
+  margin: 0;
+  color: var(--color-text-tertiary);
 }
 .section .name {
   min-width: 0;
-  font-weight: 500;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
 }
 .section.dragging {
   opacity: 0.4;
 }
 .section.over {
-  outline: 2px dashed var(--text-2);
+  outline: 2px dashed var(--color-fg-quaternary);
   outline-offset: -2px;
 }
 .section.rename {
   flex-wrap: wrap;
-  background: var(--raised);
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--color-bg-primary_hover);
   cursor: default;
-}
-.section.rename [data-slot='input'] {
-  flex: 1 1 0;
-  min-width: 0;
 }
 .section.rename .msg {
   flex: 1 1 100%;
   font-size: 12px;
   line-height: 1.4;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
+.section-row .deck-more {
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* Key visual: the block itself comes from ui-v2 KvUploadBlock. */
 .kv-block {
   flex: none;
-  padding: 16px var(--pad) 0;
-  border-top: 1px solid var(--line);
-}
-/* Key visual: an upload well. Empty it is a centred drop target (icon, title, hint, button);
-   with an image it is a compact row (preview, title, Replace / Remove). */
-.kv-well {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  padding: 12px;
-  border: 1px dashed var(--line-hi);
-  border-radius: var(--r);
-  text-align: center;
-  cursor: pointer;
-}
-.kv-well[aria-disabled='true'] {
-  cursor: default;
-}
-.kv-well:hover:not([aria-disabled='true']):not(.set),
-.kv-well[data-over='true'] {
-  border-color: var(--text-2);
-  background: var(--raised);
-}
-.kv-well.set {
-  display: block;
-  padding: 0;
-  border-style: solid;
-  overflow: hidden;
-  cursor: default;
-}
-.kv-head {
-  font-weight: 600;
-}
-.kv-sub {
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1.4;
-}
-.kv-note {
-  color: var(--text-3);
-  font-size: 12px;
-}
-.kv-well > [data-slot='button'] {
-  margin-top: 8px;
-}
-.kv-thumb {
-  position: relative;
-  width: 96px;
-  aspect-ratio: 16/9;
-  overflow: hidden;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  background: var(--letterbox);
-}
-.kv-well.set .kv-thumb {
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-}
-.kv-thumb img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-/* Empty: a round icon badge, like an upload target. */
-.kv-thumb[data-empty='true'] {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  aspect-ratio: 1;
-  margin-bottom: 4px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--raised-hi);
-  color: var(--text-2);
-}
-/* Over the picture: shown on hover or keyboard focus, so the KV stays full. */
-.kv-actions {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: rgb(0 0 0 / 0.55);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-.kv-well.set:hover .kv-actions,
-.kv-well.set:focus-within .kv-actions {
-  opacity: 1;
 }
 .kv-error {
-  margin-top: 8px;
-  color: var(--text-2);
+  margin: 0 16px 8px;
+  color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 1.4;
 }
+/* The Add row lives in the toolbar (and in the empty state); the anchor stays for the
+   layout check that measures the Decks footer. */
 .add {
-  flex: none;
-  padding: 12px var(--pad) var(--pad);
-  container: add / inline-size;
-}
-.add-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.add-row > .add-pair-slot {
-  display: contents;
-}
-.add-row > .add-one-slot {
   display: none;
 }
-/* Too narrow for two buttons side by side: one Add button opens the Add menu. */
-@container add (max-width: 239px) {
-  .add-row {
-    grid-template-columns: 1fr;
-  }
-  .add-row > .add-pair-slot {
+
+/* Decks panel at narrow widths: drop the long count, then the thumbnail of list rows. */
+@container decks (max-width: 329px) {
+  .decks-count-full {
     display: none;
   }
-  .add-row > .add-one-slot {
-    display: contents;
+  .decks-count-short {
+    display: inline;
   }
 }
-.add-row [data-slot='button'] {
-  min-width: 0;
-  justify-content: center;
-  white-space: nowrap;
+@container decks (max-width: 239px) {
+  .decks-count {
+    display: none;
+  }
+  .decks-bar-sep {
+    display: none;
+  }
 }
-.add p {
-  margin-top: 8px;
-  text-wrap: balance;
-  color: var(--text-3);
+@container decks (max-width: 260px) {
+  .decks[data-view='list'] .deck {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .decks[data-view='list'] .deck .tile {
+    display: none;
+  }
+  .decks[data-view='list'] .deck .name {
+    grid-column: 1 / -1;
+  }
+  .decks[data-view='list'] .deck .sub {
+    grid-column: 1;
+  }
+  .decks[data-view='list'] .deck > .meta,
+  .decks[data-view='list'] .deck > .n,
+  .decks[data-view='list'] .deck > .stag,
+  .decks[data-view='list'] .deck > .chip,
+  .decks[data-view='list'] .deck > .row-end {
+    grid-column: 2;
+  }
+  .decks[data-view='list'] .deck.rename,
+  .decks[data-view='list'] .deck.confirm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .decks[data-view='list'] .deck.rename > .tile,
+  .decks[data-view='list'] .deck.confirm > .tile {
+    display: none;
+  }
+}
+
+/* Grid view C: 16:9 cards, name and meta below, the status over the thumbnail.
+   A card is never narrower than 240px: a narrower panel gets fewer columns. */
+.decks[data-view='grid'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 8px;
+  align-content: start;
+  padding: 4px 12px 12px;
+}
+.decks[data-view='grid'] .deck-row {
+  min-width: 0;
+}
+.decks[data-view='grid'] .deck {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: 4px 4px 6px;
+  border-radius: var(--radius-lg);
+}
+.decks[data-view='grid'] .deck .tile {
+  grid-column: auto;
+  grid-row: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+.decks[data-view='grid'] .deck .name,
+.decks[data-view='grid'] .deck .sub {
+  grid-column: auto;
+  grid-row: auto;
+  padding: 0 2px;
   font-size: 12px;
+}
+.decks[data-view='grid'] .deck > .meta,
+.decks[data-view='grid'] .deck > .n {
+  display: none;
+}
+.decks[data-view='grid'] .deck > .stag,
+.decks[data-view='grid'] .deck > .chip,
+.decks[data-view='grid'] .deck > .row-end {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  margin: 0;
+  z-index: 1;
+}
+.decks[data-view='grid'] .deck-more {
+  top: 12px;
+  right: 12px;
+  transform: none;
+  background: var(--color-bg-primary_alt);
+  box-shadow: inset 0 0 0 1px var(--color-border-secondary);
+}
+.decks[data-view='grid'] .deck[aria-current='true'] {
+  box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
+}
+/* After the current rule: the live card is usually the current one too. */
+.decks[data-view='grid'] .deck.live,
+.decks[data-view='grid'] .deck.frozen {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.decks[data-view='grid'] .section-row,
+.decks[data-view='grid'] .empty-lib,
+.decks[data-view='grid'] > .deck.busy,
+.decks[data-view='grid'] > .deck.err {
+  grid-column: 1 / -1;
+}
+.decks[data-view='grid'] .section {
+  padding: 8px 4px 0;
+}
+.decks[data-view='grid'] .section-row .deck-more {
+  top: 8px;
+  transform: none;
+  right: 4px;
+}
+/* Too narrow for a readable preview: no thumbnail, the card is laid out like a list row. */
+@container decks (max-width: 260px) {
+  .decks[data-view='grid'] .deck-row > .deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 8px 32px 8px 8px;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .tile {
+    display: none;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .name {
+    grid-column: 1 / -1;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .sub {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .stag,
+  .decks[data-view='grid'] .deck-row > .deck > .chip,
+  .decks[data-view='grid'] .deck-row > .deck > .row-end {
+    position: static;
+    grid-column: 2;
+    grid-row: 2;
+    margin-block: -4px;
+  }
+  .decks[data-view='grid'] .deck-row > .deck-more {
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    background: none;
+    box-shadow: none;
+  }
 }
 
 /* slides */
@@ -1336,89 +1463,29 @@ main {
 
 /* program */
 .program {
-  /* Heights of the meta line and the zoom controls; the Black toast rises above both (inline style in TransportBar). */
-  --meta-h: var(--h-md);
-  --zoom-h: 48px;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  /* Height of the status row (32px zoom buttons + top padding); the Black toast rises above it. */
+  --meta-h: 44px;
 }
-.tally {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--r-sm);
-  font: 700 12px/1 var(--font-mono);
-  letter-spacing: 0.06em;
-}
-/* Title row: state tag, deck name (truncates), grey "/ Program". The tag never shrinks. */
-.ptitle {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  height: 56px;
-  padding: 0 var(--pad);
-}
-.ptitle .where {
-  min-width: 0;
-  display: flex;
-  font: 400 16px/1.5 var(--font-sans);
-  white-space: nowrap;
-  overflow: hidden;
-}
-.ptitle .where .nm {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 600;
-  color: var(--text);
-}
-.ptitle .where .sub {
-  flex: none;
-  white-space: pre;
-  color: var(--text-3);
-}
-/* The air event's name (shown while another event is open) gives way before the deck name. */
-.ptitle .where .sub.air {
-  flex: 0 100 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* The monitor and its zoom controls: one box, so a small window can show the controls on hover. */
-.pgm-monitor {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-/* The monitor; its width follows the free height so frame and meta line always fit. */
 .pgm-view {
-  flex: 1;
-  min-height: 0;
-  container-type: size;
-  display: grid;
-  place-items: center;
-  padding: 0 var(--pad);
+  /* The monitor hugs the framed screen. Its box is as tall as the picture, or as tall as the
+     column leaves when the window is too short (height: 100% of the shrinkable monitor box);
+     the canvas ratio then gives the width. Width containment keeps cqw for the end card. */
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: var(--cw, 16) / var(--ch, 9);
+  container-type: inline-size;
 }
 .pgm-stack {
-  /* --cw / --ch: the canvas size, set by Program (defaults 16:9). */
-  width: min(100cqw, max(0px, calc(100cqh * var(--cw, 16) / var(--ch, 9))));
+  width: 100%;
+  border-radius: inherit;
 }
 .screen {
   position: relative;
+  border-radius: inherit;
   width: 100%;
   aspect-ratio: var(--cw, 16) / var(--ch, 9);
   overflow: hidden;
   background: var(--letterbox);
-  border-radius: var(--r);
 }
 /* Rings are overlays, so the slide keeps an exact canvas-aspect box (no black slivers). */
 .screen::after,
@@ -1426,25 +1493,21 @@ main {
   content: '';
   position: absolute;
   inset: 0;
-  border: 1px solid var(--line-hi);
+  border: 1px solid transparent;
   border-radius: inherit;
   pointer-events: none;
 }
-.program:is([data-state='live'], [data-state='frozen'], [data-state='black'], [data-state='kv'])
-  .screen::after {
-  border: 2px solid var(--tally);
+.next-card .slide::after {
+  border-color: var(--color-border-primary);
 }
-/* Frozen is a dashed frame: a shape, not another hue (one accent colour). */
+.program[data-state='live'] .screen::after {
+  border: 2px solid var(--color-border-brand);
+}
 .program[data-state='frozen'] .screen::after {
-  border-style: dashed;
+  border: 2px dashed var(--color-utility-blue-500);
 }
-/* The word of a held state inside the operator monitor; the output never draws it. */
-.screen-state {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 3;
-  pointer-events: none;
+.program:is([data-state='black'], [data-state='kv']) .screen::after {
+  border: 2px solid var(--color-border-secondary);
 }
 .screen .pgm-layer {
   position: absolute;
@@ -1511,48 +1574,21 @@ main {
 .screen[data-black='true'] .shade {
   opacity: 1;
 }
-/* One meta line: canvas size, transition, what Next takes, what the audience sees. */
+/* One meta line: what the audience sees first, canvas size last; overflow clips cleanly. */
 .pgm-meta {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  height: var(--meta-h);
-  padding: 0 var(--pad);
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: 14px;
-  white-space: nowrap;
+  min-height: var(--meta-h);
 }
-/* Whole items, never half words: what does not fit on the one line wraps below and is clipped. */
-.pgm-meta > * {
+.pgm-meta .pgm-status > * {
   flex: none;
-  line-height: var(--meta-h);
-}
-.pgm-meta .mono {
-  color: var(--text-3);
-  font: 400 12px/var(--meta-h) var(--font-mono);
+  line-height: 20px;
 }
 .pgm-meta .note {
-  font-size: 14px;
-  color: var(--text);
+  font-weight: 500;
+  color: var(--color-text-primary);
 }
-
-/* Transport bar (TransportBar.tsx): one 56px row under the monitor. */
-.transport {
-  position: relative;
-  flex: none;
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 4px;
-  height: 56px;
-  padding: 0 var(--pad);
-  background: var(--panel);
-  border-top: 1px solid var(--line);
+.pgm-meta .mono {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
 }
 .tbtn {
   height: var(--h-sm);
@@ -1587,36 +1623,7 @@ main {
   color: var(--text-3);
   cursor: not-allowed;
 }
-/* Media bar (MediaBar.tsx): the player row of a video deck, same look as the transport row. */
-.transport.mediabar {
-  height: 48px;
-  gap: 8px;
-  /* The seek time tooltip rises above the bar. */
-  overflow: visible;
-}
-.mediabar .tpos {
-  min-width: 96px;
-}
-/* Seek slider (library Slider): the pointer maps to the whole width of the bar, so a click lands
-   where the pointer is. */
-.mediabar .mseek {
-  flex: 1;
-  min-width: 80px;
-}
-.mseek-tip {
-  position: absolute;
-  bottom: calc(100% + 2px);
-  transform: translateX(-50%);
-  padding: 2px 6px;
-  font-size: 12px;
-  color: var(--text);
-  background: var(--raised);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  pointer-events: none;
-  white-space: nowrap;
-}
-/* Hold buttons (Freeze, KV, Black): default, hover, active, pressed, disabled. */
+/* Hold buttons (legacy) */
 .tbtn.hold {
   padding: 0 12px;
   background: var(--raised);
@@ -1664,96 +1671,6 @@ main {
 .tbtn.hold:disabled svg {
   color: var(--text-3);
 }
-.transport .tpos {
-  margin: 0 4px;
-  font: 600 14px/1 var(--font-mono);
-  color: var(--text);
-  white-space: nowrap;
-}
-.transport .tpos small {
-  font: inherit;
-  font-weight: 500;
-  color: var(--text-3);
-}
-.transport .sepv {
-  width: 1px;
-  height: 24px;
-  margin: 0 12px;
-  background: var(--line-hi);
-  flex: none;
-}
-.transport .spacer {
-  flex: 1;
-  min-width: 0;
-}
-/* The sound end of the row (meter, deck on air, Monitor, mute) stays together, right-aligned. */
-.transport .tsound {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-/* Key caps only where they fit: under 1100px the hold buttons drop theirs; under 960px every
-   key cap goes. */
-@container stage (max-width: 1099px) {
-  .transport .tbtn.hold kbd {
-    display: none !important;
-  }
-}
-@container stage (max-width: 959px) {
-  .transport {
-    gap: 2px;
-    padding: 0 12px;
-  }
-  .transport kbd {
-    display: none !important;
-  }
-  .tbtn.hold {
-    padding: 0 8px;
-  }
-  .transport .sepv {
-    margin: 0 4px;
-  }
-  /* Narrow: the % gives way and the bar stays as wide as it was. */
-  .live-sound .level-num {
-    width: 3ch;
-  }
-  .live-sound .level-num > span {
-    display: none;
-  }
-  .live-sound .field.vol.compact .level {
-    gap: 4px;
-  }
-  .ameter-track {
-    width: 40px;
-  }
-}
-/* Two rows when the controls do not fit one; the sound group moves down. */
-@container stage (max-width: 759px) {
-  .transport {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: 56px;
-    padding-block: 6px;
-  }
-}
-/* Narrow Program column (under 520px): smaller gaps and hold padding so the row fits. */
-@container stage (max-width: 519px) {
-  .transport {
-    gap: 2px;
-  }
-  .transport .sepv {
-    margin: 0 2px;
-  }
-  .transport .tpos {
-    margin: 0;
-  }
-  .tbtn.hold {
-    padding: 0 6px;
-    gap: 4px;
-  }
-}
 
 /* Section and deck buttons under Up next. */
 .controls-extra {
@@ -1768,53 +1685,28 @@ main {
   align-items: center;
   gap: 8px;
 }
-.controls-extra .cbtn {
-  min-width: 0;
-  width: 100%;
-  justify-content: center;
-}
 @container side (max-width: 319px) {
   .controls-extra kbd {
     display: none !important;
   }
-  /* .side-panel: outranks the base .deck-canvas rules further down */
-  .side-panel .deck-canvas {
-    flex-wrap: wrap;
+  .up-next-panel .decks-nav {
+    grid-template-columns: 1fr;
   }
-  .side-panel .deck-canvas .k {
-    flex: 1 0 100%;
+  .up-next-panel .controls-extra kbd {
+    display: inline-flex !important;
   }
-  .side-panel .deck-canvas .v {
-    margin-left: 0;
-    flex: 1;
-  }
-}
-.cbtn {
-  height: var(--h-sm);
-  padding: 0 12px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--raised);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-  font-size: 14px;
-  white-space: nowrap;
-}
-.cbtn:hover:not(:disabled) {
-  background: var(--raised-hi);
-}
-.cbtn:disabled {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
 }
 
 /* Segmented control (mock): a raised track, the chosen segment lifts to the panel colour
    with a ring, accent ink and a heavier weight, so it does not rest on colour alone. */
 
+/* Body of a right-column panel that has no sections of its own (Deck settings, Notes). */
+.panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: var(--bc-panel-inset, 16px);
+}
 .sb {
   padding: 12px var(--pad) var(--pad);
   display: grid;
@@ -1826,78 +1718,121 @@ main {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: var(--h-md);
-}
-.row .k {
-  min-width: 0;
-  color: var(--text-2);
-  font-size: 14px;
-}
-.row .v {
-  font-size: 14px;
-  font-weight: 500;
-}
-.row .v.mono {
-  font-family: var(--font-mono);
-}
-.lbl {
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-}
 .note {
   color: var(--text-3);
   font-size: 12px;
   line-height: 1.5;
 }
-.deck-canvas {
-  flex-wrap: nowrap;
-  gap: 12px;
-}
-.deck-canvas .v {
-  margin-left: auto;
-  min-width: 0;
-  font-size: 12px;
-}
 
-/* next */
-.next-pos {
-  font: 600 14px var(--font-mono);
-  color: var(--accent-ink);
+/* Up next: preview scales with the available dock panel height. */
+.up-next-panel {
+  height: 100%;
+}
+.up-next-section {
+  height: 100%;
+  min-height: 0;
+  container: up-next / size;
+}
+.up-next.sb {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
 }
 .next-card {
+  height: auto;
+  min-height: 0;
+  align-self: start;
+}
+.up-next-card {
+  height: auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.next-card .slide {
-  height: auto;
-  aspect-ratio: 16/9;
-  border-radius: var(--r);
+.up-next-preview {
+  position: relative;
+  display: flex;
+  flex: none;
+  min-height: 0;
+  justify-content: center;
+  align-items: flex-start;
 }
-.nextmeta {
+.next-card .slide {
+  width: 100%;
+  height: auto;
+  flex: none;
+  aspect-ratio: 16/9;
+  border-radius: var(--radius-lg);
+}
+.up-next-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+.up-next-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
-.nextmeta .t {
+.up-next-name {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--color-text-primary);
   font-size: 14px;
   font-weight: 600;
+}
+.up-next-position {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.up-next-card .cap {
+  min-height: 1.4em;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.up-next-card .cap strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.up-next-deck-button {
+  width: 100%;
+  min-width: 0;
+}
+/* The preview takes the height left after title, caption and buttons (about 140px), from the
+   full card width down to a 120px floor (less when the panel is shorter than the title row
+   plus that); below that the buttons scroll. */
+.up-next-preview {
+  --up-next-w: clamp(
+    min(120px, calc((100cqh - 44px) * 16 / 9)),
+    calc((100cqh - 140px) * 16 / 9),
+    100%
+  );
+}
+.up-next-preview .slide {
+  width: var(--up-next-w);
+}
+.up-next-badge {
+  left: calc((100% - var(--up-next-w)) / 2 + 8px);
+}
+/* The badge would cover a preview this small; the tab already says Up next. */
+@container up-next (max-height: 100px) {
+  .up-next-badge {
+    display: none;
+  }
 }
 /* Until the first slide has decoded (e.g. coming from the end card) the card shows the
    placeholder, never the letterbox black; decoded layers are opaque and cover it. */
 .next-card .next-slide {
-  background: var(--placeholder);
+  background: var(--color-bg-tertiary);
 }
 /* Up next layers stack like the Program ones: the new slide covers the old one once decoded. */
 .next-card .next-layer {
@@ -1909,47 +1844,26 @@ main {
   opacity: 0;
 }
 .next-card[data-kind='slide'] .slide::after {
-  border: 2px solid var(--accent);
-}
-/* Caption sentences are prose: sans, wrapping at word boundaries. */
-.next-card .cap {
-  min-height: 1.4em;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-2);
-  text-wrap: pretty;
-}
-.next-card .cap strong {
-  font-weight: 600;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-.notes p {
-  font-size: 16px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-.notes p:empty::before {
-  content: 'No notes for this slide.';
-  color: var(--text-3);
+  /* Same dashed blue as Next in the Slide strip; solid accent means Live. */
+  border: 2px dashed var(--color-utility-blue-500);
 }
 
 /* strip: a timeline. Thumbnails on top, one 52px bar below. */
 footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 48px;
+  grid-template-rows: minmax(0, 1fr) 40px;
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: var(--panel);
+  background: var(--bc-card);
 }
 footer .empty {
   grid-column: 1 / -1;
   grid-row: 1 / -1;
   align-self: center;
   padding: 0 var(--pad);
-  color: var(--text-3);
+  color: var(--color-text-tertiary);
 }
 .strip-main {
   min-width: 0;
@@ -1997,10 +1911,10 @@ footer .empty {
   inset: 0;
   border-radius: var(--r-sm);
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--line-hi);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
 }
 .th:hover .im::after {
-  box-shadow: inset 0 0 0 1.5px var(--text-3);
+  box-shadow: inset 0 0 0 1.5px var(--color-text-tertiary);
 }
 .th[data-role='live'] .im::after,
 .th[data-role='frozen'] .im::after {
@@ -2010,7 +1924,7 @@ footer .empty {
   box-shadow: inset 0 0 0 2px var(--next-ring);
 }
 .th[data-role='pos'] .im::after {
-  box-shadow: inset 0 0 0 1.5px var(--text-2);
+  box-shadow: inset 0 0 0 1.5px var(--color-text-secondary);
 }
 .th:focus-visible {
   outline-offset: 2px;
@@ -2019,26 +1933,19 @@ footer .empty {
 .th .no {
   position: absolute;
   left: 6px;
-  bottom: 6px;
+  top: 6px;
   z-index: 1;
-  min-width: 20px;
-  height: 20px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0 4px;
+  min-height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
   border-radius: var(--r-sm);
   background: var(--chip);
   color: var(--chip-ink);
-  font: 600 12px / 1 var(--font-mono);
+  font: 600 12px / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
   pointer-events: none;
-}
-.th .tag {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  z-index: 1;
-  display: flex;
-  margin: 0;
 }
 /* Hidden slide and click count: bottom-right, away from the number. */
 .th .tg {
@@ -2075,15 +1982,15 @@ footer .empty {
   align-items: center;
   gap: 16px;
   min-width: 0;
-  padding: 0 var(--pad);
-  border-top: 1px solid var(--line);
-  font-size: 14px;
-  color: var(--text-2);
+  padding: 0 var(--pad) 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
 }
 .sbar .dn {
   min-width: 0;
   font-weight: 600;
-  color: var(--text);
+  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2091,8 +1998,9 @@ footer .empty {
 .sbar .count {
   flex: none;
   white-space: nowrap;
-  font: 400 12px var(--font-mono);
-  color: var(--text-3);
+  font: 400 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
 }
 .sbar .legend {
   flex: none;
@@ -2100,7 +2008,7 @@ footer .empty {
   display: flex;
   gap: 16px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 .sbar .legend i {
@@ -2113,7 +2021,49 @@ footer .empty {
   box-shadow: inset 0 0 0 2px var(--tally);
 }
 .sbar .legend .n i {
-  box-shadow: inset 0 0 0 2px var(--next-ring);
+  box-sizing: border-box;
+  border: 2px dashed var(--color-utility-blue-500);
+  box-shadow: none;
+}
+
+/* The side-column layout uses the same strip, with the timeline flowing down the panel. */
+@container (orientation: portrait) {
+  [data-testid='strip'] {
+    grid-template-rows: minmax(0, 1fr) 64px;
+  }
+  [data-testid='strip'] .thumbs {
+    flex-direction: column;
+    align-items: stretch;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: var(--pad);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  }
+  [data-testid='strip'] .th {
+    --th-w: min(100%, calc(100cqw - 32px));
+    flex: 0 0 auto;
+    width: var(--th-w);
+  }
+  [data-testid='strip'] .sbar {
+    gap: 8px;
+    flex-wrap: wrap;
+    align-content: center;
+    padding: 4px var(--pad);
+  }
+  [data-testid='strip'] .sbar .dn {
+    flex: 1;
+  }
+  [data-testid='strip'] .sbar .legend {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    gap: 8px;
+  }
+}
+
+[data-testid='strip'] .th[data-role='next'] .im::after {
+  border: 2px dashed var(--color-utility-blue-500);
+  box-shadow: none;
 }
 
 /* drop overlay (files dragged in from Explorer) */
@@ -2149,82 +2099,14 @@ footer .empty {
   }
 }
 
-/* behaviour wave: action error notice, save note, frozen on-air marks */
-.action-error .ph {
-  flex: none;
-  margin-top: 1px;
-}
-.action-error .txt {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.action-error [data-slot='button'] {
-  flex: none;
-}
-
-/* Update popover: anchored under the header at the right edge. Compact, at most 420px. */
-.update-banner > .ph {
-  margin-top: 2px;
-  color: var(--accent-ink);
-}
-.update-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.update-title {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.update-detail,
-.update-reason {
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.update-detail {
-  color: var(--text-2);
-}
-.update-reason {
-  font-weight: 600;
-}
-.update-more {
-  margin-top: 4px;
-}
-.update-notes-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-ink);
-}
-.update-notes-toggle:hover {
-  text-decoration: underline;
-}
-.update-notes-toggle svg {
-  transition: transform 0.15s var(--ease-out);
-}
-.update-notes-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
+/* Release notes list inside the update popover. */
 .update-notes {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-2);
 }
 .update-notes-line[data-kind='heading'] {
@@ -2235,40 +2117,6 @@ footer .empty {
   content: '•';
   margin-right: 6px;
   color: var(--text-3);
-}
-.update-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-}
-/* The three controls stay on one row at normal widths; they only wrap when the popover
-   itself becomes too narrow (a narrow right panel or a small window). */
-.update-actions {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-:root[data-reduce-motion] .update-notes-toggle svg {
-  transition: none;
-}
-.save-note {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 30;
-  padding: 8px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  color: var(--text);
-  font-size: 12px;
-  pointer-events: none;
-}
-.save-note:empty {
-  display: none;
 }
 /* Prepare window (PrepareView.tsx): toolbar, on-air banner, page preview in the canvas aspect. */
 .prepare {
@@ -2347,19 +2195,9 @@ footer .empty {
     display: block;
   }
 }
-.prepare-address input {
-  width: 100%;
-  height: var(--h-md);
-  padding: 0 12px;
-  font: 400 14px var(--font-mono);
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-}
-.prepare-address input:disabled {
-  color: var(--text-3);
-  border: 1px dashed var(--line-hi);
+/* The disabled toolbar button keeps a drawn outline (its ring is off). */
+.prepare-bar .prepare-icon:disabled {
+  border: 1px solid var(--line);
 }
 .prepare-more {
   position: relative;
@@ -2444,84 +2282,6 @@ footer .empty {
   gap: 8px;
   padding: 8px 16px 0;
 }
-.prepare-seg {
-  display: inline-flex;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  overflow: hidden;
-}
-.prepare-segbtn {
-  height: var(--h-sm);
-  min-width: 56px;
-  padding: 0 12px;
-  font: 600 14px var(--font-sans);
-  color: var(--text-2);
-  background: var(--panel);
-  border: 0;
-  cursor: pointer;
-}
-.prepare-segicon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 36px;
-  padding: 0;
-}
-.prepare-segpct {
-  min-width: 64px;
-  font-variant-numeric: tabular-nums;
-}
-.prepare-segbtn:disabled {
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-.prepare-segbtn + .prepare-segbtn {
-  border-left: 1px solid var(--edge);
-}
-.prepare-segbtn:hover {
-  background: var(--raised);
-}
-.prepare-segbtn:focus-visible,
-.prepare-togglebtn:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-/* Fit and Interact toggles: pressed = filled accent plus the word On, so state is not colour alone. */
-.prepare-togglebtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-sm);
-  padding: 0 12px;
-  font: 600 14px var(--font-sans);
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  cursor: pointer;
-  transition:
-    background-color 0.12s,
-    border-color 0.12s,
-    color 0.12s;
-}
-.prepare-togglebtn svg {
-  flex: none;
-}
-.prepare-togglebtn:hover:not(:disabled) {
-  background: var(--raised);
-}
-.prepare-togglebtn[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.prepare-togglebtn[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--accent-soft-hi);
-}
-.prepare-togglebtn:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
 .prepare-zoomlabel {
   display: inline-flex;
   align-items: center;
@@ -2535,12 +2295,6 @@ footer .empty {
 }
 .prepare-interact {
   margin-left: auto;
-}
-.prepare-togglestate {
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 12px;
 }
 .prepare-released {
   margin-left: 12px;
@@ -2561,55 +2315,11 @@ footer .empty {
   color: var(--text);
 }
 
-/* Web decks: status chip on the deck row (.pen Chip components: 24 high, 3px radius, icon 12).
-   Text plus a shape (spinner, check, triangle, pause bars); never red. Ready is the only
-   accent chip; Loading is a Line High outline, Error and HOLD a Text outline. */
-.deck .chip {
-  grid-column: 3;
-  grid-row: 2;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  font: 600 12px/1 var(--font-sans);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.deck .chip[data-kind='loading'] {
-  border-color: var(--line-hi);
-}
-.deck .chip[data-kind='ready'] {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-.deck .chip[data-kind='error'] {
-  border-color: var(--text);
-  color: var(--text);
-}
-.deck .chip[data-kind='hold'] {
-  border-color: var(--text);
-  color: var(--text);
-}
-
 /* Add web page / Edit URL: the box is components/ui/dialog.tsx; these are its parts. */
 .modal-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-.add-web .pop-error,
-.add-web .pop-status {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-.add-web .pop-error svg,
-.add-web .pop-status svg {
-  flex: none;
-  margin-top: 1px;
 }
 
 /* HOLD: the live page lost its connection. Same band as the action error, a pause icon. */
@@ -2618,237 +2328,15 @@ footer .empty {
   color: var(--bg);
 }
 
-/* Native slideshow: playback chip on the deck row, strip marks, step label, banner actions. */
-.deck .pb {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 8px;
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-sm);
-  font: 500 12px/1 var(--font-mono);
-  color: var(--text-2);
-  white-space: nowrap;
-}
-.deck .pb[data-engine='opening'] {
-  border-style: dashed;
-}
-.deck .pb[data-engine='ready'] {
-  border-color: var(--edge);
-  color: var(--text);
-}
-.deck .pb[data-engine='fallback'] {
-  border-width: 2px;
-  color: var(--text);
-  font-weight: 700;
-}
 .pgm-meta .stp {
   flex: none;
-  font: 500 14px var(--font-mono);
+  font: 500 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
-}
-.action-error .actions {
-  flex: none;
-  display: flex;
-  gap: 8px;
-}
-/* The chip may not widen the row: the slide count beside it would run under the options button. */
-.deck .sub {
-  min-width: 0;
-}
-.deck .pb {
-  max-width: 100%;
-  min-width: 0;
-  height: auto;
-  min-height: 18px;
-  padding-block: 2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: 1.2;
-}
-.deck .meta {
-  text-align: right;
-  min-width: 0;
 }
 
-/* Linux: what an imported PowerPoint file becomes */
-.import-format {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.import-format-label {
-  color: var(--text-2);
-  font-size: 12px;
-}
-.import-format p {
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-/* Settings dialog (the box is components/ui/dialog.tsx) */
-.set-head {
-  background: var(--panel);
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--pad);
-  height: 56px;
-  border-bottom: 1px solid var(--line);
-}
-.set-head h2 {
-  flex: none;
-  font-size: 16px;
-  font-weight: 600;
-}
-.set-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0 var(--pad);
-}
-.set-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: var(--pad) 0;
-  border-bottom: 1px solid var(--line);
-}
-.set-section:last-child {
-  border-bottom: 0;
-}
-.set-section h3 {
-  font-size: 14px;
-  font-weight: 600;
-}
-.set-section > .field {
-  margin-top: 8px;
-}
-.set-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.swatches {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.swatch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--h-md);
-  padding: 0 12px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--bg);
-  color: var(--text);
-  font-size: 14px;
-}
-.swatch:hover {
-  background: var(--raised);
-}
-.swatch[aria-checked='true'] {
-  border-color: var(--accent);
-  font-weight: 600;
-}
-.swatch .chip {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-round);
-  background: var(--sw);
-  box-shadow: inset 0 0 0 1px var(--sw-edge, transparent);
-}
-.custom-accent {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.custom-accent label {
-  font-size: 14px;
-  font-weight: 500;
-}
-.custom-accent input[type='color'] {
-  width: 48px;
-  height: var(--h-sm);
-  padding: 2px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--bg);
-}
-.about-brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding-top: 8px;
-  text-align: center;
-}
-.about-brand .brand-mark {
-  color: var(--text);
-}
-.about-name {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  color: var(--text);
-}
-.about-line {
-  font-size: 14px;
-  color: var(--text-2);
-}
-:root[data-reduce-motion] .swatch,
 :root[data-reduce-motion] .gear {
   transition: none;
-}
-
-/* A state tag or web chip sits at the right of row 2, opposite the sub line, so the name has
-   row 1 to itself and every row stays two lines tall. */
-.deck > .row-end,
-.deck > .stag,
-.deck > .chip {
-  grid-column: 3;
-  grid-row: 2;
-  justify-self: end;
-  align-self: center;
-  /* Taller than the sub line: the negative margin keeps row 2, and the row, as high as before. */
-  margin-block: -4px;
-}
-/* A web deck on air: state tag and chip side by side; the sub line gives way first. */
-.deck > .row-end {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-/* Playback format on a deck row: plain words in the sub line. Only the native engine state
-   (opening, ready, fallback) stays a chip. */
-.deck .pb:not([data-engine]) {
-  height: auto;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  font: 400 12px var(--font-sans);
-  color: var(--text-3);
-}
-.deck.live .pb:not([data-engine]),
-.deck.frozen .pb:not([data-engine]) {
-  display: none;
-}
-.deck .pb:not([data-engine])::before {
-  content: '\00b7';
-  margin-right: 8px;
-}
-.deck .sub {
-  flex-wrap: nowrap;
-  overflow: hidden;
-  white-space: nowrap;
 }
 
 /* Events home: the console stays mounted underneath (nothing on air changes) but cannot be
@@ -2864,438 +2352,12 @@ footer .empty {
   z-index: 5;
   overflow: auto;
   padding: 0 var(--pad) 64px;
-  background: var(--bg);
-}
-.hwrap {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: 24px 0 0;
-  display: grid;
-  gap: 24px;
-}
-.onair {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-height: 64px;
-  padding: 12px var(--pad);
-  background: var(--panel);
-  border-radius: var(--r-lg);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.onair [data-slot='button'] {
-  flex: none;
-  white-space: nowrap;
-}
-.onair .msg {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  margin-right: auto;
-}
-.onair .msg b {
-  font-size: 16px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.onair .msg i {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.toolbar [data-slot='button'] {
-  flex: none;
-}
-.bigsearch {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-  height: 36px; /* the Button's default height, beside it */
-  padding: 0 12px;
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  color: var(--text-2);
-}
-.bigsearch input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: transparent;
-  font: 14px var(--font-sans);
-  color: var(--text);
-  outline: none;
-}
-.bigsearch input::-webkit-search-cancel-button {
-  display: none;
-}
-.bigsearch:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.lhead {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.lright {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.evgrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-.evgrid.list {
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
-.ev {
-  display: grid;
-  grid-template-rows: 200px auto;
-  text-align: left;
-  padding: 0;
-  background: var(--panel);
-  border: 0;
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
-  overflow: hidden;
-  min-width: 0;
-}
-.ev:hover {
-  box-shadow:
-    var(--shadow-1),
-    0 0 0 1px var(--accent-soft-hi);
-}
-.ev[data-open='true'] {
-  box-shadow:
-    var(--shadow-1),
-    0 0 0 1px var(--line-hi);
-}
-.ev[data-live='true'] {
-  box-shadow: 0 0 0 1px var(--accent);
-}
-.evp {
-  background: var(--raised);
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  min-height: 0;
-}
-.evp .pv {
-  position: relative;
-  width: 100%;
-  max-width: 280px;
-  aspect-ratio: 16 / 9;
-  border-radius: var(--r-sm);
-  box-shadow: 0 0 0 1px var(--line-hi);
-  overflow: hidden;
-  background: var(--letterbox);
-}
-.evp .pv img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  display: block;
-}
-.evp .pv .n {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: var(--r-sm);
-  background: var(--chip);
-  color: var(--chip-ink);
-  font: 600 12px/1 var(--font-mono);
-}
-.evp .none {
-  display: grid;
-  justify-items: center;
-  color: var(--text-3);
-}
-.evf {
-  display: grid;
-  gap: 4px;
-  padding: 16px var(--pad);
-  min-width: 0;
-}
-.evf h3 {
-  font-size: 16px;
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.evf h3 .en {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-.evf p {
-  color: var(--text-3);
-  font-size: 12px;
-}
-/* Card wrapper: the card button and its More button are siblings (no nested buttons). */
-.evc {
-  position: relative;
-  display: grid;
-  min-width: 0;
-}
-.evmore {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  padding: 0;
-  display: inline-grid;
-  place-items: center;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  color: var(--text-2);
-}
-.evmore:hover,
-.evmore[aria-expanded='true'] {
-  background: var(--raised);
-  color: var(--text);
-}
-.evgrid.list .evmore {
-  top: 50%;
-  transform: translateY(-50%);
-}
-.evgrid.list .evf {
-  padding-right: calc(var(--h-sm) + 16px);
-}
-.evgrid.list .ev {
-  grid-template-rows: none;
-  grid-template-columns: 120px minmax(0, 1fr);
-}
-.evgrid.list .evp {
-  padding: 12px;
-}
-.evgrid.list .evp .pv .n {
-  display: none;
-}
-.evgrid.list .evf {
-  align-content: center;
-}
-.home .empty {
-  grid-column: 1 / -1;
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 40px 0;
-  text-align: center;
-  color: var(--text-2);
-}
-.home .empty p {
-  max-width: 40ch;
-  color: var(--text);
-  font: 600 16px/1.4 var(--font-sans);
-  letter-spacing: -0.015em;
-}
-.home .empty-tile {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  color: var(--text-2);
-  background: var(--raised);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-0);
-}
-.home .empty .row2 {
-  display: flex;
-  gap: 8px;
-}
-.home .keys {
-  color: var(--text-2);
-  font-size: 12px;
-  text-align: center;
-}
-/* Welcome (top of Home, as in the .pen): centred lockup over the Ground.
-   The only display-size type in the app; kicker is mono caps like a label. */
-.hero {
-  /* .pen Welcome hero: a 224px block with its content centred, and no gap before the next
-     block (the grid gap of .hwrap is taken back). */
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 10px;
-  min-height: 224px;
-  padding: 32px 0;
-  margin-bottom: -24px;
-}
-/* Events already exist: keep the lockup centred above them without pushing the first card off screen. */
-.hero.compact {
-  min-height: 0;
-  padding: 8px 0 4px;
-  margin-bottom: 0;
-}
-.hero-kicker {
-  margin: 0;
-  color: var(--text-3);
-  font: 600 12px/1 var(--font-mono);
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
-}
-.hero-title {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  margin: 0;
-  color: var(--text);
-  font: 600 64px/1.05 var(--font-sans);
-  letter-spacing: -0.025em;
-}
-/* Getting started: a resting card (1px ring), 14px/600 panel title, one open hint. */
-.guide {
-  padding: 16px var(--pad);
-  background: var(--panel);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
-}
-.guide-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 32px;
-}
-.guide-head h2 {
-  margin: 0;
-  color: var(--text);
-  font: 600 14px/1.3 var(--font-sans);
-}
-.guide-count {
-  margin-right: auto;
-  color: var(--text-3);
-  font-size: 12px;
-  font-weight: 500;
-}
-.guide-steps {
-  display: grid;
-  gap: 12px;
-  margin: 12px 0 0;
-  padding: 12px 0 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-.guide-step {
-  position: relative;
-  transition: color 0.12s;
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
-  gap: 8px;
-  align-items: start;
-}
-.guide-icon {
-  display: grid;
-  place-items: center;
-  height: 21px;
-  color: var(--text-3);
-}
-.guide-step[data-done='true'] .guide-icon {
-  color: var(--text);
-}
-.guide-name {
-  margin: 0;
-  color: var(--text);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.3;
-}
-.guide-step[data-done='true'] .guide-name {
-  color: var(--text-2);
-}
-.guide-hint {
-  margin: 4px 0 0;
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1.5;
-}
-/* Compact guide: one 52 px row with a 1px ring; the steps open below it for this view only. */
-.guide.compact {
-  padding: 0 var(--pad);
-  border-radius: var(--r-lg);
-  box-shadow: 0 0 0 1px var(--line);
-}
-.guide.compact .guide-head {
-  min-height: 52px;
-}
-.guide.compact .guide-count {
-  margin-right: 0;
-}
-.guide-next {
-  margin-right: auto;
-  min-width: 0;
-  color: var(--text-2);
-  font-size: 14px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.guide.compact .guide-steps {
-  margin-top: 0;
-  padding: 12px 0 16px;
-}
-
-/* Interact on the operator monitor (Program.tsx). The toggle follows the Prepare switch; the
-   2 px accent ring and the banner say the audience sees the clicks (accent = on air). */
-.pgm-interact-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--h-sm);
-  padding: 0 12px;
-  font: 600 14px var(--font-sans);
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-.pgm-interact-btn svg {
-  flex: none;
-}
-.pgm-interact-btn:hover {
-  background: var(--raised);
-}
-.pgm-interact-btn[aria-pressed='true'] {
-  color: var(--accent-ink);
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-.pgm-interact-btn[aria-pressed='true']:hover {
-  background: var(--accent-soft-hi);
+  /* Untitled neutrals only: the console's slightly blue tokens.css colours stay off Home. */
+  background: var(--color-bg-secondary_alt);
+  color: var(--color-text-primary);
 }
 .screen[data-interact='true'] {
-  box-shadow: 0 0 0 2px var(--tally);
+  box-shadow: 0 0 0 2px var(--color-border-brand);
 }
 /* Covers the picture while Interact is on: pointer, wheel and keys go to the live page. */
 .pgm-capture {
@@ -3307,32 +2369,6 @@ footer .empty {
 }
 .pgm-capture:focus-visible {
   outline-offset: -2px;
-}
-.pgm-interacting,
-.pgm-interact-note {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 var(--pad) 8px;
-  padding: 6px 12px;
-  border-radius: var(--r-sm);
-  font: 600 14px/1.3 var(--font-sans);
-  color: var(--text);
-}
-.pgm-interacting {
-  background: var(--raised-hi);
-  box-shadow: inset 0 0 0 1px var(--text);
-}
-.pgm-interacting svg {
-  flex: none;
-  color: var(--text);
-}
-.pgm-interact-note {
-  box-shadow: inset 0 0 0 1px var(--edge);
-}
-.pgm-interact-note svg {
-  flex: none;
 }
 
 .prepare-footer {
@@ -3349,6 +2385,9 @@ footer .empty {
 .decks {
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
+}
+.home {
+  scrollbar-color: var(--color-bg-quaternary) transparent;
 }
 
 /* After a pointer press the ring stays off buttons; Tab brings it back (main.tsx, operator only).
@@ -3382,6 +2421,22 @@ button > svg,
   }
   :root:not([data-reduce-motion]) .th .im::after {
     transition: box-shadow 0.15s var(--ease-out);
+  }
+  /* A thumbnail that arrives (new slide, another deck) fades in; a removed one goes at once. */
+  :root:not([data-reduce-motion]) .th {
+    animation: bc-fade-in 0.15s var(--ease-out);
+  }
+  /* Tab switch: the panel body fades in. Never the Program panel (it holds the monitor).
+     dockview keeps every panel mounted and hides it with an inline `visibility`. */
+  :root:not([data-reduce-motion])
+    .dv-render-overlay:not([style*='visibility: hidden'])
+    > *:not(.program):not(:has(.program)) {
+    animation: bc-fade-in 0.15s var(--ease-out);
+  }
+  @keyframes bc-fade-in {
+    from {
+      opacity: 0;
+    }
   }
   @keyframes tag-in {
     from {
@@ -3435,35 +2490,6 @@ button > svg,
 /* First-run tour (plan 2026-11-06-app-tour). Three cards over a scrim, then three spotlights on
    the real controls. The ring is Text ink, never the accent (the accent is for on-air and next).
    Dialog spec for the cards: Panel, 1px Line High, 6px radius, the pop shadow. */
-.tour-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 45;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-}
-.tour-card {
-  width: min(560px, 100%);
-  padding: 24px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-}
-.tour-title {
-  margin: 0 0 8px;
-  font: 600 16px/1.3 var(--font-sans);
-  letter-spacing: -0.015em;
-}
-.tour-body,
-.tour-tip-body {
-  margin: 0 0 16px;
-  font: 400 14px/1.5 var(--font-sans);
-  color: var(--text-2);
-}
 .tour-spot {
   position: fixed;
   inset: 0;
@@ -3479,39 +2505,6 @@ button > svg,
 }
 .tour-ring-plain {
   box-shadow: none;
-}
-.tour-tip {
-  position: fixed;
-  width: 320px;
-  padding: 16px 20px;
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r-lg);
-  box-shadow: var(--pop-shadow);
-  pointer-events: auto;
-}
-.tour-count {
-  margin: 0 0 6px;
-  font: 500 12px/1 var(--font-mono);
-  color: var(--text-3);
-}
-.tour-tip-title {
-  margin: 0 0 6px;
-  font: 600 16px/1.3 var(--font-sans);
-  letter-spacing: -0.015em;
-}
-.tour-tip-body {
-  margin-bottom: 12px;
-  font-size: 14px;
-}
-.tour-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.tour-spacer {
-  flex: 1;
 }
 /* About: the update block sits between the powered-by line and the tour action. */
 .about-update {
@@ -3551,24 +2544,6 @@ button > svg,
   font-weight: 600;
   color: var(--text);
 }
-.about-actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 16px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion]) .tour-card,
-  :root:not([data-reduce-motion]) .tour-tip {
-    animation: tour-in 0.18s var(--ease-out) both;
-  }
-}
-@keyframes tour-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 /* Powered by DigiOH (About): the colour logo on light, the white one on dark. */
 .about-powered {
   display: flex;
@@ -3593,154 +2568,6 @@ button > svg,
   display: block;
 }
 
-/* New event: Canvas (custom size fields) and Outputs (one switch per row). */
-.ne-custom {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: center;
-  gap: 8px;
-}
-.ne-custom .px {
-  color: var(--text-3);
-  font: 400 12px var(--font-mono);
-}
-.ne-label {
-  font-size: 12px;
-  font-weight: 500;
-}
-.ne-outputs {
-  display: grid;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-.ne-output {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: var(--h-md);
-  padding: 0 12px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.ne-output + .ne-output {
-  border-top: 1px solid var(--line);
-}
-
-/* New event: optional decks. A quiet dashed well; the list below it scrolls on its own. */
-.ne-drop {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  padding: 16px 12px;
-  border: 1px dashed var(--line-hi);
-  border-radius: var(--r);
-  color: var(--text-2);
-  text-align: center;
-}
-.ne-drop.over {
-  border-color: var(--text);
-  background: var(--raised);
-  color: var(--text);
-}
-.ne-drop p {
-  max-width: 36ch;
-  font-size: 12px;
-}
-.ne-drop-actions {
-  display: flex;
-  gap: 8px;
-}
-.ne-files {
-  display: grid;
-  gap: 2px;
-  max-height: 160px;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-.ne-files li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  padding: 0 4px 0 8px;
-  border-radius: var(--r-sm);
-  background: var(--raised);
-  font-size: 12px;
-}
-.ne-file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ne-file-x {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-sm);
-  color: var(--text-2);
-}
-.ne-file-x:hover:not(:disabled) {
-  background: var(--raised-hi);
-  color: var(--text);
-}
-
-/* Zoom controls (ZoomControls.tsx): buttons and a hint; wraps when narrow. */
-.pgm-zoom {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px 20px;
-  padding: 8px var(--pad);
-  color: var(--text-2);
-}
-.pgm-zoom-row,
-.pgm-zoom-pad {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.pgm-zoom-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  padding: 0;
-  color: var(--text-2);
-  background: var(--panel);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-.pgm-zoom-btn:hover:not(:disabled) {
-  background: var(--raised);
-}
-.pgm-zoom-btn:disabled {
-  color: var(--text-3);
-  border-color: var(--line-hi);
-  opacity: 0.55;
-  cursor: default;
-}
-.pgm-zoom-scale {
-  min-width: 48px;
-  text-align: center;
-  color: var(--text);
-  font: 600 14px/1 var(--font-mono);
-}
-.pgm-zoom-hint {
-  color: var(--text-3);
-  font-size: 12px;
-}
 /* Zoomed monitor: drag to pan. */
 .screen[data-zoomed='true'] {
   cursor: grab;
@@ -3748,78 +2575,6 @@ button > svg,
 }
 .screen[data-zoomed='true'][data-panning='true'] {
   cursor: grabbing;
-}
-@media (max-width: 559px) {
-  .pgm-zoom {
-    flex-direction: column;
-  }
-}
-/* Short windows: the monitor takes the height. The zoom controls float over the bottom of the
-   picture and show on hover or keyboard focus (they stay clickable, a hand over the picture
-   has already revealed them); the chrome rows are one notch smaller. */
-@media (max-height: 760px) {
-  .ptitle {
-    height: 44px;
-  }
-  .program {
-    --meta-h: 32px;
-  }
-  .pgm-zoom {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 5;
-    padding: 6px var(--pad);
-    background: color-mix(in srgb, var(--panel) 88%, transparent);
-    opacity: 0;
-  }
-  .pgm-monitor:hover .pgm-zoom,
-  .pgm-zoom:focus-within {
-    opacity: 1;
-  }
-  .pgm-zoom-hint {
-    display: none;
-  }
-}
-
-/* Program sound meter (AudioMeter.tsx): a thin bar in the transport row, left of the sound buttons. */
-.ameter {
-  flex: none;
-  /* Track and word share one cell: muting never changes the width or height of the bar. */
-  display: inline-grid;
-  place-items: center;
-  margin-right: 4px;
-}
-.ameter > * {
-  grid-area: 1 / 1;
-}
-.ameter-track {
-  display: block;
-  width: 72px;
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--raised-hi);
-}
-.ameter-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: left center;
-}
-/* Muted: a hatched track with the word on it, so it never depends on colour. */
-.ameter[data-state='muted'] .ameter-track {
-  background: repeating-linear-gradient(135deg, var(--raised-hi) 0 3px, var(--line-hi) 3px 6px);
-}
-.ameter-note {
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: var(--panel);
-  font: 600 11px/1 var(--font-sans);
-  color: var(--text-2);
 }
 
 /* Program zone meter (ZoneMeter.tsx): RMS bar by dBFS zone, held-peak line, scale, CLIP light. */
@@ -3904,34 +2659,33 @@ button > svg,
 .zmeter[data-muted='true'] .zmeter-bar {
   background: repeating-linear-gradient(135deg, var(--raised-hi) 0 3px, var(--line-hi) 3px 6px);
 }
-/* Upright meter beside a fader: number on top, bar and scale at the rail height, CLIP and note below. */
+/* Upright meter beside a fader (Console boards): an 8 px bar and the dBFS scale at the rail
+   height. The held-peak number and the note live in the aria-valuetext (and the strip tag); CLIP
+   rides above the bar, in the strip's tag row. */
 .zmeter[data-orient='v'] {
+  position: relative;
   display: grid;
-  grid-template-columns: 14px 34px;
-  grid-template-rows: var(--top-h) var(--rail-h) auto auto;
+  grid-template-columns: 8px 24px;
+  grid-template-rows: var(--rail-h);
   column-gap: 4px;
-  row-gap: 4px;
   min-width: 0;
-  width: 52px;
+  width: 36px;
+  margin-block: 8px;
 }
 .zmeter[data-orient='v'] .zmeter-main {
   display: contents;
 }
-.zmeter[data-orient='v'] .zmeter-num {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  align-self: start;
-  min-width: 0;
-  text-align: left;
-}
-.zmeter[data-orient='v'] .zmeter-unit {
+.zmeter[data-orient='v'] .zmeter-num,
+.zmeter[data-orient='v'] .zmeter-unit,
+.zmeter[data-orient='v'] .zmeter-note {
   display: none;
 }
 .zmeter[data-orient='v'] .zmeter-bar {
   grid-column: 1;
-  grid-row: 2;
-  width: 14px;
+  grid-row: 1;
+  width: 8px;
   height: 100%;
+  background: var(--color-bg-quaternary);
 }
 .zmeter[data-orient='v'] .zmeter-fill {
   transform-origin: bottom center;
@@ -3952,10 +2706,20 @@ button > svg,
   width: auto;
   height: 1px;
 }
+.zmeter[data-orient='v'][data-muted='true'] .zmeter-bar {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-bg-quaternary) 0 3px,
+    var(--color-border-secondary) 3px 6px
+  );
+}
 .zmeter[data-orient='v'] .zmeter-scale {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 1;
   height: 100%;
+  font: 400 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
 }
 .zmeter[data-orient='v'] .zmeter-scale span,
 .zmeter[data-orient='v'] .zmeter-scale span[data-end] {
@@ -3968,14 +2732,11 @@ button > svg,
   transform: none;
 }
 .zmeter[data-orient='v'] .zmeter-clip {
-  grid-column: 1 / -1;
-  grid-row: 3;
-}
-.zmeter[data-orient='v'] .zmeter-note {
-  grid-column: 1 / -1;
-  grid-row: 4;
-  min-height: 12px;
-  white-space: nowrap;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  padding: 1px 5px;
+  font-size: 10px;
 }
 .zmeter-scale {
   position: relative;
@@ -4014,137 +2775,112 @@ button > svg,
   color: var(--zone-clip-ink);
 }
 
-/* Audio mixer (AudioMixer.tsx): Master strip fixed left, deck strips scroll sideways. */
+/* Audio mixer (AudioMixer.tsx): flat strips as on the Console boards. Master fixed at the left,
+   a hairline, then one strip per deck scrolling sideways only. The rail takes the panel height
+   (container query), so nothing clips vertically; a very short panel scrolls the panel. */
 .mixer {
-  --rail-h: clamp(120px, 22vh, 220px);
-  --top-h: 34px;
+  --rail-h: clamp(72px, calc(100cqh - 216px), 250px);
+  container: mixer / size;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  height: 100%;
   min-height: 0;
-  padding: 12px;
+  padding: 8px 12px;
 }
 .mixer-body {
   display: flex;
   flex: 1;
-  gap: 12px;
   min-height: 0;
+}
+.mixer-divider {
+  flex: none;
+  width: 1px;
+  margin: 8px 8px 8px 4px;
+  background: var(--color-border-secondary);
 }
 .mixer-decks {
   display: flex;
   flex: 1;
-  gap: 8px;
+  align-items: flex-start;
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+/* A short panel keeps the rail usable: only the 0 and target marks of the scale stay. */
+@container mixer (max-height: 359px) {
+  .zmeter[data-orient='v'] .zmeter-scale span:not([data-end='hi']):not([data-target='true']) {
+    display: none;
+  }
 }
 .mstrip {
   display: flex;
   flex: none;
   flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  width: 124px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
-}
-.mstrip.master {
-  width: 124px;
-  border-color: var(--line-hi);
-}
-.mstrip[data-on-air='true'] {
-  border-color: var(--accent);
-}
-.mstrip[data-dim='true'] .mfader,
-.mstrip[data-dim='true'] .mstrip-name {
-  opacity: 0.55;
-}
-.mstrip-main {
-  display: flex;
+  align-items: center;
   gap: 6px;
-  justify-content: center;
-  align-items: flex-start;
+  width: 72px;
+  padding: 8px 0;
 }
 .mstrip-name {
+  display: -webkit-box;
+  align-self: stretch;
+  height: 32px;
   margin: 0;
   overflow: hidden;
-  font: 600 14px/1.3 var(--font-sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  padding-top: 0;
+  font: 600 12px/16px var(--font-sans);
+  text-align: center;
+  word-break: break-word;
+  color: var(--color-text-secondary);
+}
+.mstrip-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 32px; /* two lines in every strip so the rails line up */
 }
 .mstrip-tag {
-  min-height: 12px;
-  font: 600 12px/1 var(--font-mono);
-  color: var(--text-3);
+  min-height: 16px;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--color-text-tertiary);
 }
 .mstrip[data-on-air='true'] .mstrip-tag {
   color: var(--accent-ink);
 }
 .mstrip-btns {
   display: flex;
-  gap: 8px;
-}
-.mstrip-m {
-  min-width: var(--h-sm);
-  padding: 0 8px;
+  gap: 4px;
 }
 .mixer-note {
   margin: 0;
   font: 400 12px/1.4 var(--font-sans);
-  color: var(--text-2);
+  color: var(--color-text-tertiary);
 }
 .mfader {
   display: flex;
-  flex: 1;
-  height: calc(var(--top-h) + var(--rail-h));
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
-.mfader-num {
-  font: 600 14px/1 var(--font-mono);
-  color: var(--text);
+.mfader .level-num.mfader-num {
+  width: auto;
+  font: 600 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-primary);
 }
 .mfader-num:has(input:disabled) {
-  color: var(--text-3);
+  color: var(--color-text-tertiary);
 }
 .mfader-db {
-  font: 400 12px/1 var(--font-mono);
-  color: var(--text-3);
-}
-/* A definite height: the vertical range sizes itself from it. */
-.mfader-rail {
-  position: relative;
-  display: flex;
-  flex: none;
-  justify-content: center;
-  width: 100%;
-  height: var(--rail-h);
-  margin-top: auto;
-}
-.mfader-detent {
-  position: absolute;
-  left: 50%;
-  width: 28px;
-  height: 2px;
-  margin-bottom: -1px;
-  transform: translateX(-50%);
-  background: var(--text-2);
-}
-.mfader-range {
-  width: 20px;
-  height: 100%;
+  font: 400 12px/18px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
 }
 
-/* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
-.view-chip {
-  flex: none;
-  width: var(--h-sm);
-  padding: 0;
-  justify-content: center;
-}
 .view-confirm {
   display: flex;
   flex-direction: column;
@@ -4160,13 +2896,6 @@ button > svg,
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-}
-/* The View chip takes 36 px of the header: under 1280 it sits close to the clicker chip and an
-   event tab may shrink to 96 px (the tab list and the on-air tab still fit side by side). */
-@media (max-width: 1279px) {
-  .view-chip {
-    margin-left: -4px;
-  }
 }
 
 /* Layouts dialog: the text is short. */

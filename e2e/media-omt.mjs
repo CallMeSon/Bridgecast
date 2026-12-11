@@ -2,6 +2,8 @@
 // plays it on the clock either way (it never needs an output window). Also a clip bigger than
 // one range chunk with its moov atom at the end (no faststart), as cameras and exporters write.
 // Run: npm run test:e2e:media-omt  (needs ffmpeg on PATH, else skips; PPT_CLIP=<mp4> to use a given clip)
+//      --real-media (part of test:e2e:all): the owner's Video Test.mp4, from BRIDGECAST_TEST_MEDIA
+//      or C:/bridgecast-test-media
 import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -19,7 +21,11 @@ function check(cond, msg) {
   console.log(`ok - ${msg}`)
 }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-media-omt-'))
-let mp4 = process.env.PPT_CLIP
+const real = process.argv.includes('--real-media')
+let mp4 = real
+  ? path.join(process.env.BRIDGECAST_TEST_MEDIA ?? 'C:/bridgecast-test-media', 'Video Test.mp4')
+  : process.env.PPT_CLIP
+if (real) check(fs.existsSync(mp4), `the real test video exists (${mp4})`)
 if (!mp4) {
   mp4 = path.join(tmp, 'clip.mp4')
   const r = spawnSync(
@@ -165,7 +171,11 @@ async function scenario(omtOn) {
       }
       return meter()
     }
-    const base = await waitMeter((m) => m.state === 'live')
+    // A narrow transport bar keeps the meter, Monitor and Mute inside the Sound popover.
+    const sound = win.getByTestId('transport-sound-trigger')
+    if (await sound.isVisible()) await sound.click()
+    // The owner's video is silent for its first 6 s.
+    const base = await waitMeter((m) => m.state === 'live', real ? 20_000 : 5000)
     check(base?.state === 'live', `${what}: the level meter moves with the video sound`)
     check(base.vmuted === false, `${what}: the operator <video> is not muted at the element`)
     if (omtOn) {
@@ -193,10 +203,10 @@ async function scenario(omtOn) {
     const boxes = () =>
       win.evaluate(() =>
         [...document.querySelectorAll('.transport *')]
-          .filter((el) => el.getClientRects().length && el.className !== 'ameter-note')
+          .filter((el) => el.getClientRects().length && !el.matches('.ameter-note, .ameter-fill'))
           .map((el) => {
             const r = el.getBoundingClientRect()
-            return [el.className, r.x, r.y, r.width, r.height].join(' ')
+            return [r.x, r.y, r.width, r.height].join(' ')
           })
           .join('|')
       )

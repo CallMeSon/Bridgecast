@@ -2,7 +2,13 @@ import type { DeckMeta, EventMeta, EventSummary, Playback } from './types'
 import type { OrderItem } from './sections'
 import type { Action, ProgramState } from './program'
 import type { NdiSettings, NdiStatus, OmtSettings, OmtStatus } from './omt'
-import type { AudioSettings, HdmiSettings, PptImportFormat, Settings } from './settings'
+import type {
+  AudioSettings,
+  HdmiSettings,
+  HeaderButtonId,
+  PptImportFormat,
+  Settings
+} from './settings'
 import type { DisplayInfo } from './displays'
 import type { Canvas, DeckFit } from './canvas'
 import type { NewEventOptions } from './event-outputs'
@@ -28,6 +34,8 @@ export const Invoke = {
   eventsSelect: 'events:select',
   eventsSummaries: 'events:summaries',
   eventsSetArchived: 'events:setArchived',
+  eventsDelete: 'events:delete',
+  headerSetHidden: 'header:setHidden',
   decksList: 'decks:list',
   decksImport: 'decks:import',
   decksAddRendered: 'decks:addRendered',
@@ -271,6 +279,8 @@ export interface InvokeMap {
   'events:summaries': { args: []; result: EventSummary[] }
   /** Refused while that event holds the output (something on air). */
   'events:setArchived': { args: [eventId: string, archived: boolean]; result: EventMeta }
+  'events:delete': { args: [eventId: string]; result: ProgramState }
+  'header:setHidden': { args: [hidden: HeaderButtonId[]]; result: Settings }
   'decks:list': { args: [eventId: string]; result: DeckMeta[] }
   'decks:import': { args: [eventId: string, files: ImportRequest[]]; result: void }
   'decks:addRendered': { args: [eventId: string, payload: RenderedDeck]; result: DeckMeta }
@@ -513,6 +523,10 @@ export interface Api {
   /** Machine default canvas size; validated in main. */
   setDefaultCanvas(canvas: Canvas): Promise<Settings>
   setImportFormat(format: PptImportFormat): Promise<Settings>
+  /** Which console header buttons are hidden (see Settings.headerHidden). */
+  setHeaderHidden(hidden: HeaderButtonId[]): Promise<Settings>
+  /** Deletes the event and its files; refused while it is on the output. */
+  deleteEvent(eventId: string): Promise<ProgramState>
   /** Set the event's KV image from an absolute path (`pathForFile`); validated in main. */
   setKv(eventId: string, path: string): Promise<EventMeta>
   clearKv(eventId: string): Promise<EventMeta>

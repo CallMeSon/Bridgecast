@@ -1,7 +1,6 @@
-import { CircleAlert, X } from 'lucide-react'
-import { AlertAction, AlertDescription, AlertTitle } from './ui/alert'
-import { Button } from './ui/button'
 import { AnimatePresence } from 'motion/react'
+import { AlertCircle } from './icons'
+import { BANNER_PLACE } from './ui-v2/patterns/alert'
 import { MotionAlert } from './ui/motion'
 import { BANNER } from './ui/motion-look'
 
@@ -23,23 +22,14 @@ export function ActionError({
         <MotionAlert
           key="action-error"
           {...BANNER}
-          variant="banner"
-          className="action-error"
-          role="alert"
+          className={BANNER_PLACE}
           data-testid="action-error"
-        >
-          <CircleAlert className="ph" size={20} />
-          <div className="txt">
-            <AlertTitle>Action failed. Program did not change.</AlertTitle>
-            <AlertDescription>{message}</AlertDescription>
-          </div>
-          <AlertAction>
-            <Button variant="outline" size="sm" aria-label="Dismiss error" onClick={onDismiss}>
-              <X size={14} />
-              Dismiss
-            </Button>
-          </AlertAction>
-        </MotionAlert>
+          icon={AlertCircle}
+          title="Action failed. Program did not change."
+          description={message}
+          onDismiss={onDismiss}
+          dismissLabel="Dismiss error"
+        />
       )}
     </AnimatePresence>
   )
@@ -48,7 +38,12 @@ export function ActionError({
 /** Short, non-blocking confirmation ("KV saved"); the region exists before its text changes. */
 export function SaveNote({ text }: { text: string }): React.JSX.Element {
   return (
-    <div className="save-note" role="status" aria-live="polite" data-testid="save-note">
+    <div
+      className="pointer-events-none fixed right-4 bottom-4 z-30 rounded-xl bg-primary_alt px-4 py-3 text-sm font-semibold text-primary shadow-lg ring-1 ring-secondary_alt ring-inset empty:hidden"
+      role="status"
+      aria-live="polite"
+      data-testid="save-note"
+    >
       {text}
     </div>
   )

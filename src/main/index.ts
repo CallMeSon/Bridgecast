@@ -104,6 +104,8 @@ import {
   mergeAudio,
   sanitizeAudio,
   sanitizePptImportFormat,
+  sanitizeHeaderHidden,
+  type HeaderButtonId,
   sanitizeSettings,
   type AudioSettings,
   type HdmiSettings,
@@ -535,6 +537,14 @@ function registerIpc(
       throw new Error('This event is on air. Take a slide of another event, then archive it.')
     }
     return lib.setArchived(eventId, archived)
+  })
+  handle(Invoke.eventsDelete, (eventId) => {
+    assertString(eventId, 'Event ID')
+    const deckIds = lib.listEvents().find((e) => e.id === eventId)?.deckIds ?? []
+    const next = state.removeEvent(eventId)
+    for (const id of deckIds) if (lib.eventOfDeck(id) === null) editor.forget(id)
+    syncWeb()
+    return next
   })
   handle(Invoke.decksList, (eventId) => {
     assertString(eventId, 'Event ID')
@@ -990,6 +1000,9 @@ function registerIpc(
   })
   handle(Invoke.importSetFormat, (format) =>
     settings.savePptImportFormat(sanitizePptImportFormat(format))
+  )
+  handle(Invoke.headerSetHidden, (hidden) =>
+    settings.saveHeaderHidden(sanitizeHeaderHidden(hidden))
   )
   handle(Invoke.kvSet, (eventId, file) => {
     assertString(eventId, 'Event ID')
@@ -1605,6 +1618,10 @@ class SettingsStore {
     return this.save({ ...this.settings, canvas })
   }
 
+  saveHeaderHidden(headerHidden: HeaderButtonId[]): Settings {
+    return this.save({ ...this.settings, headerHidden })
+  }
+
   saveWebChrome(webChrome: boolean): Settings {
     return this.save({ ...this.settings, webChrome })
   }
@@ -1810,7 +1827,14 @@ function createSlideShow(
       }
     },
     undefined,
-    canCapture
+    canCapture,
+    () => {
+      const d = screen.getPrimaryDisplay()
+      return {
+        width: Math.round(d.size.width * d.scaleFactor),
+        height: Math.round(d.size.height * d.scaleFactor)
+      }
+    }
   )
   if (process.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptEngine', {
@@ -1897,7 +1921,6 @@ function sendRectOf(lib: Library, sendContentOnly: boolean, s: ProgramState): Co
     deck.source !== 'image'
   )
     return whole
-  if ((shown.playback ?? playbackOf(deck)) === 'native') return whole
   return contentRect(s.canvas, { width: deck.width, height: deck.height }, shown.fit ?? 'fit')
 }
 

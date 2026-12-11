@@ -170,8 +170,8 @@ function isTyping(target: EventTarget | null): boolean {
   } | null
   if (!el) return false
   // Panels marked data-no-shortcuts (the output popover) own the keyboard: Space
-  // there toggles a switch, it must not take the next slide live.
-  if (el.closest?.('[data-no-shortcuts]')) return true
+  // there toggles a switch, it must not take the next slide live. So does an open list.
+  if (el.closest?.('[data-no-shortcuts]') || el.closest?.('[role=listbox]')) return true
   const tag = (el.tagName ?? '').toUpperCase()
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable
 }
@@ -312,6 +312,8 @@ export type OutputMedia =
       poster: string
       paused: boolean
       take: number
+      /** A slide show window takes the deck's fit; a web page has the canvas size. */
+      fit?: DeckFit
     }
 
 /**
@@ -347,7 +349,8 @@ export function outputSource(s: ProgramState, posterVersion = 0): OutputMedia | 
       deckId: s.shown.deckId,
       poster: posterWithVersion(slideUrl(s.shown.deckId, s.shown.file), posterVersion),
       paused: s.frozen,
-      take: s.take
+      take: s.take,
+      fit: s.shown.fit ?? 'fit'
     }
   }
   if (s.shown) {
@@ -479,7 +482,7 @@ export function deckSoundLabel(a: DeckAudio | undefined): string | null {
 }
 
 /** Short confirmations shown in a polite live region. */
-export const SAVED = { kv: 'KV saved', order: 'Order saved' } as const
+export const SAVED = { kv: 'Key visual saved', order: 'Order saved' } as const
 
 /** What the Prepare banner says: this web deck is not on air, is on air, or is on air and frozen. */
 export type PrepareBanner = 'idle' | 'live' | 'frozen'

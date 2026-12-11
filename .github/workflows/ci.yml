@@ -1,8 +1,9 @@
 # The gate for main, Windows first (Windows is the shipping platform).
-# `check-windows` runs first: feature inventory, typecheck, unit tests, lint and every e2e suite
-# in test:e2e:all with fakes for PowerPoint, OMT and NDI. `check` (Linux, xvfb) starts only after
+# `check-windows` runs first: feature inventory, typecheck, unit tests, lint and the e2e suites in
+# test:e2e:ci with fakes for PowerPoint, OMT and NDI. `check` (Linux, xvfb) starts only after
 # `check-windows` succeeded on the same commit, so a Windows failure skips Linux.
 # Runs on pull requests and by hand only, not on push to main. Require both `check-windows` and `check` in branch protection. macOS stays manual (mac.yml).
+# The real-media run (test:e2e:all) is local, on the owner's Windows PC.
 name: CI
 
 on:
@@ -39,14 +40,11 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: E2E
-        # The show journey is left out on windows-latest: importing PowerPoint there needs
-        # PowerPoint (COM), which the runner does not have. It runs in the Linux job (with
-        # LibreOffice) and on the owner's Windows PC with real PowerPoint (see the PR).
         env:
           PPT_ENGINE_FAKE: '1'
           PPT_OMT_FAKE: '1'
           PPT_NDI_FAKE: '1'
-        run: npm run test:e2e:all:windows
+        run: npm run test:e2e:ci
 
   check:
     needs: check-windows
@@ -76,4 +74,4 @@ jobs:
         # A larger screen than the biggest window the layout suite asks for (2560x1440), and a
         # window manager: without one no window ever has focus and popovers close under the tests.
         run: |
-          xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:all'
+          xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:ci'

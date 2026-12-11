@@ -1,14 +1,16 @@
 import { useState } from 'react'
-import { ChevronDown, CircleAlert, CircleCheck, Download } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
 import type { ReleaseNotesLine } from '../../../shared/update'
 import type { UpdateView } from '../update-ui'
+import { AlertCircle, CheckCircle, ChevronDown, Download01 } from './icons'
 import { ReleaseNotes } from './ReleaseNotes'
-import { AlertDescription, AlertTitle } from './ui/alert'
-import { AnimatePresence } from 'motion/react'
-import { MotionAlert } from './ui/motion'
+import { Button } from './ui-v2/base/buttons/button'
+import { ProgressBarBase } from './ui-v2/base/progress-indicators/progress-indicators'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { cx } from './ui-v2/cx'
+import { MotionNotification } from './ui/motion'
 import { BANNER } from './ui/motion-look'
-import { Button } from './ui/button'
-import { Progress } from './ui/progress'
+import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 
 /**
  * One banner per update version, shown under the header. It never takes focus:
@@ -41,88 +43,99 @@ function UpdateBannerBody({
   onSkip
 }: Props & { banner: NonNullable<UpdateView['banner']> }): React.JSX.Element {
   const [showNotes, setShowNotes] = useState(false)
-  const Icon =
+  const icon =
     view.progress !== null
-      ? Download
+      ? Download01
       : banner.primary?.action === 'retry'
-        ? CircleAlert
-        : CircleCheck
+        ? AlertCircle
+        : CheckCircle
+  const progress =
+    view.progress === null ? null : Math.max(0, Math.min(100, Math.round(view.progress)))
   return (
-    <MotionAlert
+    <MotionNotification
       {...BANNER}
-      variant="popover"
-      className="update-banner"
+      // Anchored under the header at the right edge; scrolls rather than leaving the window.
+      className="absolute top-[calc(100%+8px)] right-2 z-20 w-[min(420px,calc(100vw-16px))] max-w-none"
       role="status"
       data-testid="update-banner"
       data-update-ui
-    >
-      <Icon className="ph" size={20} aria-hidden="true" />
-      <div className="update-copy">
-        <AlertTitle className="update-title">{banner.title}</AlertTitle>
-        <AlertDescription className="update-detail">{banner.detail}</AlertDescription>
-        {banner.primaryDisabledReason && (
-          <span className="update-reason" data-testid="update-on-air-reason">
-            {banner.primaryDisabledReason}
-          </span>
-        )}
-        {notes.length > 0 && (
-          <div className="update-more">
-            <button
-              type="button"
-              className="update-notes-toggle"
-              aria-expanded={showNotes}
-              onClick={() => setShowNotes((v) => !v)}
+      tone="brand"
+      icon={icon}
+      title={banner.title}
+      description={banner.detail}
+      actions={
+        <>
+          {banner.primary && (
+            <Button
+              size="sm"
+              data-testid="update-primary"
+              isDisabled={!!banner.primaryDisabledReason}
+              onPressStart={headerPressStart}
+              onPress={headerPress(onAction)}
             >
-              <ChevronDown size={12} aria-hidden="true" />
-              What&apos;s new
-            </button>
-            {showNotes && <ReleaseNotes lines={notes} />}
-          </div>
-        )}
-      </div>
-      {view.progress !== null && (
-        <Progress
-          className="update-progress"
-          value={Math.max(0, Math.min(100, Math.round(view.progress)))}
-          aria-label="Download progress"
-        />
+              {banner.primary.label}
+            </Button>
+          )}
+          {banner.showLater && (
+            <ButtonWithTooltip
+              color="secondary"
+              size="sm"
+              data-testid="update-later"
+              tooltip="Hide this banner. The update stays ready and installs when you close Bridgecast with nothing on air."
+              onPressStart={headerPressStart}
+              onPress={headerPress(onLater)}
+            >
+              Later
+            </ButtonWithTooltip>
+          )}
+          {banner.showSkip && (
+            <ButtonWithTooltip
+              color="tertiary"
+              size="sm"
+              data-testid="update-skip"
+              tooltip="Never install this version. Check for updates in Settings brings it back."
+              onPressStart={headerPressStart}
+              onPress={headerPress(onSkip)}
+            >
+              Skip this version
+            </ButtonWithTooltip>
+          )}
+        </>
+      }
+    >
+      {banner.primaryDisabledReason && (
+        <span className="text-sm font-semibold text-primary" data-testid="update-on-air-reason">
+          {banner.primaryDisabledReason}
+        </span>
       )}
-      <div className="update-actions">
-        {banner.primary && (
+      {progress !== null && (
+        <div className="mt-1 flex items-center gap-3">
+          <ProgressBarBase value={progress} />
+          <span className="text-sm font-medium text-secondary tabular-nums">{progress}%</span>
+        </div>
+      )}
+      {notes.length > 0 && (
+        <div className="mt-1">
           <Button
-            variant="default"
+            color="link-gray"
             size="sm"
-            data-testid="update-primary"
-            disabled={!!banner.primaryDisabledReason}
-            title={banner.primaryDisabledReason ?? undefined}
-            onClick={onAction}
+            aria-expanded={showNotes}
+            iconLeading={
+              <ChevronDown
+                data-icon="leading"
+                className={cx(
+                  'size-4 transition-transform motion-reduce:transition-none',
+                  showNotes && 'rotate-180'
+                )}
+              />
+            }
+            onPress={() => setShowNotes((v) => !v)}
           >
-            {banner.primary.label}
+            What&apos;s new
           </Button>
-        )}
-        {banner.showLater && (
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="update-later"
-            title="Hide this banner. The update stays ready and installs when you close Bridgecast with nothing on air."
-            onClick={onLater}
-          >
-            Later
-          </Button>
-        )}
-        {banner.showSkip && (
-          <Button
-            variant="outline"
-            size="sm"
-            data-testid="update-skip"
-            title="Never install this version. Check for updates in Settings brings it back."
-            onClick={onSkip}
-          >
-            Skip this version
-          </Button>
-        )}
-      </div>
-    </MotionAlert>
+          {showNotes && <ReleaseNotes lines={notes} />}
+        </div>
+      )}
+    </MotionNotification>
   )
 }
