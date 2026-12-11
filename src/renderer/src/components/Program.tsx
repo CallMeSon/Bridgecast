@@ -178,98 +178,101 @@ export function Program({
         {notices}
       </div>
 
-      <div
-        className={cx(
-          'pgm-monitor relative min-h-0 flex-initial',
-          compact ? 'px-3 pt-3' : 'px-4 pt-4'
-        )}
-      >
+      {/* Takes the spare height, so the rows below sit at the bottom of the dock. */}
+      <div className="flex min-h-0 flex-1 flex-col justify-center">
         <div
-          className="pgm-view group/monitor relative mx-auto flex min-h-0 items-center justify-center overflow-hidden rounded-lg"
-          data-monitor="1"
-          onPointerMove={pointer.poke}
-          // --cw / --ch: the canvas size; the view's box takes its ratio.
-          style={
-            {
-              '--cw': state.canvas.width,
-              '--ch': state.canvas.height
-            } as React.CSSProperties
-          }
+          className={cx(
+            'pgm-monitor relative min-h-0 flex-initial',
+            compact ? 'px-3 pt-3' : 'px-4 pt-4'
+          )}
         >
-          <div className="pgm-stack">
-            <div
-              ref={screen}
-              className="screen"
-              data-black={state.black}
-              data-transition={state.transition}
-              data-interact={String(monitor.on)}
-              data-zoomed={zoomed}
-              style={{ cursor: pointer.hidden ? 'none' : undefined }}
-            >
+          <div
+            className="pgm-view group/monitor relative mx-auto flex min-h-0 items-center justify-center overflow-hidden rounded-lg"
+            data-monitor="1"
+            onPointerMove={pointer.poke}
+            // --cw / --ch: the canvas size; the view's box takes its ratio.
+            style={
+              {
+                '--cw': state.canvas.width,
+                '--ch': state.canvas.height
+              } as React.CSSProperties
+            }
+          >
+            <div className="pgm-stack">
               <div
-                ref={zoom}
-                className="zoom-layer"
-                data-testid="monitor-zoom"
-                data-zoom={state.zoom.scale.toFixed(2)}
-                data-instant={zoomCut}
-                style={{ transform: zoomOn ? zoomTransform(state.zoom) : 'none' }}
+                ref={screen}
+                className="screen"
+                data-black={state.black}
+                data-transition={state.transition}
+                data-interact={String(monitor.on)}
+                data-zoomed={zoomed}
+                style={{ cursor: pointer.hidden ? 'none' : undefined }}
               >
-                {shown || media ? (
-                  <SlideLayers
-                    media={media}
-                    fade={state.transition === 'fade'}
-                    // Never muted at the element: the gain stage (mute, volume, who plays) decides.
-                    muted={false}
-                    audio={sound.out}
-                    layerClass="slide pgm-layer"
-                    stream={stream}
-                    imgAttrs={(_key, url) => ({
-                      alt:
-                        url === state.kvUrl
-                          ? 'Key visual on Program'
-                          : `Slide ${(shown?.index ?? 0) + 1} on Program`
-                    })}
+                <div
+                  ref={zoom}
+                  className="zoom-layer"
+                  data-testid="monitor-zoom"
+                  data-zoom={state.zoom.scale.toFixed(2)}
+                  data-instant={zoomCut}
+                  style={{ transform: zoomOn ? zoomTransform(state.zoom) : 'none' }}
+                >
+                  {shown || media ? (
+                    <SlideLayers
+                      media={media}
+                      fade={state.transition === 'fade'}
+                      // Never muted at the element: the gain stage (mute, volume, who plays) decides.
+                      muted={false}
+                      audio={sound.out}
+                      layerClass="slide pgm-layer"
+                      stream={stream}
+                      imgAttrs={(_key, url) => ({
+                        alt:
+                          url === state.kvUrl
+                            ? 'Key visual on Program'
+                            : `Slide ${(shown?.index ?? 0) + 1} on Program`
+                      })}
+                    />
+                  ) : (
+                    <EndCard title={standby.title} sub={standby.sub} />
+                  )}
+                </div>
+                <div className="shade" />
+                {/* Operator monitor only: not live, so a word in the frame (never on the output). */}
+                {(t === 'frozen' || t === 'black' || t === 'kv') && (
+                  <span
+                    className={cx(
+                      'screen-state pointer-events-none absolute top-2 z-10',
+                      zoomed ? 'right-2' : 'left-2'
+                    )}
+                    aria-hidden="true"
+                  >
+                    <StatusBadge status={t} size="sm" />
+                  </span>
+                )}
+                {/* Interact: the live page's input comes from here, mapped onto the picture. */}
+                {monitor.on && (
+                  <div
+                    ref={capture}
+                    className="pgm-capture"
+                    tabIndex={0}
+                    role="application"
+                    aria-label={INTERACTING_TEXT}
+                    onMouseDown={monitor.input.onMouse}
+                    onMouseUp={monitor.input.onMouse}
+                    onMouseMove={monitor.input.onMouse}
+                    onMouseLeave={monitor.input.onMouseLeave}
+                    onWheel={monitor.input.onWheel}
+                    onKeyDown={monitor.onCaptureKey}
+                    onKeyUp={monitor.onCaptureKey}
+                    onContextMenu={(e) => e.preventDefault()}
                   />
-                ) : (
-                  <EndCard title={standby.title} sub={standby.sub} />
                 )}
               </div>
-              <div className="shade" />
-              {/* Operator monitor only: not live, so a word in the frame (never on the output). */}
-              {(t === 'frozen' || t === 'black' || t === 'kv') && (
-                <span
-                  className={cx(
-                    'screen-state pointer-events-none absolute top-2 z-10',
-                    zoomed ? 'right-2' : 'left-2'
-                  )}
-                  aria-hidden="true"
-                >
-                  <StatusBadge status={t} size="sm" />
-                </span>
-              )}
-              {/* Interact: the live page's input comes from here, mapped onto the picture. */}
-              {monitor.on && (
-                <div
-                  ref={capture}
-                  className="pgm-capture"
-                  tabIndex={0}
-                  role="application"
-                  aria-label={INTERACTING_TEXT}
-                  onMouseDown={monitor.input.onMouse}
-                  onMouseUp={monitor.input.onMouse}
-                  onMouseMove={monitor.input.onMouse}
-                  onMouseLeave={monitor.input.onMouseLeave}
-                  onWheel={monitor.input.onWheel}
-                  onKeyDown={monitor.onCaptureKey}
-                  onKeyUp={monitor.onCaptureKey}
-                  onContextMenu={(e) => e.preventDefault()}
-                />
-              )}
             </div>
+            {zoomed && (
+              <ProgramZoomMinimap viewportRect={zoomRect} className="absolute top-2 left-2 z-10" />
+            )}
           </div>
-          {zoomed && (
-            <ProgramZoomMinimap viewportRect={zoomRect} className="absolute top-2 left-2 z-10" />
-          )}
         </div>
       </div>
       {monitor.on && (

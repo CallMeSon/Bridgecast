@@ -48,7 +48,8 @@
     keeps playing. [none]
   - AC-018.16 Given a PowerPoint deck (Native, not LibreOffice on Linux) is on air, or selected with
     nothing on air, then the transport bar has no meter, level, Mute or Monitor, only a speaker-off
-    icon with "PowerPoint plays its own sound. Change its volume in Windows.". [none]
+    icon with "PowerPoint plays its own sound. Change its volume in Windows.". Where that note does
+    not fit beside the controls, it is inside the Sound popover instead. [none]
   - AC-018.17 Given the same, then the master level and Mute outside the transport bar are disabled;
     the deck's mixer strip and menu "Sound…" are always disabled. [none]
   - AC-018.18 Given a PowerPoint deck's copies of the sound, then no saved deck or master level or
@@ -70,6 +71,7 @@
   - 2026-12-05 wheel and typed percentage; the level of the deck on air is set only in the transport bar
   - 2026-12-11 sound controls disabled for PowerPoint decks (until #83)
   - 2026-12-11 the transport bar drops its sound controls for a PowerPoint deck and shows one note (owner request)
+  - 2026-12-11 sound controls that do not fit on the transport row collapse into the Sound popover (#89, owner request)
 
 
 ### F-019 Sound devices and routes
