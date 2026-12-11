@@ -85,13 +85,16 @@ export function CanvasPicker({
   ]
 
   // Exactly one thing is current: default, then a preset, then the display's size, else custom.
-  const checked =
+  const [customPicked, setCustomPicked] = useState(false)
+  const current =
     value === null
       ? allowDefault
         ? 'default'
         : null
       : (options.find((o) => o.key !== 'default' && o.key !== 'match' && same(o.canvas, value))
           ?.key ?? (match && same(match, value) ? 'match' : 'custom'))
+  // Picked before its size is typed: nothing is applied yet, but it reads as chosen.
+  const checked = customPicked ? 'custom' : current
 
   const baseW = value ? String(value.width) : ''
   const baseH = value ? String(value.height) : ''
@@ -109,6 +112,7 @@ export function CanvasPicker({
   }
 
   const choose = (o: Option): void => {
+    setCustomPicked(false)
     if (!same(o.canvas, value)) onChange(o.canvas)
   }
 
@@ -161,12 +165,19 @@ export function CanvasPicker({
       </div>
 
       <div className="canvas-custom" role="group" aria-labelledby={`${id}-custom`}>
-        <div className="canvas-custom-head" id={`${id}-custom`}>
+        <button
+          type="button"
+          className="canvas-custom-head"
+          id={`${id}-custom`}
+          aria-pressed={checked === 'custom'}
+          data-testid="canvas-opt-custom"
+          onClick={() => setCustomPicked(true)}
+        >
           <RadioButtonBase className="chk" isSelected={checked === 'custom'} />
           <span className={checked === 'custom' ? 'on' : undefined}>
-            Custom size{checked === 'custom' ? ' (current)' : ''}
+            Custom size{current === 'custom' ? ' (current)' : ''}
           </span>
-        </div>
+        </button>
         <div className="canvas-custom-row">
           {(
             [
@@ -186,6 +197,7 @@ export function CanvasPicker({
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? errorId : rounded ? noteId : undefined}
                 data-testid={`canvas-${label.toLowerCase()}`}
+                onFocus={() => setCustomPicked(true)}
                 onChange={(e) => {
                   set(e.target.value)
                   setRounded(null)
@@ -209,6 +221,11 @@ export function CanvasPicker({
           </span>
         </div>
       </div>
+      {checked === 'custom' && !invalid && (!w || !h) && (
+        <p className="hint" role="status" data-testid="canvas-custom-hint">
+          Fill in both width and height.
+        </p>
+      )}
       {invalid && (
         <PopStatus
           tone="error"

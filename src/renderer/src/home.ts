@@ -2,19 +2,10 @@
 import type { EventMeta, EventSummary } from '../../shared/types'
 
 export type HomeTab = 'recent' | 'all' | 'archive'
-export type HomeFilter = 'all' | 'live' | 'web' | 'empty'
 export const RECENT_MAX = 12
-
-export const FILTER_LABEL: Record<HomeFilter, string> = {
-  all: 'Filters',
-  live: 'On air',
-  web: 'With web pages',
-  empty: 'No decks yet'
-}
 
 export interface HomeOptions {
   tab: HomeTab
-  filter: HomeFilter
   query: string
   airEvent: string | null
   onAir: boolean
@@ -30,11 +21,6 @@ export function homeList(
   let list = events.map((ev, order) => ({ ev, order }))
   if (o.tab === 'recent') list = list.filter((x) => !x.ev.archived)
   else if (o.tab === 'archive') list = list.filter((x) => x.ev.archived)
-  if (o.filter === 'live') list = list.filter((x) => o.onAir && x.ev.id === o.airEvent)
-  else if (o.filter === 'web') list = list.filter((x) => sum.get(x.ev.id)?.hasWeb === true)
-  else if (o.filter === 'empty') {
-    list = list.filter((x) => (sum.get(x.ev.id)?.deckCount ?? x.ev.deckIds.length) === 0)
-  }
   if (q) {
     list = list.filter(
       (x) =>
@@ -105,7 +91,6 @@ export function eventSubLine(ev: EventMeta, s: EventSummary | undefined, now: nu
 export type HomeLayout = 'grid' | 'list'
 export interface HomePrefs {
   tab: HomeTab
-  filter: HomeFilter
   layout: HomeLayout
 }
 const SINGLE_KEYS_KEY = 'single-key-shortcuts'
@@ -128,9 +113,9 @@ export function saveSingleKeys(storage: Pick<Storage, 'setItem'> | null, on: boo
 }
 
 const PREFS_KEY = 'home-view'
-export const DEFAULT_HOME_PREFS: HomePrefs = { tab: 'recent', filter: 'all', layout: 'grid' }
+export const DEFAULT_HOME_PREFS: HomePrefs = { tab: 'recent', layout: 'grid' }
 
-/** Reads the saved Home tab, filter and layout; anything missing or wrong falls back. */
+/** Reads the saved Home tab and layout; anything missing or wrong falls back. */
 export function loadHomePrefs(storage: Pick<Storage, 'getItem'> | null): HomePrefs {
   try {
     const raw = storage?.getItem(PREFS_KEY)
@@ -138,10 +123,6 @@ export function loadHomePrefs(storage: Pick<Storage, 'getItem'> | null): HomePre
     const r = (o && typeof o === 'object' ? o : {}) as Record<string, unknown>
     return {
       tab: r.tab === 'all' || r.tab === 'archive' || r.tab === 'recent' ? r.tab : 'recent',
-      filter:
-        r.filter === 'live' || r.filter === 'web' || r.filter === 'empty' || r.filter === 'all'
-          ? r.filter
-          : 'all',
       layout: r.layout === 'list' ? 'list' : 'grid'
     }
   } catch {

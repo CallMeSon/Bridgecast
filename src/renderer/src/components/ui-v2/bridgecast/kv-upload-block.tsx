@@ -18,6 +18,8 @@ export interface KvUploadBlockProps {
   isDisabled?: boolean
   /** Density matches the enclosing Decks panel (`standard` or `compact`). */
   density?: 'standard' | 'compact'
+  /** `row` = one line (icon or 16:9 thumb, label, action) for a short Decks panel. */
+  layout?: 'full' | 'row'
   /** Called when the operator clicks the empty drop zone to choose an image. */
   onChoose?: () => void
   /** Called when a file is dropped onto the empty drop zone. */
@@ -45,6 +47,7 @@ export function KvUploadBlock({
   isDragOver = false,
   isDisabled = false,
   density = 'standard',
+  layout = 'full',
   onChoose,
   onDropFiles,
   onDragOverChange,
@@ -55,6 +58,7 @@ export function KvUploadBlock({
 }: KvUploadBlockProps): ReactElement {
   const isCompact = density === 'compact'
   const isFilled = Boolean(fileName || imageUrl)
+  const isRow = layout === 'row'
 
   const handleDragOver = (event: DragEvent<HTMLButtonElement>): void => {
     if (isDisabled) return
@@ -80,16 +84,41 @@ export function KvUploadBlock({
     <div
       data-kv-state={isFilled ? (isOnAir ? 'on-air' : 'filled') : isDragOver ? 'drag' : 'empty'}
       className={cx(
-        'flex shrink-0 flex-col gap-1 border-t border-secondary pt-2 pb-3',
+        'flex shrink-0 flex-col gap-1 border-t border-secondary',
+        isRow ? 'py-2' : 'pt-2 pb-3',
         isCompact ? 'px-3' : 'px-4',
         className
       )}
     >
-      <div className="flex h-5 items-center">
-        <span className="text-xs font-semibold text-tertiary">Key visual</span>
-      </div>
+      {!isRow && (
+        <div className="flex h-5 items-center">
+          <span className="text-xs font-semibold text-tertiary">Key visual</span>
+        </div>
+      )}
 
-      {!isFilled ? (
+      {!isFilled && isRow ? (
+        <button
+          type="button"
+          title="Choose an image. K shows it on the Program."
+          disabled={isDisabled}
+          onClick={onChoose}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={cx(
+            'flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed px-2 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
+            isDragOver
+              ? 'border-brand bg-brand-solid/5'
+              : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
+          )}
+        >
+          <Image01 aria-hidden="true" className="size-5 flex-none text-fg-secondary" />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-primary">
+            No key visual yet
+          </span>
+          <span className="flex-none text-xs font-semibold text-secondary">Add image</span>
+        </button>
+      ) : !isFilled ? (
         <button
           type="button"
           title="Choose an image. K shows it on the Program."
@@ -114,19 +143,20 @@ export function KvUploadBlock({
           >
             <Image01 aria-hidden="true" className="size-5" />
           </span>
-          <span className="text-sm font-semibold text-primary">No KV yet</span>
+          <span className="text-sm font-semibold text-primary">No key visual yet</span>
           <span className="text-xs text-secondary">
-            {isCompact ? 'Click or drop · PNG, JPG, WebP' : 'Click to choose or drop an image here'}
+            {isCompact ? 'PNG, JPG or WebP · K shows it' : 'Click to choose or drop an image here'}
           </span>
           {!isCompact && <span className="text-xs text-tertiary">PNG, JPG or WebP · K shows it</span>}
         </button>
       ) : (
-        <div className="flex flex-col gap-1.5">
+        <div className={isRow ? 'flex items-center gap-2' : 'flex flex-col gap-1.5'}>
           <div
             data-testid="kv-thumb"
             data-empty={!imageUrl}
             className={cx(
-              'relative aspect-video w-full overflow-hidden rounded-lg bg-primary-solid',
+              'relative aspect-video overflow-hidden rounded-lg bg-primary-solid',
+              isRow ? 'w-16 flex-none' : 'w-full',
               isOnAir
                 ? 'ring-2 ring-brand-solid ring-inset'
                 : 'ring-1 ring-secondary_alt ring-inset'
@@ -145,7 +175,7 @@ export function KvUploadBlock({
             )}
           </div>
 
-          <div className="flex h-8 min-w-0 items-center gap-1">
+          <div className={cx('flex h-8 min-w-0 items-center gap-1', isRow && 'flex-1')}>
             <span className="min-w-0 flex-1 truncate text-xs text-secondary">
               {fileName ?? 'Key visual'}
             </span>

@@ -1,4 +1,7 @@
 import type { ComponentType, SVGProps } from 'react'
+import { RemoteControl } from './remote-control'
+
+export { RemoteControl }
 
 /**
  * Custom Bridgecast icons in Untitled UI style.
@@ -28,5 +31,6 @@ export interface CustomIconEntry {
   nearestUntitled: string
 }
 
-// No custom icons are needed yet; all current Bridgecast roles are covered by `@untitledui/icons`.
-export const CUSTOM_ICONS: readonly CustomIconEntry[] = []
+export const CUSTOM_ICONS: readonly CustomIconEntry[] = [
+  { name: 'RemoteControl', component: RemoteControl, nearestUntitled: 'Tv01' }
+]

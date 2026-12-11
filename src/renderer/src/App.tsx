@@ -527,6 +527,29 @@ function App({
     [api, announce]
   )
 
+  const deleteEvent = useCallback(
+    async (id: string) => {
+      try {
+        const name = events.find((e) => e.id === id)?.name ?? 'the event'
+        const s = await api.deleteEvent(id)
+        setProgram(s)
+        setOpenIds((ids) => ids.filter((x) => x !== id))
+        setEvents(await api.listEvents())
+        // The deleted event was the current one: follow main's choice.
+        if (eventRef.current === id) {
+          const next = (await api.getSession()).eventId
+          eventRef.current = next
+          setEventId(next)
+          await reloadDecks(next)
+        }
+        announce(`Deleted ${name}.`)
+      } catch (e) {
+        announce(errorMessage(e))
+      }
+    },
+    [api, announce, events, reloadDecks]
+  )
+
   // Home: summaries are read when it opens and again when decks change under it.
   useEffect(() => {
     if (view !== 'home') return
@@ -1071,10 +1094,10 @@ function App({
   const setKv = useCallback(
     async (file: File) => {
       const target = eventRef.current
-      if (!target) throw new Error('Choose an event first, then choose the KV image.')
+      if (!target) throw new Error('Choose an event first, then choose the key visual image.')
       const p = api.pathForFile(file)
       if (!p) {
-        throw new Error('Could not find the file location. Choose a KV image from disk.')
+        throw new Error('Could not find the file location. Choose a key visual image from disk.')
       }
       const ev = await api.setKv(target, p)
       setEvents((xs) => xs.map((x) => (x.id === ev.id ? ev : x)))
@@ -1606,6 +1629,7 @@ function App({
           onOffAir={() => dispatch({ type: 'offAir' })}
           onNew={openNewEvent}
           onArchive={archiveEvent}
+          onDelete={deleteEvent}
         />
       )}
       {/* Stays mounted under Home (hidden by CSS): nothing in the dock is lost or reset. */}

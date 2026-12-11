@@ -205,9 +205,12 @@ function DeckStrip({
       <h3 className="mstrip-name" title={strip.name}>
         {strip.name}
       </h3>
-      <span className="mstrip-tag" data-testid="mixer-onair">
-        {strip.onAir ? 'ON AIR' : !strip.hasSound ? 'No sound' : ''}
-      </span>
+      <div className="mstrip-tags">
+        <span className="mstrip-tag" data-testid="mixer-onair">
+          {strip.onAir ? 'ON AIR' : !strip.hasSound ? 'No sound' : ''}
+        </span>
+        {strip.onAir && !strip.hasSound && <span className="mstrip-tag">No sound</span>}
+      </div>
       <MixerFader
         id={`${id}-vol`}
         label={`Volume of ${strip.name}`}
@@ -234,16 +237,14 @@ function DeckStrip({
         <ButtonWithTooltip
           size="xs"
           color="secondary"
-          iconLeading={a.muted ? VolumeX : undefined}
+          iconLeading={a.muted ? VolumeX : VolumeMax}
           aria-pressed={a.muted}
           aria-label={`Mute ${strip.name}`}
           data-testid="mixer-deck-mute"
           tooltip={a.muted ? 'Deck muted. Click to unmute.' : 'Mute this deck'}
           onPress={() => change({ ...a, muted: !a.muted })}
-          className={cx('mstrip-m', a.muted && PRESSED_ERROR)}
-        >
-          {a.muted ? null : 'M'}
-        </ButtonWithTooltip>
+          className={cx(a.muted && PRESSED_ERROR)}
+        />
         <ButtonWithTooltip
           size="xs"
           color="tertiary"

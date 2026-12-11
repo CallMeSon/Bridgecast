@@ -140,6 +140,7 @@ try {
   await until(async () => (await chip()) === 'off', 'chip says Clicker off')
   check(!(await status()).enabled, 'chip click turns the clicker off')
   await page.click('[data-testid=clicker-chip]')
+  await page.click('[data-testid=clicker-confirm-yes]')
   await until(async () => (await status()).mode === 'exclusive', 'hook ready again')
   await setFocus(true)
   const at = await index()

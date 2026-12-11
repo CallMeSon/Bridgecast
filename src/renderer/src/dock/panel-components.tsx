@@ -27,8 +27,7 @@ function ProgramPanel(): React.JSX.Element {
   const { program, stageNotices } = useConsole()
   return (
     <section className="stage-col" aria-label="Program">
-      {stageNotices}
-      <Program {...program} />
+      <Program {...program} notices={stageNotices} />
     </section>
   )
 }

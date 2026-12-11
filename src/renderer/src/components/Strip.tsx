@@ -183,7 +183,11 @@ export const Strip = memo(function Strip({
   if (!deck) {
     return (
       <footer ref={ref} role="region" aria-label="Slide strip">
-        <span className="empty">{decks.length ? 'Choose a deck in Decks.' : 'No slides yet.'}</span>
+        <span className="empty">
+          {decks.length
+            ? 'Choose a deck in Decks.'
+            : 'No slides yet. Add files in the Decks panel.'}
+        </span>
       </footer>
     )
   }

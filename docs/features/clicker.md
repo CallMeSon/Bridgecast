@@ -33,7 +33,7 @@
 - Status: active
 - Area: operator / header
 - Behavior:
-  - The header chip says Clicker, Keys taken, Keys free or Clicker off, and one click turns the feature off or on. A failed switch shows its error in the label, not only in the tooltip. A mouse click leaves no focus behind, so the next Space is still Next.
+  - The header chip says Clicker, Keys taken, Keys free or Clicker off, and always shows its dot (gray off, green on). One click turns the feature off; turning it on asks for confirmation first and a toast says "Clicker is on". A failed switch shows its error in the label, not only in the tooltip. A mouse click leaves no focus behind, so the next Space is still Next.
 - Code: src/renderer/src/components/ClickerChip.tsx, src/renderer/src/components/clicker-view.ts, src/renderer/src/components/useClickerStatus.ts
 - Tests:
   - src/renderer/src/components/clicker-view.test.ts
@@ -41,3 +41,5 @@
   - e2e/smoke.mjs › "a second click on the clicker chip turns the clicker back on"
 - Manual: docs/test-checklist.md › "Clicker saat Bridgecast di latar belakang (Windows)"
 - Spec: docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md
+- Changed:
+  - 2026-12-11, approved by owner (PR #71): turning the clicker on asks for confirmation first and a toast confirms it; the dot always shows.

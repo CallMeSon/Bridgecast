@@ -30,8 +30,8 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 | `text-brand-secondary` | brand-700 | neutral-300 |
 | `text-error-primary` | red-600 | red-400 |
 | `fg-primary` / `fg-secondary` / `fg-tertiary` / `fg-quaternary` | neutral-900 / 700 / 600 / 400 | white / neutral-300 / 400 / 600 |
-| `border-primary` (inputs) | neutral-500 | neutral-500 |
-| `border-control` (control edges >= 3:1 vs panel and page: inputs, selects, unchecked checkbox/radio, off toggle) | neutral-500 | neutral-500 |
+| `border-primary` (buttons, inputs, selects, checkbox, radio, off toggle, button group; soft stock Untitled edge, owner 2026-12-11) | neutral-300 | neutral-700 |
+| `border-control` (>= 3:1 vs panel and page: muted slider thumb) | neutral-500 | neutral-500 |
 | `border-secondary` (dividers, tab bar line) | neutral-200 | neutral-800 |
 | `border-secondary_alt` (panel and card ring) | `rgb(0 0 0 / 0.1)` | neutral-800 |
 | `border-brand` / focus ring | brand-500 | brand-400 (ring: brand-500) |
@@ -49,7 +49,7 @@ Tokens are the Untitled UI semantic tokens (`--color-bg-*`, `--color-text-*`, `-
 
 ### Contrast
 
-Text >= 4.5:1. Icons, control edges and the focus ring >= 3:1. Every state, both themes, every accent preset (unit test holds the pairs). Custom accent: the picker shows the ratio against white and warns below 3:1 (warning informs, does not block).
+Text >= 4.5:1. Icons and the focus ring >= 3:1 (other control edges use the soft `border-primary`). Every state, both themes, every accent preset (unit test holds the pairs). Custom accent: the picker shows the ratio against white and warns below 3:1 (warning informs, does not block).
 
 ## Type
 
@@ -132,7 +132,7 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 - Default layout: A, Decks left; Up next over Deck settings, Notes, Audio (tabs) on the right. Presets: Default, Audio (mixer on the right). Drawn widths at 1440: left 288, right 280.
 - Layout dialog (from the View chip): layout Select, Save as, Manage, live preview, Timeline radio, panel checkboxes, Reset, Cancel / Done; changes apply live, Cancel restores.
 - Program: title row, monitor (the framed screen is the monitor: its live / frozen / black / KV outline sits flush on the picture edge, canvas ratio, no black strip above, below or at the sides; a slide that does not match the canvas keeps its bars inside the screen, because that is the output), meta line, transport in one row (Next is the icon-only primary; sound group collapses into a popover when narrow), zoom overlay toolbar bottom-right of the monitor (8 px inset, `rgb(0 0 0/.55)`, white icons, 6 px radius, 65% opacity at rest, full on hover; mini-map top-left when zoomed). The four parts follow each other from the top; spare height goes below the transport, never into a black box, and a short window shrinks the monitor (width follows height) before it hides the transport.
-- Decks panel: list view A (compact rows, 64x36 thumbnail, default) or grid view C (user option, view switch in the toolbar); Key visual (KV) block with a "..." trigger menu (Replace image, Show on air with `K`, Remove image in red); toolbar buttons are small. Live row = 10% brand wash plus 3 px brand bar at the left.
+- Decks panel: list view A (compact rows, 64x36 thumbnail, default) or grid view C (user option, view switch in the toolbar); Key visual (KV) block with a "..." trigger menu (Replace image, Show on air with `K`, Remove image in red); toolbar buttons are small. Live row = accent wash plus 3 px accent bar at the left (grid card: 2 px accent ring). Grid cards are at least 240 px wide; in a dock under 260 px they drop the preview.
 - Canvas popover: radio group 1920x1080, 1280x720, 3840x2160, Match HDMI display, Custom; per-event override toggle.
 - Notes tab: header "Notes for Slide N", empty state "No notes for this slide" / "Speaker notes from the deck show here."; follows the preview slide while frozen.
 
@@ -161,7 +161,7 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 ## Approved exceptions to verbatim CLI files
 
-- `src/renderer/src/components/ui-v2/base/toggle/toggle.tsx` — changed only the off-state track edge to a 1 px `border-control` ring (owner, 2026-12-09), to meet the 3:1 control-edge contrast requirement in both themes.
+- `src/renderer/src/components/ui-v2/base/toggle/toggle.tsx` — changed only the off-state track edge to a 1 px `border-primary` ring (owner, 2026-12-11, soft like the other controls; replaces the 3:1 `border-control` ring of 2026-12-09).
 
 ## Components
 

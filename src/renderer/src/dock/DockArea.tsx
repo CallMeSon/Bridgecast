@@ -438,11 +438,12 @@ export const DockArea = memo(function DockArea({
   }, [])
 
   useImperativeHandle(handleRef, () => handle, [handle])
-  useEffect(() => () => disposeRef.current?.(), [])
   // The tab key rules (see tabKeyPolicy) on the main window and on every pop-out.
   useEffect(() => operatorWindows.each(installTabKeys), [])
 
-  const onReady = ({ api }: DockviewReadyEvent): void => {
+  // All the wiring of a ready dockview. onReady runs it once; the effect below runs it again
+  // when StrictMode's simulated unmount (dev only) disposed it.
+  const wire = (api: DockviewApi): void => {
     disposeRef.current?.()
     apiRef.current = api
     state.openPanels = null
@@ -688,6 +689,16 @@ export const DockArea = memo(function DockArea({
       ;(window as unknown as { __dock?: unknown }).__dock = { ...handle, preset }
     }
   }
+
+  const onReady = ({ api }: DockviewReadyEvent): void => wire(api)
+
+  useEffect(() => {
+    // dockview does not call onReady again after StrictMode's cleanup: wire the same api once more.
+    if (apiRef.current && !disposeRef.current) wire(apiRef.current)
+    return () => disposeRef.current?.()
+    // wire only reads refs and the first render's props: it never changes meaning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div ref={hostRef} className="dock-host">

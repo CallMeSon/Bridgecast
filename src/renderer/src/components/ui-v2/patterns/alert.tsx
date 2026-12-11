@@ -66,5 +66,5 @@ export function Alert({
   )
 }
 
-/** Where a banner sits under the header (App's column). */
-export const BANNER_PLACE = 'mx-4 mt-2'
+/** Where a banner sits under the Program title row; the Program column carries the side gutters. */
+export const BANNER_PLACE = 'mt-2'

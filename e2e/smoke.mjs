@@ -1531,16 +1531,16 @@ async function simulatedHdmiChecks(win, real) {
     const my = screenBox.y + screenBox.height * 0.5
     await win.mouse.move(mx, my)
     await win.keyboard.down('Control')
-    await win.mouse.wheel(0, -50)
-    await win.mouse.wheel(0, -50)
+    // One 100-unit notch is x1.1, so ten of them reach about x2.6 (the pan checks below need a real zoom).
+    for (let i = 0; i < 10; i++) await win.mouse.wheel(0, -100)
     await win.keyboard.up('Control')
     const z1 = await waitHdmiZoom(
-      (z) => Number(z.zoom) > 2.7 && z.transform !== 'none',
+      (z) => Number(z.zoom) > 2.4 && z.transform !== 'none',
       'Ctrl+wheel on the monitor zooms the HDMI window'
     )
     check(true, `HDMI window zoomed: ${JSON.stringify(z1)}`)
     await win.waitForFunction(
-      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.7×'
+      () => document.querySelector('[data-testid=zoom-scale]')?.textContent === '2.6×'
     )
     await win.mouse.move(mx, my)
     await win.mouse.down()
@@ -2770,7 +2770,7 @@ try {
   const kvRemove = () => win.getByTestId('kv-block').getByRole('button', { name: 'Remove' })
   check(await kvBtn.isDisabled(), 'no KV: the KV button is disabled')
   check(
-    (await win.getByTestId('kv-block').textContent()).includes('No KV yet'),
+    (await win.getByTestId('kv-block').textContent()).includes('No key visual yet'),
     'no KV: the library shows "No KV yet"'
   )
   await win.setInputFiles('[data-testid=kv-input]', kvPath)
@@ -3285,6 +3285,7 @@ try {
       'one click on the clicker chip turns the clicker off'
     )
     await chip.click()
+    await win.click('[data-testid=clicker-confirm-yes]')
     await win.locator('[data-testid=clicker-chip][aria-pressed=true]').waitFor()
     check(
       (await chip.getAttribute('data-state')) !== 'off',
@@ -3552,6 +3553,8 @@ try {
   await installConsoleGuard(app2)
   const win2 = await app2.firstWindow()
   await win2.waitForSelector('.app')
+  // The output chips are in the console header only.
+  await win2.getByTestId('home-continue').click()
   await win2.getByTestId('output-chip-sound').click()
   const mute2 = win2.getByTestId('audio-mute')
   await mute2.waitFor()
@@ -3739,12 +3742,12 @@ try {
     await win.getByTestId('home-btn').click()
     await win.getByTestId('home').waitFor()
     check(await win.getByTestId('home-onair').isVisible(), 'Home shows the on-air banner')
-    // One solid accent button besides LIVE: Back to console. New event is outline while on air.
+    // Back to console and New event are both primary (owner decision, 2026-12-11).
     const solid = (id) =>
       win.getByTestId(id).evaluate((el) => el.getAttribute('data-variant') === 'default')
     check(
-      (await solid('home-back')) && !(await solid('home-new')),
-      'on air, Back to console is primary and New event is outline'
+      (await solid('home-back')) && (await solid('home-new')),
+      'on air, Back to console and New event are primary'
     )
     await win.getByTestId('home-offair').click()
     const confirm = win.getByTestId('home-offair-confirm')

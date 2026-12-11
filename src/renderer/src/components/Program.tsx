@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { DeckAudio } from '../../../shared/audio-levels'
 import { zoomApplies, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
@@ -52,8 +52,11 @@ export function Program({
   liveSound,
   liveDeckName,
   onSetLiveSound,
-  onAction
+  onAction,
+  notices = null
 }: {
+  /** Stage notices (warnings, errors), shown inside the frame under the title row. */
+  notices?: ReactNode
   state: ProgramState
   deck: DeckMeta | null
   /** Second line of the empty monitor (e.g. a different hint while no event exists). */
@@ -131,9 +134,17 @@ export function Program({
           <span className="nm min-w-0 shrink truncate" title={deck?.name}>
             {deck?.name ?? 'Program'}
           </span>
-          {deck && <span className="sub flex-none font-normal whitespace-pre text-tertiary"> / Program</span>}
+          {deck && (
+            <span className="sub flex-none font-normal whitespace-pre text-tertiary">
+              {' '}
+              / Program
+            </span>
+          )}
           {deck && airEventName && (
-            <span className="sub air min-w-0 truncate font-normal text-tertiary" title={airEventName}>
+            <span
+              className="sub air min-w-0 truncate font-normal text-tertiary"
+              title={airEventName}
+            >
               {' '}
               · {airEventName}
             </span>
@@ -157,6 +168,10 @@ export function Program({
             Interact
           </ButtonWithTooltip>
         )}
+      </div>
+
+      <div className={cx('pgm-notices flex flex-none flex-col', compact ? 'px-3' : 'px-4')}>
+        {notices}
       </div>
 
       <div
@@ -207,7 +222,7 @@ export function Program({
                     imgAttrs={(_key, url) => ({
                       alt:
                         url === state.kvUrl
-                          ? 'KV on Program'
+                          ? 'Key visual on Program'
                           : `Slide ${(shown?.index ?? 0) + 1} on Program`
                     })}
                   />
@@ -249,19 +264,10 @@ export function Program({
             </div>
           </div>
           {zoomed && (
-            <ProgramZoomMinimap
-              viewportRect={zoomRect}
-              className="absolute top-2 left-2 z-10"
-            />
+            <ProgramZoomMinimap viewportRect={zoomRect} className="absolute top-2 left-2 z-10" />
           )}
         </div>
       </div>
-      <div
-        className={cx('pgm-zoom-row flex flex-none justify-end pt-2', compact ? 'px-3' : 'px-4')}
-      >
-        <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
-      </div>
-
       {monitor.on && (
         <p
           className={cx(
@@ -287,24 +293,28 @@ export function Program({
         </p>
       )}
 
-      {/* Priority order: what the audience sees first, the canvas size last; what does not fit wraps out of sight. */}
+      {/* Status row: the texts on the left (priority order: what the audience sees first, the canvas
+          size last; what does not fit wraps out of sight), the zoom group fixed at the right. */}
       <div
         className={cx(
-          'pgm-meta flex flex-none flex-wrap items-center gap-x-3 overflow-hidden text-xs whitespace-nowrap text-tertiary tabular-nums',
+          'pgm-meta flex flex-none items-center gap-3 text-xs whitespace-nowrap text-tertiary tabular-nums',
           compact ? 'px-3 pt-2' : 'px-4 pt-3'
         )}
       >
-        <span className="note">{audienceNote(state, t, deck?.source === 'web')}</span>
-        {stepLabel && (
-          <span className="stp" data-testid="step-label">
-            {stepLabel}
+        <div className="pgm-status flex h-5 min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
+          <span className="note">{audienceNote(state, t, deck?.source === 'web')}</span>
+          {stepLabel && (
+            <span className="stp" data-testid="step-label">
+              {stepLabel}
+            </span>
+          )}
+          {nextLabel && <span data-testid="next-label">{nextLabel}</span>}
+          <span>Transition: {state.transition === 'fade' ? 'Fade' : 'Cut'}</span>
+          <span className="mono">
+            {state.canvas.width} × {state.canvas.height}
           </span>
-        )}
-        {nextLabel && <span data-testid="next-label">{nextLabel}</span>}
-        <span>Transition: {state.transition === 'fade' ? 'Fade' : 'Cut'}</span>
-        <span className="mono">
-          {state.canvas.width} × {state.canvas.height}
-        </span>
+        </div>
+        <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
       </div>
 
       {state.media && <MediaBar clock={state.media} onAction={onAction} />}
