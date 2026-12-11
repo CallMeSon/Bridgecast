@@ -5,6 +5,7 @@ import {
   MASTER_VOLUME_MAX,
   boostBlocked,
   effectiveGain,
+  pptOwnsSound,
   sanitizeDeckAudio,
   sanitizeVolume
 } from './audio-levels'
@@ -114,5 +115,15 @@ describe('boost range 0-400', () => {
     expect(effectiveGain({ volume: 250, muted: false }, { ...m, masterVolume: 80 })).toBe(2)
     expect(effectiveGain({ volume: 250, muted: true }, m)).toBe(0)
     expect(effectiveGain({ volume: 250, muted: false }, { ...m, muted: true })).toBe(0)
+  })
+})
+
+describe('pptOwnsSound', () => {
+  it('is a native deck anywhere PowerPoint plays it, not LibreOffice on Linux', () => {
+    expect(pptOwnsSound('native', 'Win32')).toBe(true)
+    expect(pptOwnsSound('native', 'MacIntel')).toBe(true)
+    expect(pptOwnsSound('native', 'Linux x86_64')).toBe(false)
+    expect(pptOwnsSound('vector', 'Win32')).toBe(false)
+    expect(pptOwnsSound(undefined, 'Win32')).toBe(false)
   })
 })

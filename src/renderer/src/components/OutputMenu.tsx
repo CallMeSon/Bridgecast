@@ -282,7 +282,7 @@ export function OutputMenu({
           children: audio.muted ? <VolumeX size={16} /> : <Volume2 size={16} />
         },
         'Sound',
-        <AudioSection audio={audio} onSaved={(s) => out.setAudio(s.audio)} />
+        <AudioSection pptSound={false} audio={audio} onSaved={(s) => out.setAudio(s.audio)} />
       )}
       {slot(
         'canvas',

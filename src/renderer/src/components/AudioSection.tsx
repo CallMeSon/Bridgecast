@@ -1,3 +1,4 @@
+import { pptSoundNote } from '../../../shared/audio-levels'
 import { useEffect, useRef, useState } from 'react'
 import type { AudioSettings, Settings } from '../../../shared/settings'
 import { errorMessage } from '../model'
@@ -18,6 +19,8 @@ const ROUTES: readonly { value: AudioRoute; label: string }[] = [
 interface Props {
   audio: AudioSettings
   onSaved(s: Settings): void
+  /** A PowerPoint deck is on air: the master level and Mute all do not apply to it. */
+  pptSound: boolean
 }
 
 /**
@@ -26,7 +29,7 @@ interface Props {
  * apply at once; the master volume previews in the slider and is saved 150 ms
  * after the last change (and when the popover closes).
  */
-export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
+export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [volume, setVolume] = useState(audio.masterVolume)
@@ -71,6 +74,7 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
         label="Master volume"
         value={volume}
         testId="audio-master"
+        disabled={pptSound}
         onChange={(v) => {
           setVolume(v)
           volumeSave.schedule(v)
@@ -85,11 +89,17 @@ export function AudioSection({ audio, onSaved }: Props): React.JSX.Element {
           id="audio-mute"
           labelledBy="audio-mute-title"
           checked={audio.muted}
-          disabled={busy}
+          disabled={busy || pptSound}
           testId="audio-mute"
           onChange={(muted) => void saveAudio({ muted })}
         />
       </div>
+
+      {pptSound && (
+        <p className="hint" data-testid="audio-ppt-note">
+          {pptSoundNote(navigator.platform)}
+        </p>
+      )}
 
       <hr className="pop-divider" />
 

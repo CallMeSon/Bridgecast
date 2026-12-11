@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { listenOperatorWindows } from '../operator-windows'
 import { hasConnections, ndiBadge, omtBadge } from '../../../shared/omt'
 import { pickDisplay } from '../../../shared/displays'
+import { pptOwnsSound } from '../../../shared/audio-levels'
 import type { ProgramState } from '../../../shared/program'
 import { hdmiBadge, needsCanvasConfirm } from '../model'
 import { AudioSection } from './AudioSection'
@@ -193,7 +194,13 @@ export function HeaderOutput({
           </>
         ) : null
       case 'sound':
-        return audio ? <AudioSection audio={audio} onSaved={(s) => out.setAudio(s.audio)} /> : null
+        return audio ? (
+          <AudioSection
+            audio={audio}
+            onSaved={(s) => out.setAudio(s.audio)}
+            pptSound={pptOwnsSound(program.shown?.playback, navigator.platform)}
+          />
+        ) : null
       case 'canvas':
         return (
           <section className="pop-section canvas-section" data-testid="canvas-section">

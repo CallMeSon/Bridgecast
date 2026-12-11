@@ -48,6 +48,7 @@ export function Program({
   onToggleMute,
   sound,
   monitorOn,
+  pptSound,
   onToggleMonitor,
   liveSound,
   liveDeckName,
@@ -81,6 +82,7 @@ export function Program({
   sound: MonitorSound
   /** Monitor setting; null while the settings load. */
   monitorOn: boolean | null
+  pptSound: boolean
   onToggleMonitor(): void
   /** Sound of the deck on air, for the transport bar. */
   liveSound: LiveDeckTarget | null
@@ -329,6 +331,7 @@ export function Program({
         onToggleMute={onToggleMute}
         sound={sound}
         monitor={monitorOn}
+        pptSound={pptSound}
         onToggleMonitor={onToggleMonitor}
         liveSound={liveSound}
         liveDeckName={liveDeckName}

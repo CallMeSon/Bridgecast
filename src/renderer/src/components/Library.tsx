@@ -1,3 +1,4 @@
+import { pptOwnsSound, pptSoundNote } from '../../../shared/audio-levels'
 import { useRenderCount } from '../render-count'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -178,6 +179,7 @@ function DeckMenu({
   web,
   holdsFirst = false,
   powerPoint,
+  pptSound,
   appName,
   options,
   editing,
@@ -208,6 +210,8 @@ function DeckMenu({
   holdsFirst?: boolean
   /** A PowerPoint deck: Edit in PowerPoint and Revert. */
   powerPoint: boolean
+  /** PowerPoint plays this deck's sound: Sound… cannot change it. */
+  pptSound: boolean
   /** The program that plays and edits it on this computer. */
   appName: string
   /** Opened in PowerPoint and not finished. */
@@ -275,7 +279,13 @@ function DeckMenu({
           onAction={() => onMove(1)}
         />
         <MenuItem icon={Plus} label="Add section above" onAction={onAddSection} />
-        <MenuItem icon={VolumeMax} label="Sound…" onAction={onSound} />
+        <MenuItem
+          icon={VolumeMax}
+          label="Sound…"
+          title={pptSound ? pptSoundNote(navigator.platform) : undefined}
+          disabled={pptSound}
+          onAction={onSound}
+        />
         {powerPoint && (
           <>
             <MenuSeparator />
@@ -1330,6 +1340,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           web={deckById.get(menu.deckId)?.source === 'web'}
           holdsFirst={p.live?.deckId === menu.deckId}
           powerPoint={deckById.get(menu.deckId)?.source === 'pptx'}
+          pptSound={pptOwnsSound(deckById.get(menu.deckId)?.playback, navigator.platform)}
           appName={p.engineName ?? 'PowerPoint'}
           options={playbackOptions(deckById.get(menu.deckId))}
           editing={p.editing.includes(menu.deckId)}
