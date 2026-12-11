@@ -363,8 +363,8 @@ try {
     // Close and reopen a panel, live.
     await toggle('decks')
     check(
-      'unticking Decks closes it and keeps an empty left slot',
-      !(await ids()).includes('decks') && (await preview())[0] === '',
+      'unticking Decks closes it and its side column goes',
+      !(await ids()).includes('decks') && (await preview())[0] === 'program',
       (await preview()).join('|')
     )
     await toggle('decks')
