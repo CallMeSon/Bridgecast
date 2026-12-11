@@ -64,7 +64,7 @@ describe('presets', () => {
         for (const p of Object.values(layout.panels)) {
           expect(p.renderer).toBe('always')
           expect(p.minimumHeight).toBe(120)
-          expect(p.minimumWidth).toBe(p.id === 'program' ? 420 : 200)
+          expect(p.minimumWidth).toBe(p.id === 'program' ? 480 : 240)
         }
         expect(layout.panels.program.tabComponent).toBeUndefined()
         expect(leafOf(layout, 'program').data.locked).toBe(true)

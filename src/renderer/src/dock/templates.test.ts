@@ -5,7 +5,6 @@ import {
   dropPlan,
   fitsTemplate,
   fitTemplate,
-  minSizes,
   narrowMerge,
   narrowRestore,
   placesOf,
@@ -356,16 +355,5 @@ describe('narrow window', () => {
       1200
     )
     expect(narrowRestore(closed, merged)).toEqual({ width: 240, rows: [['audio']] })
-  })
-})
-
-describe('minSizes', () => {
-  it('keeps each dock readable', () => {
-    expect(minSizes(templates.T2)).toEqual([
-      { groupId: 'decks', minimumWidth: 240, minimumHeight: 120 },
-      { groupId: 'program', minimumWidth: 480, minimumHeight: 0 },
-      { groupId: 'strip', minimumWidth: 0, minimumHeight: 120 },
-      { groupId: 'audio', minimumWidth: 240, minimumHeight: 120 }
-    ])
   })
 })

@@ -489,20 +489,3 @@ export function narrowRestore(layout: SerializedDockview, merged: Merged): Merge
   const rows = merged.rows.map((row) => row.filter((v) => onLeft.has(v))).filter((r) => r.length)
   return { width: merged.width, rows }
 }
-
-/** The minimum size of each visible group, by where it sits (MIN). */
-export function minSizes(
-  layout: SerializedDockview
-): { groupId: string; minimumWidth: number; minimumHeight: number }[] {
-  const rects = slotRects(layout)
-  const stage = stageOf(rects)
-  if (!stage) return []
-  return rects.map((r) => {
-    const zone = zoneOf(r, stage)
-    return {
-      groupId: r.groupId,
-      minimumWidth: zone === 'stage' ? MIN.program : zone === 'timeline' ? 0 : MIN.side,
-      minimumHeight: zone === 'stage' ? 0 : MIN.bottom
-    }
-  })
-}

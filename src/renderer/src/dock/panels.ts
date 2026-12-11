@@ -3,6 +3,7 @@ import type { SerializedDockview } from 'dockview-react'
 import { parseStored, resolveLayout } from '../layout'
 import {
   fitTemplate,
+  MIN,
   type Group,
   type Node,
   type Orientation,
@@ -79,8 +80,9 @@ export function panelState(id: PanelId): SerializedDockview['panels'][string] {
     contentComponent: id,
     title,
     renderer: 'always',
-    minimumWidth: id === 'program' ? 420 : 200,
-    minimumHeight: 120
+    // A panel's minimum wins over its group's: these are the docking minimums.
+    minimumWidth: id === 'program' ? MIN.program : MIN.side,
+    minimumHeight: MIN.bottom
   }
 }
 

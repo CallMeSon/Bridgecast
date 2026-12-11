@@ -1,6 +1,6 @@
 // Pop-out windows: what a pop-out copies from the main window, and where a panel goes back to.
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from 'dockview-react'
-import { defaultPlace, placesOf, reopenAt, type Place } from './templates'
+import { defaultPlace, MIN, placesOf, reopenAt, type Place } from './templates'
 
 const ATTRS = [
   'data-theme',
@@ -68,7 +68,6 @@ export function keepSizes<T>(api: DockviewApi, fn: () => T): T {
   return result
 }
 
-
 // Panels whose window is still opening: a second click would open a blank window.
 const opening = new Set<string>()
 
@@ -126,8 +125,26 @@ export function dockBack(api: DockviewApi, panel: IDockviewPanel): void {
 // Where each panel last sat in the main window: a closed panel and a returning pop-out go back there.
 const places = new Map<string, Place>()
 
-export function rememberPlaces(api: DockviewApi): void {
-  for (const [id, place] of Object.entries(placesOf(api.toJSON()))) places.set(id, place)
+/**
+ * Notes where each panel sits now. Widths stay as they were while the Program is at its minimum
+ * (a narrowing window squeezes the sides) or a narrow window merged the right column, whose
+ * panels (`merged`) keep their whole place.
+ */
+export function rememberPlaces(api: DockviewApi, merged: string[] | null): void {
+  const program = api.getPanel('program')?.group
+  const squeezed = !!merged || (!!program && program.api.width <= MIN.program + 2)
+  for (const [id, place] of Object.entries(placesOf(api.toJSON()))) {
+    if (merged?.includes(id)) continue
+    const was = places.get(id)
+    const keep = squeezed && was && was.zone === place.zone && place.zone !== 'timeline'
+    places.set(id, keep ? { ...place, width: (was as { width: number }).width } : place)
+  }
+}
+
+/** The remembered width of a panel's side column. */
+export function sideWidth(id: string): number | undefined {
+  const place = places.get(id)
+  return place && place.zone !== 'timeline' ? place.width : undefined
 }
 
 /** Where a panel goes back into the main window, from its remembered place or its default one. */

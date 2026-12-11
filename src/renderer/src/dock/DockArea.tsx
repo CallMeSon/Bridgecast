@@ -21,6 +21,7 @@ import {
   keepSizes,
   mirrorRootState,
   groupOf,
+  sideWidth,
   rememberPlaces,
   returnPosition
 } from './popout-window'
@@ -41,7 +42,6 @@ import {
 import { rebaselineAfterResize } from './resize'
 import {
   dropPlan,
-  minSizes,
   narrowMerge,
   narrowRestore,
   setTimeline,
@@ -141,22 +141,20 @@ function growProgram(api: DockviewApi): void {
 interface Rules {
   // The right column's panels while a narrow window keeps them in the left column.
   merged: Merged | null
-  // The last minimum sizes given to each group, so an unchanged one is not set again.
-  mins: Map<string, string>
   running: boolean
   // A narrow merge or its restore changed the shape: the resize settle may rebaseline.
   reshaped: boolean
 }
 
-// After every change: minimum sizes, where each panel sits (for reopening) and the narrow-window
-// merge. Emptied cells, columns and bottom rows need nothing: dockview removes an empty group and
+// After every change: where each panel sits (for reopening) and the narrow-window merge.
+// Minimum sizes are the panels' own (panelState). Emptied cells, columns and bottom rows need nothing: dockview removes an empty group and
 // the Program takes the room. Public calls only, never fromJSON: that would close the pop-outs.
 function keepRules(api: DockviewApi, rules: Rules): void {
   if (rules.running) return
   rules.running = true
   try {
     const layout = api.toJSON()
-    rememberPlaces(api)
+    rememberPlaces(api, rules.merged && rules.merged.rows.flat())
     if (!rules.merged) {
       const merge = narrowMerge(layout)
       if (merge) {
@@ -175,12 +173,6 @@ function keepRules(api: DockviewApi, rules: Rules): void {
         rules.reshaped = true
       }
     }
-    for (const { groupId, ...min } of minSizes(api.toJSON())) {
-      const key = `${min.minimumWidth}x${min.minimumHeight}`
-      if (rules.mins.get(groupId) === key) continue
-      rules.mins.set(groupId, key)
-      api.getGroup(groupId)?.api.setConstraints(min)
-    }
   } catch (e) {
     console.warn('docking rules not kept', e)
   } finally {
@@ -188,20 +180,25 @@ function keepRules(api: DockviewApi, rules: Rules): void {
   }
 }
 
-// The merged panels go back to a right column, row by row, at its old width.
+// The merged panels go back to a right column, row by row; both sides get their remembered width.
 function restoreRight(api: DockviewApi, back: Merged): void {
+  const leftGroup = api.groups.find(
+    (g) => g.api.location.type === 'grid' && g.panels.some((p) => back.rows.flat().includes(p.id))
+  )
+  // The right column is gone, so this is a new column at the right (see reopenAt).
   const at = returnPosition(api, back.rows[0][0])
   const first = api.addGroup(
-    at?.group && at.direction === 'right'
-      ? { referenceGroup: at.group, direction: 'right' }
-      : { direction: 'right' }
+    at?.group ? { referenceGroup: at.group, direction: 'right' } : { direction: 'right' }
   )
   let group = first
   back.rows.forEach((row, i) => {
     if (i > 0) group = api.addGroup({ referenceGroup: first, direction: 'below' })
     row.forEach((id) => api.getPanel(id)?.api.moveTo({ group }))
   })
-  first.api.setSize({ width: back.width })
+  first.api.setSize({ width: sideWidth(back.rows[0][0]) ?? back.width })
+  const left = leftGroup?.panels.find((p) => !back.rows.flat().includes(p.id))
+  const width = left && sideWidth(left.id)
+  if (leftGroup && width && api.groups.includes(leftGroup)) leftGroup.api.setSize({ width })
 }
 
 const dragged = (api: DockviewApi, groupId: string, panelId: string | null): string[] =>
@@ -309,7 +306,7 @@ export const DockArea = memo(function DockArea({
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
     layoutListeners: new Set<() => void>(),
-    rules: { merged: null, mins: new Map(), running: false, reshaped: false } as Rules,
+    rules: { merged: null, running: false, reshaped: false } as Rules,
     openPanels: null as ReadonlySet<PanelId> | null,
     // Set below: the handle and onReady need each other.
     announce: (): void => {},
@@ -554,7 +551,10 @@ export const DockArea = memo(function DockArea({
         state.resizeWin = { start: now, end: 0, cleanBefore: !state.announced.modified }
       }
       state.resizeWin.end = now + RESIZE_SETTLE_MS
-      if (state.pending === 0) keepRules(api, state.rules)
+      // After dockview has laid out the new size: the rules read its width.
+      requestAnimationFrame(() => {
+        if (state.ready && state.pending === 0) keepRules(api, state.rules)
+      })
       clearTimeout(settleTimer)
       settleTimer = setTimeout(() => {
         settle()
