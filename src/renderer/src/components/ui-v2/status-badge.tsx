@@ -9,11 +9,7 @@ import {
   Loading02,
   Snowflake01
 } from '../icons'
-import {
-  getStatusBadgeSpec,
-  type StatusBadgeIconKey,
-  type StatusBadgeKind
-} from './badge-status'
+import { getStatusBadgeSpec, type StatusBadgeIconKey, type StatusBadgeKind } from './badge-status'
 import type { IconComponentType, Sizes } from './base/badges/badge-types'
 import { Badge, BadgeWithDot, BadgeWithIcon } from './base/badges/badges'
 import { cx } from './cx'
@@ -26,7 +22,11 @@ function SpinningLoadingIcon({
   strokeWidth?: string | number
 }): ReactElement {
   return (
-    <Loading02 className={cx('animate-spin', className)} strokeWidth={strokeWidth} aria-hidden="true" />
+    <Loading02
+      className={cx('animate-spin', className)}
+      strokeWidth={strokeWidth}
+      aria-hidden="true"
+    />
   )
 }
 
@@ -63,11 +63,19 @@ export function StatusBadge({
   const spec = getStatusBadgeSpec(status)
   const text = label ?? spec.label
   const content = iconOnly ? <span className="sr-only">{text}</span> : text
-  const cls = iconOnly ? cx('pr-1.5 [&_svg]:size-3', className) : className
+  // Icon-only is a circle with the mark centred, not a pill with uneven side padding.
+  const cls = iconOnly
+    ? cx('size-4 shrink-0 justify-center gap-0 p-0 [&_svg]:size-3', className)
+    : className
 
   if (spec.icon === 'dot') {
     return (
-      <BadgeWithDot type="pill-color" size={size} color={spec.color} className={cls}>
+      <BadgeWithDot
+        type="pill-color"
+        size={size}
+        color={spec.color}
+        className={cx(cls, iconOnly && '[&_svg]:size-2')}
+      >
         {content}
       </BadgeWithDot>
     )
