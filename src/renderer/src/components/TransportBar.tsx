@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { pptSoundNote, type DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
@@ -17,7 +17,7 @@ import {
 } from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { LiveDeckSound } from './LiveDeckSound'
-import { positionParts } from './transport'
+import { positionParts, soundFits } from './transport'
 import { AnimatePresence, MotionDiv } from './ui/motion'
 import { TOAST } from './ui/motion-look'
 import { Button } from './ui-v2/base/buttons/button'
@@ -29,12 +29,12 @@ import { OverlayPopover } from './ui-v2/popover'
 /** How long the Black toast stays up. */
 const TOAST_MS = 4000
 /**
- * Minimum transport bar width (px) for the inline sound group on its own line: its natural width
- * (meter, deck mute, slider, number, Monitor, Mute: about 280 px, 250 px with the xs buttons) plus
- * the bar padding, with some margin. Wider bars wrap it under the controls; only narrower ones
- * use the Sound popover.
+ * Natural width (px) of the inline sound group: separator, meter, deck mute, slider, number,
+ * Monitor, Mute (about 297 px with sm buttons, less with xs).
  */
-const INLINE_SOUND_MIN_W = 340
+const SOUND_GROUP_W = 300
+/** Narrowest the PowerPoint note may be beside the controls (its words wrap inside this). */
+const SOUND_NOTE_W = 256
 /** Minimum transport bar width (px) to show F / K / B shortcut chips on hold buttons. */
 const KEY_HINT_MIN_W = 580
 /** Below this width (px), transport tightens spacing and uses xs buttons so 412 px fits in one row. */
@@ -53,8 +53,8 @@ function KeyHint({ children }: { children: string }): React.JSX.Element {
 
 /**
  * The one slim transport row under the monitor: Prev, position, Next (icon-only primary),
- * then Freeze, KV, Black, and at the right end the sound group (collapses into a popover
- * when narrow or at compact density).
+ * then Freeze, KV, Black, and at the right end the sound group. When it does not fit on the
+ * same row (or at compact density) it collapses into the Sound popover.
  */
 export function TransportBar({
   state,
@@ -100,17 +100,25 @@ export function TransportBar({
 }): React.JSX.Element {
   const compact = useDensity() === 'compact'
   const barRef = useRef<HTMLDivElement>(null)
+  const controlsRef = useRef<HTMLDivElement>(null)
   const [barWidth, setBarWidth] = useState(0)
+  const [controlsWidth, setControlsWidth] = useState(0)
   const [toast, setToast] = useState(false)
   const was = useRef(state.black)
 
-  useEffect(() => {
+  // Layout effect: the first paint already has the right sound group (no flash).
+  useLayoutEffect(() => {
     const el = barRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const update = (): void => setBarWidth(el.clientWidth)
+    const controls = controlsRef.current
+    if (!el || !controls || typeof ResizeObserver === 'undefined') return
+    const update = (): void => {
+      setBarWidth(el.clientWidth)
+      setControlsWidth(controls.offsetWidth)
+    }
     update()
     const ro = new ResizeObserver(update)
     ro.observe(el)
+    ro.observe(controls)
     return () => ro.disconnect()
   }, [])
 
@@ -125,8 +133,10 @@ export function TransportBar({
   }, [state.black])
 
   const [cur, total] = deck ? positionParts(state.index, deck.slides.length) : ['00', '00']
-  const narrowSound = compact || (barWidth > 0 && barWidth < INLINE_SOUND_MIN_W)
   const tight = compact || (barWidth > 0 && barWidth < TIGHT_BAR_MAX_W)
+  // Neither width depends on the choice made here, so it cannot flicker at the threshold.
+  const narrowSound =
+    compact || !soundFits(barWidth, controlsWidth, pptSound ? SOUND_NOTE_W : SOUND_GROUP_W, tight)
   const showHints = !compact && (barWidth === 0 || barWidth >= KEY_HINT_MIN_W)
   const btnSize = tight ? 'xs' : 'sm'
   const kvActive = kvOnAir(state)
@@ -191,8 +201,10 @@ export function TransportBar({
       data-testid="transport"
       data-transport="1"
     >
-      {/* The controls stay in order; when the bar is too narrow the sound group wraps under them. */}
-      <div className={cx('flex flex-none flex-wrap items-center', tight ? 'gap-1' : 'gap-1.5')}>
+      <div
+        ref={controlsRef}
+        className={cx('flex flex-none flex-wrap items-center', tight ? 'gap-1' : 'gap-1.5')}
+      >
         <ButtonWithTooltip
           size={btnSize}
           color="secondary"
@@ -299,12 +311,12 @@ export function TransportBar({
         </Button>
       </div>
 
-      {pptSound ? (
+      {pptSound && !narrowSound ? (
         // PowerPoint plays the sound itself, so the row has no sound controls, only the reason.
-        // The note wraps its words, then takes its own line; it is never cut off.
+        // The note wraps its words beside the controls; it is never cut off.
         <div
           className={cx(
-            'tsound flex min-w-0 flex-1 basis-56 items-center justify-end whitespace-normal',
+            'tsound flex min-w-0 flex-1 basis-64 items-center justify-end whitespace-normal',
             tight ? 'gap-1.5 text-xs' : 'gap-2 text-sm'
           )}
         >
@@ -323,29 +335,39 @@ export function TransportBar({
               <ButtonWithTooltip
                 size={btnSize}
                 color="secondary"
-                iconLeading={muted ? VolumeX : VolumeMax}
+                iconLeading={pptSound || muted ? VolumeX : VolumeMax}
                 aria-label="Sound"
-                tooltip={muted ? 'Sound (muted)' : 'Sound'}
+                tooltip={!pptSound && muted ? 'Sound (muted)' : 'Sound'}
                 data-testid="transport-sound-trigger"
                 onPressStart={headerPressStart}
                 className={cx(
-                  muted === true &&
+                  !pptSound &&
+                    muted === true &&
                     'bg-utility-error-50 text-utility-error-700 ring-utility-error-300 hover:bg-utility-error-100 hover:text-utility-error-700 *:data-icon:text-utility-error-600'
                 )}
               />
             }
           >
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-tertiary">Program sound</span>
-                <div className="flex items-center gap-1.5">
-                  <AudioMeter sound={sound} muted={muted === true} />
-                  {monitorBtn}
-                  {muteBtn}
+            {pptSound ? (
+              <p
+                className="w-56 text-sm text-pretty whitespace-normal text-tertiary"
+                data-testid="live-sound-note"
+              >
+                {pptSoundNote(navigator.platform)}
+              </p>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-semibold text-tertiary">Program sound</span>
+                  <div className="flex items-center gap-1.5">
+                    <AudioMeter sound={sound} muted={muted === true} />
+                    {monitorBtn}
+                    {muteBtn}
+                  </div>
                 </div>
+                <div className="border-t border-secondary pt-2.5">{deckSound}</div>
               </div>
-              <div className="border-t border-secondary pt-2.5">{deckSound}</div>
-            </div>
+            )}
           </OverlayPopover>
         </div>
       ) : (
