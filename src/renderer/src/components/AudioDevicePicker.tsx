@@ -33,7 +33,7 @@ export function AudioDevicePicker({
   disabled,
   label = 'Audio device',
   defaultLabel = defaultDeviceLabel(navigator.platform),
-  hint = 'Sound of video slides plays on the HDMI output only.',
+  hint = "Sound of video slides plays on the HDMI output only. PowerPoint decks also play on this PC's default device, from PowerPoint itself.",
   missingText = `The saved audio device is not connected. Sound plays on the ${
     navigator.platform.startsWith('Win') ? 'Windows' : 'system'
   } default device.`,

@@ -18,7 +18,7 @@ import { DropOverlay } from './components/DropOverlay'
 import { docOf, listenOperatorWindows } from './operator-windows'
 import { keysClaimed } from './use-web-interact'
 import { Controls } from './components/Controls'
-import type { AudioRouteMode } from '../../shared/audio-levels'
+import { pptOwnsSound, type AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
 import { DeckSettings } from './components/DeckSettings'
@@ -1337,6 +1337,8 @@ function App({
   )
   const onAirDeckId = program.shown?.deckId ?? null
   const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
+  // The deck on air decides; with nothing on air, the selected one.
+  const pptSound = pptOwnsSound((program.shown ?? deck)?.playback, navigator.platform)
   // Memoised like the other panel bodies: a zoom or slide change leaves the mixer alone.
   const audio = useMemo<ConsoleProps['audio']>(
     () => ({
@@ -1345,6 +1347,7 @@ function App({
       audio: outputAudio,
       muted: outputAudio?.muted ?? null,
       monitor: outputAudio?.monitor ?? null,
+      pptSound,
       sound: { out: soundOut, local: soundLocal, auto: soundAuto },
       audioRoute,
       onDeckAudio: setDeckAudio,
@@ -1366,6 +1369,7 @@ function App({
       soundLocal,
       soundAuto,
       audioRoute,
+      pptSound,
       setDeckAudio,
       setOutputAudio,
       reportError,
@@ -1508,6 +1512,7 @@ function App({
       onToggleMute: toggleMute,
       sound: monitorSound,
       monitorOn: outputAudio?.monitor ?? null,
+      pptSound,
       onToggleMonitor: toggleMonitor,
       liveSound: liveDeckTarget(program),
       liveDeckName: shownDeck?.name ?? null,

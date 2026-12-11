@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { listenOperatorWindows } from '../operator-windows'
 import { hasConnections, ndiBadge, omtBadge } from '../../../shared/omt'
 import { pickDisplay } from '../../../shared/displays'
+import { pptOwnsSound } from '../../../shared/audio-levels'
 import type { ProgramState } from '../../../shared/program'
 import { hdmiBadge, needsCanvasConfirm } from '../model'
 import { AudioSection } from './AudioSection'
@@ -105,6 +106,8 @@ export function HeaderOutput({
       // all of them, its trigger all but Escape, which closes the popover as before.
       if (t?.closest?.('[role=listbox]')) return
       if (e.key !== 'Escape' && t?.closest?.('[data-slot=select-trigger]')) return
+      // A text field applies its value on Enter; stopping it here would keep it from React.
+      if (e.key === 'Enter' && t?.tagName === 'INPUT') return
       // A section inside (canvas or frame-rate question) handles its own Esc first.
       if (e.key !== 'Escape') {
         e.stopPropagation()
@@ -191,7 +194,13 @@ export function HeaderOutput({
           </>
         ) : null
       case 'sound':
-        return audio ? <AudioSection audio={audio} onSaved={(s) => out.setAudio(s.audio)} /> : null
+        return audio ? (
+          <AudioSection
+            audio={audio}
+            onSaved={(s) => out.setAudio(s.audio)}
+            pptSound={pptOwnsSound(program.shown?.playback, navigator.platform)}
+          />
+        ) : null
       case 'canvas':
         return (
           <section className="pop-section canvas-section" data-testid="canvas-section">

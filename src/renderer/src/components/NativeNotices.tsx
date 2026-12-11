@@ -8,6 +8,7 @@ import {
   NATIVE_PENDING,
   type NativeNotice
 } from '../model'
+import { useDismissed } from './useDismissed'
 import { AlertCircle, AlertTriangle, Clock } from './icons'
 import { Button } from './ui-v2/base/buttons/button'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
@@ -41,16 +42,20 @@ export function NativeFallbackWarning({
   app?: AppName
   /** The helper's own message (LibreOffice could not start, Wayland, ...). */
   helperText?: string | null
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const hintId = useId()
   const resumable = notice === 'notResponding'
+  const [isDismissed, dismiss] = useDismissed()
+  const text = textFor(notice, app, helperText)
+  if (isDismissed(text)) return null
   return (
     <Alert
       tone="warning"
       className={BANNER_PLACE}
       data-testid="native-warning"
       icon={AlertTriangle}
-      title={textFor(notice, app, helperText)}
+      title={text}
+      onDismiss={() => dismiss(text)}
       description={
         resumable &&
         !canResume && (
@@ -88,7 +93,7 @@ export function PendingBanner({
 }: {
   deckName: string
   onApplyNow(): void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const [asking, setAsking] = useState(false)
   const cancel = useRef<HTMLButtonElement>(null)
   const open = useRef<HTMLButtonElement>(null)
@@ -98,6 +103,9 @@ export function PendingBanner({
     else if (wasAsking.current) open.current?.focus()
     wasAsking.current = asking
   }, [asking])
+  const [isDismissed, dismiss] = useDismissed()
+  const key = `pending:${deckName}`
+  if (isDismissed(key)) return null
   return (
     <Alert
       className={BANNER_PLACE}
@@ -106,6 +114,7 @@ export function PendingBanner({
       data-no-shortcuts
       data-testid="native-pending"
       icon={Clock}
+      onDismiss={() => dismiss(key)}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !asking) return
         e.stopPropagation()

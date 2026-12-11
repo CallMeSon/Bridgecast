@@ -16,6 +16,7 @@ import { errorMessage } from '../model'
 import { RadioButtonBase } from './ui-v2/base/radio-buttons/radio-buttons'
 import { Button } from './ui-v2/base/buttons/button'
 import { InputBase } from './ui-v2/base/input/input'
+import { HintText } from './ui-v2/base/input/hint-text'
 import { PopStatus } from './ui-v2/patterns/pop-status'
 
 interface PickerProps {
@@ -55,7 +56,8 @@ interface Option {
  * ask to confirm a change of what the audience sees), plus a Width and Height
  * pair for a custom size. The chosen button carries a check mark and weight,
  * not colour; when the canvas is none of them, the pair is labelled "current".
- * Custom sizes apply on Enter, or when focus leaves both fields.
+ * Custom sizes apply on Enter, or when focus leaves both fields; a status line
+ * says what is being typed, then what was applied.
  */
 export function CanvasPicker({
   value,
@@ -102,7 +104,10 @@ export function CanvasPicker({
   const [w, setW] = useState(baseW)
   const [h, setH] = useState(baseH)
   const [invalid, setInvalid] = useState(false)
-  const [rounded, setRounded] = useState<Canvas | null>(null)
+  const [rounded, setRounded] = useState(false)
+  const [focused, setFocused] = useState(false)
+  // The custom size last sent: once the value matches it, it is confirmed as applied.
+  const [sent, setSent] = useState<Canvas | null>(null)
   // The applied value changed (here or elsewhere): the fields show it, the error goes.
   if (base !== `${baseW}x${baseH}`) {
     setBase(`${baseW}x${baseH}`)
@@ -113,6 +118,7 @@ export function CanvasPicker({
 
   const choose = (o: Option): void => {
     setCustomPicked(false)
+    setSent(null)
     if (!same(o.canvas, value)) onChange(o.canvas)
   }
 
@@ -121,18 +127,35 @@ export function CanvasPicker({
     const c = sanitizeCanvas({ width: Number(w), height: Number(h) })
     if (!c) {
       setInvalid(true)
-      setRounded(null)
       return
     }
     setInvalid(false)
     setW(String(c.width))
     setH(String(c.height))
-    setRounded(c.width !== Number(w) || c.height !== Number(h) ? c : null)
+    setRounded(c.width !== Number(w) || c.height !== Number(h))
+    setSent(c)
     if (!same(c, value)) onChange(c)
   }
 
+  const dirty = w !== baseW || h !== baseH
+  const applied = !dirty && !!sent && same(sent, value)
+  const status = invalid
+    ? null
+    : checked === 'custom' && (!w || !h)
+      ? { id: 'canvas-custom-hint', text: 'Fill in both width and height.' }
+      : applied
+        ? rounded
+          ? {
+              id: 'canvas-rounded',
+              text: `Sizes are rounded down to even numbers: ${size(sent)}.`
+            }
+          : { id: 'canvas-applied', text: `Canvas changed to ${size(sent)}.` }
+        : checked === 'custom' && (focused || dirty)
+          ? { id: 'canvas-changing', text: `Changing canvas to ${w}×${h}…` }
+          : null
+
   const errorId = `${id}-error`
-  const noteId = `${id}-note`
+  const statusId = `${id}-status`
 
   return (
     <div className="canvas-picker" data-testid="canvas-picker">
@@ -195,12 +218,15 @@ export function CanvasPicker({
                 value={text}
                 placeholder={i === 0 ? '1920' : '1080'}
                 aria-invalid={invalid || undefined}
-                aria-describedby={invalid ? errorId : rounded ? noteId : undefined}
+                aria-describedby={invalid ? errorId : status ? statusId : undefined}
                 data-testid={`canvas-${label.toLowerCase()}`}
-                onFocus={() => setCustomPicked(true)}
+                onFocus={() => {
+                  setCustomPicked(true)
+                  setFocused(true)
+                }}
                 onChange={(e) => {
                   set(e.target.value)
-                  setRounded(null)
+                  setSent(null)
                   setInvalid(false)
                 }}
                 onKeyDown={(e) => {
@@ -210,8 +236,10 @@ export function CanvasPicker({
                 }}
                 // Tabbing from Width to Height is not "done": apply once focus leaves both.
                 onBlur={(e) => {
-                  if (!e.currentTarget.closest('.canvas-custom-row')?.contains(e.relatedTarget))
-                    commit()
+                  if (e.currentTarget.closest('.canvas-custom-row')?.contains(e.relatedTarget))
+                    return
+                  setFocused(false)
+                  commit()
                 }}
               />
             </div>
@@ -221,11 +249,14 @@ export function CanvasPicker({
           </span>
         </div>
       </div>
-      {checked === 'custom' && !invalid && (!w || !h) && (
-        <p className="hint" role="status" data-testid="canvas-custom-hint">
-          Fill in both width and height.
-        </p>
-      )}
+      {/* Always mounted, so a screen reader hears what appears in it. */}
+      <div aria-live="polite" className={status ? undefined : 'sr-only'}>
+        {status && (
+          <HintText id={statusId} size="sm" data-testid={status.id}>
+            {status.text}
+          </HintText>
+        )}
+      </div>
       {invalid && (
         <PopStatus
           tone="error"
@@ -236,11 +267,6 @@ export function CanvasPicker({
         >
           {CANVAS_INVALID}
         </PopStatus>
-      )}
-      {rounded && !invalid && (
-        <p id={noteId} className="hint" role="status" data-testid="canvas-rounded">
-          Sizes are rounded down to even numbers: {size(rounded)}.
-        </p>
       )}
     </div>
   )

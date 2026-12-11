@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { DeckAudio } from '../../../shared/audio-levels'
+import { pptSoundNote, type DeckAudio } from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
 import { useDensity } from '../use-density'
@@ -66,6 +66,7 @@ export function TransportBar({
   onToggleMute,
   sound,
   monitor,
+  pptSound,
   onToggleMonitor,
   liveSound,
   liveDeckName,
@@ -85,6 +86,8 @@ export function TransportBar({
   sound: MonitorSound
   /** Monitor: this window plays the sound while an output does too; null while settings load. */
   monitor: boolean | null
+  /** A PowerPoint deck is on air or selected: Bridgecast's sound controls do not apply to it. */
+  pptSound: boolean
   onToggleMonitor(): void
   /** The deck on air and its sound; null when there is none. */
   liveSound: LiveDeckTarget | null
@@ -125,29 +128,37 @@ export function TransportBar({
   const btnSize = tight ? 'xs' : 'sm'
   const kvActive = kvOnAir(state)
 
+  const monitorOn = monitor === true
+  const deckSound = (
+    <LiveDeckSound
+      key={liveSound?.deckId ?? ''}
+      target={liveSound}
+      name={liveDeckName}
+      onSave={onSetLiveSound}
+    />
+  )
   const monitorBtn = (
     <ButtonWithTooltip
       size={btnSize}
       color="tertiary"
       iconLeading={Headphones01}
       aria-label="Monitor on this PC"
-      aria-pressed={monitor === true}
+      aria-pressed={monitorOn}
       isDisabled={monitor === null}
       data-testid="transport-monitor"
       tooltip={
-        monitor
+        monitorOn
           ? 'Monitor on: this window plays the Program sound too. Click to stop.'
           : 'Monitor: also play the Program sound in this window (for headphones).'
       }
       onPressStart={headerPressStart}
       onPress={headerPress(onToggleMonitor)}
       className={cx(
-        monitor === true &&
+        monitorOn &&
           'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
       )}
     />
   )
-
   const muteBtn = (
     <ButtonWithTooltip
       size={btnSize}
@@ -284,7 +295,21 @@ export function TransportBar({
         </Button>
       </div>
 
-      {narrowSound ? (
+      {pptSound ? (
+        // PowerPoint plays the sound itself, so the row has no sound controls, only the reason.
+        // The note wraps its words, then takes its own line; it is never cut off.
+        <div
+          className={cx(
+            'tsound flex min-w-0 flex-1 basis-56 items-center justify-end whitespace-normal',
+            tight ? 'gap-1.5 text-xs' : 'gap-2 text-sm'
+          )}
+        >
+          <VolumeX className="size-4 flex-none text-fg-quaternary" aria-hidden="true" />
+          <p className="min-w-0 text-pretty text-tertiary" data-testid="live-sound-note">
+            {pptSoundNote(navigator.platform)}
+          </p>
+        </div>
+      ) : narrowSound ? (
         <div className="tsound ml-auto flex flex-none items-center">
           <OverlayPopover
             ariaLabel="Sound"
@@ -315,14 +340,7 @@ export function TransportBar({
                   {muteBtn}
                 </div>
               </div>
-              <div className="border-t border-secondary pt-2.5">
-                <LiveDeckSound
-                  key={liveSound?.deckId ?? ''}
-                  target={liveSound}
-                  name={liveDeckName}
-                  onSave={onSetLiveSound}
-                />
-              </div>
+              <div className="border-t border-secondary pt-2.5">{deckSound}</div>
             </div>
           </OverlayPopover>
         </div>
@@ -339,12 +357,7 @@ export function TransportBar({
               aria-hidden="true"
             />
             <AudioMeter sound={sound} muted={muted === true} />
-            <LiveDeckSound
-              key={liveSound?.deckId ?? ''}
-              target={liveSound}
-              name={liveDeckName}
-              onSave={onSetLiveSound}
-            />
+            {deckSound}
             {monitorBtn}
             {muteBtn}
           </div>
