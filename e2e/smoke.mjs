@@ -3796,6 +3796,12 @@ try {
     await win.keyboard.press('n')
     await win.keyboard.press('Escape')
     await confirm.waitFor({ state: 'detached' })
+    // The focus goes back shortly after the alert has left the DOM.
+    await win.waitForFunction(
+      () => document.activeElement?.getAttribute('data-testid') === 'home-offair',
+      null,
+      { timeout: 5000 }
+    )
     check(
       (await win.getByTestId('home').isVisible()) &&
         (await win.getByTestId('new-event-name').count()) === 0 &&
