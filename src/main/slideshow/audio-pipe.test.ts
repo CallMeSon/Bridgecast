@@ -24,6 +24,13 @@ function pcm(frames: number, l = (i: number) => i, r = (i: number) => -i): Buffe
   return b
 }
 
+/** PowerPoint owns the deck sound off Linux only: pin the platform these expectations are for. */
+function onWindows(): void {
+  const real = process.platform
+  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32' }))
+  afterEach(() => Object.defineProperty(process, 'platform', { value: real }))
+}
+
 describe('PcmBlocker', () => {
   it('turns the interleaved pipe bytes into planar 10 ms blocks (left then right)', () => {
     const b = new PcmBlocker()
@@ -241,6 +248,7 @@ describe('soundWanted', () => {
 })
 
 describe('fallbackVolume', () => {
+  onWindows()
   const shown = { deckId: 'd', index: 0, file: '001.png', playback: 'native' as const }
   const audio = { ...DEFAULT_AUDIO }
   it("leaves PowerPoint at full level: Bridgecast's own deck and master controls are off", () => {
@@ -265,6 +273,7 @@ describe('fallbackVolume', () => {
 })
 
 describe('SlideSound', () => {
+  onWindows()
   const native = { deckId: 'd', index: 0, file: '001.png', playback: 'native' as const }
   const live = (volume = 100): ProgramState => ({
     ...initialState,
