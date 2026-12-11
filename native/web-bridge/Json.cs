@@ -9,7 +9,8 @@ namespace WebBridge
     /// <summary>One JSON object per line on stdin/stdout (UTF-8, no BOM). Writes are serialized.</summary>
     static class Io
     {
-        static readonly JavaScriptSerializer Ser = new JavaScriptSerializer();
+        // The default limit (2,097,152 chars) is below a large page's base64 snapshot PNG (#81).
+        static readonly JavaScriptSerializer Ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         static readonly object WriteLock = new object();
         static StreamWriter stdout;
         public static StreamReader Stdin;
