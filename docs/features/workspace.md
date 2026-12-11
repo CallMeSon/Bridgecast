@@ -26,9 +26,15 @@
 - Area: operator / console
 - Behavior:
   - The console is a set of panels the operator drags between slots, stacks as tabs, resizes by their edges, pops out into their own window and closes. Panel names: Program, Decks, Slide strip, Up next, Deck settings, Notes, Audio. Program is locked: no tab, cannot be closed, moved, popped out or hidden, and nothing dropped on it stacks with it.
-  - The screen is always one of five templates: three columns (side, Program, side), each side holding one or two cells, and at most one timeline, under the Program or as a full-width bottom bar. T4 and T5 are the shape without a timeline at different widths. A drag shows only the drop zones that keep a template: no column at a window or panel edge, no third cell in a side, no second timeline, nothing above or on the Program.
-  - A side with no panels (closed or popped out) keeps its column as an empty placeholder at the same width; dividers resize and never change the shape.
-  - A panel has no X on its tab; its header has Pop out (Dock back in a pop-out) and one Close; a closed panel returns from its checkbox in the Layout dialog, into the slot it belongs to. A reopened Slide strip comes back at its default size.
+  - The screen is always one of four templates, each also with one side only (Program + left, Program + right): T1 left, Program, right and a full-width bottom row; T2 left and right full height with a bottom row under the Program; T3 as T2 with each side split in two cells; T4 left, Program, right, no bottom row. The old three equal columns (T5) are gone: a stored or saved layout with them loads as T4.
+  - Program stays in the centre: it cannot be closed, popped out, moved to a side or split.
+  - A drag shows a drop target only where the result is a template: no fourth column, no third cell in a side, nothing above, on or beside the Program that would split it. Panels beyond a template's cells join the cell they are dropped on as tabs. A new side column comes from the window edge (bottom row under the Program) or the Program's edge (full-width bottom row).
+  - A side column holds at most two cells. When one cell empties the other takes the full height; when both empty the column goes and the Program takes its width. When the bottom row empties it goes and the cells above take its height.
+  - The bottom row moves between under the Program and full width with the Layout dialog's Timeline choice, or by dropping a panel on the Program's bottom edge (under) or the window's bottom edge (full width); the panel joins the bottom row as a tab.
+  - Close and pop-out are treated the same: a panel reopened from the Layout dialog, or a pop-out docked back, returns to its side and cell at its last size.
+  - Minimum sizes: a side column 240 px wide, Program 480 px wide, a side cell or the bottom row 120 px tall; dividers stop there.
+  - The main window is at least 800 x 640. When it is too narrow for three columns at their minimums (below 960 px), the right column's panels join the left column as tabs row by row (right-top into left-top, right-bottom into left-bottom), and go back to a right column at its old width when the window is wide again.
+  - A panel has no X on its tab; its header has Pop out (Dock back in a pop-out) and one Close; a closed panel returns from its checkbox in the Layout dialog.
   - Default layout looks like the old console. A layout change never touches the Program, HOLD, what is on air or the sound.
   - The three fixed columns and their splitters are gone.
 - Code: src/renderer/src/dock, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/layout.ts, src/renderer/src/styles/dock.css
@@ -39,7 +45,7 @@
   - src/renderer/src/dock/resize.test.ts
   - src/renderer/src/layout.test.ts
   - e2e/dock.mjs › "moving a sash marks it modified"
-  - e2e/dock.mjs › "an emptied side keeps its column"
+  - e2e/dock.mjs › "an emptied side column goes and the Program takes its width"
   - e2e/dock.mjs › "drag allowed: a second cell under Decks"
   - e2e/dock.mjs › "drag refused: a third cell on the right"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
@@ -47,6 +53,8 @@
 - Changed:
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
   - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
+  - 2026-12-11 four templates with one-side variants (T5 removed, loads as T4); empty cells, columns and bottom row collapse; bottom row moves by drop; close and pop-out return to the last side and size; minimum sizes; narrow window merges the right column into the left; approved by owner
+  - 2026-12-11 main window minimum width 1024 to 800 so the narrow merge is reachable; approved by owner (PR #80)
 
 ### F-044 Layout presets and saved layouts
 - Status: active

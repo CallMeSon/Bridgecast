@@ -101,7 +101,7 @@ There is no solid LIVE pill in the console or the Components page; LIVE is the b
 
 ## Density
 
-- Standard at window width >= 1280 px; compact below (window 1024 to 1279).
+- Standard at window width >= 1280 px; compact below (window 800 to 1279; the minimum window is 800 x 640).
 - Compact: components one size down, panel inset 12 px, dock tab bar 32 px (36 px standard), text never under 12 px.
 - A popover open across the 1280 px boundary switches density without clipping or scrolling.
 
