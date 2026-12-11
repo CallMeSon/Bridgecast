@@ -312,15 +312,15 @@ try {
       JSON.stringify(await win.evaluate(() => window.api.getSession().then((s) => s.state)))
 
     check(
-      'View chip: icon only, named View, 32px',
+      'View chip: icon only, named Layout, 36px',
       await win.evaluate(() => {
         const b = document.querySelector('[data-testid=view-chip]')
         return (
           !!b &&
-          b.getAttribute('aria-label') === 'View' &&
+          b.getAttribute('aria-label') === 'Layout' &&
           b.textContent.trim() === '' &&
-          b.getBoundingClientRect().width === 32 &&
-          b.getBoundingClientRect().height === 32
+          b.getBoundingClientRect().width === 36 &&
+          b.getBoundingClientRect().height === 36
         )
       })
     )

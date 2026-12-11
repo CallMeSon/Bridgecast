@@ -69,7 +69,7 @@ export function AudioMeter({
   return (
     <div
       ref={root}
-      className="ameter inline-grid flex-none place-items-center"
+      className="ameter inline-grid h-3 w-12 flex-none place-items-center"
       role="meter"
       aria-label="Program sound level"
       aria-valuemin={0}

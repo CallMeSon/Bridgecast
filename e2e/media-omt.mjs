@@ -203,7 +203,7 @@ async function scenario(omtOn) {
     const boxes = () =>
       win.evaluate(() =>
         [...document.querySelectorAll('.transport *')]
-          .filter((el) => el.getClientRects().length && el.className !== 'ameter-note')
+          .filter((el) => el.getClientRects().length && !el.matches('.ameter-note, .ameter-fill'))
           .map((el) => {
             const r = el.getBoundingClientRect()
             return [r.x, r.y, r.width, r.height].join(' ')
