@@ -107,7 +107,7 @@ Butuh PC kedua di LAN yang sama dengan vMix 29+ dan OBS 31+ dengan plugin OMT. R
 
 ## Output NDI (network)
 
-**BELUM DIJALANKAN oleh pengguna.** Butuh NDI Runtime terpasang di PC acara (installer memasangnya) dan PC kedua di LAN yang sama dengan vMix, OBS (plugin DistroAV), dan NDI Monitor. Hasil Windows untuk spike ada di `docs/superpowers/notes/ndi-spike.md`.
+**BELUM DIJALANKAN oleh pengguna.** Butuh NDI Runtime terpasang di PC acara (installer memasangnya) dan PC kedua di LAN yang sama dengan vMix, OBS (plugin DistroAV), dan NDI Monitor. Hasil Windows untuk spike dihapus 2026-12-09; lihat git history.
 
 - [ ] Nyalakan NDI di popover output: lencana NDI berubah dan sumber `NAMA-PC (PPT Share)` muncul.
 - [ ] **vMix** memilih sumber NDI dari daftar sumber dan videonya tampil.
@@ -122,7 +122,7 @@ Butuh PC kedua di LAN yang sama dengan vMix 29+ dan OBS 31+ dengan plugin OMT. R
 
 ## Deck web (browser source)
 
-**BELUM DIJALANKAN oleh pengguna.** Di kode dan di Linux/xvfb sudah diuji otomatis (`npm run test:e2e:web`: ready gate, Next diteruskan satu kali per tekan, D / Shift+D, Edit URL saat live masuk HOLD dulu, HOLD setelah server mati lalu Reload dengan output tetap frame terakhir, B off ditolak setelah HOLD, HTML full screen, pop-up dan kamera ditolak, input Prepare, ganti event, user agent tanpa token Electron dan aplikasi). Belum pernah dijalankan di Windows, dengan Canva sungguhan, dengan clicker sungguhan, atau dengan Google sign-in. Butuh internet dan akun Canva. Catatan spike: `docs/superpowers/notes/web-source-spike.md`.
+**BELUM DIJALANKAN oleh pengguna.** Di kode dan di Linux/xvfb sudah diuji otomatis (`npm run test:e2e:web`: ready gate, Next diteruskan satu kali per tekan, D / Shift+D, Edit URL saat live masuk HOLD dulu, HOLD setelah server mati lalu Reload dengan output tetap frame terakhir, B off ditolak setelah HOLD, HTML full screen, pop-up dan kamera ditolak, input Prepare, ganti event, user agent tanpa token Electron dan aplikasi). Belum pernah dijalankan di Windows, dengan Canva sungguhan, dengan clicker sungguhan, atau dengan Google sign-in. Butuh internet dan akun Canva. Catatan spike dihapus 2026-12-09; lihat git history.
 
 - [ ] **Canva dari link view**: Add web page, tempel link view Canva (bukan akun), buka Prepare, klik Present sampai mode present tampil, tutup Prepare. Take: Program tampil seperti di Canva, tidak ada pop-up atau bilah browser di output.
 - [ ] **Canva dari akun**: Prepare, Sign in dengan email (bukan Google), buka desain milik akun, Present, lalu take. Tutup dan buka lagi aplikasi: login masih ada (satu profil untuk seluruh mesin).
@@ -136,6 +136,7 @@ Butuh PC kedua di LAN yang sama dengan vMix 29+ dan OBS 31+ dengan plugin OMT. R
 - [ ] **Login Google dengan user agent Chrome**: coba Sign in with Google di Canva. Bila diblokir ("This browser or app may not be secure"), catat dan pakai login email.
 - [ ] **Jendela OMT di layar utama 1920×1080** (masalah 1 px): dengan layar utama tepat 1920×1080, nyalakan OMT. Di Linux/xvfb jendela OMT jadi 1919×1079 dan frame OMT dibuang (hitam di penerima). Periksa di Windows: frame sampai di vMix/OBS dan bukan hitam. Ini bug OMT yang sudah ada, bukan deck web, tetapi mengenai deck web juga.
 - [ ] **Edit URL / Reload saat live**: deck web live, tidak frozen. Menu deck, Edit URL, alamat lain: output langsung HOLD (frame terakhir tetap, halaman baru tidak terlihat di HDMI/OMT selama dimuat). Resume web baru aktif setelah chip Ready; tekan, output menampilkan halaman baru.
+- [ ] **Reload saat frozen (issue #45)**: deck web live, tekan F (FROZEN), lalu Reload atau Edit URL. Selama chip belum Ready, tekan F: output tetap frozen pada frame terakhir (tidak tampil halaman loading atau kosong) dan tooltip tombol Freeze "Web page not ready". Setelah chip Ready, F membuka freeze seperti biasa.
 - [ ] **HTML full screen (Canva Present)**: di halaman live, klik tombol yang memanggil full screen (Present di Canva). Jendela halaman tetap tersembunyi, tidak ada jendela full screen di layar mana pun, gambar di output tidak berubah ukuran.
 - [ ] **Peringatan ukuran halaman (Windows)**: canvas lebih besar dari layar (mis. 3840×1080 di layar 1920×1080). Bila Windows memotong jendela halaman, muncul peringatan di atas Program: "The web page is WxH on this PC, not the canvas size ... ". Catat ukurannya.
 - [ ] **Prepare hanya untuk event yang terbuka**: deck web live dari event lain (setelah ganti event) tidak bisa dibuka di Prepare ("This web page is not part of the open event. Close this window."). Batas yang diketahui: untuk menyiapkannya, buka lagi event deck itu.
@@ -185,7 +186,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 
 ## Putar PPT asli (native slideshow)
 
-**BELUM DIJALANKAN oleh pengguna, dan belum pernah dijalankan di Windows.** Yang diuji otomatis (`npm run test:e2e:native`, di Linux/xvfb dengan `PPT_ENGINE_FAKE=1`, yaitu FakeEngine, bukan PowerPoint): deck native dengan 3 langkah klik (Up next "Next: step N of 3 on this slide", label step N/3, take tidak naik di dalam slide), engine crash lalu output memakai PNG slide yang sama dan peringatan "PowerPoint is not responding", slide show kembali native setelah engine hidup lagi, Edit in PowerPoint saat live menunggu ("Changes apply when this deck leaves air.") lalu diterapkan setelah deck turun dari air dan `original.pptx` tidak berubah, deck PDF (vector) menggambar `<canvas>`, `source.pdf` rusak jatuh ke PNG slide yang sama. Yang TIDAK terjangkau dan hanya bisa diuji di Windows: jembatan COM PowerPoint (`native/ppt-bridge`), capture jendela slide show (`desktopCapturer`) ke HDMI, OMT dan NDI, jalur suara PowerPoint lewat named pipe, akurasi klik per langkah. Catatan spike: `docs/superpowers/notes/native-ppt-spike.md`.
+**BELUM DIJALANKAN oleh pengguna, dan belum pernah dijalankan di Windows.** Yang diuji otomatis (`npm run test:e2e:native`, di Linux/xvfb dengan `PPT_ENGINE_FAKE=1`, yaitu FakeEngine, bukan PowerPoint): deck native dengan 3 langkah klik (Up next "Next: step N of 3 on this slide", label step N/3, take tidak naik di dalam slide), engine crash lalu output memakai PNG slide yang sama dan peringatan "PowerPoint is not responding", slide show kembali native setelah engine hidup lagi, Edit in PowerPoint saat live menunggu ("Changes apply when this deck leaves air.") lalu diterapkan setelah deck turun dari air dan `original.pptx` tidak berubah, deck PDF (vector) menggambar `<canvas>`, `source.pdf` rusak jatuh ke PNG slide yang sama. Yang TIDAK terjangkau dan hanya bisa diuji di Windows: jembatan COM PowerPoint (`native/ppt-bridge`), capture jendela slide show (`desktopCapturer`) ke HDMI, OMT dan NDI, jalur suara PowerPoint lewat named pipe, akurasi klik per langkah. Catatan spike dihapus 2026-12-09; lihat git history.
 
 - [x] **Jendela slide show tampil bersih saat PowerPoint SUDAH terbuka dan maksimal** (diuji otomatis di Windows 11, PowerPoint 16.0, `npm run test:e2e:native:open`, deck 3 slide dan `sample-anim.pptx`): take langsung Native (bukan PNG), stream 1920×1080, tepi atas, bawah, kiri dan kanan setiap slide adalah slide itu sendiri (tanpa scroll bar, judul jendela, bingkai atau strip hitam), jendela PowerPoint milik operator tidak berubah gaya atau posisinya. Video slide 2 bergerak di output setelah satu Next (gambar berubah tiap 0,7 dtk) dan sesi suara POWERPNT menunjukkan puncak 0,16 sampai 0,85 mulai sekitar 6 detik setelah klik; suaranya keluar di perangkat default PC, bukan lewat rute Bridgecast (sengaja, PowerPoint milik operator). Video: 6 detik pertama file mp4 itu memang senyap (diukur dengan ffmpeg), jadi diam di awal bukan bug; gambar video diam paling lama 1,5 detik dalam 26 detik. Animasi 3D slide 3 bergerak terus selama 22 detik. Belum diuji: PowerPoint yang diluncurkan bridge (`ownsApp`, mode suara pipe), dua layar sungguhan, layar dengan skala 125%.
 - [ ] **PowerPoint tampil langsung di layar output (belum diuji di dua layar sungguhan)**: saat HDMI on air dan ukuran Canvas SAMA dengan resolusi layar output, jendela slide show PowerPoint milik deck live berada di atas jendela output; jendela output tetap menggambar hasil capture tepat di bawahnya. Untuk Black, KV, Freeze, Zoom, deck lain, PowerPoint gagal, dan HDMI off, jendela output naik dulu. Kalau ukuran berbeda, HDMI tetap memakai hasil capture. Diuji otomatis (`npm run test:e2e:native:open`) dengan layar palsu 960×540 dan Canvas 960×540: urutan jendela, tangkapan layar asli, taskbar di bawah, video slide 2 dan model 3D slide 3 bergerak, fokus keyboard tidak diambil. Cek di PC dengan dua layar: (1) gerakkan mouse di layar operator, pointer tidak boleh terlihat di HDMI; (2) pindah deck, Black, KV, Freeze, Zoom, cabut dan pasang kabel HDMI: tidak ada kedipan desktop atau taskbar; (3) layar output dengan skala 125%; (4) klik di layar output memajukan slide di PowerPoint dan posisi di Bridgecast ikut; (5) tutup paksa atau buat macet PowerPoint saat live: gambar slide tetap ada. Batas yang diketahui: pointer masih bisa muncul di preview operator, OMT dan NDI.
@@ -257,7 +258,7 @@ Hanya bisa dicek di Windows. Tangkapan layar Electron di Linux dan Windows sudah
 Otomatis di Linux hanya untuk tab, Home dan Settings (`e2e/web.mjs`, `e2e/settings.mjs`); sisanya perlu PC Windows dengan library sungguhan.
 
 - [ ] Home di library sungguhan (puluhan event, deck besar): Recent, All dan Archive terisi benar, thumbnail muncul, pencarian dan filter cepat, tampilan grid dan list terbaca di skala 125% dan 150%.
-- [ ] Tab bertahan setelah restart aplikasi: buka beberapa event, tutup aplikasi, buka lagi; tab yang sama muncul dan event yang aktif tetap terpilih.
+- [ ] Restart aplikasi mulai di Home (sejak 2026-11-17 tab tidak dipulihkan): buka beberapa event, tutup aplikasi, buka lagi; yang tampil Home, bukan tab event yang lama.
 - [ ] Tab event yang sedang on air terkunci: tampilkan slide, lalu cek tab itu tidak punya × dan tekan Delete di tab itu: tab tetap ada dan output tidak berubah (slide, canvas, KV). Pindah ke tab lain dan buka Home: HDMI dan receiver network tidak berubah. Tombol Back to console kembali ke event yang on air.
 - [ ] Off air dari Home (tombol Off air, lalu konfirmasi Off air; coba juga Cancel dulu, output tetap on air): output kembali ke STANDBY (bukan BLACK; KV tampil bila ada), banner on air hilang, dan tab itu sekarang punya × sehingga bisa ditutup.
 - [ ] Pindah tab dan buka Home saat slide, deck PowerPoint native dan halaman web sedang on air: tidak ada yang berubah di HDMI maupun di receiver network (vMix, OBS).
@@ -294,7 +295,7 @@ silently.
    `CHANGELOG.md`, commit, then run `npm run release -- --win --publish` (shortcut:
    `npm run release:win`). Expect `dist/bridgecast-0.1.1-setup.exe`, `latest.yml` and the
    blockmap, then release `v0.1.1` created or updated on GitHub.
-2. On Linux (X11, with OMT libraries in `resources/omt/linux`): use the **same** `0.1.1` version
+2. On Linux (X11, with OMT libraries in `resources/omt/linux`), when this version also ships for Linux: use the **same** `0.1.1` version
    and run `npm run release -- --linux --publish` (shortcut: `npm run release:linux`). Expect
    `dist/bridgecast-0.1.1.AppImage` and `latest-linux.yml` attached to that **same** `v0.1.1`
    release. The AppImage embeds its blockmap, so there is no separate blockmap file to upload.
@@ -489,7 +490,7 @@ silently.
 ## Performance pass (Windows, 2026-11-29)
 
 **BELUM DIJALANKAN oleh pengguna.** Diuji hanya dengan FakeEngine, FakeWebEngine dan sender OMT/NDI
-palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
+palsu. Catatan pass dihapus 2026-12-09; lihat git history.
 
 - [ ] PowerPoint asli: deck native on air, suara PowerPoint terdengar sejak kata pertama (context
   audio sempat tidur di slide gambar; suara pertama tidak terpotong). Meter Program bergerak.

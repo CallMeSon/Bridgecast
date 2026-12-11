@@ -115,12 +115,15 @@
   - AC-004.4 Given FROZEN and the position moved, pressing F again keeps the held slide live and returns the position to it. [auto: smoke › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3"]
   - AC-004.5 Given FROZEN, after unfreezing the Next panel is titled Up next again. [auto: smoke › "unfrozen: Next panel title is back"]
   - AC-004.6 Given STANDBY (no slide on the output), the Freeze button is disabled and F does nothing. [none]
-  - AC-004.7 Given FROZEN, unfreezing is always possible, even when the held deck is gone (only the freeze clears). [none]
+  - AC-004.7 Given FROZEN, unfreezing is possible even when the held deck is gone (only the freeze clears). [none]
   - AC-004.8 Given FROZEN on another deck, unfreezing returns the position to the live deck. [none]
   - AC-004.9 Given FROZEN and BLACK, unfreezing keeps Black and the same slide behind it. [none]
-- Code: src/shared/program.ts, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/UpNext.tsx
+  - AC-004.10 Given FROZEN on a web page that is not Ready and not hidden by Black or KV, pressing F is refused: the output stays frozen on the last good frame and the Freeze button says "Web page not ready"; once the page is Ready, F unfreezes as before. [manual: test-checklist › "Deck web (browser source)"]
+- Code: src/shared/program.ts, src/main/state.ts, src/renderer/src/model.ts, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/UpNext.tsx
 - Tests:
   - src/shared/program.test.ts
+  - src/main/state.test.ts
+  - src/renderer/src/model.test.ts
   - e2e/smoke.mjs › "F shows FROZEN"
   - e2e/smoke.mjs › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3"
   - e2e/smoke.mjs › "frozen: Next panel titled Preview"
@@ -128,6 +131,7 @@
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-10-08 unfreeze keeps the held slide live (before, unfreeze took the preview live)
+  - 2026-12-09 unfreeze is refused while the frozen web page is not Ready (issue #45; before, a page reloaded while frozen went live loading or blank)
 
 ### F-005 Black
 - Status: active

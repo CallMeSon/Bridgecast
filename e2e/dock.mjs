@@ -312,15 +312,15 @@ try {
       JSON.stringify(await win.evaluate(() => window.api.getSession().then((s) => s.state)))
 
     check(
-      'View chip: icon only, named View, 32px',
+      'View chip: icon only, named Layout, 36px',
       await win.evaluate(() => {
         const b = document.querySelector('[data-testid=view-chip]')
         return (
           !!b &&
-          b.getAttribute('aria-label') === 'View' &&
+          b.getAttribute('aria-label') === 'Layout' &&
           b.textContent.trim() === '' &&
-          b.getBoundingClientRect().width === 32 &&
-          b.getBoundingClientRect().height === 32
+          b.getBoundingClientRect().width === 36 &&
+          b.getBoundingClientRect().height === 36
         )
       })
     )
@@ -363,8 +363,8 @@ try {
     // Close and reopen a panel, live.
     await toggle('decks')
     check(
-      'unticking Decks closes it and keeps an empty left slot',
-      !(await ids()).includes('decks') && (await preview())[0] === '',
+      'unticking Decks closes it and its side column goes',
+      !(await ids()).includes('decks') && (await preview())[0] === 'program',
       (await preview()).join('|')
     )
     await toggle('decks')

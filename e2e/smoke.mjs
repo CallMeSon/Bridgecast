@@ -624,6 +624,7 @@ const savedAudio = () =>
  */
 async function openOutputPopover(win, chip = 'hdmi') {
   const pop = win.locator(`[data-testid=output-popover][data-popover=${chip}]`)
+  const chipOpen = win.locator(`[data-testid=output-chip-${chip}][aria-expanded=true]`)
   // The header re-renders when the display list changes, so a click can be lost or land on a
   // popover that is still opening and close it. Try again instead of waiting 30 s on a dead click.
   for (let attempt = 1; ; attempt++) {
@@ -632,6 +633,9 @@ async function openOutputPopover(win, chip = 'hdmi') {
     }
     try {
       await pop.waitFor({ timeout: 10000 })
+      // A popover that is closing is still visible for a moment: count it open only while its
+      // chip says it is.
+      await chipOpen.waitFor({ timeout: 10000 })
       return pop
     } catch (e) {
       if (attempt >= 3) throw e
@@ -695,6 +699,13 @@ async function behaviourChecks(win, tally, pos) {
   await win.fill('[data-testid=new-event-name]', 'Not created')
   await win.keyboard.press('Escape')
   await win.locator('[data-testid=new-event-dialog]').waitFor({ state: 'detached' })
+  // The dialog gives focus back to New a tick after it closes. Wait for that restore before
+  // the checks below park focus: a held Space while New has focus presses it too (the repeat
+  // keydowns are not stopped by the slide shortcut), and the modal that opens then hides the
+  // app from getByRole.
+  await win.waitForFunction(() => document.activeElement?.closest?.('.evtabs .newbtn'), null, {
+    timeout: 5000
+  })
   check(
     (await selTab.textContent()) === eventLabel && (await eventTabs.count()) === tabCount,
     'Escape cancels the new event (no event created, selection kept)'
@@ -1433,7 +1444,8 @@ async function simulatedHdmiChecks(win, real) {
       )
       await selectOption(select, String(proj.id))
       await win.waitForFunction(
-        (id) => document.querySelector('#hdmi-display')?.getAttribute('data-value') === id,
+        (id) =>
+          document.querySelector('[data-testid=hdmi-display]')?.getAttribute('data-value') === id,
         String(proj.id)
       )
     }
@@ -2699,6 +2711,8 @@ const msgText = (m) => {
   return url && !m.text().includes(url) ? `${m.text()} (${url})` : m.text()
 }
 let failed = false
+/** The first window of a launch: see the note at its first use. */
+const FIRST_WINDOW = { timeout: 60_000 }
 try {
   // The HDMI output window is checked for console errors too.
   app.on('window', (page) => {
@@ -2710,7 +2724,11 @@ try {
       if (isOutput()) errors.push(`[output] ${e}`)
     })
   })
-  const win = await app.firstWindow()
+  // The operator window is created only after all of main's startup work (library, engines,
+  // outputs), so the first window measured 14-16 s on the Linux CI runner and 4-7 s on Windows
+  // (the app was ready at ~2 s), and the 30 s default timed out on both under load. 60 s keeps
+  // a real hang bounded.
+  const win = await app.firstWindow(FIRST_WINDOW)
   win.on('console', (m) => {
     if (m.type() === 'error') errors.push(msgText(m))
   })
@@ -3304,8 +3322,10 @@ try {
   )
   const end = Date.now() + 10_000
   let after = await hdmiDebug()
+  let uncovered = false
   while (Date.now() < end) {
     after = await hdmiDebug()
+    if (!after.visible && !after.covered) uncovered = true
     if (after.creates === before + 1 && after.visible && after.ready) break
     await sleep(200)
   }
@@ -3313,6 +3333,7 @@ try {
     after.creates === before + 1 && after.visible,
     `HDMI window rebuilt after a renderer crash (creates ${before} -> ${after.creates})`
   )
+  check(!uncovered, 'HDMI output stays on screen through a renderer crash and rebuild')
   await waitFrame([[10, 10]], (px) => blue(px[0]), 'rebuilt HDMI window shows slide 2')
   const outputs = (await hdmiWindows()).length
   check(outputs === 1, `rebuilt output shows slide 2; single HDMI window (${outputs})`)
@@ -3551,10 +3572,8 @@ try {
   await app.close()
   app2 = await electron.launch(launchOptions)
   await installConsoleGuard(app2)
-  const win2 = await app2.firstWindow()
+  const win2 = await app2.firstWindow(FIRST_WINDOW)
   await win2.waitForSelector('.app')
-  // The output chips are in the console header only.
-  await win2.getByTestId('home-continue').click()
   await win2.getByTestId('output-chip-sound').click()
   const mute2 = win2.getByTestId('audio-mute')
   await mute2.waitFor()
@@ -3603,7 +3622,7 @@ try {
   })
   await installConsoleGuard(firstApp)
   try {
-    const win = await firstApp.firstWindow()
+    const win = await firstApp.firstWindow(FIRST_WINDOW)
     await win.waitForSelector('.app')
     await win.getByTestId('home').waitFor()
     check(
@@ -3656,7 +3675,7 @@ try {
   })
   await installConsoleGuard(offApp)
   try {
-    const win = await offApp.firstWindow()
+    const win = await offApp.firstWindow(FIRST_WINDOW)
     await win.waitForSelector('.app')
     await win.getByTestId('home').waitFor()
     await win.getByTestId('home-new').click()

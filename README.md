@@ -6,6 +6,14 @@ From slide to screen, live.
 
 An Electron application with React and TypeScript
 
+## Documentation
+
+Developer documentation lives in [`docs/`](docs/index.md): architecture, code map, domain
+model, data and storage, IPC, development guide and one file per subsystem. Product
+behavior is in [`FEATURES.md`](FEATURES.md), scope and UX rules in [`PRODUCT.md`](PRODUCT.md),
+the UI rules in [`DESIGN.md`](DESIGN.md), and `docs/superpowers/` keeps the historical specs,
+plans and notes.
+
 ## Recommended IDE Setup
 
 - [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode)
@@ -148,8 +156,8 @@ section of `docs/test-checklist.md`.
 
 ## Releases
 
-Windows and Linux AppImage builds are published to the **same** GitHub release. Each installer is
-built on its own OS. The Linux release also carries a `.deb`; from the version after 0.1.4 it updates itself like
+Windows and Linux are released **separately**, each from its own OS, to GitHub release `vX.Y.Z`.
+The Linux release also carries a `.deb`; from the version after 0.1.4 it updates itself like
 the AppImage (the install asks for the administrator password; older `.deb` installs need one
 newer `.deb` installed by hand), and macOS builds are not published.
 
@@ -157,17 +165,15 @@ newer `.deb` installed by hand), and macOS builds are not published.
    `CHANGELOG.md`. Its newest version section becomes the release notes operators see under
    Settings > About as "What's new".
 2. Commit on the release branch with a clean tracked tree, then run `npm run release:win` on
-   Windows and `npm run release:linux` on Linux. Each builds with publishing disabled, checks
+   Windows or `npm run release:linux` on Linux. It builds with publishing disabled, checks
    that the installer, update metadata (`.yml`) and blockmap exist in `dist/`, and attaches them
    to release `vX.Y.Z` (creating it the first time, uploading with `--clobber` afterwards).
-   **Every release must carry both OSes.** A version is not released until the Windows
-   installer (`setup.exe`, `latest.yml`, blockmap) and the Linux files (AppImage, `.deb`,
-   `latest-linux.yml`) are all attached to the same `vX.Y.Z`. Run `npm run release:win` on
-   Windows and `npm run release:linux` on Linux; either may go first — that machine creates
-   the tag, the other uploads with `--clobber`.
-   After both: `node scripts/release.mjs --check X.Y.Z` — it fails unless every Windows and
-   Linux artifact is attached. The first machine creates the release with its own artifacts;
-   announce the release (or ask users to update) only after that check passes.
+   A version does not have to exist for both OSes: the updater of each OS picks the newest
+   release that carries its own feed file (`latest.yml` on Windows, `latest-linux.yml` on Linux),
+   so a Windows-only release does not break Linux users, and the reverse. If both OSes ship the
+   same version, run both scripts; they upload into the same `vX.Y.Z`.
+   After publishing: `node scripts/release.mjs --check X.Y.Z` checks the files of the OS you are
+   on (`--win` / `--linux` to name one). Announce the release only after it passes.
 3. `npm run release` alone is a dry run: it prints the commands without building or publishing.
    Use `npm run release -- --branch <name>` when the release branch is not `main`, and
    `--win` / `--linux` to pick one platform. `--publish` is required to run anything.
