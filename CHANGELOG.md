@@ -2,6 +2,34 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.5.0] - 2026-12-11
+
+### Added
+
+- Home has a search bar for events and decks, and an event can be deleted from its card menu.
+- Header buttons can be hidden from the visibility menu.
+- Warnings about native slide shows and capture can be dismissed until Bridgecast is restarted.
+- Custom canvas sizes show a status line while you type; Enter applies the size in the header.
+
+### Changed
+
+- New interface: Home, the header, the console panels, dialogs, menus and pop-out windows are redesigned.
+- The console layout now uses fixed templates, chosen in the Layout dialog. Panels have minimum sizes, empty areas collapse, and a narrow window moves the right column into the left. The window can be as narrow as 800 px.
+- Program zoom controls moved off the picture to the status row below it.
+- Turning the clicker on asks for confirmation first.
+- PowerPoint decks: deck sound controls are disabled, with a note, because PowerPoint plays their sound itself.
+
+### Fixed
+
+- PowerPoint sound is no longer heard twice.
+- Windows, native PowerPoint decks: Fit, Fill and Stretch now apply, so slides are no longer stretched to the canvas.
+- Web decks follow a canvas change, and the page window can be larger than the screen.
+- Windows, web decks: a large page snapshot no longer fails.
+- A frozen web page can no longer be unfrozen before it is ready.
+- HDMI output: if the output window crashes, the desktop is not shown while it is rebuilt.
+- Clicker keys pressed from the background are ignored when nothing is on air.
+- Deleting an event keeps decks that another event uses.
+
 ## [0.4.1] - 2026-12-07
 
 ### Fixed

@@ -421,6 +421,7 @@ function App({
     networkRunning(output.omtStatus, output.ndiStatus)
   )
   const goto = useCallback((index: number) => dispatch({ type: 'goto', index }), [dispatch])
+  const toggleKv = useCallback(() => dispatch({ type: 'toggleKv' }), [dispatch])
 
   // The tour's spotlight needs the Add files button of the Decks panel.
   useEffect(() => {
@@ -1471,7 +1472,7 @@ function App({
       kvOnAir: kvOnAir(program),
       onSetKv: setKv,
       onClearKv: clearKv,
-      onToggleKv: () => dispatch({ type: 'toggleKv' }),
+      onToggleKv: toggleKv,
       onSelectDeck: selectDeck,
       onDismissImport: dismissImport,
       onFiles: importFiles,
