@@ -194,8 +194,7 @@ function repair(json: unknown): Repaired {
   const group = (g: Group): Group | null => {
     const views = g.views.filter((v) => known.has(v) && !placed.has(v))
     views.forEach((v) => placed.add(v))
-    // A side column's placeholder stays: it holds the column's width.
-    if (!views.length && !homes.has(g.id) && !String(g.id).startsWith('slot-')) return null
+    if (!views.length && !homes.has(g.id)) return null
     const out: Group = { ...g, views }
     // Junk in it makes dockview's fromJSON throw after it removed every panel; panels carry the tabs.
     delete out.tabGroups

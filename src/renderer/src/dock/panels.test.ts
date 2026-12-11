@@ -258,7 +258,7 @@ describe('repairLayout', () => {
     const layout = repaired(json)
     expect(leafOf(layout, 'program').data.views).toEqual(['program'])
     expect(Object.keys(layout.panels)).toEqual(['program'])
-    expect(slotRects(layout).map((r) => r.views)).toEqual([[], ['program'], []])
+    expect(slotRects(layout).map((r) => r.views)).toEqual([['program']])
   })
 
   it('does not throw on absurdly deep input', () => {

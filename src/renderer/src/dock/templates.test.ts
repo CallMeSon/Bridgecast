@@ -1,15 +1,21 @@
 import type { SerializedDockview } from 'dockview-react'
 import { describe, expect, it } from 'vitest'
 import {
-  dropAllowed,
+  defaultPlace,
+  dropPlan,
   fitsTemplate,
   fitTemplate,
-  openPosition,
+  minSizes,
+  narrowMerge,
+  narrowRestore,
+  placesOf,
+  reopenAt,
   setTimeline,
   slotRects,
   TEMPLATES,
   timelineOf,
   type Drop,
+  type DropPlan,
   type Node,
   type TemplateId
 } from './templates'
@@ -25,9 +31,13 @@ const empty = (id: string, size: number): Node => ({
   data: { id, views: [] }
 })
 const branch = (size: number, ...data: Node[]): Node => ({ type: 'branch', size, data })
-const grid = (orientation: 'HORIZONTAL' | 'VERTICAL', root: Node): SerializedDockview =>
+const grid = (
+  orientation: 'HORIZONTAL' | 'VERTICAL',
+  root: Node,
+  width = 1440
+): SerializedDockview =>
   ({
-    grid: { root, orientation, width: 1440, height: 800 },
+    grid: { root, orientation, width, height: 800 },
     panels: {}
   }) as unknown as SerializedDockview
 const across = (...data: Node[]): SerializedDockview => grid('HORIZONTAL', branch(800, ...data))
@@ -44,8 +54,7 @@ const templates: Record<TemplateId, SerializedDockview> = {
     stage(),
     branch(352, leaf('up-next', 400), leaf('audio', 400))
   ),
-  T4: across(leaf('decks', 288), leaf('program', 864), leaf('audio', 288)),
-  T5: across(leaf('decks', 480), leaf('program', 480), leaf('audio', 480))
+  T4: across(leaf('decks', 288), leaf('program', 864), leaf('audio', 288))
 }
 
 const views = (l: SerializedDockview): string[][] => slotRects(l).map((r) => r.views)
@@ -60,6 +69,22 @@ describe('templates', () => {
       expect(slotRects(layout)).toHaveLength(TEMPLATES[id].slots.length)
     })
   }
+
+  it('takes one side only, left or right, with or without a bottom row', () => {
+    expect(fitsTemplate(across(leaf('decks', 288), stage(1152)))).toBe(true)
+    expect(fitsTemplate(across(stage(1152), leaf('audio', 288)))).toBe(true)
+    expect(fitsTemplate(across(leaf('decks', 288), leaf('program', 1152)))).toBe(true)
+    expect(fitsTemplate(full(leaf('program', 1152), leaf('audio', 288)))).toBe(true)
+    expect(fitsTemplate(across(leaf('program', 1440)))).toBe(true)
+  })
+
+  it('loads the old three equal columns as T4', () => {
+    const t5 = across(leaf('decks', 480), leaf('program', 480), leaf('audio', 480))
+    expect(fitsTemplate(t5)).toBe(true)
+    const out = fitTemplate(t5)
+    expect(views(out)).toEqual(views(templates.T4))
+    expect(slotRects(out).map((r) => Math.round(r.w * 1440))).toEqual([288, 864, 288])
+  })
 
   it('takes a one-cell side beside a two-cell side', () => {
     const mixed = across(
@@ -92,7 +117,7 @@ describe('refused shapes become the closest template', () => {
       'VERTICAL',
       branch(1440, leaf('notes', 200), branch(600, leaf('decks', 288), leaf('program', 1152)))
     ),
-    'two columns': across(leaf('decks', 288), stage(1152)),
+    'two columns on one side': across(leaf('decks', 288), leaf('notes', 288), stage(864)),
     'a split inside the bottom row': grid(
       'VERTICAL',
       branch(
@@ -111,19 +136,22 @@ describe('refused shapes become the closest template', () => {
     })
   }
 
-  it('keeps a side without panels as an empty placeholder', () => {
-    const out = fitTemplate(cases['two columns'])
-    expect(views(out)).toEqual([['decks'], ['program'], ['strip'], []])
-    expect(slotRects(out).at(-1)!.groupId).toBe('slot-right')
+  it('removes a side without panels; the Program takes its width', () => {
+    const layout = across(empty('9', 288), stage(864), leaf('audio', 288))
+    const out = fitTemplate(layout)
+    expect(views(out)).toEqual([['program'], ['strip'], ['audio']])
+    expect(Math.round(slotRects(out)[0].w * 1440)).toBe(1152)
   })
 
-  it('drops a placeholder that shares its side with a real cell', () => {
+  it('removes an empty cell; the other cell of its side takes the full height', () => {
     const layout = across(
-      branch(288, empty('slot-left', 400), leaf('decks', 400)),
+      branch(288, empty('9', 400), leaf('decks', 400)),
       stage(),
       leaf('audio', 352)
     )
-    expect(views(fitTemplate(layout))).toEqual([['decks'], ['program'], ['strip'], ['audio']])
+    const out = fitTemplate(layout)
+    expect(views(out)).toEqual([['decks'], ['program'], ['strip'], ['audio']])
+    expect(slotRects(out)[0].h).toBe(1)
   })
 
   it('keeps the hidden home of a pop-out', () => {
@@ -148,7 +176,7 @@ describe('setTimeline', () => {
   })
 })
 
-describe('dropAllowed', () => {
+describe('dropPlan', () => {
   const drop = (
     layout: SerializedDockview,
     from: string,
@@ -156,78 +184,188 @@ describe('dropAllowed', () => {
     position: Drop['position'],
     kind: Drop['kind'] = 'content',
     panelId: string | null = from
-  ): boolean =>
-    dropAllowed(layout, {
-      sourceGroupId: from,
-      panelId,
-      kind,
-      position,
-      targetGroupId: to
-    })
-  const { T2, T3, T4 } = templates
+  ): DropPlan =>
+    dropPlan(layout, { sourceGroupId: from, panelId, kind, position, targetGroupId: to })
+  const { T1, T2, T3, T4 } = templates
+  const leftOnly = across(leaf('decks', 288), stage(1152))
+  const leftOnlyFull = full(leaf('decks', 288), leaf('program', 1152))
 
   it('stacks as tabs in any slot but the Program', () => {
-    expect(drop(T2, 'decks', 'audio', 'center')).toBe(true)
-    expect(drop(T2, 'decks', 'strip', 'center', 'tab')).toBe(true)
-    expect(drop(T2, 'decks', 'program', 'center')).toBe(false)
+    expect(drop(T2, 'decks', 'audio', 'center')).toBe('native')
+    expect(drop(T2, 'decks', 'strip', 'center', 'tab')).toBe('native')
+    expect(drop(T2, 'decks', 'program', 'center')).toBeNull()
   })
 
   it('splits a side only while it has one cell', () => {
-    expect(drop(T2, 'decks', 'audio', 'bottom')).toBe(true)
-    expect(drop(T2, 'decks', 'audio', 'top')).toBe(true)
-    expect(drop(T3, 'strip', 'audio', 'bottom')).toBe(false)
+    expect(drop(T2, 'decks', 'audio', 'bottom')).toBe('native')
+    expect(drop(T2, 'decks', 'audio', 'top')).toBe('native')
+    expect(drop(T3, 'strip', 'audio', 'bottom')).toBeNull()
     // Reordering the two cells of one side is no third cell.
-    expect(drop(T3, 'up-next', 'audio', 'bottom')).toBe(true)
+    expect(drop(T3, 'up-next', 'audio', 'bottom')).toBe('native')
   })
 
-  it('never makes a column', () => {
-    expect(drop(T2, 'decks', 'audio', 'left')).toBe(false)
-    expect(drop(T2, 'decks', 'audio', 'right')).toBe(false)
-    expect(drop(T2, 'decks', undefined, 'left', 'edge')).toBe(false)
-    expect(drop(T2, 'decks', undefined, 'right', 'edge')).toBe(false)
-    expect(drop(T2, 'decks', undefined, 'top', 'edge')).toBe(false)
+  it('never makes a fourth column', () => {
+    expect(drop(T2, 'decks', 'audio', 'left')).toBeNull()
+    expect(drop(T2, 'decks', 'audio', 'right')).toBeNull()
+    expect(drop(T2, 'notes', undefined, 'left', 'edge')).toBeNull()
+    expect(drop(T2, 'notes', undefined, 'right', 'edge')).toBeNull()
+    expect(drop(T4, 'notes', 'program', 'left')).toBeNull()
+    expect(drop(T2, 'decks', undefined, 'top', 'edge')).toBeNull()
   })
 
-  it('takes one timeline, never above the Program or split', () => {
-    expect(drop(T2, 'decks', undefined, 'bottom', 'edge')).toBe(false)
-    expect(drop(T2, 'strip', undefined, 'bottom', 'edge')).toBe(true)
-    expect(drop(T4, 'decks', undefined, 'bottom', 'edge')).toBe(true)
-    expect(drop(T4, 'decks', 'program', 'bottom')).toBe(true)
-    expect(drop(T2, 'decks', 'program', 'bottom')).toBe(false)
-    expect(drop(T4, 'decks', 'program', 'top')).toBe(false)
-    expect(drop(T4, 'decks', 'program', 'left')).toBe(false)
-    expect(drop(T2, 'decks', 'strip', 'right')).toBe(false)
-    expect(drop(T2, 'decks', 'strip', 'bottom')).toBe(false)
+  it('makes a missing side column, never splitting the Program', () => {
+    // Bottom row under the Program: only the window edge.
+    expect(drop(leftOnly, 'decks', undefined, 'right', 'edge', 'notes')).toBe('native')
+    expect(drop(leftOnly, 'decks', 'program', 'right', 'content', 'notes')).toBeNull()
+    // Full-width bottom row: only the Program's edge.
+    expect(drop(leftOnlyFull, 'decks', 'program', 'right', 'content', 'notes')).toBe('native')
+    expect(drop(leftOnlyFull, 'decks', undefined, 'right', 'edge', 'notes')).toBeNull()
+    // The last panel of a side leaving it may start that side again.
+    expect(drop(leftOnly, 'decks', undefined, 'left', 'edge')).toBe('native')
+  })
+
+  it('takes one bottom row, never above the Program', () => {
+    expect(drop(T4, 'decks', undefined, 'bottom', 'edge')).toBe('native')
+    expect(drop(T4, 'decks', 'program', 'bottom')).toBe('native')
+    expect(drop(T4, 'decks', 'program', 'top')).toBeNull()
+    expect(drop(T2, 'decks', 'strip', 'right')).toBeNull()
+    expect(drop(T2, 'decks', 'strip', 'bottom')).toBeNull()
+  })
+
+  it('switches the bottom row by the edge it is dropped on', () => {
+    // A panel at the window's bottom edge joins the bottom row, which goes full width.
+    expect(drop(T2, 'decks', undefined, 'bottom', 'edge')).toEqual({
+      join: 'strip',
+      timeline: 'full'
+    })
+    expect(drop(T1, 'decks', 'program', 'bottom')).toEqual({ join: 'strip', timeline: 'under' })
+    // The bottom row itself is dragged: dockview moves it.
+    expect(drop(T2, 'strip', undefined, 'bottom', 'edge')).toBe('native')
+    expect(drop(T1, 'strip', 'program', 'bottom')).toBe('native')
   })
 
   it('never moves the Program', () => {
-    expect(drop(T2, 'program', 'audio', 'center')).toBe(false)
+    expect(drop(T2, 'program', 'audio', 'center')).toBeNull()
   })
 })
 
-describe('openPosition', () => {
-  it('opens in the slot kept for the panel', () => {
-    const bare = fitTemplate(across(leaf('program', 1440)))
-    expect(openPosition(bare, 'decks', { referencePanel: 'program', direction: 'left' })).toEqual({
-      group: 'slot-left',
-      direction: 'within'
-    })
-    expect(openPosition(bare, 'audio', { referencePanel: 'program', direction: 'right' })).toEqual({
-      group: 'slot-right',
-      direction: 'within'
-    })
-    expect(openPosition(bare, 'strip', { referencePanel: 'program', direction: 'below' })).toEqual({
+describe('placesOf and reopenAt', () => {
+  it('reopens a panel in its own cell while that cell is there', () => {
+    const place = placesOf(templates.T3)['notes']
+    expect(place).toEqual({ zone: 'left', row: 1, rows: 2, width: 288, height: 400 })
+    expect(reopenAt(templates.T3, place)).toEqual({ group: 'notes', direction: 'within' })
+  })
+
+  it('splits the side again at its last size when its cell went', () => {
+    const place = placesOf(templates.T3)['notes']
+    const after = across(leaf('decks', 288), stage(), leaf('audio', 352))
+    expect(reopenAt(after, place)).toEqual({ group: 'decks', direction: 'below', height: 400 })
+  })
+
+  it('makes the side column again at its last width', () => {
+    const place = placesOf(templates.T2)['audio']
+    const leftOnly = across(leaf('decks', 288), stage(1152))
+    expect(reopenAt(leftOnly, place)).toEqual({ direction: 'right', width: 352 })
+    const leftOnlyFull = full(leaf('decks', 288), leaf('program', 1152))
+    expect(reopenAt(leftOnlyFull, place)).toEqual({
       group: 'program',
-      direction: 'below'
+      direction: 'right',
+      width: 352
     })
   })
 
-  it('never splits a side that has two cells', () => {
-    expect(
-      openPosition(templates.T3, 'deck-settings', {
-        referencePanel: 'up-next',
-        direction: 'below'
-      })
-    ).toEqual({ group: 'up-next', direction: 'within' })
+  it('puts the bottom row back where it was', () => {
+    const under = placesOf(templates.T2)['strip']
+    const wide = placesOf(templates.T1)['strip']
+    expect(reopenAt(templates.T4, under)).toEqual({
+      group: 'program',
+      direction: 'below',
+      height: 200
+    })
+    expect(reopenAt(templates.T4, wide)).toEqual({ direction: 'below', height: 200 })
+    expect(reopenAt(templates.T2, wide)).toEqual({ group: 'strip', direction: 'within' })
+  })
+
+  it('has a default place for a panel never seen', () => {
+    expect(reopenAt(templates.T4, defaultPlace('notes'))).toEqual({
+      group: 'audio',
+      direction: 'within'
+    })
+  })
+})
+
+describe('narrow window', () => {
+  const t3 = (width: number): SerializedDockview =>
+    grid(
+      'HORIZONTAL',
+      branch(
+        800,
+        branch(240, leaf('decks', 400), leaf('notes', 400)),
+        stage(width - 480),
+        branch(240, leaf('up-next', 400), leaf('audio', 400))
+      ),
+      width
+    )
+
+  it('merges the right column into the left one row by row', () => {
+    expect(narrowMerge(t3(1200))).toBeNull()
+    const out = narrowMerge(t3(900))!
+    expect(out.moves).toEqual([
+      { panel: 'up-next', into: 'decks' },
+      { panel: 'audio', into: 'notes' }
+    ])
+    expect(out.merged).toEqual({ width: 240, rows: [['up-next'], ['audio']] })
+  })
+
+  it('puts a full-height right cell into the left top cell', () => {
+    const layout = grid(
+      'HORIZONTAL',
+      branch(
+        800,
+        branch(240, leaf('decks', 400), leaf('notes', 400)),
+        stage(420),
+        leaf('audio', 240)
+      ),
+      900
+    )
+    expect(narrowMerge(layout)!.moves).toEqual([{ panel: 'audio', into: 'decks' }])
+  })
+
+  it('restores the merged panels once the window is wide again', () => {
+    const merged = { width: 240, rows: [['up-next'], ['audio']] }
+    const narrow = grid(
+      'HORIZONTAL',
+      branch(
+        800,
+        branch(240, leaf('decks', 400, 'decks', 'up-next'), leaf('notes', 400, 'notes', 'audio')),
+        stage(660)
+      ),
+      900
+    )
+    expect(narrowRestore(narrow, merged)).toBeNull()
+    const wide = { ...narrow, grid: { ...narrow.grid, width: 1200 } } as SerializedDockview
+    expect(narrowRestore(wide, merged)).toEqual(merged)
+    // A panel closed meanwhile is not brought back.
+    const closed = grid(
+      'HORIZONTAL',
+      branch(
+        800,
+        branch(240, leaf('decks', 400), leaf('notes', 400, 'notes', 'audio')),
+        stage(960)
+      ),
+      1200
+    )
+    expect(narrowRestore(closed, merged)).toEqual({ width: 240, rows: [['audio']] })
+  })
+})
+
+describe('minSizes', () => {
+  it('keeps each dock readable', () => {
+    expect(minSizes(templates.T2)).toEqual([
+      { groupId: 'decks', minimumWidth: 240, minimumHeight: 120 },
+      { groupId: 'program', minimumWidth: 480, minimumHeight: 0 },
+      { groupId: 'strip', minimumWidth: 0, minimumHeight: 120 },
+      { groupId: 'audio', minimumWidth: 240, minimumHeight: 120 }
+    ])
   })
 })
