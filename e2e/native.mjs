@@ -362,12 +362,17 @@ async function main() {
 
     // ---- a PDF (vector) deck renders a <canvas> layer
     st = await dispatch(win, { type: 'selectDeck', deckId: ids.vector })
+    // A narrow transport (small screen, as on CI) keeps the sound controls in the Sound popover.
+    const soundTrigger = win.getByTestId('transport-sound-trigger')
+    await win.getByTestId('live-sound').or(soundTrigger).waitFor({ timeout: 5000 })
+    if (await soundTrigger.isVisible()) await soundTrigger.click()
     await win.getByTestId('live-sound').waitFor({ timeout: 5000 })
     check(
       (await win.getByTestId('transport-mute').isEnabled()) &&
         (await win.getByTestId('live-sound-note').count()) === 0,
       'another deck type on air keeps its sound controls'
     )
+    if (await soundTrigger.isVisible()) await win.keyboard.press('Escape')
     check(st.shown?.playback === 'vector', 'the PDF deck goes live as vector')
     h = await waitHdmi(app, (x) => top(x).canvas === true, 'a canvas layer', 15_000)
     check(top(h).canvas && !top(h).poster, 'a vector deck renders a <canvas> layer on the output')
