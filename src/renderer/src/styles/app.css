@@ -1017,6 +1017,23 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Never wraps: at narrow widths the sub line gives way (it ellipsizes), not this. */
+  white-space: nowrap;
+}
+/* List row LIVE: a quiet dot + word on the meta line, no pill. The row wash and the left bar
+   already say live; text-primary on the accent wash keeps contrast far above 4.5:1. */
+.deck .stag-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+.deck > .stag-quiet {
+  margin-block: 0;
 }
 .deck .chip {
   display: inline-flex;

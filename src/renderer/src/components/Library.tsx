@@ -386,8 +386,18 @@ const WEB_BADGE: Record<WebChipKind, 'loading' | 'ready' | 'error' | 'hold'> = {
  * The on-air tag of a deck row. LIVE draws its dot as a plain shape: the Untitled dot is an
  * 8 px svg, under the 12 px minimum the layout check asks of icons inside buttons.
  */
-function DeckTag({ kind }: { kind: DeckRowTag }): React.JSX.Element {
+function DeckTag({ kind, view }: { kind: DeckRowTag; view: DecksView }): React.JSX.Element {
   if (kind !== 'live') return <StatusBadge status={kind} size="sm" className="stag" />
+  // List row: a quiet dot + word on the meta line (the row wash and bar already say live).
+  // The grid card keeps the pill, it needs a surface over the thumbnail.
+  if (view === 'list') {
+    return (
+      <span className="stag stag-quiet" data-kind="live">
+        <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
+        LIVE
+      </span>
+    )
+  }
   return (
     <Badge type="pill-color" size="sm" color="brand" className="stag gap-1 pl-1.5" data-kind="live">
       <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
@@ -411,20 +421,22 @@ function WebChip({ kind }: { kind: WebChipKind }): React.JSX.Element {
 /** The right side of a web deck row: state tag, chip, or both side by side. */
 function WebEnd({
   tag,
-  chip
+  chip,
+  view
 }: {
   tag: DeckRowTag | null
   chip: WebChipKind | null
+  view: DecksView
 }): React.JSX.Element | null {
   if (tag && chip) {
     return (
       <span className="row-end">
-        <DeckTag kind={tag} />
+        <DeckTag kind={tag} view={view} />
         <WebChip kind={chip} />
       </span>
     )
   }
-  if (tag) return <DeckTag kind={tag} />
+  if (tag) return <DeckTag kind={tag} view={view} />
   return chip ? <WebChip kind={chip} /> : null
 }
 
@@ -1209,9 +1221,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   <DeckSoundMark audio={d.audio} />
                 </span>
                 {d.source === 'web' ? (
-                  <WebEnd tag={end?.tag ?? null} chip={end?.chip ?? null} />
+                  <WebEnd tag={end?.tag ?? null} chip={end?.chip ?? null} view={view} />
                 ) : tag ? (
-                  <DeckTag kind={tag} />
+                  <DeckTag kind={tag} view={view} />
                 ) : (
                   <span className="meta" title={countOf(d.slides.length, 'slide')}>
                     {d.slides.length}
