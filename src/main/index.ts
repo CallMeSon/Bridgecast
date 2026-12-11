@@ -1962,7 +1962,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
   const mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1024,
+    minWidth: 800,
     minHeight: 640,
     show: false,
     backgroundColor: '#0c0e12',

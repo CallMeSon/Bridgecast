@@ -4,6 +4,7 @@ import { AlertTriangle } from './icons'
 import { BANNER_PLACE } from './ui-v2/patterns/alert'
 import { MotionAlert } from './ui/motion'
 import { BANNER } from './ui/motion-look'
+import { useDismissed } from './useDismissed'
 
 /**
  * An output cannot capture the live web page or slide show and shows its still
@@ -25,10 +26,11 @@ export function CaptureWarning({
         .map((w) => captureWarningText(w.output, w.kind === 'slides' ? 'slides' : 'web'))
     )
   ]
-  const extraTexts = [...new Set(extra.filter(Boolean))]
+  const [isDismissed, dismiss] = useDismissed()
+  const lines = [...texts, ...new Set(extra.filter(Boolean))].filter((t) => !isDismissed(t))
   return (
     <AnimatePresence initial={false}>
-      {(texts.length > 0 || extraTexts.length > 0) && (
+      {lines.length > 0 && (
         <MotionAlert
           key="capture-warning"
           {...BANNER}
@@ -36,7 +38,8 @@ export function CaptureWarning({
           className={BANNER_PLACE}
           data-testid="capture-warning"
           icon={AlertTriangle}
-          title={[...texts, ...extraTexts].map((t) => (
+          onDismiss={() => dismiss(...lines)}
+          title={lines.map((t) => (
             <div key={t}>{t}</div>
           ))}
         />

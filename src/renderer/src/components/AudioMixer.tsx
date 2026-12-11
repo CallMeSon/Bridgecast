@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import {
+  pptOwnsSound,
+  pptSoundNote,
   DECK_VOLUME_MAX,
   MASTER_VOLUME_MAX,
   type AudioRouteMode,
@@ -24,6 +26,8 @@ interface Props {
   audio: AudioSettings | null
   muted: boolean | null
   monitor: boolean | null
+  /** A PowerPoint deck is on air or selected: Bridgecast's sound controls do not apply to it. */
+  pptSound: boolean
   sound: MonitorSound
   audioRoute: AudioRouteMode
   /** The tab is visible: only then does a meter run. */
@@ -45,6 +49,7 @@ export function AudioMixer({
   audio,
   muted,
   monitor,
+  pptSound,
   sound,
   audioRoute,
   active,
@@ -76,6 +81,11 @@ export function AudioMixer({
           Limiter unavailable: volume is capped at 100%.
         </p>
       )}
+      {(pptSound || decks.some((d) => pptOwnsSound(d.playback, navigator.platform))) && (
+        <p className="mixer-note" role="status" data-testid="mixer-ppt-note">
+          {pptSoundNote(navigator.platform)}
+        </p>
+      )}
       <div className="mixer-body">
         <div className="mstrip master" data-testid="mixer-master">
           <h3 className="mstrip-name">Master</h3>
@@ -85,6 +95,8 @@ export function AudioMixer({
             label="Master volume"
             value={master}
             max={MASTER_VOLUME_MAX}
+            disabled={pptSound}
+            dim={pptSound}
             onChange={(v) => {
               setMaster(v)
               saveMaster.schedule(v)
@@ -107,28 +119,30 @@ export function AudioMixer({
               color="tertiary"
               iconLeading={Headphones01}
               aria-label="Monitor on this PC"
-              aria-pressed={monitor === true}
-              isDisabled={monitor === null}
+              aria-pressed={monitor === true && !pptSound}
+              isDisabled={monitor === null || pptSound}
               data-testid="mixer-monitor"
               tooltip={
-                monitor
-                  ? 'Monitor on: this window plays the Program sound too. Click to stop.'
-                  : 'Monitor: also play the Program sound in this window (for headphones).'
+                pptSound
+                  ? undefined
+                  : monitor
+                    ? 'Monitor on: this window plays the Program sound too. Click to stop.'
+                    : 'Monitor: also play the Program sound in this window (for headphones).'
               }
               onPress={onToggleMonitor}
-              className={cx(monitor === true && PRESSED_BRAND)}
+              className={cx(monitor === true && !pptSound && PRESSED_BRAND)}
             />
             <ButtonWithTooltip
               size="xs"
               color="tertiary"
               iconLeading={muted ? VolumeX : VolumeMax}
               aria-label="Mute output sound"
-              aria-pressed={muted === true}
-              isDisabled={muted === null}
+              aria-pressed={muted === true && !pptSound}
+              isDisabled={muted === null || pptSound}
               data-testid="mixer-mute"
               tooltip={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
               onPress={onToggleMute}
-              className={cx(muted === true && PRESSED_ERROR)}
+              className={cx(muted === true && !pptSound && PRESSED_ERROR)}
             />
           </div>
         </div>
@@ -139,6 +153,10 @@ export function AudioMixer({
             <DeckStrip
               key={s.deckId}
               strip={s}
+              locked={pptOwnsSound(
+                decks.find((d) => d.id === s.deckId)?.playback,
+                navigator.platform
+              )}
               sound={sound}
               active={active}
               masterMuted={muted === true}
@@ -175,6 +193,7 @@ const PRESSED_ERROR =
 
 function DeckStrip({
   strip,
+  locked,
   sound,
   active,
   masterMuted,
@@ -183,6 +202,8 @@ function DeckStrip({
   gearRef
 }: {
   strip: StripModel
+  /** PowerPoint plays this deck's sound: nothing here can change it. */
+  locked: boolean
   sound: MonitorSound
   active: boolean
   masterMuted: boolean
@@ -218,7 +239,8 @@ function DeckStrip({
         max={DECK_VOLUME_MAX}
         detent={100}
         db
-        dim={!strip.hasSound}
+        dim={!strip.hasSound || locked}
+        disabled={locked}
         testId="mixer-deck-fader"
         onChange={(volume) => change({ ...a, volume })}
         onReset={() => change({ ...a, volume: resetVolume() })}
@@ -238,12 +260,13 @@ function DeckStrip({
           size="xs"
           color="secondary"
           iconLeading={a.muted ? VolumeX : VolumeMax}
-          aria-pressed={a.muted}
+          aria-pressed={a.muted && !locked}
+          isDisabled={locked}
           aria-label={`Mute ${strip.name}`}
           data-testid="mixer-deck-mute"
           tooltip={a.muted ? 'Deck muted. Click to unmute.' : 'Mute this deck'}
           onPress={() => change({ ...a, muted: !a.muted })}
-          className={cx(a.muted && PRESSED_ERROR)}
+          className={cx(a.muted && !locked && PRESSED_ERROR)}
         />
         <ButtonWithTooltip
           size="xs"
@@ -251,6 +274,7 @@ function DeckStrip({
           iconLeading={Settings01}
           aria-label={`Sound settings of ${strip.name}`}
           data-testid="mixer-deck-gear"
+          isDisabled={locked}
           tooltip="Deck sound"
           onPress={(e) => {
             const btn = e.target as HTMLElement

@@ -68,6 +68,8 @@
 - Changed:
   - 2026-10-31 implemented, verified on Linux with a fake engine only
   - 2026-12-05 cursor-free capture through a mirror window (plan 2026-12-05-ppt-mirror-capture.md)
+  - 2026-12-11 Bridgecast's own copy of the slide show sound and its controls limited (F-018, F-019)
+
 
 ### F-024 PowerPoint fallback (never black, never desktop)
 - Status: windows-only

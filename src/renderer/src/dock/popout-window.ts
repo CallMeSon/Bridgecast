@@ -1,6 +1,6 @@
 // Pop-out windows: what a pop-out copies from the main window, and where a panel goes back to.
-import type { DockviewApi, IDockviewPanel } from 'dockview-react'
-import { legacySizes, placementFor, TAB_BAR, type PanelId } from './panels'
+import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from 'dockview-react'
+import { defaultPlace, MIN, placesOf, reopenAt, type Place } from './templates'
 
 const ATTRS = [
   'data-theme',
@@ -46,9 +46,6 @@ export function forgetOrigins(panelIds?: Iterable<string>): void {
   else for (const id of panelIds) origins.delete(id)
 }
 
-export const isGrid = (api: DockviewApi, panelId: string): boolean =>
-  api.getPanel(panelId)?.group.api.location.type === 'grid'
-
 /**
  * Runs a change that adds or removes a group (close, reopen, dock back). dockview shares the
  * freed or needed space out equally between the siblings: the groups beside Program (or, in its
@@ -71,12 +68,6 @@ export function keepSizes<T>(api: DockviewApi, fn: () => T): T {
   return result
 }
 
-/** Where a reopened Decks or Slide strip starts: the default layout's size. */
-export function startSize(api: DockviewApi, id: PanelId): { width?: number; height?: number } {
-  const { left, strip } = legacySizes(null, api.width, api.height)
-  return id === 'decks' ? { width: left } : id === 'strip' ? { height: strip + TAB_BAR } : {}
-}
-
 // Panels whose window is still opening: a second click would open a blank window.
 const opening = new Set<string>()
 
@@ -94,14 +85,6 @@ export async function popOut(api: DockviewApi, panel: IDockviewPanel): Promise<b
   }
 }
 
-const POSITION = {
-  left: 'left',
-  right: 'right',
-  above: 'top',
-  below: 'bottom',
-  within: 'center'
-} as const
-
 /**
  * Puts a popped-out panel back: into its origin group (same tab position) while that group still
  * exists, else at the place the default layout gives it. A panel alone in its window closes the
@@ -118,21 +101,57 @@ export function dockBack(api: DockviewApi, panel: IDockviewPanel): void {
       else panel.api.moveTo({ group: home, index: origin.index })
       return
     }
-    const open = new Set(
-      api.panels.filter((p) => p.id !== panel.id && isGrid(api, p.id)).map((p) => p.id as PanelId)
-    )
-    const { referencePanel, direction } = placementFor(panel.id as PanelId, open)
-    const target = api.getPanel(referencePanel)?.group
-    if (!target) {
+    // Back where it sat before (its side, row and size), as a closed panel reopens.
+    const at = returnPosition(api, panel.id)
+    if (!at) {
       // Nothing to anchor to (Program is always there, so this is unexpected): dockview's own return.
       panel.api.getWindow().close()
       return
     }
-    // Decks gets a column of its own, at the left edge (moveTo has no root-edge form).
-    if (panel.id === 'decks') panel.api.moveTo({ group: api.addGroup({ direction: 'left' }) })
-    else panel.api.moveTo({ group: target, position: POSITION[direction] })
-    const size = startSize(api, panel.id as PanelId)
-    if (size.width !== undefined || size.height !== undefined) panel.group.api.setSize(size)
+    if (at.direction === 'within') {
+      const home = groupOf(api, at.group!)
+      if (home) panel.api.moveTo({ group: home })
+      return
+    }
+    const group = api.addGroup(
+      at.group ? { referenceGroup: at.group, direction: at.direction } : { direction: at.direction }
+    )
+    panel.api.moveTo({ group })
+    group.api.setSize({ width: at.width, height: at.height })
   })
   origins.delete(panel.id)
 }
+
+// Where each panel last sat in the main window: a closed panel and a returning pop-out go back there.
+const places = new Map<string, Place>()
+
+/**
+ * Notes where each panel sits now. Widths stay as they were while the Program is at its minimum
+ * (a narrowing window squeezes the sides) or a narrow window merged the right column, whose
+ * panels (`merged`) keep their whole place.
+ */
+export function rememberPlaces(api: DockviewApi, merged: string[] | null): void {
+  const program = api.getPanel('program')?.group
+  const squeezed = !!merged || (!!program && program.api.width <= MIN.program + 2)
+  for (const [id, place] of Object.entries(placesOf(api.toJSON()))) {
+    if (merged?.includes(id)) continue
+    const was = places.get(id)
+    const keep = squeezed && was && was.zone === place.zone && place.zone !== 'timeline'
+    places.set(id, keep ? { ...place, width: (was as { width: number }).width } : place)
+  }
+}
+
+/** The remembered width of a panel's side column. */
+export function sideWidth(id: string): number | undefined {
+  const place = places.get(id)
+  return place && place.zone !== 'timeline' ? place.width : undefined
+}
+
+/** Where a panel goes back into the main window, from its remembered place or its default one. */
+export function returnPosition(api: DockviewApi, id: string): ReturnType<typeof reopenAt> {
+  return reopenAt(api.toJSON(), places.get(id) ?? defaultPlace(id))
+}
+
+/** A group of the dock by id (moveTo takes the concrete group, which getGroup does not type). */
+export const groupOf = (api: DockviewApi, id: string): DockviewGroupPanel | undefined =>
+  api.groups.find((g) => g.id === id)

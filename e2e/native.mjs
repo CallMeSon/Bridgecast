@@ -262,6 +262,14 @@ async function main() {
     let h = await waitHdmi(app, (x) => near(x.px, RED), 'HDMI shows slide 1')
     check(near(h.px, RED), 'the output shows slide 1 (no black)')
 
+    // ---- PowerPoint plays its own sound (not on Linux): Bridgecast's sound controls are off
+    const ppt = process.platform !== 'linux'
+    if (ppt) {
+      await win.getByTestId('live-sound-note').first().waitFor({ timeout: 5000 })
+      for (const id of ['transport-mute', 'transport-monitor'])
+        check((await win.getByTestId(id).count()) === 0, `a PowerPoint deck on air has no ${id}`)
+    }
+
     // ---- Next walks the steps, take changes only at the slide change
     const upNext = win.locator('section[aria-label="Up next"]')
     for (const n of [1, 2, 3]) {
@@ -354,6 +362,17 @@ async function main() {
 
     // ---- a PDF (vector) deck renders a <canvas> layer
     st = await dispatch(win, { type: 'selectDeck', deckId: ids.vector })
+    // A narrow transport (small screen, as on CI) keeps the sound controls in the Sound popover.
+    const soundTrigger = win.getByTestId('transport-sound-trigger')
+    await win.getByTestId('live-sound').or(soundTrigger).waitFor({ timeout: 5000 })
+    if (await soundTrigger.isVisible()) await soundTrigger.click()
+    await win.getByTestId('live-sound').waitFor({ timeout: 5000 })
+    check(
+      (await win.getByTestId('transport-mute').isEnabled()) &&
+        (await win.getByTestId('live-sound-note').count()) === 0,
+      'another deck type on air keeps its sound controls'
+    )
+    if (await soundTrigger.isVisible()) await win.keyboard.press('Escape')
     check(st.shown?.playback === 'vector', 'the PDF deck goes live as vector')
     h = await waitHdmi(app, (x) => top(x).canvas === true, 'a canvas layer', 15_000)
     check(top(h).canvas && !top(h).poster, 'a vector deck renders a <canvas> layer on the output')

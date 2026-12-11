@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { audioOutputs, defaultDeviceLabel, monitorSinkId, outputGateOpen, pickSink } from './audio'
+import {
+  audioOutputs,
+  defaultDeviceLabel,
+  monitorSinkId,
+  outputGateOpen,
+  pickSink,
+  sinkIsDefault
+} from './audio'
 
 const devices = [{ deviceId: 'default' }, { deviceId: 'hdmi-1' }]
 
@@ -75,5 +82,24 @@ describe('Linux audio devices', () => {
       { kind: 'audiooutput', deviceId: 'b', label: 'pptshare_lo' }
     ] as MediaDeviceInfo[]
     expect(audioOutputs(all).map((d) => d.deviceId)).toEqual(['a'])
+  })
+})
+
+describe('the default output device', () => {
+  const all = [
+    { kind: 'audiooutput', deviceId: 'default', label: 'Default - Speakers (Realtek)' },
+    { kind: 'audiooutput', deviceId: 'a', label: 'Speakers (Realtek)' },
+    { kind: 'audiooutput', deviceId: 'b', label: 'HDMI TV (NVIDIA)' }
+  ] as MediaDeviceInfo[]
+
+  it('is marked from the virtual default entry', () => {
+    expect(audioOutputs(all).map((d) => !!d.isDefault)).toEqual([true, false])
+  })
+
+  it('PowerPoint doubles only there: the default sink and the default device', () => {
+    const devices = audioOutputs(all)
+    expect(sinkIsDefault('', devices)).toBe(true)
+    expect(sinkIsDefault('a', devices)).toBe(true)
+    expect(sinkIsDefault('b', devices)).toBe(false)
   })
 })

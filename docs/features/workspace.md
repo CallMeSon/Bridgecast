@@ -118,16 +118,30 @@
     with Ctrl, Alt or Meta they pass through. [auto-blocked: #16] [auto-blocked: #15]
   - AC-043.18 Given a window resize followed at once by a real change (a closed panel or a sash
     drag), then the layout is modified; a pure resize leaves it unmodified. [auto-blocked: #17]
-  - AC-043.19 Given the window is narrower than the side panels and Program together, then
-    Program keeps at least 420 px, each side panel at least 200 px, and the right panel gives way
-    first. [none]
+  - AC-043.19 (removed 2026-12-11, approved by owner) The earlier minimum widths (Program 420 px, side panels 200 px). [none]
   - AC-043.20 Given the console, then a panel resizes by its edges and can be dropped into another
     group as a tab, while Program's group refuses every drop. [auto-blocked: #17]
-  - AC-043.21 Given any drag, then the screen stays one of the five templates: no column at a window
-    or panel edge, no third cell in a side, no second timeline, nothing above or on the Program.
+  - AC-043.21 (removed 2026-12-11, approved by owner) The five templates rule. [none]
+  - AC-043.22 (removed 2026-12-11, approved by owner) An empty side keeping its column. [none]
+  - AC-043.23 Given any layout, then it is one of four templates, each also with one side only: T1
+    left, Program, right and a full-width bottom row; T2 full-height sides with a bottom row under
+    the Program; T3 as T2 with each side in two cells; T4 with no bottom row. A stored or saved
+    three-equal-columns layout (T5) loads as T4. [none]
+  - AC-043.24 Given a drag, then a drop target shows only where the result is a template; panels
+    beyond a template's cells join the cell they are dropped on as tabs, and a new side column
+    comes from the window edge or the Program's edge. [auto-blocked: #17]
+  - AC-043.25 Given a side cell empties, then the other takes the full height; when a side or the
+    bottom row empties it goes and the Program or the cells above take its space.
     [auto-blocked: #17]
-  - AC-043.22 Given a side with no panels (closed or popped out), then it keeps its column as an
-    empty placeholder at the same width. [auto-blocked: #17]
+  - AC-043.26 Given the bottom row, then the Layout dialog's Timeline choice, or a drop on the
+    Program's or the window's bottom edge, moves it under the Program or to full width. [none]
+  - AC-043.27 Given a closed panel reopened or a pop-out docked back, then it returns to its side
+    and cell at its last size. [none]
+  - AC-043.28 Given the dividers, then they stop at a side column of 240 px, a Program of 480 px
+    and a side cell or bottom row of 120 px. [none]
+  - AC-043.29 Given the main window, then it is at least 800×640; below 960 px the right column's
+    panels join the left column as tabs row by row and go back at their old width when it is wide
+    again. [none]
 - Code: src/renderer/src/dock, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/layout.ts, src/renderer/src/styles/dock.css
 - Tests:
   - src/renderer/src/dock/panels.test.ts
@@ -136,7 +150,7 @@
   - src/renderer/src/dock/resize.test.ts
   - src/renderer/src/layout.test.ts
   - e2e/dock.mjs › "moving a sash marks it modified"
-  - e2e/dock.mjs › "an emptied side keeps its column"
+  - e2e/dock.mjs › "an emptied side column goes and the Program takes its width"
   - e2e/dock.mjs › "drag allowed: a second cell under Decks"
   - e2e/dock.mjs › "drag refused: a third cell on the right"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
@@ -144,6 +158,8 @@
 - Changed:
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
   - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
+  - 2026-12-11 four templates with one-side variants (T5 removed, loads as T4); empty cells, columns and bottom row collapse; bottom row moves by drop; close and pop-out return to the last side and size; minimum sizes; narrow window merges the right column into the left; approved by owner
+  - 2026-12-11 main window minimum width 1024 to 800 so the narrow merge is reachable; approved by owner (PR #80)
 
 ### F-044 Layout presets and saved layouts
 - Status: active

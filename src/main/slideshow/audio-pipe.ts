@@ -1,5 +1,10 @@
 import nodeNet from 'node:net'
-import { effectiveGain, DEFAULT_DECK_AUDIO, type AudioRouteMode } from '../../shared/audio-levels'
+import {
+  effectiveGain,
+  DEFAULT_DECK_AUDIO,
+  pptOwnsSound,
+  type AudioRouteMode
+} from '../../shared/audio-levels'
 import { kvOnAir, type ProgramState } from '../../shared/program'
 import type { AudioSettings } from '../../shared/settings'
 import { DEFAULT_DEVICE_SOUND } from './powerpoint-engine'
@@ -238,6 +243,8 @@ export function webSoundWanted(s: ProgramState): boolean {
 export function fallbackVolume(s: ProgramState, audio: AudioSettings): number | null {
   if (!nativeLive(s)) return null
   if (!soundWanted(s)) return 0
+  // No Bridgecast control sets PowerPoint's level for now: its sliders are disabled.
+  if (pptOwnsSound(s.shown?.playback, process.platform)) return 1
   // PowerPoint's session volume maxes at 1, so boost above 100% cannot apply here.
   return Math.min(1, effectiveGain(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio))
 }
