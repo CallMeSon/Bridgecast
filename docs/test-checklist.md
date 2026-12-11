@@ -244,7 +244,7 @@ Hanya bisa dicek di Windows. Tangkapan layar Electron di Linux dan Windows sudah
 
 - [ ] Tema mengikuti sistem: Settings → Theme = Auto, lalu ganti Windows antara mode terang dan gelap (Settings → Personalization → Colors). Jendela ikut berganti tanpa restart; pilihan Light atau Dark di header menimpa Auto dan bertahan setelah restart.
 - [ ] Skala layar 125% dan 150%: tidak ada teks terpotong, tombol tumpang tindih, atau scroll horizontal di kolom Decks, Program dan panel kanan. Cek juga baris deck (tag LIVE, FROZEN, HOLD dan chip Vector tetap utuh) dan dialog Settings.
-- [ ] Transport bar di jendela selebar 1024px dan 1180px (dan skala 125%): Prev, posisi, Next, Freeze, KV, Black dan ikon suara muat satu baris di kolom Program; tidak ada tombol yang terpotong.
+- [ ] Transport bar di jendela selebar 800px (lebar minimum), 1024px dan 1180px (dan skala 125%): Prev, posisi, Next, Freeze, KV, Black dan ikon suara muat satu baris di kolom Program; tidak ada tombol yang terpotong.
 - [ ] Ikon aplikasi di taskbar pada 16px dan 24px (skala 100% dan 125%): lengkungan ikon menyatu pada 16px, titik oranye tetap terlihat dan ikon tetap bisa dikenali. Cek juga ikon di Alt+Tab, jendela output dan installer.
 - [ ] Dialog Settings (ikon gerigi): terbuka di tengah, Tab tidak keluar dari dialog, Esc menutup dan fokus kembali ke gerigi; tema, aksen (termasuk Custom) dan Reduce motion tersimpan setelah restart; About menampilkan logo Bridgecast dan versi.
 - [ ] Mode kontras tinggi Windows aktif: status LIVE, FROZEN, BLACK, KV dan NEXT masih terbaca (ikon dan kata, tidak hanya warna).
@@ -525,7 +525,7 @@ palsu. Catatan: `docs/superpowers/notes/2026-11-29-performance-pass.md`.
 - [ ] Aturan docking (2026-12-11): hanya T1 sampai T4 dan varian satu sisi yang bisa dibentuk (tidak ada kolom keempat, tidak ada sel ketiga di satu sisi, Program tidak terbelah). Tutup semua panel satu sisi: kolomnya hilang dan Program melebar. Tutup atau pop-out panel lalu kembalikan: muncul di sisi dan sel yang sama dengan ukuran terakhir. Lepas panel di tepi bawah Program atau tepi bawah jendela: baris bawah pindah ke bawah Program atau selebar jendela. Perkecil jendela sampai tiga kolom tidak muat: panel kanan bergabung sebagai tab di kolom kiri per baris, lalu kembali saat jendela dilebarkan.
 - [ ] Program tidak punya header tab, tombol Pop out maupun Close; panel tidak bisa ditumpuk ke grup Program; Delete tidak menutup Program.
 - [ ] Tab panel tidak punya X; header grup punya Pop out dan satu Close. Close menutup panel aktif; panel kembali lewat chip View (dialog Layout, centang panel).
-- [ ] Chip View (ikon saja) ada di header pada lebar 1024, 1280 dan 1920; tab event masih muat (di bawah 1280 boleh menyusut sampai 96px).
+- [ ] Chip View (ikon saja) ada di header pada lebar 800, 1024, 1280 dan 1920; tab event masih muat (di bawah 1280 boleh menyusut sampai 96px).
 - [ ] Preset Default dan Audio berpindah dengan benar; Simpan layout sendiri, ganti nama, hapus. Hapus layout yang sedang aktif: layar tetap, sumbernya tampil "Default (modified)". Pindah layout dengan perubahan belum disimpan: muncul pertanyaan Save as / Discard.
 - [ ] Pop-out Audio ke monitor kedua: Space, panah, `F` `B` `K` `N` `D` dengan fokus di pop-out menggerakkan Program sungguhan; clicker fisik (dengan fokus di pop-out) maju satu slide per tekan.
 - [ ] Jendela utama diminimalkan: pop-out terus diperbarui dan meter bergerak.

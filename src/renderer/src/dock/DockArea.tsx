@@ -141,6 +141,8 @@ function growProgram(api: DockviewApi): void {
 interface Rules {
   // The right column's panels while a narrow window keeps them in the left column.
   merged: Merged | null
+  // The tabs the right column's cells showed before the merge, shown again on restore.
+  shownRight: string[]
   running: boolean
   // A narrow merge or its restore changed the shape: the resize settle may rebaseline.
   reshaped: boolean
@@ -158,10 +160,16 @@ function keepRules(api: DockviewApi, rules: Rules): void {
     if (!rules.merged) {
       const merge = narrowMerge(layout)
       if (merge) {
+        // The left cells keep the tab they showed: a moved panel would come to the front.
+        const shown = new Set(merge.moves.map((m) => groupOf(api, m.into)?.activePanel))
+        rules.shownRight = [
+          ...new Set(merge.moves.map((m) => api.getPanel(m.panel)?.group.activePanel?.id ?? ''))
+        ]
         for (const { panel, into } of merge.moves) {
           const group = groupOf(api, into)
           if (group) api.getPanel(panel)?.api.moveTo({ group })
         }
+        shown.forEach((p) => p?.api.setActive())
         rules.merged = merge.merged
         rules.reshaped = true
       }
@@ -170,6 +178,7 @@ function keepRules(api: DockviewApi, rules: Rules): void {
       if (back) {
         rules.merged = null
         if (back.rows.length) restoreRight(api, back)
+        rules.shownRight.forEach((id) => api.getPanel(id)?.api.setActive())
         rules.reshaped = true
       }
     }
@@ -306,7 +315,7 @@ export const DockArea = memo(function DockArea({
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
     layoutListeners: new Set<() => void>(),
-    rules: { merged: null, running: false, reshaped: false } as Rules,
+    rules: { merged: null, shownRight: [], running: false, reshaped: false } as Rules,
     openPanels: null as ReadonlySet<PanelId> | null,
     // Set below: the handle and onReady need each other.
     announce: (): void => {},
@@ -515,6 +524,8 @@ export const DockArea = memo(function DockArea({
     // A resize of the dock that only changed proportions is not a change: the new ones become
     // the baseline (see resize.ts). Works whether dockview or the window reports it first.
     const settle = (): void => {
+      // Mid-merge: the resize's own settle looks once it is done.
+      if (state.rules.running) return
       const live = liveSignature(api)
       const win = state.resizeWin
       const [w, h] = size()
@@ -540,6 +551,8 @@ export const DockArea = memo(function DockArea({
       persist()
     }
     const touched = (): void => {
+      // The narrow-window merge and its restore are the resize's doing, not the operator's.
+      if (state.rules.running) return
       state.touchedAt = Date.now()
     }
     let settleTimer: ReturnType<typeof setTimeout> | undefined

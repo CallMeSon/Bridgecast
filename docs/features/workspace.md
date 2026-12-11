@@ -33,7 +33,7 @@
   - The bottom row moves between under the Program and full width with the Layout dialog's Timeline choice, or by dropping a panel on the Program's bottom edge (under) or the window's bottom edge (full width); the panel joins the bottom row as a tab.
   - Close and pop-out are treated the same: a panel reopened from the Layout dialog, or a pop-out docked back, returns to its side and cell at its last size.
   - Minimum sizes: a side column 240 px wide, Program 480 px wide, a side cell or the bottom row 120 px tall; dividers stop there.
-  - When the window is too narrow for three columns at their minimums, the right column's panels join the left column as tabs row by row (right-top into left-top, right-bottom into left-bottom), and go back to a right column at its old width when the window is wide again.
+  - The main window is at least 800 x 640. When it is too narrow for three columns at their minimums (below 960 px), the right column's panels join the left column as tabs row by row (right-top into left-top, right-bottom into left-bottom), and go back to a right column at its old width when the window is wide again.
   - A panel has no X on its tab; its header has Pop out (Dock back in a pop-out) and one Close; a closed panel returns from its checkbox in the Layout dialog.
   - Default layout looks like the old console. A layout change never touches the Program, HOLD, what is on air or the sound.
   - The three fixed columns and their splitters are gone.
@@ -54,6 +54,7 @@
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
   - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
   - 2026-12-11 four templates with one-side variants (T5 removed, loads as T4); empty cells, columns and bottom row collapse; bottom row moves by drop; close and pop-out return to the last side and size; minimum sizes; narrow window merges the right column into the left; approved by owner
+  - 2026-12-11 main window minimum width 1024 to 800 so the narrow merge is reachable; approved by owner (PR #80)
 
 ### F-044 Layout presets and saved layouts
 - Status: active
