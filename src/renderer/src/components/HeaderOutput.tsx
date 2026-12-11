@@ -105,6 +105,8 @@ export function HeaderOutput({
       // all of them, its trigger all but Escape, which closes the popover as before.
       if (t?.closest?.('[role=listbox]')) return
       if (e.key !== 'Escape' && t?.closest?.('[data-slot=select-trigger]')) return
+      // A text field applies its value on Enter; stopping it here would keep it from React.
+      if (e.key === 'Enter' && t?.tagName === 'INPUT') return
       // A section inside (canvas or frame-rate question) handles its own Esc first.
       if (e.key !== 'Escape') {
         e.stopPropagation()
