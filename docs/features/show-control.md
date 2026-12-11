@@ -9,7 +9,9 @@
   - AC-001.1 Given a 3-slide deck on slide 1, the transport position reads "01 / 03": both numbers
     padded to the width of the total, at least two digits. [auto: smoke › "position on slide 1 after import"]
   - AC-001.2 Given the console, the transport row under the monitor shows Prev, the position, Next,
-    Freeze, KV and Black. [auto: smoke › "transport bar shows Prev, position, Next, Freeze, KV and Black"]
+    Freeze, KV and Black. The status
+    row and the transport row sit at the bottom of the Program panel; the monitor is centred in
+    the spare height above them. [auto: smoke › "transport bar shows Prev, position, Next, Freeze, KV and Black"]
   - AC-001.3 Given an event without a KV, the KV button stays in the row and is disabled. [auto: smoke › "no KV: the KV button is disabled"]
   - AC-001.4 Given the last slide is live and auto advance is off, the Next button stays in the row
     and is disabled. [auto: smoke › "off: end of deck says Next stops, Next disabled"]
@@ -36,6 +38,7 @@
   - 2026-11-27 live sound controls added to the bar
   - 2026-12-11 the transport sound controls are disabled, with a note, for PowerPoint decks (F-018)
   - 2026-12-11 for PowerPoint decks the transport sound controls give way to one note (F-018, owner request)
+  - 2026-12-11 sound that does not fit on the row collapses into the Sound popover; no space is left under the row (#89, owner request)
 
 
 ### F-002 Tally and Program state

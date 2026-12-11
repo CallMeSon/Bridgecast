@@ -265,9 +265,16 @@ async function main() {
     // ---- PowerPoint plays its own sound (not on Linux): Bridgecast's sound controls are off
     const ppt = process.platform !== 'linux'
     if (ppt) {
-      await win.getByTestId('live-sound-note').first().waitFor({ timeout: 5000 })
+      // A narrow transport keeps the note in the Sound popover.
+      const note = win.getByTestId('live-sound-note')
+      const trigger = win.getByTestId('transport-sound-trigger')
+      await note.or(trigger).first().waitFor({ timeout: 5000 })
+      const inPopover = await trigger.isVisible()
+      if (inPopover) await trigger.click()
+      await note.first().waitFor({ timeout: 5000 })
       for (const id of ['transport-mute', 'transport-monitor'])
         check((await win.getByTestId(id).count()) === 0, `a PowerPoint deck on air has no ${id}`)
+      if (inPopover) await win.keyboard.press('Escape')
     }
 
     // ---- Next walks the steps, take changes only at the slide change

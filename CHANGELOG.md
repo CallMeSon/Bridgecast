@@ -2,6 +2,13 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.5.1] - 2026-12-11
+
+### Fixed
+
+- Narrow Program panel: the sound controls no longer wrap to a second row; they move into the Sound popover.
+- Program panel: the blank space under the transport row is gone; the monitor is centred in the spare height.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added
