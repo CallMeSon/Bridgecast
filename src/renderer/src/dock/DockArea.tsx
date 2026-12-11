@@ -17,17 +17,17 @@ import { HeaderActions } from './HeaderActions'
 import { NoCloseTab, PANEL_COMPONENTS } from './panel-components'
 import {
   forgetOrigins,
-  isGrid,
   isOpening,
   keepSizes,
   mirrorRootState,
-  startSize
+  groupOf,
+  rememberPlaces,
+  returnPosition
 } from './popout-window'
 import {
   legacyActiveTab,
   legacySizes,
   panelState,
-  placementFor,
   presetLayout,
   PRESETS,
   repairLayout,
@@ -40,11 +40,13 @@ import {
 } from './panels'
 import { rebaselineAfterResize } from './resize'
 import {
-  dropAllowed,
-  openPosition,
+  dropPlan,
+  minSizes,
+  narrowMerge,
+  narrowRestore,
   setTimeline,
-  slotRects,
   timelineOf,
+  type Merged,
   type Timeline
 } from './templates'
 import { hasSource, LAYOUTS_KEY, parseStore, parseWorking, WORKING_KEY } from './saved-layouts'
@@ -96,7 +98,6 @@ export interface DockHandle {
 }
 
 const SAVE_DELAY_MS = 400
-const PLACEHOLDER_WIDTH = 256
 // A window resize can change proportions (minimum sizes): it does not count as a change.
 const RESIZE_SETTLE_MS = 500
 
@@ -137,69 +138,105 @@ function growProgram(api: DockviewApi): void {
   }
 }
 
-// Keeps the screen a template after a change: a side column that lost its last panel keeps an
-// empty placeholder, and a placeholder goes once its column has a real cell again. Public calls
-// only, never fromJSON: that would close the pop-out windows.
-function keepTemplate(api: DockviewApi, widths: Record<'left' | 'right', number>): void {
+interface Rules {
+  // The right column's panels while a narrow window keeps them in the left column.
+  merged: Merged | null
+  // The last minimum sizes given to each group, so an unchanged one is not set again.
+  mins: Map<string, string>
+  running: boolean
+  // A narrow merge or its restore changed the shape: the resize settle may rebaseline.
+  reshaped: boolean
+}
+
+// After every change: minimum sizes, where each panel sits (for reopening) and the narrow-window
+// merge. Emptied cells, columns and bottom rows need nothing: dockview removes an empty group and
+// the Program takes the room. Public calls only, never fromJSON: that would close the pop-outs.
+function keepRules(api: DockviewApi, rules: Rules): void {
+  if (rules.running) return
+  rules.running = true
   try {
-    const program = api.getPanel('program')?.group
-    if (!program) return
-    const rects = slotRects(api.toJSON())
-    const stage = rects.find((r) => r.views.includes('program'))
-    if (!stage) return
-    for (const side of ['left', 'right'] as const) {
-      const cells = rects.filter((r) =>
-        side === 'left' ? r.x + r.w / 2 < stage.x : r.x + r.w / 2 > stage.x + stage.w
-      )
-      if (cells.length === 0) {
-        // Full-width timeline: the root is a column, so the window edge would span it.
-        const full = timelineOf(api.toJSON()) === 'full'
-        // The placeholder is as wide as the column was: the other columns keep their size.
-        const group = keepSizes(api, () =>
-          api.addGroup({
-            id: `slot-${side}`,
-            direction: side,
-            ...(full && { referenceGroup: program })
-          })
-        )
-        group.api.setSize({ width: widths[side] })
-        continue
-      }
-      const empties = cells.filter((r) => r.views.length === 0)
-      if (empties.length === 0 || empties.length === cells.length) {
-        widths[side] = Math.round(Math.max(...cells.map((r) => r.w)) * api.width)
-        continue
-      }
-      // A real cell is back beside the placeholder: it takes the column at its old width.
-      keepSizes(api, () => {
-        for (const empty of empties) {
-          const group = api.getGroup(empty.groupId)
-          if (group) api.removeGroup(group)
+    const layout = api.toJSON()
+    rememberPlaces(api)
+    if (!rules.merged) {
+      const merge = narrowMerge(layout)
+      if (merge) {
+        for (const { panel, into } of merge.moves) {
+          const group = groupOf(api, into)
+          if (group) api.getPanel(panel)?.api.moveTo({ group })
         }
-      })
-      const real = cells.find((r) => r.views.length > 0)!
-      api.getGroup(real.groupId)?.api.setSize({ width: widths[side] })
+        rules.merged = merge.merged
+        rules.reshaped = true
+      }
+    } else {
+      const back = narrowRestore(layout, rules.merged)
+      if (back) {
+        rules.merged = null
+        if (back.rows.length) restoreRight(api, back)
+        rules.reshaped = true
+      }
+    }
+    for (const { groupId, ...min } of minSizes(api.toJSON())) {
+      const key = `${min.minimumWidth}x${min.minimumHeight}`
+      if (rules.mins.get(groupId) === key) continue
+      rules.mins.set(groupId, key)
+      api.getGroup(groupId)?.api.setConstraints(min)
     }
   } catch (e) {
-    console.warn('layout template not kept', e)
+    console.warn('docking rules not kept', e)
+  } finally {
+    rules.running = false
   }
 }
 
-// Only the main window's shape is limited: a pop-out window is not part of the template.
+// The merged panels go back to a right column, row by row, at its old width.
+function restoreRight(api: DockviewApi, back: Merged): void {
+  const at = returnPosition(api, back.rows[0][0])
+  const first = api.addGroup(
+    at?.group && at.direction === 'right'
+      ? { referenceGroup: at.group, direction: 'right' }
+      : { direction: 'right' }
+  )
+  let group = first
+  back.rows.forEach((row, i) => {
+    if (i > 0) group = api.addGroup({ referenceGroup: first, direction: 'below' })
+    row.forEach((id) => api.getPanel(id)?.api.moveTo({ group }))
+  })
+  first.api.setSize({ width: back.width })
+}
+
+const dragged = (api: DockviewApi, groupId: string, panelId: string | null): string[] =>
+  panelId ? [panelId] : (api.getGroup(groupId)?.panels.map((p) => p.id) ?? [])
+
+// Only the main window's shape is limited: a pop-out window is not part of the template. A drop
+// that would leave the templates shows no target; one onto a bottom-row edge while a bottom row
+// exists joins it and moves it there.
 function veto(
   api: DockviewApi,
-  e: DockviewWillShowOverlayLocationEvent | DockviewWillDropEvent
+  e: DockviewWillShowOverlayLocationEvent | DockviewWillDropEvent,
+  // Set for the drop itself (not its overlay): moves the bottom row.
+  moveTimeline?: (to: Timeline) => void
 ): void {
   const data = e.getData()
   if (!data?.groupId || e.group?.api.location.type === 'popout') return
-  const allowed = dropAllowed(api.toJSON(), {
+  const plan = dropPlan(api.toJSON(), {
     sourceGroupId: data.groupId,
     panelId: data.panelId,
     kind: e.kind,
     position: e.position,
     targetGroupId: e.group?.id
   })
-  if (!allowed) e.preventDefault()
+  if (plan === null) e.preventDefault()
+  if (plan === null || plan === 'native' || !moveTimeline) return
+  // dockview would make a second bottom row: done here instead.
+  e.preventDefault()
+  const join = plan.join ? groupOf(api, plan.join) : undefined
+  if (join) {
+    for (const id of dragged(api, data.groupId, data.panelId)) {
+      const panel = api.getPanel(id)
+      if (panel && panel.group !== join) keepSizes(api, () => panel.api.moveTo({ group: join }))
+    }
+  }
+  if (timelineOf(api.toJSON()) !== plan.timeline) moveTimeline(plan.timeline)
 }
 
 // A pop-out the new layout also has would be dropped by fromJSON (its restore races the close of the
@@ -272,8 +309,7 @@ export const DockArea = memo(function DockArea({
     announced: { id: 'default', modified: false } as DockSource,
     listeners: new Set<(s: DockSource) => void>(),
     layoutListeners: new Set<() => void>(),
-    // The last width of each side column, for the placeholder that replaces an emptied one.
-    widths: { left: PLACEHOLDER_WIDTH, right: PLACEHOLDER_WIDTH },
+    rules: { merged: null, mins: new Map(), running: false, reshaped: false } as Rules,
     openPanels: null as ReadonlySet<PanelId> | null,
     // Set below: the handle and onReady need each other.
     announce: (): void => {},
@@ -356,22 +392,20 @@ export const DockArea = memo(function DockArea({
           if (panel.api.location.type === 'popout') panel.api.getWindow().focus()
           return
         }
-        // A closed panel never reopens inside a pop-out window.
-        const open = new Set(
-          api.panels.filter((p) => isGrid(api, p.id)).map((p) => p.id as PanelId)
-        )
         const { contentComponent, ...panel0 } = panelState(id)
-        const size = startSize(api, id)
-        // The slot it belongs to, following the default layout.
-        const at = openPosition(api.toJSON(), id, placementFor(id, open))
+        // Where it last sat in the main window (its side, row and size), or its default place.
+        const at = returnPosition(api, id)
         keepSizes(api, () =>
           api.addPanel({
             ...panel0,
             component: contentComponent!,
-            position: at ? { referenceGroup: at.group, direction: at.direction } : undefined,
-            initialWidth: size.width,
-            initialHeight: size.height
-          })
+            position: at && {
+              ...(at.group && { referenceGroup: at.group }),
+              direction: at.direction
+            },
+            initialWidth: at?.width,
+            initialHeight: at?.height
+          } as Parameters<DockviewApi['addPanel']>[0])
         )
       },
       closePanel: (id) => {
@@ -455,7 +489,7 @@ export const DockArea = memo(function DockArea({
     }
     state.reportOpenPanels = reportOpenPanels
     api.onWillShowOverlay((e) => veto(api, e))
-    api.onWillDrop((e) => veto(api, e))
+    api.onWillDrop((e) => veto(api, e, (to) => void handle.setTimeline(to)))
     api.onWillDragPanel((e) => {
       if (e.panel.id === 'program') e.nativeEvent.preventDefault()
     })
@@ -494,11 +528,13 @@ export const DockArea = memo(function DockArea({
           cleanBefore: win ? win.cleanBefore : !state.announced.modified,
           hostChanged: w !== state.baselineSize[0] || h !== state.baselineSize[1],
           touchedInWindow: state.touchedAt >= (win?.start ?? 0),
-          sameShape: live.shape === state.baseline?.shape
+          // A narrow-window merge or its restore is the resize's doing, not the operator's.
+          sameShape: live.shape === state.baseline?.shape || state.rules.reshaped
         })
       ) {
         takeBaseline()
       }
+      state.rules.reshaped = false
     }
     const changed = (): void => {
       if (!state.ready) return
@@ -518,6 +554,7 @@ export const DockArea = memo(function DockArea({
         state.resizeWin = { start: now, end: 0, cleanBefore: !state.announced.modified }
       }
       state.resizeWin.end = now + RESIZE_SETTLE_MS
+      if (state.pending === 0) keepRules(api, state.rules)
       clearTimeout(settleTimer)
       settleTimer = setTimeout(() => {
         settle()
@@ -574,7 +611,7 @@ export const DockArea = memo(function DockArea({
       }),
       api.onDidLayoutChange(() => {
         // An apply in progress is a template already (repairLayout).
-        if (state.ready && state.pending === 0) keepTemplate(api, state.widths)
+        if (state.ready && state.pending === 0) keepRules(api, state.rules)
         growProgram(api)
         reportOpenPanels()
         changed()
@@ -672,7 +709,7 @@ export const DockArea = memo(function DockArea({
         if (stale()) return
         // The first layout pass at the real size can shift proportions too.
         state.ready = true
-        keepTemplate(api, state.widths)
+        keepRules(api, state.rules)
         state.announced = { id: state.sourceId, modified: isModified() }
         state.listeners.forEach((cb) => cb(state.announced))
         // A restored layout may have panels closed: the View menu must know at once.
