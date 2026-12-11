@@ -2,6 +2,17 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { Action } from '../../shared/program'
 import { centreOn, coalesce, isZoomed, viewRect, zoomAtPoint, type Zoom } from '../../shared/zoom'
 
+/** One Windows wheel notch (100 units) is a x1.1 step: finer than a +/- button press (x1.25). */
+const NOTCH = 100
+const NOTCH_FACTOR = 1.1
+
+/** Zoom factor of one wheel event: lines and pages become pixels, then a +-100 clamp per event. */
+export function wheelZoomFactor(deltaY: number, deltaMode: number, boxHeight: number): number {
+  const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * boxHeight : deltaY
+  const d = Math.max(-NOTCH, Math.min(NOTCH, px))
+  return Math.exp((-d * Math.log(NOTCH_FACTOR)) / NOTCH)
+}
+
 const frame = (run: () => void): void => {
   requestAnimationFrame(run)
 }
@@ -57,7 +68,7 @@ export function useMonitorZoom(
       e.preventDefault()
       const { px, py, w, h } = frac(e)
       if (e.ctrlKey) {
-        const next = zoomAtPoint(target.current, Math.exp(-e.deltaY * 0.01), px, py)
+        const next = zoomAtPoint(target.current, wheelZoomFactor(e.deltaY, e.deltaMode, h), px, py)
         target.current = next
         gestureAt.current = Date.now()
         set.push(next)

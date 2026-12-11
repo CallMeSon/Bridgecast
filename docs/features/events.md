@@ -33,6 +33,10 @@
   - AC-035.25 Given the header, then there is no Event menu. [none]
   - AC-035.26 Given a tab that is not the air event, when it is middle-clicked, then the tab closes. [auto: smoke › "a middle click on the tab after Off air closes it"]
   - AC-035.27 Given a tab that is not the air event, when Delete is pressed on it, then the tab closes. [none]
+  - AC-035.28 Given the console header, then the "Header buttons" menu shows or hides Clicker, HDMI,
+    OMT, NDI, Sound and Canvas; all are on by default and the choice is saved in settings.json. [none]
+  - AC-035.29 Given the HDMI, OMT or NDI chip, then its state is the dot only; a word appears for a
+    warning or an error. [none]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
   - src/renderer/src/open-tabs.test.ts
@@ -46,6 +50,7 @@
 - Changed:
   - 2026-11-06 Off air and the live tab (plan 2026-11-06-off-air-and-live-tab.md)
   - 2026-11-17 the app always starts on Home; the Home button only opens Home
+  - 2026-12-11 header buttons can be hidden, On/Off words removed from the chips; approved by owner
 
 ### F-036 Home
 - Status: active
@@ -59,14 +64,14 @@
   - AC-036.6 Given Recent, then it lists non-archived events, the on-air event first, then newest last opened, ties by created time then file order, at most 12; the on-air event is also first in All and Archive. [none]
   - AC-036.7 Given All, then archived events are included; given Archive, only archived ones show. [none]
   - AC-036.8 Given the search field, then a trimmed, case-insensitive match on an event name or a deck name filters the list; its label is "Search events and decks". [none]
-  - AC-036.9 Given the filter menu, then it offers All events, On air, With web pages and No decks yet; the trigger reads "Filter" for All and the filter's name otherwise, and is pressed when a filter is on. [none]
-  - AC-036.10 Given the layout toggle, then Grid or List is chosen, and the tab, filter and layout are restored on the next start. [none]
+  - AC-036.9 (removed 2026-12-11, approved by owner) The Home filter menu. [none]
+  - AC-036.10 Given the layout toggle, then Grid or List is chosen, and the tab and layout are restored on the next start. [none]
   - AC-036.11 Given an event card, then its line is "No decks yet", "1 deck" or "N decks", followed by " · Archived", " · Opened this minute", " · Opened today, HH:MM", " · Opened yesterday, HH:MM", " · Opened d Mmm" or " · Created d Mmm". [none]
   - AC-036.12 Given the card menu, then Archive, or Unarchive for an archived event, changes the flag and keeps the tab and the output; Archive is disabled for the on-air event with the note "On air. Take a slide of another event first.", and main refuses it with "This event is on air. Take a slide of another event, then archive it." while that event has something on the output. [none]
-  - AC-036.13 Given an empty list, then the message is "No events yet. Create one to add decks.", "No events match “<query>”.", "No archived events." or "No events here."; Clear search and filter shows only when events exist and a query or a filter is set. [none]
+  - AC-036.13 Given an empty list, then the message is "No events yet. Create one to add decks.", "No events match “<query>”.", "No archived events." or "No events here."; Clear search shows only when events exist and a query is set. [none]
   - AC-036.14 Given something is on air, then Home shows the on-air banner. [auto: smoke › "Home shows the on-air banner"]
   - AC-036.15 Given the on-air banner, then it shows the tally word, what the audience sees (deck and slide, Key visual or deck name, else the event name) and the event name. [none]
-  - AC-036.16 Given the on-air banner, then Back to console is the primary button and New event is outline. [auto: smoke › "on air, Back to console is primary and New event is outline"]
+  - AC-036.16 Given the on-air banner, then Back to console is the primary button. [none]
   - AC-036.17 Given Off air on the banner, then an alert asks "Take <event> off air?" and says "The output goes to STANDBY." [auto: smoke › "the confirm names the event and says the output goes to STANDBY"]
   - AC-036.18 Given the Off air question, then it is an alert dialog. [auto: smoke › "the Off air question is a modal alert dialog"]
   - AC-036.19 Given the Off air question, when Escape is pressed, then it closes, Home keys stayed out, and focus is back on Off air. [auto: smoke › "Off air alert: Escape cancels, Home keys stayed out, focus is back on the button"]
@@ -74,6 +79,15 @@
   - AC-036.21 Given Take off air is confirmed, then the output returns to STANDBY (not Black), the banner goes and no tab is live. [auto: smoke › "Off air returns the output to STANDBY, not Black, and no tab is live"]
   - AC-036.22 Given Cancel on the Off air question, then the output stays live and the banner stays. [auto: smoke › "Cancel closes the confirm and leaves the output live"]
   - AC-036.23 Given Home, then every console shortcut is paused (App ignores keys while Home is the view); Home's own keys work: Escape goes back to the console, / focuses the search (Escape clears it, then blurs it), N opens New event; a dialog or menu keeps the keys first. [none]
+  - AC-036.24 Given Home, then New event is always a primary button, also next to Open console or
+    Back to console. [none]
+  - AC-036.25 Given text in the search field, then a clear button empties it. [none]
+  - AC-036.26 Given Settings > Appearance > Single-key shortcuts is off (it is on by default), then N
+    and / do nothing on Home. [none]
+  - AC-036.27 Given Delete in a card menu, then it asks first, naming the event, then removes the event,
+    its decks (slides and originals) and its KV from this PC. [none]
+  - AC-036.28 Given the on-air event, then Delete is disabled. [none]
+  - AC-036.29 Given Home, then the header shows only brand, Home, New and Settings. [none]
 - Code: src/renderer/src/components/Home.tsx, src/renderer/src/home.ts, src/renderer/src/components/GettingStarted.tsx, src/renderer/src/components/BrandMark.tsx
 - Tests:
   - src/renderer/src/home.test.ts
@@ -81,6 +95,10 @@
   - e2e/smoke.mjs › "Home shows the Getting started checklist"
   - e2e/smoke.mjs › "Home shows the on-air banner"
 - Manual: docs/test-checklist.md › "Home dan tab event (Windows)"
+- Changed:
+  - 2026-12-11 filter bar row, Filters menu, Single-key shortcuts switch; approved by owner (Home review findings 1-11)
+  - 2026-12-11 Filters menu removed, New event always primary (overrides review finding 6), reusable search bar; approved by owner
+  - 2026-12-11 Delete event in the card menu; Home header without output chips; button-border tabs restored; approved by owner
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 
 ### F-037 New event and per-event outputs

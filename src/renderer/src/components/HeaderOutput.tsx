@@ -103,7 +103,7 @@ export function HeaderOutput({
       }
       // A select inside owns its keys: its open list (in the body, outside this popover) takes
       // all of them, its trigger all but Escape, which closes the popover as before.
-      if (t?.closest?.('[data-slot=select-content]')) return
+      if (t?.closest?.('[role=listbox]')) return
       if (e.key !== 'Escape' && t?.closest?.('[data-slot=select-trigger]')) return
       // A section inside (canvas or frame-rate question) handles its own Esc first.
       if (e.key !== 'Escape') {
@@ -120,7 +120,7 @@ export function HeaderOutput({
       const t = e.target as HTMLElement | null
       // The open list of a select is in the body, not in the popover, but it belongs to it.
       if (
-        t?.closest?.('[data-slot=popover-content], [data-slot=select-content]') ||
+        t?.closest?.('[data-slot=popover-content], [role=listbox]') ||
         t?.closest?.('[data-output-chips]')
       )
         return
@@ -256,28 +256,31 @@ export function HeaderOutput({
     statusWord: string | undefined,
     tip: string,
     extra?: React.ReactNode,
-    ariaLabel?: string
-  ): React.JSX.Element => (
-    <HeaderStatusChip
-      key={id}
-      icon={icon}
-      label={label}
-      status={status}
-      statusWord={statusWord}
-      density={density}
-      isPressed={isOpen(id)}
-      isExpanded={isOpen(id)}
-      ariaLabel={ariaLabel}
-      testId={`output-chip-${id}`}
-      tooltipDescription={tip}
-      onPress={(e) => openAt(id, e)}
-    >
-      {extra}
-    </HeaderStatusChip>
-  )
+    ariaLabel?: string,
+    tabularNums?: boolean
+  ): React.JSX.Element | null =>
+    out.headerHidden.includes(id) ? null : (
+      <HeaderStatusChip
+        key={id}
+        icon={icon}
+        label={label}
+        status={status}
+        statusWord={statusWord}
+        density={density}
+        isPressed={isOpen(id)}
+        isExpanded={isOpen(id)}
+        ariaLabel={ariaLabel}
+        tabularNums={tabularNums}
+        testId={`output-chip-${id}`}
+        tooltipDescription={tip}
+        onPress={(e) => openAt(id, e)}
+      >
+        {extra}
+      </HeaderStatusChip>
+    )
 
   return (
-    <div data-output-chips className="flex items-center gap-0.5">
+    <div data-output-chips className="flex items-center gap-1">
       {chip(
         'hdmi',
         Monitor01,
@@ -328,7 +331,9 @@ export function HeaderOutput({
         `Canvas ${canvasText}`,
         <span data-testid="canvas-badge" className="sr-only">
           {canvasText}
-        </span>
+        </span>,
+        undefined,
+        true
       )}
       {open && (
         <AnchoredPopover at={open.at} className="w-80 rounded-xl">

@@ -132,29 +132,6 @@ header > .evtabs {
   scrollbar-width: none;
   /* scroll-padding is set per selection in EventTabs: it clears the on-air tab on its side only. */
 }
-.tab-overflow {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--h-sm);
-  height: var(--h-sm);
-  color: var(--text-2);
-}
-.tab-overflow:hover,
-.tab-overflow[aria-expanded='true'] {
-  background: var(--raised);
-  color: var(--text);
-}
-.tab-overflow:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-.tab-menu .tn {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .otab {
   display: flex;
   align-items: center;
@@ -423,7 +400,8 @@ button.clicker-chip[data-state='taken']:hover {
   align-items: baseline;
   justify-content: flex-end;
   width: 4ch;
-  font: 600 14px var(--font-mono);
+  font: 600 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 /* The number is a field (VolumeSlider.tsx): it looks like the old readout until it has focus. */
@@ -495,7 +473,7 @@ button.clicker-chip[data-state='taken']:hover {
   padding: 0 6px;
   border-radius: 8px;
   background: var(--color-bg-primary);
-  box-shadow: inset 0 0 0 1px var(--color-border-control);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
   font-size: 12px;
   font-weight: 500;
   color: var(--color-text-primary);
@@ -626,6 +604,11 @@ button.clicker-chip[data-state='taken']:hover {
   gap: 8px;
 }
 .canvas-custom-head {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -818,19 +801,28 @@ main {
 }
 .decks {
   flex: 1;
-  min-height: 96px;
+  /* One full row or card stays visible; Library.tsx sets it from the panel size. */
+  min-height: var(--decks-min, 96px);
   overflow: auto;
   display: flex;
   flex-direction: column;
 }
+/* overflow: clip cuts the 336 px circle pattern at the panel edge (it is wider than a narrow
+   panel); the .decks scroller still scrolls real content that is taller than the panel. */
 .empty-lib {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
+  flex: 1 0 auto;
+  overflow: clip;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
+}
+/* The bare `header` rule (top bar) would paint a panel box behind the featured icon. */
+.empty-lib header {
+  display: block;
+  padding: 0;
+  background: transparent;
+  border: 0;
 }
 .empty-lib-actions {
   display: flex;
@@ -902,6 +894,14 @@ main {
   place-items: center;
   color: var(--color-fg-quaternary);
 }
+/* A white slide keeps an edge on a white or tinted row. Real images only, not the icons. */
+.deck .tile img {
+  outline: 1px solid oklch(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+:root[data-theme='dark'] .deck .tile img {
+  outline-color: oklch(1 0 0 / 0.1);
+}
 .deck .name {
   grid-column: 2 / -1;
   grid-row: 1;
@@ -927,6 +927,13 @@ main {
 .deck .sub > * {
   margin-left: 8px;
   vertical-align: middle;
+}
+/* The list shows the count in the right column; only the grid card keeps it in the sub line. */
+.deck .sub > .sub-n {
+  margin-left: 0;
+}
+.decks[data-view='list'] .deck .sub-n {
+  display: none;
 }
 .deck .snd {
   display: inline-flex;
@@ -957,8 +964,8 @@ main {
 }
 .deck.live,
 .deck.frozen {
-  background: color-mix(in srgb, var(--color-bg-brand-solid) 10%, transparent);
-  box-shadow: inset 3px 0 0 var(--color-bg-brand-solid);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 /* e2e/layout.mjs: the live row's secondary text is --text-2. */
 .deck.live .sub,
@@ -969,7 +976,8 @@ main {
 .deck.frozen .n {
   color: var(--text-2);
 }
-/* Options button of a row: faint at rest, full on hover, keyboard focus or while open. */
+/* Options button of a row: tertiary at rest (3:1 needs no opacity), primary on hover, keyboard
+   focus or while open. */
 .deck-more {
   position: absolute;
   top: 50%;
@@ -981,13 +989,11 @@ main {
   place-items: center;
   border-radius: var(--radius-sm);
   color: var(--color-text-tertiary);
-  opacity: 0.5;
 }
 .deck-row:hover .deck-more,
 .deck-more:hover,
 .deck-more:focus-visible,
 .deck-more[aria-expanded='true'] {
-  opacity: 1;
   color: var(--color-text-primary);
 }
 .deck-more[aria-expanded='true'] {
@@ -1012,6 +1018,23 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Never wraps: at narrow widths the sub line gives way (it ellipsizes), not this. */
+  white-space: nowrap;
+}
+/* List row LIVE: a quiet dot + word on the meta line, no pill. The row wash and the left bar
+   already say live; text-primary on the accent wash keeps contrast far above 4.5:1. */
+.deck .stag-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+}
+.deck > .stag-quiet {
+  margin-block: 0;
 }
 .deck .chip {
   display: inline-flex;
@@ -1264,24 +1287,13 @@ main {
 }
 
 /* Grid view C: 16:9 cards, name and meta below, the status over the thumbnail.
-   Columns follow the panel width: 2 at the default dock column, 3 when it is wide,
-   1 at the narrowest. */
+   A card is never narrower than 240px: a narrower panel gets fewer columns. */
 .decks[data-view='grid'] {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 8px;
   align-content: start;
   padding: 4px 12px 12px;
-}
-@container decks (max-width: 240px) {
-  .decks[data-view='grid'] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@container decks (min-width: 420px) {
-  .decks[data-view='grid'] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 .decks[data-view='grid'] .deck-row {
   min-width: 0;
@@ -1317,28 +1329,25 @@ main {
 .decks[data-view='grid'] .deck > .chip,
 .decks[data-view='grid'] .deck > .row-end {
   position: absolute;
-  top: 6px;
-  right: 36px;
+  top: 12px;
+  left: 12px;
+  margin: 0;
   z-index: 1;
 }
 .decks[data-view='grid'] .deck-more {
-  top: 6px;
-  right: 6px;
+  top: 12px;
+  right: 12px;
   transform: none;
   background: var(--color-bg-primary_alt);
-  opacity: 0;
-}
-.decks[data-view='grid'] .deck-row:hover .deck-more,
-.decks[data-view='grid'] .deck-more:focus-visible,
-.decks[data-view='grid'] .deck-more[aria-expanded='true'] {
-  opacity: 1;
-}
-.decks[data-view='grid'] .deck.live,
-.decks[data-view='grid'] .deck.frozen {
-  box-shadow: inset 0 0 0 2px var(--color-bg-brand-solid);
+  box-shadow: inset 0 0 0 1px var(--color-border-secondary);
 }
 .decks[data-view='grid'] .deck[aria-current='true'] {
   box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
+}
+/* After the current rule: the live card is usually the current one too. */
+.decks[data-view='grid'] .deck.live,
+.decks[data-view='grid'] .deck.frozen {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .decks[data-view='grid'] .section-row,
 .decks[data-view='grid'] .empty-lib,
@@ -1353,6 +1362,40 @@ main {
   top: 8px;
   transform: none;
   right: 4px;
+}
+/* Too narrow for a readable preview: no thumbnail, the card is laid out like a list row. */
+@container decks (max-width: 260px) {
+  .decks[data-view='grid'] .deck-row > .deck {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 8px 32px 8px 8px;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .tile {
+    display: none;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .name {
+    grid-column: 1 / -1;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .sub {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .decks[data-view='grid'] .deck-row > .deck > .stag,
+  .decks[data-view='grid'] .deck-row > .deck > .chip,
+  .decks[data-view='grid'] .deck-row > .deck > .row-end {
+    position: static;
+    grid-column: 2;
+    grid-row: 2;
+    margin-block: -4px;
+  }
+  .decks[data-view='grid'] .deck-row > .deck-more {
+    top: 50%;
+    right: 8px;
+    transform: translateY(-50%);
+    background: none;
+    box-shadow: none;
+  }
 }
 
 /* slides */
@@ -1420,9 +1463,8 @@ main {
 
 /* program */
 .program {
-  /* Heights of the meta line and the zoom controls; the Black toast rises above both. */
-  --meta-h: 32px;
-  --zoom-h: 48px;
+  /* Height of the status row (32px zoom buttons + top padding); the Black toast rises above it. */
+  --meta-h: 44px;
 }
 .pgm-view {
   /* The monitor hugs the framed screen. Its box is as tall as the picture, or as tall as the
@@ -1456,7 +1498,7 @@ main {
   pointer-events: none;
 }
 .next-card .slide::after {
-  border-color: var(--line-hi);
+  border-color: var(--color-border-primary);
 }
 .program[data-state='live'] .screen::after {
   border: 2px solid var(--color-border-brand);
@@ -1534,10 +1576,9 @@ main {
 }
 /* One meta line: what the audience sees first, canvas size last; overflow clips cleanly. */
 .pgm-meta {
-  align-content: flex-start;
-  height: var(--meta-h);
+  min-height: var(--meta-h);
 }
-.pgm-meta > * {
+.pgm-meta .pgm-status > * {
   flex: none;
   line-height: 20px;
 }
@@ -1644,11 +1685,6 @@ main {
   align-items: center;
   gap: 8px;
 }
-.controls-extra .cbtn {
-  min-width: 0;
-  width: 100%;
-  justify-content: center;
-}
 @container side (max-width: 319px) {
   .controls-extra kbd {
     display: none !important;
@@ -1659,28 +1695,6 @@ main {
   .up-next-panel .controls-extra kbd {
     display: inline-flex !important;
   }
-}
-.cbtn {
-  height: var(--h-sm);
-  padding: 0 12px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r);
-  background: var(--raised);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-  font-size: 14px;
-  white-space: nowrap;
-}
-.cbtn:hover:not(:disabled) {
-  background: var(--raised-hi);
-}
-.cbtn:disabled {
-  background: transparent;
-  border: 1px solid var(--line);
-  color: var(--text-3);
-  cursor: not-allowed;
 }
 
 /* Segmented control (mock): a raised track, the chosen segment lifts to the panel colour
@@ -1818,7 +1832,7 @@ main {
 /* Until the first slide has decoded (e.g. coming from the end card) the card shows the
    placeholder, never the letterbox black; decoded layers are opaque and cover it. */
 .next-card .next-slide {
-  background: var(--placeholder);
+  background: var(--color-bg-tertiary);
 }
 /* Up next layers stack like the Program ones: the new slide covers the old one once decoded. */
 .next-card .next-layer {
@@ -1830,7 +1844,8 @@ main {
   opacity: 0;
 }
 .next-card[data-kind='slide'] .slide::after {
-  border: 2px solid var(--accent);
+  /* Same dashed blue as Next in the Slide strip; solid accent means Live. */
+  border: 2px dashed var(--color-utility-blue-500);
 }
 
 /* strip: a timeline. Thumbnails on top, one 52px bar below. */
@@ -1841,14 +1856,14 @@ footer {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: var(--panel);
+  background: var(--bc-card);
 }
 footer .empty {
   grid-column: 1 / -1;
   grid-row: 1 / -1;
   align-self: center;
   padding: 0 var(--pad);
-  color: var(--text-3);
+  color: var(--color-text-tertiary);
 }
 .strip-main {
   min-width: 0;
@@ -1896,10 +1911,10 @@ footer .empty {
   inset: 0;
   border-radius: var(--r-sm);
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--line-hi);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
 }
 .th:hover .im::after {
-  box-shadow: inset 0 0 0 1.5px var(--text-3);
+  box-shadow: inset 0 0 0 1.5px var(--color-text-tertiary);
 }
 .th[data-role='live'] .im::after,
 .th[data-role='frozen'] .im::after {
@@ -1909,7 +1924,7 @@ footer .empty {
   box-shadow: inset 0 0 0 2px var(--next-ring);
 }
 .th[data-role='pos'] .im::after {
-  box-shadow: inset 0 0 0 1.5px var(--text-2);
+  box-shadow: inset 0 0 0 1.5px var(--color-text-secondary);
 }
 .th:focus-visible {
   outline-offset: 2px;
@@ -1970,12 +1985,12 @@ footer .empty {
   padding: 0 var(--pad) 12px;
   font-size: 12px;
   line-height: 18px;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
 }
 .sbar .dn {
   min-width: 0;
   font-weight: 600;
-  color: var(--text);
+  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1985,7 +2000,7 @@ footer .empty {
   white-space: nowrap;
   font: 400 12px var(--font-sans);
   font-variant-numeric: tabular-nums;
-  color: var(--text-3);
+  color: var(--color-text-tertiary);
 }
 .sbar .legend {
   flex: none;
@@ -1993,7 +2008,7 @@ footer .empty {
   display: flex;
   gap: 16px;
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--color-text-secondary);
   white-space: nowrap;
 }
 .sbar .legend i {
@@ -2006,7 +2021,9 @@ footer .empty {
   box-shadow: inset 0 0 0 2px var(--tally);
 }
 .sbar .legend .n i {
-  box-shadow: inset 0 0 0 2px var(--next-ring);
+  box-sizing: border-box;
+  border: 2px dashed var(--color-utility-blue-500);
+  box-shadow: none;
 }
 
 /* The side-column layout uses the same strip, with the timeline flowing down the panel. */
@@ -2082,82 +2099,14 @@ footer .empty {
   }
 }
 
-/* behaviour wave: action error notice, save note, frozen on-air marks */
-.action-error .ph {
-  flex: none;
-  margin-top: 1px;
-}
-.action-error .txt {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.action-error [data-slot='button'] {
-  flex: none;
-}
-
-/* Update popover: anchored under the header at the right edge. Compact, at most 420px. */
-.update-banner > .ph {
-  margin-top: 2px;
-  color: var(--accent-ink);
-}
-.update-copy {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.update-title {
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-.update-detail,
-.update-reason {
-  font-size: 12px;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-.update-detail {
-  color: var(--text-2);
-}
-.update-reason {
-  font-weight: 600;
-}
-.update-more {
-  margin-top: 4px;
-}
-.update-notes-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent-ink);
-}
-.update-notes-toggle:hover {
-  text-decoration: underline;
-}
-.update-notes-toggle svg {
-  transition: transform 0.15s var(--ease-out);
-}
-.update-notes-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
+/* Release notes list inside the update popover. */
 .update-notes {
   display: flex;
   flex-direction: column;
   gap: 2px;
   margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text-2);
 }
 .update-notes-line[data-kind='heading'] {
@@ -2168,40 +2117,6 @@ footer .empty {
   content: '•';
   margin-right: 6px;
   color: var(--text-3);
-}
-.update-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-}
-/* The three controls stay on one row at normal widths; they only wrap when the popover
-   itself becomes too narrow (a narrow right panel or a small window). */
-.update-actions {
-  flex: 1 1 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-:root[data-reduce-motion] .update-notes-toggle svg {
-  transition: none;
-}
-.save-note {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 30;
-  padding: 8px 12px;
-  background: var(--panel);
-  border: 1px solid var(--line-hi);
-  border-radius: var(--r);
-  color: var(--text);
-  font-size: 12px;
-  pointer-events: none;
-}
-.save-note:empty {
-  display: none;
 }
 /* Prepare window (PrepareView.tsx): toolbar, on-air banner, page preview in the canvas aspect. */
 .prepare {
@@ -2415,13 +2330,9 @@ footer .empty {
 
 .pgm-meta .stp {
   flex: none;
-  font: 500 14px var(--font-mono);
+  font: 500 14px var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--text);
-}
-.action-error .actions {
-  flex: none;
-  display: flex;
-  gap: 8px;
 }
 
 :root[data-reduce-motion] .gear {
@@ -2868,7 +2779,7 @@ button > svg,
    a hairline, then one strip per deck scrolling sideways only. The rail takes the panel height
    (container query), so nothing clips vertically; a very short panel scrolls the panel. */
 .mixer {
-  --rail-h: clamp(72px, calc(100cqh - 200px), 250px);
+  --rail-h: clamp(72px, calc(100cqh - 216px), 250px);
   container: mixer / size;
   display: flex;
   flex-direction: column;
@@ -2912,9 +2823,6 @@ button > svg,
   width: 72px;
   padding: 8px 0;
 }
-.mstrip[data-dim='true'] .mstrip-name {
-  opacity: 0.55;
-}
 .mstrip-name {
   display: -webkit-box;
   align-self: stretch;
@@ -2928,6 +2836,12 @@ button > svg,
   text-align: center;
   word-break: break-word;
   color: var(--color-text-secondary);
+}
+.mstrip-tags {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 32px; /* two lines in every strip so the rails line up */
 }
 .mstrip-tag {
   min-height: 16px;
@@ -2967,13 +2881,6 @@ button > svg,
   color: var(--color-text-tertiary);
 }
 
-/* Header View menu: an icon-only chip at every width; the menu hangs under its right edge. */
-.view-chip {
-  flex: none;
-  width: var(--h-sm);
-  padding: 0;
-  justify-content: center;
-}
 .view-confirm {
   display: flex;
   flex-direction: column;
@@ -2989,13 +2896,6 @@ button > svg,
   display: flex;
   gap: 8px;
   justify-content: flex-end;
-}
-/* The View chip takes 36 px of the header: under 1280 it sits close to the clicker chip and an
-   event tab may shrink to 96 px (the tab list and the on-air tab still fit side by side). */
-@media (max-width: 1279px) {
-  .view-chip {
-    margin-left: -4px;
-  }
 }
 
 /* Layouts dialog: the text is short. */

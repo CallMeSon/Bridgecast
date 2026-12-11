@@ -326,7 +326,7 @@ try {
     )
     check(
       'View chip tooltip names the layout',
-      (await chip().getAttribute('title')) === 'View: Default'
+      (await chip().getAttribute('aria-description')) === 'View: Default'
     )
 
     // A deck on air and frozen: the menu must never touch any of it.

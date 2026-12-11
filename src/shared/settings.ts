@@ -69,7 +69,17 @@ export function sanitizeWebChrome(raw: unknown): boolean {
   return typeof raw === 'boolean' ? raw : DEFAULT_WEB_CHROME
 }
 
+/** The console header buttons the operator may hide. */
+export const HEADER_BUTTONS = ['clicker', 'hdmi', 'omt', 'ndi', 'sound', 'canvas'] as const
+export type HeaderButtonId = (typeof HEADER_BUTTONS)[number]
+
+export function sanitizeHeaderHidden(raw: unknown): HeaderButtonId[] {
+  return Array.isArray(raw) ? HEADER_BUTTONS.filter((id) => raw.includes(id)) : []
+}
+
 export interface Settings {
+  /** Console header buttons not shown; empty = all shown. */
+  headerHidden: HeaderButtonId[]
   hdmi: HdmiSettings
   /** Next/Prev may leave the live deck (see ProgramState.autoAdvance). Default off. */
   autoAdvance: boolean
@@ -169,6 +179,7 @@ export function mergeAudio(saved: AudioSettings, patch: unknown): AudioSettings 
 export function sanitizeSettings(raw: unknown): Settings {
   const r = isObject(raw) ? raw : {}
   return {
+    headerHidden: sanitizeHeaderHidden(r.headerHidden),
     hdmi: sanitizeHdmi(r.hdmi),
     autoAdvance: typeof r.autoAdvance === 'boolean' ? r.autoAdvance : false,
     audio: sanitizeAudio(r.audio),

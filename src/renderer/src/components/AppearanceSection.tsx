@@ -11,6 +11,7 @@ import {
   type Theme,
   type ThemePref
 } from '../appearance'
+import { loadSingleKeys, saveSingleKeys } from '../home'
 import { UI_CONTRAST_MIN } from '../contrast'
 import { AlertTriangle, Check, CheckCircle } from './icons'
 import { Choice, SwitchControl } from './ui-v2/bridgecast/settings-controls'
@@ -148,6 +149,7 @@ function CustomAccent({
 
 export function AppearanceSection(p: Props): React.JSX.Element {
   const grid = useRef<HTMLDivElement>(null)
+  const [singleKeys, setSingleKeys] = useState(() => loadSingleKeys(localStorage))
   const derived = deriveAccent(p.customHex, p.theme)
   const tokens = (id: AccentId): AccentTokens => (id === 'custom' ? derived : ACCENTS[id][p.theme])
 
@@ -247,6 +249,21 @@ export function AppearanceSection(p: Props): React.JSX.Element {
           checked={p.reduceMotion}
           onChange={p.onReduceMotion}
           testId="settings-reduce-motion"
+        />
+      </SettingsRow>
+      <SettingsRow
+        label={<span id="set-single-keys">Single-key shortcuts</span>}
+        description="N for a new event and / for search on Home."
+        controlClassName="flex-none"
+      >
+        <SwitchControl
+          labelledBy="set-single-keys"
+          checked={singleKeys}
+          onChange={(on) => {
+            setSingleKeys(on)
+            saveSingleKeys(localStorage, on)
+          }}
+          testId="settings-single-keys"
         />
       </SettingsRow>
     </section>

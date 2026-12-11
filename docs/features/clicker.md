@@ -118,8 +118,8 @@
   - AC-042.1 Given the clicker is on by default, then the chip starts with aria-pressed true. [auto: smoke › "clicker chip starts on"]
   - AC-042.2 Given the chip, when it is clicked once, then the clicker turns off: aria-pressed
     false and data-state "off". [auto: smoke › "one click on the clicker chip turns the clicker off"]
-  - AC-042.3 Given the clicker was turned off by the chip, when it is clicked again, then the
-    clicker turns on: aria-pressed true and data-state not "off". [auto: smoke › "a second click on the clicker chip turns the clicker back on"]
+  - AC-042.3 Given the clicker was turned off by the chip, when it is clicked again and "Turn on" is
+    confirmed, then the clicker turns on: aria-pressed true and data-state not "off". [auto: smoke › "a second click on the clicker chip turns the clicker back on"]
   - AC-042.4 Given a deck is on air and the keys are claimed in the background, then the chip reads
     "Keys taken" with data-state "taken". [auto-blocked: #23]
   - AC-042.5 Given nothing is on air, then the chip reads "Keys free" with data-state "free". [auto-blocked: #23]
@@ -139,6 +139,9 @@
   - AC-042.11 (Windows) Given a physical clicker while another app is focused, then the chip shows
     "Keys taken" while the operator window is visible but not focused; one click turns the clicker
     off and the other app gets its arrow keys again. [manual: test-checklist › "Tombol clicker eksklusif (Windows, 2026-11-29)"]
+  - AC-042.12 Given any clicker state, then the chip always shows its dot: gray off, green on. [none]
+  - AC-042.13 Given the clicker is off, when the chip is clicked, then a confirmation asks first; on
+    "Turn on" a toast says "Clicker is on". [none]
 - Code: src/renderer/src/components/ClickerChip.tsx, src/renderer/src/components/clicker-view.ts, src/renderer/src/components/useClickerStatus.ts
 - Tests:
   - src/renderer/src/components/clicker-view.test.ts
@@ -146,3 +149,5 @@
   - e2e/smoke.mjs › "a second click on the clicker chip turns the clicker back on"
 - Manual: docs/test-checklist.md › "Clicker saat Bridgecast di latar belakang (Windows)"
 - Spec: docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md
+- Changed:
+  - 2026-12-11, approved by owner (PR #71): turning the clicker on asks for confirmation first and a toast confirms it; the dot always shows.

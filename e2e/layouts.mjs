@@ -216,7 +216,7 @@ const rowLabel = async (id) => {
   await sleep(200)
   return text
 }
-const title = () => chip().getAttribute('title')
+const title = () => chip().getAttribute('aria-description')
 /** A deck on air and frozen, the Program node marked: the checks compare against it later. */
 async function goLive() {
   const ev = await win.evaluate(() => window.api.createEvent('Layouts'))

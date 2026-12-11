@@ -6,11 +6,13 @@ import type { Tally } from '../model'
 import { ClickerChip } from './ClickerChip'
 import { ViewMenu, type ViewMenuProps } from './ViewMenu'
 import { HeaderOutput } from './HeaderOutput'
+import { HeaderButtonsMenu } from './HeaderButtonsMenu'
 import { OffAirButton } from './OffAirButton'
 import type { OutputSettingsState } from './useOutputSettings'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
-import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
+import { HEADER_ICON, headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import type { HeaderDensity } from './ui-v2/bridgecast/header-status-chips'
+import { cx } from './ui-v2/cx'
 import { Bell01, Settings01 } from './icons'
 
 export type { HeaderDensity }
@@ -52,7 +54,7 @@ interface Props {
  */
 export function AppHeader(p: Props): React.JSX.Element {
   return (
-    <header className="h-13 gap-2 border-secondary bg-bg-primary px-4">
+    <header className="h-13 gap-1 border-secondary bg-bg-primary px-4">
       <span className="brand text-primary" role="img" aria-label="Bridgecast" title="Bridgecast">
         <BrandMark size={24} />
         <span className="brand-word">Bridgecast</span>
@@ -70,10 +72,16 @@ export function AppHeader(p: Props): React.JSX.Element {
         onNew={p.onNewEvent}
         density={p.density}
       />
-      <div className="ml-auto flex flex-none items-center gap-0.5">
-        <ClickerChip />
+      <div className="ml-auto flex flex-none items-center gap-1">
+        {/* Home shows only the update chip and Settings. */}
+        {p.view === 'console' && !p.output.headerHidden.includes('clicker') && <ClickerChip />}
         {p.view === 'console' && <ViewMenu {...p.viewMenu} />}
-        <HeaderOutput program={p.program} out={p.output} density={p.density} />
+        {p.view === 'console' && (
+          <>
+            <HeaderOutput program={p.program} out={p.output} density={p.density} />
+            <HeaderButtonsMenu out={p.output} />
+          </>
+        )}
         {/* Console only: Home has its own Off air in the on-air banner. */}
         {p.view === 'console' && p.airState !== 'idle' && (
           <>
@@ -92,6 +100,7 @@ export function AppHeader(p: Props): React.JSX.Element {
             color="tertiary"
             tooltip="Show update"
             iconLeading={Bell01}
+            className={HEADER_ICON}
             data-testid="update-chip"
             data-update-ui=""
             onPressStart={headerPressStart}
@@ -108,7 +117,7 @@ export function AppHeader(p: Props): React.JSX.Element {
           iconLeading={Settings01}
           aria-label="Settings"
           aria-haspopup="dialog"
-          className="gear"
+          className={cx(HEADER_ICON, 'gear hover:bg-secondary_hover')}
           isDisabled={!p.onOpenSettings}
           onPressStart={headerPressStart}
           onPress={headerPress(() => p.onOpenSettings?.())}

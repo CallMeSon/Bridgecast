@@ -1,15 +1,7 @@
 import type { FC, ReactElement, ReactNode, MouseEventHandler } from 'react'
 import type { PressEvent } from 'react-aria-components'
-import {
-  CursorClick01,
-  Maximize01,
-  Monitor01,
-  Power01,
-  Signal02,
-  VolumeMax,
-  VolumeX,
-  Wifi
-} from '../../icons'
+import { Maximize01, Monitor01, Power01, Signal02, VolumeMax, VolumeX, Wifi } from '../../icons'
+import { RemoteControl } from '../../icons/custom'
 import { Button } from '../base/buttons/button'
 import { ButtonWithTooltip } from '../button-with-tooltip'
 import { cx } from '../cx'
@@ -23,7 +15,7 @@ export interface HeaderStatusChipProps {
   /** Primary chip label (e.g. "HDMI", "OMT", "NDI", "Sound", "1920×1080", "Clicker"). */
   label: string
   status?: HeaderChipStatus
-  /** Optional explicit status word (e.g. "On", "Off", "Error") shown in the accessible name and tooltip, and inline unless `on`. */
+  /** Optional explicit status word (e.g. "On", "Off", "Error") in the accessible name; inline only for warning and error. */
   statusWord?: string
   /** Standard shows icon + label (+ optional statusWord); compact shows icon-only with tooltip. */
   density?: HeaderDensity
@@ -59,8 +51,8 @@ const DOT_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none'>, string> = {
   error: 'bg-fg-error-primary'
 }
 
-const WORD_STATUS_CLASS: Record<Exclude<HeaderChipStatus, 'none' | 'on'>, string> = {
-  off: 'text-quaternary',
+// On and off are told by the dot; only trouble gets a word.
+const WORD_STATUS_CLASS: Record<'warning' | 'error', string> = {
   warning: 'text-warning-primary',
   error: 'text-error-primary'
 }
@@ -124,10 +116,11 @@ export function HeaderStatusChip({
       onPress={headerPress(onPress)}
       onMouseDown={onMouseDown}
       {...{ 'data-testid': testId, 'data-state': dataState }}
+      noTextPadding={isCompactIconOnly}
       className={cx(
-        'gap-1.5',
-        !isCompactIconOnly && 'px-2.5',
-        isPressed && 'bg-primary_hover text-primary',
+        isCompactIconOnly ? 'size-9 gap-0 p-0' : 'gap-1.5 px-2.5',
+        'hover:bg-secondary_hover',
+        isPressed && 'bg-secondary_hover text-primary',
         status === 'off' && !isPressed && 'text-quaternary hover:text-tertiary',
         status === 'error' && 'text-error-primary hover:text-error-primary_hover',
         className
@@ -136,7 +129,7 @@ export function HeaderStatusChip({
       {!isCompactIconOnly && (
         <span className={cx('inline-flex items-center gap-1.5', tabularNums && 'tabular-nums')}>
           <span>{label}</span>
-          {statusWord && status !== 'none' && status !== 'on' && (
+          {statusWord && (status === 'warning' || status === 'error') && (
             <span className={cx('text-xs font-medium', WORD_STATUS_CLASS[status])}>
               {statusWord}
             </span>
@@ -178,7 +171,7 @@ export interface OutputStatusChipProps {
 }
 
 /**
- * HDMI / OMT / NDI output status chip with status dot and, unless on, a status word ("Off", "Error").
+ * HDMI / OMT / NDI output status chip with status dot and, on trouble, a status word ("Error").
  */
 export function OutputStatusChip({
   kind,
@@ -299,7 +292,7 @@ export function ClickerStatusChip({
 }: ClickerStatusChipProps): ReactElement {
   return (
     <HeaderStatusChip
-      icon={CursorClick01}
+      icon={RemoteControl}
       label="Clicker"
       status={status}
       iconOnly

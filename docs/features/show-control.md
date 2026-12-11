@@ -168,9 +168,11 @@
   - AC-006.10 Given a non-image file chosen as KV, it is refused with the inline error "This KV
     format is not supported. Choose a PNG, JPG, or WebP image.". [auto: smoke › "a non-image KV is refused with an inline error"]
   - AC-006.11 Given a deck set to Stretch, the KV on air still draws Fit. [auto: smoke › "KV on: the top layer is data-fit"]
-- Code: src/shared/program.ts, src/renderer/src/components/Library.tsx, src/renderer/src/components/TransportBar.tsx, src/main/library.ts
+  - AC-006.12 Given a short Decks panel, the Key visual is one row and the deck list keeps at least one full row or card. [none]
+- Code: src/shared/program.ts, src/renderer/src/components/Library.tsx, src/renderer/src/components/kv-layout.ts, src/renderer/src/components/TransportBar.tsx, src/main/library.ts
 - Tests:
   - src/shared/program.test.ts
+  - src/renderer/src/components/kv-layout.test.ts
   - e2e/smoke.mjs › "K: KV button pressed"
   - e2e/smoke.mjs › "K, B, K, K: KV and Black take turns and the slide comes back"
   - e2e/smoke.mjs › "STANDBY with a KV: the output shows the KV colour"

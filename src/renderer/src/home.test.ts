@@ -4,7 +4,6 @@ import {
   canvasLabel,
   deckCountLabel,
   eventSubLine,
-  FILTER_LABEL,
   homeList,
   loadHomePrefs,
   RECENT_MAX,
@@ -27,7 +26,6 @@ const sm = (id: string, o: Partial<EventSummary> = {}): EventSummary => ({
 })
 const opts = (o: Partial<HomeOptions> = {}): HomeOptions => ({
   tab: 'recent',
-  filter: 'all',
   query: '',
   airEvent: null,
   onAir: false,
@@ -62,14 +60,6 @@ describe('homeList', () => {
     const many = Array.from({ length: 20 }, (_, i) => ev(`e${i}`, { lastOpened: i }))
     expect(homeList(many, [], opts())).toHaveLength(RECENT_MAX)
     expect(homeList(many, [], opts({ tab: 'all' }))).toHaveLength(20)
-  })
-  it('filters', () => {
-    const s = [sm('old', { hasWeb: true, deckCount: 1 }), sm('new', { deckCount: 2 })]
-    expect(ids(homeList(events, s, opts({ filter: 'web' })))).toEqual(['old'])
-    expect(ids(homeList(events, s, opts({ filter: 'empty' })))).toEqual(['nodate'])
-    const live = opts({ filter: 'live', airEvent: 'old', onAir: true })
-    expect(ids(homeList(events, s, live))).toEqual(['old'])
-    expect(homeList(events, s, { ...live, onAir: false })).toEqual([])
   })
   it('search matches name and deck names, trimmed, case-insensitive', () => {
     const l = [ev('Annual Meeting'), ev('Other')]
@@ -119,26 +109,18 @@ describe('eventSubLine', () => {
   })
 })
 
-describe('FILTER_LABEL', () => {
-  it('labels', () => {
-    expect(FILTER_LABEL.all).toBe('Filter')
-    expect(FILTER_LABEL.web).toBe('With web pages')
-  })
-})
-
 describe('loadHomePrefs', () => {
   const store = (v: string | null): Pick<Storage, 'getItem'> => ({ getItem: () => v })
   it('falls back on missing, garbage and wrong values', () => {
-    const d = { tab: 'recent', filter: 'all', layout: 'grid' }
+    const d = { tab: 'recent', layout: 'grid' }
     expect(loadHomePrefs(null)).toEqual(d)
     expect(loadHomePrefs(store(null))).toEqual(d)
     expect(loadHomePrefs(store('{nope'))).toEqual(d)
-    expect(loadHomePrefs(store('{"tab":"x","filter":3,"layout":"y"}'))).toEqual(d)
+    expect(loadHomePrefs(store('{"tab":"x","layout":"y"}'))).toEqual(d)
   })
   it('keeps valid values', () => {
-    expect(loadHomePrefs(store('{"tab":"archive","filter":"web","layout":"list"}'))).toEqual({
+    expect(loadHomePrefs(store('{"tab":"archive","layout":"list"}'))).toEqual({
       tab: 'archive',
-      filter: 'web',
       layout: 'list'
     })
   })

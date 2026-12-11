@@ -29,20 +29,24 @@ export function Controls({
     <div className="controls-extra" data-testid="controls-extra">
       {hasSections && (
         <div>
-          <button
-            className="cbtn"
-            disabled={!canPrevSection}
-            onClick={() => onAction({ type: 'prevSection' })}
+          <Button
+            size="xs"
+            color="secondary"
+            className="up-next-deck-button"
+            isDisabled={!canPrevSection}
+            onPress={() => onAction({ type: 'prevSection' })}
           >
             Prev section <Kbd>⇧N</Kbd>
-          </button>
-          <button
-            className="cbtn"
-            disabled={!canNextSection}
-            onClick={() => onAction({ type: 'nextSection' })}
+          </Button>
+          <Button
+            size="xs"
+            color="secondary"
+            className="up-next-deck-button"
+            isDisabled={!canNextSection}
+            onPress={() => onAction({ type: 'nextSection' })}
           >
             Next section <Kbd>N</Kbd>
-          </button>
+          </Button>
         </div>
       )}
       <div className="decks-nav">

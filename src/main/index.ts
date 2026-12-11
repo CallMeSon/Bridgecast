@@ -104,6 +104,8 @@ import {
   mergeAudio,
   sanitizeAudio,
   sanitizePptImportFormat,
+  sanitizeHeaderHidden,
+  type HeaderButtonId,
   sanitizeSettings,
   type AudioSettings,
   type HdmiSettings,
@@ -535,6 +537,14 @@ function registerIpc(
       throw new Error('This event is on air. Take a slide of another event, then archive it.')
     }
     return lib.setArchived(eventId, archived)
+  })
+  handle(Invoke.eventsDelete, (eventId) => {
+    assertString(eventId, 'Event ID')
+    const deckIds = lib.listEvents().find((e) => e.id === eventId)?.deckIds ?? []
+    const next = state.removeEvent(eventId)
+    for (const id of deckIds) if (lib.eventOfDeck(id) === null) editor.forget(id)
+    syncWeb()
+    return next
   })
   handle(Invoke.decksList, (eventId) => {
     assertString(eventId, 'Event ID')
@@ -990,6 +1000,9 @@ function registerIpc(
   })
   handle(Invoke.importSetFormat, (format) =>
     settings.savePptImportFormat(sanitizePptImportFormat(format))
+  )
+  handle(Invoke.headerSetHidden, (hidden) =>
+    settings.saveHeaderHidden(sanitizeHeaderHidden(hidden))
   )
   handle(Invoke.kvSet, (eventId, file) => {
     assertString(eventId, 'Event ID')
@@ -1603,6 +1616,10 @@ class SettingsStore {
 
   saveCanvas(canvas: Canvas): Settings {
     return this.save({ ...this.settings, canvas })
+  }
+
+  saveHeaderHidden(headerHidden: HeaderButtonId[]): Settings {
+    return this.save({ ...this.settings, headerHidden })
   }
 
   saveWebChrome(webChrome: boolean): Settings {

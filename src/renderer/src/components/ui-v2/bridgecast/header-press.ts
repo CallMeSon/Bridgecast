@@ -17,3 +17,6 @@ export function headerPress(handler?: (e: PressEvent) => void) {
     handler?.(e)
   }
 }
+
+/** Header icons follow the button's text colour (like the status chips), not Untitled's lighter tertiary icon grey. */
+export const HEADER_ICON = '*:data-icon:text-current hover:*:data-icon:text-current'

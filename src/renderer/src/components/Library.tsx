@@ -54,6 +54,7 @@ import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from '.
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
 import { useDensity } from '../use-density'
+import { kvLayout } from './kv-layout'
 import { loadDecksView, saveDecksView, type DecksView } from './decks-view'
 import { Button } from './ui-v2/base/buttons/button'
 import { Badge } from './ui-v2/base/badges/badges'
@@ -386,11 +387,21 @@ const WEB_BADGE: Record<WebChipKind, 'loading' | 'ready' | 'error' | 'hold'> = {
  * The on-air tag of a deck row. LIVE draws its dot as a plain shape: the Untitled dot is an
  * 8 px svg, under the 12 px minimum the layout check asks of icons inside buttons.
  */
-function DeckTag({ kind }: { kind: DeckRowTag }): React.JSX.Element {
+function DeckTag({ kind, view }: { kind: DeckRowTag; view: DecksView }): React.JSX.Element {
   if (kind !== 'live') return <StatusBadge status={kind} size="sm" className="stag" />
+  // List row: a quiet dot + word on the meta line (the row wash and bar already say live).
+  // The grid card keeps the pill, it needs a surface over the thumbnail.
+  if (view === 'list') {
+    return (
+      <span className="stag stag-quiet" data-kind="live">
+        <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
+        LIVE
+      </span>
+    )
+  }
   return (
-    <Badge type="pill-color" size="sm" color="brand" className="stag" data-kind="live">
-      <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-white" />
+    <Badge type="pill-color" size="sm" color="brand" className="stag gap-1 pl-1.5" data-kind="live">
+      <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-utility-brand-500" />
       LIVE
     </Badge>
   )
@@ -411,20 +422,22 @@ function WebChip({ kind }: { kind: WebChipKind }): React.JSX.Element {
 /** The right side of a web deck row: state tag, chip, or both side by side. */
 function WebEnd({
   tag,
-  chip
+  chip,
+  view
 }: {
   tag: DeckRowTag | null
   chip: WebChipKind | null
+  view: DecksView
 }): React.JSX.Element | null {
   if (tag && chip) {
     return (
       <span className="row-end">
-        <DeckTag kind={tag} />
+        <DeckTag kind={tag} view={view} />
         <WebChip kind={chip} />
       </span>
     )
   }
-  if (tag) return <DeckTag kind={tag} />
+  if (tag) return <DeckTag kind={tag} view={view} />
   return chip ? <WebChip kind={chip} /> : null
 }
 
@@ -446,20 +459,35 @@ function DeckSoundMark({ audio }: { audio: DeckAudio | undefined }): React.JSX.E
   )
 }
 
-/** The sub line of a deck row: source, position or slide count, then the chips. */
+/**
+ * The sub line of a deck row: source, position or format word, then the chips. The slide count
+ * is the row's right column in the list; `.sub-n` carries it for the grid card (list hides it).
+ */
 function deckSubLine(
   d: DeckMeta,
   p: { live: ShownSlide | null; frozen: ShownSlide | null }
-): string {
+): React.ReactNode {
   if (d.source === 'web') return webDomain(d.web?.url ?? '')
   if (p.live?.deckId === d.id) return `Slide ${p.live.index + 1} of ${d.slides.length}`
   if (p.frozen?.deckId === d.id) return `Slide ${p.frozen.index + 1} of ${d.slides.length}`
   const n = d.slides.length
-  if (d.source === 'pdf') return `${countOf(n, 'page')} · PDF`
-  if (d.source === 'media' || d.source === 'folder') return `${countOf(n, 'slide')} · Video`
-  if (d.source === 'image') return `${countOf(n, 'slide')} · Image`
-  if (d.source === 'pptx') return `${countOf(n, 'slide')} · PPT`
-  return countOf(n, 'slide')
+  const format =
+    d.source === 'pdf'
+      ? 'PDF'
+      : d.source === 'media' || d.source === 'folder'
+        ? 'Video'
+        : d.source === 'image'
+          ? 'Image'
+          : d.source === 'pptx'
+            ? 'PPT'
+            : null
+  if (!format) return countOf(n, 'slide')
+  return (
+    <>
+      <span className="sub-n">{`${countOf(n, d.source === 'pdf' ? 'page' : 'slide')} · `}</span>
+      {format}
+    </>
+  )
 }
 
 /**
@@ -682,6 +710,7 @@ function KvBlock({
   canEdit,
   isOnAir,
   density,
+  layout,
   onSet,
   onClear,
   onToggleKv
@@ -691,6 +720,7 @@ function KvBlock({
   canEdit: boolean
   isOnAir: boolean
   density: 'standard' | 'compact'
+  layout: 'full' | 'row'
   onSet(file: File): Promise<void>
   onClear(): Promise<void>
   onToggleKv(): void
@@ -715,7 +745,7 @@ function KvBlock({
     if (editable) input.current?.click()
   }
   return (
-    <div className="kv-block" role="group" aria-label="Key visual (KV)" data-testid="kv-block">
+    <div className="kv-block" role="group" aria-label="Key visual" data-testid="kv-block">
       <KvUploadBlock
         imageUrl={kvUrl ?? undefined}
         fileName={kvName ?? undefined}
@@ -723,6 +753,7 @@ function KvBlock({
         isDragOver={over}
         isDisabled={!editable}
         density={density}
+        layout={layout}
         onChoose={browse}
         onDropFiles={(files) => {
           const file = files[0]
@@ -780,6 +811,21 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   // The rows' container: it says which window this panel is in.
   const decksRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<DecksView>(() => loadDecksView())
+  // The panel's own size decides how much room the Key visual may take from the deck list.
+  const panelRef = useRef<HTMLElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const el = panelRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // Before the first measure keep the full block (as before this change).
+  const kv = size.h === 0 ? { kv: 'full' as const, listMin: 96 } : kvLayout(size.w, size.h, view)
   const changeView = (v: DecksView): void => {
     setView(v)
     saveDecksView(v)
@@ -953,7 +999,13 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   }
 
   return (
-    <aside className="left" aria-label="Decks" data-view={view}>
+    <aside
+      ref={panelRef}
+      className="left"
+      aria-label="Decks"
+      data-view={view}
+      style={{ '--decks-min': `${kv.listMin}px` } as React.CSSProperties}
+    >
       {!empty && (
         <ToolbarRow label="Decks toolbar" className="decks-bar">
           <span className="decks-count" data-testid="decks-count">
@@ -1194,9 +1246,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   <DeckSoundMark audio={d.audio} />
                 </span>
                 {d.source === 'web' ? (
-                  <WebEnd tag={end?.tag ?? null} chip={end?.chip ?? null} />
+                  <WebEnd tag={end?.tag ?? null} chip={end?.chip ?? null} view={view} />
                 ) : tag ? (
-                  <DeckTag kind={tag} />
+                  <DeckTag kind={tag} view={view} />
                 ) : (
                   <span className="meta" title={countOf(d.slides.length, 'slide')}>
                     {d.slides.length}
@@ -1436,6 +1488,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
         canEdit={p.canImport}
         isOnAir={p.kvOnAir}
         density={density}
+        layout={kv.kv}
         onSet={p.onSetKv}
         onClear={p.onClearKv}
         onToggleKv={p.onToggleKv}

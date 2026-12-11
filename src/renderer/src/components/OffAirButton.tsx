@@ -31,14 +31,14 @@ export function OffAirButton({ eventName, onConfirm, testId, popover }: Props): 
     restore.current = false
     setAsking(true)
   }
-  // The header wears the UI v2 destructive chip; Home wears the large destructive Untitled button.
+  // The header wears the UI v2 destructive chip; Home wears the destructive Untitled button.
   const trigger = popover ? (
     <span ref={root} className="offair-pop flex">
       <OffAirChip isOnAir testId={testId} onPress={open} />
     </span>
   ) : (
     <span ref={root} className="flex">
-      <Button size="lg" color="primary-destructive" data-testid={testId} onPress={open}>
+      <Button size="md" color="primary-destructive" data-testid={testId} onPress={open}>
         Off air
       </Button>
     </span>

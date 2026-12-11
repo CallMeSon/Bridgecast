@@ -2,7 +2,7 @@ import { type ReactElement, type ReactNode } from 'react'
 import { Globe01, SearchMd } from '../components/icons'
 import { Input } from '../components/ui-v2/base/input/input'
 import { InputNumber } from '../components/ui-v2/base/input/input-number'
-import { SearchInput } from '../components/ui-v2/search-input'
+import { SearchBar } from '../components/ui-v2/patterns/search-bar'
 
 function SectionCard({
   id,
@@ -109,9 +109,8 @@ export function InputSection(): ReactElement {
       <hr className="h-px w-full border-0 bg-border-secondary" />
 
       <div className="grid grid-cols-3 items-start gap-6">
-        <SearchInput label="Search events" placeholder="Search events" shortcut="⌘/" />
-        <SearchInput label="Search" defaultValue="leadership" shortcut="⌘/" />
-        <SearchInput label="Search (small)" size="sm" placeholder="Search decks" />
+        <SearchBar aria-label="Search events" placeholder="Search events" shortcut="/" />
+        <SearchBar aria-label="Search" defaultValue="leadership" shortcut="/" />
       </div>
 
       <div className="flex flex-wrap items-center gap-6">

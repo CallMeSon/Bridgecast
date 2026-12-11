@@ -300,8 +300,8 @@
   --color-text-brand-secondary_hover: var(--color-brand-800);
 
   /* BORDER COLOURS (LIGHT) */
-  --color-border-primary: var(--color-neutral-500);
-  --color-border-control: var(--color-border-primary);
+  --color-border-primary: var(--color-neutral-300);
+  --color-border-control: var(--color-neutral-500);
   --color-border-secondary: var(--color-neutral-200);
   --color-border-secondary_alt: rgb(0 0 0 / 0.1);
   --color-border-tertiary: var(--color-neutral-100);
@@ -605,7 +605,7 @@
     --color-text-secondary_hover: var(--color-neutral-200);
     --color-text-tertiary_hover: var(--color-neutral-300);
     --color-text-brand-secondary: var(--color-neutral-300);
-    --color-text-placeholder: var(--color-neutral-500);
+    --color-text-placeholder: var(--color-neutral-400);
     --color-text-brand-tertiary: var(--color-neutral-400);
     --color-text-editor-icon-fg: var(--color-neutral-400);
     --color-text-editor-icon-fg_active: var(--color-white);
@@ -621,8 +621,8 @@
 
     --color-border-secondary: var(--color-neutral-800);
     --color-border-error_subtle: var(--color-red-500);
-    --color-border-primary: var(--color-neutral-500);
-    --color-border-control: var(--color-border-primary);
+    --color-border-primary: var(--color-neutral-700);
+    --color-border-control: var(--color-neutral-500);
     --color-border-brand: var(--color-brand-400);
     --color-border-error: var(--color-red-400);
     --color-border-tertiary: var(--color-neutral-800);

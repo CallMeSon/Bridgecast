@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { WebChromeStatus } from '../../../shared/web'
 import { errorMessage } from '../model'
-import { Alert } from './ui/alert'
+import { AlertCircle, InfoCircle } from './icons'
+import { Alert } from './ui-v2/patterns/alert'
 import { Button } from './ui-v2/base/buttons/button'
 import { SettingsRow } from './ui-v2/patterns/settings-row'
 import { SwitchControl } from './ui-v2/bridgecast/settings-controls'
@@ -67,14 +68,20 @@ export function WebChromeSection(): React.JSX.Element | null {
         />
       </SettingsRow>
       {status.enabled && status.problem && (
-        <Alert role="status" data-testid="settings-chrome-problem">
-          {status.problem}
-        </Alert>
+        <Alert
+          role="status"
+          data-testid="settings-chrome-problem"
+          icon={AlertCircle}
+          title={status.problem}
+        />
       )}
       {status.restartNeeded && (
-        <Alert role="status" data-testid="settings-chrome-restart">
-          Applies the next time Bridgecast starts. Web pages on air are not changed.
-        </Alert>
+        <Alert
+          role="status"
+          data-testid="settings-chrome-restart"
+          icon={InfoCircle}
+          title="Applies the next time Bridgecast starts. Web pages on air are not changed."
+        />
       )}
       {usable && (
         <SettingsRow
@@ -93,9 +100,7 @@ export function WebChromeSection(): React.JSX.Element | null {
         </SettingsRow>
       )}
       {error && (
-        <Alert role="alert" data-testid="settings-chrome-error">
-          {error}
-        </Alert>
+        <Alert role="alert" data-testid="settings-chrome-error" icon={AlertCircle} title={error} />
       )}
     </section>
   )
