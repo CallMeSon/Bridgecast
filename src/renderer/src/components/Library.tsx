@@ -54,6 +54,7 @@ import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from '.
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
 import { useDensity } from '../use-density'
+import { kvLayout } from './kv-layout'
 import { loadDecksView, saveDecksView, type DecksView } from './decks-view'
 import { Button } from './ui-v2/base/buttons/button'
 import { Badge } from './ui-v2/base/badges/badges'
@@ -709,6 +710,7 @@ function KvBlock({
   canEdit,
   isOnAir,
   density,
+  layout,
   onSet,
   onClear,
   onToggleKv
@@ -718,6 +720,7 @@ function KvBlock({
   canEdit: boolean
   isOnAir: boolean
   density: 'standard' | 'compact'
+  layout: 'full' | 'row'
   onSet(file: File): Promise<void>
   onClear(): Promise<void>
   onToggleKv(): void
@@ -750,6 +753,7 @@ function KvBlock({
         isDragOver={over}
         isDisabled={!editable}
         density={density}
+        layout={layout}
         onChoose={browse}
         onDropFiles={(files) => {
           const file = files[0]
@@ -807,6 +811,21 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   // The rows' container: it says which window this panel is in.
   const decksRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<DecksView>(() => loadDecksView())
+  // The panel's own size decides how much room the Key visual may take from the deck list.
+  const panelRef = useRef<HTMLElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const el = panelRef.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => {
+      const { width: w, height: h } = e.contentRect
+      setSize((s) => (s.w === w && s.h === h ? s : { w, h }))
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  // Before the first measure keep the full block (as before this change).
+  const kv = size.h === 0 ? { kv: 'full' as const, listMin: 96 } : kvLayout(size.w, size.h, view)
   const changeView = (v: DecksView): void => {
     setView(v)
     saveDecksView(v)
@@ -980,7 +999,13 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   }
 
   return (
-    <aside className="left" aria-label="Decks" data-view={view}>
+    <aside
+      ref={panelRef}
+      className="left"
+      aria-label="Decks"
+      data-view={view}
+      style={{ '--decks-min': `${kv.listMin}px` } as React.CSSProperties}
+    >
       {!empty && (
         <ToolbarRow label="Decks toolbar" className="decks-bar">
           <span className="decks-count" data-testid="decks-count">
@@ -1463,6 +1488,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
         canEdit={p.canImport}
         isOnAir={p.kvOnAir}
         density={density}
+        layout={kv.kv}
         onSet={p.onSetKv}
         onClear={p.onClearKv}
         onToggleKv={p.onToggleKv}

@@ -801,7 +801,8 @@ main {
 }
 .decks {
   flex: 1;
-  min-height: 96px;
+  /* One full row or card stays visible; Library.tsx sets it from the panel size. */
+  min-height: var(--decks-min, 96px);
   overflow: auto;
   display: flex;
   flex-direction: column;
