@@ -636,12 +636,17 @@ describe('Library', () => {
     it('addDeck generates a thumbnail per slide in the background', async () => {
       const lib = new Library(root, fakeThumb)
       const d = await lib.addDeck(lib.createEvent('E').id, deckInput(3))
-      await flush()
-      for (const [i, f] of ['001.jpg', '002.jpg', '003.jpg'].entries()) {
-        expect(fs.readFileSync(path.join(root, 'decks', d.id, 'thumbs', f), 'utf8')).toBe(
-          `thumb-of-png-${i}`
-        )
-      }
+      // A busy CI runner takes longer than a fixed wait, so wait for the files themselves.
+      await vi.waitFor(
+        () => {
+          for (const [i, f] of ['001.jpg', '002.jpg', '003.jpg'].entries()) {
+            expect(fs.readFileSync(path.join(root, 'decks', d.id, 'thumbs', f), 'utf8')).toBe(
+              `thumb-of-png-${i}`
+            )
+          }
+        },
+        { timeout: 5000 }
+      )
     })
 
     it('creates a missing thumbnail lazily and caches it', async () => {

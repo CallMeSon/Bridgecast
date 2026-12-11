@@ -43,6 +43,7 @@ export function Program({
   canPrev,
   canNext,
   canFreeze,
+  freezeHint = null,
   airEventName = null,
   muted,
   onToggleMute,
@@ -73,6 +74,7 @@ export function Program({
   canPrev: boolean
   canNext: boolean
   canFreeze: boolean
+  freezeHint?: string | null
   /** Name of the event on air while it is not the current one; null otherwise. */
   airEventName?: string | null
   /** Output sound muted; null while the settings load. */
@@ -327,6 +329,7 @@ export function Program({
         canPrev={canPrev}
         canNext={canNext}
         canFreeze={canFreeze}
+        freezeHint={freezeHint}
         muted={muted}
         onToggleMute={onToggleMute}
         sound={sound}

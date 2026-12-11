@@ -10,6 +10,7 @@ import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
 import { MotionNotification } from './ui/motion'
 import { BANNER } from './ui/motion-look'
+import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 
 /**
  * One banner per update version, shown under the header. It never takes focus:
@@ -69,7 +70,8 @@ function UpdateBannerBody({
               size="sm"
               data-testid="update-primary"
               isDisabled={!!banner.primaryDisabledReason}
-              onPress={onAction}
+              onPressStart={headerPressStart}
+              onPress={headerPress(onAction)}
             >
               {banner.primary.label}
             </Button>
@@ -80,7 +82,8 @@ function UpdateBannerBody({
               size="sm"
               data-testid="update-later"
               tooltip="Hide this banner. The update stays ready and installs when you close Bridgecast with nothing on air."
-              onPress={onLater}
+              onPressStart={headerPressStart}
+              onPress={headerPress(onLater)}
             >
               Later
             </ButtonWithTooltip>
@@ -91,7 +94,8 @@ function UpdateBannerBody({
               size="sm"
               data-testid="update-skip"
               tooltip="Never install this version. Check for updates in Settings brings it back."
-              onPress={onSkip}
+              onPressStart={headerPressStart}
+              onPress={headerPress(onSkip)}
             >
               Skip this version
             </ButtonWithTooltip>

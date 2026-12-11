@@ -1,14 +1,15 @@
-# The gate for main: typecheck, unit tests, lint and the fake-based e2e suites in test:e2e:ci.
+# The gate for main, Windows first (Windows is the shipping platform).
+# `check-windows` runs first: feature inventory, typecheck, unit tests, lint and the e2e suites in
+# test:e2e:ci with fakes for PowerPoint, OMT and NDI. `check` (Linux, xvfb) starts only after
+# `check-windows` succeeded on the same commit, so a Windows failure skips Linux.
+# Runs on pull requests and by hand only, not on push to main. Require both `check-windows` and `check` in branch protection. macOS stays manual (mac.yml).
 # The real-media run (test:e2e:all) is local, on the owner's Windows PC.
-# The job id `check` is the status name to require in branch protection.
 name: CI
 
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -19,7 +20,34 @@ permissions:
   contents: read
 
 jobs:
+  check-windows:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Feature inventory
+        run: npm run check:features
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Lint
+        run: npm run lint
+      - name: E2E
+        env:
+          PPT_ENGINE_FAKE: '1'
+          PPT_OMT_FAKE: '1'
+          PPT_NDI_FAKE: '1'
+        run: npm run test:e2e:ci
+
   check:
+    needs: check-windows
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -47,29 +75,3 @@ jobs:
         # window manager: without one no window ever has focus and popovers close under the tests.
         run: |
           xvfb-run -a -s '-screen 0 3840x2160x24' bash -c 'openbox & sleep 2; npm run test:e2e:ci'
-
-  check-windows:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Feature inventory
-        run: npm run check:features
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Unit tests
-        run: npm test
-      - name: Lint
-        run: npm run lint
-      - name: E2E
-        env:
-          PPT_ENGINE_FAKE: '1'
-          PPT_OMT_FAKE: '1'
-          PPT_NDI_FAKE: '1'
-        run: npm run test:e2e:ci

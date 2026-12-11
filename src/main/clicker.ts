@@ -109,7 +109,10 @@ export class GlobalClicker {
     }
     for (const k of keys) {
       if (this.claimed.has(k.accelerator)) continue
-      const cb = (): void => this.step(k)
+      // A press can land between a state change and the next sync(): same gate as hookKey.
+      const cb = (): void => {
+        if (this.wanted()) this.step(k)
+      }
       let ok = false
       try {
         ok = this.d.register(k.accelerator, cb)

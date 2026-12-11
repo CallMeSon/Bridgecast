@@ -20,16 +20,21 @@
   - AC-013.13 Given the HDMI window was just created, then it stays hidden until its renderer reports `output:ready` (the first layer is painted), so it never flashes a placeholder. [auto: smoke › "shown only after output:ready"]
   - AC-013.14 Given the saved display is not connected, when the output popover opens, then the target list shows "Saved display (not connected)" and keeps it selected. [auto: smoke › "the saved but missing display stays selected as"]
   - AC-013.15 Given an HDMI setting naming a display that is not connected, when it is saved, then main refuses it with exactly "The selected display is not connected. Reconnect it, or choose another display." [auto: smoke › "main refuses an unknown display"]
+  - AC-013.16 Given HDMI is showing, when its renderer crashes, then the crashed window stays on screen with its last frame until the rebuilt window is ready, so the second display never shows the desktop, and a display event during the restart wait never shows the dead window again. [auto: smoke › "HDMI output stays on screen through a renderer crash and rebuild"]
 - Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx
 - Tests:
+  - src/main/display-output.test.ts
   - src/main/hdmi-plan.test.ts
   - src/main/park.test.ts
   - src/shared/displays.test.ts
   - e2e/smoke.mjs › "main refuses the primary display"
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"
+  - e2e/smoke.mjs › "HDMI output stays on screen through a renderer crash and rebuild"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-09 renderer crash keeps the crashed window as a cover until the rebuilt one is ready (issue #43)
 
 ### F-014 Canvas size
 - Status: active
@@ -169,8 +174,12 @@
   - AC-048.4 (Linux) Given a guarded setting was changed by the user meanwhile, when the restore runs, then that setting is left alone. [none]
   - AC-048.5 (Linux) Given `gsettings` fails, then the failure is only logged and the show keeps running. [none]
   - AC-048.6 Given Windows or macOS, then no desktop settings are touched (the guard does not exist there). [none]
+  - AC-048.7 (Linux) Given the HDMI renderer crashed, while the window is rebuilt, then the output still counts as showing (the crashed window stays up as a cover), so the guard stays on. [manual: test-checklist › "Penjaga desktop HDMI (Linux)"]
 - Code: src/main/desktop-guard.ts, src/main/index.ts
 - Tests:
   - src/main/desktop-guard.test.ts
+  - src/main/display-output.test.ts
 - Manual: docs/test-checklist.md › "Penjaga desktop HDMI (Linux)"
 - Spec: docs/superpowers/specs/2026-11-27-hdmi-desktop-guard-design.md
+- Changed:
+  - 2026-12-09 stays active while the HDMI renderer is rebuilt after a crash (issue #43)

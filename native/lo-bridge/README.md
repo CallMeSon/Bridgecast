@@ -20,7 +20,7 @@ python3 -m unittest native/lo-bridge/test_steps.py     # unit tests of the click
 - `edit` opens `libreoffice --impress <file>` with the **user's normal profile** (their window).
 - There is no `app` event; no kill of anything except the `soffice` of this bridge.
 
-## How it works (see `docs/superpowers/notes/libreoffice-spike.md`)
+## How it works
 
 - One `soffice` per bridge: `-env:UserInstallation=<profile> --norestore --nologo --nodefault
   --accept=pipe,name=pptshare-<bridge pid>;urp;` with `SAL_USE_VCLPLUGIN=gen` (the gtk3 plugin

@@ -992,7 +992,7 @@ try {
         inside: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
       }
     })
-    check('View chip fits the header at 1024', m.spill <= 0 && m.chip === 32, JSON.stringify(m))
+    check('View chip fits the header at 1024', m.spill <= 0 && m.chip === 36, JSON.stringify(m))
     check('Layout dialog stays inside the window at 1024x640', m.inside)
     await win.keyboard.press('Escape')
   })

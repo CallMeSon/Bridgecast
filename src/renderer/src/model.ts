@@ -644,6 +644,16 @@ export function webUpNext(
   return null
 }
 
+/**
+ * Freeze button hint: unfreezing is refused (main keeps the output frozen) while the frozen
+ * web page on air is not `ready` and nothing hides it. Null otherwise.
+ */
+export function unfreezeHint(s: ProgramState, status: Record<string, WebStatus>): string | null {
+  const web = s.shown?.web
+  if (!s.frozen || !web || s.black || kvOnAir(s)) return null
+  return status[web.deckId] === 'ready' ? null : WEB_NOT_READY
+}
+
 function notReady(deck: DeckMeta, status: Record<string, WebStatus>): string | null {
   return deck.source === 'web' && status[deck.id] !== 'ready' ? WEB_NOT_READY : null
 }
