@@ -1,0 +1,60 @@
+# Memory with the harness on the Microsoft sign-in page (login.live.com, nobody signed in, capture stopped)
+Taken 2026-12-15T22:48:48+08:00 on the 2 CPU / 2 GB RAM / 2 GB swap server, other services running.
+
+## free -m
+               total        used        free      shared  buff/cache   available
+Mem:            1935        1152         159          96         906         783
+Swap:           1987         727        1260
+
+## Electron processes (workingSetSize, shared pages counted in each process)
+{
+  "sys": {
+    "availMB": 778,
+    "freeMB": 154,
+    "swapFreeMB": 1260,
+    "swapUsedMB": 728
+  },
+  "app": {
+    "totalRssMB": 709,
+    "processes": [
+      {
+        "type": "Browser",
+        "pid": 1344671,
+        "rssMB": 175
+      },
+      {
+        "type": "GPU",
+        "pid": 1344711,
+        "rssMB": 79
+      },
+      {
+        "type": "Utility",
+        "name": "Network Service",
+        "pid": 1344716,
+        "rssMB": 76
+      },
+      {
+        "type": "Tab",
+        "pid": 1344737,
+        "rssMB": 150
+      },
+      {
+        "type": "Utility",
+        "name": "Audio Service",
+        "pid": 1345147,
+        "rssMB": 74
+      },
+      {
+        "type": "Tab",
+        "pid": 1345412,
+        "rssMB": 155
+      }
+    ]
+  }
+}
+
+## ps RSS of the harness stack
+sum of RSS: 888 MB (shared pages counted per process, so this over-counts)
+
+## PSS (shared pages split fairly) of Electron + Xvnc + openbox + PulseAudio + noVNC
+222 MB

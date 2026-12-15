@@ -1,0 +1,44 @@
+{
+  "capture": {
+    "video": true,
+    "audio": true,
+    "settings": {
+      "aspectRatio": 1.7777777777777777,
+      "deviceId": "web-contents-media-stream://7:4?local_echo=false",
+      "frameRate": 30,
+      "height": 1080,
+      "resizeMode": "crop-and-scale",
+      "width": 1920
+    }
+  },
+  "silent": {
+    "samples": 30,
+    "peakDb": -200,
+    "rmsDb": -200
+  },
+  "sound": {
+    "samples": 60,
+    "peakDb": -21.05544420780486,
+    "rmsDb": -21.075865024243228
+  },
+  "frameSize": {
+    "w": 1920,
+    "h": 1080
+  },
+  "delay": {
+    "presses": 20,
+    "answered": 20,
+    "noChange": 0,
+    "minMs": 21,
+    "p50Ms": 25,
+    "p95Ms": 28,
+    "maxMs": 28,
+    "meanMs": 25
+  },
+  "mem": {
+    "availMB": 729,
+    "freeMB": 121,
+    "swapFreeMB": 1258,
+    "swapUsedMB": 730
+  }
+}

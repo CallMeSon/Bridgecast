@@ -29,33 +29,33 @@ stopone() {
 start() {
   if [ ! -f "$STATE/vnc.passwd" ]; then
     # VNC passwords are 8 characters at most: random, kept in a file only the owner can read.
-    pw="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 8)"
+    pw="$(python3 -c "import secrets,string;print(''.join(secrets.choice(string.ascii_letters+string.digits) for _ in range(8)))")"
     printf '%s' "$pw" >"$STATE/vnc-password.txt"
     printf '%s\n' "$pw" | vncpasswd -f >"$STATE/vnc.passwd"
     chmod 600 "$STATE/vnc.passwd" "$STATE/vnc-password.txt"
   fi
   if ! alive xvnc; then
     rm -f "/tmp/.X11-unix/X$D" "/tmp/.X$D-lock"
-    Xvnc ":$D" -geometry "$GEOMETRY" -depth 24 -rfbport "$VNC_PORT" -localhost yes \
+    setsid Xvnc ":$D" -geometry "$GEOMETRY" -depth 24 -rfbport "$VNC_PORT" -localhost yes \
       -rfbauth "$STATE/vnc.passwd" -SecurityTypes VncAuth -nolisten tcp \
       >"$STATE/xvnc.log" 2>&1 &
     echo $! >"$STATE/xvnc.pid"
     for _ in $(seq 1 50); do [ -S "/tmp/.X11-unix/X$D" ] && break; sleep 0.1; done
   fi
   if ! alive openbox; then
-    openbox >"$STATE/openbox.log" 2>&1 &
+    setsid openbox >"$STATE/openbox.log" 2>&1 &
     echo $! >"$STATE/openbox.pid"
   fi
   if ! alive pulse; then
     rm -f "$STATE/pulse.sock"
-    PULSE_RUNTIME_PATH="$STATE/pulse" pulseaudio -n --daemonize=no --exit-idle-time=-1 --log-target="file:$STATE/pulse.log" \
+    PULSE_RUNTIME_PATH="$STATE/pulse" setsid pulseaudio -n --daemonize=no --exit-idle-time=-1 --log-target="file:$STATE/pulse.log" \
       -L "module-null-sink sink_name=spike sink_properties=device.description=Spike" \
-      -L "module-native-protocol-unix auth-anonymous=1 socket=$STATE/pulse.sock" &
+      -L "module-native-protocol-unix auth-anonymous=1 socket=$STATE/pulse.sock" >/dev/null 2>&1 &
     echo $! >"$STATE/pulse.pid"
     sleep 1
   fi
   if ! alive novnc; then
-    websockify --web /usr/share/novnc "127.0.0.1:$WEB_PORT" "127.0.0.1:$VNC_PORT" >"$STATE/novnc.log" 2>&1 &
+    setsid websockify --web /usr/share/novnc "127.0.0.1:$WEB_PORT" "127.0.0.1:$VNC_PORT" >"$STATE/novnc.log" 2>&1 &
     echo $! >"$STATE/novnc.pid"
   fi
   sleep 1
@@ -69,23 +69,11 @@ app_start() {
   rm -f "$HERE/out/MEMGUARD-TRIPPED"
   cd "$HERE"
   SPIKE_URL="${1:-${SPIKE_URL:-https://login.live.com/}}" PULSE_SERVER="unix:$STATE/pulse.sock" \
-    nohup node_modules/electron/dist/electron . --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage \
+    setsid nohup node_modules/electron/dist/electron . --ozone-platform=x11 --disable-gpu --disable-dev-shm-usage \
     >"$STATE/app.log" 2>&1 &
   echo $! >"$STATE/app.pid"
   # Second memory guard, independent of the harness: free memory + swap under 400 MB stops it.
-  (
-    pid="$(cat "$STATE/app.pid")"
-    while kill -0 "$pid" 2>/dev/null; do
-      free_mb="$(awk '/^MemAvailable:/{a=$2}/^SwapFree:/{s=$2}END{print int((a+s)/1024)}' /proc/meminfo)"
-      if [ "$free_mb" -lt 400 ]; then
-        echo "$(date -Is) MEMGUARD (run.sh): $free_mb MB < 400 MB, stopping harness" >>"$HERE/out/spike.log"
-        touch "$HERE/out/MEMGUARD-TRIPPED"
-        kill "$pid" 2>/dev/null || true
-        break
-      fi
-      sleep 3
-    done
-  ) >/dev/null 2>&1 &
+  setsid "$HERE/memguard.sh" "$(cat "$STATE/app.pid")" "$HERE" >/dev/null 2>&1 &
   echo "harness started (pid $(cat "$STATE/app.pid")), log: $STATE/app.log and out/spike.log"
 }
 
