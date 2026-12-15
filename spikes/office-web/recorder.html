@@ -1,0 +1,139 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>spike recorder</title>
+<body>
+<video id="v" muted autoplay playsinline></video>
+<script>
+// Tab capture recorder: the same getUserMedia shape the app uses for a web deck
+// (chromeMediaSource 'tab' + getMediaSourceId). It never shows anything.
+// - video: a frame-change detector on a 64x36 thumbnail (MediaStreamTrackProcessor, so it does not
+//   depend on this hidden window painting); timestamps are Date.now() so main can subtract.
+// - audio: RMS level through an AnalyserNode (muted gain keeps the graph pulled).
+let stream = null
+let frames = 0
+let size = { w: 0, h: 0 }
+let changes = []
+let wantFrame = null
+let level = { rms: 0 }
+let levelSamples = null
+let stopping = false
+let startedAt = 0
+
+const W = 64
+const H = 36
+const thumb = new OffscreenCanvas(W, H)
+const tctx = thumb.getContext('2d', { willReadFrequently: true })
+let prev = null
+
+const db = (x) => (x > 0 ? 20 * Math.log10(x) : -200)
+
+async function videoLoop(track) {
+  const proc = new MediaStreamTrackProcessor({ track })
+  const reader = proc.readable.getReader()
+  while (!stopping) {
+    const { value: frame, done } = await reader.read()
+    if (done || !frame) break
+    frames++
+    size = { w: frame.displayWidth, h: frame.displayHeight }
+    if (wantFrame) {
+      const c = new OffscreenCanvas(frame.displayWidth, frame.displayHeight)
+      c.getContext('2d').drawImage(frame, 0, 0)
+      const blob = await c.convertToBlob({ type: 'image/png' })
+      const w = wantFrame
+      wantFrame = null
+      w.resolve(blob)
+    }
+    tctx.drawImage(frame, 0, 0, W, H)
+    frame.close()
+    const d = tctx.getImageData(0, 0, W, H).data
+    if (prev) {
+      let n = 0
+      for (let i = 0; i < d.length; i += 4) {
+        const delta = Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2])
+        if (delta > 48) n++
+      }
+      const frac = n / (W * H)
+      if (frac > 0.004) changes.push({ t: Date.now(), frac })
+      if (changes.length > 5000) changes.splice(0, 2500)
+    }
+    prev = d.slice()
+  }
+}
+
+function audioLoop(track) {
+  const ctx = new AudioContext()
+  const src = ctx.createMediaStreamSource(new MediaStream([track]))
+  const an = ctx.createAnalyser()
+  an.fftSize = 2048
+  const mute = ctx.createGain()
+  mute.gain.value = 0
+  src.connect(an)
+  an.connect(mute)
+  mute.connect(ctx.destination)
+  ctx.resume().catch(() => {})
+  const buf = new Float32Array(an.fftSize)
+  setInterval(() => {
+    an.getFloatTimeDomainData(buf)
+    let s = 0
+    for (const x of buf) s += x * x
+    level.rms = Math.sqrt(s / buf.length)
+    if (levelSamples) levelSamples.push(level.rms)
+  }, 50)
+}
+
+window.rec = {
+  async start({ sourceId, width, height, fps, audio }) {
+    stopping = false
+    startedAt = Date.now()
+    const video = { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: sourceId, maxWidth: width, maxHeight: height, maxFrameRate: fps } }
+    const c = { video }
+    if (audio) c.audio = { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: sourceId } }
+    stream = await navigator.mediaDevices.getUserMedia(c)
+    const v = stream.getVideoTracks()[0]
+    videoLoop(v)
+    const a = stream.getAudioTracks()[0]
+    if (a) audioLoop(a)
+    return { video: !!v, audio: !!a, settings: v.getSettings() }
+  },
+  stop() {
+    stopping = true
+    if (stream) stream.getTracks().forEach((t) => t.stop())
+    stream = null
+    return true
+  },
+  stats() {
+    return { running: !!stream, frames, size, changes: changes.length, levelDb: db(level.rms), upMs: Date.now() - startedAt }
+  },
+  changesSince(t) {
+    return changes.filter((c) => c.t >= t)
+  },
+  lastChange() {
+    return changes.length ? changes[changes.length - 1].t : 0
+  },
+  soundWindow(ms) {
+    levelSamples = []
+    return new Promise((r) =>
+      setTimeout(() => {
+        const s = levelSamples
+        levelSamples = null
+        const peak = s.reduce((m, x) => Math.max(m, x), 0)
+        const mean = s.length ? Math.sqrt(s.reduce((m, x) => m + x * x, 0) / s.length) : 0
+        r({ samples: s.length, peakDb: db(peak), rmsDb: db(mean) })
+      }, ms)
+    )
+  },
+  frame() {
+    return new Promise((resolve, reject) => {
+      wantFrame = { resolve, reject }
+      setTimeout(() => reject(new Error('no frame in 3 s')), 3000)
+    }).then(
+      (blob) =>
+        new Promise((r) => {
+          const fr = new FileReader()
+          fr.onload = () => r(fr.result)
+          fr.readAsDataURL(blob)
+        })
+    )
+  }
+}
+</script>

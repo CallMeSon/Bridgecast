@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>spike selftest page</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font: 700 220px Arial, sans-serif; color: #fff }
+  #n { position: absolute; inset: 0; display: grid; place-items: center }
+  #n.go { animation: fade 300ms ease-out }
+  @keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+  video { position: absolute; right: 24px; bottom: 24px; width: 480px; height: 270px; background: #222 }
+</style>
+<div id="n">0</div>
+<video id="v" src="out/test-video.mp4" loop playsinline></video>
+<script>
+// Local stand-in for a slide show: ArrowRight/ArrowLeft change the "slide" (with a 300 ms fade),
+// "p" plays or pauses the video (440 Hz tone). Used to prove the key sender, tab capture,
+// sound level and delay measurement without any Microsoft sign-in.
+const colors = ['#c0392b', '#2471a3', '#1e8449', '#8e44ad', '#d68910', '#117a65']
+let i = 0
+const n = document.getElementById('n')
+const v = document.getElementById('v')
+const show = () => {
+  n.textContent = i
+  document.body.style.background = colors[((i % colors.length) + colors.length) % colors.length]
+  n.classList.remove('go')
+  void n.offsetWidth
+  n.classList.add('go')
+}
+addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight') { i++; show() }
+  else if (e.key === 'ArrowLeft') { i--; show() }
+  else if (e.key === 'Home') { i = 0; show() }
+  else if (e.key === 'p') { v.paused ? v.play() : v.pause() }
+})
+show()
+</script>
