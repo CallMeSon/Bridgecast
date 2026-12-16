@@ -162,10 +162,14 @@
   - AC-021.8 Given a pan arrow, then a short press moves the view by half the visible window, and a press held past 220 ms pans smoothly at 0.6 visible windows per second. [none]
   - AC-021.9 Given STANDBY (nothing shown), when a zoom action arrives, then it is ignored; Off air has already reset the zoom to 1× with no transform. [manual: test-checklist › "Zoom (HDMI dan monitor)"]
   - AC-021.10 Given the Program monitor, then the zoom controls sit in the Program status row at its right end (a button group at full opacity), never over the picture, so an Interact click anywhere on the picture reaches the page. [none]
+  - AC-021.11 Given the picture is zoomed, when the monitor is double-clicked, then the zoom and view stay as they are; only the Reset button, zooming out to 1×, a new slide or Off air return it to 1×. [auto: smoke › "a double click on the monitor keeps the HDMI zoom at"]
 - Code: src/renderer/src/components/ZoomControls.tsx, src/shared/zoom.ts, src/shared/pan-hold.ts, src/renderer/src/use-instant-zoom.ts, src/renderer/src/use-monitor-zoom.ts
 - Tests:
   - src/shared/zoom.test.ts
   - src/shared/pan-hold.test.ts
+  - src/shared/program.test.ts
+  - src/renderer/src/use-monitor-zoom.test.ts
+  - e2e/smoke.mjs › "a double click on the monitor keeps the HDMI zoom at"
   - e2e/smoke.mjs › "holding Pan right keeps moving the HDMI window"
   - e2e/smoke.mjs › "Pan right is disabled at the right edge"
 - Manual: docs/test-checklist.md › "Zoom (HDMI dan monitor)"
@@ -173,6 +177,7 @@
 - Changed:
   - 2026-12-11 (owner): zoom controls moved off the preview to a row under it; the minimap stays on the picture
   - 2026-12-11 (owner): zoom controls moved into the Program status row (right end); one Ctrl+wheel notch is x1.1
+  - 2026-12-15 (owner, issue #97): a double click on the monitor no longer resets the zoom
 
 ### F-048 HDMI desktop guard (Linux GNOME)
 - Status: active

@@ -1583,11 +1583,21 @@ async function simulatedHdmiChecks(win, real) {
       await win.locator('.pgm-zoom button[aria-label="Pan right"]').isDisabled(),
       'Pan right is disabled at the right edge'
     )
+    // Issue #97: two quick clicks (or a drag that starts with one) never reset the zoom.
+    const zBeforeDouble = await hdmiZoom()
     await win.mouse.dblclick(mx, my)
+    await sleep(600)
+    const zAfterDouble = await hdmiZoom()
+    check(
+      zAfterDouble.zoom === zBeforeDouble.zoom && zAfterDouble.transform !== 'none',
+      `a double click on the monitor keeps the HDMI zoom at ${zBeforeDouble.zoom} (${JSON.stringify(zAfterDouble)})`
+    )
+    await win.getByRole('button', { name: 'Reset zoom' }).click()
     await waitHdmiZoom(
       (z) => z.zoom === '1.00' && z.transform === 'none',
-      'double click on the monitor resets the HDMI zoom'
+      'the reset button returns the HDMI zoom to 1.00'
     )
+    await win.mouse.move(mx, my)
     await win.keyboard.down('Control')
     await win.mouse.wheel(0, -100)
     await win.keyboard.up('Control')

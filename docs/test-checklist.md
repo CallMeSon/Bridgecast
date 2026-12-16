@@ -45,7 +45,7 @@ Catat hasil tiap butir: **OK**, atau tulis apa yang terjadi.
 - [ ] **Zoom dengan pointer di monitor:** Ctrl+scroll (atau pinch di trackpad) pada monitor Program
       memperbesar tepat di titik pointer; jendela aplikasi sendiri tidak ikut membesar. Saat
       sudah zoom, geser (drag) menggeser gambar halus (kursor grab/grabbing), scroll biasa juga
-      menggeser, dan klik dua kali mengembalikan ke 1.00. Tidak ada minimap dan tidak ada panah.
+      menggeser. Klik dua kali tidak mengubah zoom; hanya tombol Reset, zoom out ke 1.00, slide baru atau Off air yang mengembalikannya. Tidak ada minimap dan tidak ada panah.
 - [ ] **Panah geser:** saat zoom aktif, klik panah (Pan left/up/down/right) menggeser satu langkah besar
       dengan animasi cepat; tahan panah menggeser halus dan konstan sampai dilepas atau mentok tepi
       (panah itu lalu nonaktif). Di 1.00 semua panah nonaktif. Enter/Spasi pada panah yang fokus sama;
