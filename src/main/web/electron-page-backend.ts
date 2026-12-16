@@ -10,7 +10,7 @@ import { startAdBlock } from './adblock'
 import type { PageBackend, PageBackendEvents, PageSize } from './page-backend'
 import { failLoadIsError, pageSizeWarning } from './host-rules'
 import { webDomain, type WebNavState } from '../../shared/web'
-import { quietE2e, quietWindowOptions } from '../quiet-e2e'
+import { quietE2e, quietOrigin, quietWindowOptions } from '../quiet-e2e'
 
 /** The one browser profile of every web deck (sign-ins persist across restarts). */
 const WEB_PARTITION = 'persist:web'
@@ -90,29 +90,31 @@ export class ElectronPageBackend implements PageBackend {
   ): Promise<void> {
     if (this.closed) return
     const c = o.canvas
-    const win = new BrowserWindow(
-      quietWindowOptions(
-        {
-          show: false,
-          width: c.width,
-          height: c.height,
-          useContentSize: true,
-          enableLargerThanScreen: true,
-          paintWhenInitiallyHidden: true,
-          skipTaskbar: true,
-          fullscreenable: false,
-          // No `frame: false`: on Linux a frameless window the size of the screen comes out 1 px smaller.
-          backgroundColor: '#000000',
-          title: 'Bridgecast web page',
-          webPreferences: {
-            ...PAGE_PREFERENCES,
-            session: this.session(),
-            backgroundThrottling: false
-          }
-        },
-        () => screen.getAllDisplays().map((d) => d.bounds)
-      )
-    )
+    const pos = quietE2e()
+      ? quietOrigin(
+          screen.getAllDisplays().map((d) => d.bounds),
+          c.width
+        )
+      : {}
+    const win = new BrowserWindow({
+      ...pos,
+      show: false,
+      width: c.width,
+      height: c.height,
+      useContentSize: true,
+      enableLargerThanScreen: true,
+      paintWhenInitiallyHidden: true,
+      skipTaskbar: true,
+      fullscreenable: false,
+      // No `frame: false`: on Linux a frameless window the size of the screen comes out 1 px smaller.
+      backgroundColor: '#000000',
+      title: 'Bridgecast web page',
+      webPreferences: {
+        ...PAGE_PREFERENCES,
+        session: this.session(),
+        backgroundThrottling: false
+      }
+    })
     const p: Page = {
       deckId,
       win,
