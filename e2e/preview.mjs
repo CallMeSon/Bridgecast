@@ -633,6 +633,12 @@ try {
     'a layout saved before the rename loads with the panel titled Info'
   )
 
+  check(
+    (await win.locator('[data-testid=strip] .sbar').count()) === 0 &&
+      (await win.getByTestId('strip-info').textContent()).includes('slide'),
+    'the Slide strip has no footer row and names its deck in the tab row'
+  )
+
   const cdp = await win.context().newCDPSession(win)
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 1024,

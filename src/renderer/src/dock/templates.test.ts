@@ -16,7 +16,9 @@ import {
   type Drop,
   type DropPlan,
   type Node,
-  type TemplateId
+  type TemplateId,
+  MIN,
+  minHeightOf
 } from './templates'
 
 const leaf = (id: string, size: number, ...views: string[]): Node => ({
@@ -157,6 +159,17 @@ describe('refused shapes become the closest template', () => {
     const home: Node = { ...empty('9', 0), visible: false }
     const layout = across(leaf('decks', 200), leaf('notes', 200), stage(640), home)
     expect(JSON.stringify(fitTemplate(layout))).toContain('"id":"9"')
+  })
+})
+
+describe('minimum heights', () => {
+  it('a cell with the Slide strip keeps the strip minimum, alone or as a tab', () => {
+    expect(minHeightOf(['strip'])).toBe(MIN.strip)
+    expect(minHeightOf(['notes', 'strip'])).toBe(MIN.strip)
+  })
+  it('other cells keep 120 px', () => {
+    expect(minHeightOf(['notes', 'audio'])).toBe(120)
+    expect(minHeightOf([])).toBe(120)
   })
 })
 

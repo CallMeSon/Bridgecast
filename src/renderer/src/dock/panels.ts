@@ -4,6 +4,7 @@ import { parseStored, resolveLayout } from '../layout'
 import {
   fitTemplate,
   MIN,
+  minHeightOf,
   type Group,
   type Node,
   type Orientation,
@@ -82,7 +83,7 @@ export function panelState(id: PanelId): SerializedDockview['panels'][string] {
     renderer: 'always',
     // A panel's minimum wins over its group's: these are the docking minimums.
     minimumWidth: id === 'program' ? MIN.program : MIN.side,
-    minimumHeight: MIN.bottom
+    minimumHeight: minHeightOf([id])
   }
 }
 

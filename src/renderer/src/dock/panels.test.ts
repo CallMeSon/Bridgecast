@@ -63,7 +63,7 @@ describe('presets', () => {
         expect(layout.popoutGroups).toBeUndefined()
         for (const p of Object.values(layout.panels)) {
           expect(p.renderer).toBe('always')
-          expect(p.minimumHeight).toBe(120)
+          expect(p.minimumHeight).toBe(p.id === 'strip' ? 140 : 120)
           expect(p.minimumWidth).toBe(p.id === 'program' ? 480 : 240)
         }
         expect(layout.panels.program.tabComponent).toBeUndefined()

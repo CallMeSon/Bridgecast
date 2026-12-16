@@ -320,6 +320,7 @@
 - Changed:
   - 2026-12-17 the Up next panel is named Info (#103, owner approved)
   - 2026-12-17 in Preview, Info shows the running show with its own Prev and Next (F-049)
+  - 2026-12-17, approved by owner: the Slide strip footer (deck name, count, legend) is removed; name and count show in the strip's tab row
 
 ### F-012 Errors name the problem and the recovery
 - Status: active
