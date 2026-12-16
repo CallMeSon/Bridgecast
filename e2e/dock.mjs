@@ -1,12 +1,11 @@
 // Dock persistence in real Electron: the working layout is saved, restored after a restart and
 // repaired when what is stored is broken. Run: npm run test:e2e:dock   (builds first)
 // Prints `ok - <name>` / `FAIL - <name>`; exits 1 when any failed.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -24,11 +23,8 @@ let win = null
 
 /** Starts the app on `userData`, on the console, with the window at 1440x900. */
 async function launch(userData) {
-  app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-dock-dump-')),
       PPT_OMT_FAKE: '1',

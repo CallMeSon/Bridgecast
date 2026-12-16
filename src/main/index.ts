@@ -187,6 +187,14 @@ import {
 import { openPrepareWindow, prepareDeckOf } from './web/prepare-window'
 import type { NetId } from './net/sender-binding'
 import { migrateUserData } from './migrate-user-data'
+import {
+  initQuietE2e,
+  quietChromiumSwitches,
+  quietE2e,
+  quietRect,
+  quietShiftX,
+  quietWindowOptions
+} from './quiet-e2e'
 
 /** Slide show windows a renderer is about to capture with getDisplayMedia (macOS). */
 const displayRoute = createDisplayMediaRoute()
@@ -220,6 +228,11 @@ app.commandLine.appendSwitch(
     'CalculateNativeWinOcclusion'
   )
 )
+
+// Quiet e2e mode (PPT_QUIET_E2E=1, unpackaged only): no occlusion/background throttling and muted speakers.
+if (initQuietE2e(process.env, app.isPackaged)) {
+  for (const sw of quietChromiumSwitches()) app.commandLine.appendSwitch(sw)
+}
 
 // Must run before `ready`: lets <img src="slide://..."> load under the CSP.
 protocol.registerSchemesAsPrivileged([
@@ -1661,7 +1674,8 @@ class SettingsStore {
  */
 function createHdmiDesktopGuard(root: string): DesktopGuard | null {
   if (!guardSupported(process.platform, process.env)) return null
-  if (process.env['PPT_SHARE_USER_DATA'] || process.env['PPT_OUTPUT_DUMP']) return null
+  if (process.env['PPT_SHARE_USER_DATA'] || process.env['PPT_OUTPUT_DUMP'] || quietE2e())
+    return null
   return createDesktopGuard({
     file: join(root, 'desktop-guard.json'),
     gsettings: (args) =>
@@ -1959,28 +1973,36 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
 }
 
 function createWindow(onReady?: () => void): BrowserWindow {
-  const mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 800,
-    minHeight: 640,
-    show: false,
-    backgroundColor: '#0c0e12',
-    title: 'Bridgecast',
-    autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-      // Pop-outs are rendered by this window's React and timers: a hidden operator must not freeze them.
-      backgroundThrottling: false
-    }
-  })
+  const displayBounds = (): { x: number; y: number; width: number; height: number }[] =>
+    screen.getAllDisplays().map((d) => d.bounds)
+  const mainWindow = new BrowserWindow(
+    quietWindowOptions(
+      {
+        width: 1440,
+        height: 900,
+        minWidth: 800,
+        minHeight: 640,
+        show: false,
+        backgroundColor: '#0c0e12',
+        title: 'Bridgecast',
+        autoHideMenuBar: true,
+        ...(process.platform === 'linux' ? { icon } : {}),
+        webPreferences: {
+          preload: join(__dirname, '../preload/index.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: false,
+          // Pop-outs are rendered by this window's React and timers: a hidden operator must not freeze them.
+          backgroundThrottling: false
+        }
+      },
+      displayBounds
+    )
+  )
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+    if (quietE2e()) mainWindow.showInactive()
+    else mainWindow.show()
     onReady?.()
   })
   // The HDMI output window keeps the app alive otherwise.
@@ -1997,11 +2019,12 @@ function createWindow(onReady?: () => void): BrowserWindow {
         overrideBrowserWindowOptions: popoutWindowOptions(
           details.features,
           workAreas,
-          screen.getPrimaryDisplay().workArea
+          screen.getPrimaryDisplay().workArea,
+          displayBounds()
         )
       }
     }
-    if (/^https?:/.test(details.url)) shell.openExternal(details.url)
+    if (/^https?:/.test(details.url) && !quietE2e()) shell.openExternal(details.url)
     return { action: 'deny' }
   })
   mainWindow.webContents.on('did-create-window', (child) => {
@@ -2021,8 +2044,19 @@ function createWindow(onReady?: () => void): BrowserWindow {
     const workAreas = screen.getAllDisplays().map((d) => d.workArea)
     const b = child.getBounds()
     const c = clampToDisplays(b, workAreas, screen.getPrimaryDisplay().workArea)
-    if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) {
-      child.setBounds(c)
+    const target = quietE2e() ? quietRect(c, displayBounds()) : c
+    if (
+      target.x !== b.x ||
+      target.y !== b.y ||
+      target.width !== b.width ||
+      target.height !== b.height
+    ) {
+      child.setBounds(target)
+    }
+    if (quietE2e()) {
+      child.once('ready-to-show', () => {
+        if (!child.isDestroyed()) child.showInactive()
+      })
     }
     // First paint in the operator's theme: the window colour and the root attributes come from
     // the operator window (it alone knows the theme), before the pop-out's own renderer mirrors it.
@@ -2094,6 +2128,7 @@ if (process.env['PPT_SHARE_USER_DATA']) {
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
 app.on('second-instance', () => {
+  if (quietE2e()) return
   const win = operatorWindowRef()
   if (!win || win.isDestroyed()) return
   if (win.isMinimized()) win.restore()
@@ -2112,9 +2147,22 @@ app.whenReady().then(async () => {
     isBetaApp(app.getName()) ? 'com.bridgecast.app.beta' : 'com.bridgecast.app'
   )
 
+  if (quietE2e() && process.platform === 'darwin') app.dock?.hide()
+
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
+    if (quietE2e()) window.webContents.setAudioMuted(true)
   })
+
+  if (process.env['PPT_OUTPUT_DUMP']) {
+    Object.defineProperty(globalThis, '__pptQuiet', {
+      configurable: true,
+      get: () => ({
+        active: quietE2e(),
+        shiftX: quietE2e() ? quietShiftX(screen.getAllDisplays().map((d) => d.bounds)) : 0
+      })
+    })
+  }
 
   // Audio output labels and setSinkId need media permissions; only the app's
   // own pages get them (the HDMI output window uses the default session).
@@ -2166,12 +2214,16 @@ app.whenReady().then(async () => {
   try {
     lib = new Library(root)
   } catch (err) {
-    dialog.showErrorBox(
-      'Bridgecast',
-      `${(err as Error).message}
+    if (quietE2e()) {
+      console.error('[library]', (err as Error).message, root)
+    } else {
+      dialog.showErrorBox(
+        'Bridgecast',
+        `${(err as Error).message}
 
 Location: ${root}`
-    )
+      )
+    }
     app.quit()
     return
   }

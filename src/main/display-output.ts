@@ -12,6 +12,7 @@ import {
   type TargetMemo
 } from './hdmi-plan'
 import { loadRenderer } from './renderer-load'
+import { quietE2e, quietRect } from './quiet-e2e'
 
 const RESTART_DELAY_MS = 1000
 
@@ -97,6 +98,8 @@ export class HdmiOutput {
   private showSeq = 0
   /** A crashed window that was on screen: stays up as the cover (its last frame) until the rebuilt window is shown. */
   private cover: BrowserWindow | null = null
+  /** Target display bounds last applied (used by quiet mode while the real window sits off-screen). */
+  private plannedBounds: Bounds | null = null
 
   /**
    * @param onRetarget called when the output display was re-matched under a
@@ -132,6 +135,7 @@ export class HdmiOutput {
   operatorDisplayId(): number | null {
     const w = this.operatorWin
     if (!w || w.isDestroyed()) return null
+    if (quietE2e()) return screen.getPrimaryDisplay().id
     return screen.getDisplayMatching(w.getBounds()).id
   }
 
@@ -268,7 +272,7 @@ export class HdmiOutput {
         exists: !!w,
         ready: this.ready,
         visible: !!w?.isVisible(),
-        bounds: w ? w.getBounds() : null
+        bounds: w ? (quietE2e() ? this.plannedBounds : w.getBounds()) : null
       },
       this.operatorDisplayId()
     )
@@ -293,10 +297,12 @@ export class HdmiOutput {
     }
     switch (a.type) {
       case 'create':
+        this.plannedBounds = a.bounds
         this.create(this.placeFor(a.bounds))
         return
       case 'show':
         if (!w) return
+        this.plannedBounds = a.bounds
         place(w, this.placeFor(a.bounds))
         // Above the taskbar of that display; it is the only thing on it.
         w.setAlwaysOnTop(true, 'screen-saver')
@@ -308,6 +314,7 @@ export class HdmiOutput {
         this.dropCover() // the rebuilt window is on top and ready
         return
       case 'setBounds':
+        this.plannedBounds = a.bounds
         if (w) place(w, this.placeFor(a.bounds))
         if (w?.isVisible()) this.placeOn(a.bounds)
         return
@@ -322,9 +329,14 @@ export class HdmiOutput {
     }
   }
 
-  /** The exact-cover rect of the display with these bounds (see placeRect). */
+  /** The exact-cover rect of the display with these bounds (shifted off-screen in quiet e2e mode). */
   private placeFor(bounds: Bounds): Bounds {
-    return this.displayAt(bounds)?.place ?? bounds
+    const base = this.displayAt(bounds)?.place ?? bounds
+    if (!quietE2e()) return base
+    return quietRect(
+      base,
+      screen.getAllDisplays().map((d) => d.bounds)
+    )
   }
 
   private setStatus(s: HdmiStatus): void {
@@ -427,6 +439,7 @@ export class HdmiOutput {
     const w = this.win
     this.win = null
     this.ready = false
+    this.plannedBounds = null
     if (w && !w.isDestroyed()) w.destroy()
   }
 }

@@ -11,13 +11,12 @@
 // PowerPoint deck plays as still images, set before it is taken. The real engine stays
 // in place because the PPT import path needs it (LibreOffice on Linux, PowerPoint COM
 // on Windows); it is never asked to open a slide show.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { check, frameTools, grid, isBlack, notBlack, recorderSrc, sleep } from './frames.mjs'
 import { selectOption, waitForOption } from './select.mjs'
@@ -60,11 +59,8 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-journey-'))
 const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-journey-frames-'))
 const started = Date.now()
 
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: frameDir,
     PPT_OMT_FAKE: '1',

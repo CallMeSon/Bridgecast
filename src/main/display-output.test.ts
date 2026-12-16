@@ -43,12 +43,18 @@ const h = vi.hoisted(() => {
 
 vi.mock('electron', () => ({
   BrowserWindow: h.FakeWin,
-  screen: { on: vi.fn(), removeListener: vi.fn() }
+  screen: {
+    on: vi.fn(),
+    removeListener: vi.fn(),
+    getAllDisplays: () => [{ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }],
+    getPrimaryDisplay: () => ({ id: 1 })
+  }
 }))
 vi.mock('./renderer-load', () => ({ loadRenderer: () => Promise.resolve() }))
 
 import { HdmiOutput } from './display-output'
 import type { ScreenDisplay } from './hdmi-plan'
+import { initQuietE2e, isOutsideDisplays } from './quiet-e2e'
 
 const rect = { x: 1920, y: 0, width: 1920, height: 1080 }
 const second: ScreenDisplay = {
@@ -132,5 +138,53 @@ describe('HdmiOutput renderer crash', () => {
     displays = [first]
     out.onScreen()
     expect(dead.visible).toBe(false)
+  })
+})
+
+describe('HdmiOutput quiet mode', () => {
+  afterEach(() => {
+    initQuietE2e({}, false)
+    h.FakeWin.all = []
+  })
+
+  it('parks the HDMI window outside all real displays while keeping plan lifecycle unchanged', () => {
+    initQuietE2e({ PPT_QUIET_E2E: '1' }, false)
+    h.FakeWin.all = []
+    const displays = [first, second]
+    const out = new HdmiOutput(
+      { enabled: true, displayId: 2 },
+      () => undefined,
+      () => undefined,
+      () => undefined,
+      () => displays
+    )
+    out.start()
+    const [win] = h.FakeWin.all
+    win.ready()
+    expect(win.visible).toBe(true)
+    expect(isOutsideDisplays(win.bounds, [first.bounds])).toBe(true)
+    expect(win.bounds.width).toBe(rect.width)
+    expect(win.bounds.height).toBe(rect.height)
+    expect(out.debug.plans).toEqual(['create', 'show'])
+    out.onScreen()
+    expect(out.debug.plans).toEqual(['create', 'show'])
+    out.shutdown()
+  })
+
+  it('ignores PPT_QUIET_E2E in a packaged build', () => {
+    initQuietE2e({ PPT_QUIET_E2E: '1' }, true)
+    h.FakeWin.all = []
+    const out = new HdmiOutput(
+      { enabled: true, displayId: 2 },
+      () => undefined,
+      () => undefined,
+      () => undefined,
+      () => [first, second]
+    )
+    out.start()
+    const [win] = h.FakeWin.all
+    win.ready()
+    expect(win.bounds).toEqual(rect)
+    out.shutdown()
   })
 })

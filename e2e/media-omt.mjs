@@ -4,16 +4,13 @@
 // Run: npm run test:e2e:media-omt  (needs ffmpeg on PATH, else skips; PPT_CLIP=<mp4> to use a given clip)
 //      --real-media (part of test:e2e:all): the owner's Video Test.mp4, from BRIDGECAST_TEST_MEDIA
 //      or C:/bridgecast-test-media
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const OMT_TITLE = 'Bridgecast OMT'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 function check(cond, msg) {
@@ -63,11 +60,8 @@ if (!mp4) {
 }
 async function scenario(omtOn) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-mediaomt-'))
-  const app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OMT_FAKE: '1',
       PPT_SKIP_HOME: '1',

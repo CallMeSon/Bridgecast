@@ -1,12 +1,14 @@
 // Smoke test of the packaged app (dist/win-unpacked): it starts, imports a
 // PDF, and imports a PPTX through PowerPoint with the script from resources/.
 // Run after `npm run build:win` (or `build:unpack`): node e2e/packaged.mjs
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
+
+skipIfQuiet('packaged build ignores PPT_QUIET_E2E and opens real windows')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const exe = path.join(root, 'dist/win-unpacked/Bridgecast.exe')
@@ -19,9 +21,9 @@ function check(cond, msg) {
 }
 
 check(fs.existsSync(exe), `packaged app exists: ${exe}`)
-const app = await electron.launch({
+const app = await launchElectron({
   executablePath: exe,
-  env: { ...process.env, PPT_SHARE_USER_DATA: userData, PPT_SKIP_HOME: '1', PPT_SKIP_TOUR: '1' }
+  env: { PPT_SHARE_USER_DATA: userData, PPT_SKIP_HOME: '1', PPT_SKIP_TOUR: '1' }
 })
 await installConsoleGuard(app)
 let failed = false

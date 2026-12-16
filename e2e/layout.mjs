@@ -5,13 +5,12 @@
 // focus ring, ...) print FAIL when the control is missing instead of throwing.
 // Headless: xvfb-run -a -s '-screen 0 2640x1520x24' node e2e/layout.mjs
 // (the screen must be larger than the biggest size: a window as large as it comes out 1 px short)
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -47,11 +46,8 @@ function check(name, cond, detail = '') {
   }
 }
 
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layout-dump-')),
     PPT_OMT_FAKE: '1',

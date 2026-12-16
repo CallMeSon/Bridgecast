@@ -2,6 +2,7 @@ import { app, BrowserWindow, screen } from 'electron'
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { loadRenderer } from '../renderer-load'
+import { quietE2e, quietWindowOptions } from '../quiet-e2e'
 
 /** One Prepare window per web deck; opening it again focuses it. */
 const windows = new Map<string, BrowserWindow>()
@@ -112,30 +113,36 @@ export function openPrepareWindow(deckId: string, operator: BrowserWindow | null
   const existing = windows.get(deckId)
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore()
-    existing.focus()
+    if (quietE2e()) existing.showInactive()
+    else existing.focus()
     return
   }
   const display =
-    operator && !operator.isDestroyed()
+    operator && !operator.isDestroyed() && !quietE2e()
       ? screen.getDisplayMatching(operator.getBounds())
       : screen.getPrimaryDisplay()
-  const win = new BrowserWindow({
-    ...(loadBounds() ?? prepareBounds(display.workArea)),
-    minWidth: PREPARE_MIN.width,
-    minHeight: PREPARE_MIN.height,
-    show: false,
-    backgroundColor: '#141414',
-    title: 'Prepare web page',
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false
-    }
-  })
+  const win = new BrowserWindow(
+    quietWindowOptions(
+      {
+        ...(loadBounds() ?? prepareBounds(display.workArea)),
+        minWidth: PREPARE_MIN.width,
+        minHeight: PREPARE_MIN.height,
+        show: false,
+        backgroundColor: '#141414',
+        title: 'Prepare web page',
+        autoHideMenuBar: true,
+        webPreferences: {
+          preload: join(__dirname, '../preload/index.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: false
+        }
+      },
+      () => screen.getAllDisplays().map((d) => d.bounds)
+    )
+  )
   windows.set(deckId, win)
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => (quietE2e() ? win.showInactive() : win.show()))
   // The size and spot are remembered per PC. Only this window's size changes: the page
   // window that feeds the output keeps its canvas size.
   let timer: NodeJS.Timeout | undefined

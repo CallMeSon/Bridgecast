@@ -14,14 +14,13 @@
 // Black/KV silence of PowerPoint's sound is unit tested; the fake engine has no sound
 // route to observe), click accuracy. See docs/test-checklist.md "Putar PPT asli".
 // Headless Linux: xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:native
-import { _electron as electron } from 'playwright'
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -128,11 +127,8 @@ function seed(userData) {
 
 // ---------------------------------------------------------------- app helpers
 async function launch(userData) {
-  const app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: mkTmp('ppt-share-native-dump-'),
       PPT_ENGINE_FAKE: '1',
