@@ -102,11 +102,7 @@ export class ElectronPageBackend implements PageBackend {
       // No `frame: false`: on Linux a frameless window the size of the screen comes out 1 px smaller.
       backgroundColor: '#000000',
       title: 'Bridgecast web page',
-      webPreferences: {
-        ...PAGE_PREFERENCES,
-        session: this.session(),
-        backgroundThrottling: false
-      }
+      webPreferences: { ...PAGE_PREFERENCES, session: this.session(), backgroundThrottling: false }
     })
     const p: Page = {
       deckId,

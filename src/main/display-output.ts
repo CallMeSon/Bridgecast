@@ -333,8 +333,10 @@ export class HdmiOutput {
   private placeFor(bounds: Bounds): Bounds {
     const base = this.displayAt(bounds)?.place ?? bounds
     if (!quietE2e()) return base
-    const real = screen.getAllDisplays?.().map((d) => d.bounds) ?? []
-    return quietRect(base, real)
+    return quietRect(
+      base,
+      screen.getAllDisplays().map((d) => d.bounds)
+    )
   }
 
   private setStatus(s: HdmiStatus): void {

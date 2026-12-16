@@ -2044,16 +2044,19 @@ function createWindow(onReady?: () => void): BrowserWindow {
     const workAreas = screen.getAllDisplays().map((d) => d.workArea)
     const b = child.getBounds()
     const c = clampToDisplays(b, workAreas, screen.getPrimaryDisplay().workArea)
+    const target = quietE2e() ? quietRect(c, displayBounds()) : c
+    if (
+      target.x !== b.x ||
+      target.y !== b.y ||
+      target.width !== b.width ||
+      target.height !== b.height
+    ) {
+      child.setBounds(target)
+    }
     if (quietE2e()) {
-      const q = quietRect(c, displayBounds())
-      if (q.x !== b.x || q.y !== b.y || q.width !== b.width || q.height !== b.height) {
-        child.setBounds(q)
-      }
       child.once('ready-to-show', () => {
         if (!child.isDestroyed()) child.showInactive()
       })
-    } else if (c.x !== b.x || c.y !== b.y || c.width !== b.width || c.height !== b.height) {
-      child.setBounds(c)
     }
     // First paint in the operator's theme: the window colour and the root attributes come from
     // the operator window (it alone knows the theme), before the pop-out's own renderer mirrors it.
@@ -2154,10 +2157,10 @@ app.whenReady().then(async () => {
   if (process.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptQuiet', {
       configurable: true,
-      get: () => {
-        const displays = screen.getAllDisplays().map((d) => d.bounds)
-        return { active: quietE2e(), shiftX: quietE2e() ? quietShiftX(displays) : 0 }
-      }
+      get: () => ({
+        active: quietE2e(),
+        shiftX: quietE2e() ? quietShiftX(screen.getAllDisplays().map((d) => d.bounds)) : 0
+      })
     })
   }
 
