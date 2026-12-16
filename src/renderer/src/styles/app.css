@@ -1848,7 +1848,6 @@ main {
   flex-direction: column;
   gap: 20px;
   padding: var(--bc-panel-inset, 16px);
-  max-width: 480px;
 }
 .notes.panel-body {
   max-width: 640px;
@@ -1978,6 +1977,35 @@ main {
 }
 .up-next-badge {
   left: calc((100% - var(--up-next-w)) / 2 + 8px);
+}
+/* Wide and too short for a good stacked picture: picture left at the full height, the rest right.
+   The right column keeps 316px, enough for both deck buttons on one row. */
+@container up-next (min-width: 680px) and (max-height: 339px) {
+  .up-next.sb {
+    max-width: 1080px;
+  }
+  .next-card .up-next-card,
+  .next-card .up-next-preview {
+    --up-next-rest-side: 36px;
+    --up-next-w: min(
+      calc(100cqw - 2 * var(--pad) - 16px - 316px),
+      max(96px, calc((100cqh - var(--up-next-rest-side)) * 16 / 9))
+    );
+  }
+  .next-card[data-held] .up-next-card,
+  .next-card[data-held] .up-next-preview {
+    --up-next-rest-side: 70px;
+  }
+  .up-next-card {
+    display: grid;
+    grid-template-columns: var(--up-next-w) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 16px;
+    align-items: start;
+  }
+  .up-next-preview {
+    grid-row: 1 / span 3;
+  }
 }
 /* The badge would cover a preview this small; the tab already says Up next. */
 @container up-next (max-height: 100px) {

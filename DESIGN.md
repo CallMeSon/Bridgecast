@@ -145,8 +145,8 @@ A panel answers to its own size (container queries, or the Decks panel's `Resize
 | Program | 480 x 320 | monitor grows with the panel | monitor centred in the spare height | monitor shrinks before the transport |
 | Decks | 240 x 260 | from 640 px: Key visual in a column beside the list | Key visual below the list, picture at most 320 px wide; rows drop the thumbnail at 260 px and under | Key visual becomes one row |
 | Slide strip | 240 x 160 | one row, thumbnails at most 320 px; from 400 px high they wrap into rows of 240 px | one column when taller than wide | legend goes under 520 px wide |
-| Up next | 240 x 260 | content at most 560 px, centred | deck buttons stack under 320 px | preview shrinks, then the panel scrolls |
-| Deck settings | 240 x 240 | content at most 480 px | labels and hints wrap | scrolls |
+| Up next | 240 x 260 | stacked, content at most 560 px, centred; from 680 px wide and under 340 px high: picture left at the full height, name, hint and deck buttons right | deck buttons stack under 320 px | preview shrinks, then the panel scrolls |
+| Deck settings | 240 x 240 | controls fill the panel | labels and hints wrap | scrolls |
 | Notes | 240 x 160 | text at most 640 px | text wraps | scrolls |
 | Audio | 240 x 300 | channels in one row | channels scroll sideways | faders shorten, then the panel scrolls; Mute is never cut off |
 
