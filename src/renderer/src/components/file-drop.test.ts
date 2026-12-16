@@ -1,18 +1,46 @@
 import { describe, expect, it } from 'vitest'
-import { deckBox } from './file-drop'
+import { zoneBox } from './file-drop'
 
-describe('deckBox', () => {
+describe('zoneBox', () => {
   const panel = { left: 10, top: 20, width: 700, height: 500 }
-  it('stops above a Key visual below the list', () => {
-    const kv = { left: 10, top: 320, width: 700, height: 200 }
-    expect(deckBox(panel, kv, false)).toEqual({ left: 14, top: 24, width: 692, height: 292 })
+  const below = { left: 10, top: 320, width: 700, height: 200 }
+  const beside = { left: 486, top: 20, width: 224, height: 500 }
+  it('decks: flush under the tab row, down to a Key visual below, square', () => {
+    expect(zoneBox('decks', panel, below, false, '12px')).toEqual({
+      left: 10,
+      top: 20,
+      width: 700,
+      height: 300,
+      borderRadius: '0px 0px 0px 0px'
+    })
   })
-  it('stops left of a Key visual column', () => {
-    const kv = { left: 486, top: 20, width: 224, height: 500 }
-    expect(deckBox(panel, kv, true)).toEqual({ left: 14, top: 24, width: 468, height: 492 })
+  it('decks: rounded only in the panel corner beside a Key visual column', () => {
+    expect(zoneBox('decks', panel, beside, true, '12px')).toEqual({
+      left: 10,
+      top: 20,
+      width: 476,
+      height: 500,
+      borderRadius: '0px 0px 0px 12px'
+    })
   })
-  it('never grows past a short panel that scrolls', () => {
+  it('decks: a short panel that scrolls ends in both panel corners', () => {
     const kv = { left: 10, top: 900, width: 700, height: 56 }
-    expect(deckBox(panel, kv, false).height).toBe(492)
+    expect(zoneBox('decks', panel, kv, false, '12px')).toMatchObject({
+      height: 500,
+      borderRadius: '0px 0px 12px 12px'
+    })
+  })
+  it('Key visual: its own block, rounded in the panel corners it touches', () => {
+    expect(zoneBox('kv', panel, below, false, '12px')).toEqual({
+      ...below,
+      borderRadius: '0px 0px 12px 12px'
+    })
+    expect(zoneBox('kv', panel, beside, true, '12px')).toEqual({
+      ...beside,
+      borderRadius: '0px 0px 12px 0px'
+    })
+  })
+  it('Square panel style has no radius', () => {
+    expect(zoneBox('kv', panel, below, false, '0px').borderRadius).toBe('0px 0px 0px 0px')
   })
 })

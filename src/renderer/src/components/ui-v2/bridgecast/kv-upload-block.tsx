@@ -29,7 +29,7 @@ export interface KvUploadBlockProps {
   imageUrl?: string
   /** Whether the Key visual is currently live on air (shows the KV badge). */
   isOnAir?: boolean
-  /** A file drag is over the block: the drop zone (empty) or the whole block (filled) lights up. */
+  /** A file drag is over the block: the empty drop zone lights up. */
   isDragOver?: boolean
   /** Read-only: the choose button, the menu and the remove button do nothing. */
   isDisabled?: boolean
@@ -75,13 +75,12 @@ export function KvUploadBlock({
     <div
       data-kv-state={isFilled ? (isOnAir ? 'on-air' : 'filled') : isDragOver ? 'drag' : 'empty'}
       className={cx(
-        'relative flex shrink-0 flex-col gap-1 border-t border-secondary',
+        'flex shrink-0 flex-col gap-1 border-t border-secondary',
         isRow ? 'py-2' : 'pt-2 pb-3',
         isCompact ? 'px-3' : 'px-4',
         className
       )}
     >
-      {isFilled && isDragOver && <DropHighlight className="absolute inset-1 z-10" />}
       {!isRow && (
         <div className="flex h-5 items-center">
           <span className="text-xs font-semibold text-tertiary">Key visual</span>

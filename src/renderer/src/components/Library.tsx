@@ -1052,8 +1052,13 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
         p.onFiles(files, folders)
       }}
     >
-      {fileDrag.over?.zone === 'decks' && (
-        <DropHighlight data-testid="decks-drop" className="fixed z-10" style={fileDrag.over.box} />
+      {/* An empty Key visual lights up its own dashed box instead. */}
+      {fileDrag.over && (fileDrag.over.zone === 'decks' || p.kvUrl || p.kvName) && (
+        <DropHighlight
+          data-testid={`${fileDrag.over.zone}-drop`}
+          className="fixed z-10"
+          style={fileDrag.over.box}
+        />
       )}
       {!empty && (
         <ToolbarRow label="Decks toolbar" className="decks-bar">

@@ -40,26 +40,49 @@ export function refuseStrayFileDrops(): () => void {
   return () => stops.forEach((stop) => stop())
 }
 
-interface Box {
+interface Rect {
   left: number
   top: number
   width: number
   height: number
 }
 
-export type FileZone = { zone: 'kv' } | { zone: 'decks'; box: Box } | null
+type Box = Rect & { borderRadius: string }
 
-/** The deck area: the panel without its Key visual block (below it, or a column beside it). */
-export function deckBox(panel: Box, kv: Box | null, side: boolean): Box {
-  const inset = 4
-  let { width, height } = panel
-  if (kv && side) width = Math.min(width, kv.left - panel.left)
-  else if (kv) height = Math.min(height, kv.top - panel.top)
+export type FileZone = { zone: 'kv' | 'decks'; box: Box } | null
+
+/**
+ * The highlight of a zone, flush with the panel: the deck area (the panel without its Key visual
+ * block, below it or a column beside it) or the block itself. Top corners meet the tab row and
+ * stay square; a bottom corner takes the panel's `radius` only where it is a corner of the panel.
+ */
+export function zoneBox(
+  zone: 'kv' | 'decks',
+  panel: Rect,
+  kv: Rect | null,
+  side: boolean,
+  radius: string
+): Box {
+  const panelRight = panel.left + panel.width
+  const panelBottom = panel.top + panel.height
+  let [left, top, right, bottom] = [panel.left, panel.top, panelRight, panelBottom]
+  if (kv && zone === 'kv') {
+    left = Math.max(left, kv.left)
+    top = Math.max(top, kv.top)
+    right = Math.min(right, kv.left + kv.width)
+    bottom = Math.min(bottom, kv.top + kv.height)
+  } else if (kv && side) right = Math.min(right, kv.left)
+  else if (kv) bottom = Math.min(bottom, kv.top)
+  // 1 px of slack: dockview sizes are fractional.
+  const atBottom = bottom > panelBottom - 1
+  const bl = atBottom && left < panel.left + 1 ? radius : '0px'
+  const br = atBottom && right > panelRight - 1 ? radius : '0px'
   return {
-    left: panel.left + inset,
-    top: panel.top + inset,
-    width: Math.max(0, width - 2 * inset),
-    height: Math.max(0, height - 2 * inset)
+    left,
+    top,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+    borderRadius: `0px 0px ${br} ${bl}`
   }
 }
 
@@ -110,17 +133,18 @@ export function useFileZone(
     // Menus and dialogs of the panel are portals: React bubbles their events here.
     if (!hasFiles(e.dataTransfer.types) || !el.contains(target)) return
     const kv = el.querySelector('.kv-block')
-    if (kv?.contains(target)) {
-      if (!kvEditable) return setOver(null)
-      setOver((o) => (o?.zone === 'kv' ? o : { zone: 'kv' }))
-    } else {
-      const box = deckBox(
-        el.getBoundingClientRect(),
-        kv?.getBoundingClientRect() ?? null,
-        el.dataset.kv === 'side'
-      )
-      setOver({ zone: 'decks', box })
-    }
+    const zone = kv?.contains(target) ? 'kv' : 'decks'
+    if (zone === 'kv' && !kvEditable) return setOver(null)
+    // The dock's content box carries the panel's corner radius (0 with the Square panel style).
+    const frame = el.closest('.dv-render-overlay, .dv-content-container') ?? el
+    const box = zoneBox(
+      zone,
+      el.getBoundingClientRect(),
+      kv?.getBoundingClientRect() ?? null,
+      el.dataset.kv === 'side',
+      el.ownerDocument.defaultView!.getComputedStyle(frame).borderBottomLeftRadius
+    )
+    setOver({ zone, box })
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
   }
