@@ -1088,6 +1088,17 @@ describe('zoom', () => {
     expect(act(zoomed(), { type: 'toggleBlack' }).zoom).toBe(z2)
     expect(act(zoomed({ kvUrl: 'slide://kv' }), { type: 'toggleKv' }).zoom).toBe(z2)
   })
+  it('actions that are not a take, Off air or a zoom change keep zoom (issue #97)', () => {
+    const st = zoomed()
+    const keeps: Parameters<typeof reduce>[1][] = [
+      { type: 'setTransition', transition: 'fade' },
+      { type: 'setAutoAdvance', on: true },
+      { type: 'resumeWeb' },
+      { type: 'mediaPlay' },
+      { type: 'mediaPause' }
+    ]
+    for (const a of keeps) expect(act(st, a).zoom).toBe(z2)
+  })
   it('zoomApplies: only a live slide is zoomed, never the KV', () => {
     const kv = 'slide://kv'
     expect(zoomApplies(zoomed())).toBe(true)

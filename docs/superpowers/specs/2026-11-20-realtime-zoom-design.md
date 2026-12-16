@@ -129,4 +129,4 @@ acceptable for v1; mention it in the UI hint only if the user asks.
   existing one).
 - Minimap thumbnail source (reuse the monitor's media; a still of the PNG is fine for streams).
 
-**Pembaruan:** minimap dan empat tombol panah dihapus. Zoom dan geser kini langsung di monitor Program: Ctrl+scroll/pinch zoom di titik pointer (`zoomAtPoint`, aksi `zoomSet`), drag atau scroll biasa menggeser, klik dua kali reset. Tombol Zoom out, Zoom in dan Reset tetap. Teks bagian minimap di atas sudah usang.
+**Pembaruan:** minimap dan empat tombol panah dihapus. Zoom dan geser kini langsung di monitor Program: Ctrl+scroll/pinch zoom di titik pointer (`zoomAtPoint`, aksi `zoomSet`), drag atau scroll biasa menggeser (klik dua kali tidak lagi reset, 2026-12-16, issue #97). Tombol Zoom out, Zoom in dan Reset tetap. Teks bagian minimap di atas sudah usang.
