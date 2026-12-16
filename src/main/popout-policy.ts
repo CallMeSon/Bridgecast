@@ -1,5 +1,6 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
 import { APP_ORIGIN } from './app-protocol'
+import { quietWindowOptions } from './quiet-e2e'
 
 export interface Box {
   x: number
@@ -96,7 +97,8 @@ export function clampToDisplays(box: Box, workAreas: Box[], primary: Box): Box {
 export function popoutWindowOptions(
   features: string,
   workAreas: Box[],
-  primary: Box
+  primary: Box,
+  displays: readonly Box[] = workAreas
 ): BrowserWindowConstructorOptions {
   const f = parseWindowFeatures(features)
   const size = {
@@ -107,19 +109,22 @@ export function popoutWindowOptions(
     f.x !== undefined && f.y !== undefined
       ? clampToDisplays({ ...size, x: f.x, y: f.y }, workAreas, primary)
       : size
-  return {
-    ...placed,
-    minWidth: POPOUT_MIN.width,
-    minHeight: POPOUT_MIN.height,
-    useContentSize: true,
-    autoHideMenuBar: true,
-    title: 'Bridgecast',
-    backgroundColor: '#13141b',
-    webPreferences: {
-      sandbox: false,
-      contextIsolation: true,
-      nodeIntegration: false,
-      backgroundThrottling: false
-    }
-  }
+  return quietWindowOptions(
+    {
+      ...placed,
+      minWidth: POPOUT_MIN.width,
+      minHeight: POPOUT_MIN.height,
+      useContentSize: true,
+      autoHideMenuBar: true,
+      title: 'Bridgecast',
+      backgroundColor: '#13141b',
+      webPreferences: {
+        sandbox: false,
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false
+      }
+    },
+    displays
+  )
 }

@@ -1,13 +1,12 @@
 // Smoke test of the built app in real Electron (Playwright).
 // Run: npm run test:e2e   (builds first, then launches out/main/index.js)
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
-import { linuxArgs } from './launch-args.mjs'
+import { isQuietMode, launchElectron } from './launch.mjs'
 import { check, frameTools, isBlack, lum, recorderSrc, sleep } from './frames.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
@@ -22,17 +21,14 @@ const H = 1080
 const HDMI_TITLE = 'Bridgecast HDMI'
 
 const launchOptions = {
-  args: [...linuxArgs, root],
-  cwd: root,
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: frameDir,
     PPT_SKIP_HOME: '1',
     ELECTRON_RENDERER_URL: ''
   }
 }
-const app = await electron.launch(launchOptions)
+const app = await launchElectron(launchOptions)
 await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
@@ -1284,6 +1280,10 @@ async function hdmiChecks(win) {
       'display select is disabled with one display (its "(main display, operator)" mark is checked below, with the select enabled)'
     )
     await pop.screenshot({ path: path.join(path.dirname(shot), 'task-11-popover-single.png') })
+  } else if (isQuietMode()) {
+    console.log(
+      'skip - real second-display HDMI checks (requires a visible window on the second display; re-run with --show-windows)'
+    )
   } else {
     console.log('  HDMI branch: a real second display is connected')
     await realHdmiChecks(win, pop, real)
@@ -1404,6 +1404,16 @@ async function simulatedHdmiChecks(win, real) {
     bounds: corner(480, 270)
   }
   const fake = fakeDisplays
+  const quietInfo = await app.evaluate(() => globalThis.__pptQuiet ?? { active: false, shiftX: 0 })
+  const expectedBounds = (b) => (quietInfo.active ? { ...b, x: b.x + quietInfo.shiftX } : b)
+  const outsideReal = (b) =>
+    real.all.every(
+      (d) =>
+        b.x + b.width <= d.bounds.x ||
+        b.x >= d.bounds.x + d.bounds.width ||
+        b.y + b.height <= d.bounds.y ||
+        b.y >= d.bounds.y + d.bounds.height
+    )
 
   // Something live on Program: deck "dropped", slide 1 (white).
   await win.locator('.deck', { has: win.locator('.name', { hasText: /^dropped$/ }) }).click()
@@ -1459,7 +1469,8 @@ async function simulatedHdmiChecks(win, real) {
       `HDMI window shown (visible, on top, renders #/output): ${JSON.stringify(w1)}`
     )
     check(
-      nearBounds(w1.bounds, proj.bounds),
+      nearBounds(w1.bounds, expectedBounds(proj.bounds)) &&
+        (!quietInfo.active || outsideReal(w1.bounds)),
       `HDMI window covers the display bounds ${JSON.stringify(w1.bounds)} (display ${JSON.stringify(proj.bounds)})`
     )
     check(
@@ -1612,7 +1623,7 @@ async function simulatedHdmiChecks(win, real) {
     await win.locator('[data-testid=hdmi-status][data-tone=warn]').waitFor({ timeout: 5000 })
     const [w2] = await hdmiWindows()
     check(
-      w2 && !w2.visible && nearBounds(w2.bounds, proj.bounds),
+      w2 && !w2.visible && nearBounds(w2.bounds, expectedBounds(proj.bounds)),
       `unplugged: window hidden and not moved (${JSON.stringify(w2?.bounds)})`
     )
     const pop2 = await openOutputPopover(win)
@@ -1628,7 +1639,10 @@ async function simulatedHdmiChecks(win, real) {
     await win.locator('[data-testid=hdmi-status][data-tone=ok]').waitFor({ timeout: 5000 })
     const [w3] = await hdmiWindows()
     check(
-      w3.visible && nearBounds(w3.bounds, again.bounds) && savedHdmi().displayId === again.id,
+      w3.visible &&
+        nearBounds(w3.bounds, expectedBounds(again.bounds)) &&
+        (!quietInfo.active || outsideReal(w3.bounds)) &&
+        savedHdmi().displayId === again.id,
       `re-plugged with a new id: shown again on its bounds, id ${savedHdmi().displayId} saved`
     )
     await waitHdmiCentre((p) => blue(p), 'after re-plug the HDMI window shows the current slide')
@@ -1644,7 +1658,9 @@ async function simulatedHdmiChecks(win, real) {
     await sleep(300)
     const [w4] = await hdmiWindows()
     check(
-      w4.visible && nearBounds(w4.bounds, bigger.bounds),
+      w4.visible &&
+        nearBounds(w4.bounds, expectedBounds(bigger.bounds)) &&
+        (!quietInfo.active || outsideReal(w4.bounds)),
       `resolution change: bounds follow ${JSON.stringify(w4.bounds)}`
     )
     check(
@@ -3570,7 +3586,7 @@ try {
   )
   check(savedAudio().muted === true, 'Mute audio on is written to settings.json')
   await app.close()
-  app2 = await electron.launch(launchOptions)
+  app2 = await launchElectron(launchOptions)
   await installConsoleGuard(app2)
   const win2 = await app2.firstWindow(FIRST_WINDOW)
   await win2.waitForSelector('.app')
@@ -3610,11 +3626,8 @@ try {
 // event created from Home opens the console with that event ---
 {
   const firstData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-home-'))
-  const firstApp = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const firstApp = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: firstData,
       PPT_SKIP_TOUR: '1',
       ELECTRON_RENDERER_URL: ''
@@ -3663,11 +3676,8 @@ try {
 // banner, after a confirm) returns the output to STANDBY, never Black ---
 {
   const offData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-offair-'))
-  const offApp = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const offApp = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: offData,
       PPT_SKIP_TOUR: '1',
       ELECTRON_RENDERER_URL: ''

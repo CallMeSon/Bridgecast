@@ -10,6 +10,7 @@ import { startAdBlock } from './adblock'
 import type { PageBackend, PageBackendEvents, PageSize } from './page-backend'
 import { failLoadIsError, pageSizeWarning } from './host-rules'
 import { webDomain, type WebNavState } from '../../shared/web'
+import { quietE2e, quietWindowOptions } from '../quiet-e2e'
 
 /** The one browser profile of every web deck (sign-ins persist across restarts). */
 const WEB_PARTITION = 'persist:web'
@@ -89,20 +90,29 @@ export class ElectronPageBackend implements PageBackend {
   ): Promise<void> {
     if (this.closed) return
     const c = o.canvas
-    const win = new BrowserWindow({
-      show: false,
-      width: c.width,
-      height: c.height,
-      useContentSize: true,
-      enableLargerThanScreen: true,
-      paintWhenInitiallyHidden: true,
-      skipTaskbar: true,
-      fullscreenable: false,
-      // No `frame: false`: on Linux a frameless window the size of the screen comes out 1 px smaller.
-      backgroundColor: '#000000',
-      title: 'Bridgecast web page',
-      webPreferences: { ...PAGE_PREFERENCES, session: this.session(), backgroundThrottling: false }
-    })
+    const win = new BrowserWindow(
+      quietWindowOptions(
+        {
+          show: false,
+          width: c.width,
+          height: c.height,
+          useContentSize: true,
+          enableLargerThanScreen: true,
+          paintWhenInitiallyHidden: true,
+          skipTaskbar: true,
+          fullscreenable: false,
+          // No `frame: false`: on Linux a frameless window the size of the screen comes out 1 px smaller.
+          backgroundColor: '#000000',
+          title: 'Bridgecast web page',
+          webPreferences: {
+            ...PAGE_PREFERENCES,
+            session: this.session(),
+            backgroundThrottling: false
+          }
+        },
+        () => screen.getAllDisplays().map((d) => d.bounds)
+      )
+    )
     const p: Page = {
       deckId,
       win,
@@ -389,17 +399,25 @@ export class ElectronPageBackend implements PageBackend {
       if (action === 'deny') return { action: 'deny' }
       return {
         action: 'allow',
-        overrideBrowserWindowOptions: {
-          ...this.popupBounds(),
-          show: true,
-          autoHideMenuBar: true,
-          webPreferences: { ...PAGE_PREFERENCES, session: this.session() }
-        }
+        overrideBrowserWindowOptions: quietWindowOptions(
+          {
+            ...this.popupBounds(),
+            show: true,
+            autoHideMenuBar: true,
+            webPreferences: { ...PAGE_PREFERENCES, session: this.session() }
+          },
+          () => screen.getAllDisplays().map((d) => d.bounds)
+        )
       }
     })
     wc.on('did-create-window', (child) => {
       p.popups.add(child)
       child.on('closed', () => p.popups.delete(child))
+      if (quietE2e()) {
+        child.once('ready-to-show', () => {
+          if (!child.isDestroyed()) child.showInactive()
+        })
+      }
       this.guardContents(p, child.webContents)
     })
   }

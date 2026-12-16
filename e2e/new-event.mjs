@@ -1,11 +1,10 @@
 // Start on Home only, the Home button, and "New event" with decks (files and a folder).
 // Run: npm run test:e2e:new-event  (builds first). Headless: xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:new-event
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
@@ -24,11 +23,8 @@ function check(cond, name, detail = '') {
 
 /** A normal start (no PPT_SKIP_HOME): the operator window opens on Home. */
 async function launch(userData) {
-  const app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: path.join(userData, 'dump.json'),
       PPT_OMT_FAKE: '1',

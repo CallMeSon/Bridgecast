@@ -6,7 +6,6 @@
 // Windows only (audio session meters), also play a YouTube page (network), and are audible.
 // Takes about 15 minutes.
 // Run: npm run build:web-bridge:win && npm run test:e2e:web-regression
-import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
@@ -14,7 +13,11 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
+
+skipIfQuiet(
+  'web-regression requires real PowerPoint, real helper capture and audible WASAPI sessions'
+)
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const media = process.env.BRIDGECAST_TEST_MEDIA ?? 'C:/bridgecast-test-media'
@@ -78,11 +81,8 @@ const url = `http://127.0.0.1:${server.address().port}/`
 const last = (type) => events.filter((e) => e.type === type).at(-1)
 const count = (type) => events.filter((e) => e.type === type).length
 
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: path.join(tmp, 'data'),
     PPT_OUTPUT_DUMP: path.join(tmp, 'dump'),
     PPT_SKIP_HOME: '1',

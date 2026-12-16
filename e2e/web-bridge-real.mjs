@@ -2,15 +2,15 @@
 // stays on "Loading". Prints every status change, the helper window in desktopCapturer,
 // what web:sourceId returns, and whether a desktop capture delivers frames.
 // Run: npx electron-vite build && node e2e/web-bridge-real.mjs
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+skipIfQuiet('web-bridge-real tests real WebView2 helper window capture')
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-real-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -23,11 +23,8 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${server.address().port}`
 
-const app = await electron.launch({
-  args: [root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: tmp,
     PPT_OUTPUT_DUMP: path.join(tmp, 'dump'),
     PPT_SKIP_HOME: '1',

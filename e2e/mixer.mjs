@@ -2,13 +2,12 @@
 // Needs ffmpeg on PATH for the sound part (a generated tone clip); else it skips, exit 0.
 // MIXER_SHOTS=<dir> also saves screenshots of the Audio tab (dark, light, narrow panel).
 // Run: npm run test:e2e:mixer
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
@@ -37,11 +36,8 @@ check(r.status === 0, `ffmpeg made tone.mp4 ${r.stderr ?? ''}`)
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-mixer-'))
 const shots = process.env.MIXER_SHOTS
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-mixer-dump-')),
     PPT_SKIP_HOME: '1',

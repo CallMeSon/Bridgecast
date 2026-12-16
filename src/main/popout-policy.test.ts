@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   type Box,
   clampToDisplays,
@@ -7,6 +7,7 @@ import {
   popoutWindowOptions,
   POPOUT_MIN
 } from './popout-policy'
+import { initQuietE2e, isOutsideDisplays } from './quiet-e2e'
 
 const DEV = 'http://localhost:5173'
 const P = { x: 0, y: 0, width: 1920, height: 1040 }
@@ -85,5 +86,29 @@ describe('popoutWindowOptions', () => {
     const o = popoutWindowOptions('', [P], P)
     expect(o.x).toBeUndefined()
     expect(o.width).toBeGreaterThanOrEqual(POPOUT_MIN.width)
+  })
+
+  describe('quiet mode', () => {
+    afterEach(() => initQuietE2e({}, false))
+
+    it('opens pop-outs outside all displays without focus or taskbar when active', () => {
+      initQuietE2e({ PPT_QUIET_E2E: '1' }, false)
+      const o = popoutWindowOptions('top=10,left=20,width=300,height=200', [P], P, [P, S])
+      expect(o.show).toBe(false)
+      expect(o.focusable).toBe(false)
+      expect(o.skipTaskbar).toBe(true)
+      expect(
+        isOutsideDisplays({ x: o.x!, y: o.y!, width: o.width!, height: o.height! }, [P, S])
+      ).toBe(true)
+    })
+
+    it('does nothing in a packaged build', () => {
+      initQuietE2e({ PPT_QUIET_E2E: '1' }, true)
+      const o = popoutWindowOptions('top=10,left=20,width=300,height=200', [P], P, [P, S])
+      expect(o.x).toBe(20)
+      expect(o.y).toBe(10)
+      expect(o.show).toBeUndefined()
+      expect(o.focusable).toBeUndefined()
+    })
   })
 })

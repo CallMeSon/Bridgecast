@@ -8,13 +8,12 @@
 // writes a 30 s main-process CPU profile after each idle measurement.
 // Renderer MB here grows with every take: Playwright enables the DevTools Network domain, so Blink
 // keeps response bodies. It is not an app leak (docs/superpowers/notes/2026-11-29-performance-pass.md).
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
@@ -51,11 +50,8 @@ for (const c of clips) {
   check(r.status === 0, `ffmpeg made ${path.basename(c)} ${r.stderr ?? ''}`)
 }
 
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: tmp('soak-user-'),
     PPT_OUTPUT_DUMP: tmp('soak-dump-'),
     PPT_ENGINE_FAKE: '1',

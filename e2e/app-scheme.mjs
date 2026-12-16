@@ -2,7 +2,6 @@
 // CORS video work, and preferences saved under file:// are carried over once.
 // PPT_E2E_EXE=<packaged executable> runs the packaged build instead of out/.
 // Run: npm run test:e2e:app-scheme
-import { _electron as electron } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import * as fs from 'node:fs'
@@ -11,12 +10,14 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { linuxArgs } from './launch-args.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const exe = process.env.PPT_E2E_EXE ? path.resolve(process.env.PPT_E2E_EXE) : null
+if (exe) skipIfQuiet('packaged app-scheme run ignores PPT_QUIET_E2E and opens visible windows')
 
 function check(cond, msg) {
   if (!cond) throw new Error(`ASSERT: ${msg}`)
@@ -58,11 +59,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 
 const APP_PAGE = 'app://bridgecast/index.html'
 const launch = async () => {
-  const app = await electron.launch(
-    exe
-      ? { executablePath: exe, args: [...linuxArgs], env }
-      : { args: [...linuxArgs, root], cwd: root, env }
-  )
+  const app = await launchElectron(exe ? { executablePath: exe, env } : { env })
   await installConsoleGuard(app)
   return app
 }
