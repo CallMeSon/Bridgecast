@@ -25,6 +25,8 @@ import { cx } from './ui-v2/cx'
 import { StatusBadge } from './ui-v2/status-badge'
 import { ZoomControls } from './ZoomControls'
 import { ProgramZoomMinimap } from './ui-v2/bridgecast/program-zoom-toolbar'
+import { LiveView, PreviewPicture, type LiveViewProps } from './PreviewViews'
+import { previewNote, type PreviewPosition } from '../preview'
 
 /**
  * The Program column: title row with the state tag, the monitor fitted to its canvas
@@ -55,8 +57,18 @@ export function Program({
   liveDeckName,
   onSetLiveSound,
   onAction,
-  notices = null
+  notices = null,
+  preview = null
 }: {
+  /** Set while the Preview switch is on. */
+  preview?: {
+    deck: DeckMeta
+    position: PreviewPosition
+    version: number
+    transport: NonNullable<React.ComponentProps<typeof TransportBar>['preview']>
+    /** The running show, when Info is not on screen to show it. */
+    corner: LiveViewProps | null
+  } | null
   /** Stage notices (warnings, errors), shown inside the frame under the title row. */
   notices?: ReactNode
   state: ProgramState
@@ -108,7 +120,14 @@ export function Program({
   const zoom = useRef<HTMLDivElement>(null)
   const capture = useRef<HTMLDivElement>(null)
   const monitor = useMonitorInteract(liveWeb, state.frozen, zoom, screen, capture)
-  useMonitorZoom(screen, zoomOn && !monitor.on, state.zoom, onAction)
+  useMonitorZoom(screen, zoomOn && !monitor.on && !preview, state.zoom, onAction)
+  // Interact belongs to the live picture, which Preview covers.
+  const previewing = preview !== null
+  const { on: interacting, stop: stopInteract } = monitor
+  useEffect(() => {
+    if (previewing && interacting) stopInteract()
+  }, [previewing, interacting, stopInteract])
+  const note = preview && previewNote(preview.deck, preview.position.index)
   // The pointer over the picture rests out of the way (moving shows it again).
   const pointer = useIdlePointer()
   const standby = standbyCard(deck, state.index, emptyHint)
@@ -117,6 +136,7 @@ export function Program({
     <div
       className="program flex min-h-0 flex-1 flex-col overflow-hidden bg-primary_alt"
       data-state={t}
+      data-preview={preview ? '' : undefined}
       data-testid="program"
     >
       <div
@@ -131,20 +151,25 @@ export function Program({
             <StatusBadge status="hold" size={compact ? 'sm' : 'md'} />
           </span>
         )}
-        <span className="shrink-0" data-testid="tally">
-          <StatusBadge status={t === 'idle' ? 'standby' : t} size={compact ? 'sm' : 'md'} />
-        </span>
-        <h2 className="where flex min-w-0 flex-1 items-baseline overflow-hidden text-md font-semibold whitespace-nowrap text-primary">
-          <span className="nm min-w-0 shrink truncate" title={deck?.name}>
-            {deck?.name ?? 'Program'}
+        {preview ? (
+          <span className="shrink-0" data-testid="preview-chip">
+            <StatusBadge status="preview" size={compact ? 'sm' : 'md'} />
           </span>
-          {deck && (
+        ) : (
+          <span className="shrink-0" data-testid="tally">
+            <StatusBadge status={t === 'idle' ? 'standby' : t} size={compact ? 'sm' : 'md'} />
+          </span>
+        )}
+        <h2 className="where flex min-w-0 flex-1 items-baseline overflow-hidden text-md font-semibold whitespace-nowrap text-primary">
+          <span className="nm min-w-0 shrink truncate" title={(preview?.deck ?? deck)?.name}>
+            {(preview?.deck ?? deck)?.name ?? 'Program'}
+          </span>
+          {(preview || deck) && (
             <span className="sub flex-none font-normal whitespace-pre text-tertiary">
-              {' '}
-              / Program
+              {preview ? ' / Preview' : ' / Program'}
             </span>
           )}
-          {deck && airEventName && (
+          {!preview && deck && airEventName && (
             <span
               className="sub air min-w-0 truncate font-normal text-tertiary"
               title={airEventName}
@@ -154,7 +179,7 @@ export function Program({
             </span>
           )}
         </h2>
-        {liveWeb && (
+        {liveWeb && !preview && (
           <ButtonWithTooltip
             size="xs"
             color={monitor.on ? 'primary' : 'secondary'}
@@ -269,11 +294,24 @@ export function Program({
                   />
                 )}
               </div>
+              {preview && (
+                <PreviewPicture
+                  deck={preview.deck}
+                  position={preview.position}
+                  version={preview.version}
+                  onAir={
+                    tally(state) === 'live' &&
+                    state.shown?.deckId === preview.deck.id &&
+                    state.shown.file === preview.position.file
+                  }
+                />
+              )}
             </div>
-            {zoomed && (
+            {zoomed && !preview && (
               <ProgramZoomMinimap viewportRect={zoomRect} className="absolute top-2 left-2 z-10" />
             )}
           </div>
+          {preview?.corner && <LiveView {...preview.corner} compact />}
         </div>
       </div>
       {monitor.on && (
@@ -303,10 +341,19 @@ export function Program({
 
       {/* Status row: the texts on the left (priority order: what the audience sees first, the canvas
           size last; what does not fit wraps out of sight), the zoom group fixed at the right. */}
+      {note && (
+        <p
+          className={cx('m-0 flex-none text-xs text-tertiary', compact ? 'px-3 pt-2' : 'px-4 pt-3')}
+          data-testid="preview-note"
+        >
+          {note}
+        </p>
+      )}
       <div
         className={cx(
           'pgm-meta flex flex-none items-center gap-3 text-xs whitespace-nowrap text-tertiary tabular-nums',
-          compact ? 'px-3 pt-2' : 'px-4 pt-3'
+          compact ? 'px-3 pt-2' : 'px-4 pt-3',
+          preview && 'hidden'
         )}
       >
         <div className="pgm-status flex h-5 min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
@@ -325,11 +372,12 @@ export function Program({
         <ZoomControls zoom={state.zoom} disabled={!zoomOn} onAction={onAction} />
       </div>
 
-      {state.media && <MediaBar clock={state.media} onAction={onAction} />}
+      {state.media && !preview && <MediaBar clock={state.media} onAction={onAction} />}
 
       <TransportBar
         state={state}
-        deck={deck}
+        deck={preview ? preview.deck : deck}
+        preview={preview?.transport}
         canPrev={canPrev}
         canNext={canNext}
         canFreeze={canFreeze}

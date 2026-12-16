@@ -48,7 +48,12 @@ export const TEMPLATES: Record<TemplateId, { slots: readonly Slot[] }> = {
 }
 
 /** Smallest sizes in px that keep each dock's content readable; resizing stops there. */
-export const MIN = { side: 240, program: 480, bottom: 120 } as const
+/** `strip`: tab bar, one thumbnail wide enough for its number and chip, and the scrollbar. */
+export const MIN = { side: 240, program: 480, bottom: 120, strip: 140 } as const
+
+/** A cell that holds the Slide strip keeps the strip's minimum, whichever tab is on top. */
+export const minHeightOf = (ids: readonly string[]): number =>
+  ids.includes('strip') ? MIN.strip : MIN.bottom
 
 /** T4's side widths as a share of the dock (a stored three-equal-columns layout comes back so). */
 const T4_SIDE = 0.2
@@ -242,7 +247,10 @@ function build(layout: SerializedDockview, to?: Timeline, t4 = false): Serialize
   }
 
   const bottom = timeline
-    ? Math.max(MIN.bottom, Math.min(Math.round(timeline.rect.h * H), Math.round(H / 2)))
+    ? Math.max(
+        minHeightOf(timeline.group.views),
+        Math.min(Math.round(timeline.rect.h * H), Math.round(H / 2))
+      )
     : 0
   const columnHeight = position === 'full' ? H - bottom : H
 

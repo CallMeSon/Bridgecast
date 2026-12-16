@@ -924,11 +924,31 @@ main {
   line-height: 1.2;
   color: var(--color-text-tertiary);
 }
+.decks[data-view='list'] .deck .sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  max-height: 18px;
+}
+.decks[data-view='list'] .deck .sub > * {
+  flex: none;
+}
+.decks[data-view='list'] .deck .sub > .sub-t {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 18px;
+}
 .deck .sub > * {
   margin-left: 8px;
   vertical-align: middle;
 }
 /* The list shows the count in the right column; only the grid card keeps it in the sub line. */
+.deck .sub > .sub-t,
 .deck .sub > .sub-n {
   margin-left: 0;
 }
@@ -960,6 +980,23 @@ main {
 .deck[aria-current='true'] .sub,
 .deck[aria-current='true'] .meta,
 .deck[aria-current='true'] .n {
+  color: var(--color-text-secondary);
+}
+/* The previewed deck: neutral, one step stronger on hover. On the live deck the live look wins. */
+.deck.preview:not(.live, .frozen) {
+  background: var(--color-bg-tertiary);
+  box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
+}
+.deck.preview:not(.live, .frozen):hover,
+.deck.preview:not(.live, .frozen):active {
+  background: var(--color-bg-quaternary);
+}
+.deck.preview:not(.live, .frozen):active {
+  box-shadow: inset 3px 0 0 var(--color-text-tertiary);
+}
+.deck.preview:not(.live, .frozen) .sub,
+.deck.preview:not(.live, .frozen) .meta,
+.deck.preview:not(.live, .frozen) .n {
   color: var(--color-text-secondary);
 }
 .deck.live,
@@ -1023,6 +1060,7 @@ main {
   line-height: 1.35;
   color: var(--color-text-secondary);
 }
+.decks[data-view='list'] .deck-row.has-warning:has(> .deck.preview),
 .decks[data-view='list'] .deck-row.has-warning:has(> .deck[aria-current='true']) {
   background: var(--color-bg-tertiary);
   box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
@@ -1032,6 +1070,7 @@ main {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+.decks[data-view='list'] .deck-row.has-warning > .deck.preview.preview.preview,
 .decks[data-view='list'] .deck-row.has-warning > .deck[aria-current='true'],
 .decks[data-view='list'] .deck-row.has-warning > .deck.live,
 .decks[data-view='list'] .deck-row.has-warning > .deck.frozen {
@@ -1448,12 +1487,19 @@ main {
 .decks[data-view='grid'] .deck.frozen {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+.decks[data-view='grid'] .deck.preview:not(.live, .frozen) {
+  box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
+}
+.decks[data-view='grid'] .deck.preview:not(.live, .frozen):active {
+  box-shadow: inset 0 0 0 2px var(--color-text-tertiary);
+}
 .decks[data-view='grid'] .deck-row.has-warning {
   border-radius: var(--radius-lg);
 }
 .decks[data-view='grid'] .deck-row.has-warning > .deck {
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
+.decks[data-view='grid'] .deck-row.has-warning:has(> .deck.preview),
 .decks[data-view='grid'] .deck-row.has-warning:has(> .deck[aria-current='true']) {
   background: var(--color-bg-tertiary);
   box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
@@ -1463,6 +1509,7 @@ main {
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+.decks[data-view='grid'] .deck-row.has-warning > .deck.preview.preview.preview,
 .decks[data-view='grid'] .deck-row.has-warning > .deck[aria-current='true'],
 .decks[data-view='grid'] .deck-row.has-warning > .deck.live,
 .decks[data-view='grid'] .deck-row.has-warning > .deck.frozen {
@@ -1622,7 +1669,8 @@ main {
 }
 /* Rings are overlays, so the slide keeps an exact canvas-aspect box (no black slivers). */
 .screen::after,
-.next-card .slide::after {
+.next-card .slide::after,
+.preview-picture::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -1633,13 +1681,18 @@ main {
 .next-card .slide::after {
   border-color: var(--color-border-primary);
 }
-.program[data-state='live'] .screen::after {
+.program[data-state='live'] .screen::after,
+.next-card[data-live='live'] .slide::after,
+.preview-picture[data-on-air]::after {
   border: 2px solid var(--color-border-brand);
 }
-.program[data-state='frozen'] .screen::after {
+.program[data-state='frozen'] .screen::after,
+.next-card[data-live='frozen'] .slide::after,
+.preview-picture:not([data-on-air])::after {
   border: 2px dashed var(--color-utility-blue-500);
 }
-.program:is([data-state='black'], [data-state='kv']) .screen::after {
+.program:is([data-state='black'], [data-state='kv']) .screen::after,
+.next-card:is([data-live='black'], [data-live='kv']) .slide::after {
   border: 2px solid var(--color-border-secondary);
 }
 .screen .pgm-layer {
@@ -2032,14 +2085,15 @@ main {
   border: 2px dashed var(--color-utility-blue-500);
 }
 
-/* strip: a timeline. Thumbnails on top, one 52px bar below. */
+/* strip: a timeline of thumbnails and nothing else. A panel too short for one scrolls. */
 footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 40px;
+  grid-template-rows: minmax(88px, 1fr);
   height: 100%;
   min-height: 0;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--bc-card);
 }
 footer .empty {
@@ -2059,7 +2113,8 @@ footer .empty {
   min-width: 0;
   display: flex;
   gap: 8px;
-  padding: 16px var(--pad);
+  /* A short strip gives up its padding first, so the scrollbar stays below the thumbnails. */
+  padding: clamp(4px, calc((100cqh - 82px) / 2), 16px) var(--pad);
   overflow-x: auto;
   overflow-y: hidden;
   align-items: center;
@@ -2068,7 +2123,8 @@ footer .empty {
 }
 /* Thumbnails follow the strip panel's height: 140px wide at 176px, 16:9 at any size. */
 .th {
-  --th-w: clamp(64px, calc(140px + (100cqh - 176px) * 16 / 9), 320px);
+  /* Never narrower than the number and the PREVIEW chip side by side. */
+  --th-w: clamp(128px, calc(140px + (100cqh - 136px) * 16 / 9), 320px);
   flex: 0 0 var(--th-w);
   width: var(--th-w);
   min-width: 0;
@@ -2104,7 +2160,7 @@ footer .empty {
 .th[data-role='frozen'] .im::after {
   box-shadow: inset 0 0 0 2px var(--tally);
 }
-.th[data-role='next'] .im::after {
+.th:is([data-role='next'], [data-role='preview']) .im::after {
   box-shadow: inset 0 0 0 2px var(--next-ring);
 }
 .th[data-role='pos'] .im::after {
@@ -2161,55 +2217,6 @@ footer .empty {
   top: 6px;
   bottom: auto;
 }
-.sbar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  min-width: 0;
-  padding: 0 var(--pad) 12px;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--color-text-secondary);
-}
-.sbar .dn {
-  min-width: 0;
-  font-weight: 600;
-  color: var(--color-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sbar .count {
-  flex: none;
-  white-space: nowrap;
-  font: 400 12px var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-tertiary);
-}
-.sbar .legend {
-  flex: none;
-  margin-left: auto;
-  display: flex;
-  gap: 16px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-.sbar .legend i {
-  display: inline-block;
-  width: 16px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: var(--r-sm);
-  vertical-align: -1px;
-  box-shadow: inset 0 0 0 2px var(--tally);
-}
-.sbar .legend .n i {
-  box-sizing: border-box;
-  border: 2px dashed var(--color-utility-blue-500);
-  box-shadow: none;
-}
-
 /* A large strip wraps into rows instead of one row of huge thumbnails. */
 @container (orientation: landscape) and (min-height: 400px) {
   [data-testid='strip'] .thumbs {
@@ -2225,18 +2232,8 @@ footer .empty {
     width: 240px;
   }
 }
-/* A narrow row keeps the deck name and count; the legend goes first. */
-@container (orientation: landscape) and (max-width: 519px) {
-  [data-testid='strip'] .sbar .legend {
-    display: none;
-  }
-}
-
 /* The side-column layout uses the same strip, with the timeline flowing down the panel. */
 @container (orientation: portrait) {
-  [data-testid='strip'] {
-    grid-template-rows: minmax(0, 1fr) 64px;
-  }
   [data-testid='strip'] .thumbs {
     flex-direction: column;
     align-items: stretch;
@@ -2251,24 +2248,9 @@ footer .empty {
     align-self: center;
     width: var(--th-w);
   }
-  [data-testid='strip'] .sbar {
-    gap: 8px;
-    flex-wrap: wrap;
-    align-content: center;
-    padding: 4px var(--pad);
-  }
-  [data-testid='strip'] .sbar .dn {
-    flex: 1;
-  }
-  [data-testid='strip'] .sbar .legend {
-    flex-basis: 100%;
-    justify-content: flex-end;
-    margin-left: 0;
-    gap: 8px;
-  }
 }
 
-[data-testid='strip'] .th[data-role='next'] .im::after {
+[data-testid='strip'] .th:is([data-role='next'], [data-role='preview']) .im::after {
   border: 2px dashed var(--color-utility-blue-500);
   box-shadow: none;
 }
@@ -3108,4 +3090,62 @@ button > svg,
 /* Layouts dialog: the text is short. */
 .layout-dialog .layout-message {
   margin: 0;
+}
+
+/* Preview switch. The previewed slide lies over the Program monitor, which keeps running
+   underneath at opacity 0 (not hidden: its video, capture and ready gate must not stop). */
+.decks-switch {
+  flex: none;
+  padding: 8px 12px 0;
+}
+.program[data-preview] .pgm-stack {
+  position: relative;
+}
+.program[data-preview] .screen {
+  opacity: 0;
+  pointer-events: none;
+}
+.preview-picture {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--letterbox);
+}
+.preview-picture::after {
+  z-index: 1;
+}
+.preview-picture .slide,
+.preview-picture .preview-thumb,
+.preview-picture .preview-layer,
+.preview-picture .preview-layer img,
+.preview-picture .preview-layer .pdf-box,
+.preview-picture .preview-layer canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preview-picture .preview-layer[data-state='pending'],
+.preview-picture .preview-layer .pdf-tile {
+  opacity: 0;
+}
+.preview-corner {
+  width: 11rem;
+  max-width: 45%;
+}
+.preview-corner .up-next-preview {
+  --up-next-w: 100%;
+}
+.preview-corner .up-next-preview .slide {
+  position: relative;
+  width: 100%;
+}
+.preview-corner .up-next-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
 }

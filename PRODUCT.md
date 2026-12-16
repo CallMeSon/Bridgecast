@@ -53,7 +53,8 @@ the wrong deck.
 
 - Not "PowerPoint on a second screen": Bridgecast owns the Program output and behaves like a
   broadcast program bus: tally LIVE / FROZEN / BLACK / KV / STANDBY, Cut or Fade, Freeze as a
-  preview, a key visual hold image, no separate Preview bus.
+  preview, a key visual hold image. Preview is a switch that browses slides without touching the
+  output; it is not a second bus.
 - Offline by default. A web deck is the only part of a show that needs the network, and it is
   guarded by a ready gate before air and HOLD while live.
 - Free, shared with other operators. Not sold.
@@ -75,7 +76,7 @@ In scope (details per feature in `FEATURES.md`):
 
 Non-goals (will not be built unless this file changes):
 
-- A second output with different content; a separate Preview bus.
+- A second output with different content.
 - Remote control from other devices (phone, tablet, web).
 - Transcript, speech-to-text, timers, nested sections.
 - Canva link import, Canva OAuth or a cloud service (cancelled 2026-10-31; Canva plays as a web

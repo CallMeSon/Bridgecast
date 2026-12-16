@@ -1,9 +1,55 @@
 // The buttons at the right of a group's header, acting on the group's active panel: Pop out and
 // Close in the main window, Dock back and Close in a pop-out. Program's group has none.
+import { useLayoutEffect, useRef, useState } from 'react'
+import { currentDeck } from '../model'
+import { useConsole } from './ConsoleContext'
 import { ArrowDownLeft, ArrowUpRight, XClose } from '../components/icons'
 import type { IDockviewHeaderActionsProps } from 'dockview-react'
 import { dockBack, keepSizes, popOut } from './popout-window'
 import { Tip } from '../components/ui/tooltip'
+
+/**
+ * The Slide strip's deck name and slide count, drawn over the empty part of the tab row. It takes
+ * no pointer events, so that part still drags the group; the count goes first, then the name.
+ */
+function StripInfo(): React.JSX.Element | null {
+  const { strip } = useConsole()
+  const ref = useRef<HTMLSpanElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    let frame = 0
+    let observer: ResizeObserver | null = null
+    const win = ref.current?.ownerDocument.defaultView ?? window
+    // dockview attaches the header after this renders: look again until it is there.
+    const attach = (): void => {
+      const room = ref.current
+        ?.closest('.dv-tabs-and-actions-container')
+        ?.querySelector('.dv-void-container')
+      if (!room) {
+        frame = win.requestAnimationFrame(attach)
+        return
+      }
+      observer = new ResizeObserver(() => setWidth(room.clientWidth))
+      observer.observe(room)
+    }
+    attach()
+    return () => {
+      win.cancelAnimationFrame(frame)
+      observer?.disconnect()
+    }
+  }, [])
+  const deck = currentDeck(strip.decks, strip.state)
+  if (!deck) return null
+  const n = deck.slides.length
+  return (
+    <span ref={ref} className="dock-info" data-testid="strip-info" style={{ width }}>
+      <span className="dn">{deck.name}</span>
+      <span className="count">
+        {deck.source === 'web' ? 'Web page' : `${n} ${n === 1 ? 'slide' : 'slides'}`}
+      </span>
+    </span>
+  )
+}
 
 export function HeaderActions({
   activePanel,
@@ -42,6 +88,7 @@ export function HeaderActions({
 
   return (
     <div className="dock-acts">
+      {activePanel.id === 'strip' && <StripInfo />}
       {inPopout
         ? button(
             'Dock back',

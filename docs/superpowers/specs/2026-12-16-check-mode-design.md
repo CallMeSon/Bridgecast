@@ -109,18 +109,20 @@ the spy has no calls. A second test asserts that Put live makes exactly one call
 | | Live (today) | Preview |
 |---|---|---|
 | Main panel title | LIVE chip, deck, "/ Program" | PREVIEW chip, previewed deck, "/ Preview" |
-| Main picture | Program monitor with its live outline | Previewed slide, no outline (it is not on air). The Program monitor stays mounted behind it, so sound, capture and the web ready gate do not restart |
+| Main picture | Program monitor with its live outline | Previewed slide with the dashed blue outline of Next (not on air), or the solid live outline when it is the slide on air. The Program monitor stays mounted behind it, so sound, capture and the web ready gate do not restart |
 | Between title and picture | Alerts, when there are any | The notice (below), in the same place as the other alerts |
 | Line under the picture | Audience line, next, transition, zoom | Empty. No zoom |
 | Transport row | Prev, position, Next, Freeze, KV, Black, sound | Prev and Next of the preview (Next stays the accent primary), preview position, **Put live**, then Freeze, KV, Black, sound, unchanged |
-| Decks list | Live row: accent style and LIVE mark | Live row unchanged. The previewed deck's row gets the same accent style and a PREVIEW chip. If it is the live deck, the row stays as it is |
-| Slide strip | The show's deck, LIVE and NEXT | The previewed deck. The previewed slide gets the same accent ring as the live slide and a PREVIEW chip. No NEXT mark and no Next legend. The slide on air keeps its ring and LIVE chip if it is in this deck |
+| Decks list | Live row: accent style and LIVE mark | Live row unchanged. The previewed deck's row gets a neutral darker background, a neutral bar (grid: neutral ring) and a PREVIEW chip. If it is the live deck, the row stays as it is |
+| Slide strip | The show's deck, LIVE and NEXT | The previewed deck. The previewed slide gets the dashed blue outline of Next and a PREVIEW chip. No NEXT mark and no Next legend. The slide on air keeps its ring and LIVE chip if it is in this deck |
 | Info (was Up next) | What the next press shows, Prev deck and Next deck | The running show: the audience picture with its tally chip (LIVE, BLACK, KV, FROZEN), deck, position, its own Prev and Next. A muted copy |
 | Deck settings, Audio | The show | The show, unchanged |
 | Notes | Notes of the show's slide | Notes of the previewed slide |
 
-**Telling live and previewed apart:** a live row or slide and a previewed row or slide share one accent
-selected style, and the chip says which is which: LIVE (brand, dot) or PREVIEW (blue, eye).
+**Telling live and previewed apart:** the accent marks the deck on air. The previewed deck row is neutral
+(owner, 2026-12-17) with the PREVIEW chip (blue, eye). Picture outlines have one meaning each (owner,
+2026-12-17): solid accent is what the audience sees now, dashed blue is not on air. A previewed slide
+that is also on air takes the solid accent outline.
 
 ### The notice
 
@@ -261,8 +263,8 @@ Untitled UI PRO.
 | Prev and Next, Info and corner box | `Button`, secondary |
 | Freeze, icon only | `ButtonWithTooltip`, secondary, icon `Snowflake01` |
 | KV, Black, sound controls | Unchanged |
-| Previewed deck row | The existing selected style of the live deck row |
-| Previewed slide in the strip | The existing ring of the live thumbnail |
+| Previewed deck row | The existing neutral style of the current deck row |
+| Previewed slide in the strip and the main panel | The existing dashed blue outline of the NEXT slide |
 | Live picture in Info | The existing Up next preview box, with the existing live outline |
 | Corner box | The same contents as Info, on the existing Raised surface (ring + lg shadow) |
 | "Can't be shown here", Try again | The existing empty state and `Button`, secondary |

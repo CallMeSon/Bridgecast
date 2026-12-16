@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useLayoutEffect,
+  useSyncExternalStore
+} from 'react'
 import type { DeckMeta, EventMeta, EventSummary, SectionMeta } from '../../shared/types'
 import { orderItems, splitOrder } from '../../shared/sections'
 import { initialState, kvOnAir, reduce, type Action, type ProgramState } from '../../shared/program'
@@ -19,6 +27,8 @@ import { DropOverlay } from './components/DropOverlay'
 import { refuseStrayFileDrops } from './components/file-drop'
 import { docOf, listenOperatorWindows } from './operator-windows'
 import { keysClaimed } from './use-web-interact'
+import { createPreviewController, previewKey, putLiveView, reducePreview } from './preview'
+import { PreviewNotice } from './components/PreviewViews'
 import { Controls } from './components/Controls'
 import { pptOwnsSound, type AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
@@ -378,13 +388,35 @@ function App({
     },
     [api]
   )
+  // The Preview switch. Its position is local to this window; only Put live reaches Program.
+  const [previewCtl] = useState(() =>
+    createPreviewController({
+      dispatch: (a) => api.dispatch(a),
+      onError: setActionError
+    })
+  )
+  useLayoutEffect(() => previewCtl.setContext({ decks, sections, program }))
+  const previewing = useSyncExternalStore(previewCtl.subscribe, previewCtl.get)
+  useEffect(() => previewCtl.run({ type: 'sync' }), [previewCtl, decks])
+  useEffect(() => previewCtl.run({ type: 'exit' }), [previewCtl, eventId])
+  const setPreview = useCallback(
+    (on: boolean) => previewCtl.run({ type: on ? 'enter' : 'exit' }),
+    [previewCtl]
+  )
+  const [infoVisible, setInfoVisible] = useState(false)
   const selectDeck = useCallback(
-    (deckId: string) => dispatch({ type: 'selectDeck', deckId }),
-    [dispatch]
+    (deckId: string) =>
+      previewCtl.get()
+        ? previewCtl.run({ type: 'deck', deckId })
+        : dispatch({ type: 'selectDeck', deckId }),
+    [dispatch, previewCtl]
   )
   const selectSection = useCallback(
-    (sectionId: string) => dispatch({ type: 'selectSection', sectionId }),
-    [dispatch]
+    (sectionId: string) =>
+      previewCtl.get()
+        ? previewCtl.run({ type: 'section', sectionId })
+        : dispatch({ type: 'selectSection', sectionId }),
+    [dispatch, previewCtl]
   )
   const dismissImport = useCallback(
     (id: string) => setImports((xs) => xs.filter((x) => x.id !== id)),
@@ -433,7 +465,13 @@ function App({
     output.status ? output.status.state === 'showing' : null,
     networkRunning(output.omtStatus, output.ndiStatus)
   )
-  const goto = useCallback((index: number) => dispatch({ type: 'goto', index }), [dispatch])
+  const goto = useCallback(
+    (index: number) =>
+      previewCtl.get()
+        ? previewCtl.run({ type: 'slide', index })
+        : dispatch({ type: 'goto', index }),
+    [dispatch, previewCtl]
+  )
   const toggleKv = useCallback(() => dispatch({ type: 'toggleKv' }), [dispatch])
 
   // The tour's spotlight needs the Add files button of the Decks panel.
@@ -475,17 +513,22 @@ function App({
           // Never a click on the button; the usual guards (held key, modifiers) still apply.
           e.preventDefault()
           const next = keyToAction(e)
-          if (next) dispatch(next)
+          if (next) act(e.key, next)
           return
         }
       }
       const a = keyToAction(e)
       if (!a) return
       e.preventDefault()
-      dispatch(a)
+      act(e.key, a)
+    }
+    const act = (key: string, a: Action): void => {
+      const look = previewCtl.get() ? previewKey(key, a) : null
+      if (look) previewCtl.run(look)
+      else dispatch(a)
     }
     return listenOperatorWindows('keydown', onKey)
-  }, [dispatch])
+  }, [dispatch, previewCtl])
 
   const selectEvent = useCallback(
     async (id: string) => {
@@ -1431,8 +1474,13 @@ function App({
     )
   }
 
+  const previewDeck = previewing ? decks.find((d) => d.id === previewing.deckId) : undefined
+  const liveView = previewing ? { program: steady, decks, sections, onAction: dispatch } : null
   const stageNotices = (
     <>
+      {previewing && (
+        <PreviewNotice program={steady} decks={decks} onBack={() => setPreview(false)} />
+      )}
       <ActionError message={actionError} onDismiss={() => setActionError(null)} />
       <OrphanDecksWarning
         orphans={orphans}
@@ -1489,6 +1537,11 @@ function App({
       onClearKv: clearKv,
       onToggleKv: toggleKv,
       onSelectDeck: selectDeck,
+      preview: {
+        deckId: previewing?.deckId ?? null,
+        available: decks.some((d) => d.slides.length > 0),
+        onChange: setPreview
+      },
       onDismissImport: dismissImport,
       deckWarnings,
       onDismissWarning: dismissDeckWarning,
@@ -1538,6 +1591,28 @@ function App({
       liveDeckName: shownDeck?.name ?? null,
       onSetLiveSound: (t, audio) => setDeckAudio(t.deckId, audio, t.eventId),
       onAction: dispatch,
+      preview:
+        previewing && previewDeck
+          ? {
+              deck: previewDeck,
+              position: previewing,
+              version: versions[previewDeck.id] ?? 0,
+              corner: infoVisible ? null : liveView,
+              transport: {
+                index: previewing.index,
+                canPrev:
+                  reducePreview(previewing, { type: 'prev' }, { decks, sections, program }) !==
+                  previewing,
+                canNext:
+                  reducePreview(previewing, { type: 'next' }, { decks, sections, program }) !==
+                  previewing,
+                onPrev: () => previewCtl.run({ type: 'prev' }),
+                onNext: () => previewCtl.run({ type: 'next' }),
+                putLive: putLiveView(program, previewing, previewDeck, pages.statuses),
+                onPutLive: previewCtl.putLive
+              }
+            }
+          : null,
       stream: monitorStream,
       emptyHint: eventId ? undefined : 'Create an event first with New in the header.',
       airEventName:
@@ -1548,7 +1623,10 @@ function App({
     stageNotices,
     strip: {
       decks,
-      state: steady,
+      state: previewing
+        ? { ...steady, deckId: previewing.deckId, index: previewing.index }
+        : steady,
+      preview: previewing !== null,
       onGoto: goto,
       onMoveSlide: moveSlide,
       versions
@@ -1559,10 +1637,18 @@ function App({
       state: steady,
       webStatuses: pages.statuses,
       versions,
-      navigation
+      navigation,
+      live: liveView
     },
+    onInfoVisible: setInfoVisible,
     deckPanel: { state: steady, onAction: dispatch, deckName: deck?.name, deckSettings },
-    notes: { decks, state: steady, sections },
+    notes: {
+      decks,
+      state: previewing
+        ? { ...steady, deckId: previewing.deckId, index: previewing.index, frozen: false }
+        : steady,
+      sections
+    },
     audio
   }
 

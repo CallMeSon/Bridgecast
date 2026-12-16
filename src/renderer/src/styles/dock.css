@@ -287,3 +287,47 @@
 [data-base-ui-inert] .dv-sash {
   pointer-events: none;
 }
+
+/* Slide strip: deck name and count in the free part of the tab row. One line high: what does not
+   fit wraps out of sight, so the count goes before the name is cut. */
+.dockview-theme-bridgecast .dock-acts:has(> .dock-info) {
+  position: relative;
+}
+.dockview-theme-bridgecast .dock-info {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  gap: 0 6px;
+  height: 18px;
+  padding: 0 8px;
+  overflow: hidden;
+  container-type: inline-size;
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-secondary);
+}
+.dockview-theme-bridgecast .dock-info > .dn {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dockview-theme-bridgecast .dock-info > .count {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+@container (max-width: 63px) {
+  .dockview-theme-bridgecast .dock-info > * {
+    display: none;
+  }
+}

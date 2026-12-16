@@ -102,9 +102,14 @@ There is no solid LIVE pill in the console or the Components page; LIVE is the b
 ## Consistency
 
 - One component, one look. Reuse it as it is; do not restyle it for one feature or one mode.
-- Selected and active states always use the accent colour.
+- Selected and active states always use the accent colour. One exception: in the Decks panel the
+  accent marks the deck on air; the previewed deck row or card is neutral (`bg-tertiary`, neutral
+  bar or ring) with the PREVIEW chip.
 - A different meaning is shown by a chip (a status badge), never by recolouring a control.
 - Persistent alerts reuse the one shared alert, `ui-v2/patterns/alert.tsx`. Do not add another.
+- Picture outlines have one meaning each. Solid accent: the audience sees this now. Dashed blue
+  (`utility-blue-500`, as Next): not on air, including the previewed slide. A previewed slide that
+  is also on air takes the solid accent. Buttons, switches and tabs keep the accent.
 
 ## Density
 
@@ -145,13 +150,13 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 
 ## Panel sizes
 
-A panel answers to its own size (container queries, or the Decks panel's `ResizeObserver`), never to the window's, so it looks the same docked and popped out. The sizes below are where a panel is still comfortable. They are not limits: dockview's docking minimums (240 px wide, Program 480 px) and the pop-out minimum (240 x 160) stay the only hard stops, and below the comfortable size a panel scrolls or drops secondary items. Cap the width of content that would stretch, never the width of the panel.
+A panel answers to its own size (container queries, or the Decks panel's `ResizeObserver`), never to the window's, so it looks the same docked and popped out. The sizes below are where a panel is still comfortable. They are not limits: dockview's docking minimums (240 px wide, Program 480 px, a cell with the Slide strip 140 px high) and the pop-out minimum (240 x 160) stay the only hard stops, and below the comfortable size a panel scrolls or drops secondary items. Cap the width of content that would stretch, never the width of the panel.
 
 | Panel | Comfortable from | Wide | Tall or narrow | Short |
 |---|---|---|---|---|
 | Program | 480 x 320 | monitor grows with the panel | monitor centred in the spare height | monitor shrinks before the transport |
 | Decks | 240 x 260 | from 640 px: Key visual in a column beside the list | Key visual below the list, picture at most 320 px wide; rows drop the thumbnail at 260 px and under | Key visual becomes one row |
-| Slide strip | 240 x 160 | one row, thumbnails at most 320 px; from 400 px high they wrap into rows of 240 px | one column when taller than wide | legend goes under 520 px wide |
+| Slide strip | 240 x 140 (also its hard minimum when docked) | one row, thumbnails at most 320 px; from 400 px high they wrap into rows of 240 px; no footer row: deck name and count sit in the tab row | one column when taller than wide | thumbnails stay at least 128 px wide, so number and chip fit; then the panel scrolls |
 | Info | 240 x 260 | stacked, content at most 560 px, centred; from 680 px wide and under 340 px high: picture left at the full height, name, hint and deck buttons right | deck buttons stack under 320 px | preview shrinks, then the panel scrolls |
 | Deck settings | 240 x 240 | controls fill the panel | labels and hints wrap | scrolls |
 | Notes | 240 x 160 | text at most 640 px | text wraps | scrolls |

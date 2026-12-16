@@ -419,13 +419,14 @@ export function hdmiStatusText(status: HdmiStatus | null, hdmi: HdmiSettings): s
 }
 
 /** Role of a thumbnail in the strip (frozen: the slide still on air while Freeze holds the output). */
-export type SlideRole = 'live' | 'frozen' | 'next' | 'pos'
+export type SlideRole = 'live' | 'frozen' | 'next' | 'pos' | 'preview'
 
 const ROLE_TEXT: Record<SlideRole, string> = {
   live: 'live',
   frozen: 'frozen',
   next: 'next',
-  pos: 'operator position'
+  pos: 'operator position',
+  preview: 'preview'
 }
 
 /** Accessible name of a thumbnail: number plus role, so a screen reader hears what is on air. */

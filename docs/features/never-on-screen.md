@@ -37,6 +37,7 @@
   - AC-000.28 (Windows) Given a web deck captured through the WebView2 helper, then the helper window is parked outside every display, so the mouse pointer can never be captured into the page. [manual: test-checklist › "Deck web di WebView2 (Windows, helper `web-bridge`)"]
   - AC-000.29 Given any output window, then only content is rendered: no slider, no video controls (each <video> is created without a controls attribute), no button or input; the hidden pre-capture box is 1×1, opacity 0 and ignores the pointer. [none]
   - AC-000.30 Given a slide is live, when the operator switches to another event tab, then the output keeps that live slide (setEvent never changes shown); the other event's decks are not taken by accident, only the operator position follows the new event. [auto: web › "switching event keeps the live web page on air"]
+  - AC-000.31 Given Preview is on (F-049), nothing shown in Preview is on any output. [auto: preview › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed"]
 - Code: src/renderer/src/OutputView.tsx, src/renderer/src/model.ts, src/renderer/src/components/SlideLayers.tsx, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/layers.ts, src/renderer/src/styles/output.css, src/renderer/src/stream.ts, src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/net-output.ts, src/main/web/webview2-backend.ts, src/shared/displays.ts
 - Tests:
   - src/renderer/src/model.test.ts

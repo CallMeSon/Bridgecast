@@ -17,6 +17,8 @@ interface Props {
   decks: DeckMeta[]
   state: ProgramState
   onGoto(index: number): void
+  /** Preview is on: `state` points at the previewed slide, which is marked instead of Next. */
+  preview?: boolean
   /** Per deck: bumped when its images may have been rewritten under the same names (web snapshot, edit, revert). */
   versions?: Record<string, number>
   /** Drag or Alt+Left/Right to reorder: move slide `from` to `to` within the current deck. */
@@ -28,6 +30,7 @@ interface ThumbProps {
   s: SlideMeta
   i: number
   role: SlideRole | undefined
+  preview: boolean
   current: boolean
   dragging: boolean
   over: boolean
@@ -49,6 +52,7 @@ const Thumb = memo(function Thumb({
   s,
   i,
   role,
+  preview,
   current,
   dragging,
   over,
@@ -78,7 +82,11 @@ const Thumb = memo(function Thumb({
         (s.hidden ? ', hidden' : '') +
         (s.clicks ? `, ${clicksText(s.clicks)}` : '')
       }
-      title="Click to go to this slide. Drag, or press Alt+←/→, to reorder."
+      title={
+        preview
+          ? 'Click to preview this slide. Drag, or press Alt+←/→, to reorder.'
+          : 'Click to go to this slide. Drag, or press Alt+←/→, to reorder.'
+      }
       onClick={() => onGoto(i)}
       onKeyDown={(e) => {
         if (!e.altKey) return
@@ -136,12 +144,25 @@ const Thumb = memo(function Thumb({
   )
 })
 
+function stripRole(
+  decks: DeckMeta[],
+  state: ProgramState,
+  deckId: string,
+  i: number,
+  preview: boolean
+): SlideRole | undefined {
+  const role = slideRole(decks, state, deckId, i)
+  if (!preview || role === 'live' || role === 'frozen') return role
+  return i === state.index ? 'preview' : undefined
+}
+
 export const Strip = memo(function Strip({
   decks,
   state,
   onGoto,
   onMoveSlide,
-  versions
+  versions,
+  preview = false
 }: Props): React.JSX.Element {
   useRenderCount('strip')
   const ref = useRef<HTMLElement>(null)
@@ -203,7 +224,8 @@ export const Strip = memo(function Strip({
               deck={deck}
               s={s}
               i={i}
-              role={slideRole(decks, state, deck.id, i)}
+              role={stripRole(decks, state, deck.id, i, preview)}
+              preview={preview}
               current={i === state.index}
               dragging={dragging === i}
               over={over === i}
@@ -215,27 +237,6 @@ export const Strip = memo(function Strip({
             />
           ))}
         </div>
-      </div>
-      <div className="sbar">
-        <span className="dn" title={deck.name}>
-          {deck.name}
-        </span>
-        <span className="count">
-          {deck.source === 'web'
-            ? 'Web page'
-            : `${deck.slides.length} ${deck.slides.length === 1 ? 'slide' : 'slides'}`}
-        </span>
-        {/* What each ring in the strip means. */}
-        <span className="legend" aria-hidden="true">
-          <span className="l">
-            <i />
-            Live on Program
-          </span>
-          <span className="n">
-            <i />
-            Next
-          </span>
-        </span>
       </div>
     </footer>
   )

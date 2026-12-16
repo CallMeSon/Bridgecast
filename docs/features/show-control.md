@@ -39,6 +39,7 @@
   - 2026-12-11 the transport sound controls are disabled, with a note, for PowerPoint decks (F-018)
   - 2026-12-11 for PowerPoint decks the transport sound controls give way to one note (F-018, owner request)
   - 2026-12-17 Freeze is an icon-only button (#103, owner approved)
+  - 2026-12-17 in Preview, Prev and Next move the preview and Put live follows Next (F-049)
   - 2026-12-11 sound that does not fit on the row collapses into the Sound popover; no space is left under the row (#89, owner request)
 
 
@@ -62,9 +63,10 @@
     slide n", "Audience sees the web page", "Audience sees black", "Audience sees the key visual"
     or "Audience sees the standby card"; while frozen it says ", held" after the slide or web
     page. [none]
-  - AC-002.11 Given the operator window, there is no separate Preview bus: Next and Prev act on
-    Program directly, the panel is Info (its content is titled Frozen while frozen), and the words are event,
-    deck, slide, Program (PGM), Next, Prev, Freeze, Black, KV, Cut, Fade. [none]
+  - AC-002.11 Given the operator window in Live, Next and Prev act on Program directly; Preview
+    (F-049) only browses until Put live. The panel is Info (its content is titled Frozen while
+    frozen), and the words are event, deck, slide, Program (PGM), Preview, Next, Prev, Freeze,
+    Black, KV, Cut, Fade. [none]
 - Code: src/shared/program.ts, src/renderer/src/components/program-copy.ts, src/renderer/src/components/Program.tsx, src/renderer/src/model.ts
 - Tests:
   - src/shared/program.test.ts
@@ -97,6 +99,8 @@
   - AC-003.10 Given focus is inside the output popover, every show key is ignored there (the
     popover owns its keys). [none]
   - AC-003.11 Given Ctrl, Alt or Meta is held, no Next or Prev action fires. [none]
+  - AC-003.12 Given Preview is on (F-049), Space and the arrows move the preview; PageDown and
+    PageUp still move the show. [auto: preview › "PageDown does not move the preview"]
 - Code: src/renderer/src/model.ts, src/renderer/src/App.tsx, src/shared/program.ts
 - Tests:
   - src/renderer/src/model.test.ts
@@ -315,6 +319,8 @@
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-17 the Up next panel is named Info (#103, owner approved)
+  - 2026-12-17 in Preview, Info shows the running show with its own Prev and Next (F-049)
+  - 2026-12-17, approved by owner: the Slide strip footer (deck name, count, legend) is removed; name and count show in the strip's tab row
 
 ### F-012 Errors name the problem and the recovery
 - Status: active
@@ -332,3 +338,41 @@
   - e2e/smoke.mjs › "the notice clears on the next successful action"
 - Manual: docs/test-checklist.md › "Persiapan"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+
+### F-049 Preview switch
+- Status: active
+- Area: operator / Decks, Program, Info, Slide strip
+- Acceptance:
+  - AC-049.1 Given any Program state, when any preview action except Put live runs, then no action is dispatched and `ProgramState` is unchanged. [auto: preview › "the take counter did not change while browsing"]
+  - AC-049.2 Given a fresh start, then the switch is first in the Decks panel, reads Live and Preview, and Live is selected. [auto: preview › "a fresh start has Live selected"]
+  - AC-049.3 Given a slide is on air, when Preview is selected, then the main panel is titled Preview and shows that slide, and Info shows the audience picture with Prev and Next. [auto: preview › "Preview titles the main panel Preview and shows the slide on air"]
+  - AC-049.4 Given Preview, when a deck in Decks or a slide in the Slide strip is clicked, then the previewed slide changes and the output frame and `take` do not. [auto: preview › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed"]
+  - AC-049.5 Given Preview, when Space, ArrowRight, ArrowLeft, D or N is pressed, then the preview moves and the show does not. [auto: preview › "Space, arrows, D and N move the preview and not the show"]
+  - AC-049.6 Given Preview, when PageDown is pressed, then the show advances once and the preview does not move. [auto: preview › "PageDown does not move the preview"]
+  - AC-049.7 Given Preview, when B, `.`, K or F is pressed, then it acts on the show as in Live (K is covered by the unit test). [auto: preview › "B, . and F act on the show in Preview"]
+  - AC-049.8 Given Preview and Bridgecast in the background, when a picked clicker key for Next is pressed, then the show advances and the preview does not move. [auto: preview › "a background clicker press advances the show, not the preview"]
+  - AC-049.9 Given Preview, when Next in Info is clicked, then the show advances and the preview does not move. [auto: preview › "Next in Info advances the show and not the preview"]
+  - AC-049.10 Given Preview on a slide that is not on air, when Put live is clicked, then that slide is on the output and the switch reads Live. [auto: preview › "Put live puts the slide on the output and the switch is back on Live"]
+  - AC-049.11 Given the previewed slide is on air and visible, then the button reads "On air" and is disabled. [auto: preview › "on the slide that is on air Put live reads On air and is disabled"]
+  - AC-049.12 Given Black, KV or Freeze is on, then Put live names what it will turn off, and one click leaves it off with the previewed slide on the output (KV is covered by the unit test). [auto: preview › "Put live names Black and Freeze, and one click turns both off"]
+  - AC-049.13 Given the previewed web page is not Ready, then the button is disabled and reads "Web page not ready". [auto: preview › "Put live is disabled for a web page that is not ready"]
+  - AC-049.14 Given Preview, then the shared alert names what the audience sees and offers Back to Live with no close button, and it stays with Decks, Slide strip and Info closed. [auto: preview › "the notice stays with Decks, Slide strip and Info closed"]
+  - AC-049.15 Given Preview and Info closed, popped out or a hidden tab, then the running show is in view in the main window with Prev and Next (automated for Info closed). [auto: preview › "with Info closed the running show is in a corner box with Prev and Next"]
+  - AC-049.16 Given Preview, when the switch or a Preview button was just clicked and Space is pressed, then Space acts once, on the preview, and does not press the button again. [auto: preview › "Space right after the switch or a Preview button acts once, on the preview"]
+  - AC-049.17 Given a layout saved before the panel was renamed, when the app starts, then it loads and the `up-next` panel is titled Info. [auto: preview › "a layout saved before the rename loads with the panel titled Info"]
+  - AC-049.18 Given the previewed slide cannot be drawn, then it reads "This slide can't be shown here." with Try again, and the output is unchanged. [auto: preview › "a slide that cannot be drawn says so and offers Try again"]
+  - AC-049.19 Given the previewed deck is deleted or another event is opened, then Preview shows a slide of a deck in the open event or returns to Live, and the output is unchanged by it. [auto: preview › "opening another event returns to Live"]
+  - AC-049.20 Given a previewed video slide, then its poster is shown, no `<video>` element is created for it and no sound starts. [auto: preview › "a previewed video slide is its poster with the duration and no <video> element"]
+  - AC-049.21 Given a previewed animated PowerPoint slide, then its picture is shown and no command reaches the slide show engine. [auto: preview › "previewing an animated PowerPoint deck opens nothing in the slide show engine"]
+  - AC-049.22 Given a previewed web deck that is not on air, then its snapshot is shown and no capture of the page is opened. [auto: preview › "a previewed web deck is its snapshot and opens no capture"]
+  - AC-049.23 Given OMT is running, when decks are browsed in Preview, then the network frames keep showing the live slide. [auto: preview › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed"]
+  - AC-049.24 Given a 1024x640 window in Preview, then the notice, Put live and Black are visible without scrolling. [auto: preview › "at 1024x640 the notice, Put live and Black are visible without scrolling"]
+  - AC-049.25 Given Preview, then the audience picture has the outline of the Program monitor, and a previewed slide that is not on air has the dashed blue outline of Next, in the main panel and in the Slide strip. [auto: preview › "a previewed slide that is not on air has the dashed outline, in the panel and the strip"]
+  - AC-049.26 Given Preview on a deck that is not on air, then its row has a neutral background and the live deck row keeps the accent. [auto: preview › "the previewed deck row is neutral and the live deck row keeps the accent"]
+- Code: src/renderer/src/preview.ts, src/renderer/src/components/PreviewViews.tsx, src/renderer/src/App.tsx, src/renderer/src/components/Program.tsx, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/Library.tsx, src/renderer/src/components/Strip.tsx, src/renderer/src/components/UpNext.tsx
+- Tests:
+  - src/renderer/src/preview.test.ts
+  - e2e/preview.mjs › "Space, arrows, D and N move the preview and not the show"
+  - e2e/preview.mjs › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed"
+- Manual: docs/test-checklist.md › "Persiapan"
+- Spec: docs/superpowers/specs/2026-12-16-check-mode-design.md

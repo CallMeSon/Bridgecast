@@ -115,6 +115,8 @@
 - Status: active
 - Area: operator / header
 - Acceptance:
+  - AC-042.14 Given Preview is on (F-049), a background clicker key drives the show, never the
+    preview. [auto: preview › "a background clicker press advances the show, not the preview"]
   - AC-042.1 Given the clicker is on by default, then the chip starts with aria-pressed true. [auto: smoke › "clicker chip starts on"]
   - AC-042.2 Given the chip, when it is clicked once, then the clicker turns off: aria-pressed
     false and data-state "off". [auto: smoke › "one click on the clicker chip turns the clicker off"]

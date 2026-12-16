@@ -42,6 +42,7 @@ import {
 import { rebaselineAfterResize } from './resize'
 import {
   dropPlan,
+  minHeightOf,
   narrowMerge,
   narrowRestore,
   setTimeline,
@@ -136,6 +137,20 @@ function growProgram(api: DockviewApi): void {
   } catch (e) {
     console.warn('Program priority tweak skipped', e)
   }
+}
+
+// dockview takes a cell's minimum from its active tab: the strip's limit has to hold for the
+// whole cell, or a saved layout or a tab switch would cut the thumbnails.
+function keepMinHeights(api: DockviewApi): void {
+  let changed = false
+  for (const group of api.groups) {
+    if (group.api.location.type !== 'grid') continue
+    const minimumHeight = minHeightOf(group.panels.map((p) => p.id))
+    if (group.minimumHeight === minimumHeight) continue
+    group.api.setConstraints({ minimumHeight })
+    changed = true
+  }
+  if (changed) api.layout(api.width, api.height, true)
 }
 
 interface Rules {
@@ -626,6 +641,7 @@ export const DockArea = memo(function DockArea({
         // An apply in progress is a template already (repairLayout).
         if (state.ready && state.pending === 0) keepRules(api, state.rules)
         growProgram(api)
+        keepMinHeights(api)
         reportOpenPanels()
         changed()
         state.layoutListeners.forEach((cb) => cb())

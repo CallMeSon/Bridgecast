@@ -138,7 +138,8 @@
   - AC-043.27 Given a closed panel reopened or a pop-out docked back, then it returns to its side
     and cell at its last size. [none]
   - AC-043.28 Given the dividers, then they stop at a side column of 240 px, a Program of 480 px
-    and a side cell or bottom row of 120 px. [none]
+    and a side cell or bottom row of 120 px; a cell that holds the Slide strip, alone or as a tab,
+    stops at 140 px, and a layout saved with a lower strip opens at that height. [none]
   - AC-043.29 Given the main window, then it is at least 800×640; below 960 px the right column's
     panels join the left column as tabs row by row and go back at their old width when it is wide
     again. [none]
@@ -156,6 +157,7 @@
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:
+  - 2026-12-17, approved by owner: the Slide strip cell has a minimum height of 140 px, and the strip has no footer row (deck name and count are in its tab row, no legend) (#103)
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
   - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
   - 2026-12-11 four templates with one-side variants (T5 removed, loads as T4); empty cells, columns and bottom row collapse; bottom row moves by drop; close and pop-out return to the last side and size; minimum sizes; narrow window merges the right column into the left; approved by owner
