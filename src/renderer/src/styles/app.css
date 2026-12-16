@@ -963,13 +963,15 @@ main {
   color: var(--color-text-secondary);
 }
 .deck.live,
-.deck.frozen {
+.deck.frozen,
+.deck.preview {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 /* e2e/layout.mjs: the live row's secondary text is --text-2. */
 .deck.live .sub,
 .deck.frozen .sub,
+.deck.preview .sub,
 .deck.live .meta,
 .deck.frozen .meta,
 .deck.live .n,
@@ -1445,7 +1447,8 @@ main {
 }
 /* After the current rule: the live card is usually the current one too. */
 .decks[data-view='grid'] .deck.live,
-.decks[data-view='grid'] .deck.frozen {
+.decks[data-view='grid'] .deck.frozen,
+.decks[data-view='grid'] .deck.preview {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
 .decks[data-view='grid'] .deck-row.has-warning {
@@ -1622,7 +1625,8 @@ main {
 }
 /* Rings are overlays, so the slide keeps an exact canvas-aspect box (no black slivers). */
 .screen::after,
-.next-card .slide::after {
+.next-card .slide::after,
+.preview-picture::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -1633,13 +1637,18 @@ main {
 .next-card .slide::after {
   border-color: var(--color-border-primary);
 }
-.program[data-state='live'] .screen::after {
+.program[data-state='live'] .screen::after,
+.next-card[data-live='live'] .slide::after,
+.preview-picture[data-on-air]::after {
   border: 2px solid var(--color-border-brand);
 }
-.program[data-state='frozen'] .screen::after {
+.program[data-state='frozen'] .screen::after,
+.next-card[data-live='frozen'] .slide::after,
+.preview-picture:not([data-on-air])::after {
   border: 2px dashed var(--color-utility-blue-500);
 }
-.program:is([data-state='black'], [data-state='kv']) .screen::after {
+.program:is([data-state='black'], [data-state='kv']) .screen::after,
+.next-card:is([data-live='black'], [data-live='kv']) .slide::after {
   border: 2px solid var(--color-border-secondary);
 }
 .screen .pgm-layer {
@@ -2104,7 +2113,7 @@ footer .empty {
 .th[data-role='frozen'] .im::after {
   box-shadow: inset 0 0 0 2px var(--tally);
 }
-.th[data-role='next'] .im::after {
+.th:is([data-role='next'], [data-role='preview']) .im::after {
   box-shadow: inset 0 0 0 2px var(--next-ring);
 }
 .th[data-role='pos'] .im::after {
@@ -2268,7 +2277,7 @@ footer .empty {
   }
 }
 
-[data-testid='strip'] .th[data-role='next'] .im::after {
+[data-testid='strip'] .th:is([data-role='next'], [data-role='preview']) .im::after {
   border: 2px dashed var(--color-utility-blue-500);
   box-shadow: none;
 }
@@ -3108,4 +3117,62 @@ button > svg,
 /* Layouts dialog: the text is short. */
 .layout-dialog .layout-message {
   margin: 0;
+}
+
+/* Preview switch. The previewed slide lies over the Program monitor, which keeps running
+   underneath at opacity 0 (not hidden: its video, capture and ready gate must not stop). */
+.decks-switch {
+  flex: none;
+  padding: 8px 12px 0;
+}
+.program[data-preview] .pgm-stack {
+  position: relative;
+}
+.program[data-preview] .screen {
+  opacity: 0;
+  pointer-events: none;
+}
+.preview-picture {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--letterbox);
+}
+.preview-picture::after {
+  z-index: 1;
+}
+.preview-picture .slide,
+.preview-picture .preview-thumb,
+.preview-picture .preview-layer,
+.preview-picture .preview-layer img,
+.preview-picture .preview-layer .pdf-box,
+.preview-picture .preview-layer canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.preview-picture .preview-layer[data-state='pending'],
+.preview-picture .preview-layer .pdf-tile {
+  opacity: 0;
+}
+.preview-corner {
+  width: 11rem;
+  max-width: 45%;
+}
+.preview-corner .up-next-preview {
+  --up-next-w: 100%;
+}
+.preview-corner .up-next-preview .slide {
+  position: relative;
+  width: 100%;
+}
+.preview-corner .up-next-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
 }

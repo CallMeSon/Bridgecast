@@ -2,6 +2,7 @@
 // stay memoised, so a context change re-renders only what its own props changed.
 import {
   useCallback,
+  useEffect,
   useMemo,
   useSyncExternalStore,
   type ComponentType,
@@ -46,8 +47,18 @@ function StripPanel(): React.JSX.Element {
   )
 }
 
-function UpNextPanel(): React.JSX.Element {
-  return <UpNext {...useConsole().upNext} />
+function UpNextPanel({ api }: IDockviewPanelProps): React.JSX.Element {
+  const { upNext, onInfoVisible } = useConsole()
+  useEffect(() => {
+    const report = (): void => onInfoVisible(api.isVisible && api.location.type !== 'popout')
+    report()
+    const subs = [api.onDidVisibilityChange(report), api.onDidLocationChange(report)]
+    return () => {
+      subs.forEach((s) => s.dispose())
+      onInfoVisible(false)
+    }
+  }, [api, onInfoVisible])
+  return <UpNext {...upNext} />
 }
 
 function DeckSettingsPanel(): React.JSX.Element {

@@ -15,6 +15,8 @@ export interface ConsoleProps {
   stageNotices: ReactNode
   strip: ComponentProps<typeof Strip>
   upNext: ComponentProps<typeof UpNext>
+  /** Info is on screen in the main window (open, the active tab, not popped out). */
+  onInfoVisible(visible: boolean): void
   deckPanel: ComponentProps<typeof DeckPanel>
   notes: ComponentProps<typeof NotesPanel>
   audio: Omit<ComponentProps<typeof AudioMixer>, 'active'>

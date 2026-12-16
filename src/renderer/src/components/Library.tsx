@@ -1,3 +1,4 @@
+import { Segmented } from './Segmented'
 import { pptOwnsSound, pptSoundNote } from '../../../shared/audio-levels'
 import { useRenderCount } from '../render-count'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
@@ -98,6 +99,8 @@ interface Props {
   /** Same action as the K shortcut: shows or hides the KV. */
   onToggleKv(): void
   onSelectDeck(deckId: string): void
+  /** The Live / Preview switch. `deckId` is the previewed deck, null in Live. */
+  preview: { deckId: string | null; available: boolean; onChange(on: boolean): void }
   onDismissImport(id: string): void
   /** One-time import warnings keyed by deck id, kept in memory until closed. */
   deckWarnings?: Record<string, string>
@@ -391,6 +394,11 @@ function DeckTile({ deck }: { deck: DeckMeta }): React.JSX.Element {
     </Tile>
   )
 }
+
+const MODES = [
+  { value: 'live', label: 'Live' },
+  { value: 'preview', label: 'Preview' }
+] as const
 
 const WEB_BADGE: Record<WebChipKind, 'loading' | 'ready' | 'error' | 'hold'> = {
   loading: 'loading',
@@ -1024,6 +1032,16 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
       data-kv={kv.kv}
       style={{ '--decks-min': `${kv.listMin}px` } as React.CSSProperties}
     >
+      <div className="decks-switch" title={p.preview.available ? undefined : 'Add a deck first'}>
+        <Segmented
+          label="Live or Preview"
+          testId="preview-switch"
+          value={p.preview.deckId === null ? 'live' : 'preview'}
+          options={MODES}
+          disabled={!p.preview.available}
+          onChange={(v) => p.preview.onChange(v === 'preview')}
+        />
+      </div>
       {!empty && (
         <ToolbarRow label="Decks toolbar" className="decks-bar">
           <span className="decks-count" data-testid="decks-count">
@@ -1231,13 +1249,14 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   'deck' +
                   (p.live?.deckId === d.id ? ' live' : '') +
                   (p.frozen?.deckId === d.id ? ' frozen' : '') +
+                  (p.preview.deckId === d.id ? ' preview' : '') +
                   (dragging === i ? ' dragging' : '') +
                   (over === i ? ' over' : '')
                 }
                 data-deck-id={d.id}
                 draggable
                 aria-current={d.id === p.currentDeckId ? 'true' : undefined}
-                title="Click to take this deck live. Drag, or press Alt+↑/↓, to reorder. F2 or right-click to rename or remove."
+                title={`Click to ${p.preview.deckId === null ? 'take this deck live' : 'preview this deck'}. Drag, or press Alt+↑/↓, to reorder. F2 or right-click to rename or remove.`}
                 onClick={() => p.onSelectDeck(d.id)}
                 onKeyDown={(e) => {
                   if (altMove(e, i) || e.key !== 'F2') return
@@ -1268,7 +1287,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   )}
                   <DeckSoundMark audio={d.audio} />
                 </span>
-                {d.source === 'web' ? (
+                {p.preview.deckId === d.id && !tag ? (
+                  <StatusBadge status="preview" size="sm" className="stag" />
+                ) : d.source === 'web' ? (
                   <WebEnd tag={end?.tag ?? null} chip={end?.chip ?? null} view={view} />
                 ) : tag ? (
                   <DeckTag kind={tag} view={view} />

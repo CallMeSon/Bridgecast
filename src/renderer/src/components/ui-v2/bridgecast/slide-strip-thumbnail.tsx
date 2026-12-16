@@ -18,7 +18,7 @@ export function SlideStripThumbnail({
   overlays
 }: SlideStripThumbnailProps): ReactElement {
   const status =
-    role === 'live' ? 'live' : role === 'next' ? 'next' : role === 'frozen' ? 'frozen' : null
+    role === 'live' || role === 'next' || role === 'frozen' || role === 'preview' ? role : null
 
   return (
     <div className="im">

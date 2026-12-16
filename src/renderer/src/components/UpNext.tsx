@@ -10,6 +10,7 @@ import { EndCard, VideoMark } from './Slide'
 import { SlideLayers } from './SlideLayers'
 import { UpNextCard } from './ui-v2/bridgecast'
 import { StatusBadge } from './ui-v2/status-badge'
+import { LiveView, type LiveViewProps } from './PreviewViews'
 
 /** The Info panel: what Next takes (also while frozen), then deck navigation. */
 export const UpNext = memo(function UpNext({
@@ -18,8 +19,11 @@ export const UpNext = memo(function UpNext({
   state,
   webStatuses,
   versions,
-  navigation
+  navigation,
+  live = null
 }: {
+  /** Set while the Preview switch is on: the panel shows the running show instead of Next. */
+  live?: LiveViewProps | null
   decks: DeckMeta[]
   sections: SectionMeta[]
   state: ProgramState
@@ -126,6 +130,18 @@ export const UpNext = memo(function UpNext({
       nextPos = ''
     }
     cap = webText
+  }
+
+  if (live) {
+    return (
+      <aside className="right side-panel up-next-panel" aria-label="Info" data-testid="right-panel">
+        <section className="up-next-section" aria-label="Live">
+          <div className="sb up-next">
+            <LiveView {...live} />
+          </div>
+        </section>
+      </aside>
+    )
   }
 
   return (

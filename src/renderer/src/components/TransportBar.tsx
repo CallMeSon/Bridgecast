@@ -72,7 +72,8 @@ export function TransportBar({
   liveSound,
   liveDeckName,
   onSetLiveSound,
-  onAction
+  onAction,
+  preview
 }: {
   state: ProgramState
   deck: DeckMeta | null
@@ -97,6 +98,16 @@ export function TransportBar({
   liveDeckName: string | null
   onSetLiveSound(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
   onAction(a: Action): void
+  /** Preview is on: Prev, the position and Next belong to it, and Put live appears. */
+  preview?: {
+    index: number
+    canPrev: boolean
+    canNext: boolean
+    onPrev(): void
+    onNext(): void
+    putLive: { label: string; disabled: boolean }
+    onPutLive(): void
+  }
 }): React.JSX.Element {
   const compact = useDensity() === 'compact'
   const barRef = useRef<HTMLDivElement>(null)
@@ -132,7 +143,9 @@ export function TransportBar({
     return () => window.clearTimeout(t)
   }, [state.black])
 
-  const [cur, total] = deck ? positionParts(state.index, deck.slides.length) : ['00', '00']
+  const [cur, total] = deck
+    ? positionParts(preview?.index ?? state.index, deck.slides.length)
+    : ['00', '00']
   const tight = compact || (barWidth > 0 && barWidth < TIGHT_BAR_MAX_W)
   // Neither width depends on the choice made here, so it cannot flicker at the threshold.
   const narrowSound =
@@ -211,9 +224,9 @@ export function TransportBar({
           iconLeading={ArrowLeft}
           aria-label="Previous slide"
           tooltip="Previous (←)"
-          isDisabled={!canPrev}
+          isDisabled={!(preview ? preview.canPrev : canPrev)}
           onPressStart={headerPressStart}
-          onPress={headerPress(() => onAction({ type: 'prev' }))}
+          onPress={headerPress(preview ? preview.onPrev : () => onAction({ type: 'prev' }))}
         />
 
         {deck?.source !== 'web' && (
@@ -246,10 +259,27 @@ export function TransportBar({
           iconLeading={ArrowRight}
           aria-label="Next slide"
           tooltip="Next (Space or →)"
-          isDisabled={!canNext}
+          isDisabled={!(preview ? preview.canNext : canNext)}
           onPressStart={headerPressStart}
-          onPress={headerPress(() => onAction({ type: 'next' }))}
+          onPress={headerPress(preview ? preview.onNext : () => onAction({ type: 'next' }))}
         />
+
+        {preview && (
+          <>
+            {/* Next and Put live are both primary: the divider keeps a quick press on Next off it. */}
+            <span className="mx-1.5 h-5 w-px flex-none bg-border-secondary" aria-hidden="true" />
+            <Button
+              size={btnSize}
+              color="primary"
+              isDisabled={preview.putLive.disabled}
+              data-testid="put-live"
+              onPressStart={headerPressStart}
+              onPress={headerPress(preview.onPutLive)}
+            >
+              {preview.putLive.label}
+            </Button>
+          </>
+        )}
 
         <span
           className={cx('h-5 w-px flex-none bg-border-secondary', !tight && 'mx-0.5')}
