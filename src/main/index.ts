@@ -565,8 +565,6 @@ function registerIpc(
   // A folder of page-NN.png / page-NN.mp4 goes through the same queue.
   // Both the "Add files" dialog and drag and drop end up here.
   const jobEvent = new Map<string, string>()
-  // Import warnings (missing fonts): reported with the finished row.
-  const importWarnings = new Map<string, string>()
   // Re-exports of edited decks (Edit in PowerPoint, Revert) wait in the same queue: PowerPoint
   // runs one job at a time. Their result goes to the editor, not to the library list.
   const exportJobs = new Map<
@@ -634,15 +632,22 @@ function registerIpc(
       }
       const out = tempDir()
       try {
-        const deck = await importPptx(job.path, out, IMPORT_WIDTH)
+        const fakeImport = process.env['PPT_OUTPUT_DUMP']
+          ? (
+              globalThis as {
+                __pptFakeImportPptx?: typeof importPptx
+              }
+            ).__pptFakeImportPptx
+          : undefined
+        const deck = await (fakeImport ?? importPptx)(job.path, out, IMPORT_WIDTH)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
         await lib.addDeck(eventId, {
           ...deck,
           source: 'pptx',
-          playback: defaultPlayback('pptx', deck.isStatic)
+          playback: defaultPlayback('pptx', deck.isStatic),
+          ...(deck.warning ? { importWarning: deck.warning } : {})
         })
         state.refresh()
-        if (deck.warning) importWarnings.set(job.id, deck.warning)
       } finally {
         fs.rmSync(out, { recursive: true, force: true })
       }
@@ -655,15 +660,12 @@ function registerIpc(
         return
       }
       if (status !== 'busy') jobEvent.delete(job.id)
-      const warning = status === 'done' ? importWarnings.get(job.id) : undefined
-      if (status !== 'busy') importWarnings.delete(job.id)
       progress({
         id: job.id,
         name: job.name,
         percent: status === 'busy' ? 10 : 100,
         status,
-        ...(error ? { message: error.message } : {}),
-        ...(warning ? { message: warning } : {})
+        ...(error ? { message: error.message } : {})
       })
     }
   )
@@ -984,6 +986,11 @@ function registerIpc(
     const deck = lib.setDeckAudio(eventId, deckId, audio)
     state.refresh()
     return deck
+  })
+  handle(Invoke.decksClearWarning, (eventId, deckId) => {
+    assertString(eventId, 'Event ID')
+    assertString(deckId, 'Deck ID')
+    return lib.clearDeckWarning(eventId, deckId)
   })
   handle(Invoke.eventsSetCanvas, (eventId, canvas) => {
     assertString(eventId, 'Event ID')

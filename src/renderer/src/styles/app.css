@@ -1003,6 +1003,44 @@ main {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
+/* Saved import warning under a deck row or card: own strip below .deck so it never crowds
+   the LIVE badge or .deck-more, and keeps the deck's highlight bar / card ring unified. */
+.decks[data-view='list'] .deck-row.has-warning > .deck-more {
+  top: 13px;
+  transform: none;
+}
+.deck-warn-wrap {
+  display: flex;
+  align-items: center;
+  padding: 0 32px 6px 92px;
+  margin-top: -2px;
+}
+.decks[data-view='list'] .deck-row:has(> .deck[aria-current='true']) .deck-warn-wrap {
+  background: var(--color-bg-tertiary);
+  box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
+}
+.decks[data-view='list'] .deck-row:has(> .deck.live) .deck-warn-wrap,
+.decks[data-view='list'] .deck-row:has(> .deck.frozen) .deck-warn-wrap {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.deck-warn-btn {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+.deck-warn-btn:hover {
+  filter: brightness(0.96);
+}
+.deck-warn-btn:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
 /* Row status: the tag, web chip and row-end sit at the right of the second line. */
 .deck > .row-end,
 .deck > .stag,
@@ -1284,6 +1322,9 @@ main {
   .decks[data-view='list'] .deck.confirm > .tile {
     display: none;
   }
+  .decks[data-view='list'] .deck-warn-wrap {
+    padding: 0 32px 6px 16px;
+  }
 }
 
 /* Grid view C: 16:9 cards, name and meta below, the status over the thumbnail.
@@ -1349,6 +1390,31 @@ main {
 .decks[data-view='grid'] .deck.frozen {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+.decks[data-view='grid'] .deck-row.has-warning {
+  border-radius: var(--radius-lg);
+}
+.decks[data-view='grid'] .deck-row.has-warning > .deck {
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.decks[data-view='grid'] .deck-row.has-warning:has(> .deck[aria-current='true']) {
+  background: var(--color-bg-tertiary);
+  box-shadow: inset 0 0 0 2px var(--color-fg-quaternary);
+}
+.decks[data-view='grid'] .deck-row.has-warning:has(> .deck.live),
+.decks[data-view='grid'] .deck-row.has-warning:has(> .deck.frozen) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.decks[data-view='grid'] .deck-row.has-warning > .deck[aria-current='true'],
+.decks[data-view='grid'] .deck-row.has-warning > .deck.live,
+.decks[data-view='grid'] .deck-row.has-warning > .deck.frozen {
+  background: transparent;
+  box-shadow: none;
+}
+.decks[data-view='grid'] .deck-warn-wrap {
+  padding: 0 6px 6px;
+  margin-top: 0;
+}
 .decks[data-view='grid'] .section-row,
 .decks[data-view='grid'] .empty-lib,
 .decks[data-view='grid'] > .deck.busy,
@@ -1395,6 +1461,14 @@ main {
     transform: translateY(-50%);
     background: none;
     box-shadow: none;
+  }
+  .decks[data-view='grid'] .deck-row.has-warning > .deck-more {
+    top: 13px;
+    transform: none;
+  }
+  .decks[data-view='grid'] .deck-warn-wrap {
+    padding: 0 32px 6px 8px;
+    margin-top: -2px;
   }
 }
 

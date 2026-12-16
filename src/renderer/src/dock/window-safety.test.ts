@@ -12,6 +12,7 @@ const FILES = [
     'Strip',
     'DeckSettings',
     'DeckSound',
+    'DeckWarning',
     'LiveDeckSound',
     'Controls',
     'UpNext',

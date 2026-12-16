@@ -3719,6 +3719,83 @@ try {
     `no console errors${relevant.length ? ': ' + relevant.join(' | ') : ''}`
   )
 
+  // Import warning on the deck (fake LibreOffice font warning through the real import queue):
+  // saved on the deck, shown on list row and grid card with no extra row below the list,
+  // survives a restart, and goes away for good when dismissed.
+  const firstEv = (await win.evaluate(() => window.api.listEvents()))[0]
+  await win.locator('[role=tab]', { hasText: firstEv.name }).first().click()
+  await win.locator('[role=tab][aria-selected=true]', { hasText: firstEv.name }).waitFor()
+  const warnMsg =
+    'This deck uses fonts that are not installed: Calibri, Segoe UI. The layout may shift. Install them, or the metric-compatible Carlito, Caladea or Liberation fonts.'
+  const warnFixture = path.join(root, 'fixtures/video-deck/page-01.png')
+  const fakePptx = path.join(userData, 'Font Warning Deck.pptx')
+  fs.writeFileSync(fakePptx, 'fake-pptx')
+  await app.evaluate(
+    (_e, { png, msg }) => {
+      globalThis.__pptFakeImportPptx = async (file, outDir) => {
+        const fsMod = await import('node:fs')
+        const pathMod = await import('node:path')
+        fsMod.mkdirSync(outDir, { recursive: true })
+        const slidePng = pathMod.join(outDir, '001.png')
+        fsMod.copyFileSync(png, slidePng)
+        return {
+          name: pathMod.basename(file).replace(/\.pptx$/i, ''),
+          width: 640,
+          height: 360,
+          slides: [{ pngPath: slidePng, notes: '' }],
+          pdfPath: '',
+          isStatic: true,
+          sourcePath: file,
+          warning: msg
+        }
+      }
+    },
+    { png: warnFixture, msg: warnMsg }
+  )
+  await win.evaluate(async (file) => {
+    const { eventId } = await window.api.getSession()
+    await window.api.importDecks(eventId, [{ id: 'e2e-warn-pptx', path: file }])
+  }, fakePptx)
+  const warnRow = win.locator('.deck-row', {
+    has: win.locator('.name', { hasText: /^Font Warning Deck$/ })
+  })
+  await warnRow.waitFor({ timeout: 30_000 })
+  await app.evaluate(() => {
+    delete globalThis.__pptFakeImportPptx
+  })
+  const warnDeckId = await warnRow.locator('.deck').getAttribute('data-deck-id')
+  check(
+    (await win.getByTestId('import-error').count()) === 0,
+    'an import warning creates no extra error row below the deck list'
+  )
+  const warnBtn = warnRow.getByTestId('deck-warning')
+  await warnBtn.waitFor({ timeout: 5000 })
+  check(
+    (await warnBtn.innerText()).includes('Check fonts'),
+    'the deck list row shows the warning icon and short text',
+    await warnBtn.innerText()
+  )
+  await win.locator('[aria-label="Grid view"]').click()
+  await win.locator('[data-testid=decks][data-view=grid]').waitFor()
+  await warnBtn.scrollIntoViewIfNeeded()
+  check(
+    (await warnBtn.isVisible()) && (await warnBtn.innerText()).includes('Check fonts'),
+    'the deck grid card shows the warning icon and short text'
+  )
+  await win.locator('[aria-label="List view"]').click()
+  await win.locator('[data-testid=decks][data-view=list]').waitFor()
+  await warnBtn.click()
+  const warnPop = win.getByTestId('deck-warning-popover')
+  await warnPop.waitFor({ timeout: 4000 })
+  check(
+    (await warnPop.getByTestId('deck-warning-message').innerText()).includes('Calibri, Segoe UI') &&
+      (await warnPop.getByTestId('deck-warning-dismiss').isVisible()) &&
+      !(await warnRow.locator('.deck.live').count()),
+    'clicking the warning shows the full message and Dismiss without taking the deck live'
+  )
+  await win.keyboard.press('Escape')
+  await warnPop.waitFor({ state: 'detached' })
+
   // Mute and the audio device persist across an app restart (same user data
   // folder). A real output device is chosen when this machine has one, else a
   // saved device that is not connected.
@@ -3769,6 +3846,28 @@ try {
         ? !/^Default \((Windows|system)\)$/.test(dev2Text)
         : dev2Text === 'Saved device (not connected)'),
     `the saved audio device is still selected after restarting the app (${JSON.stringify(dev2Text)})`
+  )
+  await win2.keyboard.press('Escape')
+  const warnRow2 = win2.locator('.deck-row', {
+    has: win2.locator('.name', { hasText: /^Font Warning Deck$/ })
+  })
+  const warnBtn2 = warnRow2.getByTestId('deck-warning')
+  await warnBtn2.waitFor({ timeout: 5000 })
+  check(
+    (await warnBtn2.innerText()).includes('Check fonts'),
+    'the deck import warning survives an app restart'
+  )
+  await warnBtn2.click()
+  const warnPop2 = win2.getByTestId('deck-warning-popover')
+  await warnPop2.waitFor({ timeout: 4000 })
+  await warnPop2.getByTestId('deck-warning-dismiss').click()
+  await warnBtn2.waitFor({ state: 'detached', timeout: 5000 })
+  const savedAfterDismiss = JSON.parse(
+    fs.readFileSync(path.join(userData, 'decks', warnDeckId, 'deck.json'), 'utf8')
+  )
+  check(
+    !('importWarning' in savedAfterDismiss),
+    'dismissing the warning removes it from the deck and from deck.json'
   )
 } catch (e) {
   failed = true

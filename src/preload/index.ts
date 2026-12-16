@@ -68,6 +68,7 @@ const api: Api = {
   renameDeck: (eventId, deckId, name) => invoke(Invoke.decksRename, eventId, deckId, name),
   setDeckFit: (eventId, deckId, fit) => invoke(Invoke.decksSetFit, eventId, deckId, fit),
   setDeckAudio: (eventId, deckId, audio) => invoke(Invoke.decksSetAudio, eventId, deckId, audio),
+  clearDeckWarning: (eventId, deckId) => invoke(Invoke.decksClearWarning, eventId, deckId),
   setEventCanvas: (eventId, canvas) => invoke(Invoke.eventsSetCanvas, eventId, canvas),
   setDefaultCanvas: (canvas) => invoke(Invoke.canvasSetDefault, canvas),
   setImportFormat: (format) => invoke(Invoke.importSetFormat, format),

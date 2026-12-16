@@ -316,12 +316,7 @@ function App({
       .then(setUpdate)
       .catch(() => undefined)
     const offProgress = api.onImportProgress((p) => {
-      // A finished import with a message is a warning (missing fonts): keep its row until dismissed.
-      upsertImport(
-        p.status === 'done' && p.message
-          ? { ...p, status: 'error', meta: 'Imported, check the fonts' }
-          : p
-      )
+      upsertImport(p)
       if (p.status === 'done') reloadDecks(eventRef.current).catch((e) => reportError(p.name, e))
     })
     ;(async () => {
@@ -385,6 +380,17 @@ function App({
   const dismissImport = useCallback(
     (id: string) => setImports((xs) => xs.filter((x) => x.id !== id)),
     []
+  )
+  const dismissDeckWarning = useCallback(
+    (deckId: string) => {
+      const ev = eventRef.current
+      if (!ev) return
+      void api.clearDeckWarning(ev, deckId).then(
+        (deck) => setDecks((list) => list.map((d) => (d.id === deck.id ? deck : d))),
+        (e) => setActionError(errorMessage(e))
+      )
+    },
+    [api]
   )
   // Everything but the zoom, for the subtrees that do not draw it: a pan or zoom leaves it as is.
   const steady = useStable<ProgramState>({ ...program, zoom: ZOOM_OFF })
@@ -1476,6 +1482,7 @@ function App({
       onToggleKv: toggleKv,
       onSelectDeck: selectDeck,
       onDismissImport: dismissImport,
+      onDismissWarning: dismissDeckWarning,
       onFiles: importFiles,
       engineName: engineName(slideshow.status.engine),
       onMoveItem: moveListItem,
