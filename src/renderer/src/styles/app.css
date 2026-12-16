@@ -1005,6 +1005,11 @@ main {
 }
 /* Saved import warning under a deck row or card: own strip below .deck so it never crowds
    the LIVE badge or .deck-more, and keeps the deck's highlight bar / card ring unified. */
+.decks[data-view='list'] .deck-row.has-warning > .deck {
+  height: 50px;
+  min-height: 50px;
+  padding-bottom: 6px;
+}
 .decks[data-view='list'] .deck-row.has-warning > .deck-more {
   top: 13px;
   transform: none;
@@ -1013,16 +1018,21 @@ main {
   display: flex;
   align-items: center;
   padding: 0 32px 6px 92px;
-  margin-top: -2px;
 }
-.decks[data-view='list'] .deck-row:has(> .deck[aria-current='true']) .deck-warn-wrap {
+.decks[data-view='list'] .deck-row.has-warning:has(> .deck[aria-current='true']) {
   background: var(--color-bg-tertiary);
   box-shadow: inset 3px 0 0 var(--color-fg-quaternary);
 }
-.decks[data-view='list'] .deck-row:has(> .deck.live) .deck-warn-wrap,
-.decks[data-view='list'] .deck-row:has(> .deck.frozen) .deck-warn-wrap {
+.decks[data-view='list'] .deck-row.has-warning:has(> .deck.live),
+.decks[data-view='list'] .deck-row.has-warning:has(> .deck.frozen) {
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
+}
+.decks[data-view='list'] .deck-row.has-warning > .deck[aria-current='true'],
+.decks[data-view='list'] .deck-row.has-warning > .deck.live,
+.decks[data-view='list'] .deck-row.has-warning > .deck.frozen {
+  background: transparent;
+  box-shadow: none;
 }
 .deck-warn-btn {
   display: inline-flex;
@@ -1413,7 +1423,6 @@ main {
 }
 .decks[data-view='grid'] .deck-warn-wrap {
   padding: 0 6px 6px;
-  margin-top: 0;
 }
 .decks[data-view='grid'] .section-row,
 .decks[data-view='grid'] .empty-lib,
@@ -1462,13 +1471,15 @@ main {
     background: none;
     box-shadow: none;
   }
+  .decks[data-view='grid'] .deck-row.has-warning > .deck {
+    padding-bottom: 6px;
+  }
   .decks[data-view='grid'] .deck-row.has-warning > .deck-more {
     top: 13px;
     transform: none;
   }
   .decks[data-view='grid'] .deck-warn-wrap {
     padding: 0 32px 6px 8px;
-    margin-top: -2px;
   }
 }
 
