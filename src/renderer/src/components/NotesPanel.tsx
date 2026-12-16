@@ -25,9 +25,7 @@ export const NotesPanel = memo(function NotesPanel({
       <div className="notes panel-body gap-3">
         {paragraphs.length > 0 ? (
           <>
-            <span className="text-xs text-tertiary">
-              Notes for <span className="font-semibold text-secondary">Slide {index + 1}</span>
-            </span>
+            <span className="text-xs font-semibold text-tertiary">Slide {index + 1}</span>
             <div className="flex flex-col gap-2.5">
               {paragraphs.map((p, i) => (
                 <p key={i} className="m-0 text-sm text-secondary">

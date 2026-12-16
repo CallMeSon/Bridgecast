@@ -175,6 +175,8 @@
     format is not supported. Choose a PNG, JPG, or WebP image.". [auto: smoke › "a non-image KV is refused with an inline error"]
   - AC-006.11 Given a deck set to Stretch, the KV on air still draws Fit. [auto: smoke › "KV on: the top layer is data-fit"]
   - AC-006.12 Given a short Decks panel, the Key visual is one row and the deck list keeps at least one full row or card. [none]
+  - AC-006.13 Given a Decks panel at least 640 px wide and 200 px high, the Key visual is a column beside the deck list; in a narrower panel it sits below the list and its picture is at most 320 px wide. [none]
+- Changed: 2026-12-17, approved by owner (issue #83, panel sizes brief): the Key visual has a wide and a tall variant instead of stretching with the panel.
 - Code: src/shared/program.ts, src/renderer/src/components/Library.tsx, src/renderer/src/components/kv-layout.ts, src/renderer/src/components/TransportBar.tsx, src/main/library.ts
 - Tests:
   - src/shared/program.test.ts
