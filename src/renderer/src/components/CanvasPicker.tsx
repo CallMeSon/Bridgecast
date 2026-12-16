@@ -4,6 +4,7 @@ import {
   CANVAS_DISPLAY_TOO_LARGE,
   CANVAS_INVALID,
   CANVAS_NO_HDMI,
+  CANVAS_PRESET_NAMES,
   CANVAS_PRESETS,
   canvasLabel,
   displayCanvas,
@@ -12,6 +13,7 @@ import {
 } from '../../../shared/canvas'
 import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
+import { showCanvasToast } from '../canvas-toast'
 import { errorMessage } from '../model'
 import { RadioButtonBase } from './ui-v2/base/radio-buttons/radio-buttons'
 import { Button } from './ui-v2/base/buttons/button'
@@ -27,12 +29,6 @@ interface PickerProps {
   /** The HDMI target display, or null when none is connected. */
   hdmiDisplay: DisplayInfo | null
   onChange(c: Canvas | null): void
-}
-
-const PRESET_NAMES: Record<string, string> = {
-  '1920x1080': 'Full HD',
-  '3840x2160': '4K UHD',
-  '1280x720': 'HD'
 }
 
 const same = (a: Canvas | null, b: Canvas | null): boolean =>
@@ -56,8 +52,9 @@ interface Option {
  * ask to confirm a change of what the audience sees), plus a Width and Height
  * pair for a custom size. The chosen button carries a check mark and weight,
  * not colour; when the canvas is none of them, the pair is labelled "current".
- * Custom sizes apply on Enter, or when focus leaves both fields; a status line
- * says what is being typed, then what was applied.
+ * Custom sizes apply on Enter, on choosing Custom, or when focus leaves the group;
+ * the hint asks for what is missing.
+ * The "Canvas changed to" toast confirms every saved change (see CanvasSetting).
  */
 export function CanvasPicker({
   value,
@@ -72,7 +69,7 @@ export function CanvasPicker({
     ...(allowDefault ? [{ key: 'default', label: 'Use default', canvas: null }] : []),
     ...CANVAS_PRESETS.map((c) => ({
       key: `p${c.width}x${c.height}`,
-      label: PRESET_NAMES[`${c.width}x${c.height}`] ?? 'Preset',
+      label: CANVAS_PRESET_NAMES[`${c.width}x${c.height}`] ?? 'Preset',
       meta: size(c),
       canvas: c
     })),
@@ -123,6 +120,7 @@ export function CanvasPicker({
   }
 
   const commit = (): void => {
+    if (!w || !h) return
     if (w === baseW && h === baseH) return
     const c = sanitizeCanvas({ width: Number(w), height: Number(h) })
     if (!c) {
@@ -133,8 +131,9 @@ export function CanvasPicker({
     setW(String(c.width))
     setH(String(c.height))
     setRounded(c.width !== Number(w) || c.height !== Number(h))
+    const already = same(c, sent)
     setSent(c)
-    if (!same(c, value)) onChange(c)
+    if (!already && !same(c, value)) onChange(c)
   }
 
   const dirty = w !== baseW || h !== baseH
@@ -149,7 +148,7 @@ export function CanvasPicker({
               id: 'canvas-rounded',
               text: `Sizes are rounded down to even numbers: ${size(sent)}.`
             }
-          : { id: 'canvas-applied', text: `Canvas changed to ${size(sent)}.` }
+          : null
         : checked === 'custom' && (focused || dirty)
           ? { id: 'canvas-changing', text: `Changing canvas to ${w}×${h}…` }
           : null
@@ -187,14 +186,25 @@ export function CanvasPicker({
         ))}
       </div>
 
-      <div className="canvas-custom" role="group" aria-labelledby={`${id}-custom`}>
+      <div
+        className="canvas-custom"
+        role="group"
+        aria-labelledby={`${id}-custom`}
+        onBlur={(e) => {
+          if (e.currentTarget.contains(e.relatedTarget)) return
+          commit()
+        }}
+      >
         <button
           type="button"
           className="canvas-custom-head"
           id={`${id}-custom`}
           aria-pressed={checked === 'custom'}
           data-testid="canvas-opt-custom"
-          onClick={() => setCustomPicked(true)}
+          onClick={() => {
+            setCustomPicked(true)
+            commit()
+          }}
         >
           <RadioButtonBase className="chk" isSelected={checked === 'custom'} />
           <span className={checked === 'custom' ? 'on' : undefined}>
@@ -234,12 +244,11 @@ export function CanvasPicker({
                   e.preventDefault()
                   commit()
                 }}
-                // Tabbing from Width to Height is not "done": apply once focus leaves both.
+                // Tabbing from Width to Height stays in the pair; leaving the Custom group commits.
                 onBlur={(e) => {
                   if (e.currentTarget.closest('.canvas-custom-row')?.contains(e.relatedTarget))
                     return
                   setFocused(false)
-                  commit()
                 }}
               />
             </div>
@@ -336,6 +345,9 @@ export function CanvasSetting({
     setError(null)
     try {
       await apply(c)
+      // The size now in force: Use default is the machine canvas.
+      const now = c ?? defaultCanvas
+      if (now) showCanvasToast(now)
     } catch (e) {
       setError(errorMessage(e))
     }

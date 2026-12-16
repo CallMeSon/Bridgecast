@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CANVAS_PRESET_NAMES,
+  CANVAS_PRESETS,
   DECK_FITS,
   canvasLabel,
   contentRect,
@@ -11,6 +13,23 @@ import {
   sanitizeFit,
   type Canvas
 } from './canvas'
+
+describe('CANVAS_PRESETS', () => {
+  it('offers Full HD, 2K QHD, 4K UHD and HD in order', () => {
+    expect(CANVAS_PRESETS).toEqual([
+      { width: 1920, height: 1080 },
+      { width: 2560, height: 1440 },
+      { width: 3840, height: 2160 },
+      { width: 1280, height: 720 }
+    ])
+    expect(CANVAS_PRESETS.map((c) => CANVAS_PRESET_NAMES[`${c.width}x${c.height}`])).toEqual([
+      'Full HD',
+      '2K QHD',
+      '4K UHD',
+      'HD'
+    ])
+  })
+})
 
 describe('sanitizeCanvas', () => {
   it('keeps valid even sizes', () => {

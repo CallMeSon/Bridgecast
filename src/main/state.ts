@@ -303,7 +303,8 @@ export class AppState {
   /**
    * What belongs to the output, not to the visible event: the air event, its
    * canvas and the KV image. A pressed KV keeps its image; a slide on the output
-   * belongs to its deck's event; STANDBY keeps the previous air event.
+   * belongs to its deck's event; STANDBY keeps the previous air event but its
+   * canvas follows the event being viewed.
    */
   private resolveAir(s: ProgramState): Pick<ProgramState, 'airEvent' | 'kvUrl' | 'kv' | 'canvas'> {
     const events = this.lib.listEvents()
@@ -317,9 +318,14 @@ export class AppState {
     // A KV belongs to the event being worked on (1 event = 1 KV): the output shows the
     // active event's image at STANDBY and the active event's image is ready for K. Only a
     // KV the operator pressed while it was on air keeps its own image. The air event
-    // (canvas and the event's saved outputs) still follows the output, not the selection.
+    // (saved outputs) still follows the output, not the selection.
     const kvUrl = pressed ? s.kvUrl : this.activeKvUrl()
-    const canvasOf = events.find((e) => e.id === (air ?? this.activeEvent))?.canvas
+    // Nothing on the output (STANDBY, or a Black that shows no slide): the Program and the
+    // outputs follow the canvas of the event being viewed, so a picked size shows at once.
+    // Anything on air keeps its own event's canvas. Only the canvas follows: the air event
+    // (saved outputs, tally) still waits for a take.
+    const canvasEvent = pressed || s.shown ? air : this.activeEvent
+    const canvasOf = events.find((e) => e.id === (canvasEvent ?? this.activeEvent))?.canvas
     return {
       airEvent: air,
       kvUrl,

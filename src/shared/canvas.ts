@@ -13,9 +13,17 @@ export const DEFAULT_CANVAS: Readonly<Canvas> = Object.freeze({ width: 1920, hei
 
 export const CANVAS_PRESETS: readonly Canvas[] = Object.freeze([
   Object.freeze({ width: 1920, height: 1080 }),
+  Object.freeze({ width: 2560, height: 1440 }),
   Object.freeze({ width: 3840, height: 2160 }),
   Object.freeze({ width: 1280, height: 720 })
 ])
+
+export const CANVAS_PRESET_NAMES: Readonly<Record<string, string>> = Object.freeze({
+  '1920x1080': 'Full HD',
+  '2560x1440': '2K QHD',
+  '3840x2160': '4K UHD',
+  '1280x720': 'HD'
+})
 
 export const CANVAS_INVALID =
   'Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total.'
@@ -153,12 +161,8 @@ export function slideShowSize(
     slides?.width && slides.height ? { width: slides.width, height: slides.height } : null,
     'fit'
   )
-  const wanted = Math.ceil(
-    Math.max(canvas.width / SHOW_BOX.width, canvas.height / SHOW_BOX.height)
-  )
-  const held = Math.floor(
-    Math.min(screen.width / SHOW_BOX.width, screen.height / SHOW_BOX.height)
-  )
+  const wanted = Math.ceil(Math.max(canvas.width / SHOW_BOX.width, canvas.height / SHOW_BOX.height))
+  const held = Math.floor(Math.min(screen.width / SHOW_BOX.width, screen.height / SHOW_BOX.height))
   const k = Math.max(1, Math.min(wanted, held))
   return { width: width * k, height: height * k }
 }

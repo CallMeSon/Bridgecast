@@ -8,7 +8,8 @@ import {
   canvasChoices,
   canvasOfChoice,
   checkEventName,
-  EVENT_NAME_MAX
+  EVENT_NAME_MAX,
+  NEW_EVENT_CANVAS_CHOICE
 } from '../new-event'
 import type { OutputSettingsState } from './useOutputSettings'
 import { AlertCircle, Upload01, XClose } from './icons'
@@ -96,7 +97,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   const [over, setOver] = useState(false)
   const filePicker = useRef<HTMLInputElement>(null)
   const folderPicker = useRef<HTMLInputElement | null>(null)
-  const [canvasChoice, setCanvasChoice] = useState('default')
+  const [canvasChoice, setCanvasChoice] = useState(NEW_EVENT_CANVAS_CHOICE)
   const [custom, setCustom] = useState({ width: '', height: '' })
   const [canvasError, setCanvasError] = useState<string | null>(null)
   const customWidth = useRef<HTMLInputElement>(null)
@@ -162,7 +163,7 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   const dirty =
     name !== '' ||
     files.length > 0 ||
-    canvasChoice !== 'default' ||
+    canvasChoice !== NEW_EVENT_CANVAS_CHOICE ||
     OUTPUTS.some((o) => outputs[o.key] !== outputs0[o.key])
 
   const errorId = `${id}-error`

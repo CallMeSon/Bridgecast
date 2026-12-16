@@ -42,20 +42,27 @@
 - Acceptance:
   - AC-014.1 Given no event override, then the output canvas is the machine default 1920×1080. [auto: smoke › "output canvas is 1920x1080 by default"]
   - AC-014.2 Given an event, when its canvas is set to 3840×1080, then the output stage switches to `data-canvas="3840x1080"`. [auto: smoke › "event canvas 3840x1080: the output stage switches to data-canvas"]
-  - AC-014.3 Given the on-air event has its own canvas, when the operator views another event, then the output keeps the on-air event's canvas. [auto: smoke › "viewing another event keeps the on-air event canvas"]
+  - AC-014.3 Given the on-air event has its own canvas, when the operator views another event, then the output keeps the on-air event's canvas, also while the Black button is on over a live slide. [auto: smoke › "viewing another event keeps the on-air event canvas"]
   - AC-014.4 Given an event override, when it is removed with "Use default", then the output returns to the machine canvas. [auto: smoke › "event canvas removed (Use default): the output is 1920x1080 again"]
   - AC-014.5 Given a width or height outside 320–7680 px or a total over 3840×2160 px, when it is saved, then main refuses it with exactly "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and the old canvas stays. [auto: smoke › "a 10x10 machine canvas is refused with the exact message"]
-  - AC-014.6 Given the canvas picker, then it offers Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display and a Width/Height pair; Match HDMI display is disabled with "Connect the HDMI display first." without a display, or "This display is larger than 3840×2160 in total. Use Custom instead." when the display is over the budget; an odd or fractional size is rounded down to even sides and the picker says "Sizes are rounded down to even numbers: W×H." [manual: test-checklist › "Canvas dan Fit"]
+  - AC-014.6 Given the canvas picker, then it offers Full HD 1920×1080, 2K QHD 2560×1440, 4K UHD 3840×2160, HD 1280×720, Match HDMI display and a Width/Height pair; Match HDMI display is disabled with "Connect the HDMI display first." without a display, or "This display is larger than 3840×2160 in total. Use Custom instead." when the display is over the budget; an odd or fractional size is rounded down to even sides and the picker says "Sizes are rounded down to even numbers: W×H." [manual: test-checklist › "Canvas dan Fit"]
   - AC-014.7 Given a canvas change while the tally is not STANDBY or BLACK, or while OMT/NDI receivers are connected, then it asks first: "Changing the canvas changes what the audience sees. Change it now?" when the tally is not STANDBY or BLACK, "Receivers will lose the network picture for about a second. Change it now?" with receivers only, and both sentences when both apply; Cancel changes nothing. [none]
   - AC-014.8 Given a settings file written before the canvas existed, or with an invalid canvas, when Bridgecast starts, then the canvas is 1920×1080 and no deck is lost. [none]
   - AC-014.9 Given the operator is viewing an event that is not on air, when that event's canvas is changed, then no live-canvas confirm is shown, but the receivers question still appears when OMT/NDI receivers are connected. [none]
-- Code: src/shared/canvas.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/canvas-repaint.ts
+  - AC-014.10 Given nothing is on the output (STANDBY, also after another event was on air), when a canvas is picked for the viewed event or another event is opened, then Program and every output take that event's canvas at once, without a take; the air event and its saved outputs still change only at a take. OMT/NDI receivers see the picture restart when the size differs. [auto: smoke › "STANDBY: the canvas picked for the viewed event reaches the output without a take"]
+  - AC-014.11 Given a canvas change was saved, then a toast says "Canvas changed to W×H" with the size now in force (Use default shows the machine size); a failed save shows its error and no toast. [auto: smoke › "the canvas change shows a toast with the real size"]
+- Code: src/shared/canvas.ts, src/main/state.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/components/CanvasToastHost.tsx, src/renderer/src/canvas-toast.ts, src/renderer/src/canvas-repaint.ts
 - Tests:
   - src/shared/canvas.test.ts
+  - src/main/state.test.ts
+  - src/renderer/src/canvas-toast.test.ts
   - src/renderer/src/canvas-repaint.test.ts
   - e2e/network.mjs › "frames become 3840x1080 after the event canvas change (sender restarted)"
 - Manual: docs/test-checklist.md › "Canvas dan Fit"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
+- Changed:
+  - 2026-12-15 (owner): at STANDBY the output follows the viewed event's canvas at once without a take; a toast confirms every saved canvas change; choosing Custom applies at once when both fields hold a valid size (issue #98)
+  - 2026-12-16 (owner): 2K QHD 2560×1440 added to the canvas presets between Full HD and 4K UHD (issue #98)
 
 ### F-015 Fit, Fill and Stretch
 - Status: active
@@ -76,6 +83,9 @@
   - e2e/smoke.mjs › "KV on: the top layer is data-fit="fit" though the deck is Stretch"
 - Manual: docs/test-checklist.md › "Canvas dan Fit"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
+- Changed:
+  - 2026-12-15 (owner): at STANDBY the output follows the viewed event's canvas at once without a take; a toast confirms every saved canvas change; choosing Custom applies at once when both fields hold a valid size (issue #98)
+  - 2026-12-16 (owner): 2K QHD 2560×1440 added to the canvas presets between Full HD and 4K UHD (issue #98)
 - Changed:
   - 2026-12-11 (owner): Display mode also applies to PowerPoint's own playback, which was always stretched to the canvas
 

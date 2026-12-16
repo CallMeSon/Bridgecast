@@ -2569,6 +2569,106 @@ async function canvasAndLevelsChecks(win, tally) {
   await waitOut(OUT_CANVAS, '1920x1080', 'removing the event canvas goes back to the default')
   check(true, 'event canvas removed (Use default): the output is 1920x1080 again')
 
+  // Nothing on air (the deck went off air): the viewed event's canvas is the output's at once,
+  // from the API and from the picker; the picker also shows a toast with the real size.
+  await win.locator('.deck.live').waitFor()
+  const standbyDeck = await liveDeckId()
+  await win.evaluate(() => window.api.dispatch({ type: 'offAir' }))
+  await waitTally('STANDBY')
+  await pickEvent('Event Kedua')
+  const kedua = (await win.evaluate(() => window.api.listEvents())).find(
+    (e) => e.name === 'Event Kedua'
+  )
+  await win.evaluate((id) => window.api.setEventCanvas(id, { width: 1280, height: 720 }), kedua.id)
+  await waitOut(OUT_CANVAS, '1280x720', 'STANDBY: the viewed event canvas reaches the output')
+  check(true, 'STANDBY: the canvas picked for the viewed event reaches the output without a take')
+  await win.getByRole('button', { name: 'Change', exact: true }).click()
+  await win.getByTestId('event-canvas-dialog').waitFor()
+  const optIds = await win
+    .locator('[data-testid=event-canvas-dialog] [data-testid^="canvas-opt-p"]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+  check(
+    optIds.join(',') ===
+      'canvas-opt-p1920x1080,canvas-opt-p2560x1440,canvas-opt-p3840x2160,canvas-opt-p1280x720' &&
+      (await win.getByTestId('canvas-opt-p2560x1440').innerText()).includes('2K QHD'),
+    'canvas picker offers 2K QHD 2560x1440 between Full HD and 4K',
+    optIds.join(',')
+  )
+  await win.getByTestId('canvas-opt-p2560x1440').click()
+  const canvasToast = win.getByTestId('canvas-toast')
+  await canvasToast.waitFor({ timeout: 4000 })
+  await waitOut(OUT_CANVAS, '2560x1440', '2K QHD reaches the output without a take')
+  await win.getByTestId('canvas-opt-p3840x2160').click()
+  await win.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid=canvas-toast]')
+        ?.textContent?.includes('Canvas changed to 3840×2160'),
+    null,
+    { timeout: 4000 }
+  )
+  check(
+    (await canvasToast.innerText()).includes('Canvas changed to 3840×2160'),
+    'the canvas change shows a toast with the real size',
+    await canvasToast.innerText()
+  )
+  await waitOut(OUT_CANVAS, '3840x2160', 'the picked size reaches the output without a take')
+  // Custom: missing width or height keeps the hint; valid width and height apply at once.
+  await win.getByTestId('canvas-opt-default').click()
+  await waitOut(OUT_CANVAS, '1920x1080', 'Use default returns to the machine canvas')
+  await win.getByTestId('canvas-opt-custom').click()
+  await win.getByTestId('canvas-custom-hint').waitFor({ timeout: 4000 })
+  await win.getByTestId('canvas-width').fill('2000')
+  await win.getByTestId('canvas-opt-custom').click()
+  check(
+    (await win.getByTestId('canvas-custom-hint').innerText()).includes(
+      'Fill in both width and height.'
+    ),
+    'Custom keeps the hint until both width and height are filled'
+  )
+  await win.getByTestId('canvas-height').fill('1000')
+  await win.getByTestId('canvas-opt-custom').click()
+  await waitOut(
+    OUT_CANVAS,
+    '2000x1000',
+    'Custom applies at once when both fields hold a valid size'
+  )
+  await win.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid=canvas-toast]')
+        ?.textContent?.includes('Canvas changed to 2000×1000'),
+    null,
+    { timeout: 4000 }
+  )
+  check(true, 'Custom applies at once and shows the toast with the real size')
+  await win.keyboard.press('Escape')
+  await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
+  await win.evaluate((id) => window.api.setEventCanvas(id, null), kedua.id)
+  await pickEvent('Smoke Event')
+  await waitOut(OUT_CANVAS, '1920x1080', 'back on the first event at STANDBY: its canvas')
+  await win.evaluate((d) => window.api.dispatch({ type: 'selectDeck', deckId: d }), standbyDeck)
+  await waitTally('LIVE')
+  // While live, changing the on-air event's canvas still asks first (AC-014.7).
+  await win.getByRole('button', { name: 'Change', exact: true }).click()
+  await win.getByTestId('event-canvas-dialog').waitFor()
+  await win.getByTestId('canvas-opt-p2560x1440').click()
+  await win.getByTestId('canvas-confirm').waitFor({ timeout: 4000 })
+  check(
+    (await win.getByTestId('canvas-confirm').innerText()).includes(
+      'Changing the canvas changes what the audience sees. Change it now?'
+    ),
+    'changing the on-air canvas still asks first'
+  )
+  await win.getByTestId('canvas-confirm').getByRole('button', { name: 'Cancel' }).click()
+  await win.getByTestId('canvas-confirm').waitFor({ state: 'detached' })
+  check(
+    (await hdmiJs(OUT_CANVAS)) === '1920x1080',
+    'Cancel on the live canvas question leaves the output alone'
+  )
+  await win.keyboard.press('Escape')
+  await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
+
   // 2. Fit of a live image slide (the noise deck): Fill, Stretch, then the KV is always Fit.
   // The library re-renders after the event switch: wait for the live row to be back.
   await win.locator('.deck.live').waitFor()

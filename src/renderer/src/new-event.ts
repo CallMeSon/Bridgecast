@@ -1,4 +1,10 @@
-import { CANVAS_INVALID, CANVAS_PRESETS, sanitizeCanvas, type Canvas } from '../../shared/canvas'
+import {
+  CANVAS_INVALID,
+  CANVAS_PRESET_NAMES,
+  CANVAS_PRESETS,
+  sanitizeCanvas,
+  type Canvas
+} from '../../shared/canvas'
 import { VIDEO_EXTENSIONS_RE } from '../../shared/video-file'
 import { IMAGE_EXTENSIONS_RE } from '../../shared/image-file'
 
@@ -56,12 +62,6 @@ export function addDeckFiles<T extends DeckFileLike>(
   return { files, skipped }
 }
 
-const PRESET_NAMES: Record<string, string> = {
-  '1920x1080': 'Full HD',
-  '3840x2160': '4K UHD',
-  '1280x720': 'HD'
-}
-
 const size = (c: Canvas): string => `${c.width}×${c.height}`
 
 /** One entry of the New event dialog's Canvas list. */
@@ -82,7 +82,7 @@ export function canvasChoices(machine: Canvas | null, display: Canvas | null): C
     { value: 'default', label: machine ? `Default (${size(machine)})` : 'Default' },
     ...CANVAS_PRESETS.map((c) => ({
       value: `${c.width}x${c.height}`,
-      label: `${PRESET_NAMES[`${c.width}x${c.height}`] ?? 'Preset'} (${size(c)})`
+      label: `${CANVAS_PRESET_NAMES[`${c.width}x${c.height}`] ?? 'Preset'} (${size(c)})`
     })),
     display
       ? { value: 'match', label: `Match HDMI display (${size(display)})` }
@@ -90,6 +90,9 @@ export function canvasChoices(machine: Canvas | null, display: Canvas | null): C
     { value: 'custom', label: 'Custom size' }
   ]
 }
+
+/** What the New event dialog's Canvas list starts on: Full HD, whatever the machine default is. */
+export const NEW_EVENT_CANVAS_CHOICE = '1920x1080'
 
 export type CanvasChoiceResult = { ok: true; canvas: Canvas | null } | { ok: false; error: string }
 
