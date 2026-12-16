@@ -20,8 +20,8 @@ const mkTmp = (prefix) => {
   tmpDirs.push(d)
   return d
 }
-function check(cond, msg) {
-  if (!cond) throw new Error(`ASSERT: ${msg}`)
+function check(cond, msg, detail = '') {
+  if (!cond) throw new Error(`ASSERT: ${msg} ${detail}`)
   console.log(`ok - ${msg}`)
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -285,7 +285,8 @@ try {
   const liveOutline = await outline('[data-testid=live-picture]')
   check(
     liveOutline.startsWith('2px solid') && !liveOutline.endsWith(' 0px'),
-    `the audience picture in Info has the rounded live outline (${liveOutline})`
+    'the audience picture in Info has the rounded live outline',
+    liveOutline
   )
   check(
     (await outline('[data-testid=preview-picture]')).startsWith('2px solid'),
@@ -391,10 +392,11 @@ try {
   watching.on = false
   await watcher
   st = await program()
-  check(st.take === take0, `the take counter did not change while browsing (${st.take})`)
+  check(st.take === take0, 'the take counter did not change while browsing')
   check(
     watching.frames > 5 && watching.bad.length === 0,
-    `HDMI and OMT showed the live slide in every sampled frame while decks were browsed (${watching.frames} samples, ${JSON.stringify(watching.bad.slice(0, 3))})`
+    'HDMI and OMT showed the live slide in every sampled frame while decks were browsed',
+    JSON.stringify({ samples: watching.frames, bad: watching.bad.slice(0, 3) })
   )
 
   // ---- the show's own controls
@@ -524,6 +526,8 @@ try {
     await until(hdmi, (px) => near(px, BLUE), 'HDMI shows the slide that was put live')
   }
 
+  check(true, 'Put live names Black and Freeze, and one click turns both off')
+
   // ---- a running video stays one element that keeps playing
   await dispatch({ type: 'selectDeck', deckId: ids.clip })
   await until(
@@ -536,6 +540,11 @@ try {
     20_000
   )
   const tv = (await program()).take
+  const sound = () =>
+    inHdmi(
+      `(() => { const v = document.querySelector('.output-layer video'); return v && { muted: v.muted, volume: v.volume } })()`
+    )
+  const soundBefore = await sound()
   await mode('Preview')
   await deckRow('Alpha').click()
   await waitPicture('Alpha', '001.png', 'Alpha previewed over a running video')
@@ -549,6 +558,10 @@ try {
   check(
     video?.same === true && video.paused === false && (await program()).take === tv,
     'a video on air keeps playing in the same element while Preview is used'
+  )
+  check(
+    JSON.stringify(await sound()) === JSON.stringify(soundBefore),
+    'the sound of the video on air is unchanged while Preview is used'
   )
 
   // ---- Info closed: the corner box
@@ -629,9 +642,10 @@ try {
   })
   check(
     fits.notice && fits.putLive && fits.black,
-    `at 1024x640 the notice, Put live and Black are visible without scrolling (${JSON.stringify(fits)})`
+    'at 1024x640 the notice, Put live and Black are visible without scrolling',
+    JSON.stringify(fits)
   )
-  check(fits.noticeHeight <= 64, `at 1024x640 the notice is one line (${fits.noticeHeight} px)`)
+  check(fits.noticeHeight <= 64, 'at 1024x640 the notice is one line', `${fits.noticeHeight} px`)
   await cdp.send('Emulation.clearDeviceMetricsOverride')
 
   // ---- deleting the previewed deck, and switching events

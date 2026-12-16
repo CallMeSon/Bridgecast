@@ -55,3 +55,4 @@ Specs: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md` (5.1 to 5.3) a
 | F-046 | First-run tour | active | docs/features/workspace.md |
 | F-047 | Auto-update | windows-only | docs/features/workspace.md |
 | F-048 | HDMI desktop guard (Linux GNOME) | active | docs/features/output.md |
+| F-049 | Preview switch | active | docs/features/show-control.md |

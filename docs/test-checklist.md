@@ -415,6 +415,7 @@ silently.
 
 **BELUM DIVERIFIKASI di perangkat nyata:** e2e hanya menguji pendaftaran tombol dan handler-nya, bukan clicker fisik.
 
+- [ ] **Preview dan clicker (BELUM DIUJI dengan clicker asli)**: sebelum pintu dibuka, nyalakan Preview di panel Decks dan tekan Next di clicker asli satu kali: show yang maju, preview diam. Kalau preview yang maju, clicker itu mengirim Space atau panah: pakai Live selama show.
 - [ ] Pakai clicker presentasi asli (USB receiver). Deck gambar/PDF di Program, buka aplikasi lain (mis. Notepad atau browser) sampai Bridgecast tidak fokus: tombol Next dan Prev clicker menggerakkan slide di Program, satu klik satu langkah.
 - [ ] Klik jendela Bridgecast lagi: clicker tetap satu langkah per klik (tidak dobel). Di dalam kolom teks Bridgecast (nama event), tombol panah tetap menggerakkan kursor.
 - [ ] Deck web di Program (WebView2): clicker dari aplikasi lain mengirim satu panah ke halaman web, posisi Program tidak berubah. Deck PowerPoint native: clicker menjalankan langkah animasi lalu slide berikutnya.
