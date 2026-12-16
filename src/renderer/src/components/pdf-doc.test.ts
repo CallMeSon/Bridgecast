@@ -8,7 +8,7 @@ vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
 }))
 vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }))
 
-import { acquirePdf, dropPdfPage, releasePdf, renderPdfPage } from './pdf-doc'
+import { acquirePdf, dropPdfPage, releasePdf, renderPdfPage, renderPdfZoomTile } from './pdf-doc'
 
 const made: { width: number; height: number }[] = []
 
@@ -117,6 +117,125 @@ describe('pdf-doc', () => {
     dropPdfPage(e, 2, stage, 'fit', 1)
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(e.pages.size).toBe(1)
+    releasePdf(e)
+  })
+
+  it('renderPdfZoomTile draws only the visible tile, preserves 1x page cache, and cancels cleanly', async () => {
+    const renderSpy = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }))
+    const fillRect = vi.fn()
+    const rect = vi.fn()
+    const clip = vi.fn()
+    const save = vi.fn()
+    const restore = vi.fn()
+    const beginPath = vi.fn()
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 5,
+        getPage: () =>
+          Promise.resolve({
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: renderSpy,
+            cleanup: vi.fn()
+          })
+      })
+    }))
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const c = {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            fillRect,
+            fillStyle: '',
+            rect,
+            clip,
+            save,
+            restore,
+            beginPath
+          })
+        }
+        made.push(c)
+        return c
+      }
+    })
+    const e = acquirePdf('slide://z/source.pdf')
+    await renderPdfPage(e, 1, stage, 'fit', 1)
+    expect(e.pages.size).toBe(1)
+
+    const job = renderPdfZoomTile(e, 1, { width: 1920, height: 1080 }, 'fit', 1, {
+      scale: 4,
+      cx: 0.5,
+      cy: 0.5
+    })
+    const tile = await job.promise
+    expect(tile.canvas.width).toBe(1920)
+    expect(tile.canvas.height).toBe(1080)
+    expect(tile.rect).toEqual({ x: 0.375, y: 0.375, w: 0.25, h: 0.25 })
+    // 1x page cache untouched by zoom tile.
+    expect(e.pages.size).toBe(1)
+    // Passed transparent background so black letterbox stays black, and clipped to paper.
+    expect(renderSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ background: 'rgba(0,0,0,0)' })
+    )
+    expect(clip).toHaveBeenCalledTimes(1)
+    expect(restore).toHaveBeenCalledTimes(1)
+    releasePdf(e)
+  })
+
+  it('cancelling renderPdfZoomTile mid-render cancels pdf.js and frees the tile canvas', async () => {
+    const cancel = vi.fn()
+    let rejectRender: (e: unknown) => void = () => undefined
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 5,
+        getPage: () =>
+          Promise.resolve({
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: () => ({
+              promise: new Promise<void>((_, rej) => (rejectRender = rej)),
+              cancel
+            }),
+            cleanup: vi.fn()
+          })
+      })
+    }))
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const c = {
+          width: 0,
+          height: 0,
+          getContext: () => ({
+            fillRect: vi.fn(),
+            fillStyle: '',
+            rect: vi.fn(),
+            clip: vi.fn(),
+            save: vi.fn(),
+            restore: vi.fn(),
+            beginPath: vi.fn()
+          })
+        }
+        made.push(c)
+        return c
+      }
+    })
+    const e = acquirePdf('slide://zc/source.pdf')
+    const job = renderPdfZoomTile(e, 1, stage, 'fit', 1, { scale: 2, cx: 0.5, cy: 0.5 })
+    await flushPromises()
+    job.cancel()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    rejectRender(new Error('cancelled'))
+    await expect(job.promise).rejects.toThrow()
+    // Offscreen tile canvas freed immediately.
+    expect(made.at(-1)?.width).toBe(0)
+    expect(made.at(-1)?.height).toBe(0)
     releasePdf(e)
   })
 })

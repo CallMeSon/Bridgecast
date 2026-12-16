@@ -2,7 +2,8 @@
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { DeckFit } from '../../../shared/canvas'
-import { pdfRenderSize } from '../pdf-render'
+import type { Zoom } from '../../../shared/zoom'
+import { pdfRenderSize, pdfZoomPlan } from '../pdf-render'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -60,12 +61,12 @@ export function releasePdf(e: PdfEntry): void {
   entries.delete(e.url)
   e.renders.forEach((r) => r.cancel())
   e.renders.clear()
-  for (const p of e.pages.values()) void p.canvas.then(freeCanvas, () => undefined)
+  for (const p of e.pages.values()) void p.canvas.then(freePdfCanvas, () => undefined)
   e.pages.clear()
   void e.task.destroy().catch(() => undefined)
 }
 
-function freeCanvas(c: HTMLCanvasElement): void {
+export function freePdfCanvas(c: HTMLCanvasElement): void {
   c.width = 0
   c.height = 0
 }
@@ -146,7 +147,7 @@ export function renderPdfPage(
     const old = e.pages.get(oldest)
     e.pages.delete(oldest)
     // The oldest page may be on screen in a layer: it keeps its own copy, so free this one.
-    void old?.canvas.then(freeCanvas, () => undefined)
+    void old?.canvas.then(freePdfCanvas, () => undefined)
   }
   return made
 }
@@ -179,4 +180,109 @@ function pageKey(
   dpr: number
 ): string {
   return `${page}:${Math.round(stage.width)}x${Math.round(stage.height)}:${fit}:${dpr}`
+}
+
+export interface PdfZoomTile {
+  canvas: HTMLCanvasElement
+  rect: { x: number; y: number; w: number; h: number }
+}
+
+export interface PdfZoomTileJob {
+  promise: Promise<PdfZoomTile>
+  cancel: () => void
+}
+
+/**
+ * Renders only the visible zoomed region of `page` onto a fresh offscreen canvas sized to
+ * 1x stage pixels (`pdfZoomPlan`). Does not enter `e.pages`, so 1x page-ahead caching stays
+ * intact. Caller copies and frees `canvas` (`freePdfCanvas`); cancellation stops pdf.js and
+ * frees the offscreen canvas immediately.
+ */
+export function renderPdfZoomTile(
+  e: PdfEntry,
+  page: number,
+  stage: { width: number; height: number },
+  fit: DeckFit,
+  dpr: number,
+  zoom: Zoom
+): PdfZoomTileJob {
+  let cancelled = false
+  let activeRender: pdfjs.RenderTask | null = null
+
+  const draw = async (): Promise<PdfZoomTile> => {
+    const doc = await e.doc
+    if (cancelled || e.closed) throw new Error('zoom render cancelled')
+    if (page < 1 || page > doc.numPages) throw new Error(`page ${page} of ${doc.numPages}`)
+    const p = await doc.getPage(page)
+    if (cancelled || e.closed) {
+      p.cleanup()
+      throw new Error('zoom render cancelled')
+    }
+    const base = p.getViewport({ scale: 1 })
+    const plan = pdfZoomPlan(stage, base, fit, dpr, zoom)
+    const canvas = document.createElement('canvas')
+    canvas.width = plan.width
+    canvas.height = plan.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      freePdfCanvas(canvas)
+      p.cleanup()
+      throw new Error('no 2d canvas')
+    }
+    ctx.fillStyle = '#000000'
+    ctx.fillRect(0, 0, plan.width, plan.height)
+
+    const { paper } = plan
+    const visible =
+      paper.x + paper.width > 0 &&
+      paper.x < plan.width &&
+      paper.y + paper.height > 0 &&
+      paper.y < plan.height
+    if (!visible) {
+      p.cleanup()
+      return { canvas, rect: plan.rect }
+    }
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(paper.x, paper.y, paper.width, paper.height)
+    ctx.clip()
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(paper.x, paper.y, paper.width, paper.height)
+
+    const viewport = p.getViewport({ scale: plan.viewportScale })
+    const render = p.render({
+      canvasContext: ctx,
+      canvas,
+      viewport,
+      transform: plan.transform,
+      background: 'rgba(0,0,0,0)'
+    })
+    activeRender = render
+    e.renders.add(render)
+    try {
+      await render.promise
+      if (cancelled || e.closed) {
+        freePdfCanvas(canvas)
+        throw new Error('zoom render cancelled')
+      }
+      return { canvas, rect: plan.rect }
+    } catch (err) {
+      freePdfCanvas(canvas)
+      throw err
+    } finally {
+      ctx.restore()
+      activeRender = null
+      e.renders.delete(render)
+      p.cleanup()
+    }
+  }
+
+  return {
+    promise: draw(),
+    cancel: () => {
+      cancelled = true
+      activeRender?.cancel()
+    }
+  }
 }

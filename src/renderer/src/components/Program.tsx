@@ -225,6 +225,7 @@ export function Program({
                       audio={sound.out}
                       layerClass="slide pgm-layer"
                       stream={stream}
+                      zoom={zoomOn ? state.zoom : undefined}
                       imgAttrs={(_key, url) => ({
                         alt:
                           url === state.kvUrl
