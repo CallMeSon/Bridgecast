@@ -134,7 +134,28 @@ User setting in Settings > Appearance: Rounded (default) or Square.
 - Program: title row, monitor (the framed screen is the monitor: its live / frozen / black / KV outline sits flush on the picture edge, canvas ratio, no black strip above, below or at the sides; a slide that does not match the canvas keeps its bars inside the screen, because that is the output), meta line, transport in one row (Next is the icon-only primary; sound group collapses into a popover when it does not fit on that row), zoom overlay toolbar bottom-right of the monitor (8 px inset, `rgb(0 0 0/.55)`, white icons, 6 px radius, 65% opacity at rest, full on hover; mini-map top-left when zoomed). Meta line and transport sit at the bottom of the panel; the monitor is centred in the spare height above them, never in a black box, and a short window shrinks the monitor (width follows height) before it hides the transport.
 - Decks panel: list view A (compact rows, 64x36 thumbnail, default) or grid view C (user option, view switch in the toolbar); Key visual (KV) block with a "..." trigger menu (Replace image, Show on air with `K`, Remove image in red); toolbar buttons are small. Live row = accent wash plus 3 px accent bar at the left (grid card: 2 px accent ring). Grid cards are at least 240 px wide; in a dock under 260 px they drop the preview.
 - Canvas popover: radio group 1920x1080, 1280x720, 3840x2160, Match HDMI display, Custom; per-event override toggle.
-- Notes tab: header "Notes for Slide N", empty state "No notes for this slide" / "Speaker notes from the deck show here."; follows the preview slide while frozen.
+- Notes tab: eyebrow "Slide N", empty state "No notes for this slide" / "Speaker notes from the deck show here."; follows the preview slide while frozen.
+
+## Panel sizes
+
+A panel answers to its own size (container queries, or the Decks panel's `ResizeObserver`), never to the window's, so it looks the same docked and popped out. The sizes below are where a panel is still comfortable. They are not limits: dockview's docking minimums (240 px wide, Program 480 px) and the pop-out minimum (240 x 160) stay the only hard stops, and below the comfortable size a panel scrolls or drops secondary items. Cap the width of content that would stretch, never the width of the panel.
+
+| Panel | Comfortable from | Wide | Tall or narrow | Short |
+|---|---|---|---|---|
+| Program | 480 x 320 | monitor grows with the panel | monitor centred in the spare height | monitor shrinks before the transport |
+| Decks | 240 x 260 | from 640 px: Key visual in a column beside the list | Key visual below the list, picture at most 320 px wide; rows drop the thumbnail at 260 px and under | Key visual becomes one row |
+| Slide strip | 240 x 160 | one row, thumbnails at most 320 px; from 400 px high they wrap into rows of 240 px | one column when taller than wide | legend goes under 520 px wide |
+| Up next | 240 x 260 | stacked, content at most 560 px, centred; from 680 px wide and under 340 px high: picture left at the full height, name, hint and deck buttons right | deck buttons stack under 320 px | preview shrinks, then the panel scrolls |
+| Deck settings | 240 x 240 | controls fill the panel | labels and hints wrap | scrolls |
+| Notes | 240 x 160 | text at most 640 px | text wraps | scrolls |
+| Audio | 240 x 300 | channels in one row | channels scroll sideways | faders shorten, then the panel scrolls; Mute is never cut off |
+
+Labels, one style per role:
+
+- Panel title: the dock tab. Not repeated inside the panel, also not in an eyebrow ("Notes for ...", "Settings for ...").
+- Section label (heads a block inside a panel: Key visual, Preview): text xs, 600, `text-tertiary`.
+- Eyebrow (names what the panel is showing: the deck in Deck settings, "Slide 3" in Notes): the same style as a section label.
+- Form labels (Transition, Display mode) are Untitled labels: text sm, 500, `text-secondary`.
 
 ## Icons
 

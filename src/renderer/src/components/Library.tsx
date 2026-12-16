@@ -58,7 +58,7 @@ import { SectionMenu, SectionRenameRow, SectionRow, type SectionMenuAt } from '.
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
 import { useDensity } from '../use-density'
-import { kvLayout } from './kv-layout'
+import { kvLayout, type KvLayout } from './kv-layout'
 import { loadDecksView, saveDecksView, type DecksView } from './decks-view'
 import { Button } from './ui-v2/base/buttons/button'
 import { Badge } from './ui-v2/base/badges/badges'
@@ -736,7 +736,7 @@ function KvBlock({
   canEdit: boolean
   isOnAir: boolean
   density: 'standard' | 'compact'
-  layout: 'full' | 'row'
+  layout: KvLayout['kv']
   onSet(file: File): Promise<void>
   onClear(): Promise<void>
   onToggleKv(): void
@@ -769,7 +769,8 @@ function KvBlock({
         isDragOver={over}
         isDisabled={!editable}
         density={density}
-        layout={layout}
+        layout={layout === 'row' ? 'row' : 'full'}
+        className={layout === 'side' ? 'border-t-0' : undefined}
         onChoose={browse}
         onDropFiles={(files) => {
           const file = files[0]
@@ -1020,6 +1021,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
       className="left"
       aria-label="Decks"
       data-view={view}
+      data-kv={kv.kv}
       style={{ '--decks-min': `${kv.listMin}px` } as React.CSSProperties}
     >
       {!empty && (

@@ -176,7 +176,7 @@ export function KvUploadBlock({
           </div>
 
           <div className={cx('flex h-8 min-w-0 items-center gap-1', isRow && 'flex-1')}>
-            <span className="min-w-0 flex-1 truncate text-xs text-secondary">
+            <span className="min-w-0 flex-1 truncate text-xs text-secondary" title={fileName}>
               {fileName ?? 'Key visual'}
             </span>
 

@@ -10,16 +10,26 @@ const GRID_PAD = 16
 const CARD_MIN = 240
 const GAP = 8
 const SIDE_PAD = 24
+/** From this width the Key visual gets its own column beside the list. */
+const WIDE = 640
+/** The column needs this height for a readable thumbnail; below it the KV is one row. */
+const SIDE_MIN_HEIGHT = 200
 
 export interface KvLayout {
-  /** `full` = the drop zone; `row` = one line, used when the panel is short. */
-  kv: 'full' | 'row'
+  /**
+   * `side` = the full block in a column beside the list (wide panel); `full` = the full block
+   * below the list (tall panel); `row` = one line, used when the panel is short.
+   */
+  kv: 'side' | 'full' | 'row'
   /** Height the deck scroller keeps: one full list row or one full grid card. */
   listMin: number
 }
 
 /** What the Decks panel (aside, px) gives the deck list and what the Key visual gets. */
 export function kvLayout(width: number, height: number, view: DecksView): KvLayout {
+  if (width >= WIDE && height >= SIDE_MIN_HEIGHT) {
+    return { kv: 'side', listMin: ROW }
+  }
   if (view === 'list') {
     // The full block only when the list keeps about three rows.
     return { kv: height >= BAR + ROW * 3 + KV_FULL ? 'full' : 'row', listMin: ROW }

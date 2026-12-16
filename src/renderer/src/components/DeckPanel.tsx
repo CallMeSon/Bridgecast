@@ -26,9 +26,7 @@ export const DeckPanel = memo(function DeckPanel({
     <div className="side-panel">
       <div className="panel-body">
         {deckName && (
-          <span className="text-xs text-tertiary">
-            Settings for <span className="font-semibold text-secondary">{deckName}</span>
-          </span>
+          <span className="text-xs font-semibold break-words text-tertiary">{deckName}</span>
         )}
         <section className="flex flex-col gap-5" data-testid="transition-section">
           <div className="flex flex-col gap-1.5">
