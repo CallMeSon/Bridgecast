@@ -217,7 +217,8 @@ const fileCorner = (deckId, file) =>
   )
 
 async function dragAndDropChecks(win, tally, pos, cap) {
-  const overlay = win.getByTestId('drop-overlay')
+  const deckZone = win.getByTestId('decks-drop')
+  const kvZone = win.locator('[data-testid=kv-block] .border-brand').first()
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-drop-'))
   const pdf = path.join(tmp, 'dropped.pdf')
   const txt = path.join(tmp, 'notes.txt')
@@ -233,7 +234,7 @@ async function dragAndDropChecks(win, tally, pos, cap) {
   }
 
   try {
-    // Overlay: counter-based, only for drags carrying Files.
+    // Two zones (Decks, Key visual), only for drags carrying Files.
     const dt = await filesTransfer(win, dropList)
     const resolved = await win.evaluate(
       (d) => [...d.files].map((f) => window.api.pathForFile(f)),
@@ -243,28 +244,68 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       JSON.stringify(resolved) === JSON.stringify(dropList),
       `dropped files are path-backed like an Explorer drop (pathForFile: ${JSON.stringify(resolved)})`
     )
-    check(!(await overlay.isVisible()), 'drop overlay hidden before a drag')
-    await fireDrag(win, 'main', 'dragenter', dt)
-    await overlay.waitFor({ state: 'visible' })
+    check(
+      (await win.getByTestId('drop-overlay').count()) === 0,
+      'the console has no whole-window drop overlay'
+    )
+    check(!(await deckZone.isVisible()), 'deck drop zone hidden before a drag')
     await fireDrag(win, '.left', 'dragenter', dt)
-    await fireDrag(win, 'main', 'dragleave', dt)
-    check(await overlay.isVisible(), 'overlay stays while the drag moves between elements')
-    await win.screenshot({ path: path.join(path.dirname(shot), 'task-9-overlay.png') })
+    await fireDrag(win, '.left', 'dragover', dt)
+    await deckZone.waitFor({ state: 'visible' })
+    check(!(await kvZone.isVisible()), 'files over Decks highlight only the deck area')
+    await fireDrag(win, '[data-testid=kv-block]', 'dragenter', dt)
     await fireDrag(win, '.left', 'dragleave', dt)
-    await overlay.waitFor({ state: 'hidden' })
-    check(true, 'overlay appears on dragenter with files and hides when the drag leaves')
+    await fireDrag(win, '[data-testid=kv-block]', 'dragover', dt)
+    await deckZone.waitFor({ state: 'detached' })
+    await kvZone.waitFor({ state: 'visible' })
+    check(true, 'files over Key visual highlight only the Key visual')
+    await fireDrag(win, '.transport', 'dragenter', dt)
+    await fireDrag(win, '[data-testid=kv-block]', 'dragleave', dt)
+    const effect = await win.evaluate((d) => {
+      const e = new DragEvent('dragover', { dataTransfer: d, bubbles: true, cancelable: true })
+      document.querySelector('.transport').dispatchEvent(e)
+      return [e.defaultPrevented, e.dataTransfer.dropEffect]
+    }, dt)
+    await kvZone.waitFor({ state: 'detached' })
+    check(
+      effect.join() === 'true,none' && !(await deckZone.isVisible()),
+      `files over another panel highlight nothing and cannot drop (${effect})`
+    )
+    const rows = () => win.locator('.left .deck').count()
+    const rowsBefore = await rows()
+    await fireDrag(win, '.transport', 'drop', dt)
+    await sleep(500)
+    check((await rows()) === rowsBefore, 'a drop outside Decks and Key visual does nothing')
+    const txtOnly = await filesTransfer(win, [txt])
+    await fireDrag(win, '[data-testid=kv-block]', 'drop', txtOnly)
+    await win.getByTestId('kv-error').waitFor()
+    await sleep(300)
+    check((await rows()) === rowsBefore, 'a drop on Key visual does not import a deck')
+    // filesTransfer reuses one input: fill `dt` again.
+    const dt2 = await filesTransfer(win, dropList)
+    await fireDrag(win, '.left', 'dragenter', dt2)
+    await fireDrag(win, '.left', 'dragover', dt2)
+    await deckZone.waitFor({ state: 'visible' })
+    await fireDrag(win, '.left', 'dragleave', dt2)
+    await deckZone.waitFor({ state: 'detached' })
+    check(true, 'the highlight goes away when the drag leaves the window')
+    await fireDrag(win, '.left', 'dragover', dt2)
+    await deckZone.waitFor({ state: 'visible' })
+    await win.evaluate(() => window.dispatchEvent(new Event('dragend')))
+    await deckZone.waitFor({ state: 'detached' })
+    check(true, 'the highlight goes away when the drag is cancelled')
     await dragOnto(
       win,
       '[data-testid=strip] .th:nth-child(1)',
       '[data-testid=strip] .th:nth-child(1)'
     )
-    check(!(await overlay.isVisible()), 'reordering drags (no files) never show the overlay')
+    check(!(await deckZone.isVisible()), 'reordering drags (no files) never show a file drop zone')
 
     // Drop: PDF imported into the active event, .txt becomes an "Unsupported" row.
-    await fireDrag(win, 'main', 'dragenter', dt)
-    await fireDrag(win, 'main', 'dragover', dt)
-    await fireDrag(win, 'main', 'drop', dt)
-    await overlay.waitFor({ state: 'hidden' })
+    await fireDrag(win, '.left', 'dragenter', dt2)
+    await fireDrag(win, '.left', 'dragover', dt2)
+    await fireDrag(win, '.left', 'drop', dt2)
+    await deckZone.waitFor({ state: 'detached' })
     const errRow = win.getByTestId('import-error').filter({ hasText: 'notes.txt' })
     await errRow.waitFor({ timeout: 2000 })
     check(

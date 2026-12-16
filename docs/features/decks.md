@@ -13,7 +13,7 @@
   - AC-022.5 Given any import in progress or finishing, the output does not change: the tally and the slide on air stay the same. [auto: smoke › "dropping files does not change the output"]
   - AC-022.6 Given an unsupported file (for example .txt), an error row shows its name, the meta "Unsupported" and the message "Only PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV files can be imported."; no deck is created. [auto: smoke › "unsupported file shows an error row"]
   - AC-022.7 Given an error row, clicking it removes the row. [auto: smoke › "clicking the error row removes it"]
-  - AC-022.8 Given files from outside are dragged over the window, the overlay reads "Drop files to add them as decks"; a drag that carries no files (a deck or slide reorder) never shows it. [auto: smoke › "reordering drags (no files) never show the overlay"]
+  - AC-022.8 Given files from outside are dragged over the console, only the zone under them is highlighted: the deck area of the Decks panel (a drop adds decks) or the Key visual block (a drop sets the Key visual and imports no deck); anywhere else nothing is highlighted and a drop does nothing. There is no whole-window overlay (Home keeps its own). A drag that carries no files (a deck or slide reorder) never shows a zone. [auto: smoke › "a drop on Key visual does not import a deck"]
   - AC-022.9 Given the deck menu of a deck, Remove deck… shows an inline confirmation (no modal) headed "Remove this deck?" with "<name> · <n> slides. This cannot be undone." and the buttons Remove and Cancel. [auto: smoke › "inline confirmation "Remove this deck?" (no modal)"]
   - AC-022.10 Given that confirmation, Cancel closes it and keeps the deck and the output unchanged. [auto: smoke › "Cancel keeps the deck and the output"]
   - AC-022.11 Given the live deck, removing it leaves the tally STANDBY and the Program shows the standby card ("Standby") with no image; it never shows another slide. [auto: smoke › "Program shows the standby card, no image"]
@@ -26,9 +26,10 @@
   - AC-022.18 Given a folder with no page-NN.png, the import fails with "This folder has no page-NN.png files. Choose a folder exported from Canva (page-01.png, page-01.mp4, ...)." [none]
   - AC-022.19 Given a PDF that cannot be opened, it is refused with "This PDF is password protected. Remove the protection, then import again." or "The PDF is damaged or cannot be opened. Try exporting it again from the app that made it." [none]
   - AC-022.20 Given a deck imported with a non-fatal warning (for example missing fonts from LibreOffice), a quiet inline notice (warning icon, short text with the missing fonts and full install advice as tooltip/description, and a close X button naming the deck) appears directly under that deck's name and details inside its row or card with no extra row below the list and no pill, badge or popover; it survives view and event switches until closed (closing never takes the deck live and moves focus to the deck row), and it does not return after an app restart even when never closed. [auto: smoke › "import warnings do not return after an app restart, even when never closed"]
-- Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/shared/fonts.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
+- Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/shared/fonts.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/file-drop.ts, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
 - Tests:
   - src/main/import-queue.test.ts
+  - src/renderer/src/components/file-drop.test.ts
   - src/main/import/pptx.test.ts
   - src/main/import/pdf-source.test.ts
   - src/main/library.test.ts
@@ -48,6 +49,7 @@
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-16 (owner): show the import warning once as a quiet inline notice under the deck row or card (no pill, badge or popover, not saved to deck.json, gone after restart); failed imports keep their own error row (issue #99)
+  - 2026-12-17 (owner): no whole-window drop zone in the console; files drop on the Decks panel's deck area or on the Key visual block, and nowhere else
 
 ### F-023 Native PowerPoint slide show
 - Status: windows-only
