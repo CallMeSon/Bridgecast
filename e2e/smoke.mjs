@@ -2644,7 +2644,51 @@ async function canvasAndLevelsChecks(win, tally) {
   check(true, 'Custom applies at once and shows the toast with the real size')
   await win.keyboard.press('Escape')
   await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
+  // Header Canvas chip on a new 1920x1080 event at STANDBY: picking 4K updates Program and
+  // output at once without a take, and shows Use default (edits the open event, not machine default).
+  await win.click('.evtabs .newbtn')
+  await win.getByTestId('new-event-dialog').waitFor()
+  await win.fill('[data-testid=new-event-name]', 'Canvas Header Event')
+  await win.getByRole('button', { name: 'Create event' }).click()
+  await win.locator('[role=tab][aria-selected=true]', { hasText: 'Canvas Header Event' }).waitFor()
+  const headerEv = (await win.evaluate(() => window.api.listEvents())).find(
+    (e) => e.name === 'Canvas Header Event'
+  )
+  check(
+    headerEv?.canvas?.width === 1920 && headerEv?.canvas?.height === 1080,
+    'new event starts with 1920x1080 saved on the event',
+    JSON.stringify(headerEv?.canvas)
+  )
+  await waitOut(OUT_CANVAS, '1920x1080', 'new 1920x1080 event at STANDBY reaches the output')
+  const headerCanvasPop = await openOutputPopover(win, 'canvas')
+  check(
+    (await headerCanvasPop.getByTestId('canvas-opt-default').count()) === 1 &&
+      (await headerCanvasPop.getByTestId('canvas-opt-p1920x1080').getAttribute('aria-pressed')) ===
+        'true',
+    'header Canvas popover edits the open event (offers Use default and marks 1920x1080)'
+  )
+  await headerCanvasPop.getByTestId('canvas-opt-p3840x2160').click()
+  await waitOut(
+    OUT_CANVAS,
+    '3840x2160',
+    'header Canvas chip updates the output to 3840x2160 without a take'
+  )
+  await win.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid=canvas-toast]')
+        ?.textContent?.includes('Canvas changed to 3840×2160') &&
+      document.querySelector('[data-testid=canvas-badge]')?.textContent?.includes('3840×2160'),
+    null,
+    { timeout: 4000 }
+  )
+  check(true, 'header Canvas chip at STANDBY updates a 1920x1080 event to 3840x2160 without a take')
+  await win.keyboard.press('Escape')
+  await headerCanvasPop.waitFor({ state: 'detached' })
   await win.evaluate((id) => window.api.setEventCanvas(id, null), kedua.id)
+  await pickEvent('Event Kedua')
+  await win.locator('[role=tab]', { hasText: 'Canvas Header Event' }).click({ button: 'middle' })
+  if (headerEv) await win.evaluate((id) => window.api.deleteEvent(id), headerEv.id)
   await pickEvent('Smoke Event')
   await waitOut(OUT_CANVAS, '1920x1080', 'back on the first event at STANDBY: its canvas')
   await win.evaluate((d) => window.api.dispatch({ type: 'selectDeck', deckId: d }), standbyDeck)
@@ -2668,6 +2712,28 @@ async function canvasAndLevelsChecks(win, tally) {
   )
   await win.keyboard.press('Escape')
   await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
+  // Another event is on air: changing the viewed event's canvas from the header saves it for
+  // that event without changing Program, and the toast names that event.
+  await pickEvent('Event Kedua')
+  const offAirPop = await openOutputPopover(win, 'canvas')
+  await offAirPop.getByTestId('canvas-opt-p3840x2160').click()
+  await win.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid=canvas-toast]')
+        ?.textContent?.includes('Canvas for Event Kedua set to 3840×2160'),
+    null,
+    { timeout: 4000 }
+  )
+  check(
+    (await offAirPop.getByTestId('canvas-confirm').count()) === 0 &&
+      (await hdmiJs(OUT_CANVAS)) === '1920x1080',
+    'another event on air: toast names the viewed event and output stays on the air canvas'
+  )
+  await offAirPop.getByTestId('canvas-opt-default').click()
+  await win.keyboard.press('Escape')
+  await offAirPop.waitFor({ state: 'detached' })
+  await pickEvent('Smoke Event')
 
   // 2. Fit of a live image slide (the noise deck): Fill, Stretch, then the KV is always Fit.
   // The library re-renders after the event switch: wait for the live row to be back.

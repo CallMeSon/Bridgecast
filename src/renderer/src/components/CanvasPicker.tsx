@@ -8,11 +8,11 @@ import {
   CANVAS_PRESETS,
   canvasLabel,
   displayCanvas,
-  sanitizeCanvas,
   type Canvas
 } from '../../../shared/canvas'
 import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
+import { decideCustomCommit, sameCanvas, type CustomCommitTrigger } from '../canvas-picker'
 import { showCanvasToast } from '../canvas-toast'
 import { errorMessage } from '../model'
 import { RadioButtonBase } from './ui-v2/base/radio-buttons/radio-buttons'
@@ -30,9 +30,6 @@ interface PickerProps {
   hdmiDisplay: DisplayInfo | null
   onChange(c: Canvas | null): void
 }
-
-const same = (a: Canvas | null, b: Canvas | null): boolean =>
-  a === b || (!!a && !!b && a.width === b.width && a.height === b.height)
 
 const size = (c: Canvas): string => `${c.width}×${c.height}`
 
@@ -90,8 +87,9 @@ export function CanvasPicker({
       ? allowDefault
         ? 'default'
         : null
-      : (options.find((o) => o.key !== 'default' && o.key !== 'match' && same(o.canvas, value))
-          ?.key ?? (match && same(match, value) ? 'match' : 'custom'))
+      : (options.find(
+          (o) => o.key !== 'default' && o.key !== 'match' && sameCanvas(o.canvas, value)
+        )?.key ?? (match && sameCanvas(match, value) ? 'match' : 'custom'))
   // Picked before its size is typed: nothing is applied yet, but it reads as chosen.
   const checked = customPicked ? 'custom' : current
 
@@ -116,28 +114,26 @@ export function CanvasPicker({
   const choose = (o: Option): void => {
     setCustomPicked(false)
     setSent(null)
-    if (!same(o.canvas, value)) onChange(o.canvas)
+    if (!sameCanvas(o.canvas, value)) onChange(o.canvas)
   }
 
-  const commit = (): void => {
-    if (!w || !h) return
-    if (w === baseW && h === baseH) return
-    const c = sanitizeCanvas({ width: Number(w), height: Number(h) })
-    if (!c) {
+  const commit = (trigger: CustomCommitTrigger): void => {
+    const res = decideCustomCommit({ width: w, height: h, value, inFlight: sent, trigger })
+    if (res.kind === 'noop') return
+    if (res.kind === 'invalid') {
       setInvalid(true)
       return
     }
     setInvalid(false)
-    setW(String(c.width))
-    setH(String(c.height))
-    setRounded(c.width !== Number(w) || c.height !== Number(h))
-    const already = same(c, sent)
-    setSent(c)
-    if (!already && !same(c, value)) onChange(c)
+    setW(String(res.canvas.width))
+    setH(String(res.canvas.height))
+    setRounded(res.kind === 'round-only' ? true : res.rounded)
+    setSent(res.canvas)
+    if (res.kind === 'apply') onChange(res.canvas)
   }
 
   const dirty = w !== baseW || h !== baseH
-  const applied = !dirty && !!sent && same(sent, value)
+  const applied = !dirty && !!sent && sameCanvas(sent, value)
   const status = invalid
     ? null
     : checked === 'custom' && (!w || !h)
@@ -192,7 +188,7 @@ export function CanvasPicker({
         aria-labelledby={`${id}-custom`}
         onBlur={(e) => {
           if (e.currentTarget.contains(e.relatedTarget)) return
-          commit()
+          commit('blur')
         }}
       >
         <button
@@ -203,7 +199,7 @@ export function CanvasPicker({
           data-testid="canvas-opt-custom"
           onClick={() => {
             setCustomPicked(true)
-            commit()
+            commit('choose')
           }}
         >
           <RadioButtonBase className="chk" isSelected={checked === 'custom'} />
@@ -242,7 +238,7 @@ export function CanvasPicker({
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter') return
                   e.preventDefault()
-                  commit()
+                  commit('enter')
                 }}
                 // Tabbing from Width to Height stays in the pair; leaving the Custom group commits.
                 onBlur={(e) => {
@@ -288,6 +284,8 @@ interface SettingProps extends Omit<PickerProps, 'onChange'> {
   networkReceivers?: boolean
   /** The machine canvas that "Use default" applies; shown in the confirm. */
   defaultCanvas?: Canvas | null
+  /** Set when another event is on air so Program did not change: names the event saved for. */
+  savedForEvent?: string
   /** Saves the canvas; a rejection is shown under the picker. */
   apply(c: Canvas | null): Promise<void>
 }
@@ -301,6 +299,7 @@ export function CanvasSetting({
   confirm: onAir,
   networkReceivers = false,
   defaultCanvas,
+  savedForEvent,
   apply,
   ...picker
 }: SettingProps): React.JSX.Element {
@@ -347,7 +346,7 @@ export function CanvasSetting({
       await apply(c)
       // The size now in force: Use default is the machine canvas.
       const now = c ?? defaultCanvas
-      if (now) showCanvasToast(now)
+      if (now) showCanvasToast(now, savedForEvent)
     } catch (e) {
       setError(errorMessage(e))
     }

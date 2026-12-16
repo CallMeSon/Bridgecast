@@ -50,18 +50,21 @@
   - AC-014.8 Given a settings file written before the canvas existed, or with an invalid canvas, when Bridgecast starts, then the canvas is 1920×1080 and no deck is lost. [none]
   - AC-014.9 Given the operator is viewing an event that is not on air, when that event's canvas is changed, then no live-canvas confirm is shown, but the receivers question still appears when OMT/NDI receivers are connected. [none]
   - AC-014.10 Given nothing is on the output (STANDBY, also after another event was on air), when a canvas is picked for the viewed event or another event is opened, then Program and every output take that event's canvas at once, without a take; the air event and its saved outputs still change only at a take. OMT/NDI receivers see the picture restart when the size differs. [auto: smoke › "STANDBY: the canvas picked for the viewed event reaches the output without a take"]
-  - AC-014.11 Given a canvas change was saved, then a toast says "Canvas changed to W×H" with the size now in force (Use default shows the machine size); a failed save shows its error and no toast. [auto: smoke › "the canvas change shows a toast with the real size"]
-- Code: src/shared/canvas.ts, src/main/state.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/components/CanvasToastHost.tsx, src/renderer/src/canvas-toast.ts, src/renderer/src/canvas-repaint.ts
+  - AC-014.11 Given a canvas change was saved, then a toast says "Canvas changed to W×H" with the size now in force (Use default shows the machine size), or "Canvas for <event> set to W×H" when another event is on air so Program did not change; a failed save shows its error and no toast. [auto: smoke › "the canvas change shows a toast with the real size"]
+- Code: src/shared/canvas.ts, src/main/state.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/components/HeaderOutput.tsx, src/renderer/src/components/CanvasToastHost.tsx, src/renderer/src/canvas-picker.ts, src/renderer/src/canvas-toast.ts, src/renderer/src/canvas-repaint.ts
 - Tests:
   - src/shared/canvas.test.ts
   - src/main/state.test.ts
+  - src/renderer/src/canvas-picker.test.ts
   - src/renderer/src/canvas-toast.test.ts
   - src/renderer/src/canvas-repaint.test.ts
+  - e2e/smoke.mjs › "header Canvas chip at STANDBY updates a 1920x1080 event to 3840x2160 without a take"
+  - e2e/smoke.mjs › "another event on air: toast names the viewed event and output stays on the air canvas"
   - e2e/network.mjs › "frames become 3840x1080 after the event canvas change (sender restarted)"
 - Manual: docs/test-checklist.md › "Canvas dan Fit"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
 - Changed:
-  - 2026-12-15 (owner): at STANDBY the output follows the viewed event's canvas at once without a take; a toast confirms every saved canvas change; choosing Custom applies at once when both fields hold a valid size (issue #98)
+  - 2026-12-15 (owner): at STANDBY the output follows the viewed event's canvas at once without a take; the header Canvas chip edits the open event's canvas (machine default only when no event is open); a toast confirms every saved canvas change (naming the event when another event is on air); choosing Custom applies at once when both fields hold a valid size (issue #98)
   - 2026-12-16 (owner): 2K QHD 2560×1440 added to the canvas presets between Full HD and 4K UHD (issue #98)
 
 ### F-015 Fit, Fill and Stretch
@@ -83,9 +86,6 @@
   - e2e/smoke.mjs › "KV on: the top layer is data-fit="fit" though the deck is Stretch"
 - Manual: docs/test-checklist.md › "Canvas dan Fit"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
-- Changed:
-  - 2026-12-15 (owner): at STANDBY the output follows the viewed event's canvas at once without a take; a toast confirms every saved canvas change; choosing Custom applies at once when both fields hold a valid size (issue #98)
-  - 2026-12-16 (owner): 2K QHD 2560×1440 added to the canvas presets between Full HD and 4K UHD (issue #98)
 - Changed:
   - 2026-12-11 (owner): Display mode also applies to PowerPoint's own playback, which was always stretched to the canvas
 

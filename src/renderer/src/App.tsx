@@ -1562,6 +1562,7 @@ function App({
         airEvent={program.airEvent}
         airState={tally(program)}
         onSelectEvent={selectEvent}
+        onEventUpdated={replaceEvent}
         onCloseTab={closeEventTab}
         onHome={() => setView('home')}
         onNewEvent={openNewEvent}

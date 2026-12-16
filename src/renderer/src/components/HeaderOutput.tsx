@@ -4,6 +4,8 @@ import { hasConnections, ndiBadge, omtBadge } from '../../../shared/omt'
 import { pickDisplay } from '../../../shared/displays'
 import { pptOwnsSound } from '../../../shared/audio-levels'
 import type { ProgramState } from '../../../shared/program'
+import type { EventMeta } from '../../../shared/types'
+import { eventOwnsCanvas } from '../canvas-toast'
 import { hdmiBadge, needsCanvasConfirm } from '../model'
 import { AudioSection } from './AudioSection'
 import { CanvasSetting } from './CanvasPicker'
@@ -62,10 +64,14 @@ const stateWord = (status: HeaderChipStatus): string | undefined =>
  */
 export function HeaderOutput({
   program,
+  event,
+  onEventUpdated,
   out,
   density
 }: {
   program: ProgramState
+  event?: EventMeta
+  onEventUpdated?(ev: EventMeta): void
   out: OutputSettingsState
   density: HeaderDensity
 }): React.JSX.Element {
@@ -208,19 +214,38 @@ export function HeaderOutput({
               <h3 className="pop-title">Canvas</h3>
             </div>
             <span className="hint">
-              Default size for events without their own. Set one for this event under Deck settings.
+              {event
+                ? `${event.name}. Use default follows the default canvas (${canvas!.width}×${canvas!.height}).`
+                : 'Default size for events without their own.'}
             </span>
-            <CanvasSetting
-              value={canvas!}
-              allowDefault={false}
-              hdmiDisplay={hdmi ? pickDisplay(displays, hdmi.displayId) : null}
-              confirm={needsCanvasConfirm(program)}
-              networkReceivers={hasConnections(out.omtStatus, out.ndiStatus)}
-              apply={async (c) => {
-                // allowDefault is false: the picker never hands over null here.
-                if (c) out.setCanvas((await window.api.setDefaultCanvas(c)).canvas)
-              }}
-            />
+            {event ? (
+              <CanvasSetting
+                key={event.id}
+                value={event.canvas ?? null}
+                allowDefault
+                defaultCanvas={canvas}
+                hdmiDisplay={hdmi ? pickDisplay(displays, hdmi.displayId) : null}
+                confirm={needsCanvasConfirm(program, event.id)}
+                networkReceivers={hasConnections(out.omtStatus, out.ndiStatus)}
+                savedForEvent={eventOwnsCanvas(program, event.id) ? undefined : event.name}
+                apply={async (c) => {
+                  const ev = await window.api.setEventCanvas(event.id, c)
+                  onEventUpdated?.(ev)
+                }}
+              />
+            ) : (
+              <CanvasSetting
+                value={canvas!}
+                allowDefault={false}
+                hdmiDisplay={hdmi ? pickDisplay(displays, hdmi.displayId) : null}
+                confirm={needsCanvasConfirm(program)}
+                networkReceivers={hasConnections(out.omtStatus, out.ndiStatus)}
+                apply={async (c) => {
+                  // allowDefault is false: the picker never hands over null here.
+                  if (c) out.setCanvas((await window.api.setDefaultCanvas(c)).canvas)
+                }}
+              />
+            )}
           </section>
         )
     }
