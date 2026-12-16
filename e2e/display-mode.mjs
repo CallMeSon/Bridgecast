@@ -6,16 +6,15 @@
 // A web deck (the owner's KV picture with a colour per corner) is checked on the same three, plus
 // the Prepare window, for the frame size and the four corners.
 // Run: npm run test:e2e:display-mode
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+skipIfQuiet('display-mode needs real PowerPoint and real helper capture')
+
 const media = process.env.BRIDGECAST_TEST_MEDIA ?? 'C:/bridgecast-test-media'
 const files = ['PPT test.pptx', 'PDF test.pdf', 'KV test.jpg'].map((f) => path.join(media, f))
 for (const f of files) if (!fs.existsSync(f)) throw new Error(`missing test media: ${f}`)
@@ -41,11 +40,8 @@ function check(cond, msg) {
   if (!cond) failures.push(msg)
 }
 
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: data,
     PPT_OUTPUT_DUMP: path.join(tmp, 'dump'),
     PPT_SKIP_HOME: '1',
@@ -304,7 +300,10 @@ try {
         await sleep(1500)
         diff = await moved()
       }
-      check(diff >= 1, `${w}x${h} PPT native ${surface}: the video in the slide plays (diff ${diff.toFixed(1)})`)
+      check(
+        diff >= 1,
+        `${w}x${h} PPT native ${surface}: the video in the slide plays (diff ${diff.toFixed(1)})`
+      )
     }
     // The web deck: set the canvas first, then take (already open: a live canvas change).
     await take(pdf.id)

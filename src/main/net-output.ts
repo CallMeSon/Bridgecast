@@ -1,4 +1,4 @@
-import { BrowserWindow, MessageChannelMain, type MessagePortMain } from 'electron'
+import { BrowserWindow, MessageChannelMain, screen, type MessagePortMain } from 'electron'
 import { join } from 'path'
 import { Worker } from 'worker_threads'
 import { Broadcast, OMT_AUDIO_PORT, Send } from '../shared/ipc'
@@ -20,6 +20,7 @@ import {
 // Importing the worker path is what makes electron-vite emit out/main/worker-*.js.
 import { omtWorkerPath } from './omt/worker-path'
 import { loadRenderer } from './renderer-load'
+import { quietWindowOptions } from './quiet-e2e'
 
 export type { OmtDebug } from './omt/output'
 
@@ -29,28 +30,33 @@ function createOmtWindow(
   size: { width: number; height: number },
   fps: number
 ): OmtWindowLike {
-  const win = new BrowserWindow({
-    show: false,
-    width: size.width,
-    height: size.height,
-    useContentSize: true,
-    // The screen's work area would otherwise clamp the frames (seen in the spike).
-    enableLargerThanScreen: true,
-    frame: false,
-    skipTaskbar: true,
-    focusable: false,
-    backgroundColor: '#000000',
-    title: 'Bridgecast OMT',
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: false,
-      offscreen: { deviceScaleFactor: 1 },
-      backgroundThrottling: false,
-      spellcheck: false
-    }
-  })
+  const win = new BrowserWindow(
+    quietWindowOptions(
+      {
+        show: false,
+        width: size.width,
+        height: size.height,
+        useContentSize: true,
+        // The screen's work area would otherwise clamp the frames (seen in the spike).
+        enableLargerThanScreen: true,
+        frame: false,
+        skipTaskbar: true,
+        focusable: false,
+        backgroundColor: '#000000',
+        title: 'Bridgecast OMT',
+        webPreferences: {
+          preload: join(__dirname, '../preload/index.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: false,
+          offscreen: { deviceScaleFactor: 1 },
+          backgroundThrottling: false,
+          spellcheck: false
+        }
+      },
+      () => screen.getAllDisplays().map((d) => d.bounds)
+    )
+  )
   win.setContentSize(size.width, size.height)
   const wc = win.webContents
   wc.setFrameRate(fps)

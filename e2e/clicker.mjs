@@ -1,11 +1,10 @@
 // Global clicker: keys are claimed only while no Bridgecast window has focus, and a press steps the Program.
 // Run: npm run test:e2e:clicker  (builds first)
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -16,11 +15,8 @@ const check = (c, m) => {
   if (!c) failed++
 }
 const launch = async (extra = {}) => {
-  const app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: path.join(userData, 'dump.json'),
       PPT_OMT_FAKE: '1',

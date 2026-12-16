@@ -5,12 +5,11 @@
 // libomt is replaced by a recording fake (PPT_OMT_FAKE=1), exposed under
 // PPT_OUTPUT_DUMP as globalThis.__pptOmt; one run without the fake checks the
 // missing-library path. Not imported from smoke.mjs.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -61,11 +60,8 @@ function buildChecks() {
 async function launch(extraEnv) {
   const userData = mkTmp('ppt-share-net-')
   const frameDir = mkTmp('ppt-share-net-frames-')
-  const app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: frameDir,
       PPT_SKIP_HOME: '1',

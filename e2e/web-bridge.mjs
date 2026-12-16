@@ -6,16 +6,13 @@
 // main's test hook __pptWebFrame(deckId); the fake engine's own events drive the rest.
 // It checks: take a deck, navigate, kill the fake helper, HOLD, automatic restart,
 // the page reopened at its last address, and Resume web.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tmpDirs = []
 const mkTmp = (prefix) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
@@ -39,11 +36,8 @@ const base = `http://127.0.0.1:${server.address().port}`
 
 async function main() {
   const userData = mkTmp('ppt-share-web-bridge-')
-  const app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  const app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: mkTmp('ppt-share-web-bridge-dump-'),
       PPT_SKIP_HOME: '1',

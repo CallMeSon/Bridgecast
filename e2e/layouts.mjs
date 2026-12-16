@@ -2,12 +2,11 @@
 // rule that none of it touches the Program, HOLD, what is on air or sound.
 // Run: npm run test:e2e:layouts   (builds first). LAYOUT_SHOTS=<dir> saves the screenshots.
 // Prints `ok - <name>` / `FAIL - <name>`; exits 1 when any failed. Never moves the OS pointer.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { isQuietMode, launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -45,11 +44,8 @@ let src = null
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layouts-'))
 
 async function launch(userData) {
-  app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layouts-dump-')),
       PPT_OMT_FAKE: '1',
@@ -726,6 +722,12 @@ try {
   await section(
     'a saved pop-out off every display opens on screen after a layout switch',
     async () => {
+      if (isQuietMode()) {
+        console.log(
+          'skip - a saved pop-out off every display opens on screen after a layout switch (verifies pop-out opens inside the visible primary work area; re-run with --show-windows)'
+        )
+        return
+      }
       await launch(dir())
       await popOut('notes', 'Notes')
       await saveAs('Far')

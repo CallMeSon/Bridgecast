@@ -8,13 +8,12 @@
 // the HDMI window (a simulated second display), not the OMT window: on a
 // 1920x1080 xvfb screen the OMT window comes out 1919x1079 (existing bug), so
 // run on a larger screen to be safe: xvfb-run -a -s '-screen 0 2560x1440x24'.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -57,12 +56,10 @@ const base = `http://127.0.0.1:${server.address().port}`
 // ---------------------------------------------------------------- app helpers
 async function launch() {
   const userData = mkTmp('ppt-share-web-')
-  const app = await electron.launch({
+  const app = await launchElectron({
     // Linux: the hidden page window paints on X11 only (see launch-args.mjs).
-    args: ['--use-fake-device-for-media-stream', ...linuxArgs, root],
-    cwd: root,
+    args: ['--use-fake-device-for-media-stream'],
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: mkTmp('ppt-share-web-dump-'),
       PPT_SKIP_HOME: '1',

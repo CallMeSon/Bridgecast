@@ -2,15 +2,15 @@
 // 1920x1080 display) must still give a page window of the canvas size, so the captured
 // picture is the whole page and Interact clicks land where the operator clicked.
 // Run: npx electron-vite build && node e2e/web-bridge-canvas-real.mjs [width height [resize]]
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+skipIfQuiet('web-bridge-canvas-real tests real WebView2 helper window capture')
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-diag-'))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const clicks = []
@@ -29,11 +29,8 @@ const W = Number(process.argv[2] || 2250),
   H = Number(process.argv[3] || 1080)
 const resizeAfter = process.argv[4] === 'resize'
 
-const app = await electron.launch({
-  args: [root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: tmp,
     PPT_OUTPUT_DUMP: path.join(tmp, 'dump'),
     PPT_SKIP_HOME: '1',

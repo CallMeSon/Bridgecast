@@ -1,11 +1,10 @@
 // Settings dialog check in real Electron: open, change accent and theme, Escape, reload, Tab trap.
 // Run: npx electron-vite build && node e2e/settings.mjs
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption } from './select.mjs'
 
@@ -15,11 +14,8 @@ const check = (c, m) => {
   if (!c) throw new Error(`ASSERT: ${m}`)
   console.log(`ok - ${m}`)
 }
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_SKIP_TOUR: '1',
     PPT_SKIP_HOME: '1',

@@ -8,7 +8,6 @@
 // be on its Home screen without a file (normal, maximized or minimized): the first show takes that window.
 // The test never moves the mouse. SECOND=<file> is the other deck of part 2 (fixtures/sample-anim.pptx).
 // Run: electron-vite build && node e2e/native-real-open.mjs
-import { _electron as electron } from 'playwright'
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -16,8 +15,10 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+
+skipIfQuiet('native-real-open checks real PowerPoint Z-order, never-desktop and screen capture')
 
 if (process.platform !== 'win32') {
   console.log('Windows only.')
@@ -93,11 +94,8 @@ const mirrorPaths = []
 const framesBefore = frames()
 const homeBefore = pptWindows().length === 1 && onHome(pptWindows()[0])
 console.log(`PowerPoint windows before: ${framesBefore || '(none)'}`)
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'dump-')),
     PPT_SKIP_HOME: '1',

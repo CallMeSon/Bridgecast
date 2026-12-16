@@ -2,13 +2,12 @@
 // look of a panel in another document, and recovery after quit / bad positions.
 // Run: npm run test:e2e:popout   (builds first). POPOUT_SHOTS=<dir> saves a screenshot per panel.
 // Prints `ok - <name>` / `FAIL - <name>`; exits 1 when any failed. Never moves the OS pointer.
-import { _electron as electron } from 'playwright'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { linuxArgs } from './launch-args.mjs'
+import { isQuietMode, launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -51,11 +50,8 @@ let win = null
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-popout-'))
 
 async function launch(userData) {
-  app = await electron.launch({
-    args: [...linuxArgs, root],
-    cwd: root,
+  app = await launchElectron({
     env: {
-      ...process.env,
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-popout-dump-')),
       PPT_OMT_FAKE: '1',
@@ -1193,13 +1189,14 @@ try {
         zone
       )
     } else console.log('  (no ffmpeg: meter part not run)')
-    await app.evaluate(({ BrowserWindow }) => {
+    await app.evaluate(({ BrowserWindow }, quiet) => {
       const w = BrowserWindow.getAllWindows().find((x) =>
         x.webContents.getURL().includes('index.html')
       )
-      w.show()
+      if (quiet) w.showInactive()
+      else w.show()
       w.restore()
-    })
+    }, isQuietMode())
     await sleep(500)
     await popAudio.getByRole('button', { name: 'Dock back Audio', exact: true }).click()
     await popNext.getByRole('button', { name: 'Dock back Up next', exact: true }).click()
@@ -1551,6 +1548,13 @@ try {
   })
 
   await section('quit with a pop-out, relaunch x3, position kept', async () => {
+    if (isQuietMode()) {
+      console.log(
+        'skip - quit with a pop-out, relaunch x3, position kept (places pop-out at on-screen coordinates; re-run with --show-windows)'
+      )
+      await quit()
+      return
+    }
     await win.evaluate(() => window.__dock.preset('default'))
     await sleep(500)
     await popOut('notes')
@@ -1592,6 +1596,12 @@ try {
   })
 
   await section('a saved position off every display', async () => {
+    if (isQuietMode()) {
+      console.log(
+        'skip - a saved position off every display (verifies pop-out opens inside the visible primary work area; re-run with --show-windows)'
+      )
+      return
+    }
     await launch(data)
     await waitPopouts(1, 15000)
     await win.evaluate((k) => {

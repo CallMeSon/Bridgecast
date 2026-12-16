@@ -5,15 +5,16 @@
 // title bar at the top edge, PowerPoint killed while live (PNG fallback, back to native, no slide-1
 // flash), Vector for a static deck, two native decks, Black, canvas 3840x1080 and 1280x720.
 // NOT covered (manual, docs/test-checklist.md): sound, Edit in PowerPoint, clicker, OMT/NDI, side bars.
-import { _electron as electron } from 'playwright'
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { linuxArgs } from './launch-args.mjs'
+import { launchElectron, skipIfQuiet } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+
+skipIfQuiet('native-real opens a real PowerPoint slide show window')
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const outDir = process.env.OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'native-win-'))
@@ -38,11 +39,8 @@ if (pptRunning()) {
   process.exit(2)
 }
 
-const app = await electron.launch({
-  args: [...linuxArgs, root],
-  cwd: root,
+const app = await launchElectron({
   env: {
-    ...process.env,
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'dump-')),
     PPT_SKIP_HOME: '1',
