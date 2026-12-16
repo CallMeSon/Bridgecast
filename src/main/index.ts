@@ -578,8 +578,8 @@ function registerIpc(
   // A folder of page-NN.png / page-NN.mp4 goes through the same queue.
   // Both the "Add files" dialog and drag and drop end up here.
   const jobEvent = new Map<string, string>()
-  // Import warnings (missing fonts): reported with the finished row.
-  const importWarnings = new Map<string, string>()
+  // Finished import results (deck id and any non-fatal warning): sent once on the `done` event.
+  const jobResult = new Map<string, { deckId: string; warning?: string }>()
   // Re-exports of edited decks (Edit in PowerPoint, Revert) wait in the same queue: PowerPoint
   // runs one job at a time. Their result goes to the editor, not to the library list.
   const exportJobs = new Map<
@@ -611,7 +611,8 @@ function registerIpc(
       if (isDirectory(job.path)) {
         const deck = readFolderDeck(job.path)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-        await lib.addDeck(eventId, { ...deck, source: 'folder' })
+        const added = await lib.addDeck(eventId, { ...deck, source: 'folder' })
+        jobResult.set(job.id, { deckId: added.id })
         state.refresh()
         return
       }
@@ -620,20 +621,20 @@ function registerIpc(
         try {
           const deck = await readVideoDeck(job.path, out, grabPoster)
           progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-          if (deck.duration && Number.isFinite(deck.duration) && deck.duration > 0) {
-            // A media deck: the operator media bar plays it (same as a video added from the Library).
-            await lib.addMediaDeck(eventId, {
-              name: deck.name,
-              width: deck.width,
-              height: deck.height,
-              posterPath: deck.slides[0].pngPath,
-              videoPath: job.path,
-              duration: deck.duration
-            })
-          } else {
-            // Same source as a folder deck: playback, volume and the strip play mark are unchanged.
-            await lib.addDeck(eventId, { ...deck, source: 'folder' })
-          }
+          const added =
+            deck.duration && Number.isFinite(deck.duration) && deck.duration > 0
+              ? // A media deck: the operator media bar plays it (same as a video added from the Library).
+                await lib.addMediaDeck(eventId, {
+                  name: deck.name,
+                  width: deck.width,
+                  height: deck.height,
+                  posterPath: deck.slides[0].pngPath,
+                  videoPath: job.path,
+                  duration: deck.duration
+                })
+              : // Same source as a folder deck: playback, volume and the strip play mark are unchanged.
+                await lib.addDeck(eventId, { ...deck, source: 'folder' })
+          jobResult.set(job.id, { deckId: added.id })
           state.refresh()
         } finally {
           fs.rmSync(out, { recursive: true, force: true })
@@ -647,15 +648,25 @@ function registerIpc(
       }
       const out = tempDir()
       try {
-        const deck = await importPptx(job.path, out, IMPORT_WIDTH)
+        const fakeImport = process.env['PPT_OUTPUT_DUMP']
+          ? (
+              globalThis as {
+                __pptFakeImportPptx?: typeof importPptx
+              }
+            ).__pptFakeImportPptx
+          : undefined
+        const deck = await (fakeImport ?? importPptx)(job.path, out, IMPORT_WIDTH)
         progress({ id: job.id, name: job.name, percent: 90, status: 'busy' })
-        await lib.addDeck(eventId, {
+        const added = await lib.addDeck(eventId, {
           ...deck,
           source: 'pptx',
           playback: defaultPlayback('pptx', deck.isStatic)
         })
+        jobResult.set(job.id, {
+          deckId: added.id,
+          ...(deck.warning ? { warning: deck.warning } : {})
+        })
         state.refresh()
-        if (deck.warning) importWarnings.set(job.id, deck.warning)
       } finally {
         fs.rmSync(out, { recursive: true, force: true })
       }
@@ -667,16 +678,19 @@ function registerIpc(
         if (status !== 'busy') exportJobs.delete(job.id)
         return
       }
-      if (status !== 'busy') jobEvent.delete(job.id)
-      const warning = status === 'done' ? importWarnings.get(job.id) : undefined
-      if (status !== 'busy') importWarnings.delete(job.id)
+      const res = status === 'done' ? jobResult.get(job.id) : undefined
+      if (status !== 'busy') {
+        jobEvent.delete(job.id)
+        jobResult.delete(job.id)
+      }
       progress({
         id: job.id,
         name: job.name,
         percent: status === 'busy' ? 10 : 100,
         status,
+        ...(res?.deckId ? { deckId: res.deckId } : {}),
         ...(error ? { message: error.message } : {}),
-        ...(warning ? { message: warning } : {})
+        ...(res?.warning ? { message: res.warning } : {})
       })
     }
   )

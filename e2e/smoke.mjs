@@ -3932,6 +3932,126 @@ try {
     `no console errors${relevant.length ? ': ' + relevant.join(' | ') : ''}`
   )
 
+  // One-time import warning on the deck (fake LibreOffice font warning through the real queue):
+  // appears on the imported deck with no extra row below the list, survives view and event
+  // switches, X removes it without taking the deck live (focus back to the deck row), and it
+  // does not return after an app restart — even when never closed or present in a trial deck.json.
+  const firstEv = (await win.evaluate(() => window.api.listEvents()))[0]
+  await win.locator('[role=tab]', { hasText: firstEv.name }).first().click()
+  await win.locator('[role=tab][aria-selected=true]', { hasText: firstEv.name }).waitFor()
+  const warnMsg =
+    'This deck uses fonts that are not installed: Calibri, Segoe UI. The layout may shift. Install them, or the metric-compatible Carlito, Caladea or Liberation fonts.'
+  const warnFixture = path.join(root, 'fixtures/video-deck/page-1.png')
+  const fakePptx1 = path.join(userData, 'Font Warning Deck.pptx')
+  const fakePptx2 = path.join(userData, 'Second Warning Deck.pptx')
+  fs.writeFileSync(fakePptx1, 'fake-pptx-1')
+  fs.writeFileSync(fakePptx2, 'fake-pptx-2')
+  await app.evaluate(
+    (_e, { png, msg }) => {
+      const fsMod = process.mainModule.require('node:fs')
+      const pathMod = process.mainModule.require('node:path')
+      globalThis.__pptFakeImportPptx = async (file, outDir) => {
+        fsMod.mkdirSync(outDir, { recursive: true })
+        const slidePng = pathMod.join(outDir, '001.png')
+        fsMod.copyFileSync(png, slidePng)
+        return {
+          name: pathMod.basename(file).replace(/\.pptx$/i, ''),
+          width: 640,
+          height: 360,
+          slides: [{ pngPath: slidePng, notes: '' }],
+          pdfPath: '',
+          isStatic: true,
+          sourcePath: file,
+          warning: msg
+        }
+      }
+    },
+    { png: warnFixture, msg: warnMsg }
+  )
+  await win.evaluate(
+    async ({ eventId, files }) => {
+      await window.api.importDecks(eventId, files)
+    },
+    {
+      eventId: firstEv.id,
+      files: [
+        { id: 'e2e-warn-pptx-1', path: fakePptx1 },
+        { id: 'e2e-warn-pptx-2', path: fakePptx2 }
+      ]
+    }
+  )
+  const warnRow = win.locator('.deck-row', {
+    has: win.locator('.name', { hasText: /^Font Warning Deck$/ })
+  })
+  const warnRowSecond = win.locator('.deck-row', {
+    has: win.locator('.name', { hasText: /^Second Warning Deck$/ })
+  })
+  await warnRow.waitFor({ timeout: 30_000 })
+  await warnRowSecond.waitFor({ timeout: 30_000 })
+  await app.evaluate(() => {
+    delete globalThis.__pptFakeImportPptx
+  })
+  const warnDeckId = await warnRow.locator('.deck').getAttribute('data-deck-id')
+  check(
+    (await win.getByTestId('import-error').count()) === 0,
+    'an import warning creates no extra error row below the deck list'
+  )
+  const warnNotice = warnRow.getByTestId('deck-warning')
+  const warnNoticeSecond = warnRowSecond.getByTestId('deck-warning')
+  await warnNotice.waitFor({ timeout: 5000 })
+  await warnNoticeSecond.waitFor({ timeout: 5000 })
+  const noticeText = await warnNotice.getByTestId('deck-warning-text').innerText()
+  const noticeTitle = await warnNotice.getAttribute('title')
+  const noticeDesc = await warnNotice.getAttribute('aria-description')
+  check(
+    noticeText === 'Missing fonts: Calibri, Segoe UI. The layout may shift.' &&
+      noticeTitle === warnMsg &&
+      noticeDesc === warnMsg,
+    'the deck list row shows the inline warning notice with short text and full tooltip',
+    { noticeText, noticeTitle }
+  )
+  await win.locator('[aria-label="Grid view"]').click()
+  await win.locator('[data-testid=decks][data-view=grid]').waitFor()
+  await warnNotice.scrollIntoViewIfNeeded()
+  check(
+    (await warnNotice.isVisible()) &&
+      (await warnNotice.getByTestId('deck-warning-text').innerText()) ===
+        'Missing fonts: Calibri, Segoe UI. The layout may shift.',
+    'the deck grid card keeps the inline warning notice after switching views'
+  )
+  await win.locator('[aria-label="List view"]').click()
+  await win.locator('[data-testid=decks][data-view=list]').waitFor()
+  const otherTab = win.locator('[role=tab][aria-selected=false]').first()
+  if ((await otherTab.count()) > 0) {
+    await otherTab.click()
+    await win.locator('[role=tab]', { hasText: firstEv.name }).first().click()
+    await win.locator('[role=tab][aria-selected=true]', { hasText: firstEv.name }).waitFor()
+    await warnNotice.waitFor({ timeout: 5000 })
+  }
+  const dismissBtn = warnNotice.getByTestId('deck-warning-dismiss')
+  check(
+    (await dismissBtn.getAttribute('aria-label')) === 'Dismiss warning for Font Warning Deck',
+    'the close button names the deck in its accessible label'
+  )
+  await dismissBtn.click()
+  await warnNotice.waitFor({ state: 'detached', timeout: 5000 })
+  const focusedDeckId = await win.evaluate(() =>
+    document.activeElement?.getAttribute('data-deck-id')
+  )
+  check(
+    !(await warnRow.locator('.deck.live').count()) &&
+      focusedDeckId === warnDeckId &&
+      (await warnNoticeSecond.isVisible()),
+    'closing the warning removes it without taking the deck live and focuses the deck row',
+    { focusedDeckId, warnDeckId }
+  )
+  // Simulate a trial-build deck.json with a leftover importWarning field: it must be ignored.
+  const deckJsonPath = path.join(userData, 'decks', warnDeckId, 'deck.json')
+  const savedBeforeRestart = JSON.parse(fs.readFileSync(deckJsonPath, 'utf8'))
+  check(!('importWarning' in savedBeforeRestart), 'import warnings are not written to deck.json')
+  savedBeforeRestart.importWarning = warnMsg
+  fs.writeFileSync(deckJsonPath, JSON.stringify(savedBeforeRestart, null, 2))
+
   // Mute and the audio device persist across an app restart (same user data
   // folder). A real output device is chosen when this machine has one, else a
   // saved device that is not connected.
@@ -3982,6 +4102,19 @@ try {
         ? !/^Default \((Windows|system)\)$/.test(dev2Text)
         : dev2Text === 'Saved device (not connected)'),
     `the saved audio device is still selected after restarting the app (${JSON.stringify(dev2Text)})`
+  )
+  await win2.keyboard.press('Escape')
+  const warnRow2 = win2.locator('.deck-row', {
+    has: win2.locator('.name', { hasText: /^Font Warning Deck$/ })
+  })
+  const warnRowSecond2 = win2.locator('.deck-row', {
+    has: win2.locator('.name', { hasText: /^Second Warning Deck$/ })
+  })
+  await warnRow2.waitFor({ timeout: 5000 })
+  await warnRowSecond2.waitFor({ timeout: 5000 })
+  check(
+    (await win2.getByTestId('deck-warning').count()) === 0,
+    'import warnings do not return after an app restart, even when never closed'
   )
 } catch (e) {
   failed = true

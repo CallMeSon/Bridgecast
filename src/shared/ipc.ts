@@ -193,6 +193,8 @@ export interface ImportProgress {
   percent: number
   status: 'busy' | 'done' | 'error'
   message?: string
+  /** Deck created by a finished (`done`) import. */
+  deckId?: string
 }
 
 /**
