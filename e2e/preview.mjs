@@ -363,6 +363,28 @@ try {
     await deckRow('Alpha').evaluate((e) => e.classList.contains('live')),
     'the live deck row stays live'
   )
+  check(
+    await win.evaluate(() => {
+      // Resolve the tokens on the rows themselves, without their background transition.
+      const look = (sel, token) => {
+        const row = document.querySelector(sel)
+        const probe = row.appendChild(document.createElement('i'))
+        probe.style.background = `var(${token})`
+        const want = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        row.style.transition = 'none'
+        const got = getComputedStyle(row).backgroundColor
+        row.style.transition = ''
+        return got === want
+      }
+      return (
+        (look('.deck.preview', '--color-bg-tertiary') ||
+          look('.deck.preview', '--color-bg-quaternary')) &&
+        look('.deck.live', '--accent-soft')
+      )
+    }),
+    'the previewed deck row is neutral and the live deck row keeps the accent'
+  )
   await deckRow('Broken').click()
   await win.getByText("This slide can't be shown here.").waitFor()
   check(

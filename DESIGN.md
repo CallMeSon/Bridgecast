@@ -102,12 +102,14 @@ There is no solid LIVE pill in the console or the Components page; LIVE is the b
 ## Consistency
 
 - One component, one look. Reuse it as it is; do not restyle it for one feature or one mode.
-- Selected and active states always use the accent colour.
+- Selected and active states always use the accent colour. One exception: in the Decks panel the
+  accent marks the deck on air; the previewed deck row or card is neutral (`bg-tertiary`, neutral
+  bar or ring) with the PREVIEW chip.
 - A different meaning is shown by a chip (a status badge), never by recolouring a control.
 - Persistent alerts reuse the one shared alert, `ui-v2/patterns/alert.tsx`. Do not add another.
 - Picture outlines have one meaning each. Solid accent: the audience sees this now. Dashed blue
   (`utility-blue-500`, as Next): not on air, including the previewed slide. A previewed slide that
-  is also on air takes the solid accent. Buttons, switches, tabs and deck rows keep the accent.
+  is also on air takes the solid accent. Buttons, switches and tabs keep the accent.
 
 ## Density
 

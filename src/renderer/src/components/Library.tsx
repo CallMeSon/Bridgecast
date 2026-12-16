@@ -1272,7 +1272,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   {d.name}
                 </span>
                 <span className="sub">
-                  {deckSubLine(d, p)}
+                  <span className="sub-t">{deckSubLine(d, p)}</span>
                   {d.source !== 'web' && (
                     <span
                       className="pb"

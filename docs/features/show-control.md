@@ -367,6 +367,7 @@
   - AC-049.23 Given OMT is running, when decks are browsed in Preview, then the network frames keep showing the live slide. [auto: preview › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed"]
   - AC-049.24 Given a 1024x640 window in Preview, then the notice, Put live and Black are visible without scrolling. [auto: preview › "at 1024x640 the notice, Put live and Black are visible without scrolling"]
   - AC-049.25 Given Preview, then the audience picture has the outline of the Program monitor, and a previewed slide that is not on air has the dashed blue outline of Next, in the main panel and in the Slide strip. [auto: preview › "a previewed slide that is not on air has the dashed outline, in the panel and the strip"]
+  - AC-049.26 Given Preview on a deck that is not on air, then its row has a neutral background and the live deck row keeps the accent. [auto: preview › "the previewed deck row is neutral and the live deck row keeps the accent"]
 - Code: src/renderer/src/preview.ts, src/renderer/src/components/PreviewViews.tsx, src/renderer/src/App.tsx, src/renderer/src/components/Program.tsx, src/renderer/src/components/TransportBar.tsx, src/renderer/src/components/Library.tsx, src/renderer/src/components/Strip.tsx, src/renderer/src/components/UpNext.tsx
 - Tests:
   - src/renderer/src/preview.test.ts
