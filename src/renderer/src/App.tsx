@@ -224,6 +224,8 @@ function App({
   // A failed Program action (shown next to the tally) and a short "saved" note.
   const [actionError, setActionError] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  // One-time import warnings (for example missing fonts), kept in memory by deck id until closed.
+  const [deckWarnings, setDeckWarnings] = useState<Record<string, string>>({})
   // Deck folders on disk that no event lists (a lost event list); offered back at startup.
   const [orphans, setOrphans] = useState<OrphanDeck[]>([])
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -317,7 +319,13 @@ function App({
       .catch(() => undefined)
     const offProgress = api.onImportProgress((p) => {
       upsertImport(p)
-      if (p.status === 'done') reloadDecks(eventRef.current).catch((e) => reportError(p.name, e))
+      if (p.status === 'done') {
+        if (p.deckId && p.message) {
+          const { deckId, message } = p
+          setDeckWarnings((prev) => ({ ...prev, [deckId]: message }))
+        }
+        reloadDecks(eventRef.current).catch((e) => reportError(p.name, e))
+      }
     })
     ;(async () => {
       const [session, evs] = await Promise.all([api.getSession(), api.listEvents()])
@@ -381,17 +389,14 @@ function App({
     (id: string) => setImports((xs) => xs.filter((x) => x.id !== id)),
     []
   )
-  const dismissDeckWarning = useCallback(
-    (deckId: string) => {
-      const ev = eventRef.current
-      if (!ev) return
-      void api.clearDeckWarning(ev, deckId).then(
-        (deck) => setDecks((list) => list.map((d) => (d.id === deck.id ? deck : d))),
-        (e) => setActionError(errorMessage(e))
-      )
-    },
-    [api]
-  )
+  const dismissDeckWarning = useCallback((deckId: string) => {
+    setDeckWarnings((prev) => {
+      if (!(deckId in prev)) return prev
+      const next = { ...prev }
+      delete next[deckId]
+      return next
+    })
+  }, [])
   // Everything but the zoom, for the subtrees that do not draw it: a pan or zoom leaves it as is.
   const steady = useStable<ProgramState>({ ...program, zoom: ZOOM_OFF })
   const airTag = useCallback(
@@ -1081,6 +1086,7 @@ function App({
       // Drop it from the list first so nothing requests its images any more. Sections
       // after it shift with the decks, so list and sections never disagree.
       setDecks((ds) => ds.filter((d) => d.id !== deckId))
+      dismissDeckWarning(deckId)
       const rest = splitOrder(
         orderItems(
           decks.map((d) => d.id),
@@ -1095,7 +1101,7 @@ function App({
         // Removing a deck shifts the sections after it, so events are reloaded too.
         .finally(() => void reloadAll(target))
     },
-    [api, decks, sections, reloadAll, reportError]
+    [api, decks, sections, reloadAll, reportError, dismissDeckWarning]
   )
 
   // KV image of the active event. Main validates the path and the image; the
@@ -1482,6 +1488,7 @@ function App({
       onToggleKv: toggleKv,
       onSelectDeck: selectDeck,
       onDismissImport: dismissImport,
+      deckWarnings,
       onDismissWarning: dismissDeckWarning,
       onFiles: importFiles,
       engineName: engineName(slideshow.status.engine),

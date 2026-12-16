@@ -19,7 +19,8 @@ import {
   Upload01,
   VolumeMax,
   VolumeMin,
-  VolumeX
+  VolumeX,
+  XClose
 } from './icons'
 import {
   DECK_NAME_MAX,
@@ -47,10 +48,9 @@ import {
   NO_EVENT_YET
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
+import { shortImportWarning } from '../../../shared/fonts'
 import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
 import { DeckSound } from './DeckSound'
-import { DeckWarning } from './DeckWarning'
-import { deckWarningLabel } from './deck-warning'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
 import { webRowParts, type DeckRowTag } from './deck-row'
@@ -61,7 +61,7 @@ import { useDensity } from '../use-density'
 import { kvLayout } from './kv-layout'
 import { loadDecksView, saveDecksView, type DecksView } from './decks-view'
 import { Button } from './ui-v2/base/buttons/button'
-import { Badge, BadgeWithIcon } from './ui-v2/base/badges/badges'
+import { Badge } from './ui-v2/base/badges/badges'
 import { InputBase } from './ui-v2/base/input/input'
 import { ProgressBarBase } from './ui-v2/base/progress-indicators/progress-indicators'
 import { EmptyState } from './ui-v2/application/empty-state/empty-state'
@@ -99,6 +99,8 @@ interface Props {
   onToggleKv(): void
   onSelectDeck(deckId: string): void
   onDismissImport(id: string): void
+  /** One-time import warnings keyed by deck id, kept in memory until closed. */
+  deckWarnings?: Record<string, string>
   onDismissWarning(deckId: string): void
   onFiles(files: File[]): void
   /** The program of this computer (PowerPoint on Windows, LibreOffice on Linux). */
@@ -866,7 +868,6 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     }
   }, [menuDeckId, isEdited])
   const [sound, setSound] = useState<MenuAt | null>(null)
-  const [warning, setWarning] = useState<(MenuAt & { trigger: HTMLElement | null }) | null>(null)
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   // The Add web page dialog, or the Edit URL one of a web deck.
@@ -949,28 +950,13 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     setConfirm(null)
     setSectionMenu(null)
     setSound(null)
-    setWarning(null)
     setMenu({ deckId, ...anchorOf(e) })
   }
   const openSectionMenu = (e: React.MouseEvent<HTMLElement>, sectionId: string): void => {
     e.preventDefault()
     setConfirm(null)
     setMenu(null)
-    setWarning(null)
     setSectionMenu({ sectionId, ...anchorOf(e) })
-  }
-  const openWarning = (e: React.MouseEvent<HTMLButtonElement>, deckId: string): void => {
-    const el = e.currentTarget
-    const r = el.getBoundingClientRect()
-    setConfirm(null)
-    setConfirmRevert(null)
-    setMenu(null)
-    setSectionMenu(null)
-    setSound(null)
-    setAddMenu(null)
-    setWarning((cur) =>
-      cur?.deckId === deckId ? null : { deckId, x: r.left, y: r.bottom + 4, trigger: el }
-    )
   }
   /** Opens the Add menu under a toolbar button. */
   const openAddMenu = (e: { currentTarget: { getBoundingClientRect(): DOMRect } }): void => {
@@ -978,7 +964,6 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     setConfirm(null)
     setMenu(null)
     setSectionMenu(null)
-    setWarning(null)
     setAddMenu(addMenu ? null : { x: Math.max(8, r.right - 260), y: r.bottom + 4 })
   }
 
@@ -1232,12 +1217,12 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           const chip =
             d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
           const end = d.source === 'web' ? webRowParts(tag, chip ?? 'loading') : null
-          const warningLabel = d.importWarning ? deckWarningLabel(d.importWarning) : null
+          const warningMessage = p.deckWarnings?.[d.id]
           return (
             <m.div
               key={d.id}
               layout={rowLayout}
-              className={'deck-row' + (warningLabel ? ' has-warning' : '')}
+              className={'deck-row' + (warningMessage ? ' has-warning' : '')}
             >
               <button
                 className={
@@ -1308,32 +1293,34 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
                   setConfirmRevert(null)
                   setSectionMenu(null)
                   setSound(null)
-                  setWarning(null)
                   setMenu({ deckId: d.id, x: Math.max(8, r.right - 200), y: r.bottom + 4 })
                 }}
               >
                 <DotsVertical size={16} aria-hidden="true" />
               </button>
-              {warningLabel && (
-                <div className="deck-warn-wrap">
+              {warningMessage && (
+                <div
+                  className="deck-notice"
+                  data-testid="deck-warning"
+                  title={warningMessage}
+                  aria-description={warningMessage}
+                >
+                  <AlertTriangle size={14} className="deck-notice-icon" aria-hidden="true" />
+                  <span className="deck-notice-text" data-testid="deck-warning-text">
+                    {shortImportWarning(warningMessage)}
+                  </span>
                   <button
                     type="button"
-                    className="deck-warn-btn"
-                    data-testid="deck-warning"
-                    aria-haspopup="dialog"
-                    aria-expanded={warning?.deckId === d.id}
-                    aria-label={`${warningLabel} for ${d.name}`}
-                    onClick={(e) => openWarning(e, d.id)}
+                    className="deck-notice-close"
+                    data-testid="deck-warning-dismiss"
+                    aria-label={`Dismiss warning for ${d.name}`}
+                    title="Dismiss"
+                    onClick={() => {
+                      p.onDismissWarning(d.id)
+                      focusRow(decksRef.current, `deck:${d.id}`)
+                    }}
                   >
-                    <BadgeWithIcon
-                      type="pill-color"
-                      size="sm"
-                      color="warning"
-                      iconLeading={AlertTriangle}
-                      className="max-w-full"
-                    >
-                      {warningLabel}
-                    </BadgeWithIcon>
+                    <XClose size={14} aria-hidden="true" />
                   </button>
                 </div>
               )}
@@ -1474,26 +1461,6 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           onClose={(restoreFocus) => {
             setSound(null)
             if (restoreFocus) focusRow(decksRef.current, `deck:${sound.deckId}`)
-          }}
-        />
-      )}
-      {warning && deckById.get(warning.deckId)?.importWarning && (
-        <DeckWarning
-          key={warning.deckId}
-          deck={deckById.get(warning.deckId)!}
-          message={deckById.get(warning.deckId)!.importWarning!}
-          at={warning}
-          trigger={warning.trigger}
-          onDismiss={() => {
-            const id = warning.deckId
-            setWarning(null)
-            p.onDismissWarning(id)
-            focusRow(decksRef.current, `deck:${id}`)
-          }}
-          onClose={(restoreFocus) => {
-            const el = warning.trigger
-            setWarning(null)
-            if (restoreFocus) el?.focus()
           }}
         />
       )}

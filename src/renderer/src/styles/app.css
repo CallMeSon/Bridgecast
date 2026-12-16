@@ -1003,8 +1003,8 @@ main {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: -2px;
 }
-/* Saved import warning under a deck row or card: own strip below .deck so it never crowds
-   the LIVE badge or .deck-more, and keeps the deck's highlight bar / card ring unified. */
+/* One-time import warning under a deck row or card: quiet inline text, warning icon and X button,
+   with a single unified highlight wash on .deck-row.has-warning so nothing overlaps or crowds. */
 .decks[data-view='list'] .deck-row.has-warning > .deck {
   height: 50px;
   min-height: 50px;
@@ -1014,10 +1014,14 @@ main {
   top: 13px;
   transform: none;
 }
-.deck-warn-wrap {
+.deck-notice {
   display: flex;
-  align-items: center;
-  padding: 0 32px 6px 92px;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 6px 8px 92px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--color-text-secondary);
 }
 .decks[data-view='list'] .deck-row.has-warning:has(> .deck[aria-current='true']) {
   background: var(--color-bg-tertiary);
@@ -1034,22 +1038,39 @@ main {
   background: transparent;
   box-shadow: none;
 }
-.deck-warn-btn {
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  border-radius: 9999px;
-  cursor: pointer;
+.decks[data-view='list'] .deck-row.has-warning:has(> .deck.live) .deck-notice,
+.decks[data-view='list'] .deck-row.has-warning:has(> .deck.frozen) .deck-notice,
+.decks[data-view='grid'] .deck-row.has-warning:has(> .deck.live) .deck-notice,
+.decks[data-view='grid'] .deck-row.has-warning:has(> .deck.frozen) .deck-notice {
+  color: var(--text-2);
 }
-.deck-warn-btn:hover {
-  filter: brightness(0.96);
+.deck-notice-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-fg-warning-primary);
 }
-.deck-warn-btn:focus-visible {
+.deck-notice-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: break-word;
+}
+.deck-notice-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -3px -2px 0 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+}
+.deck-notice-close:hover {
+  background: var(--color-bg-secondary_hover);
+  color: var(--color-text-primary);
+}
+.deck-notice-close:focus-visible {
   outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 /* Row status: the tag, web chip and row-end sit at the right of the second line. */
 .deck > .row-end,
@@ -1332,8 +1353,8 @@ main {
   .decks[data-view='list'] .deck.confirm > .tile {
     display: none;
   }
-  .decks[data-view='list'] .deck-warn-wrap {
-    padding: 0 32px 6px 16px;
+  .decks[data-view='list'] .deck-notice {
+    padding: 2px 6px 8px 16px;
   }
 }
 
@@ -1421,8 +1442,8 @@ main {
   background: transparent;
   box-shadow: none;
 }
-.decks[data-view='grid'] .deck-warn-wrap {
-  padding: 0 6px 6px;
+.decks[data-view='grid'] .deck-notice {
+  padding: 0 6px 8px;
 }
 .decks[data-view='grid'] .section-row,
 .decks[data-view='grid'] .empty-lib,
@@ -1478,8 +1499,8 @@ main {
     top: 13px;
     transform: none;
   }
-  .decks[data-view='grid'] .deck-warn-wrap {
-    padding: 0 32px 6px 8px;
+  .decks[data-view='grid'] .deck-notice {
+    padding: 2px 6px 8px 8px;
   }
 }
 

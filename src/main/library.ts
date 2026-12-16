@@ -54,14 +54,6 @@ type DeckInput = {
   playback?: Playback
   /** The import found no animation, transition or media (`ImportedDeck.isStatic`). */
   isStatic?: boolean
-  /** Non-fatal import warning saved on the deck until dismissed. */
-  importWarning?: string
-}
-
-function sanitizeImportWarning(raw: unknown): string | undefined {
-  if (typeof raw !== 'string') return undefined
-  const text = raw.trim()
-  return text ? text : undefined
 }
 
 type WebDeckInput = {
@@ -245,13 +237,10 @@ export class Library {
     const deck = JSON.parse(fs.readFileSync(file, 'utf8')) as DeckMeta
     this.deckReads++
     // Fields added after the first release: keep only valid values, never throw on old or damaged files.
-    const { fit, audio, web, playback, importStatic, importWarning } = deck
+    const { fit, audio, web, playback, importStatic } = deck
     delete deck.playback
     delete deck.importStatic
-    delete deck.importWarning
     if (typeof importStatic === 'boolean') deck.importStatic = importStatic
-    const cleanWarning = sanitizeImportWarning(importWarning)
-    if (cleanWarning) deck.importWarning = cleanWarning
     if (isPlayback(playback) && (playback !== 'native' || canNative(deck))) deck.playback = playback
     if (Array.isArray(deck.slides)) {
       for (const s of deck.slides) {
@@ -482,8 +471,6 @@ export class Library {
     if (web) deck.web = web
     if (d.playback) deck.playback = d.playback
     if (typeof d.isStatic === 'boolean') deck.importStatic = d.isStatic
-    const cleanWarning = sanitizeImportWarning(d.importWarning)
-    if (cleanWarning) deck.importWarning = cleanWarning
     this.writeDeck(deck)
     ev.deckIds.push(id)
     try {
@@ -812,16 +799,6 @@ export class Library {
   setDeckAudio(eventId: string, deckId: string, audio: unknown): DeckMeta {
     const current = this.deckInEvent(eventId, deckId)
     const deck = { ...current, audio: sanitizeDeckAudio(audio) }
-    this.writeDeck(deck)
-    return deck
-  }
-
-  /** Clears a saved import warning on a deck (Dismiss). */
-  clearDeckWarning(eventId: string, deckId: string): DeckMeta {
-    const current = this.deckInEvent(eventId, deckId)
-    if (!current.importWarning) return current
-    const deck = { ...current }
-    delete deck.importWarning
     this.writeDeck(deck)
     return deck
   }

@@ -52,8 +52,6 @@ export interface DeckMeta {
     /** Its own WebView2 sign-in profile; absent means the shared `default` profile. */
     profile?: string
   }
-  /** Non-fatal import warning (for example missing fonts from LibreOffice); cleared when dismissed. */
-  importWarning?: string
 }
 
 export interface SectionMeta {

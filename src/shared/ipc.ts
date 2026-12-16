@@ -50,7 +50,6 @@ export const Invoke = {
   decksRename: 'decks:rename',
   decksSetFit: 'decks:setFit',
   decksSetAudio: 'decks:setAudio',
-  decksClearWarning: 'decks:clearWarning',
   eventsSetCanvas: 'events:setCanvas',
   canvasSetDefault: 'canvas:setDefault',
   importSetFormat: 'import:setFormat',
@@ -194,6 +193,8 @@ export interface ImportProgress {
   percent: number
   status: 'busy' | 'done' | 'error'
   message?: string
+  /** Deck created by a finished (`done`) import. */
+  deckId?: string
 }
 
 /**
@@ -301,8 +302,6 @@ export interface InvokeMap {
   'decks:setFit': { args: [eventId: string, deckId: string, fit: DeckFit]; result: DeckMeta }
   /** The deck's own volume and mute (0–400, sanitized in the library). */
   'decks:setAudio': { args: [eventId: string, deckId: string, audio: DeckAudio]; result: DeckMeta }
-  /** Dismisses a saved import warning on a deck (removes it from deck.json). */
-  'decks:clearWarning': { args: [eventId: string, deckId: string]; result: DeckMeta }
   /** Per-event canvas override; `null` goes back to the machine default. Throws if the size is invalid. */
   'events:setCanvas': { args: [eventId: string, canvas: Canvas | null]; result: EventMeta }
   /** Machine default canvas; sanitized, saved, then applied to every event without an override. */
@@ -521,8 +520,6 @@ export interface Api {
   setDeckFit(eventId: string, deckId: string, fit: DeckFit): Promise<DeckMeta>
   /** Deck volume (0–400) and mute for its video slides. */
   setDeckAudio(eventId: string, deckId: string, audio: DeckAudio): Promise<DeckMeta>
-  /** Dismisses a saved import warning on a deck. */
-  clearDeckWarning(eventId: string, deckId: string): Promise<DeckMeta>
   /** Canvas override for one event, or `null` to use the machine default. */
   setEventCanvas(eventId: string, canvas: Canvas | null): Promise<EventMeta>
   /** Machine default canvas size; validated in main. */
