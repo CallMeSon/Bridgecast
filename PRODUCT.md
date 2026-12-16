@@ -105,7 +105,7 @@ Non-goals (will not be built unless this file changes):
 4. **Keyboard and clicker first**: nothing during a show needs precise mouse work; every mouse-only
    path (reorder, menus) has a keyboard route.
 5. **One name per thing** in the UI, docs and code: Decks (not Library), Network (sound route to
-   OMT/NDI), Program, Up next. A rename updates all three.
+   OMT/NDI), Program, Info. A rename updates all three.
 6. **State is shown by text and shape, not colour alone**; WCAG 2.1 AA for the operator window.
 7. UI language is English; broadcast terms stay as they are.
 

@@ -37,7 +37,7 @@ describe('registry', () => {
       'Program',
       'Decks',
       'Slide strip',
-      'Up next',
+      'Info',
       'Deck settings',
       'Notes',
       'Audio'

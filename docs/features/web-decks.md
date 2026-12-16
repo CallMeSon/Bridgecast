@@ -41,7 +41,7 @@
     [auto: web › "take refused for a page that could not load"]
   - AC-031.18 Given a page that has loaded and delivered a captured frame from an active output (or the operator window when no output is active), when it is taken, then it goes on air.
     [auto: web › "take accepted once ready"]
-  - AC-031.19 Given the next take is a web deck that is not ready, then Up next says exactly "Web page not ready".
+  - AC-031.19 Given the next take is a web deck that is not ready, then Info says exactly "Web page not ready".
     [none]
   - AC-031.20 Given a Prepare window, then its capture never opens the ready gate (only active outputs, else the operator window, count).
     [none]

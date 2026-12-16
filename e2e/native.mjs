@@ -274,7 +274,7 @@ async function main() {
     }
 
     // ---- Next walks the steps, take changes only at the slide change
-    const upNext = win.locator('section[aria-label="Up next"]')
+    const upNext = win.locator('section[aria-label="Info"]')
     for (const n of [1, 2, 3]) {
       await upNext.getByText(`Next: step ${n} of 3 on this slide`).waitFor({ timeout: 8000 })
       check(true, `Up next says "Next: step ${n} of 3 on this slide"`)

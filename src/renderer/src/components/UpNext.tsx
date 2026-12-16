@@ -11,7 +11,7 @@ import { SlideLayers } from './SlideLayers'
 import { UpNextCard } from './ui-v2/bridgecast'
 import { StatusBadge } from './ui-v2/status-badge'
 
-/** The Up next panel: what Next takes (the preview while frozen), then deck navigation. */
+/** The Info panel: what Next takes (also while frozen), then deck navigation. */
 export const UpNext = memo(function UpNext({
   decks,
   sections,
@@ -129,11 +129,11 @@ export const UpNext = memo(function UpNext({
   }
 
   return (
-    <aside className="right side-panel up-next-panel" aria-label="Up next" data-testid="right-panel">
-      <section className="up-next-section" aria-label={held ? 'Preview' : 'Up next'}>
+    <aside className="right side-panel up-next-panel" aria-label="Info" data-testid="right-panel">
+      <section className="up-next-section" aria-label={held ? 'Frozen' : 'Info'}>
         <div className="sb up-next">
-          {/* Up next repeats the panel's tab: kept for screen readers only. */}
-          <h2 className={held ? 'ptl' : 'ptl visually-hidden'}>{held ? 'Preview' : 'Up next'}</h2>
+          {/* Info repeats the panel's tab: kept for screen readers only. */}
+          <h2 className={held ? 'ptl' : 'ptl visually-hidden'}>{held ? 'Frozen' : 'Info'}</h2>
           <div
             className="next-card"
             data-testid="next-card"
@@ -145,7 +145,9 @@ export const UpNext = memo(function UpNext({
           >
             <UpNextCard
               preview={card}
-              badge={nx.kind === 'slide' && !held ? <StatusBadge status="next" size="sm" /> : undefined}
+              badge={
+                nx.kind === 'slide' && !held ? <StatusBadge status="next" size="sm" /> : undefined
+              }
               deckName={deck?.name ?? ''}
               position={nextPos}
               caption={<span>{cap}</span>}
