@@ -3940,14 +3940,14 @@ try {
   await win.locator('[role=tab][aria-selected=true]', { hasText: firstEv.name }).waitFor()
   const warnMsg =
     'This deck uses fonts that are not installed: Calibri, Segoe UI. The layout may shift. Install them, or the metric-compatible Carlito, Caladea or Liberation fonts.'
-  const warnFixture = path.join(root, 'fixtures/video-deck/page-01.png')
+  const warnFixture = path.join(root, 'fixtures/video-deck/page-1.png')
   const fakePptx = path.join(userData, 'Font Warning Deck.pptx')
   fs.writeFileSync(fakePptx, 'fake-pptx')
   await app.evaluate(
     (_e, { png, msg }) => {
+      const fsMod = process.mainModule.require('node:fs')
+      const pathMod = process.mainModule.require('node:path')
       globalThis.__pptFakeImportPptx = async (file, outDir) => {
-        const fsMod = await import('node:fs')
-        const pathMod = await import('node:path')
         fsMod.mkdirSync(outDir, { recursive: true })
         const slidePng = pathMod.join(outDir, '001.png')
         fsMod.copyFileSync(png, slidePng)
@@ -3965,10 +3965,12 @@ try {
     },
     { png: warnFixture, msg: warnMsg }
   )
-  await win.evaluate(async (file) => {
-    const { eventId } = await window.api.getSession()
-    await window.api.importDecks(eventId, [{ id: 'e2e-warn-pptx', path: file }])
-  }, fakePptx)
+  await win.evaluate(
+    async ({ eventId, file }) => {
+      await window.api.importDecks(eventId, [{ id: 'e2e-warn-pptx', path: file }])
+    },
+    { eventId: firstEv.id, file: fakePptx }
+  )
   const warnRow = win.locator('.deck-row', {
     has: win.locator('.name', { hasText: /^Font Warning Deck$/ })
   })
