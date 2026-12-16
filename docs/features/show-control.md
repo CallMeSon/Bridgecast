@@ -9,7 +9,7 @@
   - AC-001.1 Given a 3-slide deck on slide 1, the transport position reads "01 / 03": both numbers
     padded to the width of the total, at least two digits. [auto: smoke › "position on slide 1 after import"]
   - AC-001.2 Given the console, the transport row under the monitor shows Prev, the position, Next,
-    Freeze, KV and Black. The status
+    Freeze (icon only: accessible name "Freeze", tooltip "Freeze (F)"), KV and Black. The status
     row and the transport row sit at the bottom of the Program panel; the monitor is centred in
     the spare height above them. [auto: smoke › "transport bar shows Prev, position, Next, Freeze, KV and Black"]
   - AC-001.3 Given an event without a KV, the KV button stays in the row and is disabled. [auto: smoke › "no KV: the KV button is disabled"]
@@ -38,6 +38,7 @@
   - 2026-11-27 live sound controls added to the bar
   - 2026-12-11 the transport sound controls are disabled, with a note, for PowerPoint decks (F-018)
   - 2026-12-11 for PowerPoint decks the transport sound controls give way to one note (F-018, owner request)
+  - 2026-12-17 Freeze is an icon-only button (#103, owner approved)
   - 2026-12-11 sound that does not fit on the row collapses into the Sound popover; no space is left under the row (#89, owner request)
 
 
@@ -62,7 +63,7 @@
     or "Audience sees the standby card"; while frozen it says ", held" after the slide or web
     page. [none]
   - AC-002.11 Given the operator window, there is no separate Preview bus: Next and Prev act on
-    Program directly, the panel is Up next (Preview only while frozen), and the words are event,
+    Program directly, the panel is Info (its content is titled Frozen while frozen), and the words are event,
     deck, slide, Program (PGM), Next, Prev, Freeze, Black, KV, Cut, Fade. [none]
 - Code: src/shared/program.ts, src/renderer/src/components/program-copy.ts, src/renderer/src/components/Program.tsx, src/renderer/src/model.ts
 - Tests:
@@ -114,9 +115,9 @@
 - Acceptance:
   - AC-004.1 Given a slide is on air, pressing F sets the tally to FROZEN. [auto: smoke › "F shows FROZEN"]
   - AC-004.2 Given FROZEN, moving the position does not change the output frame. [auto: smoke › "F then Space keeps the old frame"]
-  - AC-004.3 Given FROZEN, the Next panel is titled Preview and shows the operator position slide and position. [auto: smoke › "frozen: Next panel titled Preview"]
+  - AC-004.3 Given FROZEN, the Next panel is titled Frozen and shows the operator position slide and position. [auto: smoke › "frozen: Next panel titled Frozen"]
   - AC-004.4 Given FROZEN and the position moved, pressing F again keeps the held slide live and returns the position to it. [auto: smoke › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3"]
-  - AC-004.5 Given FROZEN, after unfreezing the Next panel is titled Up next again. [auto: smoke › "unfrozen: Next panel title is back"]
+  - AC-004.5 Given FROZEN, after unfreezing the Next panel is titled Info again. [auto: smoke › "unfrozen: Next panel title is back"]
   - AC-004.6 Given STANDBY (no slide on the output), the Freeze button is disabled and F does nothing. [none]
   - AC-004.7 Given FROZEN, unfreezing is possible even when the held deck is gone (only the freeze clears). [none]
   - AC-004.8 Given FROZEN on another deck, unfreezing returns the position to the live deck. [none]
@@ -129,12 +130,13 @@
   - src/renderer/src/model.test.ts
   - e2e/smoke.mjs › "F shows FROZEN"
   - e2e/smoke.mjs › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3"
-  - e2e/smoke.mjs › "frozen: Next panel titled Preview"
+  - e2e/smoke.mjs › "frozen: Next panel titled Frozen"
 - Manual: docs/test-checklist.md › "Jendela operator yang didesain ulang (Windows)"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-10-08 unfreeze keeps the held slide live (before, unfreeze took the preview live)
   - 2026-12-09 unfreeze is refused while the frozen web page is not Ready (issue #45; before, a page reloaded while frozen went live loading or blank)
+  - 2026-12-17 icon-only Freeze button; the frozen look-ahead is titled Frozen instead of Preview (#103, owner approved)
 
 ### F-005 Black
 - Status: active
@@ -218,7 +220,7 @@
   - AC-008.4 Given a section row, dropping a deck on it moves the deck below the section. [auto: smoke › "sections: dragging a deck onto the section row moves it below the section"]
   - AC-008.5 Given a deck below a section, Alt+ArrowUp moves it back above the section. [auto: smoke › "sections: Alt+ArrowUp moves the deck back above the section"]
   - AC-008.6 Given auto advance on and the last slide of a section live, Space does not cross into the next section (frame and tally unchanged). [auto: smoke › "sections: Space on the last slide of a section does not cross into the next one"]
-  - AC-008.7 Given that boundary, Up next shows "End of section" and "Next section: Talk 2. Press N.". [auto: smoke › "sections: Up next shows "End of section" with the next section named"]
+  - AC-008.7 Given that boundary, Info shows "End of section" and "Next section: Talk 2. Press N.". [auto: smoke › "sections: Up next shows "End of section" with the next section named"]
   - AC-008.8 Given a section boundary, N takes the first slide of the next section live. [auto: smoke › "sections: N takes deck 3, slide 1, live"]
   - AC-008.9 Given a section boundary, Shift+N takes the previous section's first deck live. [auto: smoke › "sections: Shift+N goes back to deck 1, slide 1, live"]
   - AC-008.10 Given FROZEN, N and Shift+N move only the preview (no take). [none]
@@ -239,9 +241,9 @@
 - Area: operator / Settings
 - Acceptance:
   - AC-009.1 Given a fresh install, auto advance is off by default. [auto: smoke › "auto advance is off by default"]
-  - AC-009.2 Given off and the last slide live, Next is disabled and Up next says "Next stops here. Choose <deck> to continue.". [auto: smoke › "off: end of deck says Next stops, Next disabled"]
+  - AC-009.2 Given off and the last slide live, Next is disabled and Info says "Next stops here. Choose <deck> to continue.". [auto: smoke › "off: end of deck says Next stops, Next disabled"]
   - AC-009.3 Given off and the last slide live, PageDown and Space stay in the live deck. [auto: smoke › "off: PageDown and Space on the last slide stay in the live deck"]
-  - AC-009.4 Given on and the last slide live, Up next says "Next deck: <name>" and Next is enabled. [auto: smoke › "on: Next panel names the next deck, Next enabled"]
+  - AC-009.4 Given on and the last slide live, Info says "Next deck: <name>" and Next is enabled. [auto: smoke › "on: Next panel names the next deck, Next enabled"]
   - AC-009.5 Given on, PageDown on the last slide goes to the next deck's first slide. [auto: smoke › "on: PageDown on the last slide goes on to the next deck"]
   - AC-009.6 Given on, PageUp on the first slide goes back to the previous deck. [auto: smoke › "on: PageUp on the first slide goes back to the previous deck"]
   - AC-009.7 Given the switch is turned on, the setting is saved in settings.json. [auto: smoke › "auto advance saved in settings.json"]
@@ -286,19 +288,19 @@
   - 2026-11-17 Off air moved from Controls to the header
   - 2026-12-05 confirmation is a centred modal alert (Base UI AlertDialog)
 
-### F-011 Up next and Slide strip
+### F-011 Info and Slide strip
 - Status: active
 - Area: operator / panels
 - Acceptance:
-  - AC-011.1 Given the last slide of the last deck live with auto advance off, Up next says "No next deck". [auto: smoke › "end of deck in Next panel"]
-  - AC-011.2 Given auto advance on at the end of a deck, Up next says "Next deck: <name>". [auto: smoke › "on: Next panel names the next deck, Next enabled"]
-  - AC-011.3 Given a section boundary with auto advance on, Up next shows the End of section card with "Next section: <name>. Press N.". [auto: smoke › "sections: Up next shows "End of section" with the next section named"]
-  - AC-011.4 Given FROZEN, the Up next panel shows the operator position, not the live slide's position. [auto: smoke › "frozen: Next panel shows the position"]
+  - AC-011.1 Given the last slide of the last deck live with auto advance off, Info says "No next deck". [auto: smoke › "end of deck in Next panel"]
+  - AC-011.2 Given auto advance on at the end of a deck, Info says "Next deck: <name>". [auto: smoke › "on: Next panel names the next deck, Next enabled"]
+  - AC-011.3 Given a section boundary with auto advance on, Info shows the End of section card with "Next section: <name>. Press N.". [auto: smoke › "sections: Up next shows "End of section" with the next section named"]
+  - AC-011.4 Given FROZEN, the Info panel shows the operator position, not the live slide's position. [auto: smoke › "frozen: Next panel shows the position"]
   - AC-011.5 Given the strip, it is a labelled region ("Slide strip"), not page contentinfo. [auto: smoke › "the strip is a labelled region, not page contentinfo"]
   - AC-011.6 Given a slide on air, its thumbnail label carries the role ("Slide n, live"). [auto: smoke › "thumbnail labels carry the role"]
   - AC-011.7 Given a focused thumbnail, Alt+ArrowRight moves it one place right and focus stays on it. [auto: smoke › "Alt+ArrowRight moves the focused thumbnail one place right"]
   - AC-011.8 Given a focused thumbnail moved with Alt+Arrow, focus follows the moved slide. [auto: smoke › "focus stays on the moved thumbnail"]
-  - AC-011.9 Given Next and Prev from slide to slide, the Up next card never flashes black. [auto: smoke › "Up next card never flashes black from slide to slide"]
+  - AC-011.9 Given Next and Prev from slide to slide, the Info card never flashes black. [auto: smoke › "Up next card never flashes black from slide to slide"]
   - AC-011.10 Given Next and Prev from the end card to a slide, the card never flashes black. [auto: smoke › "Up next card never flashes black from the end card"]
   - AC-011.11 Given a slide with speaker notes, the Notes panel shows them. [none]
   - AC-011.12 Given a video slide in the strip, its thumbnail carries a play mark. [none]
@@ -311,6 +313,8 @@
   - e2e/smoke.mjs › "Up next card never flashes black from slide to slide"
 - Manual: docs/test-checklist.md › "Jendela operator yang didesain ulang (Windows)"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-17 the Up next panel is named Info (#103, owner approved)
 
 ### F-012 Errors name the problem and the recovery
 - Status: active

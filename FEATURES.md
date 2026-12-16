@@ -17,7 +17,7 @@ Specs: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md` (5.1 to 5.3) a
 | F-008 | Sections | active | docs/features/show-control.md |
 | F-009 | Auto advance | active | docs/features/show-control.md |
 | F-010 | Off air | active | docs/features/show-control.md |
-| F-011 | Up next and Slide strip | active | docs/features/show-control.md |
+| F-011 | Info and Slide strip | active | docs/features/show-control.md |
 | F-012 | Errors name the problem and the recovery | active | docs/features/show-control.md |
 | F-013 | HDMI output | active | docs/features/output.md |
 | F-014 | Canvas size | active | docs/features/output.md |

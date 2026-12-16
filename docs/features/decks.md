@@ -57,7 +57,7 @@
 - Acceptance:
   - AC-023.1 Given a PowerPoint deck, its row chip reads "Native · Opening…" until the slide show session is ready, then "Native · Ready"; after a fallback while live it reads "Native · Fallback". [auto: native › "the native deck chip says Native · Ready"]
   - AC-023.2 Given a native deck, taking it puts it live with playback native on the slide the operator chose. [auto: native › "take puts the native deck live"]
-  - AC-023.3 Given slide 1 with 3 clicks, each Next runs one animation step: Up next reads "Next: step N of 3 on this slide", the step label reads "Slide 1 · step N/3", and the take number does not change within the slide. [auto: native › "Up next says "Next: step"]
+  - AC-023.3 Given slide 1 with 3 clicks, each Next runs one animation step: Info reads "Next: step N of 3 on this slide", the step label reads "Slide 1 · step N/3", and the take number does not change within the slide. [auto: native › "Up next says "Next: step"]
   - AC-023.4 Given the last step of a slide is shown, no "Next: step …" text remains. [auto: native › "no step text once the steps are done"]
   - AC-023.5 Given the steps are done, the next Next moves to the next slide and starts a new take. [auto: native › "the 4th Next moves to slide 2 (new take)"]
   - AC-023.6 Given native decks, at most two slide show sessions are open at once (the live deck and the next native deck) and the next one is opened ahead, so a deck switch does not show a loading gap. [none]
@@ -191,7 +191,7 @@
 - Acceptance:
   - AC-029.1 Given a video slide is taken, it plays once from its first frame with no black frame on the Cut, then holds its last frame. [auto: smoke › "video starts from its first frame, no black frame on the Cut (end point "]
   - AC-029.2 Given the video played to its end, the output keeps the last frame: a later capture is the same frame. [auto: smoke › "video slide: first frame differs from the last, then it holds ("]
-  - AC-029.3 Given a video slide, its strip thumbnail and its Up next entry carry a play mark; image slides do not. [auto: smoke › "strip thumbnails 1, 3 and 4 carry data-video and the play mark, 2 and 5 do not ("]
+  - AC-029.3 Given a video slide, its strip thumbnail and its Info entry carry a play mark; image slides do not. [auto: smoke › "strip thumbnails 1, 3 and 4 carry data-video and the play mark, 2 and 5 do not ("]
   - AC-029.4 Given one MP4, M4V, WebM, MOV or MKV file added, it becomes one deck with one video slide named after the file, the video's own size, and a poster from a frame near the start. [auto: smoke › "the deck keeps the video size and one slide ("]
   - AC-029.5 Given two video files imported together, two decks appear, named after the files (extension removed). [auto: smoke › "two deck files become two decks (got "]
   - AC-029.6 Given a video Chromium cannot decode or an empty file, it is refused at import with a message and no deck or slide is stored. [auto: smoke › "no deck was left behind for a refused video file"]

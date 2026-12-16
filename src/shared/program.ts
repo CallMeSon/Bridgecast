@@ -94,6 +94,8 @@ export type Action =
   | { type: 'prev' }
   | { type: 'goto'; index: number }
   | { type: 'selectDeck'; deckId: string }
+  /** Put one slide, by deck and file, on air (Put live). Ends Black, KV and Freeze. */
+  | { type: 'take'; deckId: string; file: string }
   | { type: 'toggleFreeze' }
   | { type: 'toggleBlack' }
   | { type: 'toggleKv' }
@@ -406,6 +408,28 @@ function stepDeck(state: ProgramState, decks: DeckLike[], dir: 1 | -1): ProgramS
   return state
 }
 
+function takeSlide(
+  state: ProgramState,
+  decks: DeckLike[],
+  deckId: string,
+  file: string
+): ProgramState {
+  const deck = decks.find((d) => d.id === deckId)
+  const index = deck ? deck.slides.findIndex((s) => s.file === file) : -1
+  if (!deck || index < 0) return state
+  const clear = { frozen: false, black: false, kv: false }
+  const revealed = state.black || kvOnAir(state)
+  // Already the slide behind Black, KV or Freeze: reveal it without a new take, so a video
+  // does not replay and an animation does not reset.
+  if (state.shown?.deckId === deckId && state.shown.file === file) {
+    const same =
+      state.deckId === deckId && state.index === index && !state.frozen && !state.black && !state.kv
+    if (same) return state
+    return { ...state, ...clear, deckId, index, webHold: revealed ? false : state.webHold }
+  }
+  return moveTo({ ...state, ...clear }, deck, index)
+}
+
 /** Apply a zoom change: refused (same object) at STANDBY or when nothing changes. */
 function withZoom(state: ProgramState, next: Zoom): ProgramState {
   if (state.shown === null) return state
@@ -559,6 +583,8 @@ function reduceCore(
       if (!deck || deck.slides.length === 0) return state
       return moveTo(state, deck, 0)
     }
+    case 'take':
+      return takeSlide(state, decks, action.deckId, action.file)
     case 'nextSection':
     case 'prevSection':
       return jumpSection(state, decks, sections, action.type === 'nextSection' ? 1 : -1)

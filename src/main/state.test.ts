@@ -820,6 +820,23 @@ describe('AppState web decks', () => {
     expect(app.dispatch({ type: 'nextDeck' }).shown).toMatchObject({ deckId: w })
   })
 
+  it('take of a not-ready web deck is refused, also from Freeze and Black', async () => {
+    const lib = new Library(root)
+    const a = lib.createEvent('A')
+    const d = await addDeck(lib, a.id, 2)
+    const w = addWeb(lib, a.id)
+    let ready = false
+    const app = new AppState(lib, false, undefined, (id) => id === w && ready)
+    app.dispatch({ type: 'selectDeck', deckId: d })
+    app.dispatch({ type: 'toggleFreeze' })
+    const before = app.dispatch({ type: 'toggleBlack' })
+    const take = { type: 'take', deckId: w, file: lib.getDeck(w).slides[0].file } as const
+    expect(app.dispatch(take)).toBe(before)
+    ready = true
+    expect(app.dispatch(take)).toMatchObject({ frozen: false, black: false, deckId: w })
+    expect(app.state.shown?.web?.deckId).toBe(w)
+  })
+
   it('a frozen preview move onto a not-ready web deck is allowed (nothing goes on air)', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')

@@ -563,8 +563,8 @@ try {
     'journey: moving the preview while frozen never changes the output'
   )
   check(
-    (await win.locator('aside.right .ptl').textContent()) === 'Preview',
-    'journey: the Next panel is titled Preview while frozen'
+    (await win.locator('aside.right .ptl').textContent()) === 'Frozen',
+    'journey: the Next panel is titled Frozen while frozen'
   )
   await key('f')
   await verifyStep('journey: Unfreeze keeps the held slide and returns the position', {

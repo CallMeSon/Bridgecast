@@ -18,7 +18,7 @@ export const PANELS: readonly { id: PanelId; title: string; locked: boolean }[] 
   { id: 'program', title: 'Program', locked: true },
   { id: 'decks', title: 'Decks', locked: false },
   { id: 'strip', title: 'Slide strip', locked: false },
-  { id: 'up-next', title: 'Up next', locked: false },
+  { id: 'up-next', title: 'Info', locked: false },
   { id: 'deck-settings', title: 'Deck settings', locked: false },
   { id: 'notes', title: 'Notes', locked: false },
   { id: 'audio', title: 'Audio', locked: false }

@@ -1,3 +1,4 @@
+import type { DeckMeta } from './types'
 import { describe, it, expect } from 'vitest'
 import { ZOOM_OFF } from './zoom'
 import {
@@ -1108,5 +1109,76 @@ describe('zoom', () => {
     // Black hides everything; the zoom stays applied so it returns unchanged.
     expect(zoomApplies(zoomed({ black: true }))).toBe(true)
     expect(zoomApplies(zoomed({ black: true, kvUrl: kv, kv: true }))).toBe(true)
+  })
+})
+
+describe('take', () => {
+  const slides = (n: number): DeckMeta['slides'] =>
+    Array.from({ length: n }, (_, i) => ({ file: `00${i + 1}.png` }) as DeckMeta['slides'][number])
+  const two = [
+    { id: 'a', slides: slides(3) },
+    { id: 'b', slides: slides(3) }
+  ]
+  const on = (patch: Partial<ProgramState> = {}): ProgramState => ({
+    ...reduce({ ...initialState, deckId: 'a' }, { type: 'goto', index: 1 }, two),
+    ...patch
+  })
+  const take = (s: ProgramState, deckId: string, file: string): ProgramState =>
+    reduce(s, { type: 'take', deckId, file }, two)
+
+  it('puts the slide on air as a new take and moves the operator position to it', () => {
+    const before = on()
+    const next = take(before, 'b', '003.png')
+    expect(next).toMatchObject({ deckId: 'b', index: 2, take: before.take + 1 })
+    expect(next.shown).toMatchObject({ deckId: 'b', index: 2, file: '003.png' })
+  })
+
+  it('works from STANDBY', () => {
+    expect(take(initialState, 'b', '001.png').shown).toMatchObject({ deckId: 'b', index: 0 })
+  })
+
+  it.each([
+    ['Black', { black: true }],
+    ['KV', { kv: true, kvUrl: 'kv://x' }],
+    ['Freeze', { frozen: true }],
+    ['Black and Freeze', { black: true, frozen: true }]
+  ])('ends %s with another slide', (_name, patch) => {
+    const next = take(on(patch), 'b', '002.png')
+    expect(next).toMatchObject({ black: false, kv: false, frozen: false })
+    expect(next.shown).toMatchObject({ deckId: 'b', file: '002.png' })
+  })
+
+  it.each([
+    ['Black', { black: true }],
+    ['KV', { kv: true, kvUrl: 'kv://x' }],
+    ['Freeze', { frozen: true }]
+  ])('reveals the same slide from %s without a new take', (_name, patch) => {
+    const before = on(patch)
+    const next = take(before, 'a', '002.png')
+    expect(next).toMatchObject({ black: false, kv: false, frozen: false })
+    expect(next.shown).toBe(before.shown)
+    expect(next.take).toBe(before.take)
+  })
+
+  it('returns the operator position to the held slide', () => {
+    const held = reduce(on({ frozen: true }), { type: 'goto', index: 2 }, two)
+    expect(take(held, 'a', '002.png').index).toBe(1)
+  })
+
+  it('changes nothing for the slide that is on air and visible', () => {
+    const before = on()
+    expect(take(before, 'a', '002.png')).toBe(before)
+  })
+
+  it('keeps a web hold on a visible slide and ends it when the slide was hidden', () => {
+    const held = reduce(on({ webHold: true, frozen: true }), { type: 'goto', index: 2 }, two)
+    expect(take(held, 'a', '002.png').webHold).toBe(true)
+    expect(take(on({ webHold: true, black: true }), 'a', '002.png').webHold).toBe(false)
+  })
+
+  it('refuses an unknown deck or file', () => {
+    const before = on()
+    expect(take(before, 'z', '001.png')).toBe(before)
+    expect(take(before, 'b', '999.png')).toBe(before)
   })
 })

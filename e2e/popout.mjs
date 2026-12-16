@@ -16,7 +16,7 @@ const POPOUT_URL = 'app://bridgecast/popout.html'
 const TITLES = {
   decks: 'Decks',
   strip: 'Slide strip',
-  'up-next': 'Up next',
+  'up-next': 'Info',
   'deck-settings': 'Deck settings',
   notes: 'Notes',
   audio: 'Audio'
@@ -389,8 +389,8 @@ try {
     )
     check(
       'pop-out header has Dock back + Close, no Pop out',
-      names.includes('Dock back Up next') &&
-        names.includes('Close Up next') &&
+      names.includes('Dock back Info') &&
+        names.includes('Close Info') &&
         !names.some((n) => n.startsWith('Pop out')),
       names.join('|')
     )
@@ -532,7 +532,7 @@ try {
     )
 
     // Dock back by the button (sole panel: closes the window, origin restored).
-    await pop.getByRole('button', { name: 'Dock back Up next', exact: true }).click()
+    await pop.getByRole('button', { name: 'Dock back Info', exact: true }).click()
     await waitPopouts(0)
     await sleep(400)
     const w = await where('up-next')
@@ -1199,7 +1199,7 @@ try {
     }, isQuietMode())
     await sleep(500)
     await popAudio.getByRole('button', { name: 'Dock back Audio', exact: true }).click()
-    await popNext.getByRole('button', { name: 'Dock back Up next', exact: true }).click()
+    await popNext.getByRole('button', { name: 'Dock back Info', exact: true }).click()
     await waitPopouts(0)
     await sleep(500)
   })

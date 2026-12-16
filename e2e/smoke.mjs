@@ -3374,8 +3374,8 @@ try {
     'frozen: Next panel shows the position'
   )
   check(
-    (await win.locator('aside.right .ptl').textContent()) === 'Preview',
-    'frozen: Next panel titled Preview'
+    (await win.locator('aside.right .ptl').textContent()) === 'Frozen',
+    'frozen: Next panel titled Frozen'
   )
   // Unfreeze keeps the held slide (2, blue) live and returns the position to it.
   await win.keyboard.press('f')
@@ -3389,7 +3389,7 @@ try {
   const uf = await dumpFrame([[10, 10]])
   check(blue(uf.px[0]), 'unfreeze keeps slide 2 on the output; the position returns to 2 / 3')
   check(
-    (await win.locator('aside.right .ptl').textContent()) === 'Up next',
+    (await win.locator('aside.right .ptl').textContent()) === 'Info',
     'unfrozen: Next panel title is back'
   )
   await win.keyboard.press('f')
@@ -3710,7 +3710,7 @@ try {
       bar.getByRole('button', { name: 'Previous slide', exact: true }),
       win.getByTestId('pos'),
       bar.getByRole('button', { name: 'Next slide', exact: true }),
-      bar.locator('button', { hasText: 'Freeze' }),
+      bar.locator('button[aria-label="Freeze"]'),
       bar.locator('button', { hasText: 'KV' }),
       bar.locator('button', { hasText: 'Black' })
     ]

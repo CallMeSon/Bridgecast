@@ -76,7 +76,7 @@
   - AC-015.3 Given a live video slide, when the display mode changes, then the same `<video>` element and take keep playing: no replay. [auto: smoke › "live video slide: Fill sets data-fit="fill" on the video layer, same <video> and take"]
   - AC-015.4 Given the KV is on air, then its layer is always Fit, whatever the deck's display mode. [auto: smoke › "KV on: the top layer is data-fit="fit" though the deck is Stretch"]
   - AC-015.5 Given a 16:9 slide on a 3840×1080 canvas, then Fit shows the whole slide with black bars left and right, Fill covers the canvas with top and bottom cropped, and Stretch fills it distorted. [manual: test-checklist › "Canvas dan Fit"]
-  - AC-015.6 Given the slide strip and the Up next card, then their thumbnails stay Fit regardless of the deck's display mode. [none]
+  - AC-015.6 Given the slide strip and the Info card, then their thumbnails stay Fit regardless of the deck's display mode. [none]
   - AC-015.7 Given a web deck is selected, then Deck settings offers no Display mode (its page viewport is the canvas). [none]
   - AC-015.8 Given a deck saved by an older build without a fit value, then it plays Fit. [none]
   - AC-015.9 Given a PPT deck in Native playback, then its captured slide show follows the deck's Fit, Fill or Stretch like a still slide (Fit by default); the show window is the slides' shape inside 1920×1080, or a whole multiple of it when the canvas is larger and the primary screen holds it. On macOS the cropped capture stays Fit. [none]

@@ -260,8 +260,9 @@ export function TransportBar({
           size={btnSize}
           color="secondary"
           iconLeading={Snowflake01}
+          aria-label="Freeze"
           aria-pressed={state.frozen}
-          tooltip={freezeHint ?? undefined}
+          tooltip={freezeHint ?? 'Freeze (F)'}
           isDisabled={!canFreeze}
           onPressStart={headerPressStart}
           onPress={headerPress(() => onAction({ type: 'toggleFreeze' }))}
@@ -269,10 +270,7 @@ export function TransportBar({
             state.frozen &&
               'bg-utility-blue-50 text-utility-blue-700 ring-utility-blue-300 hover:bg-utility-blue-100 hover:text-utility-blue-700 *:data-icon:text-utility-blue-600'
           )}
-        >
-          <span>Freeze</span>
-          {showHints && <KeyHint>F</KeyHint>}
-        </ButtonWithTooltip>
+        />
 
         <ButtonWithTooltip
           size={btnSize}

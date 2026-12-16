@@ -91,7 +91,7 @@
   - AC-043.7 Given Decks or Slide strip was closed and reopened, then it comes back at its
     previous size and the other side panels keep theirs (±2 px). [auto-blocked: #17]
   - AC-043.8 Given a fresh install at 1440×900, then Default looks like the old console (Decks
-    left, Program centre with the strip under it, Up next above Deck settings, Notes and Audio
+    left, Program centre with the strip under it, Info above Deck settings, Notes and Audio
     right) with columns 288, 800 and 352 px and a 208 px strip. [auto-blocked: #17]
   - AC-043.9 Given the presets, then Audio puts the Audio panel in Program's row at 420 px (360
     px under a 1280-wide window). [none]
