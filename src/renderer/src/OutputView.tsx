@@ -360,6 +360,7 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
               onShown={onShown}
               onSettled={onSettled}
               stream={streamOpts}
+              zoom={zoomOn ? program.zoom : undefined}
             />
           </div>
         </div>

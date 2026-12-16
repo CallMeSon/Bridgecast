@@ -3,6 +3,7 @@ import { useRenderCount } from '../render-count'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Browser,
@@ -18,7 +19,8 @@ import {
   Upload01,
   VolumeMax,
   VolumeMin,
-  VolumeX
+  VolumeX,
+  XClose
 } from './icons'
 import {
   DECK_NAME_MAX,
@@ -46,6 +48,7 @@ import {
   NO_EVENT_YET
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
+import { shortImportWarning } from '../../../shared/fonts'
 import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
 import { DeckSound } from './DeckSound'
 import { FIT_NAMES } from './deck-fit'
@@ -96,6 +99,9 @@ interface Props {
   onToggleKv(): void
   onSelectDeck(deckId: string): void
   onDismissImport(id: string): void
+  /** One-time import warnings keyed by deck id, kept in memory until closed. */
+  deckWarnings?: Record<string, string>
+  onDismissWarning(deckId: string): void
   onFiles(files: File[]): void
   /** The program of this computer (PowerPoint on Windows, LibreOffice on Linux). */
   engineName?: 'PowerPoint' | 'LibreOffice'
@@ -1211,8 +1217,13 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           const chip =
             d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
           const end = d.source === 'web' ? webRowParts(tag, chip ?? 'loading') : null
+          const warningMessage = p.deckWarnings?.[d.id]
           return (
-            <m.div key={d.id} layout={rowLayout} className="deck-row">
+            <m.div
+              key={d.id}
+              layout={rowLayout}
+              className={'deck-row' + (warningMessage ? ' has-warning' : '')}
+            >
               <button
                 className={
                   'deck' +
@@ -1287,6 +1298,32 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               >
                 <DotsVertical size={16} aria-hidden="true" />
               </button>
+              {warningMessage && (
+                <div
+                  className="deck-notice"
+                  data-testid="deck-warning"
+                  title={warningMessage}
+                  aria-description={warningMessage}
+                >
+                  <AlertTriangle size={14} className="deck-notice-icon" aria-hidden="true" />
+                  <span className="deck-notice-text" data-testid="deck-warning-text">
+                    {shortImportWarning(warningMessage)}
+                  </span>
+                  <button
+                    type="button"
+                    className="deck-notice-close"
+                    data-testid="deck-warning-dismiss"
+                    aria-label={`Dismiss warning for ${d.name}`}
+                    title="Dismiss"
+                    onClick={() => {
+                      p.onDismissWarning(d.id)
+                      focusRow(decksRef.current, `deck:${d.id}`)
+                    }}
+                  >
+                    <XClose size={14} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </m.div>
           )
         })}

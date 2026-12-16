@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fontWarning, missingFonts, parseFcList } from './fonts'
+import { fontWarning, missingFonts, parseFcList, shortImportWarning } from './fonts'
 
 describe('missingFonts', () => {
   it('lists used fonts that are not installed, case-insensitive, unique and sorted', () => {
@@ -37,6 +37,19 @@ describe('fontWarning', () => {
   it('joins the list with ", " in the exact copy', () => {
     expect(fontWarning(['Calibri', 'Segoe UI'])).toBe(
       'This deck uses fonts that are not installed: Calibri, Segoe UI. The layout may shift. Install them, or the metric-compatible Carlito, Caladea or Liberation fonts.'
+    )
+  })
+})
+
+describe('shortImportWarning', () => {
+  it('shortens missing-font warnings while keeping the missing font names', () => {
+    const full = fontWarning(['Calibri', 'Segoe UI'])!
+    expect(shortImportWarning(full)).toBe('Missing fonts: Calibri, Segoe UI. The layout may shift.')
+  })
+
+  it('keeps other import warnings as-is', () => {
+    expect(shortImportWarning('  Slide 3 had an unsupported effect.  ')).toBe(
+      'Slide 3 had an unsupported effect.'
     )
   })
 })

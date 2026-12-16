@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Zoom } from '../../../shared/zoom'
 import type { OutputMedia } from '../model'
 import type { OutputAudio } from '../output-audio'
 import { layerFor, type LayerSpec } from './layers'
@@ -66,6 +67,8 @@ interface Props {
    * when given (output windows); without it the capture is video only.
    */
   stream?: StreamOptions
+  /** Active zoom on this surface (used by vector PDF layers to sharpen the visible region). */
+  zoom?: Zoom
 }
 
 const shownOf = (l: Layer): ShownMedia =>
@@ -165,7 +168,8 @@ export function SlideLayers({
   imgAttrs,
   onShown,
   onSettled,
-  stream
+  stream,
+  zoom
 }: Props): React.JSX.Element {
   const [layers, setLayers] = useState<Layer[]>([])
   // Mirror of `layers` so reveal/drop can compute the next list synchronously.
@@ -463,6 +467,7 @@ export function SlideLayers({
               page={l.spec.page ?? 1}
               poster={l.spec.poster ?? l.spec.url}
               fit={l.spec.fit}
+              zoom={zoom}
               onReady={() => reveal(l.key)}
             />
           ) : (

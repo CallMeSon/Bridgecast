@@ -116,3 +116,13 @@
   position: absolute;
   inset: 0;
 }
+/* Zoomed PDF tile: overlays only the visible region at native stage resolution. */
+.output-layer .pdf-box .pdf-tile {
+  position: absolute;
+  display: none;
+  object-fit: fill;
+  pointer-events: none;
+}
+.output-layer .pdf-box .pdf-tile[data-zoom-tile] {
+  display: block;
+}

@@ -24,6 +24,16 @@ export function fontWarning(missing: string[]): string | null {
   return `This deck uses fonts that are not installed: ${missing.join(', ')}. The layout may shift. Install them, or the metric-compatible Carlito, Caladea or Liberation fonts.`
 }
 
+const FONT_WARNING_RE =
+  /^This deck uses fonts that are not installed:\s*([^.]+)\.\s*The layout may shift\./i
+
+/** Short notice shown under a deck row or card; keeps the missing font names. */
+export function shortImportWarning(message: string): string {
+  const trimmed = message.trim()
+  const m = FONT_WARNING_RE.exec(trimmed)
+  return m ? `Missing fonts: ${m[1].trim()}. The layout may shift.` : trimmed
+}
+
 /** Family names from the output of `fc-list : family` (one font per line, aliases comma separated). */
 export function parseFcList(output: string): string[] {
   const out: string[] = []

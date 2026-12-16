@@ -25,20 +25,29 @@
   - AC-022.17 Given a dropped folder of page-NN.png files (each page optionally with a page-NN.mp4), it becomes one deck with one slide per page in page-number order. [auto: smoke › "dropped folder imported as a 5-slide video deck ("]
   - AC-022.18 Given a folder with no page-NN.png, the import fails with "This folder has no page-NN.png files. Choose a folder exported from Canva (page-01.png, page-01.mp4, ...)." [none]
   - AC-022.19 Given a PDF that cannot be opened, it is refused with "This PDF is password protected. Remove the protection, then import again." or "The PDF is damaged or cannot be opened. Try exporting it again from the app that made it." [none]
-- Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
+  - AC-022.20 Given a deck imported with a non-fatal warning (for example missing fonts from LibreOffice), a quiet inline notice (warning icon, short text with the missing fonts and full install advice as tooltip/description, and a close X button naming the deck) appears directly under that deck's name and details inside its row or card with no extra row below the list and no pill, badge or popover; it survives view and event switches until closed (closing never takes the deck live and moves focus to the deck row), and it does not return after an app restart even when never closed. [auto: smoke › "import warnings do not return after an app restart, even when never closed"]
+- Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/shared/fonts.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
 - Tests:
   - src/main/import-queue.test.ts
   - src/main/import/pptx.test.ts
   - src/main/import/pdf-source.test.ts
   - src/main/library.test.ts
+  - src/shared/fonts.test.ts
   - src/renderer/src/components/deck-row.test.ts
   - e2e/smoke.mjs › "dropped PDF imported as a 3-slide deck into the active event"
   - e2e/smoke.mjs › "dropped PPTX imported through the queue"
   - e2e/smoke.mjs › "dropping files does not change the output"
+  - e2e/smoke.mjs › "an import warning creates no extra error row below the deck list"
+  - e2e/smoke.mjs › "the deck list row shows the inline warning notice with short text and full tooltip"
+  - e2e/smoke.mjs › "the deck grid card keeps the inline warning notice after switching views"
+  - e2e/smoke.mjs › "closing the warning removes it without taking the deck live and focuses the deck row"
+  - e2e/smoke.mjs › "import warnings do not return after an app restart, even when never closed"
   - e2e/smoke.mjs › "inline confirmation "Remove this deck?" (no modal)"
   - e2e/smoke.mjs › "rename from the deck menu saves the new name, slides untouched"
 - Manual: docs/test-checklist.md › "Impor"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-16 (owner): show the import warning once as a quiet inline notice under the deck row or card (no pill, badge or popover, not saved to deck.json, gone after restart); failed imports keep their own error row (issue #99)
 
 ### F-023 Native PowerPoint slide show
 - Status: windows-only
