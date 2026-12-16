@@ -1,4 +1,4 @@
-import { type DragEvent, type ReactElement } from 'react'
+import { type ComponentProps, type ReactElement } from 'react'
 import { DotsHorizontal, Eye, EyeOff, Image01, Trash01, Upload01, XClose } from '../../icons'
 import { Button } from '../base/buttons/button'
 import { Dropdown } from '../base/dropdown/dropdown'
@@ -6,13 +6,30 @@ import { Tooltip } from '../base/tooltip/tooltip'
 import { cx } from '../cx'
 import { StatusBadge } from '../status-badge'
 
+/** The look of an active file drop zone, shared by the Key visual and the deck area. */
+const dropOverLook = 'border-brand bg-brand-solid/5'
+
+export function DropHighlight({ className, ...props }: ComponentProps<'div'>): ReactElement {
+  return (
+    <div
+      aria-hidden="true"
+      className={cx(
+        'pointer-events-none rounded-lg border-2 border-dashed',
+        dropOverLook,
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
 export interface KvUploadBlockProps {
   /** Key visual file name when set (e.g. "welcome-screen.png"). Omit for empty state. */
   fileName?: string
   imageUrl?: string
   /** Whether the Key visual is currently live on air (shows the KV badge). */
   isOnAir?: boolean
-  /** Visual drag-over highlight on the empty drop zone. */
+  /** A file drag is over the block: the drop zone (empty) or the whole block (filled) lights up. */
   isDragOver?: boolean
   /** Read-only: the choose button, the menu and the remove button do nothing. */
   isDisabled?: boolean
@@ -22,10 +39,6 @@ export interface KvUploadBlockProps {
   layout?: 'full' | 'row'
   /** Called when the operator clicks the empty drop zone to choose an image. */
   onChoose?: () => void
-  /** Called when a file is dropped onto the empty drop zone. */
-  onDropFiles?: (files: FileList) => void
-  /** Called when drag enters/leaves the empty drop zone. */
-  onDragOverChange?: (isOver: boolean) => void
   /** Called from the "…" menu -> Replace image… */
   onReplace?: () => void
   /** Called from the "…" menu -> Show on air / Hide from air (K). */
@@ -49,8 +62,6 @@ export function KvUploadBlock({
   density = 'standard',
   layout = 'full',
   onChoose,
-  onDropFiles,
-  onDragOverChange,
   onReplace,
   onToggleOnAir,
   onRemove,
@@ -60,36 +71,17 @@ export function KvUploadBlock({
   const isFilled = Boolean(fileName || imageUrl)
   const isRow = layout === 'row'
 
-  const handleDragOver = (event: DragEvent<HTMLButtonElement>): void => {
-    if (isDisabled) return
-    event.preventDefault()
-    onDragOverChange?.(true)
-  }
-
-  const handleDragLeave = (event: DragEvent<HTMLButtonElement>): void => {
-    event.preventDefault()
-    onDragOverChange?.(false)
-  }
-
-  const handleDrop = (event: DragEvent<HTMLButtonElement>): void => {
-    if (isDisabled) return
-    event.preventDefault()
-    onDragOverChange?.(false)
-    if (event.dataTransfer.files.length > 0) {
-      onDropFiles?.(event.dataTransfer.files)
-    }
-  }
-
   return (
     <div
       data-kv-state={isFilled ? (isOnAir ? 'on-air' : 'filled') : isDragOver ? 'drag' : 'empty'}
       className={cx(
-        'flex shrink-0 flex-col gap-1 border-t border-secondary',
+        'relative flex shrink-0 flex-col gap-1 border-t border-secondary',
         isRow ? 'py-2' : 'pt-2 pb-3',
         isCompact ? 'px-3' : 'px-4',
         className
       )}
     >
+      {isFilled && isDragOver && <DropHighlight className="absolute inset-1 z-10" />}
       {!isRow && (
         <div className="flex h-5 items-center">
           <span className="text-xs font-semibold text-tertiary">Key visual</span>
@@ -102,14 +94,9 @@ export function KvUploadBlock({
           title="Choose an image. K shows it on the Program."
           disabled={isDisabled}
           onClick={onChoose}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
           className={cx(
             'flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg border border-dashed px-2 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
-            isDragOver
-              ? 'border-brand bg-brand-solid/5'
-              : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
+            isDragOver ? dropOverLook : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
           )}
         >
           <Image01 aria-hidden="true" className="size-5 flex-none text-fg-secondary" />
@@ -124,15 +111,10 @@ export function KvUploadBlock({
           title="Choose an image. K shows it on the Program."
           disabled={isDisabled}
           onClick={onChoose}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
           className={cx(
             'flex w-full cursor-pointer flex-col items-center gap-0.5 rounded-lg border-2 border-dashed text-center transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
             isCompact ? 'p-3' : 'p-4',
-            isDragOver
-              ? 'border-brand bg-brand-solid/5'
-              : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
+            isDragOver ? dropOverLook : 'border-secondary bg-bg-secondary hover:bg-secondary_hover'
           )}
         >
           <span
@@ -147,7 +129,9 @@ export function KvUploadBlock({
           <span className="text-xs text-secondary">
             {isCompact ? 'PNG, JPG or WebP · K shows it' : 'Click to choose or drop an image here'}
           </span>
-          {!isCompact && <span className="text-xs text-tertiary">PNG, JPG or WebP · K shows it</span>}
+          {!isCompact && (
+            <span className="text-xs text-tertiary">PNG, JPG or WebP · K shows it</span>
+          )}
         </button>
       ) : (
         <div className={isRow ? 'flex items-center gap-2' : 'flex flex-col gap-1.5'}>
