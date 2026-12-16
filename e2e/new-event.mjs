@@ -132,6 +132,10 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       (await win.getByTestId('new-event-out-omt').getAttribute('data-selected')) === null,
       'the Outputs switches show what is on now'
     )
+    check(
+      (await win.getByTestId('new-event-canvas').innerText()).includes('Full HD'),
+      'the Canvas list starts on Full HD'
+    )
     await selectOption(win.getByTestId('new-event-canvas'), 'custom')
     await win.getByRole('button', { name: 'Create event' }).click()
     check(
@@ -196,9 +200,15 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     check(galaNow?.outputs?.ndi === true, 'the event remembers an output switched in the panel')
 
     // A second event with everything off: nothing changes until it takes the output.
+    // Even with a custom machine default, the New event dialog starts on Full HD 1920x1080.
+    await win.evaluate(() => window.api.setDefaultCanvas({ width: 2000, height: 1000 }))
     await win.click('.evtabs .newbtn')
     await win.getByTestId('new-event-dialog').waitFor()
     await win.fill('[data-testid=new-event-name]', 'Quiet')
+    check(
+      (await win.getByTestId('new-event-canvas').innerText()).includes('Full HD'),
+      'starts on Full HD even when the machine default is a custom size'
+    )
     // OMT was switched by main (the window was told); NDI above went past the window's own
     // state on purpose, so its switch still reads off.
     check(
@@ -220,9 +230,18 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       window.api.getSettings().then((s) => !s.omt.enabled && !s.ndi.enabled)
     )
     check(true, 'taking a slide of the second event switches to its outputs')
+    const quiet = (await win.evaluate(() => window.api.listEvents())).find(
+      (e) => e.name === 'Quiet'
+    )
     check(
-      (await session()).state.canvas.origin === 'default',
-      'and the output canvas is the default again'
+      quiet?.canvas?.width === 1920 && quiet?.canvas?.height === 1080,
+      'saves Full HD without a change to the Canvas list',
+      JSON.stringify(quiet?.canvas)
+    )
+    check(
+      (await session()).state.canvas.width === 1920 &&
+        (await session()).state.canvas.height === 1080,
+      'and the output canvas is 1920x1080'
     )
 
     await win.getByTestId('home-btn').click()

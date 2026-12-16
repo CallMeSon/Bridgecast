@@ -3,6 +3,7 @@ import type { Canvas } from '../../../shared/canvas'
 import type { EventMeta } from '../../../shared/types'
 import type { ProgramState } from '../../../shared/program'
 import { pickDisplay, type DisplayInfo } from '../../../shared/displays'
+import { eventOwnsCanvas } from '../canvas-toast'
 import { needsCanvasConfirm } from '../model'
 import { useNdiStatus, useOmtStatus } from '../omt'
 import { hasConnections } from '../../../shared/omt'
@@ -80,6 +81,7 @@ export function EventCanvasDialog({ event, program, onSaved, onClose }: Props): 
             defaultCanvas={machine}
             confirm={needsCanvasConfirm(program, event.id)}
             networkReceivers={hasConnections(omt, ndi)}
+            savedForEvent={eventOwnsCanvas(program, event.id) ? undefined : event.name}
             apply={async (c) => onSaved(await api.setEventCanvas(event.id, c))}
           />
         </div>

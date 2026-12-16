@@ -106,7 +106,7 @@
 - Area: operator / New event dialog
 - Acceptance:
   - AC-037.1 Given the Name field, then leading and trailing spaces are trimmed; empty or blank is refused with "Type a name for the event.", more than 60 characters with "Use 60 characters or fewer.", and a name equal to an existing one ignoring case with "An event with this name already exists. Pick another name."; the field accepts at most 60 characters. [none]
-  - AC-037.2 Given the Canvas list, then it reads Default (<machine canvas>), Full HD 1920×1080, 4K UHD 3840×2160, HD 1280×720, Match HDMI display (<display size>), or "Match HDMI display (not connected)" (disabled) without a usable display, and Custom size, in that order. [none]
+  - AC-037.2 Given the Canvas list, then it reads Default (<machine canvas>), Full HD 1920×1080, 2K QHD 2560×1440, 4K UHD 3840×2160, HD 1280×720, Match HDMI display (<display size>), or "Match HDMI display (not connected)" (disabled) without a usable display, and Custom size, in that order. [none]
   - AC-037.3 Given Custom size, then each side is rounded down to an even number, then checked: 320 to 7680 px per side and at most 3840×2160 in total, else the field shows "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and no event is created. [none]
   - AC-037.4 Given Custom size with an empty width, when Create event is pressed, then the dialog stays open and shows the canvas error. [auto-blocked: #22]
   - AC-037.5 Given the Outputs switches, then HDMI, OMT and NDI show what is on now on this PC. [auto-blocked: #22]
@@ -130,12 +130,16 @@
   - AC-037.23 Given an event created from Home, then the console opens with that event's tab. [auto: smoke › "creating an event from Home shows the console"]
   - AC-037.24 Given the same, then the event is open in the console's tab bar. [auto: smoke › "the event created on Home is open in the console"]
   - AC-037.25 Given the dialog with a valid name, when Enter is pressed in the form, then the event is created. [none]
+  - AC-037.26 Given the dialog is opened, then the Canvas list starts on Full HD 1920×1080, even when the machine default is another size, and an untouched dialog saves 1920×1080 on the event; Default (<machine canvas>) stays in the list. [auto-blocked: #22]
 - Code: src/renderer/src/components/NewEventDialog.tsx, src/renderer/src/new-event.ts, src/shared/event-outputs.ts
 - Tests:
   - src/renderer/src/new-event.test.ts
   - src/shared/event-outputs.test.ts
   - e2e/smoke.mjs › "Escape cancels the new event (no event created, selection kept)"
+  - e2e/new-event.mjs › "saves Full HD without a change to the Canvas list"
 - Manual: docs/test-checklist.md › "Library dan event"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
 - Changed:
   - 2026-11-17 Canvas list and Outputs switches added (asked for by the user); HDMI switching by an event is not verified with a real second display
+  - 2026-12-15 (owner): the Canvas list starts on Full HD 1920×1080, not on Default (machine canvas); existing events keep their size (issue #98)
+  - 2026-12-16 (owner): 2K QHD 2560×1440 added to the Canvas list between Full HD and 4K UHD (issue #98)

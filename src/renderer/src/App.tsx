@@ -8,6 +8,7 @@ import type { Playback } from '../../shared/types'
 import type { NewEventOptions } from '../../shared/event-outputs'
 import type { DeckAudio } from '../../shared/audio-levels'
 import { AppHeader } from './components/AppHeader'
+import { CanvasToastHost } from './components/CanvasToastHost'
 import { Home } from './components/Home'
 import { useDensity } from './use-density'
 import { closeTab, keepAirTab, openTab } from './open-tabs'
@@ -1551,6 +1552,7 @@ function App({
 
   return (
     <div className="app" data-view={view}>
+      <CanvasToastHost />
       <AppHeader
         density={density}
         events={events}
@@ -1560,6 +1562,7 @@ function App({
         airEvent={program.airEvent}
         airState={tally(program)}
         onSelectEvent={selectEvent}
+        onEventUpdated={replaceEvent}
         onCloseTab={closeEventTab}
         onHome={() => setView('home')}
         onNewEvent={openNewEvent}

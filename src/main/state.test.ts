@@ -596,8 +596,8 @@ describe('AppState sections', () => {
       const app = new AppState(lib)
       const db = await addDeck(lib, b.id, 2, 'b')
       expect(app.state.canvas.origin).toBe('default')
-      // Selecting B alone does not touch the output.
-      expect(app.setEvent(b.id).canvas).toEqual({ width: 1920, height: 1080, origin: 'default' })
+      // Nothing is on air: opening B gives the output B's canvas without a take.
+      expect(app.setEvent(b.id).canvas).toEqual({ width: 3840, height: 1080, origin: 'event' })
       expect(app.dispatch({ type: 'selectDeck', deckId: db }).canvas).toEqual({
         width: 3840,
         height: 1080,
@@ -619,6 +619,50 @@ describe('AppState sections', () => {
       const s = app.setEvent(b.id)
       expect(s.shown?.deckId).toBe(da)
       expect(s.canvas).toEqual({ width: 3840, height: 1080, origin: 'event' })
+    })
+
+    it('STANDBY after another event was on air: a canvas picked for the viewed event applies at once', async () => {
+      const lib = new Library(root)
+      const a = lib.createEvent('A')
+      const b = lib.createEvent('B')
+      lib.setEventCanvas(a.id, { width: 3840, height: 1080 })
+      const da = await addDeck(lib, a.id, 2, 'a')
+      const app = new AppState(lib)
+      app.dispatch({ type: 'selectDeck', deckId: da })
+      app.dispatch({ type: 'offAir' })
+      expect(app.state).toMatchObject({ shown: null, airEvent: a.id })
+      app.setEvent(b.id)
+      lib.setEventCanvas(b.id, { width: 1280, height: 720 })
+      expect(app.refresh().canvas).toEqual({ width: 1280, height: 720, origin: 'event' })
+      // Its saved outputs still wait for a take: the air event does not move at STANDBY.
+      expect(app.state.airEvent).toBe(a.id)
+      lib.setEventCanvas(b.id, null)
+      expect(app.refresh().canvas).toEqual({ width: 1920, height: 1080, origin: 'default' })
+    })
+
+    it('STANDBY: opening another event gives the output that event canvas', () => {
+      const lib = new Library(root)
+      const a = lib.createEvent('A')
+      const b = lib.createEvent('B')
+      lib.setEventCanvas(a.id, { width: 3840, height: 1080 })
+      lib.setEventCanvas(b.id, { width: 1280, height: 720 })
+      const app = new AppState(lib)
+      app.setEvent(a.id)
+      expect(app.state.canvas).toMatchObject({ width: 3840, height: 1080 })
+      expect(app.setEvent(b.id).canvas).toMatchObject({ width: 1280, height: 720 })
+      expect(app.setEvent(a.id).canvas).toMatchObject({ width: 3840, height: 1080 })
+    })
+
+    it('Black over a live slide keeps the on-air event canvas while another event is viewed', async () => {
+      const lib = new Library(root)
+      const a = lib.createEvent('A')
+      const b = lib.createEvent('B')
+      lib.setEventCanvas(a.id, { width: 3840, height: 1080 })
+      const da = await addDeck(lib, a.id, 2, 'a')
+      const app = new AppState(lib)
+      app.dispatch({ type: 'selectDeck', deckId: da })
+      app.dispatch({ type: 'toggleBlack' })
+      expect(app.setEvent(b.id).canvas).toMatchObject({ width: 3840, height: 1080 })
     })
 
     it('a changed machine canvas plus refresh emits a new state', () => {

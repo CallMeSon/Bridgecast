@@ -25,6 +25,7 @@ interface Props {
   airEvent: string | null
   airState: Tally
   onSelectEvent(eventId: string): void
+  onEventUpdated?(ev: EventMeta): void
   onCloseTab(eventId: string): void
   onHome(): void
   onNewEvent(): void
@@ -78,7 +79,13 @@ export function AppHeader(p: Props): React.JSX.Element {
         {p.view === 'console' && <ViewMenu {...p.viewMenu} />}
         {p.view === 'console' && (
           <>
-            <HeaderOutput program={p.program} out={p.output} density={p.density} />
+            <HeaderOutput
+              program={p.program}
+              event={p.events.find((e) => e.id === p.eventId)}
+              onEventUpdated={p.onEventUpdated}
+              out={p.output}
+              density={p.density}
+            />
             <HeaderButtonsMenu out={p.output} />
           </>
         )}

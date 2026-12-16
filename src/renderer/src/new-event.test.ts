@@ -4,7 +4,8 @@ import {
   canvasChoices,
   canvasOfChoice,
   checkEventName,
-  EVENT_NAME_MAX
+  EVENT_NAME_MAX,
+  NEW_EVENT_CANVAS_CHOICE
 } from './new-event'
 
 describe('addDeckFiles', () => {
@@ -48,19 +49,32 @@ describe('checkEventName', () => {
   })
 })
 
+describe('NEW_EVENT_CANVAS_CHOICE', () => {
+  it('starts a new event at Full HD even when the machine default is a custom size', () => {
+    const machine = { width: 2000, height: 1000 }
+    expect(canvasChoices(machine, null).some((c) => c.value === NEW_EVENT_CANVAS_CHOICE)).toBe(true)
+    expect(canvasOfChoice(NEW_EVENT_CANVAS_CHOICE, { width: '', height: '' }, null)).toEqual({
+      ok: true,
+      canvas: { width: 1920, height: 1080 }
+    })
+  })
+})
+
 describe('canvasChoices', () => {
   it('lists the default with its size, the presets, the display and Custom', () => {
     const list = canvasChoices({ width: 1920, height: 1080 }, { width: 2560, height: 1440 })
     expect(list.map((c) => c.value)).toEqual([
       'default',
       '1920x1080',
+      '2560x1440',
       '3840x2160',
       '1280x720',
       'match',
       'custom'
     ])
     expect(list[0].label).toBe('Default (1920×1080)')
-    expect(list[4]).toEqual({ value: 'match', label: 'Match HDMI display (2560×1440)' })
+    expect(list[2]).toEqual({ value: '2560x1440', label: '2K QHD (2560×1440)' })
+    expect(list[5]).toEqual({ value: 'match', label: 'Match HDMI display (2560×1440)' })
   })
 
   it('disables Match HDMI display without a display', () => {
@@ -74,6 +88,10 @@ describe('canvasOfChoice', () => {
 
   it('gives null for the default, and the size of a preset or the display', () => {
     expect(canvasOfChoice('default', none, null)).toEqual({ ok: true, canvas: null })
+    expect(canvasOfChoice('2560x1440', none, null)).toEqual({
+      ok: true,
+      canvas: { width: 2560, height: 1440 }
+    })
     expect(canvasOfChoice('3840x2160', none, null)).toEqual({
       ok: true,
       canvas: { width: 3840, height: 2160 }
