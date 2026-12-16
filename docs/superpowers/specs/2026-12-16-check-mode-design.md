@@ -1,22 +1,16 @@
 # Preview switch
 
-Date: 2026-12-17. Status: draft for owner approval. Issue: #103. This replaces the two earlier drafts (a
-mode on the C key, and a separate Check panel). Feature reference: Stagecast, ideas only.
+Date: 2026-12-17. Status: approved by the owner on 2026-12-17, with the colour and component corrections
+written in here. Issue: #103. This replaces two earlier drafts (a mode on the C key, and a separate Check
+panel). Feature reference: Stagecast, ideas only. There are no open questions.
 
-## Questions for the owner
+## Settled by the owner
 
-1. **The new name of Up next.** In Preview this panel holds the running show. In Live it holds the next
-   slide.
-   **Recommendation: Info.** It is short and true in both states. "Deck info" would sit right above
-   "Deck settings", and the two would be easy to mix up.
-2. **After you press Put live, where are you?** Back in Live, or still in Preview like Stagecast?
-   **Recommendation: back in Live.** You just put a slide in front of the audience, so the next thing
-   you do is run it. If we stayed in Preview, your next Space would move a slide nobody sees.
-3. **A clicker that sends arrow keys, while Bridgecast is the front window.** The app cannot tell that
-   clicker from your keyboard. In Preview the speaker's click would move the preview, and the show
-   would not move. Is a warning enough for the first version?
-   **Recommendation: yes.** The notice under the picture names the keys, and a clicker on
-   PageUp/PageDown is not affected. We add a setting later only if it bites at a real event.
+- Up next is called **Info**.
+- After **Put live** you are back in **Live**.
+- For a clicker that sends arrow keys, the text in the notice is enough for the first version.
+- Nothing gets its own colour for Preview. Controls look the same in Live and in Preview, with the accent
+  colour for whatever is selected or primary. Only the chips differ.
 
 ## In plain English
 
@@ -51,9 +45,9 @@ Live                                         Preview
 └─────────────┴────────────────┴─────────┘   └─────────────┴────────────────┴─────────┘
 ```
 
-How you know which one you are in: the switch is blue, the title says Preview, the picture and the
-slide strip have a blue outline, and one line under the picture says **"The audience still sees
-Opening keynote, slide 3."** with a **Back to Live** button.
+How you know which one you are in: the switch says Preview, the title has a **PREVIEW** chip, the
+previewed slide has a PREVIEW chip in the Slide strip, and the app's usual alert above the picture says
+**"The audience still sees Opening keynote, slide 3."** with a **Back to Live** button.
 
 ## How the owner's words were read
 
@@ -85,7 +79,8 @@ Everything below is technical detail.
 
 A two-part segmented control (the same component as Transition in Deck settings) is the first row of the
 Decks panel, above the toolbar. Values: Live, Preview. It is not a dock panel and adds none. There is no
-keyboard shortcut for it. It does not take focus on a mouse click (the pattern of AC-042.8), so Space
+keyboard shortcut for it. It has its normal selected state: Live and Preview look the same when selected.
+It does not take focus on a mouse click (the pattern of AC-042.8), so Space
 right after a click still reaches the key handler.
 
 If Decks is closed, **Back to Live** in the notice is the way out. To enter Preview, Decks has to be open.
@@ -113,25 +108,41 @@ the spy has no calls. A second test asserts that Put live makes exactly one call
 
 | | Live (today) | Preview |
 |---|---|---|
-| Main panel title | Tally, deck, "/ Program" | Blue PREVIEW badge, previewed deck, "/ Preview" |
-| Main picture | Program monitor | Previewed slide, blue outline. The Program monitor stays mounted behind it, so sound, capture and the web ready gate do not restart |
-| Line under the picture | Audience line, next, transition, zoom | The notice: what the audience sees, the two key facts, Back to Live. It has no dismiss and no timeout. No zoom |
-| Transport row | Prev, position, Next, Freeze, KV, Black, sound | Prev and Next of the preview, preview position, **Put live**, then Freeze, KV, Black, sound, unchanged |
-| Decks list | LIVE mark | LIVE mark stays. The previewed deck's row is blue with a PREVIEW mark |
-| Slide strip | The show's deck, LIVE and NEXT | The previewed deck, previewed slide ringed blue with a PREVIEW mark. No NEXT mark, no live/next legend. The slide on air keeps its LIVE mark if it is in this deck |
-| Info (was Up next) | What the next press shows, Prev deck and Next deck | The running show: the audience picture with its tally (LIVE, BLACK, KV, FROZEN), deck, position, its own Prev and Next. A muted copy |
+| Main panel title | LIVE chip, deck, "/ Program" | PREVIEW chip, previewed deck, "/ Preview" |
+| Main picture | Program monitor with its live outline | Previewed slide, no outline (it is not on air). The Program monitor stays mounted behind it, so sound, capture and the web ready gate do not restart |
+| Between title and picture | Alerts, when there are any | The notice (below), in the same place as the other alerts |
+| Line under the picture | Audience line, next, transition, zoom | Empty. No zoom |
+| Transport row | Prev, position, Next, Freeze, KV, Black, sound | Prev and Next of the preview (Next stays the accent primary), preview position, **Put live**, then Freeze, KV, Black, sound, unchanged |
+| Decks list | Live row: accent style and LIVE mark | Live row unchanged. The previewed deck's row gets the same accent style and a PREVIEW chip. If it is the live deck, the row stays as it is |
+| Slide strip | The show's deck, LIVE and NEXT | The previewed deck. The previewed slide gets the same accent ring as the live slide and a PREVIEW chip. No NEXT mark and no Next legend. The slide on air keeps its ring and LIVE chip if it is in this deck |
+| Info (was Up next) | What the next press shows, Prev deck and Next deck | The running show: the audience picture with its tally chip (LIVE, BLACK, KV, FROZEN), deck, position, its own Prev and Next. A muted copy |
 | Deck settings, Audio | The show | The show, unchanged |
 | Notes | Notes of the show's slide | Notes of the previewed slide |
 
-**Do we still need a notice like the Black one? Yes, one.** Title, outline and strip are enough while
-they are on screen, but Decks, the strip and Info can each be closed, and an operator returning from a
-coffee looks at the big picture. The persistent line under it is the one signal that says what the
-audience sees. It is a row in the panel, not a toast: a toast times out and Preview does not.
+**Telling live and previewed apart:** a live row or slide and a previewed row or slide share one accent
+selected style, and the chip says which is which: LIVE (brand, dot) or PREVIEW (blue, eye).
+
+### The notice
+
+The notice is the app's existing persistent alert: `Alert` from
+`src/renderer/src/components/ui-v2/patterns/alert.tsx`, rendered with the other alerts in `stageNotices`
+(`App.tsx`), under the Program title row. It is the one shared alert, already used by the HOLD warning,
+the PowerPoint fallback warning, the capture warning, action errors and others. Preview adds no alert
+component and no alert style.
+
+- `tone` gray (the default), icon `Eye`, `role="status"`.
+- Title: "The audience still sees Opening keynote, slide 3." At STANDBY: "Nothing is on air."
+- Description: "Arrows move the preview. PageDown moves the show."
+- Action: `Button`, `color="secondary"`, `size="sm"`, "Back to Live". No `onDismiss`, so no close button.
+- It stays for as long as Preview is on, including when Decks, the Slide strip and Info are closed.
+
+The message that appears when Black is turned on is not this component: it is a toast in
+`TransportBar.tsx` that times out. It does not change, and the Preview notice does not copy it.
 
 **When Info is not visible in the main window** (closed, popped out, a tab behind another tab), the
-running show appears as a small box in the top right corner of the main picture, with the same tally,
-Prev and Next. It goes away when Info is visible again. This holds at every window size, including when
-the narrow layout has merged the side columns into tabs.
+running show appears as a small box in the top right corner of the main picture, with the same tally
+chip, Prev and Next. It goes away when Info is visible again. This holds at every window size, including
+when the narrow layout has merged the side columns into tabs.
 
 ## 4. Renaming Up next
 
@@ -170,7 +181,7 @@ the ends of the deck; they do not cross decks and do not read auto advance.
 | A slide in the Slide strip | Preview |
 | Prev and Next in the main panel | Preview |
 | **Put live** | Show |
-| Freeze, KV, Black, Undo in the Black notice, "Show on air" on the KV tile | Show |
+| Freeze, KV, Black, Undo in the Black toast, "Show on air" on the KV tile | Show |
 | Prev and Next in Info, or in the corner box | Show |
 | Sound controls, Audio panel | Show |
 | Deck settings | Show's deck |
@@ -232,10 +243,34 @@ cannot slow or disturb the show.
 Freeze becomes an icon-only button (snowflake, accessible name "Freeze", tooltip "Freeze (F)"). The F
 key, the FROZEN tally, hold, unfreeze and the web ready gate on unfreeze do not change.
 
-## 11. Mockups
+## 11. Components and mockups
 
-Four pictures, composed on the current app and kept out of the repository: Live in dark at 1440x900,
-Preview in dark and in light at 1440x900, Preview in dark at 1024x640.
+Every visible element reuses something the app already has. No new component, no custom style, no
+Untitled UI PRO.
+
+| Element | Existing component |
+|---|---|
+| Live / Preview switch | The segmented control of Transition and Display mode in Deck settings (`radio-toggle-group`) |
+| PREVIEW chip (title, deck row, strip) | `BadgeWithIcon`, `pill-color`, `blue`, icon `Eye` (the PREVIEW row of Status badges in `DESIGN.md`) |
+| LIVE chip (strip, Info, corner box) | `BadgeWithDot`, `pill-color`, `brand`, as today. Deck rows keep their existing LIVE mark |
+| BLACK, KV, FROZEN chips in Info | The existing status badges |
+| Notice | `Alert`, `ui-v2/patterns/alert.tsx` |
+| Back to Live | `Button`, secondary, sm (the action button of that alert) |
+| Put live | `Button`, primary, the size of the other transport buttons |
+| Prev and Next, main panel | The existing transport buttons, unchanged |
+| Prev and Next, Info and corner box | `Button`, secondary |
+| Freeze, icon only | `ButtonWithTooltip`, secondary, icon `Snowflake01` |
+| KV, Black, sound controls | Unchanged |
+| Previewed deck row | The existing selected style of the live deck row |
+| Previewed slide in the strip | The existing ring of the live thumbnail |
+| Live picture in Info | The existing Up next preview box, with the existing live outline |
+| Corner box | The same contents as Info, on the existing Raised surface (ring + lg shadow) |
+| "Can't be shown here", Try again | The existing empty state and `Button`, secondary |
+
+Four pictures, composed on the current app with its real components and kept out of the repository: Live
+in dark at 1440x900, Preview in dark at 1440x900 (another deck previewed, shows the two deck rows),
+Preview in light at 1440x900 (same deck previewed, shows the two slides in one strip), Preview in dark at
+1024x640.
 
 ## 12. Features that change
 
@@ -251,8 +286,8 @@ New: **F-049 Preview switch** in `docs/features/show-control.md`.
 | F-043 Dockable layout | The panel name in AC-043.1. No rule changes |
 
 The Keys and Clicker features get one line each pointing at the key table in section 5. `PRODUCT.md` says
-"no separate Preview bus", in Positioning and in Non-goals; both change. `DESIGN.md` gains the switch and
-the blue Preview marks.
+"no separate Preview bus", in Positioning and in Non-goals; both change. The colour and component rule is
+already in `DESIGN.md`, under Consistency.
 
 ## 13. Acceptance criteria
 
@@ -271,7 +306,7 @@ For F-049. Tags are `[none]` here; each PR replaces them with the check it adds.
 - AC-049.11 Given the previewed slide is on air and visible, then the button reads "On air" and is disabled. [none]
 - AC-049.12 Given Black, KV or Freeze is on, then Put live names what it will turn off, and one click leaves it off with the previewed slide on the output. [none]
 - AC-049.13 Given the previewed web page is not Ready, then the button is disabled and reads "Web page not ready". [none]
-- AC-049.14 Given Preview, then the notice names the deck and slide the audience sees and offers Back to Live, and it stays with Decks, Slide strip and Info closed. [none]
+- AC-049.14 Given Preview, then the shared `Alert` names the deck and slide the audience sees and offers Back to Live with no close button, and it stays with Decks, Slide strip and Info closed. [none]
 - AC-049.15 Given Preview and Info closed, popped out or a hidden tab, then the running show is in view in the main window with Prev and Next. [none]
 - AC-049.16 Given Preview, when the switch or a Preview button was just clicked and Space is pressed, then Space acts once, on the preview, and does not press the button again. [none]
 - AC-049.17 Given a layout saved before this change, when the app starts, then it loads unchanged and the `up-next` panel is titled Info. [none]
