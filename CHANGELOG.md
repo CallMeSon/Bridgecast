@@ -2,6 +2,30 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.6.0] - 2026-12-17
+
+### Added
+
+- Live / Preview switch at the top of the Decks panel. In Preview you can open other decks and move through their slides while the output stays as it is. Put live takes the previewed slide on air, and its label says if that also turns off Black, KV or Freeze. Page Down, Page Up, the background clicker, Black, KV and Freeze keep controlling the show. Known limit: Preview shows still pictures only, so videos, web pages and PowerPoint animations do not play in it.
+- 2K QHD (2560×1440) canvas size.
+
+### Changed
+
+- The Up next panel is now called Info. In Preview it shows the running show, with its own Prev and Next.
+- Freeze is a smaller, icon-only button. The F key is unchanged.
+- Files from your computer are dropped on the Decks panel to add decks, or on Key visual to set the Key visual. The rest of the console no longer accepts file drops.
+- Canvas sizes apply at once, with a confirmation message. With an event open, the Canvas button in the header changes that event's size. When nothing is on air, opening an event with a different size switches to that size, and OMT and NDI receivers see the picture restart for about a second.
+- New events start at Full HD (1920×1080), even if your default canvas is another size.
+- Panels stay usable at any size: the Key visual moves beside a wide deck list, slide thumbnails stop growing and wrap into rows, Info puts its picture on the left when the panel is wide and short, and a short Audio panel scrolls.
+- The Slide strip has a taller minimum height, and its bottom row is gone. The deck name and slide count are in the tab row.
+- Double-clicking the Program picture no longer resets zoom. Use Reset.
+
+### Fixed
+
+- Zoomed PDF slides, and PowerPoint slides shown as static slides, are redrawn sharp once the zoom settles, on Program and on the HDMI output.
+- Zoom no longer jumps back to 1× by itself while you are zoomed in, and taking another slide while dragging no longer carries the old zoom onto it.
+- Linux: a PowerPoint file imported with missing fonts no longer looks like a second, failed file. The warning shows once, on the deck, and you can dismiss it.
+
 ## [0.5.1] - 2026-12-11
 
 ### Fixed
