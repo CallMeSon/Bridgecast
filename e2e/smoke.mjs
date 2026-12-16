@@ -7,7 +7,15 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
 import { isQuietMode, launchElectron } from './launch.mjs'
-import { check, frameTools, isBlack, lum, recorderSrc, sleep } from './frames.mjs'
+import {
+  check,
+  evidenceRecorderSrc,
+  formatBlackFrameEvidence,
+  frameTools,
+  isBlack,
+  lum,
+  sleep
+} from './frames.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption, selectedText, selectedValue, waitForOption } from './select.mjs'
 
@@ -47,25 +55,68 @@ const { dumpFrame, waitFrame } = frameTools({
 // Slide 2 of sample.pdf has a light-blue background (232,240,255); 1 and 3 are white.
 const blue = (p) => p[0] < 245 && p[2] > 245
 
+/** Best-effort screenshot of Program and HDMI when a black-frame check fails. */
+async function saveBlackFrameScreenshots(win, what) {
+  const slug = what
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-|-$/g, '')
+    .toLowerCase()
+  const saved = []
+  try {
+    const p = path.join(frameDir, `black-frame-${slug}-program.png`)
+    await win.screenshot({ path: p })
+    saved.push(`Program=${p}`)
+  } catch {
+    // Screenshot is best effort.
+  }
+  try {
+    const b64 = await app.evaluate(async ({ BrowserWindow }, title) => {
+      const w = BrowserWindow.getAllWindows().find(
+        (x) => !x.isDestroyed() && x.getTitle() === title
+      )
+      if (!w) return null
+      const img = await w.webContents.capturePage()
+      const { width, height } = img.getSize()
+      return width && height ? img.toPNG().toString('base64') : null
+    }, HDMI_TITLE)
+    if (b64) {
+      const p = path.join(frameDir, `black-frame-${slug}-hdmi.png`)
+      fs.writeFileSync(p, Buffer.from(b64, 'base64'))
+      saved.push(`HDMI=${p}`)
+    }
+  } catch {
+    // Screenshot is best effort.
+  }
+  return saved
+}
+
 /**
  * Runs `action` (one slide change) and checks Program and HDMI never show a black frame.
  */
 async function noBlackGap(win, action, what) {
   const ms = 900
-  const operator = win.evaluate(recorderSrc('.screen .pgm-layer', ms))
+  const operator = win.evaluate(evidenceRecorderSrc('.screen .pgm-layer', ms, 'Program'))
   const hdmi = app.evaluate(
     ({ BrowserWindow }, [title, src]) =>
       BrowserWindow.getAllWindows()
         .find((w) => w.getTitle() === title)
         .webContents.executeJavaScript(src),
-    [HDMI_TITLE, recorderSrc('.output-layer', ms)]
+    [HDMI_TITLE, evidenceRecorderSrc('.output-layer', ms, 'HDMI')]
   )
   await sleep(100)
   await action()
   const [op, out] = await Promise.all([operator, hdmi])
+  const ok =
+    op.total > 10 && op.blackFrames.length === 0 && out.total > 10 && out.blackFrames.length === 0
+  let details = ''
+  if (!ok) {
+    const shots = await saveBlackFrameScreenshots(win, what)
+    details = formatBlackFrameEvidence([op, out], shots)
+    if (details) console.error(details)
+  }
   check(
-    op.length > 10 && op.every((n) => n >= 1) && out.length > 10 && out.every((n) => n >= 1),
-    `${what}: no black frame between slides (Program ${op.length} frames, min ${Math.min(...op)}; HDMI ${out.length} frames, min ${Math.min(...out)})`
+    ok,
+    `${what}: no black frame between slides (Program ${op.total} frames, min ${op.min}; HDMI ${out.total} frames, min ${out.min})${details ? `\n${details}` : ''}`
   )
 }
 

@@ -93,33 +93,244 @@ export function frameTools({ app, title, width = 1920, height = 1080, saveDir = 
 }
 
 /**
+ * True when `cv` has a non-zero size and at least one non-transparent drawn pixel.
+ * An empty <canvas> defaults to 300x150 with all-zero RGBA, so width > 0 alone is not enough.
+ * When `scratch` is supplied, the canvas is scaled down onto it to avoid reading back full-HD
+ * pixel buffers or touching `cv`'s own rendering context.
+ */
+export function canvasHasContent(cv, scratch = null) {
+  if (!cv || !(cv.width > 0) || !(cv.height > 0)) return false
+  try {
+    if (scratch) {
+      const sw = Math.min(cv.width, 32)
+      const sh = Math.min(cv.height, 18)
+      if (scratch.width !== sw) scratch.width = sw
+      if (scratch.height !== sh) scratch.height = sh
+      const sctx = scratch.getContext('2d', { willReadFrequently: true })
+      if (sctx) {
+        sctx.clearRect(0, 0, sw, sh)
+        sctx.drawImage(cv, 0, 0, sw, sh)
+        const d = sctx.getImageData(0, 0, sw, sh).data
+        for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return true
+        return false
+      }
+    }
+    const ctx = cv.getContext?.('2d', { willReadFrequently: true }) ?? cv.getContext?.('2d')
+    if (!ctx) return false
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return true
+    return false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Inspects all layer elements in one animation frame. The topmost visible layer (opacity > 0)
+ * decides whether the frame has a picture; when it does not, every layer's kind, state, loaded
+ * media and missing media are recorded for diagnostics.
+ */
+export function inspectLayerSnapshot(elements, opacityOf, hasCanvas) {
+  const describe = (el, index, opacity, top) => {
+    const attr = (name) => el.getAttribute?.(name) ?? null
+    const has = (q) => Boolean(el.querySelector?.(q))
+    const all = (q) => [...(el.querySelectorAll?.(q) ?? [])]
+    const dataKind = attr('data-kind')
+    const kind = has('.pdf-box')
+      ? 'pdf'
+      : dataKind === 'stream' || has('.stream-layer')
+        ? 'stream'
+        : dataKind === 'video' || has('video')
+          ? 'video'
+          : has('img')
+            ? 'image'
+            : 'black'
+    const state = attr('data-state')
+    const fit = attr('data-fit')
+    const loaded = []
+    const missing = []
+    let hasPicture = false
+
+    for (const img of all('img')) {
+      const src = img.getAttribute?.('src') || img.src || '(no src)'
+      if (img.complete && img.naturalWidth > 0) {
+        hasPicture = true
+        loaded.push(`img ${img.naturalWidth}x${img.naturalHeight} (${src})`)
+      } else if (!img.complete) {
+        missing.push(`img loading (${src})`)
+      } else {
+        missing.push(`img broken 0x0 (${src})`)
+      }
+    }
+
+    for (const cv of all('canvas')) {
+      const isTile = Boolean(cv.classList?.contains('pdf-tile'))
+      if (isTile && !cv.hasAttribute?.('data-zoom-tile')) continue
+      const isStill = Boolean(cv.classList?.contains('stream-still'))
+      if (isStill && !cv.hasAttribute?.('data-shown')) continue
+      const tag = isTile ? 'pdf-tile canvas' : isStill ? 'stream-still canvas' : 'canvas'
+      if (!(cv.width > 0) || !(cv.height > 0)) {
+        missing.push(`${tag} ${cv.width}x${cv.height} (zero size)`)
+      } else if (hasCanvas(cv)) {
+        hasPicture = true
+        loaded.push(`${tag} ${cv.width}x${cv.height} drawn`)
+      } else {
+        missing.push(`${tag} ${cv.width}x${cv.height} empty (nothing drawn)`)
+      }
+    }
+
+    for (const v of all('video')) {
+      if (v.hasAttribute?.('data-incoming')) continue
+      const src = v.currentSrc || v.getAttribute?.('src') || v.src || '(stream)'
+      if (v.readyState >= 2) {
+        hasPicture = true
+        loaded.push(`video readyState=${v.readyState} ${v.videoWidth}x${v.videoHeight} (${src})`)
+      } else {
+        const err = v.error ? ` error=${v.error.code}` : ''
+        missing.push(`video readyState=${v.readyState}${err} (${src})`)
+      }
+    }
+
+    if (loaded.length === 0 && missing.length === 0) missing.push('no media element')
+    return { index, kind, dataKind, state, fit, opacity, top, hasPicture, loaded, missing }
+  }
+
+  const opacities = elements.map((el) => Number(opacityOf(el)))
+  let topIndex = -1
+  for (let i = opacities.length - 1; i >= 0; i--) {
+    if (opacities[i] > 0) {
+      topIndex = i
+      break
+    }
+  }
+  if (topIndex === -1) {
+    const layers = elements.map((el, i) => describe(el, i, opacities[i], false))
+    return {
+      ok: false,
+      reason: elements.length ? 'no visible layer (all opacity 0)' : 'no layer elements',
+      layers
+    }
+  }
+  const topInfo = describe(elements[topIndex], topIndex, opacities[topIndex], true)
+  if (topInfo.hasPicture) return { ok: true }
+  const layers = elements.map((el, i) =>
+    i === topIndex ? topInfo : describe(el, i, opacities[i], false)
+  )
+  return {
+    ok: false,
+    reason: topInfo.missing.join('; ') || 'top visible layer has no picture',
+    layers
+  }
+}
+
+/**
  * Runs in a renderer for `ms`: on every animation frame, records 1 if the topmost
- * visible slide layer has a decoded image, canvas or video frame, else 0. A 0 on
+ * visible slide layer has a decoded image, drawn canvas or video frame, else 0. A 0 on
  * any frame is a black flash.
  */
-export function layerRecorder(sel, ms) {
+export function layerRecorder(
+  sel,
+  ms,
+  hasCanvasFn = canvasHasContent,
+  inspectFn = inspectLayerSnapshot
+) {
   return new Promise((resolve) => {
     const frames = []
+    const scratch = document.createElement('canvas')
     const end = performance.now() + ms
     const tick = () => {
-      // The topmost visible layer covers the rest (it has a black background).
-      const top = [...document.querySelectorAll(sel)]
-        .filter((l) => Number(getComputedStyle(l).opacity) > 0)
-        .pop()
-      const img = top?.querySelector('img')
-      const cv = top?.querySelector('canvas')
-      const v = top?.querySelector('video')
-      frames.push(
-        (img && img.complete && img.naturalWidth > 0) ||
-          (cv && cv.width > 0) ||
-          (v && v.readyState >= 2)
-          ? 1
-          : 0
+      const els = [...document.querySelectorAll(sel)]
+      const snap = inspectFn(
+        els,
+        (l) => getComputedStyle(l).opacity,
+        (cv) => hasCanvasFn(cv, scratch)
       )
+      frames.push(snap.ok ? 1 : 0)
       if (performance.now() < end) requestAnimationFrame(tick)
       else resolve(frames)
     }
     requestAnimationFrame(tick)
   })
 }
-export const recorderSrc = (sel, ms) => `(${layerRecorder.toString()})(${JSON.stringify(sel)}, ${ms})`
+export const recorderSrc = (sel, ms) =>
+  `((hasCanvas, inspect) => (${layerRecorder.toString()})(${JSON.stringify(sel)}, ${ms}, hasCanvas, inspect))(${canvasHasContent.toString()}, ${inspectLayerSnapshot.toString()})`
+
+/**
+ * Runs in a renderer for `ms` and records detailed evidence for every frame judged black:
+ * window name, timestamp, reason, and each layer's kind, state, loaded and missing media.
+ */
+export function layerEvidenceRecorder(
+  sel,
+  ms,
+  windowName,
+  hasCanvasFn = canvasHasContent,
+  inspectFn = inspectLayerSnapshot
+) {
+  return new Promise((resolve) => {
+    let total = 0
+    const blackFrames = []
+    const scratch = document.createElement('canvas')
+    const start = performance.now()
+    const end = start + ms
+    const tick = () => {
+      const now = performance.now()
+      const els = [...document.querySelectorAll(sel)]
+      const snap = inspectFn(
+        els,
+        (l) => getComputedStyle(l).opacity,
+        (cv) => hasCanvasFn(cv, scratch)
+      )
+      if (!snap.ok) {
+        blackFrames.push({
+          window: windowName,
+          frame: total,
+          t: Math.round(now - start),
+          reason: snap.reason,
+          layers: snap.layers
+        })
+      }
+      total++
+      if (now < end) requestAnimationFrame(tick)
+      else {
+        resolve({
+          window: windowName,
+          total,
+          min: total === 0 ? Infinity : blackFrames.length === 0 ? 1 : 0,
+          blackFrames
+        })
+      }
+    }
+    requestAnimationFrame(tick)
+  })
+}
+
+export const evidenceRecorderSrc = (sel, ms, windowName) =>
+  `((hasCanvas, inspect) => (${layerEvidenceRecorder.toString()})(${JSON.stringify(sel)}, ${ms}, ${JSON.stringify(windowName)}, hasCanvas, inspect))(${canvasHasContent.toString()}, ${inspectLayerSnapshot.toString()})`
+
+/** Formats black-frame evidence and optional screenshot paths for test failure output. */
+export function formatBlackFrameEvidence(reports, screenshots = []) {
+  const lines = []
+  for (const r of reports) {
+    if (r.total <= 10) {
+      lines.push(`${r.window}: too few frames recorded (${r.total}, need > 10)`)
+    }
+    for (const bf of r.blackFrames ?? []) {
+      lines.push(`[${bf.window}] t=${bf.t}ms frame=#${bf.frame}: ${bf.reason}`)
+      if (!bf.layers?.length) {
+        lines.push('  (no layer elements)')
+      } else {
+        for (const l of bf.layers) {
+          const role = l.top ? ' [top]' : ''
+          const fit = l.fit ? ` fit=${l.fit}` : ''
+          const loaded = l.loaded.length ? ` loaded=[${l.loaded.join(', ')}]` : ''
+          const missing = l.missing.length ? ` missing=[${l.missing.join(', ')}]` : ''
+          lines.push(
+            `  layer#${l.index}${role} kind=${l.kind} state=${l.state ?? 'none'} opacity=${l.opacity}${fit}${loaded}${missing}`
+          )
+        }
+      }
+    }
+  }
+  for (const s of screenshots) lines.push(`screenshot: ${s}`)
+  return lines.join('\n')
+}
