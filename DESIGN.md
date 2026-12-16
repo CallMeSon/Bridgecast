@@ -99,6 +99,13 @@ One shape: Untitled `pill-color` badge (`BadgeWithDot` for `LIVE`, `Badge` for `
 
 There is no solid LIVE pill in the console or the Components page; LIVE is the brand pill-color badge.
 
+## Consistency
+
+- One component, one look. Reuse it as it is; do not restyle it for one feature or one mode.
+- Selected and active states always use the accent colour.
+- A different meaning is shown by a chip (a status badge), never by recolouring a control.
+- Persistent alerts reuse the one shared alert, `ui-v2/patterns/alert.tsx`. Do not add another.
+
 ## Density
 
 - Standard at window width >= 1280 px; compact below (window 800 to 1279; the minimum window is 800 x 640).
