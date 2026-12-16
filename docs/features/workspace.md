@@ -256,8 +256,9 @@
     drive the Program, and the tab key rules apply there too. [auto-blocked: #16]
   - AC-045.7 Given the main window is minimised, then a pop-out keeps updating and its meters
     keep moving. [auto-blocked: #16]
-  - AC-045.8 Given files from Explorer dropped on a pop-out, then nothing is imported and no
-    overlay appears. [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]
+  - AC-045.8 Given files from Explorer dragged over a popped-out Decks panel, then its deck area
+    and Key visual take them as in the main window (changed 2026-12-17, owner request); on any
+    other pop-out nothing is highlighted or imported. [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]
   - AC-045.9 Given a dialog or menu is open in the main window, when a key is pressed in a
     pop-out, then the Program does not move; the clicker still steps.
     [manual: test-checklist › "Dockable layout dan pop-out (Windows)"]

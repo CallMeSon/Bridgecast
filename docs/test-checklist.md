@@ -539,7 +539,7 @@ palsu. Catatan pass dihapus 2026-12-09; lihat git history.
 - [ ] Cabut monitor kedua lalu mulai ulang Bridgecast: pop-out muncul di layar yang masih ada, tidak hilang di luar layar.
 - [ ] HDMI, OMT dan NDI tidak terpengaruh saat drag panel, ganti layout dan Reset layout selagi on air (tidak ada hitam, tidak ada layar desktop, suara tidak putus, HOLD tetap).
 - [ ] Menutup pop-out mengembalikan panelnya ke jendela utama. Mulai ulang membuka kembali pop-out yang masih terbuka.
-- [ ] File dari Explorer dijatuhkan di pop-out diabaikan (tidak ada impor, tidak ada overlay).
+- [ ] File dari Explorer di atas pop-out Decks: area deck atau Key visual tersorot dan menerima drop seperti di jendela utama; di pop-out lain tidak ada sorotan dan tidak ada impor.
 - [ ] macOS: capture native slide show tidak terganggu oleh ganti layout.
 - [ ] Dengan Settings atau New event terbuka di jendela utama, tombol di pop-out (Space, panah) tidak memajukan Program; clicker tetap maju.
 - [ ] Batas yang diketahui (tidak diperbaiki, keputusan R18): pop-out di layar yang sama dengan target HDMI berada di belakang Program selagi HDMI on (tidak pernah menutupinya). Panel dibawa kembali lewat centang panel di dialog Layout.

@@ -24,6 +24,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { NewEventDialog } from './components/NewEventDialog'
 import type { ImportRow } from './components/Library'
 import { DropOverlay } from './components/DropOverlay'
+import { refuseStrayFileDrops } from './components/file-drop'
 import { docOf, listenOperatorWindows } from './operator-windows'
 import { keysClaimed } from './use-web-interact'
 import { createPreviewController, previewKey, putLiveView, reducePreview } from './preview'
@@ -813,6 +814,7 @@ function App({
    * active event. Unsupported files become error rows at once; a dropped folder
    * (page-NN.png / page-NN.mp4) goes to main's import queue like a PPTX.
    */
+  useEffect(refuseStrayFileDrops, [])
   const importFiles = useCallback(
     (files: File[], folders: File[] = []) => {
       const target = eventRef.current
@@ -1751,10 +1753,13 @@ function App({
       </main>
       {layouts.dialog}
       <SaveNote text={note} />
-      <DropOverlay
-        disabled={newEventOpen}
-        onDrop={({ files, folders }) => importFiles(files, folders)}
-      />
+      {/* The console takes files in the Decks panel only (Library); Home has no drop area. */}
+      {view === 'home' && (
+        <DropOverlay
+          disabled={newEventOpen}
+          onDrop={({ files, folders }) => importFiles(files, folders)}
+        />
+      )}
       <WebPrecapture deckIds={precapture} canvas={program.canvas} onGone={pages.refresh} />
     </div>
   )

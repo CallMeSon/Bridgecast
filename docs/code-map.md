@@ -204,7 +204,7 @@ Grouped by area (every file has its `*.test.ts` where logic was extracted):
 | Output settings | `HdmiSection.tsx`, `OmtSection.tsx`, `NdiSection.tsx`, `NetworkSection.tsx`, `AudioSection.tsx`, `WebChromeSection.tsx`, `CanvasPicker.tsx`, `OutputMenu.tsx`, `SoundSection.tsx`, `AudioDevicePicker.tsx`                                                  |
 | Dialogs         | `SettingsDialog.tsx`, `NewEventDialog.tsx`, `AddWebDialog.tsx`, `LayoutDialog.tsx`, `EventCanvasDialog.tsx`, `ReleaseNotes.tsx`                                                                                                                             |
 | Notices         | `HoldWarning.tsx`, `CaptureWarning.tsx`, `NativeNotices.tsx`, `OrphanDecksWarning.tsx`, `ActionError.tsx`                                                                                                                                                   |
-| Misc            | `AppearanceSection.tsx`, `ImportFormat.tsx`, `DropOverlay.tsx`, `AppTour.tsx`, `ClickerSection.tsx`, `ClickerChip.tsx`, `ZoomControls.tsx`, `Segmented.tsx`, `Switch.tsx`, `StatusTag.tsx`, `BrandMark.tsx`, `pdf-page.ts`, `pdf-doc.ts`, `tab-overflow.ts` |
+| Misc            | `AppearanceSection.tsx`, `ImportFormat.tsx`, `DropOverlay.tsx`, `file-drop.ts`, `AppTour.tsx`, `ClickerSection.tsx`, `ClickerChip.tsx`, `ZoomControls.tsx`, `Segmented.tsx`, `Switch.tsx`, `StatusTag.tsx`, `BrandMark.tsx`, `pdf-page.ts`, `pdf-doc.ts`, `tab-overflow.ts` |
 
 ### `src/renderer/src/components/ui/`
 
