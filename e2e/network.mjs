@@ -242,6 +242,35 @@ async function fakeScenario() {
     await win.keyboard.press('k')
     await content(isBluePx, 'KV off: slide 2 returns')
 
+    // ---- Zoom on a vector PDF sharpens the Program monitor while OMT stays unzoomed (#96)
+    await win.evaluate(() => window.api.dispatch({ type: 'zoomSet', scale: 4, cx: 0.5, cy: 0.5 }))
+    await win.waitForFunction(
+      () =>
+        document.querySelector('.screen .pgm-layer .pdf-tile')?.getAttribute('data-zoom-tile') ===
+        '4.00',
+      undefined,
+      { timeout: 8000 }
+    )
+    const omtZoom = await app.evaluate(({ BrowserWindow }, title) => {
+      const w = BrowserWindow.getAllWindows().find(
+        (x) => !x.isDestroyed() && x.getTitle() === title
+      )
+      return w.webContents.executeJavaScript(`(() => {
+        const z = document.querySelector('[data-testid="output-zoom"]')
+        const t = document.querySelector('.output-layer .pdf-tile')
+        return {
+          transform: z?.style.transform || 'none',
+          zoomTile: t?.getAttribute('data-zoom-tile') ?? null,
+          tileW: t?.width ?? 0
+        }
+      })()`)
+    }, OMT_TITLE)
+    check(
+      omtZoom.transform === 'none' && omtZoom.zoomTile === null && omtZoom.tileW === 0,
+      `OMT stays unzoomed with no sharp PDF tile while monitor is at 4x (${JSON.stringify(omtZoom)})`
+    )
+    await win.evaluate(() => window.api.dispatch({ type: 'zoomReset' }))
+
     // ---- no Next for 3 s at 30 fps: about 90 frames (receivers must not time out)
     // Align both ends to the 500 ms debug snapshot edge so we never divide 5 polls by 3.0 s.
     const f0 = await nextSnap(app, (f) => f.count, 'OMT frame rate start')

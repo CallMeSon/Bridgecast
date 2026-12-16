@@ -1541,6 +1541,15 @@ main {
 .screen .pgm-layer[data-fit='stretch'] video {
   object-fit: fill;
 }
+.screen .pgm-layer .pdf-box .pdf-tile {
+  position: absolute;
+  display: none;
+  object-fit: fill;
+  pointer-events: none;
+}
+.screen .pgm-layer .pdf-box .pdf-tile[data-zoom-tile] {
+  display: block;
+}
 /* A video layer is see-through until its first frame is on screen (see SlideLayers). */
 .screen .pgm-layer[data-kind='video'] {
   background: transparent;

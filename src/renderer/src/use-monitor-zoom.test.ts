@@ -171,4 +171,42 @@ describe('attachMonitorZoom (issue #97)', () => {
     for (const fn of queued) fn()
     expect(actions).toEqual([])
   })
+
+  it('ends an active drag when zoom is reset from outside (e.g. new slide taken mid-drag)', () => {
+    const el = makeTarget()
+    const actions: Action[] = []
+    const z2: Zoom = { scale: 2, cx: 0.5, cy: 0.5 }
+    const b = attachMonitorZoom(el, z2, (a) => actions.push(a), { schedule: (r) => r() })
+    // Operator begins dragging on the zoomed slide.
+    el.fire('pointerdown', { button: 0, pointerId: 1, clientX: 200, clientY: 112 })
+    el.fire('pointermove', { button: 0, pointerId: 1, clientX: 180, clientY: 112 })
+    expect(el.dataset.panning).toBe('true')
+    actions.length = 0
+    // New slide is taken while pointer is still down: zoom resets to 1x from outside.
+    b.sync(ZOOM_OFF)
+    expect(el.dataset.panning).toBeUndefined()
+    // Further pointer movement and release must not put the old zoom back on the new slide.
+    el.fire('pointermove', { button: 0, pointerId: 1, clientX: 150, clientY: 112 })
+    el.fire('pointerup', { button: 0, pointerId: 1 })
+    expect(actions).toEqual([])
+    b.dispose()
+  })
+
+  it('drops a queued drag frame when zoom is reset from outside before the frame runs', () => {
+    const el = makeTarget()
+    const actions: Action[] = []
+    const queued: (() => void)[] = []
+    const z2: Zoom = { scale: 2, cx: 0.5, cy: 0.5 }
+    const b = attachMonitorZoom(el, z2, (a) => actions.push(a), {
+      schedule: (r) => queued.push(r)
+    })
+    el.fire('pointerdown', { button: 0, pointerId: 1, clientX: 200, clientY: 112 })
+    el.fire('pointermove', { button: 0, pointerId: 1, clientX: 160, clientY: 112 })
+    // Reset arrives before the animation frame flushes.
+    b.sync(ZOOM_OFF)
+    for (const fn of queued) fn()
+    el.fire('pointerup', { button: 0, pointerId: 1 })
+    expect(actions).toEqual([])
+    b.dispose()
+  })
 })

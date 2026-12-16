@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeckFit } from '../../../shared/canvas'
-import { showPdfPage } from './pdf-page'
-import { acquirePdf, dropPdfPage, releasePdf, renderPdfPage, type PdfEntry } from './pdf-doc'
+import type { Zoom } from '../../../shared/zoom'
+import { showPdfPage, showPdfZoomTile } from './pdf-page'
+import {
+  acquirePdf,
+  dropPdfPage,
+  freePdfCanvas,
+  releasePdf,
+  renderPdfPage,
+  renderPdfZoomTile,
+  type PdfEntry
+} from './pdf-doc'
 
 /** A resize redraws once it settles for this long; CSS scales the drawn page meanwhile. */
 const RESIZE_SETTLE_MS = 150
@@ -13,6 +22,8 @@ interface Props {
   /** The slide's PNG, shown instead when pdf.js cannot draw the page. */
   poster: string
   fit: DeckFit
+  /** Active zoom on this surface (absent or 1x on unzoomed outputs like OMT/NDI). */
+  zoom?: Zoom
   /** The page is drawn (or the poster takes over): the layer can go on screen. */
   onReady: () => void
 }
@@ -21,12 +32,16 @@ interface Props {
  * One page of a deck's source.pdf, vector-drawn into a canvas sized for this layer's box
  * at the device pixel ratio. The document is loaded once per deck and shared by the
  * layers (and released with the last one). After drawing, the next page is rendered
- * ahead into the document's cache, so the next layer is ready at once. A page that
- * cannot be drawn shows the PNG poster and logs the error; the other pages stay vector.
+ * ahead into the document's cache, so the next layer is ready at once. While zoomed, a
+ * second tile canvas overlays only the visible region at native stage resolution once
+ * movement settles; the 1x base canvas stays underneath so a slow or failed redraw never
+ * flashes or goes black. A page that cannot be drawn shows the PNG poster and logs the
+ * error; the other pages stay vector.
  */
-export function PdfLayer({ url, page, poster, fit, onReady }: Props): React.JSX.Element {
+export function PdfLayer({ url, page, poster, fit, zoom, onReady }: Props): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const tileCanvas = useRef<HTMLCanvasElement>(null)
   const [failed, setFailed] = useState(false)
   const ready = useRef(onReady)
   useEffect(() => {
@@ -91,12 +106,69 @@ export function PdfLayer({ url, page, poster, fit, onReady }: Props): React.JSX.
     )
   }, [url, page, fit, size])
 
+  const clearTile = (): void => {
+    const dst = tileCanvas.current
+    if (!dst) return
+    delete dst.dataset.zoomTile
+    delete dst.dataset.zoomMs
+    freePdfCanvas(dst)
+  }
+
+  // Drop the zoomed tile whenever the underlying slide geometry changes or the page fails.
+  useEffect(() => {
+    clearTile()
+    return clearTile
+  }, [url, page, fit, size, failed])
+
+  // Redraw only the visible zoomed area once zoom/pan settles; keep the previous tile and
+  // the 1x base canvas underneath during movement so there is no flash, jump or black frame.
+  const zoomScale = zoom?.scale ?? 1
+  const zoomCx = zoom?.cx ?? 0.5
+  const zoomCy = zoom?.cy ?? 0.5
+  useEffect(() => {
+    const entry = held.current
+    if (failed || !size || !entry || zoomScale <= 1) {
+      clearTile()
+      return
+    }
+    const dpr = window.devicePixelRatio || 1
+    const z: Zoom = { scale: zoomScale, cx: zoomCx, cy: zoomCy }
+    let drawStart = 0
+    return showPdfZoomTile(
+      {
+        render: () => {
+          drawStart = performance.now()
+          return renderPdfZoomTile(entry, page, size, fit, dpr, z)
+        },
+        onDrawn: (src, rect) => {
+          const dst = tileCanvas.current
+          if (!dst) return
+          const ms = Math.round(performance.now() - drawStart)
+          dst.width = src.width
+          dst.height = src.height
+          dst.getContext('2d')?.drawImage(src, 0, 0)
+          dst.style.left = `${rect.x * 100}%`
+          dst.style.top = `${rect.y * 100}%`
+          dst.style.width = `${rect.w * 100}%`
+          dst.style.height = `${rect.h * 100}%`
+          dst.dataset.zoomMs = String(ms)
+          dst.dataset.zoomTile = z.scale.toFixed(2)
+        },
+        release: freePdfCanvas
+      },
+      `${url} page ${page}`
+    )
+  }, [url, page, fit, size, failed, zoomScale, zoomCx, zoomCy])
+
   return (
     <div ref={box} className="pdf-box">
       {failed ? (
         <img src={poster} alt="" draggable={false} />
       ) : (
-        <canvas ref={canvas} aria-hidden="true" />
+        <>
+          <canvas ref={canvas} aria-hidden="true" />
+          <canvas ref={tileCanvas} className="pdf-tile" aria-hidden="true" />
+        </>
       )}
     </div>
   )

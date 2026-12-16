@@ -58,8 +58,8 @@ export function attachMonitorZoom(
   }
 
   const set = coalesce<Zoom>((z) => {
-    if (!alive) return
-    if (pending && sameZoom(pending, z)) pending = null
+    if (!alive || !pending || !sameZoom(pending, z)) return
+    pending = null
     if (!sameZoom(z, committed)) inFlight.push(z)
     onAction({ type: 'zoomSet', scale: z.scale, cx: z.cx, cy: z.cy })
   }, schedule)
@@ -155,7 +155,11 @@ export function attachMonitorZoom(
         }
         return
       }
-      // External zoom change (+, -, Reset, pan arrows, wheel pan, new slide, Off air).
+      // External zoom change (+, -, Reset, pan arrows, wheel pan, new slide, Off air):
+      // drop any queued pointer frame and end an active drag so it cannot restore the old zoom.
+      drag = null
+      delete el.dataset.panning
+      pending = null
       inFlight.length = 0
       target = zoom
       gestureAt = 0

@@ -1617,6 +1617,203 @@ async function simulatedHdmiChecks(win, real) {
     )
     await waitHdmiCentre((p) => blue(p), 'ArrowLeft returns the HDMI window to slide 2 (blue)')
 
+    // Issue #96: vector PDF / static PPT sharp zoom on HDMI and Program monitor (Fit, Fill, Stretch, 2520x1080).
+    {
+      const sess = await win.evaluate(() => window.api.getSession())
+      const vecDeckId = sess.state.shown?.deckId
+      const vecEvId = sess.eventId
+      if (vecDeckId && vecEvId) {
+        await win.evaluate(
+          ([e, d]) => window.api.setDeckPlayback(e, d, 'vector'),
+          [vecEvId, vecDeckId]
+        )
+        await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 1 }))
+        const readTile = async (onHdmi) => {
+          const expr = `(() => {
+            const box = document.querySelector('${onHdmi ? '.output-layer' : '.screen .pgm-layer'} .pdf-box')
+            if (!box) return null
+            const base = box.querySelector('canvas:not(.pdf-tile)')
+            const tile = box.querySelector('canvas.pdf-tile')
+            return {
+              baseW: base?.width ?? 0,
+              baseH: base?.height ?? 0,
+              zoomTile: tile?.getAttribute('data-zoom-tile') ?? null,
+              zoomMs: tile?.getAttribute('data-zoom-ms') ?? null,
+              w: tile?.width ?? 0,
+              h: tile?.height ?? 0,
+              left: tile?.style.left ?? '',
+              top: tile?.style.top ?? '',
+              cssW: tile?.style.width ?? '',
+              cssH: tile?.style.height ?? '',
+              stageW: box.clientWidth,
+              stageH: box.clientHeight,
+              dpr: window.devicePixelRatio || 1
+            }
+          })()`
+          if (!onHdmi) return win.evaluate(expr)
+          return app.evaluate(
+            ({ BrowserWindow }, [title, code]) =>
+              BrowserWindow.getAllWindows()
+                .find((x) => x.getTitle() === title)
+                .webContents.executeJavaScript(code),
+            [HDMI_TITLE, expr]
+          )
+        }
+        const waitTile = async (onHdmi, pred, what, timeout = 8000) => {
+          const end = Date.now() + timeout
+          let last = null
+          while (Date.now() < end) {
+            last = await readTile(onHdmi)
+            if (last && pred(last)) return last
+            await sleep(80)
+          }
+          throw new Error(`ASSERT: ${what} (last ${JSON.stringify(last)})`)
+        }
+
+        await waitTile(true, (t) => t.baseW > 0 && t.zoomTile === null, 'HDMI vector base ready')
+        await waitTile(
+          false,
+          (t) => t.baseW > 0 && t.zoomTile === null,
+          'monitor vector base ready'
+        )
+
+        // Zoom to 4x: no black frame when the sharp tile replaces the soft picture.
+        await noBlackGap(
+          win,
+          () =>
+            win.evaluate(() =>
+              window.api.dispatch({ type: 'zoomSet', scale: 4, cx: 0.5, cy: 0.5 })
+            ),
+          'sharp PDF zoom 4x'
+        )
+        const ht = await waitTile(
+          true,
+          (t) => t.zoomTile === '4.00' && t.w > 0 && t.h > 0,
+          'HDMI sharp PDF tile rendered at 4.00'
+        )
+        const mt = await waitTile(
+          false,
+          (t) => t.zoomTile === '4.00' && t.w > 0 && t.h > 0,
+          'monitor sharp PDF tile rendered at 4.00'
+        )
+        const bounded = (t) =>
+          t.w <= Math.ceil(t.stageW * t.dpr) + 2 && t.h <= Math.ceil(t.stageH * t.dpr) + 2
+        check(
+          bounded(ht) &&
+            bounded(mt) &&
+            ht.left === '37.5%' &&
+            ht.top === '37.5%' &&
+            ht.cssW === '25%' &&
+            ht.cssH === '25%',
+          `vector zoom redraws only the visible tile on HDMI (${ht.w}x${ht.h}, ${ht.zoomMs}ms) and monitor (${mt.w}x${mt.h}, ${mt.zoomMs}ms)`
+        )
+
+        // Custom 2520x1080 canvas across Fit, Fill and Stretch: no black frame and sharp tile updates.
+        await win.evaluate(
+          (e) => window.api.setEventCanvas(e, { width: 2520, height: 1080 }),
+          vecEvId
+        )
+        for (const fit of ['fill', 'stretch', 'fit']) {
+          await noBlackGap(
+            win,
+            () =>
+              win.evaluate(
+                ([e, d, f]) => window.api.setDeckFit(e, d, f),
+                [vecEvId, vecDeckId, fit]
+              ),
+            `sharp PDF zoom 4x on 2520x1080 (${fit})`
+          )
+          const hFit = await waitTile(
+            true,
+            (t) => t.zoomTile === '4.00' && t.w > 0 && t.h > 0,
+            `HDMI sharp tile on 2520x1080 ${fit}`
+          )
+          const mFit = await waitTile(
+            false,
+            (t) => t.zoomTile === '4.00' && t.w > 0 && t.h > 0,
+            `monitor sharp tile on 2520x1080 ${fit}`
+          )
+          check(
+            bounded(hFit) && bounded(mFit),
+            `sharp PDF zoom on 2520x1080 ${fit}: HDMI ${hFit.w}x${hFit.h}, monitor ${mFit.w}x${mFit.h}`
+          )
+        }
+        await win.evaluate((e) => window.api.setEventCanvas(e, null), vecEvId)
+
+        // Measure 4x tile memory and draw time on 1920x1080 and 3840x2160 stages in real Chromium.
+        const savedStage = await app.evaluate(({ BrowserWindow }, title) => {
+          const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
+          return w.webContents.executeJavaScript(`(() => {
+            const st = document.querySelector('.output-stage')
+            return st ? { width: st.style.width, height: st.style.height } : null
+          })()`)
+        }, HDMI_TITLE)
+        const measure4x = async (wPx, hPx, cx) => {
+          await app.evaluate(
+            ({ BrowserWindow }, [title, wPx, hPx]) => {
+              const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
+              return w.webContents.executeJavaScript(`(() => {
+                const st = document.querySelector('.output-stage')
+                if (st) { st.style.width = '${wPx}px'; st.style.height = '${hPx}px' }
+              })()`)
+            },
+            [HDMI_TITLE, wPx, hPx]
+          )
+          await win.evaluate(
+            (c) => window.api.dispatch({ type: 'zoomSet', scale: 4, cx: c, cy: 0.5 }),
+            cx
+          )
+          const t = await waitTile(
+            true,
+            (x) => {
+              const wantW = Math.round(wPx * Math.min(x.dpr, Math.sqrt(16_000_000 / (wPx * hPx))))
+              return (
+                x.zoomTile === '4.00' && x.stageW === wPx && x.stageH === hPx && x.w >= wantW - 2
+              )
+            },
+            `HDMI 4x tile at ${wPx}x${hPx}`,
+            12_000
+          )
+          const mb = ((t.w * t.h * 4) / (1024 * 1024)).toFixed(1)
+          console.log(
+            `  sharp-zoom 4x ${wPx}x${hPx}: tile ${t.w}x${t.h} (${mb} MB), draw ${t.zoomMs} ms (dpr ${t.dpr})`
+          )
+          return t
+        }
+        const m1080 = await measure4x(1920, 1080, 0.45)
+        const m4k = await measure4x(3840, 2160, 0.5)
+        check(
+          m1080.w * m1080.h <= 16_000_000 && m4k.w * m4k.h <= 16_000_000,
+          `4x tile memory stays bounded at 1920x1080 (${m1080.w}x${m1080.h}, ${m1080.zoomMs}ms) and 3840x2160 (${m4k.w}x${m4k.h}, ${m4k.zoomMs}ms)`
+        )
+        if (savedStage) {
+          await app.evaluate(
+            ({ BrowserWindow }, [title, s]) => {
+              const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
+              return w.webContents.executeJavaScript(`(() => {
+                const st = document.querySelector('.output-stage')
+                if (st) { st.style.width = ${JSON.stringify(s.width)}; st.style.height = ${JSON.stringify(s.height)} }
+              })()`)
+            },
+            [HDMI_TITLE, savedStage]
+          )
+        }
+
+        // Reset zoom removes the sharp tile and frees its canvas on both surfaces.
+        await win.evaluate(() => window.api.dispatch({ type: 'zoomReset' }))
+        await waitTile(true, (t) => t.zoomTile === null && t.w === 0, 'HDMI tile cleared at 1x')
+        await waitTile(false, (t) => t.zoomTile === null && t.w === 0, 'monitor tile cleared at 1x')
+        check(true, 'resetting zoom clears and frees the sharp PDF tile on HDMI and monitor')
+
+        await win.evaluate(
+          ([e, d]) => window.api.setDeckPlayback(e, d, 'images'),
+          [vecEvId, vecDeckId]
+        )
+        await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 1 }))
+        await waitHdmiCentre((p) => blue(p), 'restored slide 2 (blue) after sharp zoom checks')
+      }
+    }
+
     // Unplug: hidden in place (not moved onto the operator screen), amber status.
     await fake([fakePrimary])
     await win.locator('[data-testid=hdmi-status][data-tone=warn]').waitFor({ timeout: 5000 })

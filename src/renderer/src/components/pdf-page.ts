@@ -1,6 +1,9 @@
 /** Longest a page may take to draw before the layer gives up and shows its poster. */
 export const PDF_PENDING_MS = 3000
 
+/** Zoom redraw waits this long after the last zoom/pan step so movement stays smooth. */
+export const ZOOM_SETTLE_MS = 180
+
 export interface PdfPageHooks {
   /** Draws the page (and renders the next one ahead). */
   render: () => Promise<HTMLCanvasElement>
@@ -51,5 +54,71 @@ export function showPdfPage(h: PdfPageHooks, label: string): () => void {
     if (live && !settled) h.cancel?.()
     live = false
     clearTimeout(giveUp)
+  }
+}
+
+export interface PdfZoomRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface PdfZoomHooks {
+  render: () => {
+    promise: Promise<{ canvas: HTMLCanvasElement; rect: PdfZoomRect }>
+    cancel: () => void
+  }
+  onDrawn: (src: HTMLCanvasElement, rect: PdfZoomRect) => void
+  release?: (src: HTMLCanvasElement) => void
+  delayMs?: number
+  timeoutMs?: number
+  log?: (msg: string, why?: unknown) => void
+}
+
+/**
+ * Waits for zoom/pan movement to settle (`ZOOM_SETTLE_MS`), then renders the visible PDF
+ * region and hands it to `onDrawn`. Slow or failed renders leave the soft picture in place
+ * (never black); cancelling stops any in-flight render and frees any late canvas.
+ */
+export function showPdfZoomTile(h: PdfZoomHooks, label: string): () => void {
+  const log = h.log ?? ((m, w) => console.warn(m, w))
+  const delayMs = h.delayMs ?? ZOOM_SETTLE_MS
+  const timeoutMs = h.timeoutMs ?? PDF_PENDING_MS
+  let live = true
+  let handle: { cancel: () => void } | null = null
+  let giveUp: ReturnType<typeof setTimeout> | undefined
+
+  const settle = setTimeout(() => {
+    if (!live) return
+    const job = h.render()
+    handle = job
+    giveUp = setTimeout(() => {
+      if (!live) return
+      live = false
+      job.cancel()
+      log(`[pdf] ${label} zoom redraw took over ${timeoutMs} ms, keeping soft picture`)
+    }, timeoutMs)
+    job.promise
+      .then(({ canvas, rect }) => {
+        if (live) h.onDrawn(canvas, rect)
+        h.release?.(canvas)
+      })
+      .catch((e: unknown) => {
+        if (!live) return
+        log(`[pdf] ${label} zoom redraw failed, keeping soft picture:`, e)
+      })
+      .finally(() => {
+        clearTimeout(giveUp)
+        handle = null
+      })
+  }, delayMs)
+
+  return () => {
+    live = false
+    clearTimeout(settle)
+    clearTimeout(giveUp)
+    handle?.cancel()
+    handle = null
   }
 }
