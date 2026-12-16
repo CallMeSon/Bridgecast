@@ -26,12 +26,9 @@ export {
   type OutputStatusChipProps,
   type SoundStatusChipProps
 } from './header-status-chips'
-export { KvUploadBlock, type KvUploadBlockProps } from './kv-upload-block'
+export { DropHighlight, KvUploadBlock, type KvUploadBlockProps } from './kv-upload-block'
 export { UpNextCard, type UpNextCardProps } from './up-next-card'
-export {
-  SlideStripThumbnail,
-  type SlideStripThumbnailProps
-} from './slide-strip-thumbnail'
+export { SlideStripThumbnail, type SlideStripThumbnailProps } from './slide-strip-thumbnail'
 export {
   clampViewportRect,
   clampZoomLevel,

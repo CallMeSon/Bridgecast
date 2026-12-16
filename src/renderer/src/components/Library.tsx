@@ -59,6 +59,7 @@ import * as m from 'motion/react-m'
 import { useReducedMotion } from './ui/motion-look'
 import { useDensity } from '../use-density'
 import { kvLayout, type KvLayout } from './kv-layout'
+import { readDrop, useFileZone } from './file-drop'
 import { loadDecksView, saveDecksView, type DecksView } from './decks-view'
 import { Button } from './ui-v2/base/buttons/button'
 import { Badge } from './ui-v2/base/badges/badges'
@@ -66,7 +67,13 @@ import { InputBase } from './ui-v2/base/input/input'
 import { ProgressBarBase } from './ui-v2/base/progress-indicators/progress-indicators'
 import { EmptyState } from './ui-v2/application/empty-state/empty-state'
 import { ToolbarRow } from './ui-v2/patterns/toolbar-row'
-import { DeckThumbnail, DeckViewSwitch, KvUploadBlock, type DeckKind } from './ui-v2/bridgecast'
+import {
+  DeckThumbnail,
+  DeckViewSwitch,
+  DropHighlight,
+  KvUploadBlock,
+  type DeckKind
+} from './ui-v2/bridgecast'
 import { StatusBadge } from './ui-v2/status-badge'
 
 /** An import row: main's progress, plus an optional label for the error meta. */
@@ -102,7 +109,7 @@ interface Props {
   /** One-time import warnings keyed by deck id, kept in memory until closed. */
   deckWarnings?: Record<string, string>
   onDismissWarning(deckId: string): void
-  onFiles(files: File[]): void
+  onFiles(files: File[], folders?: File[]): void
   /** The program of this computer (PowerPoint on Windows, LibreOffice on Linux). */
   engineName?: 'PowerPoint' | 'LibreOffice'
   /** Indices are into the ordered list of decks and sections (`orderItems`). */
@@ -727,6 +734,7 @@ function KvBlock({
   isOnAir,
   density,
   layout,
+  dropOver,
   onSet,
   onClear,
   onToggleKv
@@ -737,6 +745,8 @@ function KvBlock({
   isOnAir: boolean
   density: 'standard' | 'compact'
   layout: KvLayout['kv']
+  /** A file drag is over this block. */
+  dropOver: boolean
   onSet(file: File): Promise<void>
   onClear(): Promise<void>
   onToggleKv(): void
@@ -755,28 +765,35 @@ function KvBlock({
       setBusy(false)
     }
   }
-  const [over, setOver] = useState(false)
   const editable = canEdit && !busy
   const browse = (): void => {
     if (editable) input.current?.click()
   }
   return (
-    <div className="kv-block" role="group" aria-label="Key visual" data-testid="kv-block">
+    <div
+      className="kv-block"
+      role="group"
+      aria-label="Key visual"
+      data-testid="kv-block"
+      onDrop={(e) => {
+        // The whole block takes the file, empty or filled; a menu portal is not the block.
+        if (!e.currentTarget.contains(e.target as Node)) return
+        const file = e.dataTransfer.files[0]
+        if (!file) return
+        e.preventDefault()
+        if (editable) void run(() => onSet(file))
+      }}
+    >
       <KvUploadBlock
         imageUrl={kvUrl ?? undefined}
         fileName={kvName ?? undefined}
         isOnAir={isOnAir}
-        isDragOver={over}
+        isDragOver={dropOver}
         isDisabled={!editable}
         density={density}
         layout={layout === 'row' ? 'row' : 'full'}
         className={layout === 'side' ? 'border-t-0' : undefined}
         onChoose={browse}
-        onDropFiles={(files) => {
-          const file = files[0]
-          if (file && editable) void run(() => onSet(file))
-        }}
-        onDragOverChange={setOver}
         onReplace={browse}
         onToggleOnAir={onToggleKv}
         onRemove={() => void run(onClear)}
@@ -841,6 +858,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  const fileDrag = useFileZone(panelRef, p.canImport)
   // Before the first measure keep the full block (as before this change).
   const kv = size.h === 0 ? { kv: 'full' as const, listMin: 96 } : kvLayout(size.w, size.h, view)
   const changeView = (v: DecksView): void => {
@@ -1023,7 +1041,25 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
       data-view={view}
       data-kv={kv.kv}
       style={{ '--decks-min': `${kv.listMin}px` } as React.CSSProperties}
+      onDragEnter={fileDrag.onDragOver}
+      onDragOver={fileDrag.onDragOver}
+      onDrop={(e) => {
+        const target = e.target as Element
+        if (!e.dataTransfer.types.includes('Files') || !e.currentTarget.contains(target)) return
+        if (target.closest('.kv-block')) return
+        e.preventDefault()
+        const { files, folders } = readDrop(e.dataTransfer)
+        p.onFiles(files, folders)
+      }}
     >
+      {/* An empty Key visual lights up its own dashed box instead. */}
+      {fileDrag.over && (fileDrag.over.zone === 'decks' || p.kvUrl || p.kvName) && (
+        <DropHighlight
+          data-testid={`${fileDrag.over.zone}-drop`}
+          className="fixed z-10"
+          style={fileDrag.over.box}
+        />
+      )}
       {!empty && (
         <ToolbarRow label="Decks toolbar" className="decks-bar">
           <span className="decks-count" data-testid="decks-count">
@@ -1539,6 +1575,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
         isOnAir={p.kvOnAir}
         density={density}
         layout={kv.kv}
+        dropOver={fileDrag.over?.zone === 'kv'}
         onSet={p.onSetKv}
         onClear={p.onClearKv}
         onToggleKv={p.onToggleKv}

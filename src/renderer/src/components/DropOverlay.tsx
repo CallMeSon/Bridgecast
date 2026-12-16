@@ -1,38 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Upload01 } from './icons'
 import { hasFiles } from '../model'
-
-export interface DroppedItems {
-  files: File[]
-  /** Dropped folders (a folder arrives as a content-less File; `api.pathForFile` gives its path). */
-  folders: File[]
-}
-
-/** Splits a drop into files and folders (a folder also arrives as a File without content). */
-function readDrop(dt: DataTransfer): DroppedItems {
-  const files: File[] = []
-  const folders: File[] = []
-  const items = Array.from(dt.items ?? []).filter((it) => it.kind === 'file')
-  if (items.length === 0) return { files: Array.from(dt.files), folders }
-  for (const it of items) {
-    const entry = it.webkitGetAsEntry?.()
-    const file = it.getAsFile()
-    if (!file) continue
-    if (entry?.isDirectory) folders.push(file)
-    else files.push(file)
-  }
-  return { files, folders }
-}
-
-/** True when the drop lands on an element that handles it itself (`data-own-drop`). */
-function ownDrop(target: EventTarget | null): boolean {
-  return !!(target as Element | null)?.closest?.('[data-own-drop]')
-}
+import { readDrop, type DroppedItems } from './file-drop'
 
 /**
  * Full-window overlay while files from outside are dragged over the window
  * (counter-based dragenter/dragleave, like the mockup). Drags that reorder
  * decks or slides carry no Files and are ignored. Dropping anywhere imports.
+ * Home only: the console has its own two zones (`file-drop.ts`).
  */
 export function DropOverlay({
   onDrop,
@@ -72,9 +47,7 @@ export function DropOverlay({
     const over = (e: DragEvent): void => {
       if (!hasFiles(e.dataTransfer?.types)) return
       e.preventDefault() // allow the drop (and never let Chromium open the file)
-      // Over a target that takes the drop itself (the KV well) the overlay steps aside.
-      setOn(!off.current && !ownDrop(e.target))
-      if (ownDrop(e.target)) return
+      setOn(!off.current)
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
     }
     const drop = (e: DragEvent): void => {
@@ -82,7 +55,7 @@ export function DropOverlay({
       e.preventDefault()
       depth.current = 0
       setOn(false)
-      if (off.current || ownDrop(e.target)) return
+      if (off.current) return
       if (e.dataTransfer) handler.current(readDrop(e.dataTransfer))
     }
     // Esc during a drag or a drag cancelled outside the window ends without dragleave
