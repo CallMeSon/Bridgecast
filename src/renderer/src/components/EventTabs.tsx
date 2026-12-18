@@ -202,7 +202,7 @@ export function EventTabs({
                 <button
                   type="button"
                   role="tab"
-                  className="otab-main gap-1.5 px-2 text-sm font-medium"
+                  className="otab-main gap-2 px-2 text-sm font-medium"
                   aria-selected={isSel}
                   aria-label={live ? `${ev.name}, on air` : ev.name}
                   tabIndex={isStop ? 0 : -1}
