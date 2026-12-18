@@ -1,0 +1,2291 @@
+{
+  "binary": "C:\\Users\\PC\\.cache\\bridgecast-target\\release\\bridgecast-tauri-proto.exe",
+  "binary_bytes": 11648512,
+  "logical_cpus": 12,
+  "seconds_per_run": 60,
+  "runs_per_scene": 3,
+  "smooth_seconds": 20,
+  "cold_start": {
+    "median_ms": 30.5,
+    "min_ms": 25.5,
+    "max_ms": 66.9,
+    "runs_ms": [
+      66.9,
+      25.5,
+      30.5
+    ]
+  },
+  "scene_1_idle": {
+    "app_cpu_pct": {
+      "median": 1.68,
+      "min": 1.6,
+      "max": 2.11,
+      "runs": [
+        1.68,
+        1.6,
+        2.11
+      ]
+    },
+    "app_private_mb": {
+      "median": 239.8,
+      "min": 221.2,
+      "max": 242.7,
+      "runs": [
+        239.8,
+        221.2,
+        242.7
+      ]
+    },
+    "app_ws_mb": {
+      "median": 481.4,
+      "min": 466.7,
+      "max": 483.4,
+      "runs": [
+        481.4,
+        466.7,
+        483.4
+      ]
+    },
+    "app_gpu_3d_pct": {
+      "median": 1.11,
+      "min": 1.08,
+      "max": 1.53,
+      "runs": [
+        1.11,
+        1.08,
+        1.53
+      ]
+    },
+    "app_gpu_decode_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "app_gpu_mem_mb": {
+      "median": 40.6,
+      "min": 33.4,
+      "max": 40.6,
+      "runs": [
+        40.6,
+        33.4,
+        40.6
+      ]
+    },
+    "app_processes": {
+      "median": 8.0,
+      "min": 8.0,
+      "max": 8.0,
+      "runs": [
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    "ppt_cpu_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ppt_private_mb": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ppt_gpu_3d_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ppt_gpu_decode_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "pc_cpu_pct": {
+      "median": 8.6,
+      "min": 8.48,
+      "max": 18.44,
+      "runs": [
+        8.6,
+        8.48,
+        18.44
+      ]
+    }
+  },
+  "scene_2a_static": {
+    "app_cpu_pct": {
+      "median": 2.16,
+      "min": 2.06,
+      "max": 2.18,
+      "runs": [
+        2.06,
+        2.16,
+        2.18
+      ]
+    },
+    "app_private_mb": {
+      "median": 361.2,
+      "min": 353.3,
+      "max": 387.0,
+      "runs": [
+        387.0,
+        361.2,
+        353.3
+      ]
+    },
+    "app_ws_mb": {
+      "median": 641.8,
+      "min": 638.6,
+      "max": 647.2,
+      "runs": [
+        647.2,
+        638.6,
+        641.8
+      ]
+    },
+    "app_gpu_3d_pct": {
+      "median": 1.97,
+      "min": 1.87,
+      "max": 2.15,
+      "runs": [
+        1.87,
+        1.97,
+        2.15
+      ]
+    },
+    "app_gpu_decode_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "app_gpu_mem_mb": {
+      "median": 88.2,
+      "min": 83.2,
+      "max": 109.7,
+      "runs": [
+        109.7,
+        88.2,
+        83.2
+      ]
+    },
+    "app_processes": {
+      "median": 9.0,
+      "min": 9.0,
+      "max": 9.0,
+      "runs": [
+        9.0,
+        9.0,
+        9.0
+      ]
+    },
+    "ppt_cpu_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ppt_private_mb": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ppt_gpu_3d_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "ppt_gpu_decode_pct": {
+      "median": 0.0,
+      "min": 0.0,
+      "max": 0.0,
+      "runs": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "pc_cpu_pct": {
+      "median": 10.53,
+      "min": 9.36,
+      "max": 11.34,
+      "runs": [
+        9.36,
+        10.53,
+        11.34
+      ]
+    }
+  },
+  "scene_2b_transitions": {
+    "runs": [
+      {
+        "ok": true,
+        "count": 20,
+        "detected": 20,
+        "total_wgc_frames": 40,
+        "black_frames": 0,
+        "median_ms": 19.28,
+        "min_ms": 10.5,
+        "max_ms": 35.32,
+        "samples_ms": [
+          35.32,
+          32.12,
+          24.59,
+          28.55,
+          15.22,
+          18.24,
+          21.86,
+          20.44,
+          25.03,
+          28.01,
+          15.58,
+          17.13,
+          16.0,
+          11.59,
+          14.32,
+          10.5,
+          25.56,
+          11.13,
+          18.66,
+          19.28
+        ]
+      },
+      {
+        "ok": true,
+        "count": 20,
+        "detected": 20,
+        "total_wgc_frames": 40,
+        "black_frames": 0,
+        "median_ms": 21.2,
+        "min_ms": 10.51,
+        "max_ms": 25.6,
+        "samples_ms": [
+          14.52,
+          23.34,
+          10.51,
+          14.88,
+          15.05,
+          17.17,
+          20.12,
+          23.59,
+          25.02,
+          21.48,
+          12.85,
+          21.2,
+          22.12,
+          23.86,
+          13.35,
+          21.54,
+          16.53,
+          20.09,
+          22.47,
+          25.6
+        ]
+      },
+      {
+        "ok": true,
+        "count": 20,
+        "detected": 20,
+        "total_wgc_frames": 40,
+        "black_frames": 0,
+        "median_ms": 17.94,
+        "min_ms": 10.17,
+        "max_ms": 29.38,
+        "samples_ms": [
+          18.05,
+          10.91,
+          12.73,
+          17.15,
+          15.93,
+          15.67,
+          26.8,
+          26.74,
+          13.84,
+          17.94,
+          22.64,
+          18.15,
+          15.93,
+          23.96,
+          13.81,
+          10.17,
+          23.29,
+          29.38,
+          20.24,
+          17.22
+        ]
+      }
+    ],
+    "median_latency_ms": 19.28,
+    "total_black_frames": 0,
+    "total_wgc_frames": 120,
+    "system": {
+      "app_cpu_pct": {
+        "median": 4.11,
+        "min": 3.56,
+        "max": 6.96,
+        "runs": [
+          4.11,
+          6.96,
+          3.56
+        ]
+      },
+      "app_private_mb": {
+        "median": 727.8,
+        "min": 657.5,
+        "max": 774.0,
+        "runs": [
+          657.5,
+          727.8,
+          774.0
+        ]
+      },
+      "app_ws_mb": {
+        "median": 770.5,
+        "min": 768.3,
+        "max": 780.6,
+        "runs": [
+          768.3,
+          770.5,
+          780.6
+        ]
+      },
+      "app_gpu_3d_pct": {
+        "median": 3.56,
+        "min": 3.41,
+        "max": 4.04,
+        "runs": [
+          4.04,
+          3.56,
+          3.41
+        ]
+      },
+      "app_gpu_decode_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "app_gpu_mem_mb": {
+        "median": 369.3,
+        "min": 304.7,
+        "max": 414.9,
+        "runs": [
+          304.7,
+          369.3,
+          414.9
+        ]
+      },
+      "app_processes": {
+        "median": 9.0,
+        "min": 9.0,
+        "max": 9.0,
+        "runs": [
+          9.0,
+          9.0,
+          9.0
+        ]
+      },
+      "ppt_cpu_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_private_mb": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_gpu_3d_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_gpu_decode_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pc_cpu_pct": {
+        "median": 19.72,
+        "min": 19.53,
+        "max": 37.1,
+        "runs": [
+          19.72,
+          37.1,
+          19.53
+        ]
+      }
+    }
+  },
+  "scene_4_video": {
+    "system": {
+      "app_cpu_pct": {
+        "median": 3.77,
+        "min": 3.57,
+        "max": 4.06,
+        "runs": [
+          4.06,
+          3.57,
+          3.77
+        ]
+      },
+      "app_private_mb": {
+        "median": 484.0,
+        "min": 476.9,
+        "max": 603.2,
+        "runs": [
+          603.2,
+          476.9,
+          484.0
+        ]
+      },
+      "app_ws_mb": {
+        "median": 822.6,
+        "min": 817.5,
+        "max": 824.4,
+        "runs": [
+          822.6,
+          817.5,
+          824.4
+        ]
+      },
+      "app_gpu_3d_pct": {
+        "median": 4.01,
+        "min": 3.71,
+        "max": 4.03,
+        "runs": [
+          3.71,
+          4.03,
+          4.01
+        ]
+      },
+      "app_gpu_decode_pct": {
+        "median": 2.67,
+        "min": 2.64,
+        "max": 3.01,
+        "runs": [
+          2.67,
+          2.64,
+          3.01
+        ]
+      },
+      "app_gpu_mem_mb": {
+        "median": 176.0,
+        "min": 176.0,
+        "max": 284.7,
+        "runs": [
+          284.7,
+          176.0,
+          176.0
+        ]
+      },
+      "app_processes": {
+        "median": 9.0,
+        "min": 9.0,
+        "max": 9.0,
+        "runs": [
+          9.0,
+          9.0,
+          9.0
+        ]
+      },
+      "ppt_cpu_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_private_mb": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_gpu_3d_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_gpu_decode_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pc_cpu_pct": {
+        "median": 12.61,
+        "min": 11.6,
+        "max": 14.56,
+        "runs": [
+          12.61,
+          14.56,
+          11.6
+        ]
+      }
+    },
+    "smoothness": {
+      "captured_frames": {
+        "median": 502,
+        "min": 502,
+        "max": 502,
+        "runs": [
+          502,
+          502,
+          502
+        ]
+      },
+      "decoded_frames": {
+        "median": 502,
+        "min": 502,
+        "max": 502,
+        "runs": [
+          502,
+          502,
+          502
+        ]
+      },
+      "unique_frame_numbers": {
+        "median": 502,
+        "min": 502,
+        "max": 502,
+        "runs": [
+          502,
+          502,
+          502
+        ]
+      },
+      "dropped_frames": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "late_frames": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "black_frames": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "fps_captured": {
+        "median": 25.06,
+        "min": 25.04,
+        "max": 25.08,
+        "runs": [
+          25.06,
+          25.04,
+          25.08
+        ]
+      },
+      "fps_shown": {
+        "median": 25.06,
+        "min": 25.04,
+        "max": 25.08,
+        "runs": [
+          25.06,
+          25.04,
+          25.08
+        ]
+      },
+      "gap_p95_ms": {
+        "median": 50.47,
+        "min": 50.25,
+        "max": 50.55,
+        "runs": [
+          50.55,
+          50.47,
+          50.25
+        ]
+      },
+      "gap_max_ms": {
+        "median": 54.02,
+        "min": 53.75,
+        "max": 54.19,
+        "runs": [
+          54.02,
+          53.75,
+          54.19
+        ]
+      },
+      "capture_ms_median": {
+        "median": 2.36,
+        "min": 2.15,
+        "max": 4.14,
+        "runs": [
+          4.14,
+          2.36,
+          2.15
+        ]
+      },
+      "omt_sent": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "duration_s": {
+        "median": 20.03,
+        "min": 20.02,
+        "max": 20.05,
+        "runs": [
+          20.03,
+          20.05,
+          20.02
+        ]
+      }
+    }
+  },
+  "scene_5_web": {
+    "system": {
+      "app_cpu_pct": {
+        "median": 3.33,
+        "min": 3.21,
+        "max": 3.38,
+        "runs": [
+          3.38,
+          3.21,
+          3.33
+        ]
+      },
+      "app_private_mb": {
+        "median": 471.9,
+        "min": 462.7,
+        "max": 510.3,
+        "runs": [
+          510.3,
+          471.9,
+          462.7
+        ]
+      },
+      "app_ws_mb": {
+        "median": 814.8,
+        "min": 762.2,
+        "max": 840.1,
+        "runs": [
+          840.1,
+          814.8,
+          762.2
+        ]
+      },
+      "app_gpu_3d_pct": {
+        "median": 4.0,
+        "min": 3.92,
+        "max": 4.41,
+        "runs": [
+          4.41,
+          4.0,
+          3.92
+        ]
+      },
+      "app_gpu_decode_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "app_gpu_mem_mb": {
+        "median": 163.6,
+        "min": 163.6,
+        "max": 174.6,
+        "runs": [
+          174.6,
+          163.6,
+          163.6
+        ]
+      },
+      "app_processes": {
+        "median": 10.0,
+        "min": 10.0,
+        "max": 10.0,
+        "runs": [
+          10.0,
+          10.0,
+          10.0
+        ]
+      },
+      "ppt_cpu_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_private_mb": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_gpu_3d_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "ppt_gpu_decode_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "pc_cpu_pct": {
+        "median": 13.25,
+        "min": 12.4,
+        "max": 14.74,
+        "runs": [
+          12.4,
+          13.25,
+          14.74
+        ]
+      }
+    },
+    "smoothness": {
+      "captured_frames": {
+        "median": 602,
+        "min": 602,
+        "max": 602,
+        "runs": [
+          602,
+          602,
+          602
+        ]
+      },
+      "decoded_frames": {
+        "median": 602,
+        "min": 602,
+        "max": 602,
+        "runs": [
+          602,
+          602,
+          602
+        ]
+      },
+      "unique_frame_numbers": {
+        "median": 602,
+        "min": 602,
+        "max": 602,
+        "runs": [
+          602,
+          602,
+          602
+        ]
+      },
+      "dropped_frames": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "late_frames": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "black_frames": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "fps_captured": {
+        "median": 30.07,
+        "min": 30.05,
+        "max": 30.07,
+        "runs": [
+          30.07,
+          30.05,
+          30.07
+        ]
+      },
+      "fps_shown": {
+        "median": 30.07,
+        "min": 30.05,
+        "max": 30.07,
+        "runs": [
+          30.07,
+          30.05,
+          30.07
+        ]
+      },
+      "gap_p95_ms": {
+        "median": 33.87,
+        "min": 33.85,
+        "max": 33.91,
+        "runs": [
+          33.91,
+          33.85,
+          33.87
+        ]
+      },
+      "gap_max_ms": {
+        "median": 39.33,
+        "min": 37.83,
+        "max": 39.6,
+        "runs": [
+          39.33,
+          37.83,
+          39.6
+        ]
+      },
+      "capture_ms_median": {
+        "median": 2.25,
+        "min": 2.2,
+        "max": 4.03,
+        "runs": [
+          4.03,
+          2.2,
+          2.25
+        ]
+      },
+      "omt_sent": {
+        "median": 0,
+        "min": 0,
+        "max": 0,
+        "runs": [
+          0,
+          0,
+          0
+        ]
+      },
+      "duration_s": {
+        "median": 20.02,
+        "min": 20.02,
+        "max": 20.03,
+        "runs": [
+          20.02,
+          20.03,
+          20.02
+        ]
+      }
+    }
+  },
+  "omt_candidates": {
+    "omt_start": {
+      "ok": true,
+      "omt": {
+        "state": "running",
+        "connections": 0,
+        "address": "DESKTOP-7SH2B7M (Bridgecast-Proto)",
+        "libDir": "C:\\Users\\PC\\orca\\workspaces\\ppt-share\\dev\\resources\\omt\\win"
+      }
+    },
+    "capture_preview_30fps": {
+      "capture": {
+        "captured_frames": {
+          "median": 224,
+          "min": 222,
+          "max": 224,
+          "runs": [
+            224,
+            222,
+            224
+          ]
+        },
+        "decoded_frames": {
+          "median": 224,
+          "min": 222,
+          "max": 224,
+          "runs": [
+            224,
+            222,
+            224
+          ]
+        },
+        "unique_frame_numbers": {
+          "median": 224,
+          "min": 222,
+          "max": 224,
+          "runs": [
+            224,
+            222,
+            224
+          ]
+        },
+        "dropped_frames": {
+          "median": 376,
+          "min": 375,
+          "max": 378,
+          "runs": [
+            375,
+            378,
+            376
+          ]
+        },
+        "late_frames": {
+          "median": 223,
+          "min": 221,
+          "max": 223,
+          "runs": [
+            223,
+            221,
+            223
+          ]
+        },
+        "black_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "fps_captured": {
+          "median": 11.18,
+          "min": 11.07,
+          "max": 11.19,
+          "runs": [
+            11.19,
+            11.07,
+            11.18
+          ]
+        },
+        "fps_shown": {
+          "median": 11.18,
+          "min": 11.07,
+          "max": 11.19,
+          "runs": [
+            11.19,
+            11.07,
+            11.18
+          ]
+        },
+        "gap_p95_ms": {
+          "median": 99.09,
+          "min": 98.73,
+          "max": 99.84,
+          "runs": [
+            99.09,
+            98.73,
+            99.84
+          ]
+        },
+        "gap_max_ms": {
+          "median": 106.6,
+          "min": 105.14,
+          "max": 109.26,
+          "runs": [
+            105.14,
+            109.26,
+            106.6
+          ]
+        },
+        "capture_ms_median": {
+          "median": 87.62,
+          "min": 87.55,
+          "max": 89.41,
+          "runs": [
+            87.55,
+            89.41,
+            87.62
+          ]
+        },
+        "omt_sent": {
+          "median": 224,
+          "min": 222,
+          "max": 224,
+          "runs": [
+            224,
+            222,
+            224
+          ]
+        },
+        "duration_s": {
+          "median": 20.04,
+          "min": 20.02,
+          "max": 20.05,
+          "runs": [
+            20.02,
+            20.05,
+            20.04
+          ]
+        }
+      },
+      "system": {
+        "app_cpu_pct": {
+          "median": 10.49,
+          "min": 10.11,
+          "max": 11.95,
+          "runs": [
+            10.11,
+            11.95,
+            10.49
+          ]
+        },
+        "app_private_mb": {
+          "median": 545.0,
+          "min": 530.8,
+          "max": 577.0,
+          "runs": [
+            577.0,
+            545.0,
+            530.8
+          ]
+        },
+        "app_ws_mb": {
+          "median": 817.3,
+          "min": 816.8,
+          "max": 821.5,
+          "runs": [
+            821.5,
+            817.3,
+            816.8
+          ]
+        },
+        "app_gpu_3d_pct": {
+          "median": 6.21,
+          "min": 5.67,
+          "max": 6.58,
+          "runs": [
+            6.21,
+            5.67,
+            6.58
+          ]
+        },
+        "app_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "app_gpu_mem_mb": {
+          "median": 198.2,
+          "min": 195.8,
+          "max": 211.2,
+          "runs": [
+            211.2,
+            198.2,
+            195.8
+          ]
+        },
+        "app_processes": {
+          "median": 10.0,
+          "min": 10.0,
+          "max": 10.0,
+          "runs": [
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "ppt_cpu_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_private_mb": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_3d_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "pc_cpu_pct": {
+          "median": 20.15,
+          "min": 19.66,
+          "max": 27.17,
+          "runs": [
+            19.66,
+            27.17,
+            20.15
+          ]
+        }
+      }
+    },
+    "wgc_30fps": {
+      "capture": {
+        "captured_frames": {
+          "median": 601,
+          "min": 600,
+          "max": 601,
+          "runs": [
+            601,
+            600,
+            601
+          ]
+        },
+        "decoded_frames": {
+          "median": 601,
+          "min": 600,
+          "max": 601,
+          "runs": [
+            601,
+            600,
+            601
+          ]
+        },
+        "unique_frame_numbers": {
+          "median": 601,
+          "min": 600,
+          "max": 601,
+          "runs": [
+            601,
+            600,
+            601
+          ]
+        },
+        "dropped_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 1,
+          "runs": [
+            0,
+            1,
+            0
+          ]
+        },
+        "late_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 2,
+          "runs": [
+            0,
+            2,
+            0
+          ]
+        },
+        "black_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "fps_captured": {
+          "median": 30.02,
+          "min": 29.97,
+          "max": 30.05,
+          "runs": [
+            30.05,
+            29.97,
+            30.02
+          ]
+        },
+        "fps_shown": {
+          "median": 30.02,
+          "min": 29.97,
+          "max": 30.05,
+          "runs": [
+            30.05,
+            29.97,
+            30.02
+          ]
+        },
+        "gap_p95_ms": {
+          "median": 46.39,
+          "min": 46.09,
+          "max": 46.59,
+          "runs": [
+            46.59,
+            46.39,
+            46.09
+          ]
+        },
+        "gap_max_ms": {
+          "median": 49.82,
+          "min": 49.08,
+          "max": 65.29,
+          "runs": [
+            49.08,
+            65.29,
+            49.82
+          ]
+        },
+        "capture_ms_median": {
+          "median": 2.33,
+          "min": 2.17,
+          "max": 3.14,
+          "runs": [
+            2.17,
+            2.33,
+            3.14
+          ]
+        },
+        "omt_sent": {
+          "median": 601,
+          "min": 600,
+          "max": 601,
+          "runs": [
+            601,
+            600,
+            601
+          ]
+        },
+        "duration_s": {
+          "median": 20.02,
+          "min": 20.0,
+          "max": 20.02,
+          "runs": [
+            20.0,
+            20.02,
+            20.02
+          ]
+        }
+      },
+      "system": {
+        "app_cpu_pct": {
+          "median": 6.58,
+          "min": 5.25,
+          "max": 7.17,
+          "runs": [
+            5.25,
+            7.17,
+            6.58
+          ]
+        },
+        "app_private_mb": {
+          "median": 577.8,
+          "min": 568.4,
+          "max": 599.7,
+          "runs": [
+            577.8,
+            568.4,
+            599.7
+          ]
+        },
+        "app_ws_mb": {
+          "median": 835.3,
+          "min": 832.4,
+          "max": 836.3,
+          "runs": [
+            836.3,
+            832.4,
+            835.3
+          ]
+        },
+        "app_gpu_3d_pct": {
+          "median": 5.09,
+          "min": 4.79,
+          "max": 5.2,
+          "runs": [
+            5.2,
+            5.09,
+            4.79
+          ]
+        },
+        "app_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "app_gpu_mem_mb": {
+          "median": 224.8,
+          "min": 217.2,
+          "max": 250.0,
+          "runs": [
+            217.2,
+            224.8,
+            250.0
+          ]
+        },
+        "app_processes": {
+          "median": 10.0,
+          "min": 10.0,
+          "max": 10.0,
+          "runs": [
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "ppt_cpu_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_private_mb": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_3d_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "pc_cpu_pct": {
+          "median": 26.28,
+          "min": 16.89,
+          "max": 40.19,
+          "runs": [
+            16.89,
+            26.28,
+            40.19
+          ]
+        }
+      }
+    },
+    "rust_render_30fps": {
+      "capture": {
+        "captured_frames": {
+          "median": 600,
+          "min": 600,
+          "max": 600,
+          "runs": [
+            600,
+            600,
+            600
+          ]
+        },
+        "decoded_frames": {
+          "median": 600,
+          "min": 600,
+          "max": 600,
+          "runs": [
+            600,
+            600,
+            600
+          ]
+        },
+        "unique_frame_numbers": {
+          "median": 600,
+          "min": 600,
+          "max": 600,
+          "runs": [
+            600,
+            600,
+            600
+          ]
+        },
+        "dropped_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "late_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "black_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "fps_captured": {
+          "median": 30.0,
+          "min": 30.0,
+          "max": 30.0,
+          "runs": [
+            30.0,
+            30.0,
+            30.0
+          ]
+        },
+        "fps_shown": {
+          "median": 30.0,
+          "min": 30.0,
+          "max": 30.0,
+          "runs": [
+            30.0,
+            30.0,
+            30.0
+          ]
+        },
+        "gap_p95_ms": {
+          "median": 34.39,
+          "min": 34.26,
+          "max": 34.51,
+          "runs": [
+            34.51,
+            34.26,
+            34.39
+          ]
+        },
+        "gap_max_ms": {
+          "median": 35.53,
+          "min": 35.26,
+          "max": 36.36,
+          "runs": [
+            36.36,
+            35.26,
+            35.53
+          ]
+        },
+        "capture_ms_median": {
+          "median": 4.26,
+          "min": 4.18,
+          "max": 4.34,
+          "runs": [
+            4.34,
+            4.26,
+            4.18
+          ]
+        },
+        "omt_sent": {
+          "median": 600,
+          "min": 600,
+          "max": 600,
+          "runs": [
+            600,
+            600,
+            600
+          ]
+        },
+        "duration_s": {
+          "median": 20.0,
+          "min": 20.0,
+          "max": 20.0,
+          "runs": [
+            20.0,
+            20.0,
+            20.0
+          ]
+        }
+      },
+      "system": {
+        "app_cpu_pct": {
+          "median": 5.71,
+          "min": 5.15,
+          "max": 5.99,
+          "runs": [
+            5.71,
+            5.99,
+            5.15
+          ]
+        },
+        "app_private_mb": {
+          "median": 545.7,
+          "min": 534.1,
+          "max": 551.1,
+          "runs": [
+            551.1,
+            534.1,
+            545.7
+          ]
+        },
+        "app_ws_mb": {
+          "median": 819.9,
+          "min": 819.4,
+          "max": 824.2,
+          "runs": [
+            824.2,
+            819.4,
+            819.9
+          ]
+        },
+        "app_gpu_3d_pct": {
+          "median": 2.94,
+          "min": 2.86,
+          "max": 2.96,
+          "runs": [
+            2.94,
+            2.86,
+            2.96
+          ]
+        },
+        "app_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "app_gpu_mem_mb": {
+          "median": 214.8,
+          "min": 207.3,
+          "max": 217.9,
+          "runs": [
+            217.9,
+            207.3,
+            214.8
+          ]
+        },
+        "app_processes": {
+          "median": 10.0,
+          "min": 10.0,
+          "max": 10.0,
+          "runs": [
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "ppt_cpu_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_private_mb": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_3d_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "pc_cpu_pct": {
+          "median": 30.07,
+          "min": 28.04,
+          "max": 32.41,
+          "runs": [
+            30.07,
+            28.04,
+            32.41
+          ]
+        }
+      }
+    },
+    "rust_render_60fps": {
+      "capture": {
+        "captured_frames": {
+          "median": 1200,
+          "min": 1199,
+          "max": 1200,
+          "runs": [
+            1199,
+            1200,
+            1200
+          ]
+        },
+        "decoded_frames": {
+          "median": 1200,
+          "min": 1199,
+          "max": 1200,
+          "runs": [
+            1199,
+            1200,
+            1200
+          ]
+        },
+        "unique_frame_numbers": {
+          "median": 1200,
+          "min": 1199,
+          "max": 1200,
+          "runs": [
+            1199,
+            1200,
+            1200
+          ]
+        },
+        "dropped_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "late_frames": {
+          "median": 14,
+          "min": 0,
+          "max": 241,
+          "runs": [
+            241,
+            14,
+            0
+          ]
+        },
+        "black_frames": {
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "runs": [
+            0,
+            0,
+            0
+          ]
+        },
+        "fps_captured": {
+          "median": 60.0,
+          "min": 59.93,
+          "max": 60.0,
+          "runs": [
+            59.93,
+            60.0,
+            60.0
+          ]
+        },
+        "fps_shown": {
+          "median": 60.0,
+          "min": 59.93,
+          "max": 60.0,
+          "runs": [
+            59.93,
+            60.0,
+            60.0
+          ]
+        },
+        "gap_p95_ms": {
+          "median": 17.79,
+          "min": 17.75,
+          "max": 30.73,
+          "runs": [
+            30.73,
+            17.79,
+            17.75
+          ]
+        },
+        "gap_max_ms": {
+          "median": 32.1,
+          "min": 22.05,
+          "max": 32.63,
+          "runs": [
+            32.63,
+            32.1,
+            22.05
+          ]
+        },
+        "capture_ms_median": {
+          "median": 4.79,
+          "min": 4.48,
+          "max": 15.23,
+          "runs": [
+            15.23,
+            4.48,
+            4.79
+          ]
+        },
+        "omt_sent": {
+          "median": 1200,
+          "min": 1199,
+          "max": 1200,
+          "runs": [
+            1199,
+            1200,
+            1200
+          ]
+        },
+        "duration_s": {
+          "median": 20.0,
+          "min": 20.0,
+          "max": 20.01,
+          "runs": [
+            20.01,
+            20.0,
+            20.0
+          ]
+        }
+      },
+      "system": {
+        "app_cpu_pct": {
+          "median": 8.2,
+          "min": 7.04,
+          "max": 10.69,
+          "runs": [
+            10.69,
+            8.2,
+            7.04
+          ]
+        },
+        "app_private_mb": {
+          "median": 531.9,
+          "min": 531.5,
+          "max": 532.3,
+          "runs": [
+            531.5,
+            531.9,
+            532.3
+          ]
+        },
+        "app_ws_mb": {
+          "median": 773.4,
+          "min": 773.1,
+          "max": 774.0,
+          "runs": [
+            773.1,
+            773.4,
+            774.0
+          ]
+        },
+        "app_gpu_3d_pct": {
+          "median": 2.9,
+          "min": 2.89,
+          "max": 2.91,
+          "runs": [
+            2.89,
+            2.91,
+            2.9
+          ]
+        },
+        "app_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "app_gpu_mem_mb": {
+          "median": 206.6,
+          "min": 206.6,
+          "max": 206.6,
+          "runs": [
+            206.6,
+            206.6,
+            206.6
+          ]
+        },
+        "app_processes": {
+          "median": 10.0,
+          "min": 10.0,
+          "max": 10.0,
+          "runs": [
+            10.0,
+            10.0,
+            10.0
+          ]
+        },
+        "ppt_cpu_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_private_mb": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_3d_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "ppt_gpu_decode_pct": {
+          "median": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "runs": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "pc_cpu_pct": {
+          "median": 33.57,
+          "min": 31.26,
+          "max": 36.27,
+          "runs": [
+            36.27,
+            33.57,
+            31.26
+          ]
+        }
+      }
+    }
+  },
+  "scene_3_ppt": {
+    "open": {
+      "ok": true,
+      "reply": {
+        "id": 1,
+        "ok": true,
+        "windowId": "264270",
+        "slides": 3,
+        "audio": "pipe",
+        "captureId": "4196256",
+        "audioPipe": "\\\\.\\pipe\\pptshare-audio-21384"
+      }
+    },
+    "system": {
+      "app_cpu_pct": {
+        "median": 7.6,
+        "min": 7.56,
+        "max": 7.65,
+        "runs": [
+          7.56,
+          7.6,
+          7.65
+        ]
+      },
+      "app_private_mb": {
+        "median": 1022.0,
+        "min": 971.0,
+        "max": 1025.5,
+        "runs": [
+          971.0,
+          1022.0,
+          1025.5
+        ]
+      },
+      "app_ws_mb": {
+        "median": 874.5,
+        "min": 829.9,
+        "max": 878.5,
+        "runs": [
+          829.9,
+          874.5,
+          878.5
+        ]
+      },
+      "app_gpu_3d_pct": {
+        "median": 4.7,
+        "min": 4.68,
+        "max": 4.75,
+        "runs": [
+          4.75,
+          4.68,
+          4.7
+        ]
+      },
+      "app_gpu_decode_pct": {
+        "median": 0.0,
+        "min": 0.0,
+        "max": 0.0,
+        "runs": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "app_gpu_mem_mb": {
+        "median": 500.0,
+        "min": 500.0,
+        "max": 502.0,
+        "runs": [
+          502.0,
+          500.0,
+          500.0
+        ]
+      },
+      "app_processes": {
+        "median": 11.0,
+        "min": 11.0,
+        "max": 11.0,
+        "runs": [
+          11.0,
+          11.0,
+          11.0
+        ]
+      },
+      "ppt_cpu_pct": {
+        "median": 0.62,
+        "min": 0.47,
+        "max": 0.74,
+        "runs": [
+          0.47,
+          0.62,
+          0.74
+        ]
+      },
+      "ppt_private_mb": {
+        "median": 546.1,
+        "min": 542.0,
+        "max": 551.9,
+        "runs": [
+          551.9,
+          542.0,
+          546.1
+        ]
+      },
+      "ppt_gpu_3d_pct": {
+        "median": 0.54,
+        "min": 0.49,
+        "max": 0.54,
+        "runs": [
+          0.54,
+          0.54,
+          0.49
+        ]
+      },
+      "ppt_gpu_decode_pct": {
+        "median": 0.6,
+        "min": 0.59,
+        "max": 0.6,
+        "runs": [
+          0.6,
+          0.6,
+          0.59
+        ]
+      },
+      "pc_cpu_pct": {
+        "median": 33.91,
+        "min": 33.73,
+        "max": 35.44,
+        "runs": [
+          33.91,
+          33.73,
+          35.44
+        ]
+      }
+    },
+    "mirror_capture": {
+      "ok": true,
+      "mode": "wgc",
+      "target": "ppt",
+      "stats": {
+        "captured_frames": 1,
+        "decoded_frames": 1,
+        "unique_frame_numbers": 1,
+        "dropped_frames": 0,
+        "late_frames": 0,
+        "black_frames": 0,
+        "fps_captured": 0.05,
+        "fps_shown": 0.05,
+        "gap_p95_ms": 0.0,
+        "gap_max_ms": 0.0,
+        "capture_ms_median": 5.79,
+        "omt_sent": 0,
+        "duration_s": 20.09
+      }
+    }
+  },
+  "helpers_verify": {
+    "ok": true,
+    "helpers": {
+      "key_bridge": {
+        "ok": true,
+        "exe": "C:\\Users\\PC\\orca\\workspaces\\ppt-share\\dev\\native\\key-bridge\\bin\\Release\\net48\\key-bridge.exe",
+        "selftest_ok": true,
+        "ping": {
+          "id": 1,
+          "ok": true
+        },
+        "set": {
+          "id": 2,
+          "ok": true
+        },
+        "clear": {
+          "id": 3,
+          "ok": true
+        }
+      },
+      "web_bridge": {
+        "ok": true,
+        "exe": "C:\\Users\\PC\\orca\\workspaces\\ppt-share\\dev\\native\\web-bridge\\bin\\Release\\net48\\web-bridge.exe",
+        "ping": {
+          "id": 1,
+          "ok": true,
+          "busy": false
+        },
+        "open": {
+          "id": 2,
+          "ok": true,
+          "windowId": "198732",
+          "browserPid": 14816,
+          "audioPipe": "\\\\.\\pipe\\web-audio-15844-14816"
+        },
+        "close": {
+          "id": 3,
+          "ok": true
+        },
+        "event_count": 8
+      },
+      "ppt_bridge": {
+        "ok": true,
+        "exe": "C:\\Users\\PC\\orca\\workspaces\\ppt-share\\dev\\native\\ppt-bridge\\bin\\Release\\net48\\ppt-bridge.exe",
+        "ping": {
+          "id": 1,
+          "ok": true,
+          "busy": false
+        },
+        "open": {
+          "id": 2,
+          "ok": true,
+          "windowId": "1443874",
+          "slides": 3,
+          "audio": "pipe",
+          "captureId": "526424",
+          "audioPipe": "\\\\.\\pipe\\pptshare-audio-22956"
+        },
+        "next": {
+          "id": 3,
+          "ok": true
+        },
+        "prev": {
+          "id": 4,
+          "ok": true
+        },
+        "close": {
+          "id": 5,
+          "ok": true
+        },
+        "events": [
+          {
+            "event": "app",
+            "pid": 20112,
+            "owned": true
+          },
+          {
+            "event": "position",
+            "deckId": "verify-ppt",
+            "index": 0,
+            "step": 0,
+            "clicks": 0
+          },
+          {
+            "event": "position",
+            "deckId": "verify-ppt",
+            "index": 1,
+            "step": 0,
+            "clicks": 1
+          },
+          {
+            "event": "position",
+            "deckId": "verify-ppt",
+            "index": 0,
+            "step": 0,
+            "clicks": 0
+          }
+        ]
+      }
+    }
+  }
+}

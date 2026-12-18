@@ -1,0 +1,5 @@
+[build]
+# Shared Cargo target folder outside git workspaces so every worktree reuses
+# compiled dependencies instead of keeping its own multi-GB target/ folder.
+# Override per-machine with the CARGO_TARGET_DIR environment variable if needed.
+target-dir = "C:/Users/PC/.cache/bridgecast-target"
