@@ -19,10 +19,16 @@ import { VolumeNumber } from './VolumeNumber'
 export function LiveDeckSound({
   target,
   name,
+  max = DECK_VOLUME_MAX,
+  hint,
   onSave
 }: {
   target: LiveDeckTarget | null
   name: string | null
+  /** Top of the range: 100 for PowerPoint decks, 400 otherwise. */
+  max?: number
+  /** Short hint shown on the level control (e.g. PowerPoint session volume on Windows). */
+  hint?: string
   /** Resolves when the save has answered; it handles its own errors. */
   onSave(target: LiveDeckTarget, audio: DeckAudio): Promise<unknown> | void
 }): React.JSX.Element {
@@ -31,16 +37,17 @@ export function LiveDeckSound({
   const sliderRow = useRef<HTMLDivElement>(null)
   const disabled = !target
   const isMuted = target !== null && audio.muted
+  const volume = Math.min(max, audio.volume)
 
   const change = (next: DeckAudio): void => {
     if (target) edit(next, (sent) => onSave(target, sent))
   }
 
   useVolumeWheel(sliderRow, {
-    value: audio.volume,
-    max: DECK_VOLUME_MAX,
+    value: volume,
+    max,
     disabled,
-    onChange: (volume) => change({ ...audio, volume })
+    onChange: (v) => change({ ...audio, volume: v })
   })
 
   return (
@@ -89,36 +96,36 @@ export function LiveDeckSound({
       <div
         ref={sliderRow}
         className="inline-flex items-center gap-1.5"
-        title={target && boosted(audio.volume) ? BOOST_HINT : undefined}
+        title={target ? (max > 100 && boosted(volume) ? BOOST_HINT : hint) : undefined}
       >
         <CompactSlider
           className="w-14"
           minValue={0}
-          maxValue={DECK_VOLUME_MAX}
+          maxValue={max}
           step={1}
-          mark={100}
-          value={audio.volume}
+          mark={max > 100 ? 100 : undefined}
+          value={volume}
           isDisabled={disabled}
           muted={isMuted}
           ariaLabel="Volume of the deck on air"
-          ariaValueText={`${audio.volume}%`}
+          ariaValueText={`${volume}%`}
           testId="live-volume"
-          onChange={(volume) => change({ ...audio, volume })}
+          onChange={(v) => change({ ...audio, volume: v })}
           onThumbKeyDown={(e) => {
             if (e.key !== 'PageUp' && e.key !== 'PageDown') return
             e.preventDefault()
-            change({ ...audio, volume: faderStep(audio.volume, e.key, DECK_VOLUME_MAX) })
+            change({ ...audio, volume: faderStep(volume, e.key, max) })
           }}
         />
         <VolumeNumber
-          value={audio.volume}
-          max={DECK_VOLUME_MAX}
+          value={volume}
+          max={max}
           resetKey={id}
           disabled={disabled}
           ariaLabel="Volume of the deck on air (percent)"
           testId="live-volume"
           className="live-vol-num"
-          onChange={(volume) => change({ ...audio, volume })}
+          onChange={(v) => change({ ...audio, volume: v })}
         />
       </div>
     </div>

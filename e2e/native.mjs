@@ -297,9 +297,32 @@ async function main() {
     let h = await waitHdmi(app, (x) => near(x.px, RED), 'HDMI shows slide 1')
     check(near(h.px, RED), 'the output shows slide 1 (no black)')
 
-    // ---- PowerPoint plays its own sound (not on Linux): Bridgecast's sound controls are off
-    const ppt = process.platform !== 'linux'
-    if (ppt) {
+    // ---- PowerPoint sound controls: enabled on Windows (0-100, Monitor off); locked on macOS
+    if (process.platform === 'win32') {
+      const trigger = win.getByTestId('transport-sound-trigger')
+      await win.getByTestId('live-sound').or(trigger).first().waitFor({ timeout: 5000 })
+      const inPopover = await trigger.isVisible()
+      if (inPopover) await trigger.click()
+      await win.getByTestId('live-sound').waitFor({ timeout: 5000 })
+      check(
+        (await win.getByTestId('live-sound-note').count()) === 0,
+        'a PowerPoint deck on Windows shows the sound controls instead of the locked note'
+      )
+      check(
+        (await win.getByTestId('live-mute').isEnabled()) &&
+          (await win.getByTestId('transport-mute').isEnabled()),
+        'a PowerPoint deck on Windows enables deck Mute and master Mute'
+      )
+      check(
+        await win.getByTestId('transport-monitor').isDisabled(),
+        'a PowerPoint deck on Windows keeps Monitor disabled'
+      )
+      const max = await win
+        .locator('[data-testid=live-volume] input[type=range]')
+        .getAttribute('max')
+      check(max === '100', `a PowerPoint deck caps volume at 100% (max=${max})`)
+      if (inPopover) await win.keyboard.press('Escape')
+    } else if (process.platform === 'darwin') {
       // A narrow transport keeps the note in the Sound popover.
       const note = win.getByTestId('live-sound-note')
       const trigger = win.getByTestId('transport-sound-trigger')

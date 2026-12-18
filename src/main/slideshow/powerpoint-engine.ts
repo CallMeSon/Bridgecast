@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Canvas } from '../../shared/canvas'
+import type { PptSessionSound } from '../../shared/audio-levels'
 import type { UnderOutput } from './placement'
 import { isCropRect } from '../../shared/crop'
 import { BridgeClient, BridgeError, type BridgeEvent } from './bridge-protocol'
@@ -80,7 +81,7 @@ interface PowerPointEngineOptions {
   restoreAudio?: (exe: string) => Promise<void>
   /** How long shutdown waits for the helper to exit before killing it. */
   shutdownMs?: number
-  /** The sound route changed: a session opened, the helper stopped, or a foreign PowerPoint refused a level. */
+  /** The sound route changed: a session opened or the helper stopped. */
   onAudio?: (a: {
     mode: 'pipe' | 'fallback' | 'device' | 'none'
     pipe: string | null
@@ -119,9 +120,10 @@ export class PowerPointEngine implements SlideShowEngine {
   private startError: string | null = null
   /** Named pipe of the PowerPoint audio (48 kHz stereo float), when the loopback capture works. */
   audioPipe: string | null = null
-  /** `pipe`: loopback capture; `fallback`: use setVolume; `none`: no session yet. */
+  /** `pipe`: loopback capture; `fallback`: no capture; `device`: the operator's PowerPoint; `none`: no session yet. */
   audioMode: 'pipe' | 'fallback' | 'device' | 'none' = 'none'
-  private volume = 1
+  /** PowerPoint's session level and mute while a deck is on air; null = put back. */
+  private sound: PptSessionSound | null = null
   private restoredAtStart = false
   /** Why the app cannot control the PowerPoint sound (copy for the operator), or null. */
   audioNote: string | null = null
@@ -332,7 +334,7 @@ export class PowerPointEngine implements SlideShowEngine {
     this.audioNote = this.audioMode === 'device' ? DEFAULT_DEVICE_SOUND : null
     this.audioPipe = typeof res.audioPipe === 'string' ? res.audioPipe : null
     this.reportAudio()
-    if (this.audioMode === 'fallback') void this.setVolume(this.volume).catch(() => {})
+    if (this.sound) void this.setSound(this.sound).catch(() => {})
     const call = async (cmd: 'next' | 'prev' | 'goto' | 'close', args: object): Promise<void> => {
       if (cmd === 'close') live.sessions.delete(deckId)
       if (this.live !== live || live.exited) {
@@ -366,20 +368,18 @@ export class PowerPointEngine implements SlideShowEngine {
     await live.client.request('ping', {}, PING_MS)
   }
 
-  /** Deck level x master (0..1) for the audio fallback; with the loopback capture the bridge ignores it. */
-  async setVolume(volume: number): Promise<void> {
-    this.volume = Math.max(0, Math.min(1, volume))
+  /**
+   * Windows: PowerPoint's audio session level (0..1) and mute, which the loopback capture
+   * follows; null puts back what the session had before. Remembered for the next open.
+   */
+  async setSound(sound: PptSessionSound | null): Promise<void> {
+    this.sound = sound
+      ? { volume: Math.max(0, Math.min(1, sound.volume)), muted: sound.muted }
+      : null
     const live = this.live
-    if (!live || live.exited) return
-    try {
-      await live.client.request('setVolume', { volume: this.volume }, MOVE_MS)
-    } catch (e) {
-      // The operator's own PowerPoint: its volume is not changed, the sound stays on the default device.
-      if (e instanceof BridgeError && e.code === 'foreignapp') {
-        this.audioNote = DEFAULT_DEVICE_SOUND
-        this.reportAudio()
-      } else throw e
-    }
+    if (!this.isWin() || !live || live.exited) return
+    if (this.sound) await live.client.request('setVolume', { ...this.sound }, MOVE_MS)
+    else await live.client.request('restoreVolume', {}, MOVE_MS)
   }
 
   private reportAudio(): void {

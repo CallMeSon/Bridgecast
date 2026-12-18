@@ -1,5 +1,12 @@
 import { useEffect, useId, useState } from 'react'
-import { DECK_VOLUME_MAX, sanitizeDeckAudio, type DeckAudio } from '../../../shared/audio-levels'
+import {
+  PPT_LEVEL_HINT,
+  deckVolumeMax,
+  pptLevelControl,
+  pptOwnsSound,
+  sanitizeDeckAudio,
+  type DeckAudio
+} from '../../../shared/audio-levels'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
 import { AnchoredPopover } from './ui-v2/bridgecast/anchored'
@@ -104,6 +111,10 @@ export function DeckSoundFields({
 }): React.JSX.Element {
   const [audio, edit] = useDeckAudioDraft(sanitizeDeckAudio(deck.audio))
   const id = useId()
+  const max = deckVolumeMax(deck.playback, navigator.platform)
+  const volume = Math.min(max, audio.volume)
+  const pptHint =
+    pptOwnsSound(deck.playback, navigator.platform) && pptLevelControl(navigator.platform)
   const change = (next: DeckAudio): void => edit(next, onSave)
 
   return (
@@ -111,13 +122,18 @@ export function DeckSoundFields({
       <VolumeSlider
         id={`${id}-volume`}
         label="Volume"
-        value={audio.volume}
-        max={DECK_VOLUME_MAX}
+        value={volume}
+        max={max}
         testId="deck-volume"
         muted={audio.muted}
-        onChange={(volume) => change({ ...audio, volume })}
+        onChange={(v) => change({ ...audio, volume: v })}
       />
-      {boosted(audio.volume) && <span className="hint">{BOOST_HINT}</span>}
+      {max > 100 && boosted(volume) && <span className="hint">{BOOST_HINT}</span>}
+      {pptHint && (
+        <span className="hint" data-testid="deck-ppt-note">
+          {PPT_LEVEL_HINT}
+        </span>
+      )}
       <div className="pop-head">
         <label className="row-label" id={`${id}-mute-title`} htmlFor={`${id}-mute`}>
           Mute deck

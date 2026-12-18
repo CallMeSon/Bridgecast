@@ -10,6 +10,7 @@ type BridgeCmd =
   | 'move' // ppt-bridge: place the open show windows (x, y, the live one under the output window)
   | 'moveMirror' // ppt-bridge: move only the parked mirror window(s)
   | 'setVolume'
+  | 'restoreVolume' // ppt-bridge: PowerPoint's session level and mute back to before setVolume
   | 'import' // lo-bridge only (the Linux PowerPoint import)
   | 'navigate'
   | 'reload'

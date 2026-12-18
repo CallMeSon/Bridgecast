@@ -1,4 +1,4 @@
-import { pptSoundNote } from '../../../shared/audio-levels'
+import { PPT_LEVEL_HINT, pptLevelControl, pptSoundNote } from '../../../shared/audio-levels'
 import { useEffect, useRef, useState } from 'react'
 import type { AudioSettings, Settings } from '../../../shared/settings'
 import { errorMessage } from '../model'
@@ -19,7 +19,7 @@ const ROUTES: readonly { value: AudioRoute; label: string }[] = [
 interface Props {
   audio: AudioSettings
   onSaved(s: Settings): void
-  /** A PowerPoint deck is on air: the master level and Mute all do not apply to it. */
+  /** A PowerPoint deck is on air (on macOS, Master volume and Mute all stay off). */
   pptSound: boolean
 }
 
@@ -61,6 +61,8 @@ export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Ele
     setVolume(audio.masterVolume)
   }, [audio.masterVolume, volumeSave])
 
+  const locked = pptSound && !pptLevelControl(navigator.platform)
+
   return (
     <section className="pop-section" aria-labelledby="audio-title" data-testid="audio-section">
       <div className="pop-head">
@@ -74,7 +76,7 @@ export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Ele
         label="Master volume"
         value={volume}
         testId="audio-master"
-        disabled={pptSound}
+        disabled={locked}
         onChange={(v) => {
           setVolume(v)
           volumeSave.schedule(v)
@@ -89,7 +91,7 @@ export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Ele
           id="audio-mute"
           labelledBy="audio-mute-title"
           checked={audio.muted}
-          disabled={busy || pptSound}
+          disabled={busy || locked}
           testId="audio-mute"
           onChange={(muted) => void saveAudio({ muted })}
         />
@@ -97,7 +99,7 @@ export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Ele
 
       {pptSound && (
         <p className="hint" data-testid="audio-ppt-note">
-          {pptSoundNote(navigator.platform)}
+          {locked ? pptSoundNote(navigator.platform) : PPT_LEVEL_HINT}
         </p>
       )}
 

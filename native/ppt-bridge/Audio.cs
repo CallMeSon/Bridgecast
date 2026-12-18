@@ -21,9 +21,9 @@ namespace PptBridge
     ///    IAudioCaptureClient for the packets.
     ///  - A named pipe \\.\pipe\pptshare-audio-&lt;bridge pid&gt; (server, out): raw interleaved float32 LE,
     ///    48000 Hz, 2 channels. Frames are dropped while nobody is connected or the reader is slow.
-    ///  - IMMDeviceEnumerator / IAudioSessionManager2 / ISimpleAudioVolume to mute the real PowerPoint
-    ///    sound (capture mode) or to set its level (fallback mode).
-    /// Not verified on Windows yet.
+    ///  - IMMDeviceEnumerator / IAudioSessionManager2 / ISimpleAudioVolume for PowerPoint's level and mute.
+    ///    The process loopback capture is taken after the session volume and mute, so they set the PC and
+    ///    the captured copy alike.
     /// </summary>
     class Audio : IDisposable
     {
@@ -194,16 +194,43 @@ namespace PptBridge
             }
         }
 
-        // ---- session volume (optional local mute in capture mode, level in fallback mode) ----
+        // ---- session volume: the deck level and mute while a deck is on air ----
         //
-        // Only ever used on a PowerPoint the bridge launched itself. The level and mute state found
+        // The level and mute state found
         // before the first change are remembered and written to a small file, so they can be put back
         // on shutdown, or by `ppt-bridge.exe --restore-audio` after a crash (Windows keeps the level
         // per application, so a left-over mute would stay for the operator).
 
         class Saved { public string Id; public float Volume; public bool Mute; }
         static readonly System.Collections.Generic.Dictionary<string, Saved> saved =
-            new System.Collections.Generic.Dictionary<string, Saved>();
+            new System.Collections.Generic.Dictionary<string, Saved>(StringComparer.OrdinalIgnoreCase);
+        static bool loaded;
+
+        public static bool HasSaved() { return saved.Count > 0; }
+
+        static void EnsureLoaded()
+        {
+            if (loaded) return;
+            loaded = true;
+            try
+            {
+                string file = RestoreFile;
+                if (!File.Exists(file)) return;
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(7)) { File.Delete(file); return; }
+                var list = new System.Web.Script.Serialization.JavaScriptSerializer()
+                    .DeserializeObject(File.ReadAllText(file)) as object[];
+                if (list == null) return;
+                foreach (var o in list)
+                {
+                    var d = o as System.Collections.Generic.Dictionary<string, object>;
+                    if (d == null) continue;
+                    string id = Convert.ToString(d["id"]);
+                    if (string.IsNullOrEmpty(id) || saved.ContainsKey(id)) continue;
+                    saved[id] = new Saved { Id = id, Volume = Convert.ToSingle(d["volume"]), Mute = (bool)d["mute"] };
+                }
+            }
+            catch (Exception) { }
+        }
 
         static string RestoreFile
         {
@@ -233,47 +260,70 @@ namespace PptBridge
 
         delegate void SessionVisitor(ISimpleAudioVolume vol, string instanceId, string appId);
 
+        static void ReleaseCom(object o)
+        {
+            try { if (o != null && Marshal.IsComObject(o)) Marshal.ReleaseComObject(o); } catch { }
+        }
+
         /// <summary>Visits the audio sessions on the default output device (targetPid 0: all processes).</summary>
         static bool ForEachSession(uint targetPid, SessionVisitor visit)
         {
-            var en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
-            IMMDevice dev;
-            if (en.GetDefaultAudioEndpoint(0 /*eRender*/, 1 /*eMultimedia*/, out dev) != 0) return false;
-            Guid iid = typeof(IAudioSessionManager2).GUID;
-            object o;
-            if (dev.Activate(ref iid, 23 /*CLSCTX_ALL*/, IntPtr.Zero, out o) != 0) return false;
-            var mgr = (IAudioSessionManager2)o;
-            IAudioSessionEnumerator se;
-            if (mgr.GetSessionEnumerator(out se) != 0) return false;
-            int n; se.GetCount(out n);
-            bool any = false;
-            for (int i = 0; i < n; i++)
+            IMMDeviceEnumerator en = null;
+            IMMDevice dev = null;
+            IAudioSessionManager2 mgr = null;
+            IAudioSessionEnumerator se = null;
+            try
             {
-                object so;
-                if (se.GetSession(i, out so) != 0) continue;
-                var c = so as IAudioSessionControl2;
-                var vol = so as ISimpleAudioVolume;
-                if (c == null || vol == null) continue;
-                uint p; c.GetProcessId(out p);
-                if (targetPid != 0 && p != targetPid) continue;
-                string inst, app;
-                if (c.GetSessionInstanceIdentifier(out inst) != 0) inst = null;
-                if (c.GetSessionIdentifier(out app) != 0) app = null;
-                visit(vol, inst, app);
-                any = true;
+                en = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+                if (en.GetDefaultAudioEndpoint(0 /*eRender*/, 1 /*eMultimedia*/, out dev) != 0 || dev == null) return false;
+                Guid iid = typeof(IAudioSessionManager2).GUID;
+                object o;
+                if (dev.Activate(ref iid, 23 /*CLSCTX_ALL*/, IntPtr.Zero, out o) != 0 || o == null) return false;
+                mgr = (IAudioSessionManager2)o;
+                if (mgr.GetSessionEnumerator(out se) != 0 || se == null) return false;
+                int n; se.GetCount(out n);
+                bool any = false;
+                for (int i = 0; i < n; i++)
+                {
+                    object so = null;
+                    try
+                    {
+                        if (se.GetSession(i, out so) != 0 || so == null) continue;
+                        var c = so as IAudioSessionControl2;
+                        var vol = so as ISimpleAudioVolume;
+                        if (c == null || vol == null) continue;
+                        uint p; c.GetProcessId(out p);
+                        if (targetPid != 0 && p != targetPid) continue;
+                        string inst, app;
+                        if (c.GetSessionInstanceIdentifier(out inst) != 0) inst = null;
+                        if (c.GetSessionIdentifier(out app) != 0) app = null;
+                        visit(vol, inst, app);
+                        any = true;
+                    }
+                    finally { ReleaseCom(so); }
+                }
+                return any;
             }
-            return any;
+            finally
+            {
+                ReleaseCom(se);
+                ReleaseCom(mgr);
+                ReleaseCom(dev);
+                ReleaseCom(en);
+            }
         }
 
         /// <summary>Sets level and/or mute of the PowerPoint sessions; the original values are remembered first.</summary>
         public static bool ApplySessionVolume(uint targetPid, float? level, bool? mute)
         {
             if (targetPid == 0) return false;
+            EnsureLoaded();
             Guid ctx = Guid.Empty;
             bool changed = false;
             bool any = ForEachSession(targetPid, (vol, inst, app) =>
             {
-                string key = inst ?? app ?? "?";
+                // Key by application session id (Windows persists volume/mute per app id across new session instances).
+                string key = app ?? inst ?? "?";
                 if (!saved.ContainsKey(key))
                 {
                     float v; bool m;
@@ -281,8 +331,11 @@ namespace PptBridge
                     saved[key] = new Saved { Id = app ?? key, Volume = v, Mute = m };
                     changed = true;
                 }
-                if (level.HasValue) vol.SetMasterVolume(level.Value, ref ctx);
-                if (mute.HasValue) vol.SetMute(mute.Value, ref ctx);
+                // Polled while on air: write only a change, so the Windows mixer is not flooded with events.
+                float cv; bool cm;
+                vol.GetMasterVolume(out cv); vol.GetMute(out cm);
+                if (level.HasValue && Math.Abs(cv - level.Value) > 0.001f) vol.SetMasterVolume(level.Value, ref ctx);
+                if (mute.HasValue && cm != mute.Value) vol.SetMute(mute.Value, ref ctx);
             });
             if (changed) Persist();
             return any;
@@ -291,16 +344,21 @@ namespace PptBridge
         /// <summary>Puts back what ApplySessionVolume changed, for the sessions still alive.</summary>
         public static void RestoreSessions(uint targetPid)
         {
-            if (saved.Count == 0 || targetPid == 0) return;
+            if (targetPid == 0) return;
+            EnsureLoaded();
+            if (saved.Count == 0) return;
             Guid ctx = Guid.Empty;
+            var restored = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
             ForEachSession(targetPid, (vol, inst, app) =>
             {
+                string key = app ?? inst ?? "?";
                 Saved s;
-                if (!saved.TryGetValue(inst ?? app ?? "?", out s)) return;
+                if (!saved.TryGetValue(key, out s)) return;
                 vol.SetMasterVolume(s.Volume, ref ctx);
                 vol.SetMute(s.Mute, ref ctx);
-                saved.Remove(inst ?? app ?? "?");
+                restored.Add(key);
             });
+            foreach (var key in restored) saved.Remove(key);
             // Entries whose session is already gone stay in the file for `--restore-audio`.
             Persist();
         }

@@ -1,5 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { pptSoundNote, type DeckAudio } from '../../../shared/audio-levels'
+import {
+  PPT_LEVEL_HINT,
+  PPT_MONITOR_OFF,
+  deckVolumeMax,
+  pptLevelControl,
+  pptSoundNote,
+  type DeckAudio
+} from '../../../shared/audio-levels'
 import { kvOnAir, type Action, type ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
 import { useDensity } from '../use-density'
@@ -90,7 +97,7 @@ export function TransportBar({
   sound: MonitorSound
   /** Monitor: this window plays the sound while an output does too; null while settings load. */
   monitor: boolean | null
-  /** A PowerPoint deck is on air or selected: Bridgecast's sound controls do not apply to it. */
+  /** A PowerPoint deck is on air or selected (Monitor stays off; on macOS all sound controls stay off). */
   pptSound: boolean
   onToggleMonitor(): void
   /** The deck on air and its sound; null when there is none. */
@@ -146,10 +153,12 @@ export function TransportBar({
   const [cur, total] = deck
     ? positionParts(preview?.index ?? state.index, deck.slides.length)
     : ['00', '00']
+  const soundLocked = pptSound && !pptLevelControl(navigator.platform)
   const tight = compact || (barWidth > 0 && barWidth < TIGHT_BAR_MAX_W)
   // Neither width depends on the choice made here, so it cannot flicker at the threshold.
   const narrowSound =
-    compact || !soundFits(barWidth, controlsWidth, pptSound ? SOUND_NOTE_W : SOUND_GROUP_W, tight)
+    compact ||
+    !soundFits(barWidth, controlsWidth, soundLocked ? SOUND_NOTE_W : SOUND_GROUP_W, tight)
   const showHints = !compact && (barWidth === 0 || barWidth >= KEY_HINT_MIN_W)
   const btnSize = tight ? 'xs' : 'sm'
   const kvActive = kvOnAir(state)
@@ -160,6 +169,8 @@ export function TransportBar({
       key={liveSound?.deckId ?? ''}
       target={liveSound}
       name={liveDeckName}
+      max={deckVolumeMax(state.shown?.playback, navigator.platform)}
+      hint={pptSound && !soundLocked ? PPT_LEVEL_HINT : undefined}
       onSave={onSetLiveSound}
     />
   )
@@ -169,18 +180,21 @@ export function TransportBar({
       color="tertiary"
       iconLeading={Headphones01}
       aria-label="Monitor on this PC"
-      aria-pressed={monitorOn}
-      isDisabled={monitor === null}
+      aria-pressed={monitorOn && !pptSound}
+      isDisabled={monitor === null || pptSound}
       data-testid="transport-monitor"
       tooltip={
-        monitorOn
-          ? 'Monitor on: this window plays the Program sound too. Click to stop.'
-          : 'Monitor: also play the Program sound in this window (for headphones).'
+        pptSound
+          ? PPT_MONITOR_OFF
+          : monitorOn
+            ? 'Monitor on: this window plays the Program sound too. Click to stop.'
+            : 'Monitor: also play the Program sound in this window (for headphones).'
       }
       onPressStart={headerPressStart}
       onPress={headerPress(onToggleMonitor)}
       className={cx(
         monitorOn &&
+          !pptSound &&
           'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
       )}
     />
@@ -339,8 +353,8 @@ export function TransportBar({
         </Button>
       </div>
 
-      {pptSound && !narrowSound ? (
-        // PowerPoint plays the sound itself, so the row has no sound controls, only the reason.
+      {soundLocked && !narrowSound ? (
+        // PowerPoint plays the sound itself and Bridgecast cannot set it (macOS): show only the reason.
         // The note wraps its words beside the controls; it is never cut off.
         <div
           className={cx(
@@ -363,20 +377,20 @@ export function TransportBar({
               <ButtonWithTooltip
                 size={btnSize}
                 color="secondary"
-                iconLeading={pptSound || muted ? VolumeX : VolumeMax}
+                iconLeading={soundLocked || muted ? VolumeX : VolumeMax}
                 aria-label="Sound"
-                tooltip={!pptSound && muted ? 'Sound (muted)' : 'Sound'}
+                tooltip={!soundLocked && muted ? 'Sound (muted)' : 'Sound'}
                 data-testid="transport-sound-trigger"
                 onPressStart={headerPressStart}
                 className={cx(
-                  !pptSound &&
+                  !soundLocked &&
                     muted === true &&
                     'bg-utility-error-50 text-utility-error-700 ring-utility-error-300 hover:bg-utility-error-100 hover:text-utility-error-700 *:data-icon:text-utility-error-600'
                 )}
               />
             }
           >
-            {pptSound ? (
+            {soundLocked ? (
               <p
                 className="w-56 text-sm text-pretty whitespace-normal text-tertiary"
                 data-testid="live-sound-note"

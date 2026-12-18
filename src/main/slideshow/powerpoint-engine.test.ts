@@ -420,17 +420,6 @@ describe('PowerPointEngine', () => {
   })
 
   describe('audio and edit', () => {
-    it('a foreign PowerPoint refuses setVolume: no throw, default-device copy', async () => {
-      child.reply = openReply({ audio: 'fallback' })
-      await engine.open('d1', 'f.pptx', canvas)
-      child.reply = (m) =>
-        m.cmd === 'setVolume'
-          ? { id: m.id, ok: false, code: 'foreignapp', message: 'x' }
-          : { id: m.id, ok: true }
-      await expect(engine.setVolume(0.3)).resolves.toBeUndefined()
-      expect(engine.audioNote).toBe("PowerPoint sound plays on this PC's default device only.")
-    })
-
     it('audio device mode from open sets the default-device copy', async () => {
       child.reply = openReply({ audio: 'device' })
       await engine.open('d1', 'f.pptx', canvas)
@@ -438,10 +427,13 @@ describe('PowerPointEngine', () => {
       expect(engine.audioNote).toBe("PowerPoint sound plays on this PC's default device only.")
     })
 
-    it('other setVolume failures still reject', async () => {
+    it('setSound failures still reject', async () => {
+      make({ platform: 'win32' })
       await engine.open('d1', 'f.pptx', canvas)
       child.reply = (m) => ({ id: m.id, ok: false, code: 'error', message: 'boom' })
-      await expect(engine.setVolume(0.3)).rejects.toMatchObject({ code: 'error' })
+      await expect(engine.setSound({ volume: 0.3, muted: false })).rejects.toMatchObject({
+        code: 'error'
+      })
     })
 
     it('keeps the audio pipe the open reply reports', async () => {
@@ -451,15 +443,27 @@ describe('PowerPointEngine', () => {
       expect(engine.audioPipe).toBe('\\\\.\\pipe\\pptshare-audio-42')
     })
 
-    it('fallback audio applies the remembered level through setVolume', async () => {
-      await engine.setVolume(0.4) // helper not running: remembered
-      child.reply = openReply({ audio: 'fallback' })
+    it('setSound remembers level and mute across open, clamps to 1, and restores on null (Windows)', async () => {
+      make({ platform: 'win32' })
+      await engine.setSound({ volume: 0.4, muted: false }) // helper not running: remembered
+      child.reply = openReply({ audio: 'pipe', audioPipe: 'p' })
       await engine.open('d1', 'f.pptx', canvas)
       await vi.advanceTimersByTimeAsync(0)
-      expect(engine.audioMode).toBe('fallback')
-      expect(child.written.at(-1)).toMatchObject({ cmd: 'setVolume', volume: 0.4 })
-      await engine.setVolume(5)
-      expect(child.written.at(-1)).toMatchObject({ cmd: 'setVolume', volume: 1 })
+      expect(engine.audioMode).toBe('pipe')
+      expect(child.written.at(-1)).toMatchObject({ cmd: 'setVolume', volume: 0.4, muted: false })
+      await engine.setSound({ volume: 5, muted: true })
+      expect(child.written.at(-1)).toMatchObject({ cmd: 'setVolume', volume: 1, muted: true })
+      await engine.setSound(null)
+      expect(child.written.at(-1)).toMatchObject({ cmd: 'restoreVolume' })
+    })
+
+    it('setSound is a no-op off Windows (macOS)', async () => {
+      make({ platform: 'darwin' })
+      await engine.open('d1', 'f.pptx', canvas)
+      const countBefore = child.written.length
+      await engine.setSound({ volume: 0.3, muted: true })
+      await engine.setSound(null)
+      expect(child.written.length).toBe(countBefore)
     })
 
     it('reports the sound route to the app: pipe, then none after shutdown', async () => {
@@ -478,18 +482,16 @@ describe('PowerPointEngine', () => {
       expect(seen.at(-1)).toEqual({ mode: 'none', pipe: null, note: null })
     })
 
-    it('reports the default-device copy for the fallback and a foreign PowerPoint', async () => {
+    it('reports the default-device copy for a foreign PowerPoint (device mode)', async () => {
       const seen: { mode: string; pipe: string | null; note: string | null }[] = []
-      make({ onAudio: (a) => seen.push(a) })
-      child.reply = openReply({ audio: 'fallback' })
+      make({ platform: 'win32', onAudio: (a) => seen.push(a) })
+      child.reply = openReply({ audio: 'device' })
       await engine.open('d1', 'f.pptx', canvas)
-      expect(seen.at(-1)).toEqual({ mode: 'fallback', pipe: null, note: null })
-      child.reply = (m) =>
-        m.cmd === 'setVolume'
-          ? { id: m.id, ok: false, code: 'foreignapp', message: 'x' }
-          : { id: m.id, ok: true }
-      await engine.setVolume(0.3)
-      expect(seen.at(-1)?.note).toBe("PowerPoint sound plays on this PC's default device only.")
+      expect(seen.at(-1)).toEqual({
+        mode: 'device',
+        pipe: null,
+        note: "PowerPoint sound plays on this PC's default device only."
+      })
     })
 
     it('a helper that exits unexpectedly reports no sound route', async () => {

@@ -1,8 +1,12 @@
 import { useId, useRef, useState } from 'react'
 import {
+  PPT_LEVEL_HINT,
+  PPT_MONITOR_OFF,
+  deckVolumeMax,
+  pptLevelControl,
   pptOwnsSound,
+  pptSoundLocked,
   pptSoundNote,
-  DECK_VOLUME_MAX,
   MASTER_VOLUME_MAX,
   type AudioRouteMode,
   type DeckAudio
@@ -26,7 +30,7 @@ interface Props {
   audio: AudioSettings | null
   muted: boolean | null
   monitor: boolean | null
-  /** A PowerPoint deck is on air or selected: Bridgecast's sound controls do not apply to it. */
+  /** A PowerPoint deck is on air or selected (Monitor stays off; on macOS controls stay off). */
   pptSound: boolean
   sound: MonitorSound
   audioRoute: AudioRouteMode
@@ -74,6 +78,12 @@ export function AudioMixer({
     if (!saveMaster.pending()) setMaster(saved)
   }
 
+  const masterLocked = pptSound && !pptLevelControl(navigator.platform)
+  const hasLockedPpt =
+    masterLocked || decks.some((d) => pptSoundLocked(d.playback, navigator.platform))
+  const hasControlledPpt =
+    !hasLockedPpt && (pptSound || decks.some((d) => pptOwnsSound(d.playback, navigator.platform)))
+
   return (
     <section className="mixer" aria-label="Audio mixer" data-no-shortcuts data-testid="audio-mixer">
       {sound.out.limiterFailed && (
@@ -81,9 +91,9 @@ export function AudioMixer({
           Limiter unavailable: volume is capped at 100%.
         </p>
       )}
-      {(pptSound || decks.some((d) => pptOwnsSound(d.playback, navigator.platform))) && (
+      {(hasLockedPpt || hasControlledPpt) && (
         <p className="mixer-note" role="status" data-testid="mixer-ppt-note">
-          {pptSoundNote(navigator.platform)}
+          {hasLockedPpt ? pptSoundNote(navigator.platform) : PPT_LEVEL_HINT}
         </p>
       )}
       <div className="mixer-body">
@@ -95,8 +105,8 @@ export function AudioMixer({
             label="Master volume"
             value={master}
             max={MASTER_VOLUME_MAX}
-            disabled={pptSound}
-            dim={pptSound}
+            disabled={masterLocked}
+            dim={masterLocked}
             onChange={(v) => {
               setMaster(v)
               saveMaster.schedule(v)
@@ -124,7 +134,7 @@ export function AudioMixer({
               data-testid="mixer-monitor"
               tooltip={
                 pptSound
-                  ? undefined
+                  ? PPT_MONITOR_OFF
                   : monitor
                     ? 'Monitor on: this window plays the Program sound too. Click to stop.'
                     : 'Monitor: also play the Program sound in this window (for headphones).'
@@ -137,37 +147,38 @@ export function AudioMixer({
               color="tertiary"
               iconLeading={muted ? VolumeX : VolumeMax}
               aria-label="Mute output sound"
-              aria-pressed={muted === true && !pptSound}
-              isDisabled={muted === null || pptSound}
+              aria-pressed={muted === true && !masterLocked}
+              isDisabled={muted === null || masterLocked}
               data-testid="mixer-mute"
               tooltip={muted ? 'Output sound muted. Click to unmute.' : 'Mute output sound'}
               onPress={onToggleMute}
-              className={cx(muted === true && !pptSound && PRESSED_ERROR)}
+              className={cx(muted === true && !masterLocked && PRESSED_ERROR)}
             />
           </div>
         </div>
         <span className="mixer-divider" aria-hidden="true" />
         <div className="mixer-decks" role="group" aria-label="Deck channels">
           {strips.length === 0 && <p className="hint">This event has no decks yet.</p>}
-          {strips.map((s) => (
-            <DeckStrip
-              key={s.deckId}
-              strip={s}
-              locked={pptOwnsSound(
-                decks.find((d) => d.id === s.deckId)?.playback,
-                navigator.platform
-              )}
-              sound={sound}
-              active={active}
-              masterMuted={muted === true}
-              onDeckAudio={onDeckAudio}
-              onOpenSound={(deckId, at) => setSoundAt({ deckId, ...at })}
-              gearRef={(el) => {
-                if (el) gearOf.current.set(s.deckId, el)
-                else gearOf.current.delete(s.deckId)
-              }}
-            />
-          ))}
+          {strips.map((s) => {
+            const playback = decks.find((d) => d.id === s.deckId)?.playback
+            return (
+              <DeckStrip
+                key={s.deckId}
+                strip={s}
+                locked={pptSoundLocked(playback, navigator.platform)}
+                max={deckVolumeMax(playback, navigator.platform)}
+                sound={sound}
+                active={active}
+                masterMuted={muted === true}
+                onDeckAudio={onDeckAudio}
+                onOpenSound={(deckId, at) => setSoundAt({ deckId, ...at })}
+                gearRef={(el) => {
+                  if (el) gearOf.current.set(s.deckId, el)
+                  else gearOf.current.delete(s.deckId)
+                }}
+              />
+            )
+          })}
         </div>
       </div>
       {soundAt && soundDeck && (
@@ -194,6 +205,7 @@ const PRESSED_ERROR =
 function DeckStrip({
   strip,
   locked,
+  max,
   sound,
   active,
   masterMuted,
@@ -202,8 +214,10 @@ function DeckStrip({
   gearRef
 }: {
   strip: StripModel
-  /** PowerPoint plays this deck's sound: nothing here can change it. */
+  /** PowerPoint plays this deck's sound and Bridgecast cannot set its level (macOS). */
   locked: boolean
+  /** Top of the fader range: 100 for PowerPoint decks, 400 otherwise. */
+  max: number
   sound: MonitorSound
   active: boolean
   masterMuted: boolean
@@ -213,6 +227,7 @@ function DeckStrip({
 }): React.JSX.Element {
   const id = useId()
   const [a, edit] = useDeckAudioDraft({ volume: strip.volume, muted: strip.muted })
+  const volume = Math.min(max, a.volume)
   const change = (next: DeckAudio): void => edit(next, (v) => onDeckAudio(strip.deckId, v))
 
   return (
@@ -235,14 +250,14 @@ function DeckStrip({
       <MixerFader
         id={`${id}-vol`}
         label={`Volume of ${strip.name}`}
-        value={a.volume}
-        max={DECK_VOLUME_MAX}
-        detent={100}
+        value={volume}
+        max={max}
+        detent={max > 100 ? 100 : undefined}
         db
         dim={!strip.hasSound || locked}
         disabled={locked}
         testId="mixer-deck-fader"
-        onChange={(volume) => change({ ...a, volume })}
+        onChange={(v) => change({ ...a, volume: v })}
         onReset={() => change({ ...a, volume: resetVolume() })}
         meter={
           <ZoneMeter
@@ -284,7 +299,7 @@ function DeckStrip({
           }}
         />
       </div>
-      {strip.boostBlocked && (
+      {strip.boostBlocked && max > 100 && (
         <p className="mixer-note" data-testid="mixer-boost-note">
           Boost above 100% does not apply to this deck right now.
         </p>

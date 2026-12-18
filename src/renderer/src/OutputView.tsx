@@ -221,7 +221,7 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   // list before the first video. A missing device, or a list that is late,
   // plays on the default one; a late list re-routes through SlideLayers.
   const sink = pickSink(audio?.deviceId ?? null, outputs ?? []).sinkId
-  // A PowerPoint deck's sound controls are disabled, so no saved level or mute applies to it.
+  // PowerPoint's own session applies level/mute (Windows) or owns it (macOS): keep gain 1 here so it is not applied twice.
   const ppt = pptOwnsSound(program?.shown?.playback, navigator.platform)
   // PowerPoint already sounds on the default device: no second copy there. The OMT tap stays.
   const local = plan.local && !(ppt && sinkIsDefault(sink, outputs ?? []))

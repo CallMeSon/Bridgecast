@@ -38,7 +38,8 @@ diagnostics only. Parser: `src/main/slideshow/bridge-protocol.ts`; engine:
 | `move` | `x`, `y` (screen px), optional `windowId`, `under`, optional `mirrorX`, `mirrorY` (px) | none; moves every open show window there at its Canvas size (physical px, per-monitor DPI context). The show `windowId` goes directly below the window `under` (the app's output window), every other show to the bottom. When `mirrorX`/`mirrorY` are present, moves each open mirror window there |
 | `moveMirror` | `mirrorX`, `mirrorY` (px), optional `deckId` | none; moves only the parked mirror window(s) without touching show position or Z order |
 | `edit` | `file` (`edit.<ext>`) | none; opens a normal editable window |
-| `setVolume` | `volume` 0..1 | `applied` (`session`/`ignored`/`none`) |
+| `setVolume` | `volume` 0..1, `muted` (false) | `applied` (`session`/`none`); PowerPoint's session level and mute, kept and re-checked every 100 ms (a session appears when PowerPoint starts to play) |
+| `restoreVolume` | none | none; the sessions go back to the level and mute they had before `setVolume` |
 | `ping` | none | `busy` |
 
 Failures: `{"id":N,"ok":false,"code":"...","message":"..."}` (codes: `noapp`, `notfound`, `password`,
@@ -139,9 +140,9 @@ and it is still alive when a show opens (only its windows are then taken for the
 and stays theirs; anything unclear (no command line, two new processes, another pid) means not owned. Quit is called
 only for an owned process that is still `POWERPNT`, with no presentation and no Protected View file open, and only through COM `Quit()`.
 The bridge never kills a PowerPoint process. A foreign PowerPoint is used and left running;
-its own presentations are never closed, its alerts setting, volume and mute state are not changed, and its
-sound is neither captured nor changed (`open` replies `audio:"device"`, `setVolume` fails with
-`foreignapp`; the app shows "PowerPoint sound plays on this PC's default device only.").
+its own presentations are never closed and its alerts setting is not changed. Its sound is not captured (`open`
+replies `audio:"device"`; the app shows "PowerPoint sound plays on this PC's default device only."). Its level and mute
+follow `setVolume` only while a Bridgecast deck is on air and go back with `restoreVolume` or on shutdown.
 
 ## Audio
 
@@ -154,11 +155,10 @@ sound is neither captured nor changed (`open` replies `audio:"device"`, `setVolu
 - The PCM (interleaved float32 little-endian, 48 kHz, 2 channels, raw, no header) goes to the named pipe
   `\\.\pipe\pptshare-audio-<bridge pid>` (reported as `audioPipe`). While no reader is connected, frames
   are dropped. Task 6 connects the reader.
-- Only for a PowerPoint the bridge launched. With the capture running, the local sound is muted only when
-  `PPT_BRIDGE_LOCAL_MUTE=1` (off by default until Windows shows that muting the session does not silence the
-  loopback capture); `setVolume` is ignored while capturing (the level is applied in the output window).
-- Fallback (`audio:"fallback"`, bridge-launched PowerPoint): `setVolume` sets the master volume of the
-  PowerPoint audio sessions (`IAudioSessionManager2`, `ISimpleAudioVolume`).
+- Level and mute: `setVolume` sets the master volume and mute of the PowerPoint audio sessions
+  (`IAudioSessionManager2`, `ISimpleAudioVolume`) in every mode. The process loopback capture is taken after
+  the session volume and mute (measured 2026-12-18: session 0.3 gives -10.4 dB in the capture, mute gives silence),
+  so the PC and the captured copy always have the same level.
 - Whenever the level or mute is changed, the original level and mute state are remembered and written to
   `%LOCALAPPDATA%\Bridgecast\audio-restore.json`. They are put back before the shows are closed on a clean
   shutdown. `ppt-bridge.exe --restore-audio` (one-shot, no COM for PowerPoint itself) restores them for any

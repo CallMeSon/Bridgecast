@@ -1,5 +1,5 @@
 import { Segmented } from './Segmented'
-import { pptOwnsSound, pptSoundNote } from '../../../shared/audio-levels'
+import { pptSoundLocked, pptSoundNote } from '../../../shared/audio-levels'
 import { useRenderCount } from '../render-count'
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -1436,7 +1436,7 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           web={deckById.get(menu.deckId)?.source === 'web'}
           holdsFirst={p.live?.deckId === menu.deckId}
           powerPoint={deckById.get(menu.deckId)?.source === 'pptx'}
-          pptSound={pptOwnsSound(deckById.get(menu.deckId)?.playback, navigator.platform)}
+          pptSound={pptSoundLocked(deckById.get(menu.deckId)?.playback, navigator.platform)}
           appName={p.engineName ?? 'PowerPoint'}
           options={playbackOptions(deckById.get(menu.deckId))}
           editing={p.editing.includes(menu.deckId)}
