@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { initialState, type ProgramState } from '../../shared/program'
+import type { PptSessionSound } from '../../shared/audio-levels'
 import {
   PCM_FRAMES,
   PcmBlocker,
   PcmFanout,
   PcmPipe,
   SlideSound,
-  fallbackVolume,
+  sessionSound,
   soundWanted,
   webSoundWanted,
   type PipeSocket,
@@ -247,27 +248,47 @@ describe('soundWanted', () => {
   })
 })
 
-describe('fallbackVolume', () => {
+describe('sessionSound', () => {
   onWindows()
   const shown = { deckId: 'd', index: 0, file: '001.png', playback: 'native' as const }
   const audio = { ...DEFAULT_AUDIO }
-  it("leaves PowerPoint at full level: Bridgecast's own deck and master controls are off", () => {
-    const s = { ...initialState, shown: { ...shown, audio: { volume: 50, muted: true } } }
-    expect(fallbackVolume(s, { ...audio, masterVolume: 80, muted: true })).toBe(1)
+  it('applies deck times master capped at 100% and deck/master mute', () => {
+    const s = (volume: number, muted = false): ProgramState => ({
+      ...initialState,
+      shown: { ...shown, audio: { volume, muted } }
+    })
+    expect(sessionSound(s(30), audio)).toEqual({ volume: 0.3, muted: false })
+    expect(sessionSound(s(50), { ...audio, masterVolume: 80 })).toEqual({
+      volume: 0.4,
+      muted: false
+    })
+    expect(sessionSound(s(250), audio)).toEqual({ volume: 1, muted: false })
+    expect(sessionSound(s(60, true), audio)).toEqual({ volume: 0.6, muted: true })
+    expect(sessionSound(s(60), { ...audio, muted: true })).toEqual({ volume: 0.6, muted: true })
   })
-  it('is 0 while Black or a KV with an image covers the slide, and comes back after', () => {
-    const base = { ...initialState, shown }
-    expect(fallbackVolume({ ...base, black: true }, audio)).toBe(0)
-    expect(fallbackVolume({ ...base, kv: true, kvUrl: 'slide://kv/k.png' }, audio)).toBe(0)
-    expect(fallbackVolume(base, audio)).toBe(1)
+  it('mutes while Black or a KV with an image covers the slide, and unmutes after', () => {
+    const base = { ...initialState, shown: { ...shown, audio: { volume: 40, muted: false } } }
+    expect(sessionSound({ ...base, black: true }, audio)).toEqual({ volume: 0.4, muted: true })
+    expect(sessionSound({ ...base, kv: true, kvUrl: 'slide://kv/k.png' }, audio)).toEqual({
+      volume: 0.4,
+      muted: true
+    })
+    expect(sessionSound(base, audio)).toEqual({ volume: 0.4, muted: false })
   })
-  it('a KV without an image does not cover the slide (sound continues)', () => {
-    expect(fallbackVolume({ ...initialState, shown, kv: true, kvUrl: null }, audio)).toBe(1)
+  it('a KV without an image and Freeze keep sound unmuted', () => {
+    expect(sessionSound({ ...initialState, shown, kv: true, kvUrl: null }, audio)).toEqual({
+      volume: 1,
+      muted: false
+    })
+    expect(sessionSound({ ...initialState, shown, frozen: true }, audio)).toEqual({
+      volume: 1,
+      muted: false
+    })
   })
-  it('is null when no native deck is live', () => {
-    expect(fallbackVolume(initialState, audio)).toBeNull()
+  it('is null (restore) when no native deck is live', () => {
+    expect(sessionSound(initialState, audio)).toBeNull()
     expect(
-      fallbackVolume({ ...initialState, shown: { ...shown, playback: 'images' } }, audio)
+      sessionSound({ ...initialState, shown: { ...shown, playback: 'images' } }, audio)
     ).toBeNull()
   })
 })
@@ -275,9 +296,9 @@ describe('fallbackVolume', () => {
 describe('SlideSound', () => {
   onWindows()
   const native = { deckId: 'd', index: 0, file: '001.png', playback: 'native' as const }
-  const live = (volume = 100): ProgramState => ({
+  const live = (volume = 100, muted = false): ProgramState => ({
     ...initialState,
-    shown: { ...native, audio: { volume, muted: false } }
+    shown: { ...native, audio: { volume, muted } }
   })
   const COPY = "PowerPoint sound plays on this PC's default device only."
 
@@ -285,12 +306,12 @@ describe('SlideSound', () => {
     sound: SlideSound
     sockets: FakeSocket[]
     ports: FakePort[]
-    volumes: number[]
+    sounds: (PptSessionSound | null)[]
     notes: (string | null)[]
     routes: string[]
   } {
     const sockets: FakeSocket[] = []
-    const volumes: number[] = []
+    const sounds: (PptSessionSound | null)[] = []
     const notes: (string | null)[] = []
     const routes: string[] = []
     const sound = new SlideSound({
@@ -299,13 +320,13 @@ describe('SlideSound', () => {
         sockets.push(s)
         return s
       },
-      setVolume: async (v) => void volumes.push(v),
+      setSound: async (v) => void sounds.push(v),
       onNote: (n) => notes.push(n),
       onRoute: (m) => routes.push(m)
     })
     const ports = [new FakePort()]
     sound.fanout.add(1, ports[0])
-    return { sound, sockets, ports, volumes, notes, routes }
+    return { sound, sockets, ports, sounds, notes, routes }
   }
 
   it('reports the route only when the mode changes', () => {
@@ -317,65 +338,83 @@ describe('SlideSound', () => {
     expect(routes).toEqual(['fallback', 'pipe'])
   })
 
-  it('pipe mode: reads the pipe and forwards the sound while a native slide is on air', () => {
-    const { sound, sockets, ports, volumes, notes } = setup()
+  it('pipe mode: reads the pipe, sets PowerPoint session sound, and restores on off air', () => {
+    const { sound, sockets, ports, sounds, notes } = setup()
     sound.engineAudio({ mode: 'pipe', pipe: 'p', note: null })
-    sound.program(live(), DEFAULT_AUDIO)
+    sound.program(live(30), DEFAULT_AUDIO)
     sockets[0].emit('data', pcm(PCM_FRAMES))
     expect(ports[0].sent).toHaveLength(1)
-    expect(volumes).toEqual([]) // the level is applied in the output window's gain
+    expect(sounds).toEqual([{ volume: 0.3, muted: false }])
     expect(notes.at(-1) ?? null).toBeNull()
     sound.program(initialState, DEFAULT_AUDIO)
     sockets[0].emit('data', pcm(PCM_FRAMES))
     expect(ports[0].sent).toHaveLength(1)
+    expect(sounds).toEqual([{ volume: 0.3, muted: false }, null])
   })
-  it('fallback (no pipe): no connection; the level goes to PowerPoint and the default-device copy shows', () => {
-    const { sound, sockets, volumes, notes } = setup()
+  it('fallback (no pipe): no connection; deck x master goes to PowerPoint and the default-device copy shows', () => {
+    const { sound, sockets, sounds, notes } = setup()
     sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
     sound.program(live(50), { ...DEFAULT_AUDIO, masterVolume: 80 })
     expect(sockets).toHaveLength(0)
-    expect(volumes).toHaveLength(1)
-    expect(volumes[0]).toBe(1)
+    expect(sounds).toEqual([{ volume: 0.4, muted: false }])
     expect(notes.at(-1)).toBe(COPY)
   })
-  it('pipe mode: Black and KV stop the forwarded sound and it resumes after', () => {
-    const { sound, sockets, ports } = setup()
+  it('pipe mode: Black and KV stop the forwarded sound and mute the session, then resume after', () => {
+    const { sound, sockets, ports, sounds } = setup()
     sound.engineAudio({ mode: 'pipe', pipe: 'p', note: null })
-    sound.program(live(), DEFAULT_AUDIO)
-    sound.program({ ...live(), black: true }, DEFAULT_AUDIO)
+    sound.program(live(50), DEFAULT_AUDIO)
+    sound.program({ ...live(50), black: true }, DEFAULT_AUDIO)
     sockets[0].emit('data', pcm(PCM_FRAMES))
     expect(ports[0].sent).toHaveLength(0)
-    sound.program({ ...live(), kv: true, kvUrl: 'slide://kv/k.png' }, DEFAULT_AUDIO)
+    sound.program({ ...live(50), kv: true, kvUrl: 'slide://kv/k.png' }, DEFAULT_AUDIO)
     sockets[0].emit('data', pcm(PCM_FRAMES))
     expect(ports[0].sent).toHaveLength(0)
-    sound.program(live(), DEFAULT_AUDIO)
+    sound.program(live(50), DEFAULT_AUDIO)
     sockets[0].emit('data', pcm(PCM_FRAMES))
     expect(ports[0].sent).toHaveLength(1)
+    expect(sounds).toEqual([
+      { volume: 0.5, muted: false },
+      { volume: 0.5, muted: true },
+      { volume: 0.5, muted: false }
+    ])
   })
-  it('fallback: level 0 on Black or KV, then full level again', () => {
-    const { sound, volumes } = setup()
+  it('fallback: muted on Black or KV, then unmuted again', () => {
+    const { sound, sounds } = setup()
     sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
     sound.program(live(50), DEFAULT_AUDIO)
     sound.program({ ...live(50), black: true }, DEFAULT_AUDIO)
     sound.program(live(50), DEFAULT_AUDIO)
     sound.program({ ...live(50), kv: true, kvUrl: 'slide://kv/k.png' }, DEFAULT_AUDIO)
     sound.program({ ...live(50), kv: true, kvUrl: null }, DEFAULT_AUDIO)
-    expect(volumes).toEqual([1, 0, 1, 0, 1])
+    expect(sounds).toEqual([
+      { volume: 0.5, muted: false },
+      { volume: 0.5, muted: true },
+      { volume: 0.5, muted: false },
+      { volume: 0.5, muted: true },
+      { volume: 0.5, muted: false }
+    ])
   })
-  it('sends a level only when it changes; a saved mute does not apply', () => {
-    const { sound, volumes } = setup()
-    sound.engineAudio({ mode: 'fallback', pipe: null, note: null })
+  it('sends only when volume or mute changes, and applies deck and master mute', () => {
+    const { sound, sounds } = setup()
+    sound.engineAudio({ mode: 'pipe', pipe: 'p', note: null })
     sound.program(live(50), DEFAULT_AUDIO)
     sound.program(live(50), DEFAULT_AUDIO)
-    sound.program(live(50), { ...DEFAULT_AUDIO, muted: true })
-    expect(volumes).toEqual([1])
+    sound.program(live(50, true), DEFAULT_AUDIO)
+    sound.program(live(50, false), { ...DEFAULT_AUDIO, muted: true })
+    sound.program(live(50, false), DEFAULT_AUDIO)
+    expect(sounds).toEqual([
+      { volume: 0.5, muted: false },
+      { volume: 0.5, muted: true },
+      { volume: 0.5, muted: false }
+    ])
   })
-  it('a foreign PowerPoint (device) keeps the copy and sends nothing', () => {
-    const { sound, volumes, notes } = setup()
+  it('a foreign PowerPoint (device) keeps the copy, sets session sound on air, and restores off air', () => {
+    const { sound, sounds, notes } = setup()
     sound.engineAudio({ mode: 'device', pipe: null, note: COPY })
-    sound.program(live(), DEFAULT_AUDIO)
-    expect(volumes).toEqual([])
-    expect(notes.at(-1)).toBe(COPY)
+    sound.program(live(30), DEFAULT_AUDIO)
+    sound.program(initialState, DEFAULT_AUDIO)
+    expect(sounds).toEqual([{ volume: 0.3, muted: false }, null])
+    expect(notes).toEqual([COPY, null])
   })
   it('the copy only shows while a native slide is on air, and clears when the engine stops', () => {
     const { sound, notes } = setup()
@@ -387,11 +426,11 @@ describe('SlideSound', () => {
     sound.engineAudio({ mode: 'none', pipe: null, note: null })
     expect(notes.at(-1)).toBeNull()
   })
-  it('a setVolume failure never throws', async () => {
+  it('a setSound failure never throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const sound = new SlideSound({
       connect: () => new FakeSocket(),
-      setVolume: () => Promise.reject(new Error('bridge gone')),
+      setSound: () => Promise.reject(new Error('bridge gone')),
       onNote: () => {},
       onRoute: () => {}
     })

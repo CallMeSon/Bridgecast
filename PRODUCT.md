@@ -91,7 +91,8 @@ Known limits (true today):
 - Preview shows still pictures only: a video slide shows its poster, an animated PowerPoint slide
   its picture, a web deck its snapshot. No sound, no animation, no live page.
 - OMT and NDI stay unzoomed when the Program monitor is zoomed.
-- PowerPoint decks play their own sound; Bridgecast's sound controls stay off for them.
+- PowerPoint decks on Windows control PowerPoint's own Windows audio session (level capped at 100%,
+  no boost above 100%, no operator Monitor copy); on macOS, Bridgecast's sound controls stay off for them.
 - PowerPoint decks on Linux play through LibreOffice Impress, with the limits in F-028 (X11 or
   Xwayland needed for animations, a video inside a slide is not captured). On hold: playing PPTX
   through PowerPoint for the web, and research into playing PPT files without PowerPoint

@@ -1,9 +1,9 @@
 import nodeNet from 'node:net'
 import {
-  effectiveGain,
   DEFAULT_DECK_AUDIO,
-  pptOwnsSound,
-  type AudioRouteMode
+  pptSessionSound,
+  type AudioRouteMode,
+  type PptSessionSound
 } from '../../shared/audio-levels'
 import { kvOnAir, type ProgramState } from '../../shared/program'
 import type { AudioSettings } from '../../shared/settings'
@@ -236,17 +236,13 @@ export function webSoundWanted(s: ProgramState): boolean {
 }
 
 /**
- * Level (0-1) for PowerPoint's own audio session when the pipe is not available: the live
- * native deck's level times the master, 0 when either is muted or Black/KV covers the
- * slide (restored when they end). Null when no native slide is shown.
+ * PowerPoint's own audio session for the program: the live native deck's level times the
+ * master (at most 1), muted when either is muted or Black/KV covers the slide. Null when no
+ * native slide is shown: the session goes back to what it was before Bridgecast changed it.
  */
-export function fallbackVolume(s: ProgramState, audio: AudioSettings): number | null {
+export function sessionSound(s: ProgramState, audio: AudioSettings): PptSessionSound | null {
   if (!nativeLive(s)) return null
-  if (!soundWanted(s)) return 0
-  // No Bridgecast control sets PowerPoint's level for now: its sliders are disabled.
-  if (pptOwnsSound(s.shown?.playback, process.platform)) return 1
-  // PowerPoint's session volume maxes at 1, so boost above 100% cannot apply here.
-  return Math.min(1, effectiveGain(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio))
+  return pptSessionSound(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio, !soundWanted(s))
 }
 
 /** What the engine reports about PowerPoint's sound route (see PowerPointEngine.onAudio). */
@@ -260,8 +256,8 @@ interface EngineAudio {
 interface SlideSoundOptions {
   /** Pipe connection; a Node named-pipe socket on Windows. */
   connect?: (path: string) => PipeSocket
-  /** Sets PowerPoint's own session level (the engine's `setVolume`). */
-  setVolume: (volume: number) => Promise<void>
+  /** Sets PowerPoint's session level and mute, or puts them back (null; the engine's `setSound`). */
+  setSound: (sound: PptSessionSound | null) => Promise<void>
   /** The operator copy for a sound the app cannot route changed (null = none). */
   onNote: (note: string | null) => void
   /** The sound route changed (called only on a change). */
@@ -270,15 +266,15 @@ interface SlideSoundOptions {
 
 /**
  * PowerPoint's sound for the outputs. With the loopback pipe, the pipe feeds the output
- * windows and their gain applies the level. Without it (fallback), PowerPoint plays on
- * the PC's default device and the level goes to its audio session; a PowerPoint that was
- * already open (device) is left alone. Both of those show the default-device copy.
+ * windows. In every mode the level and mute go to PowerPoint's audio session, which the
+ * capture follows, so the output windows add no gain of their own. Without the pipe
+ * (fallback, or a PowerPoint that was already open: device) the default-device copy shows.
  */
 export class SlideSound {
   readonly fanout = new PcmFanout()
   private readonly pipe: PcmPipe
   private route: EngineAudio = { mode: 'none', pipe: null, note: null }
-  private lastVolume: number | null = null
+  private lastSound: string | null = null
   private note: string | null = null
   private last: { state: ProgramState; audio: AudioSettings } | null = null
   /** The helper's pipe for the web deck on air (web-bridge only), null otherwise. */
@@ -296,7 +292,7 @@ export class SlideSound {
     const changed = a.mode !== this.route.mode
     this.route = a
     if (changed) this.opts.onRoute(a.mode)
-    this.lastVolume = null
+    this.lastSound = null
     this.applyRoute()
     if (this.last) this.program(this.last.state, this.last.audio)
     else this.setNote(null)
@@ -324,11 +320,11 @@ export class SlideSound {
       this.route.note !== null ||
       (this.route.mode === 'pipe' && !this.route.pipe)
     this.setNote(live && degraded ? (this.route.note ?? DEFAULT_DEVICE_SOUND) : null)
-    if (this.route.mode !== 'fallback') return
-    const v = fallbackVolume(state, audio)
-    if (v === null || v === this.lastVolume) return
-    this.lastVolume = v
-    this.opts.setVolume(v).catch((e: unknown) => {
+    const want = sessionSound(state, audio)
+    const key = want ? `${want.volume}:${want.muted}` : 'restore'
+    if (key === this.lastSound) return
+    this.lastSound = key
+    this.opts.setSound(want).catch((e: unknown) => {
       console.warn(
         '[slideshow] PowerPoint level could not be set:',
         e instanceof Error ? e.message : e

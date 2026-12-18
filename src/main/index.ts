@@ -1787,8 +1787,7 @@ function createSlideShow(
   const canCapture = e2eFake || info.canCapture
   let helperError: string | null = null
   const sound = new SlideSound({
-    setVolume: (v) =>
-      engine instanceof PowerPointEngine ? engine.setVolume(v) : Promise.resolve(),
+    setSound: (s) => (engine instanceof PowerPointEngine ? engine.setSound(s) : Promise.resolve()),
     onNote: (n) => {
       slideNote = n
       broadcast(Broadcast.slideshowNote, n)

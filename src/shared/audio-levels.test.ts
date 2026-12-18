@@ -4,8 +4,12 @@ import {
   DEFAULT_DECK_AUDIO,
   MASTER_VOLUME_MAX,
   boostBlocked,
+  deckVolumeMax,
   effectiveGain,
+  pptLevelControl,
   pptOwnsSound,
+  pptSessionSound,
+  pptSoundLocked,
   sanitizeDeckAudio,
   sanitizeVolume
 } from './audio-levels'
@@ -125,5 +129,75 @@ describe('pptOwnsSound', () => {
     expect(pptOwnsSound('native', 'Linux x86_64')).toBe(false)
     expect(pptOwnsSound('vector', 'Win32')).toBe(false)
     expect(pptOwnsSound(undefined, 'Win32')).toBe(false)
+  })
+})
+
+describe('pptLevelControl, pptSoundLocked and deckVolumeMax', () => {
+  it('enables session level control on Windows only', () => {
+    expect(pptLevelControl('Win32')).toBe(true)
+    expect(pptLevelControl('win32')).toBe(true)
+    expect(pptLevelControl('MacIntel')).toBe(false)
+    expect(pptLevelControl('darwin')).toBe(false)
+    expect(pptLevelControl('Linux x86_64')).toBe(false)
+  })
+
+  it('locks sound controls only for native PowerPoint off Windows (macOS)', () => {
+    expect(pptSoundLocked('native', 'Win32')).toBe(false)
+    expect(pptSoundLocked('native', 'MacIntel')).toBe(true)
+    expect(pptSoundLocked('native', 'Linux x86_64')).toBe(false)
+    expect(pptSoundLocked('vector', 'MacIntel')).toBe(false)
+    expect(pptSoundLocked('images', 'MacIntel')).toBe(false)
+  })
+
+  it('caps deck volume controls at 100 for PowerPoint decks and keeps 400 for everything else', () => {
+    expect(deckVolumeMax('native', 'Win32')).toBe(100)
+    expect(deckVolumeMax('native', 'MacIntel')).toBe(100)
+    expect(deckVolumeMax('native', 'Linux x86_64')).toBe(400)
+    expect(deckVolumeMax('vector', 'Win32')).toBe(400)
+    expect(deckVolumeMax('images', 'Win32')).toBe(400)
+    expect(deckVolumeMax(undefined, 'Win32')).toBe(400)
+  })
+})
+
+describe('pptSessionSound', () => {
+  const master = { masterVolume: 100, muted: false }
+
+  it('multiplies deck and master level and caps at 100%', () => {
+    expect(pptSessionSound({ volume: 100, muted: false }, master, false)).toEqual({
+      volume: 1,
+      muted: false
+    })
+    expect(pptSessionSound({ volume: 30, muted: false }, master, false)).toEqual({
+      volume: 0.3,
+      muted: false
+    })
+    expect(
+      pptSessionSound({ volume: 50, muted: false }, { masterVolume: 50, muted: false }, false)
+    ).toEqual({ volume: 0.25, muted: false })
+    expect(pptSessionSound({ volume: 200, muted: false }, master, false)).toEqual({
+      volume: 1,
+      muted: false
+    })
+    expect(
+      pptSessionSound({ volume: 400, muted: false }, { masterVolume: 80, muted: false }, false)
+    ).toEqual({ volume: 1, muted: false })
+    expect(pptSessionSound({ volume: -10, muted: false }, master, false)).toEqual({
+      volume: 0,
+      muted: false
+    })
+  })
+
+  it('mutes on deck mute, master mute, or Black/KV while keeping the level', () => {
+    expect(pptSessionSound({ volume: 30, muted: true }, master, false)).toEqual({
+      volume: 0.3,
+      muted: true
+    })
+    expect(
+      pptSessionSound({ volume: 30, muted: false }, { masterVolume: 100, muted: true }, false)
+    ).toEqual({ volume: 0.3, muted: true })
+    expect(pptSessionSound({ volume: 30, muted: false }, master, true)).toEqual({
+      volume: 0.3,
+      muted: true
+    })
   })
 })

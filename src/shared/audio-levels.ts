@@ -51,12 +51,12 @@ export function effectiveGain(
 }
 
 /**
- * Off for now (#62, #83): PowerPoint plays a deck's video sound itself, on this PC's default
- * device, so a copy from Bridgecast on the same device doubles it. true brings the copy back.
+ * Off (#62, #83): PowerPoint plays a deck's video sound itself, on this PC's default device, so a
+ * copy from Bridgecast on the same device doubles it. true brings the copy back.
  */
 const PPT_LOCAL_COPY: boolean = false
 
-/** Shown in place of the sound controls of a PowerPoint deck. */
+/** Shown in place of the sound controls of a PowerPoint deck where they are off (macOS). */
 export function pptSoundNote(platform: string): string {
   const os = platform.startsWith('Mac') ? 'macOS' : 'Windows'
   return `PowerPoint plays its own sound. Change its volume in ${os}.`
@@ -64,7 +64,50 @@ export function pptSoundNote(platform: string): string {
 
 /** The Monitor button's explanation while a PowerPoint deck keeps it off. */
 export const PPT_MONITOR_OFF =
-  "Monitor is off for PowerPoint decks for now. Volume, Mute, Black and KV cannot silence PowerPoint's own playback on this PC."
+  'Monitor is off for PowerPoint decks: PowerPoint plays its own sound on this PC.'
+
+/** Beside the level of a PowerPoint deck on Windows. */
+export const PPT_LEVEL_HINT = "Also sets PowerPoint's volume in Windows."
+
+/**
+ * Windows: Bridgecast sets PowerPoint's own audio session level and mute. The process loopback
+ * capture is taken after them, so the PC, HDMI, OMT and NDI always hear the same level.
+ */
+export function pptLevelControl(platform: string): boolean {
+  return /^win/i.test(platform)
+}
+
+/** PowerPoint plays this deck and Bridgecast cannot set its level (macOS): its controls are off. */
+export function pptSoundLocked(playback: string | undefined, platform: string): boolean {
+  return pptOwnsSound(playback, platform) && !pptLevelControl(platform)
+}
+
+/** Highest level offered for a deck: 100 when PowerPoint plays it (its session volume tops at 100%). */
+export function deckVolumeMax(playback: string | undefined, platform: string): number {
+  return pptOwnsSound(playback, platform) ? 100 : DECK_VOLUME_MAX
+}
+
+/** PowerPoint's audio session while one of its decks is on air (Windows). */
+export interface PptSessionSound {
+  /** 0..1: deck level times master level, never above 100%. */
+  volume: number
+  muted: boolean
+}
+
+/**
+ * Session level and mute of PowerPoint: deck times master capped at 1; muted when the deck or the
+ * master is muted, or Black or the KV covers the slide. The level is kept while muted.
+ */
+export function pptSessionSound(
+  deck: DeckAudio,
+  master: { masterVolume: number; muted: boolean },
+  covered: boolean
+): PptSessionSound {
+  return {
+    volume: Math.min(1, Math.max(0, (deck.volume / 100) * (master.masterVolume / 100))),
+    muted: covered || deck.muted || master.muted
+  }
+}
 
 /**
  * PowerPoint itself is audible for this deck, so Bridgecast adds no copy where it would double:

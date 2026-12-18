@@ -11,7 +11,7 @@ namespace PptBridge
 {
     /// <summary>
     /// Protocol (one JSON object per line):
-    ///   request  {"id":N,"cmd":"open|next|prev|goto|close|edit|setVolume|ping", ...}
+    ///   request  {"id":N,"cmd":"open|next|prev|goto|close|edit|setVolume|restoreVolume|ping", ...}
     ///   reply    {"id":N,"ok":true,...} or {"id":N,"ok":false,"code":"...","message":"..."}
     ///   event    {"event":"position","deckId","index"(0-based),"step","clicks"} | {"event":"error","deckId?","message"} | {"event":"exited"}
     /// Threads: the reader thread (stdin) answers `ping` by itself, so a slow `open` never looks like a hang;
@@ -23,13 +23,6 @@ namespace PptBridge
         const int PpAlertsNone = 1, PpAlertsAll = 2;
         // PpSlideShowType: ppShowTypeSpeaker = 1 (full screen!), ppShowTypeWindow = 2, ppShowTypeKiosk = 3.
         const int PpShowTypeWindow = 2, PpAdvanceUseSlideTimings = 2, PpPointerAlwaysHidden = 3, PpShowDone = 5;
-        /// <summary>
-        /// Opt-in (PPT_BRIDGE_LOCAL_MUTE=1): mute the real PowerPoint sound while the loopback capture carries it.
-        /// Off until Windows confirms that muting the session does not silence the loopback capture.
-        /// Never used on a PowerPoint the operator already had open.
-        /// </summary>
-        static readonly bool MuteLocalWhenCapturing = Environment.GetEnvironmentVariable("PPT_BRIDGE_LOCAL_MUTE") == "1";
-
         class Req { public int Id; public string Cmd; public Dictionary<string, object> Args; }
 
         class Session
@@ -72,7 +65,13 @@ namespace PptBridge
         bool appReported;
         readonly List<IntPtr> watched = new List<IntPtr>();
         Audio audio;
-        double volume = 1.0;
+        /// <summary>
+        /// PowerPoint's session level and mute while a deck is on air (setVolume), until restoreVolume. The loopback
+        /// capture is taken after the session volume, so this one value sets the PC and every captured copy.
+        /// </summary>
+        bool soundSet;
+        float wantVolume = 1f;
+        bool wantMute;
         readonly MirrorHost mirrors = new MirrorHost();
 
         // Busy tracking for ping (written by the main thread, read by the reader thread).
@@ -83,7 +82,7 @@ namespace PptBridge
         {
             var reader = new Thread(ReadLoop) { IsBackground = true, Name = "stdin" };
             reader.Start();
-            long lastPoll = 0, lastMute = 0;
+            long lastPoll = 0, lastSound = 0;
             while (true)
             {
                 Req r;
@@ -97,10 +96,16 @@ namespace PptBridge
                     lastPoll = Clock.ElapsedMilliseconds;
                     Poll();
                 }
-                if (ownsApp && audio != null && audio.Active && MuteLocalWhenCapturing && Clock.ElapsedMilliseconds - lastMute >= 500)
+                // A session appears only when PowerPoint starts to play (a video, a sound effect): set it then too.
+                if (soundSet && Clock.ElapsedMilliseconds - lastSound >= 100)
                 {
-                    lastMute = Clock.ElapsedMilliseconds;
-                    Guarded(() => Audio.ApplySessionVolume(pptPid, null, true));
+                    lastSound = Clock.ElapsedMilliseconds;
+                    Guarded(() => Audio.ApplySessionVolume(pptPid, wantVolume, wantMute));
+                }
+                else if (!soundSet && Audio.HasSaved() && Clock.ElapsedMilliseconds - lastSound >= 500)
+                {
+                    lastSound = Clock.ElapsedMilliseconds;
+                    Guarded(() => Audio.RestoreSessions(pptPid));
                 }
             }
             Shutdown();
@@ -185,6 +190,7 @@ namespace PptBridge
                 case "move": return Move(a);
                 case "moveMirror": return MoveMirror(a);
                 case "setVolume": return SetVolume(a);
+                case "restoreVolume": return RestoreVolume();
                 default: throw new BridgeException("unknown", "Unknown command " + r.Cmd);
             }
         }
@@ -541,9 +547,10 @@ namespace PptBridge
             {
                 uint pid; Native.GetWindowThreadProcessId(s.Hwnd, out pid);
                 ReportApp(pid);
+                if (soundSet) Guarded(() => Audio.ApplySessionVolume(pptPid, wantVolume, wantMute));
                 if (!ownsApp)
                 {
-                    // The operator's PowerPoint: its sound (and their own presentation) is not ours to capture or change.
+                    // The operator's PowerPoint: its sound (and their own presentation) is not ours to capture. Its level follows setVolume only while our deck is on air.
                     audioMode = "device";
                 }
                 else
@@ -783,18 +790,25 @@ namespace PptBridge
             return null;
         }
 
+        /// <summary>
+        /// Level (0..1) and mute of PowerPoint's audio session while a deck is on air, in an operator's PowerPoint too:
+        /// the values found first are saved and put back by restoreVolume, on shutdown, or by --restore-audio.
+        /// </summary>
         Dictionary<string, object> SetVolume(Dictionary<string, object> a)
         {
-            volume = Math.Max(0, Math.Min(1, Io.Num(a, "volume", 1)));
-            if (app == null) return new Dictionary<string, object> { { "applied", "none" } };
-            // The operator's PowerPoint shares the process (and the audio session) with their own
-            // presentation: its volume is not ours to change.
-            if (!ownsApp)
-                throw new BridgeException("foreignapp", "PowerPoint sound plays on this PC's default device only.");
-            // With the loopback capture running the level is applied in the output window.
-            if (audio != null && audio.Active) return new Dictionary<string, object> { { "applied", "ignored" } };
-            bool ok = Audio.ApplySessionVolume(pptPid, (float)volume, null);
+            wantVolume = (float)Math.Max(0, Math.Min(1, Io.Num(a, "volume", 1)));
+            wantMute = Io.Bool(a, "muted", false);
+            soundSet = true;
+            bool ok = Audio.ApplySessionVolume(pptPid, wantVolume, wantMute);
             return new Dictionary<string, object> { { "applied", ok ? "session" : "none" } };
+        }
+
+        /// <summary>No deck on air: PowerPoint's sessions go back to the level and mute they had before setVolume.</summary>
+        Dictionary<string, object> RestoreVolume()
+        {
+            soundSet = false;
+            Audio.RestoreSessions(pptPid);
+            return null;
         }
 
         // ---- polling and failure handling ----
@@ -867,7 +881,8 @@ namespace PptBridge
         {
             Io.Log("teardown: Bridge.Shutdown start");
             // Give the sound settings back first: closing the shows ends the audio sessions.
-            if (ownsApp) Guarded(() => Audio.RestoreSessions(pptPid));
+            soundSet = false;
+            Guarded(() => Audio.RestoreSessions(pptPid));
             foreach (var id in new List<string>(sessions.Keys))
             {
                 try { CloseSession(id, true); }
