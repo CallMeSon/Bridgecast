@@ -769,6 +769,46 @@ async function bothScenario() {
     )
     check(!off.windowExists && !off.workerAlive, 'both off: no window and no worker')
     check((await omtWindows(app)) === 0, 'both off: no OMT BrowserWindow left')
+
+    // ---- starting OMT while a broken slide is on air still reports ready and leaves the "not ready" state
+    await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 2 }))
+    await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+    await setOmt(win, OMT_ON)
+    const omtBrokenReady = await waitDbg(
+      app,
+      (d) => d.ready && d.sending && d.status.state === 'running',
+      'OMT becomes ready when started while a broken slide is on air',
+      8000
+    )
+    check(
+      omtBrokenReady.ready && omtBrokenReady.sending,
+      'starting OMT while a broken slide is on air still reports ready'
+    )
+    const omtBrokenPx = await waitNet(
+      app,
+      (d) => target(d, 'omt')?.lastPx && isBlackPx(target(d, 'omt').lastPx),
+      'OMT sends clean black with no broken-image icon on a broken first slide',
+      8000
+    )
+    check(
+      isBlackPx(target(omtBrokenPx, 'omt').lastPx),
+      'OMT on a broken first slide sends clean black without a broken-image icon'
+    )
+    await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 0 }))
+    await waitNet(
+      app,
+      (d) => target(d, 'omt')?.lastPx && isWhitePx(target(d, 'omt').lastPx),
+      'OMT shows the next valid slide immediately after a broken first slide',
+      8000
+    )
+    check(true, 'OMT shows a valid slide taken after starting on a broken slide')
+    await setOmt(win, { ...OMT_ON, enabled: false })
+    await waitDbg(
+      app,
+      (d) => !d.windowExists && !d.workerAlive,
+      'OMT off removes window and worker after broken-start check'
+    )
+
     check(errors.length === 0, `no page errors in the operator window ${JSON.stringify(errors)}`)
   } finally {
     await app.close().catch(() => undefined)

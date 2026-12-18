@@ -528,6 +528,41 @@ async function main() {
     h = await waitHdmi(app, (x) => Math.max(...x.px) <= 8, 'Black turns HDMI black')
     check(Math.max(...h.px) <= 8, 'Black works after a failed slide and clears the alert')
 
+    // ---- turning HDMI on while a broken slide is on air still becomes ready and visible
+    await dispatch(win, { type: 'toggleBlack' })
+    await win.evaluate((id) => window.api.setHdmi({ enabled: false, displayId: id }), PROBE_ID)
+    await until(
+      () => app.evaluate(() => globalThis.__pptHdmi),
+      (d) => d && !d.exists && d.status.state === 'off',
+      'HDMI off before starting on a broken slide',
+      8000
+    )
+    await dispatch(win, { type: 'selectDeck', deckId: ids.brokenFirst })
+    await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+    await win.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), PROBE_ID)
+    const hdBroken = await until(
+      () => app.evaluate(() => globalThis.__pptHdmi),
+      (d) => d && d.ready && d.visible && d.status.state === 'showing',
+      'HDMI becomes ready and visible even when its first slide is broken',
+      8000
+    )
+    check(
+      hdBroken.ready && hdBroken.visible && hdBroken.status.state === 'showing',
+      'turning HDMI on while a broken slide is on air still shows the HDMI window'
+    )
+    h = await waitHdmi(
+      app,
+      (x) => x.layers.length === 0 && Math.max(...x.px) <= 8,
+      'HDMI shows clean black with no broken-image layer'
+    )
+    check(
+      h.layers.length === 0 && Math.max(...h.px) <= 8 && (await hdmiText()) === '',
+      'HDMI on a broken first slide shows no broken-image layer and no text'
+    )
+    await dispatch(win, { type: 'selectDeck', deckId: ids.brokenImg })
+    h = await waitHdmi(app, (x) => near(x.px, RED), 'valid slide shows on HDMI after broken start')
+    check(near(h.px, RED), 'a valid slide taken after a broken HDMI start renders normally')
+
     check(errors.length === 0, `no page errors in the operator window ${JSON.stringify(errors)}`)
   } finally {
     await app.close().catch(() => undefined)

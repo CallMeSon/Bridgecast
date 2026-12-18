@@ -257,7 +257,9 @@ export function SlideLayers({
 
   /**
    * Drops a pending layer whose image or PDF fallback could not be loaded so the last good
-   * picture stays on screen, and reports the failure to the operator.
+   * picture stays on screen, and reports the failure to the operator. When no earlier layer
+   * is ready yet, still signals `onShown(key, null)` so an output window reports ready
+   * instead of staying hidden over the desktop.
    */
   const failLoad = useCallback(
     (key: number, why: unknown) => {
@@ -269,8 +271,10 @@ export function SlideLayers({
         `[slide] ${l.spec?.url ?? ''} could not be loaded, keeping previous picture:`,
         why
       )
+      const hasReady = ls.some((x) => x.key !== key && x.ready)
       const keptPicture = ls.some((x) => x.key !== key && x.ready && x.spec !== null)
       commit(ls.filter((x) => x.key !== key))
+      if (!hasReady) shown.current?.(key, null)
       loadError.current?.(
         keptPicture
           ? 'This slide could not be shown. Keeping the previous picture. Choose another slide or re-import the deck.'
