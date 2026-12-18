@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeckFit } from '../../../shared/canvas'
 import type { Zoom } from '../../../shared/zoom'
-import { showPdfPage, showPdfZoomTile } from './pdf-page'
+import { decodeLayerImage, showPdfPage, showPdfZoomTile } from './pdf-page'
 import {
   acquirePdf,
   dropPdfPage,
@@ -24,8 +24,10 @@ interface Props {
   fit: DeckFit
   /** Active zoom on this surface (absent or 1x on unzoomed outputs like OMT/NDI). */
   zoom?: Zoom
-  /** The page is drawn (or the poster takes over): the layer can go on screen. */
+  /** The page is drawn (or the poster has decoded): the layer can go on screen. */
   onReady: () => void
+  /** Both the PDF draw and its poster fallback failed: keep the previous picture. */
+  onError?: (why: unknown) => void
 }
 
 /**
@@ -38,14 +40,26 @@ interface Props {
  * flashes or goes black. A page that cannot be drawn shows the PNG poster and logs the
  * error; the other pages stay vector.
  */
-export function PdfLayer({ url, page, poster, fit, zoom, onReady }: Props): React.JSX.Element {
+export function PdfLayer({
+  url,
+  page,
+  poster,
+  fit,
+  zoom,
+  onReady,
+  onError
+}: Props): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tileCanvas = useRef<HTMLCanvasElement>(null)
+  const posterRef = useRef<HTMLImageElement>(null)
+  const drawn = useRef(false)
   const [failed, setFailed] = useState(false)
   const ready = useRef(onReady)
+  const errorCb = useRef(onError)
   useEffect(() => {
     ready.current = onReady
+    errorCb.current = onError
   })
   const [size, setSize] = useState<{ width: number; height: number } | null>(null)
   useEffect(() => {
@@ -83,7 +97,7 @@ export function PdfLayer({ url, page, poster, fit, zoom, onReady }: Props): Reac
 
   useEffect(() => {
     const entry = held.current
-    if (!size || !entry) return
+    if (!size || !entry || failed) return
     const dpr = window.devicePixelRatio || 1
     return showPdfPage(
       {
@@ -94,17 +108,37 @@ export function PdfLayer({ url, page, poster, fit, zoom, onReady }: Props): Reac
           dst.width = src.width
           dst.height = src.height
           dst.getContext('2d')?.drawImage(src, 0, 0)
+          drawn.current = true
           setFailed(false)
           // Next page ahead, off screen; a failure there surfaces when that page is shown.
           renderPdfPage(entry, page + 1, size, fit, dpr, true).catch(() => undefined)
         },
         cancel: () => dropPdfPage(entry, page, size, fit, dpr),
-        onFailed: () => setFailed(true),
+        onFailed: () => {
+          // If a vector page is already drawn (e.g. a resize redraw failed), keep it on screen.
+          if (!drawn.current) setFailed(true)
+        },
         onReady: () => ready.current()
       },
       `${url} page ${page}`
     )
-  }, [url, page, fit, size])
+  }, [url, page, fit, size, failed])
+
+  // Wait for the fallback poster image to decode before revealing the layer; if it also fails,
+  // report the error so SlideLayers keeps the last good picture.
+  useEffect(() => {
+    if (!failed) return
+    const img = posterRef.current
+    if (!img) return
+    return decodeLayerImage(
+      img,
+      () => ready.current(),
+      (e) => {
+        console.warn(`[pdf] ${url} page ${page} poster ${poster} could not be loaded:`, e)
+        errorCb.current?.(e)
+      }
+    )
+  }, [failed, poster, url, page])
 
   const clearTile = (): void => {
     const dst = tileCanvas.current
@@ -163,7 +197,7 @@ export function PdfLayer({ url, page, poster, fit, zoom, onReady }: Props): Reac
   return (
     <div ref={box} className="pdf-box">
       {failed ? (
-        <img src={poster} alt="" draggable={false} />
+        <img ref={posterRef} src={poster} alt="" draggable={false} />
       ) : (
         <>
           <canvas ref={canvas} aria-hidden="true" />

@@ -22,6 +22,7 @@ import { TransportBar } from './TransportBar'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
+import { Alert, BANNER_PLACE } from './ui-v2/patterns/alert'
 import { StatusBadge } from './ui-v2/status-badge'
 import { ZoomControls } from './ZoomControls'
 import { ProgramZoomMinimap } from './ui-v2/bridgecast/program-zoom-toolbar'
@@ -131,6 +132,13 @@ export function Program({
   // The pointer over the picture rests out of the way (moving shows it again).
   const pointer = useIdlePointer()
   const standby = standbyCard(deck, state.index, emptyHint)
+  const [slideError, setSlideError] = useState<string | null>(null)
+  const hasStage = Boolean(shown || media)
+  const [hadStage, setHadStage] = useState(hasStage)
+  if (hadStage !== hasStage) {
+    setHadStage(hasStage)
+    if (!hasStage && slideError) setSlideError(null)
+  }
 
   return (
     <div
@@ -201,6 +209,17 @@ export function Program({
 
       <div className={cx('pgm-notices flex flex-none flex-col', compact ? 'px-3' : 'px-4')}>
         {notices}
+        {slideError && (
+          <Alert
+            tone="warning"
+            className={BANNER_PLACE}
+            data-testid="slide-load-error"
+            icon={AlertTriangle}
+            title={slideError}
+            onDismiss={() => setSlideError(null)}
+            dismissLabel="Dismiss notice"
+          />
+        )}
       </div>
 
       {/* Takes the spare height, so the rows below sit at the bottom of the dock. */}
@@ -251,6 +270,8 @@ export function Program({
                       layerClass="slide pgm-layer"
                       stream={stream}
                       zoom={zoomOn ? state.zoom : undefined}
+                      onLoadError={setSlideError}
+                      fallback={<EndCard title={standby.title} sub={standby.sub} />}
                       imgAttrs={(_key, url) => ({
                         alt:
                           url === state.kvUrl
