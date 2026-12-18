@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Zoom } from '../../../shared/zoom'
 import type { OutputMedia } from '../model'
 import type { OutputAudio } from '../output-audio'
@@ -6,6 +6,7 @@ import { layerFor, type LayerSpec } from './layers'
 import type { StreamSourceKind } from '../stream'
 import { StreamLayer } from './StreamLayer'
 import { PdfLayer } from './PdfLayer'
+import { decodeLayerImage } from './pdf-page'
 import { syncMedia, type MediaSyncState } from '../media-sync'
 
 /** Crossfade length for a 'fade' transition (spec: 250 ms); the CSS animations match. */
@@ -69,6 +70,10 @@ interface Props {
   stream?: StreamOptions
   /** Active zoom on this surface (used by vector PDF layers to sharpen the visible region). */
   zoom?: Zoom
+  /** Called when a slide fails to load (kept old picture) or clears (null) on the next reveal. */
+  onLoadError?: (message: string | null) => void
+  /** Shown underneath until the first layer is ready (operator monitor standby card; never on outputs). */
+  fallback?: ReactNode
 }
 
 const shownOf = (l: Layer): ShownMedia =>
@@ -169,7 +174,9 @@ export function SlideLayers({
   onShown,
   onSettled,
   stream,
-  zoom
+  zoom,
+  onLoadError,
+  fallback = null
 }: Props): React.JSX.Element {
   const [layers, setLayers] = useState<Layer[]>([])
   // Mirror of `layers` so reveal/drop can compute the next list synchronously.
@@ -197,6 +204,12 @@ export function SlideLayers({
         }
       }
       for (const key of decoding.current) if (!keep.has(key)) decoding.current.delete(key)
+      for (const [key, cancel] of decodeCancels.current) {
+        if (!keep.has(key)) {
+          cancel()
+          decodeCancels.current.delete(key)
+        }
+      }
       for (const key of syncStates.current.keys()) {
         if (!keep.has(key)) syncStates.current.delete(key)
       }
@@ -212,12 +225,15 @@ export function SlideLayers({
   /** Takes this window has put on screen as video. */
   const played = useRef(new Set<number>())
   const decoding = useRef(new Set<number>())
+  const decodeCancels = useRef(new Map<number, () => void>())
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const shown = useRef(onShown)
   const settled = useRef(onSettled)
+  const loadError = useRef(onLoadError)
   useEffect(() => {
     shown.current = onShown
     settled.current = onSettled
+    loadError.current = onLoadError
   })
 
   const alive = useRef(true)
@@ -226,15 +242,47 @@ export function SlideLayers({
     const pending = timers.current
     const vids = videos.current
     const loading = pendingTimers.current
+    const cancels = decodeCancels.current
     return () => {
       alive.current = false
       pending.forEach(clearTimeout)
       loading.forEach(clearTimeout)
       loading.clear()
+      cancels.forEach((cancel) => cancel())
+      cancels.clear()
       vids.forEach((v) => release(v, audioRef.current))
       vids.clear()
     }
   }, [])
+
+  /**
+   * Drops a pending layer whose image or PDF fallback could not be loaded so the last good
+   * picture stays on screen, and reports the failure to the operator. When no earlier layer
+   * is ready yet, still signals `onShown(key, null)` so an output window reports ready
+   * instead of staying hidden over the desktop.
+   */
+  const failLoad = useCallback(
+    (key: number, why: unknown) => {
+      if (!alive.current) return
+      const ls = current.current
+      const l = ls.find((x) => x.key === key)
+      if (!l || l.ready) return
+      console.warn(
+        `[slide] ${l.spec?.url ?? ''} could not be loaded, keeping previous picture:`,
+        why
+      )
+      const hasReady = ls.some((x) => x.key !== key && x.ready)
+      const keptPicture = ls.some((x) => x.key !== key && x.ready && x.spec !== null)
+      commit(ls.filter((x) => x.key !== key))
+      if (!hasReady) shown.current?.(key, null)
+      loadError.current?.(
+        keptPicture
+          ? 'This slide could not be shown. Keeping the previous picture. Choose another slide or re-import the deck.'
+          : 'This slide could not be shown. Choose another slide or re-import the deck.'
+      )
+    },
+    [commit]
+  )
 
   /** Marks a video layer as failed: it shows (and is revealed with) its poster. */
   const fail = useCallback(
@@ -274,6 +322,7 @@ export function SlideLayers({
       const prev = below[below.length - 1]
       const layer = { ...ls[i], ready: true }
       commit([...(prev ? [{ ...prev, fade: false }] : []), layer, ...ls.slice(i + 1)])
+      loadError.current?.(null)
       const v = videos.current.get(key)
       let covers = Promise.resolve()
       if (layer.spec?.kind === 'video' && !layer.failed && v) {
@@ -355,15 +404,22 @@ export function SlideLayers({
     if (spec === null) reveal(key)
   }, [mediaKey, fade, reveal, commit, fail, syncState])
 
-  /** Decodes the layer's own <img> (a preload elsewhere does not help this element). */
+  /** Decodes the layer's own <img>; a failed image keeps the last good picture instead of black. */
   const decode = (key: number) => (img: HTMLImageElement | null) => {
     if (!img || decoding.current.has(key)) return
     decoding.current.add(key)
-    // A broken image must still replace the old slide; it then shows as black.
-    void img
-      .decode()
-      .catch(() => undefined)
-      .then(() => reveal(key))
+    const cancel = decodeLayerImage(
+      img,
+      () => {
+        decodeCancels.current.delete(key)
+        reveal(key)
+      },
+      (e) => {
+        decodeCancels.current.delete(key)
+        failLoad(key, e)
+      }
+    )
+    decodeCancels.current.set(key, cancel)
   }
 
   // The sink each video element was last routed to (a new element is on the default).
@@ -426,8 +482,11 @@ export function SlideLayers({
     armPending(key)
   }
 
+  const hasReady = layers.some((l) => l.ready)
+
   return (
     <>
+      {!hasReady && fallback}
       {layers.map((l) => (
         <div
           key={l.key}
@@ -469,6 +528,7 @@ export function SlideLayers({
               fit={l.spec.fit}
               zoom={zoom}
               onReady={() => reveal(l.key)}
+              onError={(e) => failLoad(l.key, e)}
             />
           ) : (
             l.spec &&

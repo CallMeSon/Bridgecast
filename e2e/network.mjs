@@ -5,9 +5,11 @@
 // libomt is replaced by a recording fake (PPT_OMT_FAKE=1), exposed under
 // PPT_OUTPUT_DUMP as globalThis.__pptOmt; one run without the fake checks the
 // missing-library path. Not imported from smoke.mjs.
+import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
@@ -608,7 +610,7 @@ const bothAt = (w, h, fps) => (d) =>
 const allSame = (d, id, w, h, fps) => target(d, id).formats.join() === `${w}x${h}@${fps}`
 
 async function bothScenario() {
-  const { app, win, errors } = await launch({ PPT_OMT_FAKE: '1', PPT_NDI_FAKE: '1' })
+  const { app, win, userData, errors } = await launch({ PPT_OMT_FAKE: '1', PPT_NDI_FAKE: '1' })
   try {
     await win.click('.newbtn')
     await win.fill('[data-testid=new-event-name]', 'Both Event')
@@ -722,6 +724,41 @@ async function bothScenario() {
     await win.evaluate((id) => window.api.setEventCanvas(id, null), sess.eventId)
     await waitNet(app, bothAt(1920, 1080, 60), 'canvas back to 1920x1080 on both')
 
+    // ---- broken slide image never turns OMT or NDI black
+    {
+      const decks = await win.evaluate((id) => window.api.listDecks(id), sess.eventId)
+      const sample = decks[0]
+      await win.evaluate(
+        ([e, d]) => window.api.setDeckPlayback(e, d, 'images'),
+        [sess.eventId, sample.id]
+      )
+      await waitNet(
+        app,
+        (d) =>
+          target(d, 'omt')?.lastPx &&
+          isWhitePx(target(d, 'omt').lastPx) &&
+          target(d, 'ndi')?.lastPx &&
+          isWhitePx(target(d, 'ndi').lastPx),
+        'slide 1 white on both OMT and NDI before corrupting slide 2'
+      )
+      fs.writeFileSync(path.join(userData, 'decks', sample.id, '003.png'), 'not a valid png')
+      const beforeBroken = await dbg(app)
+      await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 2 }))
+      await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+      await sleep(500)
+      const afterBroken = await dbg(app)
+      const netBroken = await net(app)
+      check(
+        afterBroken.frames.blackAfterContent === beforeBroken.frames.blackAfterContent &&
+          isWhitePx(target(netBroken, 'omt').lastPx) &&
+          isWhitePx(target(netBroken, 'ndi').lastPx),
+        'broken slide image keeps previous picture on OMT and NDI (no black frame)'
+      )
+      await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 1 }))
+      await win.getByTestId('slide-load-error').waitFor({ state: 'detached', timeout: 5000 })
+      check(true, 'moving to a valid slide after a broken image clears the operator alert')
+    }
+
     // ---- both off: window and worker gone
     await setOmt(win, { ...OMT_ON, enabled: false })
     await setNdi(win, NDI_OFF)
@@ -732,6 +769,46 @@ async function bothScenario() {
     )
     check(!off.windowExists && !off.workerAlive, 'both off: no window and no worker')
     check((await omtWindows(app)) === 0, 'both off: no OMT BrowserWindow left')
+
+    // ---- starting OMT while a broken slide is on air still reports ready and leaves the "not ready" state
+    await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 2 }))
+    await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+    await setOmt(win, OMT_ON)
+    const omtBrokenReady = await waitDbg(
+      app,
+      (d) => d.ready && d.sending && d.status.state === 'running',
+      'OMT becomes ready when started while a broken slide is on air',
+      8000
+    )
+    check(
+      omtBrokenReady.ready && omtBrokenReady.sending,
+      'starting OMT while a broken slide is on air still reports ready'
+    )
+    const omtBrokenPx = await waitNet(
+      app,
+      (d) => target(d, 'omt')?.lastPx && isBlackPx(target(d, 'omt').lastPx),
+      'OMT sends clean black with no broken-image icon on a broken first slide',
+      8000
+    )
+    check(
+      isBlackPx(target(omtBrokenPx, 'omt').lastPx),
+      'OMT on a broken first slide sends clean black without a broken-image icon'
+    )
+    await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 0 }))
+    await waitNet(
+      app,
+      (d) => target(d, 'omt')?.lastPx && isWhitePx(target(d, 'omt').lastPx),
+      'OMT shows the next valid slide immediately after a broken first slide',
+      8000
+    )
+    check(true, 'OMT shows a valid slide taken after starting on a broken slide')
+    await setOmt(win, { ...OMT_ON, enabled: false })
+    await waitDbg(
+      app,
+      (d) => !d.windowExists && !d.workerAlive,
+      'OMT off removes window and worker after broken-start check'
+    )
+
     check(errors.length === 0, `no page errors in the operator window ${JSON.stringify(errors)}`)
   } finally {
     await app.close().catch(() => undefined)
@@ -778,12 +855,119 @@ async function ndiMissingScenario() {
   }
 }
 
+function tinyPng([r, g, b]) {
+  const crcTable = new Uint32Array(256)
+  for (let n = 0; n < 256; n++) {
+    let c = n
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    crcTable[n] = c >>> 0
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4)
+    len.writeUInt32BE(data.length, 0)
+    const body = Buffer.concat([Buffer.from(type), data])
+    let c = 0xffffffff
+    for (const byte of body) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8)
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE((c ^ 0xffffffff) >>> 0, 0)
+    return Buffer.concat([len, body, crc])
+  }
+  const w = 16
+  const h = 9
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(w).fill([r, g, b]).flat())])
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))),
+    chunk('IEND', Buffer.alloc(0))
+  ])
+}
+
+async function pptxContentOnlyScenario() {
+  const userData = mkTmp('ppt-share-net-pptx-')
+  const frameDir = mkTmp('ppt-share-net-pptx-frames-')
+  const eventId = crypto.randomUUID()
+  const deckId = crypto.randomUUID()
+  const deckDir = path.join(userData, 'decks', deckId)
+  fs.mkdirSync(deckDir, { recursive: true })
+  fs.writeFileSync(path.join(deckDir, '001.png'), tinyPng([250, 250, 250]))
+  fs.writeFileSync(path.join(deckDir, 'original.pptx'), 'v1')
+  fs.writeFileSync(path.join(deckDir, 'source.pptx'), 'v1')
+  fs.writeFileSync(
+    path.join(deckDir, 'deck.json'),
+    JSON.stringify({
+      id: deckId,
+      name: 'Native PPTX',
+      source: 'pptx',
+      playback: 'native',
+      width: 1920,
+      height: 1080,
+      slides: [{ file: '001.png', notes: '' }]
+    })
+  )
+  fs.writeFileSync(
+    path.join(userData, 'events.json'),
+    JSON.stringify([{ id: eventId, name: 'PPTX Crop Event', deckIds: [deckId] }])
+  )
+  const app = await launchElectron({
+    env: {
+      PPT_SHARE_USER_DATA: userData,
+      PPT_OUTPUT_DUMP: frameDir,
+      PPT_SKIP_HOME: '1',
+      PPT_OMT_FAKE: '1',
+      PPT_NDI_FAKE: '1',
+      PPT_ENGINE_FAKE: '1',
+      ELECTRON_RENDERER_URL: ''
+    }
+  })
+  await installConsoleGuard(app)
+  try {
+    const win = await app.firstWindow()
+    await win.waitForSelector('.app')
+    await win.evaluate(
+      (id) => window.api.setEventCanvas(id, { width: 3840, height: 1080 }),
+      eventId
+    )
+    await win.evaluate(() => window.api.setNetworkContentOnly(true))
+    await win.evaluate((d) => window.api.dispatch({ type: 'selectDeck', deckId: d }), deckId)
+    await setOmt(win, OMT_ON)
+    await setNdi(win, NDI_ON)
+    const cropped = await waitNet(
+      app,
+      bothAt(1920, 1080, 30),
+      'Send content only on a native PowerPoint deck crops 3840x1080 canvas to 1920x1080'
+    )
+    check(
+      allSame(cropped, 'omt', 1920, 1080, 30) && allSame(cropped, 'ndi', 1920, 1080, 30),
+      'Send content only on a native PowerPoint deck sends 1920x1080 without black bars'
+    )
+    await win.evaluate(() => window.api.setNetworkContentOnly(false))
+    const full = await waitNet(
+      app,
+      bothAt(3840, 1080, 30),
+      'Send content only off sends whole 3840x1080 canvas for native PowerPoint deck'
+    )
+    check(
+      allSame(full, 'omt', 3840, 1080, 30) && allSame(full, 'ndi', 3840, 1080, 30),
+      'Send content only off sends the whole 3840x1080 canvas for a native PowerPoint deck'
+    )
+  } finally {
+    await app.close().catch(() => undefined)
+  }
+}
+
 // ---------------------------------------------------------------- run
 try {
   buildChecks()
   await fakeScenario()
   await missingLibraryScenario()
   await bothScenario()
+  await pptxContentOnlyScenario()
   await ndiMissingScenario()
   console.log('all OMT end-to-end checks passed')
 } catch (e) {

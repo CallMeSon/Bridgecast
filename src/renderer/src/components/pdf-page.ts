@@ -8,13 +8,36 @@ export interface PdfPageHooks {
   /** Draws the page (and renders the next one ahead). */
   render: () => Promise<HTMLCanvasElement>
   onDrawn: (src: HTMLCanvasElement) => void
-  /** The page cannot be drawn: show the poster. */
+  /** The page cannot be drawn: caller loads the poster before calling onReady. */
   onFailed: (why: unknown) => void
-  /** Fires once, when the page is drawn or the poster takes over. */
+  /** Fires once, when the page is drawn. */
   onReady: () => void
   /** The draw is no longer wanted before it finished (the layer went away or resized). */
   cancel?: () => void
   log?: (msg: string, why?: unknown) => void
+}
+
+/**
+ * Decodes an image element and reports the outcome only while still active.
+ * Returns a cancel function for unmount or superseded loads.
+ */
+export function decodeLayerImage(
+  img: { decode(): Promise<void> },
+  onLoaded: () => void,
+  onFailed: (why: unknown) => void
+): () => void {
+  let live = true
+  void img.decode().then(
+    () => {
+      if (live) onLoaded()
+    },
+    (e: unknown) => {
+      if (live) onFailed(e)
+    }
+  )
+  return () => {
+    live = false
+  }
 }
 
 /** Runs one page draw for a layer; the returned function cancels it (the layer went away). */
@@ -22,29 +45,25 @@ export function showPdfPage(h: PdfPageHooks, label: string): () => void {
   const log = h.log ?? ((m, w) => console.error(m, w))
   let live = true
   let settled = false
-  let signalled = false
-  const signal = (): void => {
-    if (signalled) return
-    signalled = true
-    h.onReady()
-  }
+  let done = false
   const giveUp = setTimeout(() => {
-    if (!live || signalled) return
+    if (!live || done) return
+    done = true
     log(`[pdf] ${label} took over ${PDF_PENDING_MS} ms, showing its poster`)
     h.onFailed('timeout')
-    signal()
   }, PDF_PENDING_MS)
   h.render()
     .then((src) => {
-      if (!live) return
+      if (!live || done) return
+      done = true
       h.onDrawn(src)
-      signal()
+      h.onReady()
     })
     .catch((e: unknown) => {
-      if (!live) return
+      if (!live || done) return
+      done = true
       log(`[pdf] ${label} could not be drawn, showing its poster:`, e)
       h.onFailed(e)
-      signal()
     })
     .finally(() => {
       settled = true

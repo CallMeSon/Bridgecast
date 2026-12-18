@@ -1927,9 +1927,10 @@ function createSlideShow(
  * PPT_NDI_FAKE=missing simulates an absent NDI runtime.
  */
 /**
- * The part of the Canvas the network outputs send. Only an image or PDF slide of a Fit deck
- * is cut to its own rectangle (no black bars). KV, Black, web pages, streams, the native
- * slideshow and video slides send the whole Canvas, as does everything when the setting is off.
+ * The part of the Canvas the network outputs send. Slides of a Fit deck (PowerPoint, including
+ * native slideshow, PDF, folder or image) are cut to their own rectangle (no black bars). KV,
+ * Black, web pages and video slides send the whole Canvas, as does everything when the setting
+ * is off.
  */
 function sendRectOf(lib: Library, sendContentOnly: boolean, s: ProgramState): ContentRect {
   const whole = contentRect(s.canvas, null, 'fit')

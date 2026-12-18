@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { PDF_PENDING_MS, ZOOM_SETTLE_MS, showPdfPage, showPdfZoomTile } from './pdf-page'
+import {
+  PDF_PENDING_MS,
+  ZOOM_SETTLE_MS,
+  decodeLayerImage,
+  showPdfPage,
+  showPdfZoomTile
+} from './pdf-page'
 
 const canvas = { width: 10, height: 10 } as HTMLCanvasElement
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
@@ -21,14 +27,14 @@ function hooks(render: () => Promise<HTMLCanvasElement>): {
 }
 
 describe('showPdfPage', () => {
-  it('an unrenderable page: poster (onFailed), error logged, ready once; the next page stays vector', async () => {
+  it('an unrenderable page: calls onFailed without onReady so the layer waits for the poster to decode; the next page stays vector', async () => {
     const bad = hooks(() => Promise.reject(new Error('bad page')))
     showPdfPage(bad, 'deck page 2')
     await flush()
     expect(bad.onFailed).toHaveBeenCalledTimes(1)
     expect(bad.onDrawn).not.toHaveBeenCalled()
     expect(bad.log).toHaveBeenCalledTimes(1)
-    expect(bad.onReady).toHaveBeenCalledTimes(1)
+    expect(bad.onReady).not.toHaveBeenCalled()
 
     const good = hooks(() => Promise.resolve(canvas))
     showPdfPage(good, 'deck page 3')
@@ -42,12 +48,18 @@ describe('showPdfPage', () => {
   describe('timeout and cancel', () => {
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
-    it('a page that never draws falls back to the poster after the pending time', async () => {
-      const h = hooks(() => new Promise(() => undefined))
+    it('a page that never draws falls back to the poster without revealing before the poster loads', async () => {
+      let finishLate: (c: HTMLCanvasElement) => void = () => undefined
+      const h = hooks(() => new Promise((r) => (finishLate = r)))
       showPdfPage(h, 'x')
       await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
       expect(h.onFailed).toHaveBeenCalledTimes(1)
-      expect(h.onReady).toHaveBeenCalledTimes(1)
+      expect(h.onReady).not.toHaveBeenCalled()
+      // A late draw after timing out must not draw or reveal over the poster path.
+      finishLate(canvas)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.onDrawn).not.toHaveBeenCalled()
+      expect(h.onReady).not.toHaveBeenCalled()
     })
     it('a cancelled draw reports nothing', async () => {
       const h = hooks(() => Promise.reject(new Error('x')))
@@ -170,5 +182,46 @@ describe('showPdfZoomTile (issue #96)', () => {
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(onDrawn).not.toHaveBeenCalled()
     expect(log).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('decodeLayerImage', () => {
+  it('calls onLoaded when decode resolves and never onFailed', async () => {
+    const onLoaded = vi.fn()
+    const onFailed = vi.fn()
+    decodeLayerImage({ decode: () => Promise.resolve() }, onLoaded, onFailed)
+    await flush()
+    expect(onLoaded).toHaveBeenCalledTimes(1)
+    expect(onFailed).not.toHaveBeenCalled()
+  })
+
+  it('calls onFailed when decode rejects and never onLoaded', async () => {
+    const onLoaded = vi.fn()
+    const onFailed = vi.fn()
+    const err = new Error('corrupt image')
+    decodeLayerImage({ decode: () => Promise.reject(err) }, onLoaded, onFailed)
+    await flush()
+    expect(onLoaded).not.toHaveBeenCalled()
+    expect(onFailed).toHaveBeenCalledWith(err)
+  })
+
+  it('ignores both resolve and reject after cancel', async () => {
+    let ok: () => void = () => undefined
+    let bad: (e: unknown) => void = () => undefined
+    const onLoaded = vi.fn()
+    const onFailed = vi.fn()
+    const c1 = decodeLayerImage({ decode: () => new Promise((r) => (ok = r)) }, onLoaded, onFailed)
+    const c2 = decodeLayerImage(
+      { decode: () => new Promise((_r, j) => (bad = j)) },
+      onLoaded,
+      onFailed
+    )
+    c1()
+    c2()
+    ok()
+    bad(new Error('late'))
+    await flush()
+    expect(onLoaded).not.toHaveBeenCalled()
+    expect(onFailed).not.toHaveBeenCalled()
   })
 })
