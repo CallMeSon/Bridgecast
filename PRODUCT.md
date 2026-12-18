@@ -1,7 +1,7 @@
 # Product
 
 Name: Bridgecast. Tagline: From slide to screen, live. Brand and voice: `docs/brand/`.
-Version at writing: 0.4.1. Per-feature behaviour lives in [`FEATURES.md`](FEATURES.md); this file
+Version at writing: 0.6.0. Per-feature behaviour lives in [`FEATURES.md`](FEATURES.md); this file
 says who the product is for, what it must never do, what is in and out of scope, and the rules
 every screen follows.
 
@@ -47,14 +47,18 @@ the wrong deck.
   window with keys or a clicker.
 - **Never on screen** (hard rules, guarded by tests where possible): the desktop, a black flash,
   a wrong slide, the next speaker's deck by accident, an error page, the operator's own display.
+- A slide that fails to load or draw never turns the output black: the last good picture stays
+  (the Standby card if there is none), the operator console shows an alert and the output logs a
+  console warning.
 - The operator always knows what is on air and what Next will do.
 
 ## Positioning
 
 - Not "PowerPoint on a second screen": Bridgecast owns the Program output and behaves like a
   broadcast program bus: tally LIVE / FROZEN / BLACK / KV / STANDBY, Cut or Fade, Freeze as a
-  preview, a key visual hold image. Preview is a switch that browses slides without touching the
-  output; it is not a second bus.
+  preview, a key visual hold image. Preview is a switch in the Decks panel (Live / Preview) that
+  browses slides without touching the output; "Put live" sends the previewed slide to air. It is
+  not a second bus.
 - Offline by default. A web deck is the only part of a show that needs the network, and it is
   guarded by a ready gate before air and HOLD while live.
 - Free, shared with other operators. Not sold.
@@ -65,14 +69,33 @@ In scope (details per feature in `FEATURES.md`):
 
 - Events: create, open in tabs, Home browser, archive, **rename and delete (to build, decided
   2026-12-08)**, per-event canvas and outputs.
-- Decks: import PPTX/PPT/PDF/video/image, web pages, sections, reorder by drag or Alt+Up/Down,
+- Decks: import PPTX/PPT/PDF/video/image (drop files on the Decks panel; the Key visual block is
+  its own drop target; a non-fatal import warning shows once on the deck), web pages, sections, reorder by drag or Alt+Up/Down,
   Native / Vector / Still playback, Edit in PowerPoint and Revert.
-- Show control: Next/Prev, Freeze, Black (with Undo), KV, Off air, deck and section jumps, auto
-  advance, clicker keys in the background.
-- Outputs: HDMI, OMT, NDI, canvas size, Fit / Fill / Stretch, sound routing, deck and master
+- Show control: Next/Prev, Freeze (icon-only button), Black (with Undo), KV, Off air, deck and
+  section jumps, auto advance, clicker keys in the background.
+- Preview: a Live / Preview switch in the Decks panel. In Preview, Decks and the Slide strip pick
+  a slide to look at, Info shows the audience picture with Prev and Next, and "Put live" takes
+  the previewed slide to air. Nothing in Preview reaches an output.
+- Outputs: HDMI, OMT, NDI, canvas size (Full HD default; 2K QHD, 4K UHD, HD, Match HDMI display,
+  Custom; a change shows on Program at once while nothing is on air), "Send content only" (OMT and
+  NDI send a PowerPoint deck without black bars), Fit / Fill / Stretch, sound routing, deck and master
   volume, audio mixer and meter, monitor device.
-- Workspace: dockable panels, layout presets and saved layouts, pop-out windows, program zoom,
+- Workspace: dockable panels (Program, Decks, Slide strip, Info, Deck settings, Notes, Audio; each
+  keeps working at any sensible size), layout presets and saved layouts, pop-out windows, program
+  zoom (sharp redraw for PDF and static PowerPoint slides on HDMI and the monitor),
   light/dark theme, accent colour, reduce motion, first-run tour, auto-update.
+
+Known limits (true today):
+
+- Preview shows still pictures only: a video slide shows its poster, an animated PowerPoint slide
+  its picture, a web deck its snapshot. No sound, no animation, no live page.
+- OMT and NDI stay unzoomed when the Program monitor is zoomed.
+- PowerPoint decks play their own sound; Bridgecast's sound controls stay off for them.
+- PowerPoint decks on Linux (LibreOffice) are parked: no new work, not field-checked.
+- Windows-only behaviour (native PowerPoint, NDI, WebView2, exclusive clicker keys, auto-update,
+  pop-out windows) is often unverified on a real show PC; `docs/test-checklist.md` lists the
+  field checks.
 
 Non-goals (will not be built unless this file changes):
 
@@ -91,6 +114,8 @@ Non-goals (will not be built unless this file changes):
 - Keys: Space / Right / Down / PageDown = Next; Left / Up / PageUp = Prev; F = Freeze; B or "." =
   Black; K = KV; N / Shift+N = next / previous section; D / Shift+D = next / previous deck. On a live
   web page Next/Prev go to the page; D, Shift+D, N, Shift+N, B and K leave it.
+  In Preview, Space, the arrows, D and N move the preview; PageDown and PageUp, B, ".", K and F
+  still act on the show.
 - Venue: dark room, time pressure, HDMI that can disappear mid-show, sometimes no internet.
 
 ## Cross-app UX rules
