@@ -22,6 +22,7 @@ import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { launchElectron } from './launch.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+import { evidenceRecorderSrc, formatBlackFrameEvidence } from './frames.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const tmpDirs = []
@@ -75,6 +76,34 @@ function png([r, g, b]) {
     chunk('IEND', Buffer.alloc(0))
   ])
 }
+/** A large 3840x2160 PNG near `rgb` with per-pixel variation so decoding takes measurable time. */
+function heavyPng([r, g, b]) {
+  const w = 3840
+  const h = 2160
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(w, 0)
+  ihdr.writeUInt32BE(h, 4)
+  ihdr[8] = 8
+  ihdr[9] = 2
+  const raw = Buffer.alloc((w * 3 + 1) * h)
+  for (let y = 0; y < h; y++) {
+    let off = y * (w * 3 + 1)
+    raw[off++] = 0
+    for (let x = 0; x < w; x++) {
+      const n = (x * 13 + y * 29 + (x ^ y)) & 15
+      raw[off++] = Math.min(255, r + n)
+      raw[off++] = Math.min(255, g + n)
+      raw[off++] = Math.min(255, b + n)
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', zlib.deflateSync(raw, { level: 1 })),
+    chunk('IEND', Buffer.alloc(0))
+  ])
+}
+
 const RED = [220, 40, 40]
 const GREEN = [40, 200, 60]
 const BLUE = [40, 80, 220]
@@ -85,7 +114,9 @@ function seed(userData) {
     native: crypto.randomUUID(),
     native2: crypto.randomUUID(),
     vector: crypto.randomUUID(),
-    broken: crypto.randomUUID()
+    broken: crypto.randomUUID(),
+    brokenImg: crypto.randomUUID(),
+    brokenFirst: crypto.randomUUID()
   }
   const mk = (id, name, source, playback, slides, files) => {
     const dir = path.join(userData, 'decks', id)
@@ -108,8 +139,16 @@ function seed(userData) {
   mk(ids.vector, 'Vector', 'pdf', 'vector', [slide(0), slide(1), slide(2)], {
     'source.pdf': fs.readFileSync(path.join(root, 'fixtures/sample.pdf'))
   })
-  mk(ids.broken, 'Broken PDF', 'pdf', 'vector', [slide(0), slide(1), slide(2)], {
-    'source.pdf': 'this is not a pdf'
+  mk(ids.broken, 'Broken PDF', 'pdf', 'vector', [slide(0), slide(1), slide(2), slide(3)], {
+    'source.pdf': 'this is not a pdf',
+    '003.png': 'not a valid png',
+    '004.png': heavyPng(GREEN)
+  })
+  mk(ids.brokenImg, 'Broken Image', 'image', 'images', [slide(0), slide(1), slide(2)], {
+    '002.png': 'not a valid png'
+  })
+  mk(ids.brokenFirst, 'Broken First', 'image', 'images', [slide(0)], {
+    '001.png': 'not a valid png'
   })
   const eventId = crypto.randomUUID()
   fs.writeFileSync(
@@ -118,7 +157,7 @@ function seed(userData) {
       {
         id: eventId,
         name: 'Native Event',
-        deckIds: [ids.native, ids.native2, ids.vector, ids.broken]
+        deckIds: [ids.native, ids.native2, ids.vector, ids.broken, ids.brokenImg, ids.brokenFirst]
       }
     ])
   )
@@ -380,7 +419,40 @@ async function main() {
     h = await waitHdmi(app, (x) => top(x).canvas === true, 'a canvas layer', 15_000)
     check(top(h).canvas && !top(h).poster, 'a vector deck renders a <canvas> layer on the output')
 
-    // ---- a broken source.pdf falls back to that slide's PNG
+    // ---- a broken source.pdf falls back to that slide's PNG without a black frame
+    const recordNoBlack = async (action) => {
+      const ms = 900
+      const opP = win.evaluate(evidenceRecorderSrc('.screen .pgm-layer', ms, 'Program'))
+      const hdmiP = app.evaluate(
+        ({ BrowserWindow }, [title, src]) =>
+          BrowserWindow.getAllWindows()
+            .find((w) => !w.isDestroyed() && w.getTitle() === title)
+            .webContents.executeJavaScript(src),
+        [HDMI_TITLE, evidenceRecorderSrc('.output-layer', ms, 'HDMI')]
+      )
+      await sleep(100)
+      await action()
+      const [op, out] = await Promise.all([opP, hdmiP])
+      const ok =
+        op.total > 10 &&
+        op.blackFrames.length === 0 &&
+        out.total > 10 &&
+        out.blackFrames.length === 0
+      const details = ok ? '' : `\n${formatBlackFrameEvidence([op, out])}`
+      return {
+        ok,
+        info: `(Program ${op.total} frames, min ${op.min}; HDMI ${out.total} frames, min ${out.min})${details}`
+      }
+    }
+    const hdmiText = () =>
+      app.evaluate(
+        ({ BrowserWindow }, title) =>
+          BrowserWindow.getAllWindows()
+            .find((w) => !w.isDestroyed() && w.getTitle() === title)
+            .webContents.executeJavaScript('document.body.innerText.trim()'),
+        HDMI_TITLE
+      )
+
     st = await dispatch(win, { type: 'selectDeck', deckId: ids.broken })
     check(st.shown?.deckId === ids.broken, 'the broken PDF deck goes live')
     h = await waitHdmi(
@@ -390,9 +462,71 @@ async function main() {
       15_000
     )
     check(true, 'a broken source.pdf shows the slide PNG (not black)')
-    st = await dispatch(win, { type: 'next' })
-    h = await waitHdmi(app, (x) => near(x.px, GREEN) && top(x).poster === true, 'slide 2 PNG')
+    let nb = await recordNoBlack(() => dispatch(win, { type: 'goto', index: 3 }))
+    check(
+      nb.ok,
+      `broken PDF page waits for heavy poster PNG before revealing (no black frame) ${nb.info}`
+    )
+    h = await waitHdmi(app, (x) => near(x.px, GREEN) && top(x).poster === true, 'slide 4 PNG')
     check(true, 'the next page of the broken PDF also shows its PNG')
+
+    // ---- a broken source.pdf whose poster ALSO fails keeps the previous picture and alerts the operator
+    nb = await recordNoBlack(() => dispatch(win, { type: 'goto', index: 2 }))
+    check(
+      nb.ok,
+      `broken PDF page with broken poster keeps the previous picture (no black frame) ${nb.info}`
+    )
+    h = await waitHdmi(app, (x) => near(x.px, GREEN), 'slide 4 stays on HDMI')
+    check(near(h.px, GREEN), 'broken PDF page with broken poster keeps slide 4 on HDMI')
+    await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+    check(
+      (await win.getByTestId('slide-load-error').getAttribute('role')) === 'alert' &&
+        (await win.getByTestId('slide-load-error').textContent()).includes('could not be shown'),
+      'broken PDF + broken poster shows an operator alert'
+    )
+    check((await hdmiText()) === '', 'HDMI output never shows the slide-load alert text')
+
+    // ---- a broken slide image keeps the last good picture and alerts the operator
+    st = await dispatch(win, { type: 'selectDeck', deckId: ids.brokenImg })
+    h = await waitHdmi(app, (x) => near(x.px, RED), 'broken-image deck slide 1 RED')
+    await win.getByTestId('slide-load-error').waitFor({ state: 'detached', timeout: 5000 })
+    check(true, 'moving to a working slide clears the slide-load alert')
+    nb = await recordNoBlack(() => dispatch(win, { type: 'next' }))
+    check(nb.ok, `broken slide image keeps the previous picture (no black frame) ${nb.info}`)
+    h = await waitHdmi(app, (x) => near(x.px, RED), 'slide 1 RED stays on HDMI')
+    check(near(h.px, RED), 'broken slide image keeps slide 1 on HDMI')
+    await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+    check(
+      (await win.getByTestId('slide-load-error').textContent()).includes(
+        'Keeping the previous picture'
+      ),
+      'broken slide image alerts the operator that the previous picture is kept'
+    )
+    check((await hdmiText()) === '', 'HDMI output never shows alert text on a broken image')
+    await dispatch(win, { type: 'next' })
+    h = await waitHdmi(app, (x) => near(x.px, BLUE), 'slide 3 BLUE shows on HDMI')
+    await win.getByTestId('slide-load-error').waitFor({ state: 'detached', timeout: 5000 })
+    check(
+      near(h.px, BLUE),
+      'advancing past a broken image shows the next valid slide and clears the alert'
+    )
+
+    // ---- first slide after STANDBY fails (no earlier picture): Program keeps Standby card, operator alerted
+    await dispatch(win, { type: 'offAir' })
+    await win.locator('.screen .end').waitFor({ timeout: 5000 })
+    await dispatch(win, { type: 'selectDeck', deckId: ids.brokenFirst })
+    await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
+    check(
+      (await win.locator('.screen .end').count()) === 1,
+      'broken first slide after STANDBY keeps the Standby card on Program (not black)'
+    )
+    check((await hdmiText()) === '', 'HDMI output shows no alert text after a broken first slide')
+
+    // ---- Black still works cleanly after a failed slide and clears the alert
+    await dispatch(win, { type: 'toggleBlack' })
+    await win.getByTestId('slide-load-error').waitFor({ state: 'detached', timeout: 5000 })
+    h = await waitHdmi(app, (x) => Math.max(...x.px) <= 8, 'Black turns HDMI black')
+    check(Math.max(...h.px) <= 8, 'Black works after a failed slide and clears the alert')
 
     check(errors.length === 0, `no page errors in the operator window ${JSON.stringify(errors)}`)
   } finally {

@@ -111,6 +111,7 @@
   - AC-016.16 Given the source name, then it is 1–64 printable characters (an empty name becomes "Bridgecast"), receivers list it, and the address can be copied. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.17 Given OMT is turned on for the first time on Windows, then the firewall asks to allow Bridgecast. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
+  - AC-016.19 Given "Send content only" is on and a 16:9 PowerPoint deck plays on a 3840×1080 canvas, then OMT and NDI send the 1920×1080 slide rectangle without black bars; when off, they send the whole 3840×1080 canvas. [auto: network › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
   - src/main/omt/sender.test.ts
@@ -119,6 +120,7 @@
   - e2e/network.mjs › "OMT frames reach the sender and turn non-black after output:ready"
   - e2e/network.mjs › "after the renderer crash the sender keeps sending"
   - e2e/network.mjs › "OMT reports an error without its library"
+  - e2e/network.mjs › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"
 - Manual: docs/test-checklist.md › "Output OMT (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 
