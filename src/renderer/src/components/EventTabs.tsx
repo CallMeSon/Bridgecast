@@ -90,6 +90,31 @@ export function EventTabs({
     return () => ro.disconnect()
   }, [selected, ids.length, airEvent, airState])
 
+  // The room the list may use: its own width plus the header's free space. CSS cannot cap the
+  // on-air tab by a percent of the list, as that width depends on the tab and collapses it.
+  useEffect(() => {
+    const el = list.current
+    const root = el?.parentElement
+    const header = root?.parentElement
+    if (!el || !root || !header) return
+    const room = (): void => {
+      // Header width minus its other children, gaps and padding, minus this row's non-list parts.
+      const cs = getComputedStyle(header)
+      const kids = Array.from(header.children)
+      const others = kids.reduce((n, k) => (k === root ? n : n + k.getBoundingClientRect().width), 0)
+      const gaps = (parseFloat(cs.columnGap) || 0) * (kids.length - 1)
+      const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
+      const chrome = root.getBoundingClientRect().width - el.getBoundingClientRect().width
+      const free = header.clientWidth - pad - gaps - others - chrome
+      el.style.setProperty('--tabs-room', `${Math.max(0, Math.round(free))}px`)
+    }
+    room()
+    const ro = new ResizeObserver(room)
+    ro.observe(header)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [ids.length, overflowing, compact])
+
   // The All open events button appears while any tab is cut off by the list's edges.
   useEffect(() => {
     const el = list.current
@@ -202,7 +227,7 @@ export function EventTabs({
                 <button
                   type="button"
                   role="tab"
-                  className="otab-main gap-1.5 px-2 text-sm font-medium"
+                  className="otab-main gap-2 px-2 text-sm font-medium"
                   aria-selected={isSel}
                   aria-label={live ? `${ev.name}, on air` : ev.name}
                   tabIndex={isStop ? 0 : -1}
