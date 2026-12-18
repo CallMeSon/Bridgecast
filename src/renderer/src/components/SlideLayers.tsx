@@ -3,28 +3,24 @@ import type { Zoom } from '../../../shared/zoom'
 import type { OutputMedia } from '../model'
 import type { OutputAudio } from '../output-audio'
 import { layerFor, type LayerSpec } from './layers'
+import {
+  FADE_MS,
+  hasReadyLayer,
+  initialLayerReveal,
+  nextSettleAt,
+  stepLayerReveal,
+  type Layer,
+  type LayerRevealEvent,
+  type LayerRevealState,
+  type ShownMedia
+} from './layer-reveal'
 import type { StreamSourceKind } from '../stream'
 import { StreamLayer } from './StreamLayer'
 import { PdfLayer } from './PdfLayer'
 import { decodeLayerImage } from './pdf-page'
 import { syncMedia, type MediaSyncState } from '../media-sync'
 
-/** Crossfade length for a 'fade' transition (spec: 250 ms); the CSS animations match. */
-export const FADE_MS = 250
-
-interface Layer {
-  key: number
-  /** null = black (no image). */
-  spec: LayerSpec | null
-  fade: boolean
-  /** Its first frame is ready (image decoded, video loaded), so it can go on screen without a black frame. */
-  ready: boolean
-  /** A video that failed to load or play: the layer shows its poster instead. */
-  failed?: boolean
-}
-
-/** What a layer actually puts on screen (a failed video shows its poster image). */
-export type ShownMedia = { kind: 'image' | 'video'; url: string } | null
+export { FADE_MS, type ShownMedia }
 
 /** How this window captures stream layers (web deck pages) and what it reports. */
 export interface StreamOptions {
@@ -75,15 +71,6 @@ interface Props {
   /** Shown underneath until the first layer is ready (operator monitor standby card; never on outputs). */
   fallback?: ReactNode
 }
-
-const shownOf = (l: Layer): ShownMedia =>
-  !l.spec
-    ? null
-    : l.spec.kind === 'stream'
-      ? { kind: 'video', url: l.spec.poster ?? l.spec.url }
-      : l.spec.kind === 'video' && !l.failed
-        ? { kind: 'video', url: l.spec.url }
-        : { kind: 'image', url: l.spec.poster ?? l.spec.url }
 
 const DEFAULT_CANVAS = { width: 1920, height: 1080 }
 const streamCb =
@@ -178,9 +165,8 @@ export function SlideLayers({
   onLoadError,
   fallback = null
 }: Props): React.JSX.Element {
-  const [layers, setLayers] = useState<Layer[]>([])
-  // Mirror of `layers` so reveal/drop can compute the next list synchronously.
-  const current = useRef<Layer[]>([])
+  const revealState = useRef<LayerRevealState>(initialLayerReveal())
+  const [layers, setLayers] = useState<readonly Layer[]>([])
   const videos = useRef(new Map<number, HTMLVideoElement>())
   const audioRef = useRef(audio)
   useEffect(() => {
@@ -193,40 +179,11 @@ export function SlideLayers({
     if (t !== undefined) clearTimeout(t)
     pendingTimers.current.delete(key)
   }, [])
-  const commit = useCallback(
-    (next: Layer[]) => {
-      // Videos of removed layers are stopped first (never heard or seen again).
-      const keep = new Set(next.map((l) => l.key))
-      for (const [key, v] of videos.current) {
-        if (!keep.has(key)) {
-          release(v, audioRef.current)
-          videos.current.delete(key)
-        }
-      }
-      for (const key of decoding.current) if (!keep.has(key)) decoding.current.delete(key)
-      for (const [key, cancel] of decodeCancels.current) {
-        if (!keep.has(key)) {
-          cancel()
-          decodeCancels.current.delete(key)
-        }
-      }
-      for (const key of syncStates.current.keys()) {
-        if (!keep.has(key)) syncStates.current.delete(key)
-      }
-      for (const key of [...pendingTimers.current.keys()]) if (!keep.has(key)) clearPending(key)
-      current.current = next
-      setLayers(next)
-    },
-    [clearPending]
-  )
-  const seq = useRef(0)
-  /** Id of the newest layer (undefined before the first one; null = black). */
-  const topId = useRef<string | null | undefined>(undefined)
   /** Takes this window has put on screen as video. */
   const played = useRef(new Set<number>())
   const decoding = useRef(new Set<number>())
   const decodeCancels = useRef(new Map<number, () => void>())
-  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const shown = useRef(onShown)
   const settled = useRef(onSettled)
   const loadError = useRef(onLoadError)
@@ -239,13 +196,15 @@ export function SlideLayers({
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
-    const pending = timers.current
     const vids = videos.current
     const loading = pendingTimers.current
     const cancels = decodeCancels.current
     return () => {
       alive.current = false
-      pending.forEach(clearTimeout)
+      if (settleTimer.current !== null) {
+        clearTimeout(settleTimer.current)
+        settleTimer.current = null
+      }
       loading.forEach(clearTimeout)
       loading.clear()
       cancels.forEach((cancel) => cancel())
@@ -255,53 +214,6 @@ export function SlideLayers({
     }
   }, [])
 
-  /**
-   * Drops a pending layer whose image or PDF fallback could not be loaded so the last good
-   * picture stays on screen, and reports the failure to the operator. When no earlier layer
-   * is ready yet, still signals `onShown(key, null)` so an output window reports ready
-   * instead of staying hidden over the desktop.
-   */
-  const failLoad = useCallback(
-    (key: number, why: unknown) => {
-      if (!alive.current) return
-      const ls = current.current
-      const l = ls.find((x) => x.key === key)
-      if (!l || l.ready) return
-      console.warn(
-        `[slide] ${l.spec?.url ?? ''} could not be loaded, keeping previous picture:`,
-        why
-      )
-      const hasReady = ls.some((x) => x.key !== key && x.ready)
-      const keptPicture = ls.some((x) => x.key !== key && x.ready && x.spec !== null)
-      commit(ls.filter((x) => x.key !== key))
-      if (!hasReady) shown.current?.(key, null)
-      loadError.current?.(
-        keptPicture
-          ? 'This slide could not be shown. Keeping the previous picture. Choose another slide or re-import the deck.'
-          : 'This slide could not be shown. Choose another slide or re-import the deck.'
-      )
-    },
-    [commit]
-  )
-
-  /** Marks a video layer as failed: it shows (and is revealed with) its poster. */
-  const fail = useCallback(
-    (key: number, why: unknown) => {
-      const ls = current.current
-      const l = ls.find((x) => x.key === key)
-      if (!l || l.failed) return
-      console.error(`[video] ${l.spec?.url} failed, showing its poster:`, why)
-      clearPending(key)
-      // A load that is still going on is dropped with it.
-      const v = videos.current.get(key)
-      if (v) release(v, audioRef.current)
-      v?.remove() // its layer stays and shows the poster instead
-      videos.current.delete(key)
-      commit(ls.map((x) => (x.key === key ? { ...x, failed: true } : x)))
-    },
-    [commit, clearPending]
-  )
-
   /** What each video layer last applied of its media clock. */
   const syncStates = useRef(new Map<number, MediaSyncState>())
   const syncState = useCallback((key: number): MediaSyncState => {
@@ -310,99 +222,123 @@ export function SlideLayers({
     return st
   }, [])
 
-  const reveal = useCallback(
-    (key: number) => {
-      const ls = current.current
-      const i = ls.findIndex((l) => l.key === key)
-      if (i < 0 || ls[i].ready) return
-      clearPending(key)
-      // Keep only the newest visible layer underneath (the one to fade from);
-      // older or superseded pending layers below are dropped.
-      const below = ls.slice(0, i).filter((l) => l.ready)
-      const prev = below[below.length - 1]
-      const layer = { ...ls[i], ready: true }
-      commit([...(prev ? [{ ...prev, fade: false }] : []), layer, ...ls.slice(i + 1)])
-      loadError.current?.(null)
-      const v = videos.current.get(key)
-      let covers = Promise.resolve()
-      if (layer.spec?.kind === 'video' && !layer.failed && v) {
-        played.current.add(layer.spec.take ?? -1)
-        const clock = layer.spec.clock
-        // A media deck's video plays on the shared clock; any other video just plays.
-        const started = clock ? syncMedia(v, clock, syncState(key)) : v.play()
-        started?.catch((e: unknown) => fail(key, e))
-        // A video layer is see-through (CSS) until its first frame is on screen,
-        // so the slide underneath stays visible until then, never a black frame.
-        covers = framePresented(v)
+  const cleanupKeys = useCallback(
+    (keys: readonly number[]) => {
+      // Videos of removed layers are stopped first (never heard or seen again).
+      for (const key of keys) {
+        const v = videos.current.get(key)
+        if (v) {
+          release(v, audioRef.current)
+          videos.current.delete(key)
+        }
+        decoding.current.delete(key)
+        const cancel = decodeCancels.current.get(key)
+        if (cancel) {
+          cancel()
+          decodeCancels.current.delete(key)
+        }
+        syncStates.current.delete(key)
+        clearPending(key)
       }
-      // Drop what is underneath once the new layer fully covers it.
-      void covers.then(() => {
-        if (!alive.current) return
-        // On screen now (a video with its first frame), e.g. for `outputReady`.
-        shown.current?.(layer.key, shownOf(layer))
-        const t = setTimeout(
-          () => {
-            timers.current.delete(t)
-            commit(current.current.filter((l) => l.key >= key))
-            if (current.current.at(-1)?.key === key) settled.current?.(layer.spec)
-          },
-          layer.fade ? FADE_MS + 50 : 50
-        )
-        timers.current.add(t)
-      })
     },
-    [commit, fail, clearPending, syncState]
+    [clearPending]
   )
+
+  const applyRef = useRef<(event: LayerRevealEvent) => void>(() => undefined)
+  const failVideo = useCallback((key: number, why: unknown) => {
+    const l = revealState.current.layers.find((x) => x.key === key)
+    if (!l || l.failed) return
+    console.error(`[video] ${l.spec?.url} failed, showing its poster:`, why)
+    applyRef.current({ type: 'videoFailed', key })
+  }, [])
+
+  const failLoad = useCallback((key: number, why: unknown) => {
+    if (!alive.current) return
+    const l = revealState.current.layers.find((x) => x.key === key)
+    if (!l || l.ready) return
+    console.warn(`[slide] ${l.spec?.url ?? ''} could not be loaded, keeping previous picture:`, why)
+    applyRef.current({ type: 'failed', key })
+  }, [])
+
+  const scheduleSettle = useCallback(() => {
+    if (settleTimer.current !== null) {
+      clearTimeout(settleTimer.current)
+      settleTimer.current = null
+    }
+    const at = nextSettleAt(revealState.current)
+    if (at === null || !alive.current) return
+    settleTimer.current = setTimeout(
+      () => {
+        settleTimer.current = null
+        if (alive.current) applyRef.current({ type: 'fadeDone', now: Date.now() })
+      },
+      Math.max(0, at - Date.now())
+    )
+  }, [])
+
+  const apply = useCallback(
+    (event: LayerRevealEvent) => {
+      const step = stepLayerReveal(revealState.current, event)
+      revealState.current = step.state
+      if (event.type === 'ready' && step.changed) clearPending(event.key)
+      if (step.releaseVideo !== undefined) {
+        clearPending(step.releaseVideo)
+        const v = videos.current.get(step.releaseVideo)
+        if (v) release(v, audioRef.current)
+        v?.remove()
+        videos.current.delete(step.releaseVideo)
+      }
+      if (step.dropped.length) cleanupKeys(step.dropped)
+      if (step.changed) setLayers(step.state.layers)
+      if (step.warning !== undefined) loadError.current?.(step.warning)
+
+      if (step.syncVideo?.spec?.clock) {
+        const key = step.syncVideo.key
+        const v = videos.current.get(key)
+        if (v) {
+          syncMedia(v, step.syncVideo.spec.clock, syncState(key))?.catch((e: unknown) =>
+            failVideo(key, e)
+          )
+        }
+      }
+
+      if (step.startVideo) {
+        const layer = step.startVideo
+        const v = videos.current.get(layer.key)
+        if (v) {
+          played.current.add(layer.spec?.take ?? -1)
+          const clock = layer.spec?.clock
+          // A media deck's video plays on the shared clock; any other video just plays.
+          const started = clock ? syncMedia(v, clock, syncState(layer.key)) : v.play()
+          started?.catch((e: unknown) => failVideo(layer.key, e))
+          // A video layer is see-through (CSS) until its first frame is on screen,
+          // so the slide underneath stays visible until then, never a black frame.
+          void framePresented(v).then(() => {
+            if (alive.current)
+              applyRef.current({ type: 'presented', key: layer.key, now: Date.now() })
+          })
+        } else {
+          applyRef.current({ type: 'presented', key: layer.key, now: Date.now() })
+        }
+      }
+
+      for (const s of step.shown) shown.current?.(s.key, s.media)
+      for (const spec of step.settled) settled.current?.(spec)
+      scheduleSettle()
+    },
+    [clearPending, cleanupKeys, failVideo, scheduleSettle, syncState]
+  )
+  useEffect(() => {
+    applyRef.current = apply
+  })
 
   // A stable key for `media` (callers build a new object on every render).
   const mediaKey = media ? JSON.stringify(media) : null
   useEffect(() => {
     const m = mediaKey ? (JSON.parse(mediaKey) as OutputMedia) : null
-    const spec = layerFor(m, played.current, topId.current ?? null)
-    const id = spec?.id ?? null
-    if (id === topId.current) {
-      // Same media, another fit (the deck's Fit changed while it is live): update
-      // that layer in place. No new layer, no fade, and a <video> stays the same
-      // element, so it keeps playing.
-      const ls = current.current
-      const i = ls.map((l) => l.spec?.id ?? null).lastIndexOf(id)
-      const at = i >= 0 ? ls[i].spec : null
-      // A stream's poster (new snapshot) and pause (Freeze, HOLD) also change in place.
-      if (
-        spec &&
-        at &&
-        (at.fit !== spec.fit ||
-          at.poster !== spec.poster ||
-          at.paused !== spec.paused ||
-          JSON.stringify(at.clock) !== JSON.stringify(spec.clock))
-      ) {
-        const next = {
-          ...at,
-          fit: spec.fit,
-          poster: spec.poster,
-          paused: spec.paused,
-          clock: spec.clock
-        }
-        commit(ls.map((l, j) => (j === i ? { ...l, spec: next } : l)))
-        // The operator's play, pause, seek or loop reaches the playing video in place.
-        const v = videos.current.get(ls[i].key)
-        if (spec.clock && v && ls[i].ready && !ls[i].failed) {
-          syncMedia(v, spec.clock, syncState(ls[i].key))?.catch((e: unknown) => fail(ls[i].key, e))
-        }
-      }
-      return
-    }
-    const first = topId.current === undefined
-    topId.current = id
-    const key = ++seq.current
-    // Pending layers are superseded by this one: they are stopped and removed now.
-    commit([
-      ...current.current.filter((l) => l.ready),
-      { key, spec, fade: fade && !first, ready: false }
-    ])
-    // Black needs no decoding.
-    if (spec === null) reveal(key)
-  }, [mediaKey, fade, reveal, commit, fail, syncState])
+    const spec = layerFor(m, played.current, revealState.current.topId ?? null)
+    apply({ type: 'add', spec, fade, now: Date.now() })
+  }, [mediaKey, fade, apply])
 
   /** Decodes the layer's own <img>; a failed image keeps the last good picture instead of black. */
   const decode = (key: number) => (img: HTMLImageElement | null) => {
@@ -412,7 +348,7 @@ export function SlideLayers({
       img,
       () => {
         decodeCancels.current.delete(key)
-        reveal(key)
+        apply({ type: 'ready', key, now: Date.now() })
       },
       (e) => {
         decodeCancels.current.delete(key)
@@ -438,13 +374,13 @@ export function SlideLayers({
 
   /** Starts the pending timeout of a video layer that is not revealed yet (once). */
   const armPending = (key: number): void => {
-    const l = current.current.find((x) => x.key === key)
+    const l = revealState.current.layers.find((x) => x.key === key)
     if (!l || l.ready || l.failed || pendingTimers.current.has(key)) return
     pendingTimers.current.set(
       key,
       setTimeout(() => {
         pendingTimers.current.delete(key)
-        fail(key, `no first frame within ${PENDING_VIDEO_MS} ms`)
+        failVideo(key, `no first frame within ${PENDING_VIDEO_MS} ms`)
       }, PENDING_VIDEO_MS)
     )
   }
@@ -467,10 +403,10 @@ export function SlideLayers({
       v.playsInline = true
       v.preload = 'auto'
       v.muted = muted
-      v.onloadeddata = () => reveal(key)
+      v.onloadeddata = () => apply({ type: 'ready', key, now: Date.now() })
       v.onerror = (): void => {
         const err = v?.error
-        fail(key, err?.message || `media error ${err?.code ?? '?'}`)
+        failVideo(key, err?.message || `media error ${err?.code ?? '?'}`)
       }
       v.src = url
       videos.current.set(key, v)
@@ -482,7 +418,7 @@ export function SlideLayers({
     armPending(key)
   }
 
-  const hasReady = layers.some((l) => l.ready)
+  const hasReady = hasReadyLayer(layers)
 
   return (
     <>
@@ -513,7 +449,7 @@ export function SlideLayers({
               audio={audio}
               muted={muted}
               generation={stream?.generation?.(l.spec.deckId) ?? 0}
-              onReady={() => reveal(l.key)}
+              onReady={() => apply({ type: 'ready', key: l.key, now: Date.now() })}
               onFrame={streamCb(stream?.onFrame, l.spec.deckId, l.spec.source)}
               onEnded={streamCb(stream?.onEnded, l.spec.deckId, l.spec.source)}
               onFailed={(f) => stream?.onFailed?.(l.spec?.deckId ?? '', f)}
@@ -527,7 +463,7 @@ export function SlideLayers({
               poster={l.spec.poster ?? l.spec.url}
               fit={l.spec.fit}
               zoom={zoom}
-              onReady={() => reveal(l.key)}
+              onReady={() => apply({ type: 'ready', key: l.key, now: Date.now() })}
               onError={(e) => failLoad(l.key, e)}
             />
           ) : (
