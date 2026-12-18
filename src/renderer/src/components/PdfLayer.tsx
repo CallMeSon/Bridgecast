@@ -55,6 +55,7 @@ export function PdfLayer({
   const posterRef = useRef<HTMLImageElement>(null)
   const drawn = useRef(false)
   const [failed, setFailed] = useState(false)
+  const [posterReady, setPosterReady] = useState(false)
   const ready = useRef(onReady)
   const errorCb = useRef(onError)
   useEffect(() => {
@@ -102,6 +103,7 @@ export function PdfLayer({
     return showPdfPage(
       {
         render: () => renderPdfPage(entry, page, size, fit, dpr),
+        redraw: drawn.current,
         onDrawn: (src) => {
           const dst = canvas.current
           if (!dst) return
@@ -114,25 +116,25 @@ export function PdfLayer({
           renderPdfPage(entry, page + 1, size, fit, dpr, true).catch(() => undefined)
         },
         cancel: () => dropPdfPage(entry, page, size, fit, dpr),
-        onFailed: () => {
-          // If a vector page is already drawn (e.g. a resize redraw failed), keep it on screen.
-          if (!drawn.current) setFailed(true)
-        },
+        onFailed: () => setFailed(true),
         onReady: () => ready.current()
       },
       `${url} page ${page}`
     )
   }, [url, page, fit, size, failed])
 
-  // Wait for the fallback poster image to decode before revealing the layer; if it also fails,
-  // report the error so SlideLayers keeps the last good picture.
+  // Wait for the fallback poster image to decode before showing it; if it also fails,
+  // keep any already-drawn canvas or report the error so SlideLayers keeps the last good picture.
   useEffect(() => {
     if (!failed) return
     const img = posterRef.current
     if (!img) return
     return decodeLayerImage(
       img,
-      () => ready.current(),
+      () => {
+        setPosterReady(true)
+        ready.current()
+      },
       (e) => {
         console.warn(`[pdf] ${url} page ${page} poster ${poster} could not be loaded:`, e)
         errorCb.current?.(e)
@@ -196,13 +198,20 @@ export function PdfLayer({
 
   return (
     <div ref={box} className="pdf-box">
-      {failed ? (
-        <img ref={posterRef} src={poster} alt="" draggable={false} />
-      ) : (
+      {(!failed || !posterReady) && (
         <>
           <canvas ref={canvas} aria-hidden="true" />
           <canvas ref={tileCanvas} className="pdf-tile" aria-hidden="true" />
         </>
+      )}
+      {failed && (
+        <img
+          ref={posterRef}
+          src={poster}
+          alt=""
+          draggable={false}
+          style={posterReady ? undefined : { position: 'absolute', inset: 0, opacity: 0 }}
+        />
       )}
     </div>
   )
