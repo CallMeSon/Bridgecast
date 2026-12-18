@@ -2,6 +2,14 @@
 
 Versions restart at 0.x because the app is in development.
 
+## [0.6.1] - 2026-12-18
+
+### Fixed
+
+- A slide image or PDF page that cannot be shown no longer turns Program, HDMI or OMT/NDI black. The last good picture stays on screen and the console shows a warning.
+- Turning HDMI on while such a slide is on air no longer leaves the Windows desktop on the second screen.
+- After a canvas or fit change, a slow PDF redraw no longer leaves OMT/NDI at the old size.
+
 ## [0.6.0] - 2026-12-17
 
 ### Added
