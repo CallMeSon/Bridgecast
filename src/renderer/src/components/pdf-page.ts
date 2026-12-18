@@ -12,6 +12,11 @@ export interface PdfPageHooks {
   onFailed: (why: unknown) => void
   /** Fires once, when the page is drawn. */
   onReady: () => void
+  /**
+   * True when this page is already drawn on screen (resize or fit change): keep that picture
+   * while the redraw runs, use a late render instead of timing out, and only fail on error.
+   */
+  redraw?: boolean
   /** The draw is no longer wanted before it finished (the layer went away or resized). */
   cancel?: () => void
   log?: (msg: string, why?: unknown) => void
@@ -46,12 +51,14 @@ export function showPdfPage(h: PdfPageHooks, label: string): () => void {
   let live = true
   let settled = false
   let done = false
-  const giveUp = setTimeout(() => {
-    if (!live || done) return
-    done = true
-    log(`[pdf] ${label} took over ${PDF_PENDING_MS} ms, showing its poster`)
-    h.onFailed('timeout')
-  }, PDF_PENDING_MS)
+  const giveUp = h.redraw
+    ? undefined
+    : setTimeout(() => {
+        if (!live || done) return
+        done = true
+        log(`[pdf] ${label} took over ${PDF_PENDING_MS} ms, showing its poster`)
+        h.onFailed('timeout')
+      }, PDF_PENDING_MS)
   h.render()
     .then((src) => {
       if (!live || done) return

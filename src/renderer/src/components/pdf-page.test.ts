@@ -84,6 +84,49 @@ describe('showPdfPage', () => {
       stop()
       expect(cancel).not.toHaveBeenCalled()
     })
+    it('a slow redraw of an already-drawn page keeps waiting and uses the late render (issue #123)', async () => {
+      let finishLate: (c: HTMLCanvasElement) => void = () => undefined
+      const h = { ...hooks(() => new Promise((r) => (finishLate = r))), redraw: true }
+      showPdfPage(h, 'deck page 1')
+      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS * 3)
+      expect(h.onFailed).not.toHaveBeenCalled()
+      expect(h.log).not.toHaveBeenCalled()
+      finishLate(canvas)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.onDrawn).toHaveBeenCalledWith(canvas)
+      expect(h.onReady).toHaveBeenCalledTimes(1)
+    })
+    it('a real failure on a redraw still calls onFailed so the poster can show at the new size (issue #123)', async () => {
+      let failLate: (e: unknown) => void = () => undefined
+      const h = { ...hooks(() => new Promise((_r, j) => (failLate = j))), redraw: true }
+      showPdfPage(h, 'deck page 1')
+      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
+      expect(h.onFailed).not.toHaveBeenCalled()
+      const err = new Error('render failed')
+      failLate(err)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.onFailed).toHaveBeenCalledWith(err)
+      expect(h.onDrawn).not.toHaveBeenCalled()
+      expect(h.onReady).not.toHaveBeenCalled()
+      expect(h.log).toHaveBeenCalledTimes(1)
+    })
+    it('a superseded slow redraw is cancelled and ignores its late render', async () => {
+      let finishLate: (c: HTMLCanvasElement) => void = () => undefined
+      const cancel = vi.fn()
+      const h = {
+        ...hooks(() => new Promise((r) => (finishLate = r))),
+        redraw: true,
+        cancel
+      }
+      const stop = showPdfPage(h, 'deck page 1')
+      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
+      stop()
+      expect(cancel).toHaveBeenCalledTimes(1)
+      finishLate(canvas)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.onDrawn).not.toHaveBeenCalled()
+      expect(h.onFailed).not.toHaveBeenCalled()
+    })
   })
 })
 
