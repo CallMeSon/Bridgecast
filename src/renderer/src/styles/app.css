@@ -135,19 +135,16 @@ header > .evtabs {
 .otab {
   display: flex;
   align-items: center;
+  /* Like a browser tab: as wide as its name, tag and close button, up to 210px; with many tabs
+     all shrink evenly down to 80px, where the tag, the close button and a few letters still fit. */
   flex: 0 1 auto;
-  min-width: 96px;
+  min-width: 80px;
   max-width: 210px;
   height: var(--h-sm);
   border-radius: var(--r);
   color: var(--text-2);
 }
 .otab[data-live] {
-  /* The on-air tab keeps its width while the other tabs shrink. */
-  flex: 0 0 auto;
-  /* Never wider than the list minus one full 96px tab and the gap, so a neighbour stays reachable. */
-  min-width: min(150px, max(96px, calc(var(--tabs-room, 100%) - 98px)));
-  max-width: min(210px, max(96px, calc(var(--tabs-room, 100%) - 98px)));
   /* The on-air tab stays in view at either edge while the list is scrolled. */
   position: sticky;
   left: 0;
