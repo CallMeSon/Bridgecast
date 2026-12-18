@@ -92,10 +92,16 @@ Known limits (true today):
   its picture, a web deck its snapshot. No sound, no animation, no live page.
 - OMT and NDI stay unzoomed when the Program monitor is zoomed.
 - PowerPoint decks play their own sound; Bridgecast's sound controls stay off for them.
-- PowerPoint decks on Linux (LibreOffice) are parked: no new work, not field-checked.
-- Windows-only behaviour (native PowerPoint, NDI, WebView2, exclusive clicker keys, auto-update,
-  pop-out windows) is often unverified on a real show PC; `docs/test-checklist.md` lists the
-  field checks.
+- PowerPoint decks on Linux play through LibreOffice Impress, with the limits in F-028 (X11 or
+  Xwayland needed for animations, a video inside a slide is not captured). On hold: playing PPTX
+  through PowerPoint for the web, and research into playing PPT files without PowerPoint
+  (issues #94, #95, #111).
+- Native PowerPoint, WebView2 and OMT were tested on Windows with real files. Field checks still
+  open (`docs/test-checklist.md`): a physical presentation clicker, including exclusive keys and
+  clicks with the app in the background; a real second screen and HDMI unplug and replug, a
+  30-minute run, and odd-size LED screens (Match HDMI display); OMT and NDI receivers on another PC
+  (vMix, OBS, NDI Monitor, firewall prompt, LAN unplug, 60 fps for 30 minutes); audio device
+  unplug; installing an auto-update.
 
 Non-goals (will not be built unless this file changes):
 
