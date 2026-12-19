@@ -29,6 +29,7 @@
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",
     "build:linux": "electron-vite build && electron-builder --linux",
+    "clean:rust": "node tauri/scripts/clean-rust.mjs",
     "test:e2e": "node scripts/build-helpers.mjs && electron-vite build && node e2e/smoke.mjs",
     "test:e2e:update": "node scripts/build-helpers.mjs && electron-vite build && node e2e/update.mjs",
     "test:e2e:network": "node scripts/build-helpers.mjs && electron-vite build && node e2e/network.mjs",

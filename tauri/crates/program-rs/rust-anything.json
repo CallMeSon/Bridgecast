@@ -1,0 +1,253 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../../..",
+  "unit": "src/shared/program.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "program-rs",
+  "exports": [
+    {
+      "name": "kvOnAir",
+      "file": "src/shared/program.ts",
+      "line": 135,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "zoomApplies",
+      "file": "src/shared/program.ts",
+      "line": 143,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "segmentOfDeck",
+      "file": "src/shared/program.ts",
+      "line": 203,
+      "params": [
+        {
+          "name": "decks",
+          "ts_type": "((Pick<DeckMeta, 'id' | 'slides' | 'fit' | 'audio'> &\r\n  Partial<Pick<DeckMeta, 'source' | 'web' | 'playback'>>))[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sections",
+          "ts_type": "SectionMeta[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "deckId",
+          "ts_type": "string | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "locateShown",
+      "file": "src/shared/program.ts",
+      "line": 298,
+      "params": [
+        {
+          "name": "shown",
+          "ts_type": "ShownSlide | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "deck",
+          "ts_type": "(Pick<DeckMeta, 'id' | 'slides' | 'fit' | 'audio'> &\r\n  Partial<Pick<DeckMeta, 'source' | 'web' | 'playback'>>) | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ShownSlide | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "followSlideOrder",
+      "file": "src/shared/program.ts",
+      "line": 336,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "deckId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "order",
+          "ts_type": "number[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ProgramState",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "pendingTake",
+      "file": "src/shared/program.ts",
+      "line": 365,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "decks",
+          "ts_type": "(Pick<DeckMeta, 'id' | 'slides' | 'fit' | 'audio'> &\r\n  Partial<Pick<DeckMeta, 'source' | 'web' | 'playback'>>)[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "webKey",
+      "file": "src/shared/program.ts",
+      "line": 385,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "decks",
+          "ts_type": "(Pick<DeckMeta, 'id' | 'slides' | 'fit' | 'audio'> &\r\n  Partial<Pick<DeckMeta, 'source' | 'web' | 'playback'>>)[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "action",
+          "ts_type": "(| { type: 'next' }\r\n  | { type: 'prev' }\r\n  | { type: 'goto'; index: number }\r\n  | { type: 'selectDeck'; deckId: string }\r\n  /** Put one slide, by deck and file, on air (Put live). Ends Black, KV and Freeze. */\r\n  | { type: 'take'; deckId: string; file: string }\r\n  | { type: 'toggleFreeze' }\r\n  | { type: 'toggleBlack' }\r\n  | { type: 'toggleKv' }\r\n  /** The output goes to STANDBY on purpose (Off air); the operator position stays. */\r\n  | { type: 'offAir' }\r\n  | { type: 'setTransition'; transition: 'cut' | 'fade' }\r\n  | { type: 'setAutoAdvance'; on: boolean }\r\n  | { type: 'nextSection' }\r\n  | { type: 'prevSection' }\r\n  | { type: 'selectSection'; sectionId: string }\r\n  | { type: 'nextDeck' }\r\n  | { type: 'prevDeck' }\r\n  | { type: 'resumeWeb' }\r\n  | { type: 'enginePosition'; deckId: string; index: number; step: number }\r\n  | { type: 'nativeFallback'; deckId: string }\r\n  | { type: 'resumeNative'; deckId: string }\r\n  | { type: 'zoomIn' }\r\n  | { type: 'zoomOut' }\r\n  | { type: 'zoomPan'; dx: number; dy: number }\r\n  | { type: 'zoomTo'; cx: number; cy: number }\r\n  | { type: 'zoomSet'; scale: number; cx: number; cy: number }\r\n  | { type: 'zoomReset' }\r\n  /** Media player (the media deck on air): play, pause, jump, start over, loop. */\r\n  | { type: 'mediaPlay' }\r\n  | { type: 'mediaPause' }\r\n  | { type: 'mediaSeek'; at: number }\r\n  | { type: 'mediaRestart' }\r\n  | { type: 'mediaLoop'; on: boolean })",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "'ArrowRight' | 'ArrowLeft' | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "reduce",
+      "file": "src/shared/program.ts",
+      "line": 446,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "action",
+          "ts_type": "(| { type: 'next' }\r\n  | { type: 'prev' }\r\n  | { type: 'goto'; index: number }\r\n  | { type: 'selectDeck'; deckId: string }\r\n  /** Put one slide, by deck and file, on air (Put live). Ends Black, KV and Freeze. */\r\n  | { type: 'take'; deckId: string; file: string }\r\n  | { type: 'toggleFreeze' }\r\n  | { type: 'toggleBlack' }\r\n  | { type: 'toggleKv' }\r\n  /** The output goes to STANDBY on purpose (Off air); the operator position stays. */\r\n  | { type: 'offAir' }\r\n  | { type: 'setTransition'; transition: 'cut' | 'fade' }\r\n  | { type: 'setAutoAdvance'; on: boolean }\r\n  | { type: 'nextSection' }\r\n  | { type: 'prevSection' }\r\n  | { type: 'selectSection'; sectionId: string }\r\n  | { type: 'nextDeck' }\r\n  | { type: 'prevDeck' }\r\n  | { type: 'resumeWeb' }\r\n  | { type: 'enginePosition'; deckId: string; index: number; step: number }\r\n  | { type: 'nativeFallback'; deckId: string }\r\n  | { type: 'resumeNative'; deckId: string }\r\n  | { type: 'zoomIn' }\r\n  | { type: 'zoomOut' }\r\n  | { type: 'zoomPan'; dx: number; dy: number }\r\n  | { type: 'zoomTo'; cx: number; cy: number }\r\n  | { type: 'zoomSet'; scale: number; cx: number; cy: number }\r\n  | { type: 'zoomReset' }\r\n  /** Media player (the media deck on air): play, pause, jump, start over, loop. */\r\n  | { type: 'mediaPlay' }\r\n  | { type: 'mediaPause' }\r\n  | { type: 'mediaSeek'; at: number }\r\n  | { type: 'mediaRestart' }\r\n  | { type: 'mediaLoop'; on: boolean })",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "decks",
+          "ts_type": "(Pick<DeckMeta, 'id' | 'slides' | 'fit' | 'audio'> &\r\n  Partial<Pick<DeckMeta, 'source' | 'web' | 'playback'>>)[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sections",
+          "ts_type": "SectionMeta[]",
+          "optional": true,
+          "rest": false
+        },
+        {
+          "name": "now",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "ProgramState",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "reconcile",
+      "file": "src/shared/program.ts",
+      "line": 679,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "decks",
+          "ts_type": "(Pick<DeckMeta, 'id' | 'slides' | 'fit' | 'audio'> &\r\n  Partial<Pick<DeckMeta, 'source' | 'web' | 'playback'>>)[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ProgramState",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

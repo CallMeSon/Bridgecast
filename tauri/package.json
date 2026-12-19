@@ -1,0 +1,22 @@
+{
+  "name": "bridgecast-tauri",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bridgecast on Tauri 2 with a Rust core, reusing the React renderer (migration in progress)",
+  "scripts": {
+    "dev": "vite --port 1420 --strictPort",
+    "build": "vite build",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "clean:rust": "node scripts/clean-rust.mjs",
+    "test:program-rs": "node ../node_modules/vitest/vitest.mjs run --config vitest.program-rs.config.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

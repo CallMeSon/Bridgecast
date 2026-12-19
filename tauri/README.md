@@ -1,0 +1,45 @@
+# Bridgecast on Tauri 2 (migration in progress)
+
+The Rust/Tauri version of Bridgecast, migrated in phases (owner decision 2026-12-18). It reuses
+the React renderer in `src/renderer/` unchanged behind a Tauri `window.api` adapter. **The Electron
+app stays the product** until this app passes every e2e suite and acceptance criterion and the
+owner has used it at a real event. Windows first.
+
+This folder builds on its own. It does not change how the Electron app builds, tests or releases:
+the root `npm ci`, `npm run build`, `npm test`, `npm run lint` and electron-builder ignore it.
+
+Background: the prototype report in
+[`docs/migration/prototype/REPORT.md`](../docs/migration/prototype/REPORT.md) (measurements were
+taken on branch `proto/tauri`; its benchmark scripts were not brought over).
+
+## Layout
+
+- `.cargo/config.toml`: shared Cargo target folder `C:/Users/PC/.cache/bridgecast-target`, outside
+  every git worktree, so worktrees reuse compiled dependencies. Cargo finds this file from the
+  current folder upwards: run `cargo` from inside `tauri/`, or set `CARGO_TARGET_DIR`.
+- `crates/program-rs/`: Rust port of `src/shared/program.ts` (made and gated with rust-anything).
+- `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
+  with byte ranges), `omt.rs` (`libomt.dll` through `libloading`), `capture.rs` (Windows Graphics
+  Capture), `ppt.rs` (the unchanged C# helpers over JSON lines), `control.rs` (test-only control
+  API, compiled only with the `e2e` cargo feature).
+- `src/`: the `window.api` adapter (`tauri-api.ts`), the `slide://` URL shim (`ipc-tauri.ts`) and
+  the WebView2 `StreamLayer` (`TauriStreamLayer.tsx`).
+- `scripts/clean-rust.mjs`: `npm run clean:rust`.
+
+Most commands are still the prototype's stubs over a fixed demo event. What works and what does
+not is tracked per e2e check in [`docs/migration/test-matrix.md`](../docs/migration/test-matrix.md).
+
+## Commands (Windows, PowerShell)
+
+```powershell
+cd tauri
+npm ci                       # @tauri-apps/api + @tauri-apps/cli only; the rest comes from the root
+npm run tauri:dev            # dev window (vite on port 1420)
+npm run tauri:build          # release exe + NSIS installer in the shared target folder
+npm run test:program-rs      # src/shared/program.test.ts against the Rust port (needs the napi build)
+npm run clean:rust           # from the repo root too
+```
+
+`npm run clean:rust` uses `cargo sweep --time 7` when cargo-sweep (MIT) is installed; otherwise
+it removes only this repo's own crates and keeps the shared dependencies. `-- --all` empties the
+whole shared target folder; `-- --dry-run` prints what it would run.
