@@ -1,0 +1,23 @@
+{"fn":"captureWarningText","args":["hdmi"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":49}}
+{"fn":"captureWarningText","args":["omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":52}}
+{"fn":"captureWarningText","args":["hdmi","slides"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":57}}
+{"fn":"captureWarningText","args":["omt","slides"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":60}}
+{"fn":"isPageZoom","args":[1.25],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":68}}
+{"fn":"isPageZoom","args":[0.5],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":69}}
+{"fn":"isPageZoom","args":[1.3],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"isPageZoom","args":["1"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"isPageZoom","args":[{"$num":"NaN"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"isPageZoom","args":[null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"sanitizeWebUrl","args":[" https://canva.com/x "],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":6}}
+{"fn":"sanitizeWebUrl","args":["canva.com/design/ABC/view"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":9}}
+{"fn":"sanitizeWebUrl","args":["http://x.org"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":14}}
+{"fn":"sanitizeWebUrl","args":["canva"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":20}}
+{"fn":"sanitizeWebUrl","args":["kartu undangan canva"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":23}}
+{"fn":"sanitizeWebUrl","args":["localhost"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":26}}
+{"fn":"sanitizeWebUrl","args":["javascript:alert(1)"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"sanitizeWebUrl","args":["file:///etc/passwd"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"sanitizeWebUrl","args":[""],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"sanitizeWebUrl","args":["   "],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"webDomain","args":["https://www.canva.com/design/x"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":39}}
+{"fn":"webDomain","args":["https://docs.google.com/a"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":40}}
+{"fn":"webDomain","args":["nonsense"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":43}}

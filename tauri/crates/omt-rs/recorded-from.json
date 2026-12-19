@@ -1,0 +1,77 @@
+{
+  "unit": "src/shared/omt.ts",
+  "files": 2,
+  "fingerprint": "11e6fd715d236de2",
+  "file_sha256": {
+    "src/shared/canvas.ts": "2c36152628f919f8402bff08edfceec29492d58bedbbb9aff37a1b43e54c34a1",
+    "src/shared/omt.ts": "a9ed6a461a8ca9d2644250e4ef8e7941d1073474654a4192d8480c3bf66dd5ce"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 2277,
+  "cases_hash": "e12086811518a7e6",
+  "coverage": {
+    "lines": 369,
+    "reached": 305,
+    "files": [
+      {
+        "file": "src/shared/canvas.ts",
+        "lines": 149,
+        "reached": 85,
+        "missed": "42-46, 54-62, 69-76, 80-81, 85-86, 94-95, 99-100, 114-117, 127-135, 137-143, 155-168"
+      },
+      {
+        "file": "src/shared/omt.ts",
+        "lines": 220,
+        "reached": 220,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 2277,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/shared/canvas.ts",
+    "src/shared/omt.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.20.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "en-ID"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tauri/crates/omt-rs",
+      "--from-tests",
+      "--",
+      "node",
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "src/shared/omt.test.ts"
+    ],
+    "cwd": "../../.."
+  }
+}

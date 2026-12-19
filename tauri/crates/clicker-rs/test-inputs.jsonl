@@ -1,0 +1,13 @@
+{"fn":"sanitizeClickerKeys","args":[["f5","right","right","x",3]],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":53}}
+{"fn":"sanitizeClickerKeys","args":[[]],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":54}}
+{"fn":"sanitizeClickerKeys","args":[{"$undefined":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":55}}
+{"fn":"sanitizeClickerKeys","args":["right"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":56}}
+{"fn":"sanitizeGlobalClicker","args":[{"$undefined":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":26}}
+{"fn":"sanitizeGlobalClicker","args":["no"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":27}}
+{"fn":"sanitizeGlobalClicker","args":[false],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":28}}
+{"fn":"sanitizeGlobalClicker","args":[true],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":29}}
+{"fn":"shouldRegisterClicker","args":[{"enabled":true,"operatorOpen":true,"bridgecastFocused":false,"onAir":false}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":15}}
+{"fn":"shouldRegisterClicker","args":[{"enabled":true,"operatorOpen":true,"bridgecastFocused":false,"onAir":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":16}}
+{"fn":"shouldRegisterClicker","args":[{"enabled":false,"operatorOpen":true,"bridgecastFocused":false,"onAir":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":17}}
+{"fn":"shouldRegisterClicker","args":[{"enabled":true,"operatorOpen":false,"bridgecastFocused":false,"onAir":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":18}}
+{"fn":"shouldRegisterClicker","args":[{"enabled":true,"operatorOpen":true,"bridgecastFocused":true,"onAir":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/clicker.test.ts","line":19}}
