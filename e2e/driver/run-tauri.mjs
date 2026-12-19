@@ -21,7 +21,7 @@ const __dirname = path.dirname(here)
 const root = path.resolve(__dirname, '../..')
 
 /** Suites migrated to e2e/driver/index.mjs, in run order. */
-export const MOVED_SUITES = ['smoke', 'preview', 'settings', 'new-event', 'tour']
+export const MOVED_SUITES = ['smoke', 'preview', 'settings', 'new-event', 'tour', 'network']
 
 function main() {
   const rawArgs = process.argv.slice(2)

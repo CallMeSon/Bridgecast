@@ -35,9 +35,8 @@ const SUITE_META = {
   network: {
     group: 'CI gate',
     electron: 'Pass (CI)',
-    tauri: 'Not moved',
-    missing:
-      'OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap'
+    tauri: 'Pass (65/65 ok, fake OMT + NDI, off-screen window captured with WGC)',
+    missing: '—'
   },
   web: {
     group: 'CI gate',
@@ -62,9 +61,9 @@ const SUITE_META = {
   preview: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Fail (2 ok; HDMI shows slide 2, hits OMT window gap)',
+    tauri: 'Fail (21 ok; stops at the native slideshow telemetry gap)',
     missing:
-      'Offscreen OMT network output window (`Bridgecast OMT`), FakeEngine native slideshow telemetry, background clicker focus/key injection'
+      'FakeEngine native slideshow telemetry (`__pptEngine`), background clicker focus/key injection'
   },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
@@ -131,8 +130,8 @@ const SUITE_META = {
   'new-event': {
     group: 'Blocked (#22)',
     electron: 'Pass (local Windows; #22 on Linux CI)',
-    tauri: 'Pass (37/37 ok)',
-    missing: '—'
+    tauri: 'Flaky (passes in about 1 run in 3, same on main)',
+    missing: 'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port'
   },
   mixer: {
     group: 'Blocked (#24)',
@@ -232,7 +231,7 @@ const AREA_TAURI_GAP = {
 }
 
 /** Moved suites that passed 100% on Tauri. */
-const TAURI_PASSING_SUITES = new Set(['smoke', 'settings', 'new-event', 'tour'])
+const TAURI_PASSING_SUITES = new Set(['smoke', 'settings', 'new-event', 'tour', 'network'])
 
 function escCell(text) {
   return String(text ?? '')
@@ -416,13 +415,16 @@ out.push(
   '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |'
 )
 out.push(
-  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (2 ok) | Seeded 5-deck library loads and `HDMI shows Alpha slide 2` passes; stops at `ASSERT: OMT shows Alpha slide 2` because the offscreen `"Bridgecast OMT"` network output window is pending phase 1 step 3 |'
+  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (21 ok) | The OMT checks now pass (network output is ported); stops at `TAURI_GAP [F-025/native-slideshow]`: the native slideshow engine telemetry (`__pptEngine`) belongs to phase 1 step 3, PowerPoint block |'
+)
+out.push(
+  '| `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |'
 )
 out.push(
   '| `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |'
 )
 out.push(
-  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | Passed every check (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) |'
+  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (passes in about 1 run in 3) | When it passes, every check passes. Otherwise the operator window renderer crashes right after the 4K event is created (about 1 run in 3, the run then hangs) or the deck list shows the previous event for a moment. Measured on `main` too (4 of 6 runs failed on main before the network port). Checks (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) when the run survives |'
 )
 out.push(
   '| `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | Passed every check (0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip) |'
@@ -519,7 +521,7 @@ out.push('')
 out.push('Recommended porting order for Phase 1 Step 3:')
 out.push('')
 out.push(
-  '1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`):** Add the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.'
+  '1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.'
 )
 out.push(
   '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`):** Supervise `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'

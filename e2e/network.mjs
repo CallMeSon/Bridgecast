@@ -5,13 +5,14 @@
 // libomt is replaced by a recording fake (PPT_OMT_FAKE=1), exposed under
 // PPT_OUTPUT_DUMP as globalThis.__pptOmt; one run without the fake checks the
 // missing-library path. Not imported from smoke.mjs.
+// Runs on Electron (default) and on the Tauri app (`--backend=tauri`) through e2e/driver.
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -43,6 +44,7 @@ const isKvPx = (px) => px.every(near)
 
 // ---------------------------------------------------------------- built bundle
 function buildChecks() {
+  if (getBackend() !== 'electron') return // the bundle checks are about Electron's out/main
   const main = path.join(root, 'out/main')
   const index = fs.readFileSync(path.join(main, 'index.js'), 'utf8')
   const workers = fs.readdirSync(main).filter((f) => /^worker-.*\.js$/.test(f))
@@ -62,7 +64,7 @@ function buildChecks() {
 async function launch(extraEnv) {
   const userData = mkTmp('ppt-share-net-')
   const frameDir = mkTmp('ppt-share-net-frames-')
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: frameDir,
@@ -79,7 +81,7 @@ async function launch(extraEnv) {
   return { app, win, userData, errors }
 }
 
-const dbg = (app) => app.evaluate(() => globalThis.__pptOmt)
+const dbg = (app) => app.getOmtDebug()
 
 async function waitDbg(app, pred, what, timeout = 15_000) {
   const end = Date.now() + timeout
@@ -107,31 +109,15 @@ async function nextSnap(app, pick, what, timeout = 8000) {
   throw new Error(`ASSERT: ${what} (snapshot stayed at ${base})`)
 }
 
-const omtWindows = (app) =>
-  app.evaluate(
-    ({ BrowserWindow }, title) =>
-      BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.getTitle() === title)
-        .length,
-    OMT_TITLE
-  )
+const omtWindows = async (app) => (await app.listWindowsByTitle(OMT_TITLE)).length
 
 /** data-local / data-tap of every output window's `.output` element, by window title. */
-const plans = (app) =>
-  app.evaluate(
-    async ({ BrowserWindow }, titles) => {
-      const out = {}
-      for (const t of titles) {
-        const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.getTitle() === t)
-        out[t] = w
-          ? await w.webContents.executeJavaScript(
-              `(() => { const o = document.querySelector('.output'); return o ? { local: o.dataset.local, tap: o.dataset.tap } : null })()`
-            )
-          : null
-      }
-      return out
-    },
-    [HDMI_TITLE, OMT_TITLE]
-  )
+const PLAN_JS = `(() => { const o = document.querySelector('.output'); return o ? { local: o.dataset.local, tap: o.dataset.tap } : null })()`
+async function plans(app) {
+  const out = {}
+  for (const t of [HDMI_TITLE, OMT_TITLE]) out[t] = await app.evalInWindow(t, PLAN_JS)
+  return out
+}
 
 async function waitPlans(app, pred, what, timeout = 8000) {
   const end = Date.now() + timeout
@@ -160,8 +146,8 @@ async function waitStatus(win, pred, what, timeout = 15_000) {
   throw new Error(`ASSERT: ${what} (last: ${JSON.stringify(s)})`)
 }
 
-const fakeDisplays = (app, list) =>
-  app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
+const fakeDisplays = (app, list) => app.setFakeDisplays(list)
+const primaryDisplay = async (app) => (await app.getDisplays()).primaryDisplay
 
 // ---------------------------------------------------------------- scenario 1: fake sender
 async function fakeScenario() {
@@ -170,19 +156,7 @@ async function fakeScenario() {
   try {
     // A KV image, an event and a 3-slide deck; slide 1 goes LIVE (white).
     const kvPath = path.join(mkTmp('ppt-share-net-kv-'), 'kv.png')
-    const b64 = await app.evaluate(({ nativeImage }, rgb) => {
-      const w = 1280
-      const h = 720
-      const buf = Buffer.alloc(w * h * 4)
-      for (let i = 0; i < buf.length; i += 4) {
-        buf[i] = rgb[2]
-        buf[i + 1] = rgb[1]
-        buf[i + 2] = rgb[0]
-        buf[i + 3] = 255
-      }
-      return nativeImage.createFromBitmap(buf, { width: w, height: h }).toPNG().toString('base64')
-    }, KV_RGB)
-    fs.writeFileSync(kvPath, Buffer.from(b64, 'base64'))
+    fs.writeFileSync(kvPath, solidPng(KV_RGB, 1280, 720))
 
     await win.click('.newbtn')
     await win.fill('[data-testid=new-event-name]', 'Net Event')
@@ -249,11 +223,9 @@ async function fakeScenario() {
       undefined,
       { timeout: 8000 }
     )
-    const omtZoom = await app.evaluate(({ BrowserWindow }, title) => {
-      const w = BrowserWindow.getAllWindows().find(
-        (x) => !x.isDestroyed() && x.getTitle() === title
-      )
-      return w.webContents.executeJavaScript(`(() => {
+    const omtZoom = await app.evalInWindow(
+      OMT_TITLE,
+      `(() => {
         const z = document.querySelector('[data-testid="output-zoom"]')
         const t = document.querySelector('.output-layer .pdf-tile')
         return {
@@ -261,8 +233,8 @@ async function fakeScenario() {
           zoomTile: t?.getAttribute('data-zoom-tile') ?? null,
           tileW: t?.width ?? 0
         }
-      })()`)
-    }, OMT_TITLE)
+      })()`
+    )
     check(
       omtZoom.transform === 'none' && omtZoom.zoomTile === null && omtZoom.tileW === 0,
       `OMT stays unzoomed with no sharp PDF tile while monitor is at 4x (${JSON.stringify(omtZoom)})`
@@ -319,10 +291,7 @@ async function fakeScenario() {
 
     // HDMI shown on a simulated second display, route both: HDMI plays, OMT only taps.
     await setAudio(win, { deviceId: null, muted: false, masterVolume: 100, route: 'both' })
-    const prim = await app.evaluate(({ screen }) => {
-      const d = screen.getPrimaryDisplay()
-      return { id: d.id, label: d.label, bounds: d.bounds }
-    })
+    const prim = await primaryDisplay(app)
     const b = prim.bounds
     const primary = {
       id: prim.id,
@@ -384,13 +353,7 @@ async function fakeScenario() {
     // ---- 'no-sound' warning arrives in the status through the OMT window's own channel.
     // The worklet failure itself is not forced here (it needs a broken module URL);
     // this proves the renderer -> main -> status path with the real preload API.
-    await app.evaluate(
-      ({ BrowserWindow }, title) =>
-        BrowserWindow.getAllWindows()
-          .find((w) => w.getTitle() === title)
-          .webContents.executeJavaScript(`window.api.reportOmtWarning('no-sound')`),
-      OMT_TITLE
-    )
+    await app.evalInWindow(OMT_TITLE, `window.api.reportOmtWarning('no-sound')`)
     await waitStatus(win, (s) => s.warning === 'no-sound', 'status carries the no-sound warning')
     check(true, "the OMT window's report puts warning 'no-sound' in the OMT status")
 
@@ -433,13 +396,7 @@ async function fakeScenario() {
       'content before the crash'
     )
     const before = await dbg(app)
-    await app.evaluate(
-      ({ BrowserWindow }, title) =>
-        BrowserWindow.getAllWindows()
-          .find((w) => w.getTitle() === title)
-          .webContents.forcefullyCrashRenderer(),
-      OMT_TITLE
-    )
+    await app.crashWindowRenderer(OMT_TITLE)
     await sleep(600)
     const during = await dbg(app)
     const cA = during.frames.count
@@ -490,16 +447,10 @@ async function fakeScenario() {
       (d) => d.sending && d.frames && d.frames.count > 5,
       'sending again before quit'
     )
-    const proc = app.process()
-    const exited = new Promise((resolve) =>
-      proc.once('exit', (code, sig) => resolve({ code, sig }))
-    )
-    const tq = Date.now()
-    await app.evaluate(({ app: a }) => a.quit()).catch(() => undefined)
-    const r = await Promise.race([exited, sleep(10_000).then(() => null)])
-    check(r !== null, `quit while sending: the app process exits (${Date.now() - tq} ms)`)
-    check(r.code === 0, `quit while sending exits with code 0 (code ${r.code}, signal ${r.sig})`)
-    check(Date.now() - tq < 6000, `quit while sending finished within 6 s (${Date.now() - tq} ms)`)
+    const r = await app.quitAndWait(10_000)
+    check(r.exited, `quit while sending: the app process exits (${r.ms} ms)`)
+    check(r.code === 0, `quit while sending exits with code 0 (code ${r.code}, signal ${r.signal})`)
+    check(r.ms < 6000, `quit while sending finished within 6 s (${r.ms} ms)`)
     check(errors.length === 0, `no page errors in the operator window ${JSON.stringify(errors)}`)
   } finally {
     await app.close().catch(() => undefined)
@@ -520,10 +471,7 @@ async function missingLibraryScenario() {
     )
     check(s.message === LIB_MISSING, `library missing: status error "${s.message}"`)
     // HDMI keeps working with OMT in error.
-    const prim = await app.evaluate(({ screen }) => {
-      const d = screen.getPrimaryDisplay()
-      return { id: d.id, label: d.label, bounds: d.bounds }
-    })
+    const prim = await primaryDisplay(app)
     const b = prim.bounds
     await fakeDisplays(app, [
       {
@@ -559,13 +507,7 @@ async function missingLibraryScenario() {
           }, 100)
         })
     )
-    const hdmiWins = await app.evaluate(
-      ({ BrowserWindow }, title) =>
-        BrowserWindow.getAllWindows().filter(
-          (w) => !w.isDestroyed() && w.getTitle() === title && w.isVisible()
-        ).length,
-      HDMI_TITLE
-    )
+    const hdmiWins = (await app.listWindowsByTitle(HDMI_TITLE)).filter((w) => w.visible).length
     check(hdmiWins === 1, 'library missing: the HDMI output still shows its window')
     check(
       (await omtStatus(win)).state === 'error',
@@ -579,7 +521,7 @@ async function missingLibraryScenario() {
 // ---------------------------------------------------------------- scenario 3: OMT + NDI together
 const setNdi = (win, n) => win.evaluate((v) => window.api.setNdi(v), n)
 const ndiStatus = (win) => win.evaluate(() => window.api.getNdiStatus())
-const net = (app) => app.evaluate(() => globalThis.__pptNet)
+const net = (app) => app.getNetDebug()
 const NDI_MISSING =
   'NDI could not start: the NDI Runtime is not installed. Install it from ndi.video, then turn NDI off and on.'
 const OMT_ON = { enabled: true, name: 'Bridgecast', fps: 30 }
@@ -855,7 +797,7 @@ async function ndiMissingScenario() {
   }
 }
 
-function tinyPng([r, g, b]) {
+function solidPng([r, g, b], w = 16, h = 9) {
   const crcTable = new Uint32Array(256)
   for (let n = 0; n < 256; n++) {
     let c = n
@@ -872,8 +814,6 @@ function tinyPng([r, g, b]) {
     crc.writeUInt32BE((c ^ 0xffffffff) >>> 0, 0)
     return Buffer.concat([len, body, crc])
   }
-  const w = 16
-  const h = 9
   const ihdr = Buffer.alloc(13)
   ihdr.writeUInt32BE(w, 0)
   ihdr.writeUInt32BE(h, 4)
@@ -895,7 +835,7 @@ async function pptxContentOnlyScenario() {
   const deckId = crypto.randomUUID()
   const deckDir = path.join(userData, 'decks', deckId)
   fs.mkdirSync(deckDir, { recursive: true })
-  fs.writeFileSync(path.join(deckDir, '001.png'), tinyPng([250, 250, 250]))
+  fs.writeFileSync(path.join(deckDir, '001.png'), solidPng([250, 250, 250]))
   fs.writeFileSync(path.join(deckDir, 'original.pptx'), 'v1')
   fs.writeFileSync(path.join(deckDir, 'source.pptx'), 'v1')
   fs.writeFileSync(
@@ -914,7 +854,7 @@ async function pptxContentOnlyScenario() {
     path.join(userData, 'events.json'),
     JSON.stringify([{ id: eventId, name: 'PPTX Crop Event', deckIds: [deckId] }])
   )
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: frameDir,

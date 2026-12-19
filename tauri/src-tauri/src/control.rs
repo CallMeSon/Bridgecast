@@ -5,7 +5,6 @@
 use crate::capture;
 use crate::hdmi;
 use crate::import::FakePptxImport;
-use crate::omt::{OmtSender, find_omt_dir};
 use crate::ppt::PptBridge;
 use crate::state::AppState;
 use serde_json::{Value, json};
@@ -25,10 +24,7 @@ pub fn spawn_control_server(
     let bind_addr = format!("127.0.0.1:{preferred_port}");
     let listener = TcpListener::bind(&bind_addr)
         .map_err(|e| format!("control server bind {bind_addr} failed: {e}"))?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| e.to_string())?
-        .port();
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
 
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -128,8 +124,8 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                         "playback": d.get("playback"),
                         "slides": d.get("slides").and_then(Value::as_array).map(Vec::len).unwrap_or(0)
                     })).collect::<Vec<_>>(),
-                    "omt": st.omt_status,
-                    "ndi": st.ndi_status,
+                    "omt": st.net.as_ref().map(|n| n.status(crate::net::NetId::Omt).to_json()),
+                    "ndi": st.net.as_ref().map(|n| n.status(crate::net::NetId::Ndi).to_json()),
                     "ppt_open": st.ppt.as_ref().and_then(|p| p.session.as_ref()).is_some(),
                     "ppt_session": st.ppt.as_ref().and_then(|p| p.session.as_ref()).map(|s| json!({
                         "deckId": s.deck_id,
@@ -148,7 +144,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             let action: Value = match serde_json::from_slice(&body_bytes) {
                 Ok(v) => v,
                 Err(e) => {
-                    write_json(&mut stream, "400 Bad Request", &json!({ "ok": false, "error": e.to_string() }));
+                    write_json(
+                        &mut stream,
+                        "400 Bad Request",
+                        &json!({ "ok": false, "error": e.to_string() }),
+                    );
                     return;
                 }
             };
@@ -159,7 +159,8 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 };
                 match st.dispatch(action) {
                     Ok((prog, changed, new_owner)) => {
-                        let out = crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
+                        let out =
+                            crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
                         Ok((prog, out))
                     }
                     Err(e) => Err(e),
@@ -171,49 +172,27 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "state": prog }));
                 }
                 Err(e) => {
-                    write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e }));
+                    write_json(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &json!({ "ok": false, "error": e }),
+                    );
                 }
             }
         }
-        ("POST", "/omt/start") => {
-            let name = q_str(&query, "name").unwrap_or("Bridgecast-Proto");
-            let res = match find_omt_dir() {
-                None => Err("libomt.dll / libvmx.dll not found".to_string()),
-                Some(dir) => OmtSender::open(name, &dir).map(|s| {
-                    let addr = s.address();
-                    let conns = s.connections();
-                    let lib_dir = s.lib_dir.to_string_lossy().into_owned();
-                    (s, addr, conns, lib_dir)
-                }),
-            };
-            match res {
-                Ok((sender, addr, conns, lib_dir)) => {
-                    let status = json!({
-                        "state": "running",
-                        "connections": conns,
-                        "address": addr,
-                        "libDir": lib_dir
-                    });
-                    if let Ok(mut st) = state.lock() {
-                        st.omt = Some(sender);
-                        st.omt_status = status.clone();
-                    }
-                    let _ = app.emit("omt:status", &status);
-                    write_json(&mut stream, "200 OK", &json!({ "ok": true, "omt": status }));
-                }
-                Err(e) => {
-                    write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e }));
-                }
-            }
+        ("GET", "/e2e/omt") => {
+            let net = state.lock().ok().and_then(|st| st.net.clone());
+            let body = net
+                .and_then(|n| n.debug())
+                .map(|d| crate::net::debug_json(&d));
+            write_json(&mut stream, "200 OK", &body.unwrap_or(Value::Null));
         }
-        ("POST", "/omt/stop") => {
-            let status = json!({ "state": "off", "connections": 0, "address": null });
-            if let Ok(mut st) = state.lock() {
-                st.omt = None;
-                st.omt_status = status.clone();
-            }
-            let _ = app.emit("omt:status", &status);
-            write_json(&mut stream, "200 OK", &json!({ "ok": true, "omt": status }));
+        ("GET", "/e2e/net") => {
+            let net = state.lock().ok().and_then(|st| st.net.clone());
+            let body = net
+                .and_then(|n| n.debug())
+                .map(|d| crate::net::net_json(&d));
+            write_json(&mut stream, "200 OK", &body.unwrap_or(Value::Null));
         }
         ("POST", "/ppt/open") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
@@ -234,7 +213,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 None => match PptBridge::start() {
                     Ok(b) => b,
                     Err(e) => {
-                        write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e }));
+                        write_json(
+                            &mut stream,
+                            "500 Internal Server Error",
+                            &json!({ "ok": false, "error": e }),
+                        );
                         return;
                     }
                 },
@@ -260,8 +243,9 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                                     for _ in 0..5 {
                                         if let Ok(Some((w, h, bgra, _))) =
                                             cap.next_frame(Duration::from_millis(500))
-                                            && let Some(jpg) =
-                                                capture::win::encode_bgra_jpeg(&bgra, w as u32, h as u32)
+                                            && let Some(jpg) = capture::win::encode_bgra_jpeg(
+                                                &bgra, w as u32, h as u32,
+                                            )
                                             && let Ok(mut g) = sink.lock()
                                         {
                                             *g = Some(jpg);
@@ -275,7 +259,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "reply": r }));
                 }
                 Err(e) => {
-                    write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e }));
+                    write_json(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &json!({ "ok": false, "error": e }),
+                    );
                 }
             }
         }
@@ -303,7 +291,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             };
             match res {
                 Ok(r) => write_json(&mut stream, "200 OK", &json!({ "ok": true, "reply": r })),
-                Err(e) => write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e })),
+                Err(e) => write_json(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    &json!({ "ok": false, "error": e }),
+                ),
             }
         }
         ("POST", "/ppt/close") => {
@@ -352,18 +344,27 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                         if let Ok(mut st) = state.lock() {
                             st.hdmi.visible = true;
                         }
-                        let _ = app.emit(
-                            "hdmi:status",
-                            &json!({ "state": "showing" }),
+                        let _ = app.emit("hdmi:status", &json!({ "state": "showing" }));
+                        write_json(
+                            &mut stream,
+                            "200 OK",
+                            &json!({ "ok": true, "created": true }),
                         );
-                        write_json(&mut stream, "200 OK", &json!({ "ok": true, "created": true }));
                     }
                     Err(e) => {
-                        write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e }));
+                        write_json(
+                            &mut stream,
+                            "500 Internal Server Error",
+                            &json!({ "ok": false, "error": e }),
+                        );
                     }
                 }
             } else {
-                write_json(&mut stream, "200 OK", &json!({ "ok": true, "created": false }));
+                write_json(
+                    &mut stream,
+                    "200 OK",
+                    &json!({ "ok": true, "created": false }),
+                );
             }
         }
         ("GET", "/e2e/quiet") => {
@@ -467,6 +468,20 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": started }));
         }
+        ("POST", "/e2e/omt-crash") => {
+            // WebView2 has no forced renderer kill here: report the live window as gone, as the
+            // browser process does when its renderer dies.
+            let net = state.lock().ok().and_then(|st| st.net.clone());
+            let seq = net
+                .as_ref()
+                .and_then(|n| n.debug())
+                .filter(|d| d.window_exists)
+                .map(|d| d.window_seq);
+            if let (Some(n), Some(seq)) = (net, seq) {
+                n.window_event(seq, crate::net::controller::WinEvent::Gone);
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": seq.is_some() }));
+        }
         ("GET", "/e2e/windows") => {
             let (hdmi_vis, active_lbl, cover_lbl) = state
                 .lock()
@@ -517,7 +532,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     })
                 })
                 .collect();
-            write_json(&mut stream, "200 OK", &json!({ "ok": true, "windows": wins }));
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({ "ok": true, "windows": wins }),
+            );
         }
         ("GET", "/e2e/window/size") => {
             let label = q_str(&query, "label").unwrap_or("main");
@@ -578,7 +597,10 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         }
         ("POST", "/e2e/window/close") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
-            let req_label = body.get("label").and_then(Value::as_str).unwrap_or("output");
+            let req_label = body
+                .get("label")
+                .and_then(Value::as_str)
+                .unwrap_or("output");
             let label = if req_label == "output" {
                 state
                     .lock()
@@ -612,9 +634,12 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         }
         ("POST", "/quit") => {
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
-            if let Ok(mut st) = state.lock() {
-                st.omt = None;
+            let net = state.lock().ok().and_then(|mut st| {
                 st.ppt = None;
+                st.net.clone()
+            });
+            if let Some(n) = net {
+                n.shutdown();
             }
             let app_exit = app.clone();
             thread::spawn(move || {
@@ -623,7 +648,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             });
         }
         _ => {
-            write_json(&mut stream, "404 Not Found", &json!({ "ok": false, "error": "not found" }));
+            write_json(
+                &mut stream,
+                "404 Not Found",
+                &json!({ "ok": false, "error": "not found" }),
+            );
         }
     }
 }

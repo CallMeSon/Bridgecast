@@ -6,7 +6,7 @@ use crate::hdmi::HdmiManager;
 use crate::import::FakePptxImport;
 use crate::import::ImportJob;
 use crate::library::{Library, PageStaging, now_ms};
-use crate::omt::OmtSender;
+use crate::net::controller::NetHandle;
 use crate::ppt::PptBridge;
 use crate::settings::SettingsStore;
 use serde_json::{Value, json};
@@ -69,9 +69,7 @@ pub struct AppState {
     pub fake_pptx_import: Option<FakePptxImport>,
     pub web_url: String,
     pub control_port: u16,
-    pub omt: Option<OmtSender>,
-    pub omt_status: Value,
-    pub ndi_status: Value,
+    pub net: Option<NetHandle>,
     pub ppt: Option<PptBridge>,
     pub ppt_status: Value,
     pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
@@ -107,9 +105,7 @@ impl AppState {
             fake_pptx_import: None,
             web_url,
             control_port,
-            omt: None,
-            omt_status: json!({ "state": "off", "connections": 0, "address": null }),
-            ndi_status: json!({ "state": "off", "connections": 0, "address": null }),
+            net: None,
             ppt: None,
             ppt_status: json!({
                 "decks": {},
@@ -174,7 +170,9 @@ impl AppState {
     }
 
     fn active_kv_url(&self) -> Option<String> {
-        self.active_event.as_deref().and_then(|id| self.kv_url_of(id))
+        self.active_event
+            .as_deref()
+            .and_then(|id| self.kv_url_of(id))
     }
 
     fn kv_owner(&self, url: Option<&str>) -> Option<String> {
@@ -392,14 +390,21 @@ impl AppState {
             }
         }
         let order_f64: Vec<f64> = order.iter().map(|&i| i as f64).collect();
-        let followed =
-            program_rs::port::follow_slide_order(self.program.clone(), deck_id.to_string(), order_f64)
-                .unwrap_or_else(|_| self.program.clone());
+        let followed = program_rs::port::follow_slide_order(
+            self.program.clone(),
+            deck_id.to_string(),
+            order_f64,
+        )
+        .unwrap_or_else(|_| self.program.clone());
         let normalized = self.normalize(followed);
         Ok(self.commit(normalized))
     }
 
-    pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<(Value, Value, bool, Option<String>), String> {
+    pub fn set_kv(
+        &mut self,
+        event_id: &str,
+        src_path: &str,
+    ) -> Result<(Value, Value, bool, Option<String>), String> {
         let before = self.kv_url_of(event_id);
         let ev = self.lib.set_kv(event_id, src_path)?;
         let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
@@ -418,7 +423,10 @@ impl AppState {
         Ok((ev, prog, changed, owner))
     }
 
-    pub fn clear_kv(&mut self, event_id: &str) -> Result<(Value, Value, bool, Option<String>), String> {
+    pub fn clear_kv(
+        &mut self,
+        event_id: &str,
+    ) -> Result<(Value, Value, bool, Option<String>), String> {
         let before = self.kv_url_of(event_id);
         let ev = self.lib.clear_kv(event_id)?;
         let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
@@ -439,7 +447,10 @@ impl AppState {
         Ok((ev, prog, changed, owner))
     }
 
-    pub fn remove_event(&mut self, event_id: &str) -> Result<(Value, bool, Option<String>), String> {
+    pub fn remove_event(
+        &mut self,
+        event_id: &str,
+    ) -> Result<(Value, bool, Option<String>), String> {
         let air = self.program.get("airEvent").and_then(Value::as_str);
         let shown = self.program.get("shown").is_some_and(|v| !v.is_null());
         let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
@@ -488,7 +499,12 @@ impl AppState {
     }
 
     pub fn remember_output(&mut self, patch: Value) {
-        if let Some(owner) = self.program.get("airEvent").and_then(Value::as_str).map(ToString::to_string) {
+        if let Some(owner) = self
+            .program
+            .get("airEvent")
+            .and_then(Value::as_str)
+            .map(ToString::to_string)
+        {
             self.lib.patch_event_outputs(&owner, &patch);
         }
     }
@@ -505,7 +521,10 @@ impl AppState {
         let mut changed = false;
 
         if let Some(want_omt) = wanted.get("omt").and_then(Value::as_bool)
-            && cur.get("omt").and_then(|o| o.get("enabled")).and_then(Value::as_bool)
+            && cur
+                .get("omt")
+                .and_then(|o| o.get("enabled"))
+                .and_then(Value::as_bool)
                 != Some(want_omt)
         {
             let mut omt = cur.get("omt").cloned().unwrap_or_else(|| json!({}));
@@ -517,7 +536,10 @@ impl AppState {
             }
         }
         if let Some(want_ndi) = wanted.get("ndi").and_then(Value::as_bool)
-            && cur.get("ndi").and_then(|o| o.get("enabled")).and_then(Value::as_bool)
+            && cur
+                .get("ndi")
+                .and_then(|o| o.get("enabled"))
+                .and_then(Value::as_bool)
                 != Some(want_ndi)
         {
             let mut ndi = cur.get("ndi").cloned().unwrap_or_else(|| json!({}));
@@ -530,7 +552,11 @@ impl AppState {
         }
         if let Some(want_hdmi) = wanted.get("hdmi").and_then(Value::as_bool)
             && !want_hdmi
-            && cur.get("hdmi").and_then(|o| o.get("enabled")).and_then(Value::as_bool) == Some(true)
+            && cur
+                .get("hdmi")
+                .and_then(|o| o.get("enabled"))
+                .and_then(Value::as_bool)
+                == Some(true)
         {
             let mut hdmi = cur.get("hdmi").cloned().unwrap_or_else(|| json!({}));
             if let Some(o) = hdmi.as_object_mut() {

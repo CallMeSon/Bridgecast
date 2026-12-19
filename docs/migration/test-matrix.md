@@ -32,9 +32,9 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Metric | Count |
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 29 |
-| Suites moved onto `e2e/driver/` | 5 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`) |
+| Suites moved onto `e2e/driver/` | 6 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
-| Automated ACs (`[auto]`) | 392 (240 in moved suites, 211 passing on Tauri) |
+| Automated ACs (`[auto]`) | 392 (274 in moved suites, 245 passing on Tauri) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 |
 | Manual checklist ACs (`[manual]`) | 64 |
 | Unverified backlog ACs (`[none]`) | 254 |
@@ -44,9 +44,10 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Moved suite | Electron (local Windows) | Tauri (Windows quiet) | Exact first Tauri gap / result |
 | --- | --- | --- | --- |
 | `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |
-| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (2 ok) | Seeded 5-deck library loads and `HDMI shows Alpha slide 2` passes; stops at `ASSERT: OMT shows Alpha slide 2` because the offscreen `"Bridgecast OMT"` network output window is pending phase 1 step 3 |
+| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (21 ok) | The OMT checks now pass (network output is ported); stops at `TAURI_GAP [F-025/native-slideshow]`: the native slideshow engine telemetry (`__pptEngine`) belongs to phase 1 step 3, PowerPoint block |
+| `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |
 | `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |
-| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | Passed every check (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) |
+| `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (passes in about 1 run in 3) | When it passes, every check passes. Otherwise the operator window renderer crashes right after the 4K event is created (about 1 run in 3, the run then hangs) or the deck list shows the previous event for a moment. Measured on `main` too (4 of 6 runs failed on main before the network port). Checks (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) when the run survives |
 | `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | Passed every check (0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip) |
 
 ### Data Isolation & Format Safety (`tauri/scripts/verify-data-safety.mjs`)
@@ -81,11 +82,11 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/native-real-open.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Production SlideShowManager + PowerPoint open-file safety |
 | `e2e/native-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Production SlideShowManager driving `ppt-bridge.exe` + WGC + audio pipe |
 | `e2e/native.mjs` | CI gate | Electron only | Pass (CI) | Not moved | 23 | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `e2e/network.mjs` | CI gate | Electron only | Pass (CI) | Not moved | 34 | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `e2e/new-event.mjs` | Blocked (#22) | Moved | Pass (local Windows; #22 on Linux CI) | Pass (37/37 ok) | 0 | — |
+| `e2e/network.mjs` | CI gate | Moved | Pass (CI) | Pass (65/65 ok, fake OMT + NDI, off-screen window captured with WGC) | 34 | — |
+| `e2e/new-event.mjs` | Blocked (#22) | Moved | Pass (local Windows; #22 on Linux CI) | Flaky (passes in about 1 run in 3, same on main) | 0 | Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port |
 | `e2e/packaged.mjs` | Manual / release artifact | Electron only | Manual (packaged) | Not moved | 0 | Packaged Tauri release binary + NSIS bundle smoke check |
 | `e2e/popout.mjs` | Blocked (#16) | Electron only | Blocked (#16) | Not moved | 0 | Pop-out window policy (`popout.html`), multi-window Tauri pop-out support |
-| `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Fail (2 ok; HDMI shows slide 2, hits OMT window gap) | 29 | Offscreen OMT network output window (`Bridgecast OMT`), FakeEngine native slideshow telemetry, background clicker focus/key injection |
+| `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Fail (21 ok; stops at the native slideshow telemetry gap) | 29 | FakeEngine native slideshow telemetry (`__pptEngine`), background clicker focus/key injection |
 | `e2e/settings.mjs` | Blocked (#18) | Moved | Pass (local Windows; #18 on Linux CI) | Pass (39/39 ok) | 0 | — |
 | `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 211 | — |
 | `e2e/soak.mjs` | Nightly soak | Electron only | Nightly CI | Not moved | 0 | Long-running slide/video/OMT/memory stability on Tauri |
@@ -134,8 +135,8 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-000.22` | `F-000` | All | `auto`: `native` › "after the crash the output shows the same slide's PNG" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
 | `AC-000.23` | `F-000` | All | `auto`: `native` › "the output layer is the slide show stream again" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
 | `AC-000.24` | `F-000` | All | `auto`: `native` › "a broken source.pdf shows the slide PNG (not black)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-000.25` | `F-000` | All | `auto`: `network` › "after output:ready the frames show slide 1" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-000.26` | `F-000` | All | `auto`: `network` › "the crash causes no black frame (the last content repeats)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-000.25` | `F-000` | All | `auto`: `network` › "after output:ready the frames show slide 1" | Yes | Pass (CI) | Pass | — |
+| `AC-000.26` | `F-000` | All | `auto`: `network` › "the crash causes no black frame (the last content repeats)" | Yes | Pass (CI) | Pass | — |
 | `AC-000.27` | `F-000` | All | `manual`: test-checklist › "Output HDMI" | Manual | Manual checklist | Manual (pending port) | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
 | `AC-000.28` | `F-000` | Windows | `manual`: test-checklist › "Deck web di WebView2 (Windows, helper `web-bridge`)" | Manual | Manual checklist | Manual (pending port) | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
 | `AC-000.29` | `F-000` | All | `none` (backlog) | Unverified | Unverified | Unverified | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
@@ -198,7 +199,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-005.5` | `F-005` | All | `auto`: `smoke` › "K turns Black off" | Yes | Pass (CI + local) | Pass | — |
 | `AC-005.6` | `F-005` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
 | `AC-005.7` | `F-005` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-005.8` | `F-005` | All | `auto`: `network` › "Black makes the frames black" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-005.8` | `F-005` | All | `auto`: `network` › "Black makes the frames black" | Yes | Pass (CI) | Pass | — |
 | `AC-006.1` | `F-006` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
 | `AC-006.2` | `F-006` | All | `auto`: `smoke` › "automatic KV keeps the STANDBY tally" | Yes | Pass (CI + local) | Pass | — |
 | `AC-006.3` | `F-006` | All | `auto`: `smoke` › "K: KV button pressed" | Yes | Pass (CI + local) | Pass | — |
@@ -207,7 +208,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-006.6` | `F-006` | All | `auto`: `smoke` › "K at STANDBY: KV button not pressed" | Yes | Pass (CI + local) | Pass | — |
 | `AC-006.7` | `F-006` | All | `auto`: `smoke` › "KV removed on air: KV button disabled, slide back on the output" | Yes | Pass (CI + local) | Pass | — |
 | `AC-006.8` | `F-006` | All | `auto`: `smoke` › "the KV image on air is unchanged by the event switch" | Yes | Pass (CI + local) | Pass | — |
-| `AC-006.9` | `F-006` | All | `auto`: `network` › "KV changes the frame content (key visual colour)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-006.9` | `F-006` | All | `auto`: `network` › "KV changes the frame content (key visual colour)" | Yes | Pass (CI) | Pass | — |
 | `AC-006.10` | `F-006` | All | `auto`: `smoke` › "a non-image KV is refused with an inline error" | Yes | Pass (CI + local) | Pass | — |
 | `AC-006.11` | `F-006` | All | `auto`: `smoke` › "KV on: the top layer is data-fit" | Yes | Pass (CI + local) | Pass | — |
 | `AC-006.12` | `F-006` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
@@ -340,33 +341,33 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-015.7` | `F-015` | All | `none` (backlog) | Unverified | Unverified | Unverified | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-015.8` | `F-015` | All | `none` (backlog) | Unverified | Unverified | Unverified | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-015.9` | `F-015` | All | `none` (backlog) | Unverified | Unverified | Unverified | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
-| `AC-016.1` | `F-016` | All | `auto`: `network` › "OMT starts off" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.2` | `F-016` | All | `auto`: `network` › "OMT on, HDMI off: frames are 1920x1080" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.3` | `F-016` | All | `auto`: `network` › "the first frame is black (before output:ready)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.4` | `F-016` | All | `auto`: `network` › "Next changes the frame content (slide 2, blue corner)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.5` | `F-016` | All | `auto`: `network` › "Black makes the frames black" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.6` | `F-016` | All | `auto`: `network` › "KV changes the frame content (key visual colour)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.7` | `F-016` | All | `auto`: `network` › "event canvas 3840x1080: frames are" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.8` | `F-016` | All | `auto`: `network` › "frame rate 60: both targets restarted and every new frame reports fps 60" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.9` | `F-016` | All | `auto`: `network` › "library missing: OMT stays in error while HDMI runs" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.10` | `F-016` | All | `auto`: `network` › "the crash causes no black frame (the last content repeats)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.11` | `F-016` | All | `auto`: `network` › "renderer recovers: window recreated" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.12` | `F-016` | All | `auto`: `network` › "still no black frame after the recovery and a Next" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.13` | `F-016` | All | `auto`: `network` › "OMT off: status off, controller has no window and no worker" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.14` | `F-016` | All | `auto`: `network` › "route OMT: nobody plays locally, the OMT window taps" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-016.15` | `F-016` | All | `auto`: `network` › "quit while sending finished within 6 s" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-016.1` | `F-016` | All | `auto`: `network` › "OMT starts off" | Yes | Pass (CI) | Pass | — |
+| `AC-016.2` | `F-016` | All | `auto`: `network` › "OMT on, HDMI off: frames are 1920x1080" | Yes | Pass (CI) | Pass | — |
+| `AC-016.3` | `F-016` | All | `auto`: `network` › "the first frame is black (before output:ready)" | Yes | Pass (CI) | Pass | — |
+| `AC-016.4` | `F-016` | All | `auto`: `network` › "Next changes the frame content (slide 2, blue corner)" | Yes | Pass (CI) | Pass | — |
+| `AC-016.5` | `F-016` | All | `auto`: `network` › "Black makes the frames black" | Yes | Pass (CI) | Pass | — |
+| `AC-016.6` | `F-016` | All | `auto`: `network` › "KV changes the frame content (key visual colour)" | Yes | Pass (CI) | Pass | — |
+| `AC-016.7` | `F-016` | All | `auto`: `network` › "event canvas 3840x1080: frames are" | Yes | Pass (CI) | Pass | — |
+| `AC-016.8` | `F-016` | All | `auto`: `network` › "frame rate 60: both targets restarted and every new frame reports fps 60" | Yes | Pass (CI) | Pass | — |
+| `AC-016.9` | `F-016` | All | `auto`: `network` › "library missing: OMT stays in error while HDMI runs" | Yes | Pass (CI) | Pass | — |
+| `AC-016.10` | `F-016` | All | `auto`: `network` › "the crash causes no black frame (the last content repeats)" | Yes | Pass (CI) | Pass | — |
+| `AC-016.11` | `F-016` | All | `auto`: `network` › "renderer recovers: window recreated" | Yes | Pass (CI) | Pass | — |
+| `AC-016.12` | `F-016` | All | `auto`: `network` › "still no black frame after the recovery and a Next" | Yes | Pass (CI) | Pass | — |
+| `AC-016.13` | `F-016` | All | `auto`: `network` › "OMT off: status off, controller has no window and no worker" | Yes | Pass (CI) | Pass | — |
+| `AC-016.14` | `F-016` | All | `auto`: `network` › "route OMT: nobody plays locally, the OMT window taps" | Yes | Pass (CI) | Pass | — |
+| `AC-016.15` | `F-016` | All | `auto`: `network` › "quit while sending finished within 6 s" | Yes | Pass (CI) | Pass | — |
 | `AC-016.16` | `F-016` | All | `manual`: test-checklist › "Output OMT (network)" | Manual | Manual checklist | Manual (pending port) | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-016.17` | `F-016` | All | `manual`: test-checklist › "Output OMT (network)" | Manual | Manual checklist | Manual (pending port) | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-016.18` | `F-016` | All | `none` (backlog) | Unverified | Unverified | Unverified | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
-| `AC-016.19` | `F-016` | All | `auto`: `network` › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.1` | `F-017` | All | `auto`: `network` › "NDI frames carry the same content as OMT" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.2` | `F-017` | All | `auto`: `network` › "OMT and NDI on, HDMI off: exactly one offscreen window" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.3` | `F-017` | All | `auto`: `network` › "frame rate 60 keeps the same offscreen window (no extra window)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.4` | `F-017` | All | `auto`: `network` › "NDI off: the NDI target no longer receives frames (destroyed)" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.5` | `F-017` | All | `auto`: `network` › "NDI off: OMT frame count keeps rising" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.6` | `F-017` | All | `auto`: `network` › "NDI on again: the NDI target receives frames again" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.7` | `F-017` | All | `auto`: `network` › "NDI runtime missing: status error" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-017.8` | `F-017` | All | `auto`: `network` › "NDI missing: OMT stays running" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-016.19` | `F-016` | All | `auto`: `network` › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars" | Yes | Pass (CI) | Pass | — |
+| `AC-017.1` | `F-017` | All | `auto`: `network` › "NDI frames carry the same content as OMT" | Yes | Pass (CI) | Pass | — |
+| `AC-017.2` | `F-017` | All | `auto`: `network` › "OMT and NDI on, HDMI off: exactly one offscreen window" | Yes | Pass (CI) | Pass | — |
+| `AC-017.3` | `F-017` | All | `auto`: `network` › "frame rate 60 keeps the same offscreen window (no extra window)" | Yes | Pass (CI) | Pass | — |
+| `AC-017.4` | `F-017` | All | `auto`: `network` › "NDI off: the NDI target no longer receives frames (destroyed)" | Yes | Pass (CI) | Pass | — |
+| `AC-017.5` | `F-017` | All | `auto`: `network` › "NDI off: OMT frame count keeps rising" | Yes | Pass (CI) | Pass | — |
+| `AC-017.6` | `F-017` | All | `auto`: `network` › "NDI on again: the NDI target receives frames again" | Yes | Pass (CI) | Pass | — |
+| `AC-017.7` | `F-017` | All | `auto`: `network` › "NDI runtime missing: status error" | Yes | Pass (CI) | Pass | — |
+| `AC-017.8` | `F-017` | All | `auto`: `network` › "NDI missing: OMT stays running" | Yes | Pass (CI) | Pass | — |
 | `AC-017.9` | `F-017` | Windows | `manual`: test-checklist › "Installer Windows: NDI Runtime" | Manual | Manual checklist | Manual (pending port) | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-017.10` | `F-017` | Windows | `manual`: test-checklist › "Output NDI (network)" | Manual | Manual checklist | Manual (pending port) | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-021.1` | `F-021` | All | `auto`: `smoke` › "HDMI window zoomed:" | Yes | Pass (CI + local) | Pass | — |
@@ -381,7 +382,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-021.10` | `F-021` | All | `none` (backlog) | Unverified | Unverified | Unverified | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-021.11` | `F-021` | All | `auto`: `smoke` › "a double click on the monitor keeps the HDMI zoom at" | Yes | Pass (CI + local) | Pass | — |
 | `AC-021.12` | `F-021` | All | `auto`: `smoke` › "vector zoom redraws only the visible tile on HDMI" | Yes | Pass (CI + local) | Pass | — |
-| `AC-021.13` | `F-021` | All | `auto`: `network` › "OMT stays unzoomed with no sharp PDF tile while monitor is at 4x" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-021.13` | `F-021` | All | `auto`: `network` › "OMT stays unzoomed with no sharp PDF tile while monitor is at 4x" | Yes | Pass (CI) | Pass | — |
 | `AC-048.1` | `F-048` | Linux | `manual`: test-checklist › "Penjaga desktop HDMI (Linux)" | Manual | Manual checklist | Manual (pending port) | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-048.2` | `F-048` | Linux | `manual`: test-checklist › "Penjaga desktop HDMI (Linux)" | Manual | Manual checklist | Manual (pending port) | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
 | `AC-048.3` | `F-048` | Linux | `none` (backlog) | Unverified | Unverified | Unverified | OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3) |
@@ -418,11 +419,11 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-019.4` | `F-019` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
 | `AC-019.5` | `F-019` | All | `auto`: `smoke` › "a saved audio device that is gone shows the warning in the HDMI section" | Yes | Pass (CI + local) | Pass | — |
 | `AC-019.6` | `F-019` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.7` | `F-019` | All | `auto`: `network` › "HDMI showing: exactly one window plays locally (HDMI), the HDMI window never taps" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-019.8` | `F-019` | All | `auto`: `network` › "HDMI hidden, OMT on: exactly ONE window plays local sound (OMT); the HDMI window never taps" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-019.9` | `F-019` | All | `auto`: `network` › "HDMI off, route both: OMT local on, tap on, exactly one local window" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-019.10` | `F-019` | All | `auto`: `network` › "route OMT: nobody plays locally, the OMT window taps" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
-| `AC-019.11` | `F-019` | All | `auto`: `network` › "route Local: OMT window local on, tap off" | No | Pass (CI) | Not moved | OMT/NDI fake bindings, offscreen network output window, frame clock, OMT/NDI settings & status IPC, audio route/tap |
+| `AC-019.7` | `F-019` | All | `auto`: `network` › "HDMI showing: exactly one window plays locally (HDMI), the HDMI window never taps" | Yes | Pass (CI) | Pass | — |
+| `AC-019.8` | `F-019` | All | `auto`: `network` › "HDMI hidden, OMT on: exactly ONE window plays local sound (OMT); the HDMI window never taps" | Yes | Pass (CI) | Pass | — |
+| `AC-019.9` | `F-019` | All | `auto`: `network` › "HDMI off, route both: OMT local on, tap on, exactly one local window" | Yes | Pass (CI) | Pass | — |
+| `AC-019.10` | `F-019` | All | `auto`: `network` › "route OMT: nobody plays locally, the OMT window taps" | Yes | Pass (CI) | Pass | — |
+| `AC-019.11` | `F-019` | All | `auto`: `network` › "route Local: OMT window local on, tap off" | Yes | Pass (CI) | Pass | — |
 | `AC-019.12` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
 | `AC-019.13` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
 | `AC-019.14` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
@@ -983,7 +984,7 @@ Phase 1 step 2 ported the pure core units (`canvas-rs`, `sections-rs`, `settings
 
 Recommended porting order for Phase 1 Step 3:
 
-1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`):** Add the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.
+1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.
 2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`):** Supervise `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.
 3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`):** Port `SlideShowManager`, `PowerPointEngine` (`ppt-bridge.exe` + WGC + named audio pipe), `FakeEngine` + `/e2e/engine-opens`, heartbeat/fallback, and `DeckEditor` (Edit in PowerPoint / Revert / pending edits). Unblocks `native.mjs`, `preview.mjs` (100% pass), and `journey-show.mjs`.
 4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.

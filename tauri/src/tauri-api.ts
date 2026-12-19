@@ -40,6 +40,28 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+/**
+ * The network window's sound tap. Electron's main hands the page a MessagePort (which the preload
+ * forwards as `window.postMessage('omt:audio-port', ...)`); here the page makes its own channel
+ * and sends each block of planar 48 kHz stereo to Rust as raw bytes.
+ */
+let omtAudioPort: MessagePort | null = null
+function requestOmtAudioPort(): void {
+  omtAudioPort?.close()
+  const ch = new MessageChannel()
+  omtAudioPort = ch.port2
+  ch.port2.onmessage = (e: MessageEvent<{ data?: unknown; samples?: unknown }>) => {
+    const m = e.data
+    if (!(m?.data instanceof Float32Array)) return
+    const samples = m.samples
+    if (typeof samples !== 'number' || !Number.isInteger(samples) || samples <= 0) return
+    if (m.data.length !== samples * 2) return
+    const bytes = new Uint8Array(m.data.buffer, m.data.byteOffset, m.data.byteLength)
+    void rawInvoke('omt_audio', bytes, { headers: { samples: String(samples) } }).catch(() => {})
+  }
+  window.postMessage('omt:audio-port', '*', [ch.port1])
+}
+
 const noop = (): void => undefined
 const noopUnsub = (): (() => void) => noop
 
@@ -117,8 +139,10 @@ export function installTauriApi(): void {
     onNdiStatus: (cb) => subscribe('ndi:status', cb),
     setNetworkFps: (fps) => invoke('network_set_fps', { fps }),
     setNetworkContentOnly: (on) => invoke('network_set_content_only', { on }),
-    requestOmtAudioPort: noop,
-    reportOmtWarning: noop,
+    requestOmtAudioPort,
+    reportOmtWarning: (warning) => {
+      void invoke('omt_warning', { warning }).catch(noop)
+    },
 
     // Library mutations, sections, KV, rendered PDF/image import
     stagePage: (batch, png) => invoke('decks_stage_page', { batch, png: bytesToBase64(png) }),

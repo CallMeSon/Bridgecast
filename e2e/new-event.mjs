@@ -215,7 +215,17 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     await win.setInputFiles('[data-testid=new-event-files]', sample)
     await win.getByRole('button', { name: 'Create event' }).click()
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Quiet' }).waitFor()
-    await win.locator('.deck .meta', { hasText: '3 slides' }).waitFor({ timeout: 90_000 })
+    // The previous event's rows can still be on screen for a moment: wait for exactly this one.
+    await win.waitForFunction(
+      () => {
+        const rows = [...document.querySelectorAll('.deck')]
+        return (
+          rows.length === 1 && !!rows[0].querySelector('.meta')?.textContent?.includes('3 slides')
+        )
+      },
+      undefined,
+      { timeout: 90_000 }
+    )
     const held = await settings()
     check(
       held.omt.enabled && held.ndi.enabled,
