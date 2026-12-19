@@ -1,9 +1,11 @@
 //! Custom `slide://` URI scheme handler (`http://slide.localhost/...` on Windows WebView2).
-//! Serves deck slides, thumbnails, KV images, PDFs and MP4 videos with HTTP byte-range support.
+//! Serves deck slides, lazy JPEG thumbnails, KV images, PDFs and MP4 videos with strict filename
+//! validation (matching `src/main/slide-protocol.ts`) and HTTP byte-range support.
 
+use crate::library::{is_kv_file_name, is_uuid, write_thumbnail};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use tauri::http::{HeaderValue, Request, Response, StatusCode, header};
 
 fn mime_for(path: &Path) -> &'static str {
@@ -20,25 +22,98 @@ fn mime_for(path: &Path) -> &'static str {
         Some("mp4") | Some("m4v") | Some("mov") => "video/mp4",
         Some("webm") | Some("mkv") => "video/webm",
         Some("ogv") => "video/ogg",
-        Some("html") => "text/html; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
 
-fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
-    let mut out = root.to_path_buf();
-    for seg in rel.trim_start_matches('/').split('/') {
-        if seg.is_empty() {
-            continue;
-        }
-        let p = Path::new(seg);
-        let mut comps = p.components();
-        match (comps.next(), comps.next()) {
-            (Some(Component::Normal(c)), None) => out.push(c),
-            _ => return None,
-        }
+fn is_digits_3_to_6(s: &str) -> bool {
+    (3..=6).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_allowed_deck_file(file: &str) -> bool {
+    if file == "source.pdf" {
+        return true;
     }
-    Some(out)
+    let Some((stem, ext)) = file.rsplit_once('.') else {
+        return false;
+    };
+    is_digits_3_to_6(stem)
+        && matches!(
+            ext,
+            "png" | "mp4" | "m4v" | "mov" | "webm" | "mkv" | "ogv"
+        )
+}
+
+fn is_allowed_thumb_file(file: &str) -> Option<String> {
+    let stem = file.strip_suffix(".jpg")?;
+    is_digits_3_to_6(stem).then(|| format!("{stem}.png"))
+}
+
+fn resolve_target(media_root: &Path, path_str: &str) -> Option<PathBuf> {
+    let trimmed = path_str.trim_start_matches('/');
+    let parts: Vec<&str> = trimmed.split('/').collect();
+
+    // kv/<eventId>/<file>
+    if parts.len() == 3 && parts[0] == "kv" {
+        let (event_id, file) = (parts[1], parts[2]);
+        if !is_uuid(event_id) || !is_kv_file_name(file) {
+            return None;
+        }
+        return Some(media_root.join("kv").join(event_id.to_ascii_lowercase()).join(file));
+    }
+
+    // kv/<eventId>/thumbs/<file> (lazy JPEG thumbnail, fallback to full KV)
+    if parts.len() == 4 && parts[0] == "kv" && parts[2] == "thumbs" {
+        let (event_id, file) = (parts[1], parts[3]);
+        if !is_uuid(event_id) || !is_kv_file_name(file) {
+            return None;
+        }
+        let dir = media_root.join("kv").join(event_id.to_ascii_lowercase());
+        let full = dir.join(file);
+        if !full.is_file() {
+            return None;
+        }
+        let thumb = dir.join("thumbs").join(format!("{file}.jpg"));
+        if thumb.is_file() || write_thumbnail(&full, &thumb).is_ok() {
+            return Some(thumb);
+        }
+        return Some(full);
+    }
+
+    // <deckId>/thumbs/<n>.jpg (lazy JPEG thumbnail, fallback to <n>.png)
+    if parts.len() == 3 && parts[1] == "thumbs" {
+        let deck_id = parts[0];
+        if !is_uuid(deck_id) {
+            return None;
+        }
+        let slide_file = is_allowed_thumb_file(parts[2])?;
+        let dir = media_root.join("decks").join(deck_id.to_ascii_lowercase());
+        let full = dir.join(&slide_file);
+        if !full.is_file() {
+            return None;
+        }
+        let thumb = dir.join("thumbs").join(parts[2]);
+        if thumb.is_file() || write_thumbnail(&full, &thumb).is_ok() {
+            return Some(thumb);
+        }
+        return Some(full);
+    }
+
+    // <deckId>/<file>
+    if parts.len() == 2 {
+        let (deck_id, file) = (parts[0], parts[1]);
+        if !is_uuid(deck_id) || !is_allowed_deck_file(file) {
+            return None;
+        }
+        return Some(
+            media_root
+                .join("decks")
+                .join(deck_id.to_ascii_lowercase())
+                .join(file),
+        );
+    }
+
+    None
 }
 
 fn parse_range(raw: &str, total: u64) -> Option<(u64, u64)> {
@@ -50,6 +125,9 @@ fn parse_range(raw: &str, total: u64) -> Option<(u64, u64)> {
     }
     if s.is_empty() {
         let suffix: u64 = e.parse().ok()?;
+        if suffix == 0 {
+            return None;
+        }
         let start = total.saturating_sub(suffix);
         return Some((start, total - 1));
     }
@@ -75,16 +153,8 @@ fn error_response(status: StatusCode, msg: &str) -> Response<Vec<u8>> {
 }
 
 pub fn handle_slide_request(media_root: &Path, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let path_str = req.uri().path();
-    let decoded = path_str.replace("%20", " ");
-    let trimmed = decoded.trim_start_matches('/');
-    let target = if let Some(rest) = trimmed.strip_prefix("kv/") {
-        safe_join(&media_root.join("kv"), rest)
-    } else {
-        safe_join(&media_root.join("decks"), trimmed)
-    };
-    let Some(file_path) = target else {
-        return error_response(StatusCode::FORBIDDEN, "invalid path");
+    let Some(file_path) = resolve_target(media_root, req.uri().path()) else {
+        return error_response(StatusCode::NOT_FOUND, "not found");
     };
     let Ok(mut file) = File::open(&file_path) else {
         return error_response(StatusCode::NOT_FOUND, "not found");
