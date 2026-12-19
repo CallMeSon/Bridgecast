@@ -1,0 +1,103 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/hdmi-plan.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "hdmi-plan-rs",
+  "exports": [
+    {
+      "name": "planHdmi",
+      "file": "src/main/hdmi-plan.ts",
+      "line": 95,
+      "params": [
+        {
+          "name": "hdmi",
+          "ts_type": "HdmiSettings",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "displays",
+          "ts_type": "ScreenDisplay[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "memo",
+          "ts_type": "TargetMemo | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "win",
+          "ts_type": "WindowView",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "operatorId",
+          "ts_type": "number | null",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "HdmiPlan",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fitDip",
+      "file": "src/main/hdmi-plan.ts",
+      "line": 164,
+      "params": [
+        {
+          "name": "native",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sf",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "placeRect",
+      "file": "src/main/hdmi-plan.ts",
+      "line": 172,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "ScreenDisplay",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sf",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Bounds",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}
