@@ -119,6 +119,26 @@ impl AppState {
         Ok(st)
     }
 
+    pub fn reload_from_disk(&mut self) -> Result<(), String> {
+        self.lib = Library::new(self.data_root.clone())?;
+        self.settings = SettingsStore::new(&self.data_root);
+        self.active_event = self
+            .lib
+            .list_events()
+            .first()
+            .and_then(|e| e.get("id").and_then(Value::as_str))
+            .map(ToString::to_string);
+        self.positions.clear();
+        let init_prog = initial_program_state(self.settings.auto_advance());
+        self.program = self.normalize(init_prog);
+        self.output_owner = self
+            .program
+            .get("airEvent")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        Ok(())
+    }
+
     pub fn active_decks(&mut self) -> Vec<Value> {
         match &self.active_event {
             Some(id) => self.lib.get_decks(id).unwrap_or_default(),

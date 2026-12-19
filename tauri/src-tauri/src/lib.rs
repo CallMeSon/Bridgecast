@@ -3,6 +3,7 @@
 mod capture;
 #[cfg(feature = "e2e")]
 mod control;
+pub mod data_safety;
 mod legacy_storage;
 mod library;
 mod omt;
@@ -747,23 +748,27 @@ fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     Ok(guard.ppt_status.clone())
 }
 
-fn default_data_root() -> PathBuf {
-    if let Ok(env_dir) = std::env::var("BRIDGECAST_TAURI_DATA")
-        && !env_dir.is_empty()
-    {
-        return PathBuf::from(env_dir);
-    }
-    if let Ok(env_dir) = std::env::var("PPT_SHARE_USER_DATA")
-        && !env_dir.is_empty()
-    {
-        return PathBuf::from(env_dir);
-    }
-    if let Ok(appdata) = std::env::var("APPDATA")
-        && !appdata.is_empty()
-    {
-        return PathBuf::from(appdata).join("bridgecast");
-    }
-    std::env::temp_dir().join("bridgecast-tauri-data")
+#[tauri::command]
+fn data_copy_from_electron(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    source_dir: Option<String>,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let src = match source_dir.filter(|s| !s.is_empty()) {
+        Some(s) => PathBuf::from(s),
+        None => data_safety::default_electron_data_dir()
+            .ok_or_else(|| "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string())?,
+    };
+    let dst = guard.data_root.clone();
+    let report = data_safety::copy_from_electron_into_locked(&src, &dst)?;
+    guard.reload_from_disk()?;
+    let prog = guard.program.clone();
+    let settings = guard.settings.get();
+    let _ = app.emit("program:state", &prog);
+    let _ = app.emit("output:settings", &settings);
+    let _ = app.emit("audio:settings", &settings["audio"]);
+    serde_json::to_value(report).map_err(|e| e.to_string())
 }
 
 pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
@@ -792,7 +797,44 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let data_root = default_data_root();
+    let cli = data_safety::parse_cli_args(std::env::args());
+    let data_root = data_safety::resolve_data_root(&cli);
+
+    if cli.copy_from_electron {
+        let src = match cli.electron_dir.or_else(data_safety::default_electron_data_dir) {
+            Some(p) => p,
+            None => {
+                eprintln!("Could not locate Electron Bridgecast data folder (APPDATA is unset).");
+                std::process::exit(1);
+            }
+        };
+        match data_safety::copy_from_electron(&src, &data_root) {
+            Ok(report) => {
+                println!(
+                    "Copied {} files ({} bytes, {} UI storage keys) from \"{}\" into \"{}\".",
+                    report.copied_files,
+                    report.copied_bytes,
+                    report.imported_storage_keys,
+                    report.source,
+                    report.destination
+                );
+                std::process::exit(0);
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    let mut data_lock = match data_safety::DataDirLock::acquire(&data_root) {
+        Ok(lock) => Some(lock),
+        Err(err) => {
+            eprintln!("{err}");
+            std::process::exit(2);
+        }
+    };
+
     let media_root_slide = data_root.clone();
     let web_url =
         std::env::var("BRIDGECAST_TAURI_WEB_URL").unwrap_or_else(|_| "about:blank".to_string());
@@ -871,6 +913,7 @@ pub fn run() {
             slideshow_source_id,
             slideshow_stream_url,
             slideshow_status,
+            data_copy_from_electron,
         ])
         .setup(move |app| {
             #[cfg(feature = "e2e")]
@@ -942,11 +985,12 @@ pub fn run() {
         .expect("failed to build the Bridgecast Tauri app");
 
     app.run(move |_handle, event| {
-        if let tauri::RunEvent::Exit = event
-            && let Ok(mut guard) = state_for_exit.lock()
-        {
-            guard.omt = None;
-            guard.ppt = None;
+        if let tauri::RunEvent::Exit = event {
+            if let Ok(mut guard) = state_for_exit.lock() {
+                guard.omt = None;
+                guard.ppt = None;
+            }
+            let _ = data_lock.take();
         }
     });
 }

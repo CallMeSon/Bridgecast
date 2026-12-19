@@ -112,26 +112,36 @@ fn read_electron_leveldb(leveldb_dir: &Path) -> BTreeMap<String, String> {
     app_origin
 }
 
-/// Builds a one-time `initialization_script` that copies saved layouts and UI preferences from an
-/// existing Electron `<data_root>/Local Storage/leveldb` into WebView2's `localStorage` without
-/// overwriting keys Tauri already saved. Returns `None` when nothing needs migration.
-pub fn migration_init_script(data_root: &Path) -> Option<String> {
-    let marker = data_root.join("tauri-ls-migrated");
-    if marker.exists() {
-        return None;
-    }
+/// Reads saved dock layouts and UI preferences from `<data_root>/Local Storage/leveldb` strictly
+/// read-only (copies LevelDB files to a temp dir first, skips `LOCK`, cleans up the temp copy).
+pub fn read_electron_storage(data_root: &Path) -> BTreeMap<String, String> {
     let leveldb_dir = data_root.join("Local Storage").join("leveldb");
-    if !leveldb_dir.is_dir() {
-        return None;
-    }
-    let entries = read_electron_leveldb(&leveldb_dir);
-    let _ = fs::write(&marker, "");
+    read_electron_leveldb(&leveldb_dir)
+}
+
+/// Builds a one-time `initialization_script` that copies saved layouts and UI preferences into
+/// WebView2's `localStorage` without overwriting keys Tauri already saved and without writing any
+/// marker file into `data_root`.
+///
+/// Prefers `<data_root>/tauri-imported-storage.json` (created by `--copy-from-electron`), and
+/// falls back to reading `<data_root>/Local Storage/leveldb` read-only when Tauri is explicitly
+/// pointed at a copy of an Electron folder.
+pub fn migration_init_script(data_root: &Path) -> Option<String> {
+    let imported_file = data_root.join(crate::data_safety::IMPORTED_STORAGE_FILE);
+    let entries: BTreeMap<String, String> = if imported_file.is_file() {
+        fs::read_to_string(&imported_file)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    } else {
+        read_electron_storage(data_root)
+    };
     if entries.is_empty() {
         return None;
     }
     let payload = serde_json::to_string(&entries).ok()?;
     Some(format!(
-        "(function(){{try{{var d={payload};for(var k in d){{if(localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}}}catch(_e){{}}}})();"
+        "(function(){{try{{if(localStorage.getItem('__bridgecast_tauri_ls_migrated'))return;var d={payload};for(var k in d){{if(localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}localStorage.setItem('__bridgecast_tauri_ls_migrated','1');}}catch(_e){{}}}})();"
     ))
 }
 
@@ -151,5 +161,23 @@ mod tests {
         assert_eq!(decode_chromium_str(&utf16).as_deref(), Some("hi"));
         raw_k[0] = b'x';
         assert!(parse_ls_key(&raw_k).is_none());
+    }
+
+    #[test]
+    fn migration_script_reads_imported_json_without_writing_marker_file() {
+        let dir = std::env::temp_dir().join(format!("bc-ls-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(crate::data_safety::IMPORTED_STORAGE_FILE),
+            r#"{"theme":"light","app-tour":"done"}"#,
+        )
+        .unwrap();
+        let script = migration_init_script(&dir).expect("script generated");
+        assert!(script.contains("__bridgecast_tauri_ls_migrated"));
+        assert!(script.contains("app-tour"));
+        assert!(!dir.join("tauri-ls-migrated").exists());
+        let entries: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(entries.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
     }
 }
