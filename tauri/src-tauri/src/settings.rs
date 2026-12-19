@@ -1,0 +1,342 @@
+//! Disk-backed settings store (`<data_root>/settings.json`), schema-compatible with Electron's
+//! `src/main/settings.ts` and `src/shared/settings.ts`.
+
+use serde_json::{Value, json};
+use std::fs;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+pub const HEADER_BUTTONS: [&str; 5] = ["notes", "audio", "kv", "black", "freeze"];
+
+pub const CLICKER_KEY_IDS: [&str; 10] = [
+    "pagedown", "right", "down", "pageup", "left", "up", "b", "period", "f5", "escape",
+];
+
+pub const DEFAULT_CLICKER_KEYS: [&str; 6] = ["pagedown", "right", "down", "pageup", "left", "up"];
+
+pub fn default_canvas() -> Value {
+    json!({ "width": 1920, "height": 1080 })
+}
+
+pub fn sanitize_header_hidden(raw: &Value) -> Value {
+    let Some(arr) = raw.as_array() else {
+        return json!([]);
+    };
+    let mut seen = Vec::new();
+    for v in arr {
+        if let Some(s) = v.as_str()
+            && HEADER_BUTTONS.contains(&s)
+            && !seen.iter().any(|x| x == s)
+        {
+            seen.push(s.to_string());
+        }
+    }
+    json!(seen)
+}
+
+fn clean_net_name(raw: Option<&Value>, fallback: &str) -> String {
+    let Some(s) = raw.and_then(Value::as_str) else {
+        return fallback.to_string();
+    };
+    let cleaned: String = s
+        .chars()
+        .filter(|&c| {
+            let code = c as u32;
+            !(code <= 0x1f || (0x7f..=0x9f).contains(&code))
+        })
+        .collect();
+    let trimmed = cleaned.trim();
+    let truncated: String = trimmed.chars().take(64).collect();
+    let final_s = truncated.trim();
+    if final_s.is_empty() {
+        fallback.to_string()
+    } else {
+        final_s.to_string()
+    }
+}
+
+pub fn sanitize_omt(raw: &Value) -> Value {
+    let o = raw.as_object();
+    let enabled = o
+        .and_then(|m| m.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let name = clean_net_name(o.and_then(|m| m.get("name")), "Bridgecast");
+    let fps = if o.and_then(|m| m.get("fps")).and_then(Value::as_i64) == Some(60) {
+        60
+    } else {
+        30
+    };
+    json!({ "enabled": enabled, "name": name, "fps": fps })
+}
+
+pub fn sanitize_ndi(raw: &Value) -> Value {
+    let o = raw.as_object();
+    let enabled = o
+        .and_then(|m| m.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let name = clean_net_name(o.and_then(|m| m.get("name")), "Bridgecast");
+    json!({ "enabled": enabled, "name": name })
+}
+
+pub fn sanitize_clicker_keys(raw: &Value) -> Value {
+    let Some(arr) = raw.as_array() else {
+        return json!(DEFAULT_CLICKER_KEYS);
+    };
+    let picked: Vec<&str> = CLICKER_KEY_IDS
+        .iter()
+        .copied()
+        .filter(|id| arr.iter().any(|v| v.as_str() == Some(*id)))
+        .collect();
+    json!(picked)
+}
+
+pub fn sanitize_global_clicker(raw: &Value) -> bool {
+    raw.as_bool().unwrap_or(true)
+}
+
+pub fn sanitize_updates(raw: &Value) -> Value {
+    let skipped = raw
+        .as_object()
+        .and_then(|m| m.get("skippedVersion"))
+        .and_then(Value::as_str)
+        .map(|s| Value::String(s.to_string()))
+        .unwrap_or(Value::Null);
+    json!({ "skippedVersion": skipped })
+}
+
+pub fn sanitize_settings(raw: &Value) -> Value {
+    let o = raw.as_object();
+    let get = |k: &str| o.and_then(|m| m.get(k)).cloned().unwrap_or(Value::Null);
+
+    let hdmi = settings_rs::port::sanitize_hdmi(get("hdmi"))
+        .unwrap_or_else(|_| json!({ "enabled": false, "displayId": null }));
+    let auto_advance = o
+        .and_then(|m| m.get("autoAdvance"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let audio = settings_rs::port::sanitize_audio(get("audio")).unwrap_or_else(|_| {
+        json!({
+            "deviceId": null,
+            "monitorDeviceId": null,
+            "muted": false,
+            "masterVolume": 100,
+            "route": "local",
+            "monitor": false
+        })
+    });
+    let canvas = canvas_rs::port::sanitize_canvas(get("canvas"))
+        .ok()
+        .flatten()
+        .unwrap_or_else(default_canvas);
+    let omt = sanitize_omt(&get("omt"));
+    let ndi = sanitize_ndi(&get("ndi"));
+    let send_content_only =
+        settings_rs::port::sanitize_send_content_only(get("sendContentOnly")).unwrap_or(true);
+    let ppt_import_format = settings_rs::port::sanitize_ppt_import_format(get("pptImportFormat"))
+        .unwrap_or_else(|_| "odp".to_string());
+    let web_chrome = settings_rs::port::sanitize_web_chrome(get("webChrome")).unwrap_or(false);
+    let global_clicker = sanitize_global_clicker(&get("globalClicker"));
+    let clicker_keys = sanitize_clicker_keys(&get("clickerKeys"));
+    let updates = sanitize_updates(&get("updates"));
+    let header_hidden = sanitize_header_hidden(&get("headerHidden"));
+
+    json!({
+        "headerHidden": header_hidden,
+        "hdmi": hdmi,
+        "autoAdvance": auto_advance,
+        "audio": audio,
+        "canvas": canvas,
+        "omt": omt,
+        "ndi": ndi,
+        "sendContentOnly": send_content_only,
+        "pptImportFormat": ppt_import_format,
+        "webChrome": web_chrome,
+        "globalClicker": global_clicker,
+        "clickerKeys": clicker_keys,
+        "updates": updates,
+    })
+}
+
+pub fn write_json_atomic(path: &Path, data: &Value) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("failed to create directory: {e}"))?;
+    }
+    let tmp = path.with_file_name(format!(
+        "{}.{}.tmp",
+        path.file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("data"),
+        Uuid::new_v4()
+    ));
+    let text = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
+    if let Err(e) = fs::write(&tmp, text) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed to write temp file: {e}"));
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed to commit {}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+pub struct SettingsStore {
+    file: PathBuf,
+    current: Value,
+}
+
+impl SettingsStore {
+    pub fn new(root: &Path) -> Self {
+        let file = root.join("settings.json");
+        let current = fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .map(|v| sanitize_settings(&v))
+            .unwrap_or_else(|| sanitize_settings(&json!({})));
+        Self { file, current }
+    }
+
+    pub fn get(&self) -> Value {
+        self.current.clone()
+    }
+
+    pub fn canvas(&self) -> Value {
+        self.current
+            .get("canvas")
+            .cloned()
+            .unwrap_or_else(default_canvas)
+    }
+
+    pub fn auto_advance(&self) -> bool {
+        self.current
+            .get("autoAdvance")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
+    fn update_field(&mut self, key: &str, value: Value) -> Result<Value, String> {
+        let mut next = self.current.clone();
+        if let Some(obj) = next.as_object_mut() {
+            obj.insert(key.to_string(), value);
+        }
+        write_json_atomic(&self.file, &next)?;
+        self.current = next;
+        Ok(self.current.clone())
+    }
+
+    pub fn save_hdmi(&mut self, hdmi: Value) -> Result<Value, String> {
+        let clean = settings_rs::port::sanitize_hdmi(hdmi)?;
+        self.update_field("hdmi", clean)
+    }
+
+    pub fn save_auto_advance(&mut self, on: bool) -> Result<Value, String> {
+        self.update_field("autoAdvance", Value::Bool(on))
+    }
+
+    pub fn save_audio(&mut self, audio: Value) -> Result<Value, String> {
+        let clean = settings_rs::port::sanitize_audio(audio)?;
+        self.update_field("audio", clean)
+    }
+
+    pub fn patch_audio(&mut self, patch: Value) -> Result<Value, String> {
+        let cur_audio = self.current.get("audio").cloned().unwrap_or(json!({}));
+        let merged = settings_rs::port::merge_audio(cur_audio, patch)?;
+        self.update_field("audio", merged)
+    }
+
+    pub fn save_canvas(&mut self, canvas: Value) -> Result<Value, String> {
+        let clean = canvas_rs::port::sanitize_canvas(canvas)?.ok_or_else(|| {
+            "Use a width and height from 320 to 7680 pixels, at most 3840\u{00d7}2160 in total."
+                .to_string()
+        })?;
+        self.update_field("canvas", clean)
+    }
+
+    pub fn save_omt(&mut self, omt: Value) -> Result<Value, String> {
+        let clean = sanitize_omt(&omt);
+        self.update_field("omt", clean)
+    }
+
+    pub fn save_ndi(&mut self, ndi: Value) -> Result<Value, String> {
+        let clean = sanitize_ndi(&ndi);
+        self.update_field("ndi", clean)
+    }
+
+    pub fn save_send_content_only(&mut self, on: bool) -> Result<Value, String> {
+        self.update_field("sendContentOnly", Value::Bool(on))
+    }
+
+    pub fn save_ppt_import_format(&mut self, format: Value) -> Result<Value, String> {
+        let clean = settings_rs::port::sanitize_ppt_import_format(format)?;
+        self.update_field("pptImportFormat", Value::String(clean))
+    }
+
+    pub fn save_web_chrome(&mut self, on: bool) -> Result<Value, String> {
+        self.update_field("webChrome", Value::Bool(on))
+    }
+
+    pub fn save_global_clicker(&mut self, on: bool) -> Result<Value, String> {
+        self.update_field("globalClicker", Value::Bool(on))
+    }
+
+    pub fn save_clicker_keys(&mut self, keys: Value) -> Result<Value, String> {
+        let clean = sanitize_clicker_keys(&keys);
+        self.update_field("clickerKeys", clean)
+    }
+
+    pub fn save_header_hidden(&mut self, hidden: Value) -> Result<Value, String> {
+        let clean = sanitize_header_hidden(&hidden);
+        self.update_field("headerHidden", clean)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_match_electron_schema() {
+        let s = sanitize_settings(&json!({}));
+        assert_eq!(s["hdmi"], json!({ "enabled": false, "displayId": null }));
+        assert_eq!(s["autoAdvance"], json!(false));
+        assert_eq!(s["globalClicker"], json!(true));
+        assert_eq!(s["clickerKeys"], json!(DEFAULT_CLICKER_KEYS));
+        assert_eq!(s["sendContentOnly"], json!(true));
+        assert_eq!(s["pptImportFormat"], json!("odp"));
+        assert_eq!(s["canvas"], json!({ "width": 1920, "height": 1080 }));
+        assert_eq!(s["audio"]["route"], json!("local"));
+        assert_eq!(s["audio"]["masterVolume"], json!(100));
+        assert_eq!(s["headerHidden"], json!([]));
+    }
+
+    #[test]
+    fn roundtrips_owner_settings_format() {
+        let dir = std::env::temp_dir().join(format!("bc-settings-test-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let raw = json!({
+            "headerHidden": ["notes"],
+            "hdmi": { "enabled": false, "displayId": null },
+            "autoAdvance": false,
+            "audio": { "deviceId": null, "monitorDeviceId": null, "muted": false, "masterVolume": 100, "route": "local", "monitor": false },
+            "canvas": { "width": 2520, "height": 1080 },
+            "omt": { "enabled": true, "name": "Bridgecast", "fps": 30 },
+            "ndi": { "enabled": false, "name": "Bridgecast" },
+            "sendContentOnly": true,
+            "pptImportFormat": "odp",
+            "webChrome": false,
+            "globalClicker": true,
+            "clickerKeys": ["pagedown", "right", "down", "pageup", "left", "up"],
+            "updates": { "skippedVersion": "0.1.16" }
+        });
+        fs::write(dir.join("settings.json"), serde_json::to_string_pretty(&raw).unwrap()).unwrap();
+        let mut store = SettingsStore::new(&dir);
+        assert_eq!(store.get(), raw);
+        store.patch_audio(json!({ "route": "both" })).unwrap();
+        let reloaded = SettingsStore::new(&dir);
+        assert_eq!(reloaded.get()["audio"]["route"], json!("both"));
+        assert_eq!(reloaded.get()["canvas"]["width"], json!(2520));
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

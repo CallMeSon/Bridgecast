@@ -11,6 +11,7 @@
 //   per test process only (and ppt.rs strips it before spawning child WebView2 helpers), while the
 //   localhost control server is compiled only under Cargo's opt-in `e2e` feature.
 import { spawn } from 'node:child_process'
+import * as crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs'
 import * as net from 'node:net'
@@ -83,11 +84,16 @@ export async function launchTauriDriver(options = {}) {
   }
 
   const cdpPort = await getFreePort()
-  const wvUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-wv2-'))
   const ownDataDir = env.PPT_SHARE_USER_DATA
     ? null
     : fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-tauri-data-'))
   const dataDir = env.PPT_SHARE_USER_DATA || ownDataDir
+  // Key WebView2's profile folder by dataDir in os.tmpdir() so restarts with the same
+  // PPT_SHARE_USER_DATA keep localStorage (theme, tour, layouts) while keeping locked EBWebView
+  // files out of the suite's userData directory (which suites delete synchronously in finally).
+  const dirKey = crypto.createHash('sha1').update(path.resolve(dataDir)).digest('hex').slice(0, 12)
+  const wvUserData = path.join(os.tmpdir(), `bridgecast-wv2-${dirKey}`)
+  fs.mkdirSync(wvUserData, { recursive: true })
 
   const browserArgs = [`--remote-debugging-port=${cdpPort}`]
   if (quiet) browserArgs.push('--mute-audio')
@@ -145,12 +151,12 @@ export async function launchTauriDriver(options = {}) {
         // Already exited.
       }
     }
-    try {
-      fs.rmSync(wvUserData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    } catch {
-      // WebView2 helper processes may briefly hold a lock in temp on Windows.
-    }
     if (ownDataDir) {
+      try {
+        fs.rmSync(wvUserData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      } catch {
+        // WebView2 helper processes may briefly hold a lock in temp on Windows.
+      }
       try {
         fs.rmSync(ownDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
       } catch {
@@ -195,12 +201,59 @@ export async function launchTauriDriver(options = {}) {
     throw e
   }
 
+  function collectFileEntries(files) {
+    const list = Array.isArray(files) ? files : [files]
+    const out = []
+    for (const f of list) {
+      if (typeof f !== 'string') continue
+      const abs = path.resolve(f)
+      try {
+        const st = fs.statSync(abs)
+        if (st.isFile()) {
+          const base = path.basename(abs)
+          out.push([`${base}:${st.size}`, abs], [base, abs])
+        } else if (st.isDirectory()) {
+          for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+            if (!e.isFile()) continue
+            const p = path.join(abs, e.name)
+            const s = fs.statSync(p)
+            out.push([`${e.name}:${s.size}`, p], [e.name, p])
+          }
+        }
+      } catch {
+        // Ignore missing paths; Playwright handles the error.
+      }
+    }
+    return out
+  }
+
   const emitter = new EventEmitter()
   const focusAttached = new WeakSet()
   const wirePage = (page) => {
     if (quiet && !focusAttached.has(page)) {
       focusAttached.add(page)
       void attachFocusEmulation(page)
+    }
+    if (!page.__tauriPathHooked) {
+      page.__tauriPathHooked = true
+      const origSetInputFiles = page.setInputFiles.bind(page)
+      page.setInputFiles = async (selector, files, opts) => {
+        const entries = collectFileEntries(files)
+        if (entries.length > 0) {
+          await page.evaluate((e) => window.__tauriRegisterFilePaths?.(e), entries).catch(() => {})
+        }
+        return origSetInputFiles(selector, files, opts)
+      }
+      page.on('filechooser', (chooser) => {
+        const origSetFiles = chooser.setFiles.bind(chooser)
+        chooser.setFiles = async (files, opts) => {
+          const entries = collectFileEntries(files)
+          if (entries.length > 0) {
+            await page.evaluate((e) => window.__tauriRegisterFilePaths?.(e), entries).catch(() => {})
+          }
+          return origSetFiles(files, opts)
+        }
+      })
     }
   }
   for (const p of context.pages()) wirePage(p)
@@ -308,9 +361,9 @@ export async function launchTauriDriver(options = {}) {
 
     async listWindowsByTitle(title) {
       const data = await ctrlJson('GET', '/e2e/windows')
-      const wantLabel = title === 'Bridgecast HDMI' ? 'output' : null
+      const wantOutput = title === 'Bridgecast HDMI'
       return (data.windows ?? []).filter(
-        (w) => w.title === title || (wantLabel && w.label === wantLabel)
+        (w) => w.title === title || (wantOutput && w.label?.startsWith('output'))
       )
     },
 
@@ -354,32 +407,27 @@ export async function launchTauriDriver(options = {}) {
       return out
     },
 
-    async crashWindowRenderer() {
+    async crashWindowRenderer(title) {
+      if (title === 'Bridgecast HDMI') {
+        await ctrlJson('POST', '/e2e/hdmi-crash', {})
+        return
+      }
       throw new TauriGapError(
         'F-010/HDMI',
-        'forced output renderer crash and auto-rebuild recovery is not yet ported in the Tauri core'
+        `forced renderer crash for "${title}" is not yet ported in the Tauri core`
       )
     },
 
     async getDisplays() {
-      throw new TauriGapError(
-        'F-010/HDMI',
-        'OS display enumeration (screen.getAllDisplays / real HDMI management) is not yet ported in the Tauri core'
-      )
+      return ctrlJson('GET', '/e2e/displays')
     },
 
     async getHdmiDebug() {
-      throw new TauriGapError(
-        'F-010/HDMI',
-        'HDMI lifecycle debug hook (__pptHdmi) is not yet ported in the Tauri core'
-      )
+      return ctrlJson('GET', '/e2e/hdmi-debug')
     },
 
-    async setFakeDisplays() {
-      throw new TauriGapError(
-        'F-010/HDMI',
-        'simulated display list (fakeDisplays) is not yet ported in the Tauri core'
-      )
+    async setFakeDisplays(list) {
+      await ctrlJson('POST', '/e2e/fake-displays', { displays: list ?? null })
     },
 
     async getQuietInfo() {
@@ -390,11 +438,8 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/dispatch-error', { message: message ?? null })
     },
 
-    async setFakePptxImport() {
-      throw new TauriGapError(
-        'F-018/import',
-        'PPTX import pipeline and font-warning hook are not yet ported in the Tauri core'
-      )
+    async setFakePptxImport(config) {
+      await ctrlJson('POST', '/e2e/fake-pptx-import', config ?? {})
     },
 
     async getEngineOpens() {

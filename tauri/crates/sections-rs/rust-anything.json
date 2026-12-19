@@ -1,0 +1,127 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/sections.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "sections-rs",
+  "exports": [
+    {
+      "name": "isOrderItem",
+      "file": "src/shared/sections.ts",
+      "line": 7,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "v is ({ deck: string } | { section: string })",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "orderItems",
+      "file": "src/shared/sections.ts",
+      "line": 23,
+      "params": [
+        {
+          "name": "deckIds",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sections",
+          "ts_type": "SectionMeta[]",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "({ deck: string } | { section: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "splitOrder",
+      "file": "src/shared/sections.ts",
+      "line": 40,
+      "params": [
+        {
+          "name": "items",
+          "ts_type": "({ deck: string } | { section: string })[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sections",
+          "ts_type": "SectionMeta[]",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ deckIds: string[]; sections: SectionMeta[] }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeSections",
+      "file": "src/shared/sections.ts",
+      "line": 61,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "deckCount",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "SectionMeta[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "segmentsOf",
+      "file": "src/shared/sections.ts",
+      "line": 87,
+      "params": [
+        {
+          "name": "decks",
+          "ts_type": "unknown[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "sections",
+          "ts_type": "SectionMeta[]",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "Segment<unknown>[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

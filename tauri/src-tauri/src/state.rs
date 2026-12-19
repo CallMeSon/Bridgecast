@@ -1,42 +1,38 @@
-//! Application state backed directly by the `program-rs` crate (ported from `src/shared/program.ts`
-//! via `rust-anything`).
+//! Application state combining the disk-backed `Library`, `SettingsStore`, and the `program-rs`
+//! reducer (ported from `src/main/state.ts` and `src/shared/program.ts`).
 
+use crate::hdmi::HdmiManager;
+#[cfg(feature = "e2e")]
+use crate::import::FakePptxImport;
+use crate::import::ImportJob;
+use crate::library::{Library, PageStaging, now_ms};
 use crate::omt::OmtSender;
 use crate::ppt::PptBridge;
+use crate::settings::SettingsStore;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const EVENT_ID: &str = "proto-event-0001";
-
-pub struct AppState {
-    pub media_root: PathBuf,
-    pub event: Value,
-    pub decks: Vec<Value>,
-    pub program: Value,
-    pub settings: Value,
-    pub hdmi_showing: bool,
-    pub output_ready: bool,
-    pub quiet: bool,
-    #[cfg(feature = "e2e")]
-    pub dispatch_error: Option<String>,
-    pub web_url: String,
-    pub control_port: u16,
-    pub omt: Option<OmtSender>,
-    pub omt_status: Value,
-    pub ppt: Option<PptBridge>,
-    pub ppt_status: Value,
-    pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
+#[derive(Clone, Debug)]
+struct Position {
+    deck_id: Option<String>,
+    index: i64,
 }
 
-fn now_ms() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| (d.as_secs_f64() * 1000.0).floor())
+pub fn kv_image_url(event_id: &str, file: &str) -> String {
+    #[cfg(windows)]
+    {
+        format!("http://slide.localhost/kv/{event_id}/{file}")
+    }
+    #[cfg(not(windows))]
+    {
+        format!("slide://localhost/kv/{event_id}/{file}")
+    }
 }
 
-pub fn initial_program_state(kv_url: Option<String>) -> Value {
+pub fn initial_program_state(auto_advance: bool) -> Value {
     json!({
         "deckId": null,
         "index": 0,
@@ -44,87 +40,76 @@ pub fn initial_program_state(kv_url: Option<String>) -> Value {
         "frozen": false,
         "black": false,
         "kv": false,
-        "kvUrl": kv_url,
+        "kvUrl": null,
         "transition": "cut",
-        "autoAdvance": false,
+        "autoAdvance": auto_advance,
         "take": 0,
         "webHold": false,
         "canvas": { "width": 1920, "height": 1080, "origin": "default" },
-        "airEvent": EVENT_ID,
+        "airEvent": null,
         "zoom": { "scale": 1, "cx": 0.5, "cy": 0.5 }
     })
 }
 
-fn load_decks_from_disk(media_root: &Path) -> Vec<Value> {
-    let manifest = media_root.join("decks.json");
-    if let Ok(text) = std::fs::read_to_string(&manifest)
-        && let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&text)
-    {
-        return arr;
-    }
-    Vec::new()
+pub struct AppState {
+    pub data_root: PathBuf,
+    pub lib: Library,
+    pub settings: SettingsStore,
+    pub active_event: Option<String>,
+    positions: HashMap<String, Position>,
+    pub program: Value,
+    pub output_owner: Option<String>,
+    pub staging: PageStaging,
+    pub hdmi: HdmiManager,
+    pub import_tx: Option<Sender<ImportJob>>,
+    pub quiet: bool,
+    #[cfg(feature = "e2e")]
+    pub dispatch_error: Option<String>,
+    #[cfg(feature = "e2e")]
+    pub fake_pptx_import: Option<FakePptxImport>,
+    pub web_url: String,
+    pub control_port: u16,
+    pub omt: Option<OmtSender>,
+    pub omt_status: Value,
+    pub ndi_status: Value,
+    pub ppt: Option<PptBridge>,
+    pub ppt_status: Value,
+    pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
 }
 
 impl AppState {
-    pub fn new(media_root: PathBuf, web_url: String, control_port: u16) -> Self {
-        let mut decks = load_decks_from_disk(&media_root);
-        for d in &mut decks {
-            if d.get("source").and_then(Value::as_str) == Some("web")
-                && let Some(web) = d.get_mut("web").and_then(Value::as_object_mut)
-            {
-                web.insert("url".into(), json!(web_url));
-            }
-        }
-        let kv_exists = media_root.join("kv").join(EVENT_ID).join("kv.jpg").exists();
-        let kv_url = if kv_exists {
-            Some(format!("http://slide.localhost/kv/{EVENT_ID}/kv.jpg"))
-        } else {
-            None
-        };
-        let deck_ids: Vec<Value> = decks
-            .iter()
-            .filter_map(|d| d.get("id").cloned())
-            .collect();
-        let event = json!({
-            "id": EVENT_ID,
-            "name": "Bridgecast Tauri Prototype",
-            "createdAt": "2026-12-18T00:00:00Z",
-            "deckIds": deck_ids,
-            "sections": [],
-            "kv": if kv_exists { Value::String("kv.jpg".into()) } else { Value::Null },
-            "archived": false
-        });
-        let mut program = initial_program_state(kv_url);
-        if let Ok(reconciled) = program_rs::port::reconcile(program.clone(), Value::Array(decks.clone())) {
-            program = reconciled;
-        }
-        let settings = json!({
-            "hdmi": { "enabled": true, "displayId": "proto-offscreen" },
-            "audio": { "deviceId": null, "monitorDeviceId": null, "muted": false, "masterVolume": 100, "route": "local" },
-            "omt": { "enabled": false, "name": "Bridgecast-Proto", "fps": 30, "contentOnly": false },
-            "ndi": { "enabled": false, "name": "Bridgecast-Proto" },
-            "canvas": { "width": 1920, "height": 1080 },
-            "importFormat": "pptx",
-            "headerHidden": [],
-            "webChrome": false,
-            "clicker": { "enabled": false, "keys": ["next", "prev"] }
-        });
+    pub fn new(data_root: PathBuf, web_url: String, control_port: u16) -> Result<Self, String> {
+        let lib = Library::new(data_root.clone())?;
+        let settings = SettingsStore::new(&data_root);
+        let active_event = lib
+            .list_events()
+            .first()
+            .and_then(|e| e.get("id").and_then(Value::as_str))
+            .map(ToString::to_string);
+        let init_prog = initial_program_state(settings.auto_advance());
 
-        Self {
-            media_root,
-            event,
-            decks,
-            program,
+        let hdmi_settings = settings.get()["hdmi"].clone();
+        let mut st = Self {
+            data_root,
+            lib,
             settings,
-            hdmi_showing: true,
-            output_ready: false,
+            active_event,
+            positions: HashMap::new(),
+            program: init_prog,
+            output_owner: None,
+            staging: PageStaging::new(),
+            hdmi: HdmiManager::new(hdmi_settings, false),
+            import_tx: None,
             quiet: false,
             #[cfg(feature = "e2e")]
             dispatch_error: None,
+            #[cfg(feature = "e2e")]
+            fake_pptx_import: None,
             web_url,
             control_port,
             omt: None,
             omt_status: json!({ "state": "off", "connections": 0, "address": null }),
+            ndi_status: json!({ "state": "off", "connections": 0, "address": null }),
             ppt: None,
             ppt_status: json!({
                 "decks": {},
@@ -134,50 +119,450 @@ impl AppState {
                 "engine": "powerpoint"
             }),
             ppt_latest_jpeg: Arc::new(Mutex::new(None)),
+        };
+        st.program = st.normalize(st.program.clone());
+        st.output_owner = st
+            .program
+            .get("airEvent")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        Ok(st)
+    }
+
+    pub fn reload_from_disk(&mut self) -> Result<(), String> {
+        self.lib = Library::new(self.data_root.clone())?;
+        self.settings = SettingsStore::new(&self.data_root);
+        self.hdmi.settings = self.settings.get()["hdmi"].clone();
+        self.active_event = self
+            .lib
+            .list_events()
+            .first()
+            .and_then(|e| e.get("id").and_then(Value::as_str))
+            .map(ToString::to_string);
+        self.positions.clear();
+        let init_prog = initial_program_state(self.settings.auto_advance());
+        self.program = self.normalize(init_prog);
+        self.output_owner = self
+            .program
+            .get("airEvent")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        Ok(())
+    }
+
+    pub fn active_decks(&mut self) -> Vec<Value> {
+        match &self.active_event {
+            Some(id) => self.lib.get_decks(id).unwrap_or_default(),
+            None => Vec::new(),
         }
     }
 
-    pub fn dispatch(&mut self, action: Value) -> Result<Value, String> {
+    pub fn active_sections(&self) -> Vec<Value> {
+        self.active_event
+            .as_deref()
+            .and_then(|id| self.lib.find_event(id))
+            .and_then(|e| e.get("sections"))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn kv_url_of(&self, event_id: &str) -> Option<String> {
+        let ev = self.lib.find_event(event_id)?;
+        let file = ev.get("kv")?.as_str()?;
+        Some(kv_image_url(event_id, file))
+    }
+
+    fn active_kv_url(&self) -> Option<String> {
+        self.active_event.as_deref().and_then(|id| self.kv_url_of(id))
+    }
+
+    fn kv_owner(&self, url: Option<&str>) -> Option<String> {
+        let target = url?;
+        for ev in self.lib.list_events() {
+            if let (Some(id), Some(file)) = (
+                ev.get("id").and_then(Value::as_str),
+                ev.get("kv").and_then(Value::as_str),
+            ) && kv_image_url(id, file) == target
+            {
+                return Some(id.to_string());
+            }
+        }
+        None
+    }
+
+    fn locate(&mut self, s: &Value) -> Value {
+        let Some(shown) = s.get("shown").filter(|v| !v.is_null()) else {
+            return Value::Null;
+        };
+        let Some(deck_id) = shown.get("deckId").and_then(Value::as_str) else {
+            return Value::Null;
+        };
+        let Ok(deck) = self.lib.get_deck(deck_id) else {
+            return Value::Null;
+        };
+        program_rs::port::locate_shown(Some(shown.clone()), Some(deck))
+            .ok()
+            .flatten()
+            .unwrap_or(Value::Null)
+    }
+
+    fn resolve_air(&self, s: &Value) -> (Value, Value, bool, Value) {
+        let events = self.lib.list_events();
+        let has = |id: Option<&str>| -> Option<String> {
+            let id = id?;
+            events
+                .iter()
+                .any(|e| e.get("id").and_then(Value::as_str) == Some(id))
+                .then(|| id.to_string())
+        };
+        let prev = has(s.get("airEvent").and_then(Value::as_str));
+        let kv_flag = s.get("kv").and_then(Value::as_bool).unwrap_or(false);
+        let black = s.get("black").and_then(Value::as_bool).unwrap_or(false);
+        let s_kv_url = s
+            .get("kvUrl")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        let pressed = kv_flag && !black && s_kv_url.is_some();
+        let shown = s.get("shown").filter(|v| !v.is_null());
+
+        let air = if pressed {
+            self.kv_owner(s_kv_url.as_deref())
+                .or_else(|| self.active_event.clone())
+        } else if let Some(sh) = shown {
+            sh.get("deckId")
+                .and_then(Value::as_str)
+                .and_then(|did| self.lib.event_of_deck(did))
+                .or(prev)
+                .or_else(|| self.active_event.clone())
+        } else {
+            prev.or_else(|| self.active_event.clone())
+        };
+
+        let kv_url = if pressed {
+            s_kv_url
+        } else {
+            self.active_kv_url()
+        };
+        let canvas_event = if pressed || shown.is_some() {
+            air.as_deref().or(self.active_event.as_deref())
+        } else {
+            self.active_event.as_deref()
+        };
+        let ev_canvas = canvas_event
+            .and_then(|id| self.lib.find_event(id))
+            .and_then(|e| e.get("canvas"))
+            .cloned();
+        let resolved_canvas = canvas_rs::port::resolve_canvas(ev_canvas, self.settings.canvas())
+            .unwrap_or_else(|_| json!({ "width": 1920, "height": 1080, "origin": "default" }));
+
+        let air_val = air.map(Value::String).unwrap_or(Value::Null);
+        let kv_url_val = kv_url.clone().map(Value::String).unwrap_or(Value::Null);
+        let kv_out = kv_flag && kv_url.is_some();
+        (air_val, kv_url_val, kv_out, resolved_canvas)
+    }
+
+    fn apply_air(&self, mut s: Value) -> Value {
+        let (air, kv_url, kv, canvas) = self.resolve_air(&s);
+        if let Some(obj) = s.as_object_mut() {
+            obj.insert("airEvent".into(), air);
+            obj.insert("kvUrl".into(), kv_url);
+            obj.insert("kv".into(), Value::Bool(kv));
+            obj.insert("canvas".into(), canvas);
+        }
+        s
+    }
+
+    pub fn normalize(&mut self, s: Value) -> Value {
+        let mut without_shown = s.clone();
+        if let Some(obj) = without_shown.as_object_mut() {
+            obj.insert("shown".into(), Value::Null);
+        }
+        let decks = self.active_decks();
+        let mut pos = program_rs::port::reconcile(without_shown, Value::Array(decks))
+            .unwrap_or_else(|_| s.clone());
+        let shown = self.locate(&s);
+        let web_hold = s.get("webHold").and_then(Value::as_bool).unwrap_or(false)
+            && shown.get("web").is_some_and(|w| !w.is_null());
+        if let Some(obj) = pos.as_object_mut() {
+            obj.insert("shown".into(), shown);
+            obj.insert("webHold".into(), Value::Bool(web_hold));
+        }
+        self.apply_air(pos)
+    }
+
+    /// Commits `next`, returning `(state, changed, newly_changed_air_event)`.
+    fn commit(&mut self, next: Value) -> (Value, bool, Option<String>) {
+        if next == self.program {
+            return (self.program.clone(), false, None);
+        }
+        self.program = next;
+        let new_owner = self
+            .program
+            .get("airEvent")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        let owner_changed = if new_owner != self.output_owner {
+            self.output_owner = new_owner.clone();
+            new_owner
+        } else {
+            None
+        };
+        (self.program.clone(), true, owner_changed)
+    }
+
+    pub fn dispatch(&mut self, action: Value) -> Result<(Value, bool, Option<String>), String> {
         #[cfg(feature = "e2e")]
         if let Some(msg) = &self.dispatch_error {
             return Err(msg.clone());
         }
+        let decks = self.active_decks();
+        let sections = self.active_sections();
         let next = program_rs::port::reduce(
             self.program.clone(),
             action,
-            Value::Array(self.decks.clone()),
-            Value::Array(Vec::new()),
-            json!(now_ms()),
+            Value::Array(decks),
+            Value::Array(sections),
+            json!(now_ms() as f64),
         )?;
-        if !program_rs::js::is_undefined(&next) {
-            self.program = next;
+        if program_rs::js::is_undefined(&next) {
+            return Ok((self.program.clone(), false, None));
         }
-        Ok(self.program.clone())
+        if let Some(aa) = next.get("autoAdvance").and_then(Value::as_bool)
+            && aa != self.settings.auto_advance()
+        {
+            let _ = self.settings.save_auto_advance(aa);
+        }
+        let normalized = self.apply_air(next);
+        Ok(self.commit(normalized))
     }
 
-    pub fn deck_by_id(&self, id: &str) -> Option<&Value> {
-        self.decks
-            .iter()
-            .find(|d| d.get("id").and_then(Value::as_str) == Some(id))
+    pub fn set_event(&mut self, event_id: &str) -> Result<(Value, bool, Option<String>), String> {
+        let _ = self.lib.get_decks(event_id)?;
+        if let Some(cur_id) = &self.active_event {
+            self.positions.insert(
+                cur_id.clone(),
+                Position {
+                    deck_id: self
+                        .program
+                        .get("deckId")
+                        .and_then(Value::as_str)
+                        .map(ToString::to_string),
+                    index: self
+                        .program
+                        .get("index")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(0),
+                },
+            );
+        }
+        self.active_event = Some(event_id.to_string());
+        let pos = self.positions.get(event_id).cloned().unwrap_or(Position {
+            deck_id: None,
+            index: 0,
+        });
+        let mut next = self.program.clone();
+        if let Some(obj) = next.as_object_mut() {
+            obj.insert(
+                "deckId".into(),
+                pos.deck_id.map(Value::String).unwrap_or(Value::Null),
+            );
+            obj.insert("index".into(), json!(pos.index));
+        }
+        let normalized = self.normalize(next);
+        Ok(self.commit(normalized))
+    }
+
+    pub fn refresh(&mut self) -> (Value, bool, Option<String>) {
+        let normalized = self.normalize(self.program.clone());
+        self.commit(normalized)
+    }
+
+    pub fn reorder_slides(
+        &mut self,
+        deck_id: &str,
+        order: &[usize],
+    ) -> Result<(Value, bool, Option<String>), String> {
+        self.lib.reorder_slides(deck_id, order)?;
+        for pos in self.positions.values_mut() {
+            if pos.deck_id.as_deref() == Some(deck_id)
+                && let Some(new_idx) = order.iter().position(|&o| o == pos.index as usize)
+            {
+                pos.index = new_idx as i64;
+            }
+        }
+        let order_f64: Vec<f64> = order.iter().map(|&i| i as f64).collect();
+        let followed =
+            program_rs::port::follow_slide_order(self.program.clone(), deck_id.to_string(), order_f64)
+                .unwrap_or_else(|_| self.program.clone());
+        let normalized = self.normalize(followed);
+        Ok(self.commit(normalized))
+    }
+
+    pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<(Value, Value, bool, Option<String>), String> {
+        let before = self.kv_url_of(event_id);
+        let ev = self.lib.set_kv(event_id, src_path)?;
+        let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
+        let on_air = before.is_some()
+            && before.as_deref() == self.program.get("kvUrl").and_then(Value::as_str)
+            && kv_on_air;
+        let mut next = self.program.clone();
+        if on_air
+            && let Some(file) = ev.get("kv").and_then(Value::as_str)
+            && let Some(obj) = next.as_object_mut()
+        {
+            obj.insert("kvUrl".into(), Value::String(kv_image_url(event_id, file)));
+        }
+        let normalized = self.normalize(next);
+        let (prog, changed, owner) = self.commit(normalized);
+        Ok((ev, prog, changed, owner))
+    }
+
+    pub fn clear_kv(&mut self, event_id: &str) -> Result<(Value, Value, bool, Option<String>), String> {
+        let before = self.kv_url_of(event_id);
+        let ev = self.lib.clear_kv(event_id)?;
+        let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
+        let mut next = self.program.clone();
+        if before.is_some()
+            && before.as_deref() == next.get("kvUrl").and_then(Value::as_str)
+            && kv_on_air
+            && let Some(obj) = next.as_object_mut()
+        {
+            obj.insert("kv".into(), Value::Bool(false));
+            if obj.get("shown").is_none_or(Value::is_null) {
+                obj.insert("black".into(), Value::Bool(true));
+            }
+            obj.insert("kvUrl".into(), Value::Null);
+        }
+        let normalized = self.normalize(next);
+        let (prog, changed, owner) = self.commit(normalized);
+        Ok((ev, prog, changed, owner))
+    }
+
+    pub fn remove_event(&mut self, event_id: &str) -> Result<(Value, bool, Option<String>), String> {
+        let air = self.program.get("airEvent").and_then(Value::as_str);
+        let shown = self.program.get("shown").is_some_and(|v| !v.is_null());
+        let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
+        let kv_url = self.program.get("kvUrl").and_then(Value::as_str);
+        if (air == Some(event_id) && shown)
+            || (kv_on_air && self.kv_owner(kv_url).as_deref() == Some(event_id))
+        {
+            return Err(
+                "This event is on air. Take a slide of another event, then delete it.".into(),
+            );
+        }
+        self.lib.delete_event(event_id)?;
+        self.positions.remove(event_id);
+        let mut next = self.program.clone();
+        if self.active_event.as_deref() == Some(event_id) {
+            self.active_event = self
+                .lib
+                .list_events()
+                .first()
+                .and_then(|e| e.get("id").and_then(Value::as_str))
+                .map(ToString::to_string);
+            let pos = self
+                .active_event
+                .as_deref()
+                .and_then(|id| self.positions.get(id))
+                .cloned()
+                .unwrap_or(Position {
+                    deck_id: None,
+                    index: 0,
+                });
+            if let Some(obj) = next.as_object_mut() {
+                obj.insert(
+                    "deckId".into(),
+                    pos.deck_id.map(Value::String).unwrap_or(Value::Null),
+                );
+                obj.insert("index".into(), json!(pos.index));
+            }
+        }
+        if air == Some(event_id)
+            && let Some(obj) = next.as_object_mut()
+        {
+            obj.insert("airEvent".into(), Value::Null);
+        }
+        let normalized = self.normalize(next);
+        Ok(self.commit(normalized))
+    }
+
+    pub fn remember_output(&mut self, patch: Value) {
+        if let Some(owner) = self.program.get("airEvent").and_then(Value::as_str).map(ToString::to_string) {
+            self.lib.patch_event_outputs(&owner, &patch);
+        }
+    }
+
+    /// Applies an event's saved `outputs` (`hdmi`, `omt`, `ndi`) to machine settings when that
+    /// event becomes the output owner. Returns `Some(updated_settings)` if any output changed.
+    pub fn apply_event_outputs(&mut self, event_id: &str) -> Option<Value> {
+        let wanted = self
+            .lib
+            .find_event(event_id)
+            .and_then(|e| e.get("outputs"))
+            .cloned()?;
+        let cur = self.settings.get();
+        let mut changed = false;
+
+        if let Some(want_omt) = wanted.get("omt").and_then(Value::as_bool)
+            && cur.get("omt").and_then(|o| o.get("enabled")).and_then(Value::as_bool)
+                != Some(want_omt)
+        {
+            let mut omt = cur.get("omt").cloned().unwrap_or_else(|| json!({}));
+            if let Some(o) = omt.as_object_mut() {
+                o.insert("enabled".into(), Value::Bool(want_omt));
+            }
+            if self.settings.save_omt(omt).is_ok() {
+                changed = true;
+            }
+        }
+        if let Some(want_ndi) = wanted.get("ndi").and_then(Value::as_bool)
+            && cur.get("ndi").and_then(|o| o.get("enabled")).and_then(Value::as_bool)
+                != Some(want_ndi)
+        {
+            let mut ndi = cur.get("ndi").cloned().unwrap_or_else(|| json!({}));
+            if let Some(o) = ndi.as_object_mut() {
+                o.insert("enabled".into(), Value::Bool(want_ndi));
+            }
+            if self.settings.save_ndi(ndi).is_ok() {
+                changed = true;
+            }
+        }
+        if let Some(want_hdmi) = wanted.get("hdmi").and_then(Value::as_bool)
+            && !want_hdmi
+            && cur.get("hdmi").and_then(|o| o.get("enabled")).and_then(Value::as_bool) == Some(true)
+        {
+            let mut hdmi = cur.get("hdmi").cloned().unwrap_or_else(|| json!({}));
+            if let Some(o) = hdmi.as_object_mut() {
+                o.insert("enabled".into(), Value::Bool(false));
+            }
+            if let Ok(saved) = self.settings.save_hdmi(hdmi) {
+                self.hdmi.settings = saved["hdmi"].clone();
+                changed = true;
+            }
+        }
+        changed.then(|| self.settings.get())
+    }
+
+    pub fn clicker_status(&self) -> Value {
+        let s = self.settings.get();
+        let on_air = self.program.get("shown").is_some_and(|v| !v.is_null());
+        json!({
+            "enabled": s.get("globalClicker").and_then(Value::as_bool).unwrap_or(true),
+            "active": false,
+            "failed": [],
+            "wayland": false,
+            "onAir": on_air,
+            "keys": s.get("clickerKeys").cloned().unwrap_or_else(|| json!(crate::settings::DEFAULT_CLICKER_KEYS)),
+            "mode": "exclusive",
+            "problem": null
+        })
     }
 
     pub fn session_payload(&self) -> Value {
         json!({
-            "eventId": EVENT_ID,
+            "eventId": self.active_event,
             "state": self.program
         })
-    }
-
-    pub fn event_summary(&self) -> Value {
-        json!([{
-            "id": EVENT_ID,
-            "name": "Bridgecast Tauri Prototype",
-            "createdAt": "2026-12-18T00:00:00Z",
-            "archived": false,
-            "deckCount": self.decks.len(),
-            "slideCount": self.decks.iter().filter_map(|d| d.get("slides").and_then(Value::as_array).map(Vec::len)).sum::<usize>(),
-            "kv": self.event.get("kv").cloned().unwrap_or(Value::Null),
-            "onAir": self.program.get("shown").is_some_and(|v| !v.is_null())
-        }])
     }
 }
