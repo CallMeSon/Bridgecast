@@ -58,8 +58,24 @@ pub struct JsonLineHelper {
     pub exe_path: PathBuf,
 }
 
+/// What a helper tells us without being asked, and when it goes away.
+pub struct HelperCallbacks {
+    /// One event line (a JSON line without an `id`).
+    pub on_event: Box<dyn Fn(Value) + Send>,
+    /// The helper's stdout ended: it exited or was killed.
+    pub on_exit: Box<dyn Fn() + Send>,
+}
+
 impl JsonLineHelper {
     pub fn spawn(exe: &Path, args: &[&str]) -> Result<Self, String> {
+        Self::spawn_with(exe, args, None)
+    }
+
+    pub fn spawn_with(
+        exe: &Path,
+        args: &[&str],
+        callbacks: Option<HelperCallbacks>,
+    ) -> Result<Self, String> {
         let mut cmd = Command::new(exe);
         cmd.args(args)
             .stdin(Stdio::piped())
@@ -88,6 +104,7 @@ impl JsonLineHelper {
         let pending_reader = Arc::clone(&pending);
         let events_reader = Arc::clone(&events);
         thread::spawn(move || {
+            let callbacks = callbacks;
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
                 let trimmed = line.trim();
@@ -103,9 +120,18 @@ impl JsonLineHelper {
                     {
                         let _ = tx.send(val);
                     }
+                } else if let Some(cb) = &callbacks {
+                    (cb.on_event)(val);
                 } else if let Ok(mut evs) = events_reader.lock() {
                     evs.push(val);
                 }
+            }
+            // Requests still waiting get their answer now: the helper is gone.
+            if let Ok(mut map) = pending_reader.lock() {
+                map.clear();
+            }
+            if let Some(cb) = &callbacks {
+                (cb.on_exit)();
             }
         });
 
@@ -173,6 +199,14 @@ impl JsonLineHelper {
             .lock()
             .map(|e| e.clone())
             .unwrap_or_default()
+    }
+
+    /// Ends the helper at once (closes stdin, then kills): for a helper whose work the OS undoes
+    /// with the process, like a keyboard hook.
+    pub fn kill_now(&mut self) {
+        self.stdin.take();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 
     /// Graceful shutdown: close stdin so the helper closes its sessions (and quits only a

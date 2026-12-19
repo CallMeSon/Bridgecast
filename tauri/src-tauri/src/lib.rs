@@ -1,6 +1,7 @@
 //! Tauri 2 Rust core of Bridgecast (migration in progress; the Electron app stays the product).
 
 mod capture;
+mod clicker;
 #[cfg(feature = "e2e")]
 mod control;
 pub mod data_safety;
@@ -22,7 +23,7 @@ use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
 
@@ -73,6 +74,10 @@ pub fn emit_state_and_outputs(
     // part of the picture the network sends.
     if let Some(net) = &st.net {
         net.canvas_changed();
+    }
+    // What is on air decides whether the clicker keys are claimed.
+    if let Some(clicker) = &st.clicker {
+        clicker.sync();
     }
     if let Some(owner) = new_owner {
         let want_hdmi_on = st
@@ -692,34 +697,43 @@ fn settings_get(st: State<'_, ManagedState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn clicker_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = lock_state(&st)?;
-    Ok(guard.clicker_status())
+fn clicker_status(clicker: State<'_, clicker::ClickerHandle>) -> Value {
+    let status = clicker.status();
+    if status.is_null() {
+        clicker.sync_wait()
+    } else {
+        status
+    }
 }
 
 #[tauri::command]
-fn clicker_set(app: AppHandle, st: State<'_, ManagedState>, on: bool) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let _ = guard.settings.save_global_clicker(on)?;
-    let status = guard.clicker_status();
-    let _ = app.emit("clicker:status", &status);
-    Ok(status)
+fn clicker_set(
+    st: State<'_, ManagedState>,
+    clicker: State<'_, clicker::ClickerHandle>,
+    on: bool,
+) -> Result<Value, String> {
+    {
+        let mut guard = lock_state(&st)?;
+        let _ = guard.settings.save_global_clicker(on)?;
+    }
+    // The clicker thread reads the settings itself: the lock must be free before it is asked.
+    Ok(clicker.sync_wait())
 }
 
 #[tauri::command]
 fn clicker_set_keys(
-    app: AppHandle,
     st: State<'_, ManagedState>,
+    clicker: State<'_, clicker::ClickerHandle>,
     keys: Value,
 ) -> Result<Value, String> {
     if !keys.is_array() {
         return Err("The clicker keys are not valid. Reload the app, then try again.".into());
     }
-    let mut guard = lock_state(&st)?;
-    let _ = guard.settings.save_clicker_keys(keys)?;
-    let status = guard.clicker_status();
-    let _ = app.emit("clicker:status", &status);
-    Ok(status)
+    {
+        let mut guard = lock_state(&st)?;
+        let _ = guard.settings.save_clicker_keys(keys)?;
+    }
+    Ok(clicker.sync_wait())
 }
 
 #[tauri::command]
@@ -1077,7 +1091,25 @@ pub fn run() {
     let data_root_setup = data_root;
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(ManagedState(shared_state))
+        .on_window_event(|window, event| {
+            // The clicker keys are claimed only while no Bridgecast window has focus.
+            let Some(clicker) = window.try_state::<clicker::ClickerHandle>() else {
+                return;
+            };
+            match event {
+                tauri::WindowEvent::Focused(on) => {
+                    clicker.focus.window(window.label(), *on);
+                    clicker.sync();
+                }
+                tauri::WindowEvent::Destroyed => {
+                    clicker.focus.window(window.label(), false);
+                    clicker.sync();
+                }
+                _ => {}
+            }
+        })
         .register_uri_scheme_protocol("slide", move |_ctx, request| {
             protocol::handle_slide_request(&media_root_slide, request)
         })
@@ -1173,6 +1205,12 @@ pub fn run() {
             }
             net_handle.start();
 
+            let clicker_handle = clicker::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            if let Ok(mut guard) = state_for_setup.lock() {
+                guard.clicker = Some(clicker_handle.clone());
+            }
+            app.manage(clicker_handle);
+
             let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
             let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
                 || std::env::var("PPT_OUTPUT_DUMP").is_ok_and(|v| !v.is_empty());
@@ -1229,10 +1267,13 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            let net = state_for_exit.lock().ok().and_then(|mut guard| {
+            let (net, clicker) = state_for_exit.lock().ok().map_or((None, None), |mut guard| {
                 guard.ppt = None;
-                guard.net.clone()
+                (guard.net.clone(), guard.clicker.clone())
             });
+            if let Some(clicker) = clicker {
+                clicker.shutdown();
+            }
             if let Some(net) = net {
                 net.shutdown();
             }

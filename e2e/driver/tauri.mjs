@@ -484,18 +484,20 @@ export async function launchTauriDriver(options = {}) {
       )
     },
 
-    async setAppFocus() {
-      throw new TauriGapError(
-        'F-030/clicker',
-        'background clicker focus simulation is not yet ported in the Tauri core'
-      )
+    async setAppFocus(focused) {
+      await ctrlJson('POST', '/e2e/app-focus', { focused })
     },
 
-    async pressClicker() {
-      throw new TauriGapError(
-        'F-030/clicker',
-        'clicker key injection (__pptClicker) is not yet ported in the Tauri core'
-      )
+    async pressClicker(key) {
+      return (await ctrlJson('POST', '/e2e/clicker-press', { accelerator: key })).pressed
+    },
+
+    async getClickerStatus() {
+      return ctrlJson('GET', '/e2e/clicker')
+    },
+
+    async pressKeyHook(vk) {
+      return (await ctrlJson('POST', '/e2e/key-hook-press', { vk })).taken
     },
 
     async installCrashWatcher(logFile) {

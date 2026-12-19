@@ -632,12 +632,44 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        ("GET", "/e2e/clicker") => {
+            let clicker = state.lock().ok().and_then(|st| st.clicker.clone());
+            let body = clicker.map_or(Value::Null, |c| c.sync_wait());
+            write_json(&mut stream, "200 OK", &body);
+        }
+        ("POST", "/e2e/clicker-press") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let accelerator = body["accelerator"].as_str().unwrap_or_default().to_string();
+            let clicker = state.lock().ok().and_then(|st| st.clicker.clone());
+            let pressed = clicker.is_some_and(|c| c.press(&accelerator));
+            write_json(&mut stream, "200 OK", &json!({ "pressed": pressed }));
+        }
+        ("POST", "/e2e/key-hook-press") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let vk = body["vk"].as_u64().unwrap_or(0) as u32;
+            let clicker = state.lock().ok().and_then(|st| st.clicker.clone());
+            let taken = clicker.is_some_and(|c| c.key_hook_press(vk));
+            write_json(&mut stream, "200 OK", &json!({ "taken": taken }));
+        }
+        ("POST", "/e2e/app-focus") => {
+            // OS focus cannot be moved reliably from a test: force what the app reports.
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let clicker = state.lock().ok().and_then(|st| st.clicker.clone());
+            if let Some(c) = clicker {
+                c.focus.force(body["focused"].as_bool());
+                c.sync_wait();
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("POST", "/quit") => {
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
-            let net = state.lock().ok().and_then(|mut st| {
+            let (net, clicker) = state.lock().ok().map_or((None, None), |mut st| {
                 st.ppt = None;
-                st.net.clone()
+                (st.net.clone(), st.clicker.clone())
             });
+            if let Some(c) = clicker {
+                c.shutdown();
+            }
             if let Some(n) = net {
                 n.shutdown();
             }

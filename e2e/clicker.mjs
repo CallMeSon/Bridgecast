@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -15,7 +15,7 @@ const check = (c, m) => {
   if (!c) failed++
 }
 const launch = async (extra = {}) => {
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: path.join(userData, 'dump.json'),
@@ -32,16 +32,11 @@ const launch = async (extra = {}) => {
   return app
 }
 let app = await launch()
-const hookPress = (vk) => app.evaluate((_e, k) => globalThis.__pptKeyHook.press(k), vk)
-const status = () => app.evaluate(() => globalThis.__pptClicker.status())
-const press = (k) => app.evaluate((_e, key) => globalThis.__pptClicker.press(key), k)
-// OS focus cannot be moved reliably from a test: force what BrowserWindow.isFocused reports and
-// fire the window events main listens to.
-const setFocus = (on) =>
-  app.evaluate(({ BrowserWindow, app: a }, f) => {
-    BrowserWindow.prototype.isFocused = () => f
-    a.emit(f ? 'browser-window-focus' : 'browser-window-blur', {}, BrowserWindow.getAllWindows()[0])
-  }, on)
+const hookPress = (vk) => app.pressKeyHook(vk)
+const status = () => app.getClickerStatus()
+const press = (k) => app.pressClicker(k)
+// OS focus cannot be moved reliably from a test: force what the app reports.
+const setFocus = (on) => app.setAppFocus(on)
 let page
 const prog = () => page.evaluate(async () => (await window.api.getSession()).state)
 const index = async () => (await prog()).shown?.index

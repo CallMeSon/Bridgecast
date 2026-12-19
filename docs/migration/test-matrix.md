@@ -32,7 +32,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Metric | Count |
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 29 |
-| Suites moved onto `e2e/driver/` | 6 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`) |
+| Suites moved onto `e2e/driver/` | 7 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
 | Automated ACs (`[auto]`) | 392 (274 in moved suites, 245 passing on Tauri) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 |
@@ -46,6 +46,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |
 | `e2e/preview.mjs` | Pass (51/51 ok) | Fail (21 ok) | The OMT checks now pass (network output is ported); stops at `TAURI_GAP [F-025/native-slideshow]`: the native slideshow engine telemetry (`__pptEngine`) belongs to phase 1 step 3, PowerPoint block |
 | `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |
+| `e2e/clicker.mjs` | Pass (23/23 ok) | **Pass (23/23 ok)** | Passed every check with the fake key hook and recorded shortcuts (nothing global is registered under test): keys claimed only in the background and on air, a press steps the Program, hook mode takes only the picked keys, chip click, missing helper falls back to shortcuts with the reason. The real `key-bridge.exe` starts, answers ping and ends in `cargo test -- --ignored` |
 | `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |
 | `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (passes in about 1 run in 3) | When it passes, every check passes. Otherwise the operator window renderer crashes right after the 4K event is created (about 1 run in 3, the run then hangs) or the deck list shows the previous event for a moment. Measured on `main` too (4 of 6 runs failed on main before the network port). Checks (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) when the run survives |
 | `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | Passed every check (0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip) |
@@ -70,7 +71,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | What is missing on Tauri |
 | --- | --- | --- | --- | --- | ---: | --- |
 | `e2e/app-scheme.mjs` | Blocked (#25) | Electron only | Blocked (#25) | Not moved | 0 | Electron `app://` protocol security check (on Tauri replaced by `tauri://` / `http://tauri.localhost` + `slide://` protocol tests) |
-| `e2e/clicker.mjs` | Local Windows (`test:e2e:all`) | Electron only | Pass (local Windows) | Not moved | 0 | key-bridge.exe supervision, exclusive clicker hook, clicker settings & focus tracking |
+| `e2e/clicker.mjs` | Local Windows (`test:e2e:all`) | Moved | Pass (local Windows) | Pass (23/23 ok, fake key hook and recorded shortcuts; the real key-bridge.exe answers ping in a Rust test) | 0 | — |
 | `e2e/display-mode.mjs` | Manual / diagnostic | Electron only | Manual (Windows) | Not moved | 0 | OS display mode / Extend vs Duplicate detection & HDMI placement |
 | `e2e/dock.mjs` | Blocked (#17) | Electron only | Blocked (#17, flaky) | Not moved | 0 | Window resize hooks, library/event persistence across reloads |
 | `e2e/import-lag.mjs` | Manual / perf | Electron only | Manual | Not moved | 0 | Import queue background worker & live responsiveness under import |
@@ -985,7 +986,7 @@ Phase 1 step 2 ported the pure core units (`canvas-rs`, `sections-rs`, `settings
 Recommended porting order for Phase 1 Step 3:
 
 1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.
-2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`):** Supervise `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.
+2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.
 3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`):** Port `SlideShowManager`, `PowerPointEngine` (`ppt-bridge.exe` + WGC + named audio pipe), `FakeEngine` + `/e2e/engine-opens`, heartbeat/fallback, and `DeckEditor` (Edit in PowerPoint / Revert / pending edits). Unblocks `native.mjs`, `preview.mjs` (100% pass), and `journey-show.mjs`.
 4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.
 5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/update.ts`, `src/shared/update.ts`):** Multi-window Tauri pop-outs (`popout.html`), Tauri updater integration, and moving the remaining suites onto `e2e/driver/`.
