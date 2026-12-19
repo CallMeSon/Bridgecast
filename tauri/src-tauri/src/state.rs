@@ -18,6 +18,9 @@ pub struct AppState {
     pub settings: Value,
     pub hdmi_showing: bool,
     pub output_ready: bool,
+    pub quiet: bool,
+    #[cfg(feature = "e2e")]
+    pub dispatch_error: Option<String>,
     pub web_url: String,
     pub control_port: u16,
     pub omt: Option<OmtSender>,
@@ -115,6 +118,9 @@ impl AppState {
             settings,
             hdmi_showing: true,
             output_ready: false,
+            quiet: false,
+            #[cfg(feature = "e2e")]
+            dispatch_error: None,
             web_url,
             control_port,
             omt: None,
@@ -132,6 +138,10 @@ impl AppState {
     }
 
     pub fn dispatch(&mut self, action: Value) -> Result<Value, String> {
+        #[cfg(feature = "e2e")]
+        if let Some(msg) = &self.dispatch_error {
+            return Err(msg.clone());
+        }
         let next = program_rs::port::reduce(
             self.program.clone(),
             action,

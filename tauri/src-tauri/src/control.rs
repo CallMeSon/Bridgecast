@@ -353,6 +353,128 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 write_json(&mut stream, "200 OK", &json!({ "ok": true, "created": false }));
             }
         }
+        ("GET", "/e2e/quiet") => {
+            let active = state.lock().map(|st| st.quiet).unwrap_or(false);
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({ "active": active, "shiftX": if active { -2400 } else { 0 } }),
+            );
+        }
+        ("GET", "/e2e/windows") => {
+            let wins: Vec<Value> = app
+                .webview_windows()
+                .into_iter()
+                .map(|(label, w)| {
+                    let pos = w.outer_position().ok();
+                    let size = w.inner_size().ok();
+                    let scale = w.scale_factor().unwrap_or(1.0);
+                    let bounds = match (pos, size) {
+                        (Some(p), Some(s)) => json!({
+                            "x": (p.x as f64 / scale).round() as i64,
+                            "y": (p.y as f64 / scale).round() as i64,
+                            "width": (s.width as f64 / scale).round() as i64,
+                            "height": (s.height as f64 / scale).round() as i64
+                        }),
+                        _ => Value::Null,
+                    };
+                    json!({
+                        "label": label,
+                        "title": w.title().unwrap_or_default(),
+                        "bounds": bounds,
+                        "visible": w.is_visible().unwrap_or(false),
+                        "focused": w.is_focused().unwrap_or(false),
+                        "focusable": true,
+                        "onTop": false,
+                        "offscreen": false,
+                        "url": w.url().map(|u| u.to_string()).unwrap_or_default()
+                    })
+                })
+                .collect();
+            write_json(&mut stream, "200 OK", &json!({ "ok": true, "windows": wins }));
+        }
+        ("GET", "/e2e/window/size") => {
+            let label = q_str(&query, "label").unwrap_or("main");
+            if let Some(w) = app.get_webview_window(label) {
+                let scale = w.scale_factor().unwrap_or(1.0);
+                let size = w
+                    .inner_size()
+                    .map(|s| {
+                        json!([
+                            (s.width as f64 / scale).round() as i64,
+                            (s.height as f64 / scale).round() as i64
+                        ])
+                    })
+                    .unwrap_or_else(|_| json!([0, 0]));
+                write_json(&mut stream, "200 OK", &json!({ "ok": true, "size": size }));
+            } else {
+                write_json(
+                    &mut stream,
+                    "404 Not Found",
+                    &json!({ "ok": false, "error": format!("window '{label}' not found") }),
+                );
+            }
+        }
+        ("POST", "/e2e/window/size") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let label = body.get("label").and_then(Value::as_str).unwrap_or("main");
+            let width = body.get("width").and_then(Value::as_f64);
+            let height = body.get("height").and_then(Value::as_f64);
+            let min_w = body.get("minWidth").and_then(Value::as_f64);
+            let min_h = body.get("minHeight").and_then(Value::as_f64);
+            let Some((w_val, h_val)) = width.zip(height) else {
+                write_json(
+                    &mut stream,
+                    "400 Bad Request",
+                    &json!({ "ok": false, "error": "width and height are required" }),
+                );
+                return;
+            };
+            if let Some(win) = app.get_webview_window(label) {
+                if let Some((mw, mh)) = min_w.zip(min_h) {
+                    let _ = win.set_min_size(Some(tauri::LogicalSize::new(mw, mh)));
+                }
+                match win.set_size(tauri::LogicalSize::new(w_val, h_val)) {
+                    Ok(()) => write_json(&mut stream, "200 OK", &json!({ "ok": true })),
+                    Err(e) => write_json(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        &json!({ "ok": false, "error": e.to_string() }),
+                    ),
+                }
+            } else {
+                write_json(
+                    &mut stream,
+                    "404 Not Found",
+                    &json!({ "ok": false, "error": format!("window '{label}' not found") }),
+                );
+            }
+        }
+        ("POST", "/e2e/window/close") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let label = body.get("label").and_then(Value::as_str).unwrap_or("output");
+            if let Some(win) = app.get_webview_window(label) {
+                let _ = win.close();
+                write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+            } else {
+                write_json(
+                    &mut stream,
+                    "404 Not Found",
+                    &json!({ "ok": false, "error": format!("window '{label}' not found") }),
+                );
+            }
+        }
+        ("POST", "/e2e/dispatch-error") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let msg = body
+                .get("message")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+            if let Ok(mut st) = state.lock() {
+                st.dispatch_error = msg;
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("POST", "/quit") => {
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
             if let Ok(mut st) = state.lock() {
