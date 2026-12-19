@@ -1,0 +1,414 @@
+// Tauri 2 + WebView2 CDP backend for the shared E2E driver (Windows).
+//
+// Why WebView2 CDP + localhost Rust control API (and not tauri-driver / msedgedriver):
+// - Reuses Playwright's full Page API (locators, getByRole, setInputFiles, CDP focus emulation)
+//   with zero new npm dependencies and without rewriting 31 Playwright suites to WebDriverIO.
+// - Exposes every Tauri WebView2 window (operator, output, prepare) as a Playwright Page.
+// - Immune to evergreen WebView2 <-> msedgedriver version-mismatch breakage on Windows.
+// - Keeps off-screen quiet mode working via Emulation.setFocusEmulationEnabled without ever
+//   stealing OS focus or touching the pointer.
+// - Never hardcodes debugging ports in tauri.conf.json: sets WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+//   per test process only (and ppt.rs strips it before spawning child WebView2 helpers), while the
+//   localhost control server is compiled only under Cargo's opt-in `e2e` feature.
+import { spawn } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import * as fs from 'node:fs'
+import * as net from 'node:net'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { chromium } from 'playwright'
+import { isQuietMode } from '../launch.mjs'
+import { samplePngBuffer } from './png.mjs'
+
+const DEFAULT_TARGET_DIR = 'C:\\Users\\PC\\.cache\\bridgecast-target'
+
+/** Error raised when a suite reaches a feature not yet ported to the Tauri Rust core. */
+export class TauriGapError extends Error {
+  constructor(feature, reason) {
+    super(`TAURI_GAP [${feature}]: ${reason}`)
+    this.name = 'TauriGapError'
+    this.feature = feature
+    this.reason = reason
+  }
+}
+
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer()
+    srv.unref()
+    srv.on('error', reject)
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address()
+      srv.close(() => resolve(port))
+    })
+  })
+}
+
+export function resolveTauriBinary(env = process.env) {
+  if (env.BRIDGECAST_TAURI_BIN) return env.BRIDGECAST_TAURI_BIN
+  const targetDir = env.CARGO_TARGET_DIR || DEFAULT_TARGET_DIR
+  return path.join(targetDir, 'debug', 'bridgecast-tauri.exe')
+}
+
+async function attachFocusEmulation(page) {
+  try {
+    if (page.url().includes('#/output')) return
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  } catch {
+    // Page closed before CDP attached or does not support focus emulation.
+  }
+}
+
+function matchPageByTitle(pages, title) {
+  if (title === 'Bridgecast HDMI') {
+    return pages.find((p) => p.url().includes('#/output') && !p.url().includes('role=omt')) ?? null
+  }
+  if (title === 'Bridgecast OMT') {
+    return pages.find((p) => p.url().includes('role=omt')) ?? null
+  }
+  return null
+}
+
+export async function launchTauriDriver(options = {}) {
+  if (process.platform !== 'win32') {
+    throw new TauriGapError('platform', 'Tauri E2E driver is Windows-only during phase 1')
+  }
+  const { env = {}, quiet = isQuietMode() } = options
+  const bin = resolveTauriBinary({ ...process.env, ...env })
+  if (!fs.existsSync(bin)) {
+    throw new Error(
+      `Tauri e2e binary not found at ${bin}. Build it first with: npm run build:tauri:e2e`
+    )
+  }
+
+  const cdpPort = await getFreePort()
+  const wvUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-wv2-'))
+  const ownDataDir = env.PPT_SHARE_USER_DATA
+    ? null
+    : fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-tauri-data-'))
+  const dataDir = env.PPT_SHARE_USER_DATA || ownDataDir
+
+  const browserArgs = [`--remote-debugging-port=${cdpPort}`]
+  if (quiet) browserArgs.push('--mute-audio')
+
+  const childEnv = {
+    ...process.env,
+    ...env,
+    BRIDGECAST_TAURI_QUIET: quiet ? '1' : '0',
+    BRIDGECAST_TAURI_DATA: dataDir,
+    BRIDGECAST_TAURI_CONTROL_PORT: '0',
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: browserArgs.join(' '),
+    WEBVIEW2_USER_DATA_FOLDER: wvUserData
+  }
+
+  const child = spawn(bin, [], {
+    env: childEnv,
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+
+  let ctrlPort = null
+  let closing = false
+  let stderrTail = ''
+  let crashLogFile = null
+
+  child.stdout.on('data', (chunk) => {
+    const text = chunk.toString()
+    const m = /BRIDGECAST_TAURI_CONTROL_PORT=(\d+)/.exec(text)
+    if (m) ctrlPort = Number(m[1])
+  })
+  child.stderr.on('data', (chunk) => {
+    stderrTail = (stderrTail + chunk.toString()).slice(-2000)
+  })
+  child.on('exit', (code, signal) => {
+    if (!closing && crashLogFile) {
+      try {
+        fs.appendFileSync(
+          crashLogFile,
+          `${JSON.stringify({
+            kind: 'tauri-process-exit',
+            text: `unexpected exit code=${code} signal=${signal ?? 'none'}`
+          })}\n`
+        )
+      } catch {
+        // Best-effort crash log.
+      }
+    }
+  })
+
+  const killAndCleanup = () => {
+    closing = true
+    if (child.exitCode === null) {
+      try {
+        child.kill()
+      } catch {
+        // Already exited.
+      }
+    }
+    fs.rmSync(wvUserData, { recursive: true, force: true })
+    if (ownDataDir) fs.rmSync(ownDataDir, { recursive: true, force: true })
+  }
+
+  let browser = null
+  let context = null
+  try {
+    const deadline = Date.now() + 30_000
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) {
+        throw new Error(
+          `bridgecast-tauri exited early with code ${child.exitCode}: ${stderrTail.trim()}`
+        )
+      }
+      if (ctrlPort) {
+        try {
+          const res = await fetch(`http://127.0.0.1:${ctrlPort}/status`)
+          const cdpRes = await fetch(`http://127.0.0.1:${cdpPort}/json/version`)
+          if (res.ok && cdpRes.ok) break
+        } catch {
+          // Still starting.
+        }
+      }
+      await new Promise((r) => setTimeout(r, 120))
+    }
+    if (!ctrlPort) {
+      throw new Error(
+        `Timed out waiting for bridgecast-tauri control port / CDP on ${cdpPort}. stderr: ${stderrTail.trim()}`
+      )
+    }
+
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`)
+    context = browser.contexts()[0]
+    if (!context) throw new Error('Tauri WebView2 CDP returned no BrowserContext')
+  } catch (e) {
+    if (browser) await browser.close().catch(() => {})
+    killAndCleanup()
+    throw e
+  }
+
+  const emitter = new EventEmitter()
+  const focusAttached = new WeakSet()
+  const wirePage = (page) => {
+    if (quiet && !focusAttached.has(page)) {
+      focusAttached.add(page)
+      void attachFocusEmulation(page)
+    }
+  }
+  for (const p of context.pages()) wirePage(p)
+  context.on('page', (page) => {
+    wirePage(page)
+    emitter.emit('window', page)
+  })
+
+  const ctrlBase = `http://127.0.0.1:${ctrlPort}`
+  async function ctrlJson(method, route, body) {
+    const res = await fetch(`${ctrlBase}${route}`, {
+      method,
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      throw new Error(
+        `Tauri control ${method} ${route} failed (${res.status}): ${data.error ?? ''}`
+      )
+    }
+    return data
+  }
+
+  async function findPage(title) {
+    const pages = context.pages()
+    const direct = matchPageByTitle(pages, title)
+    if (direct) return direct
+    for (const p of pages) {
+      try {
+        if ((await p.title()) === title) return p
+      } catch {
+        // Page closed.
+      }
+    }
+    return null
+  }
+
+  function resolveLabel(target) {
+    if (typeof target === 'object' && target?.title === 'Bridgecast HDMI') return 'output'
+    if (typeof target === 'object' && target?.label) return target.label
+    return 'main'
+  }
+
+  return {
+    backend: 'tauri',
+    raw: { browser, context, child, ctrlPort, cdpPort },
+
+    async firstWindow(opts = {}) {
+      const timeout = opts.timeout ?? 30_000
+      const deadline = Date.now() + timeout
+      while (Date.now() < deadline) {
+        const op = context
+          .pages()
+          .find((p) => !p.url().includes('#/output') && !p.url().includes('#/prepare'))
+        if (op) {
+          if (quiet) await attachFocusEmulation(op)
+          return op
+        }
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      throw new Error(`Timed out waiting for Tauri operator window (${timeout}ms)`)
+    },
+
+    windows: () => context.pages(),
+    on: (event, listener) => emitter.on(event, listener),
+
+    async close() {
+      if (closing) return
+      closing = true
+      try {
+        await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
+        await browser.close().catch(() => {})
+        const deadline = Date.now() + 3000
+        while (child.exitCode === null && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 100))
+        }
+      } finally {
+        killAndCleanup()
+      }
+    },
+
+    async setWindowSize(target, width, height, opts = {}) {
+      const label = resolveLabel(target)
+      await ctrlJson('POST', '/e2e/window/size', {
+        label,
+        width,
+        height,
+        minWidth: opts.minWidth ?? null,
+        minHeight: opts.minHeight ?? null
+      })
+    },
+
+    async getWindowSize(target) {
+      const label = resolveLabel(target)
+      const data = await ctrlJson('GET', `/e2e/window/size?label=${encodeURIComponent(label)}`)
+      return data.size
+    },
+
+    async closeWindow(title) {
+      const label = title === 'Bridgecast HDMI' ? 'output' : 'main'
+      await ctrlJson('POST', '/e2e/window/close', { label })
+    },
+
+    async listWindowsByTitle(title) {
+      const data = await ctrlJson('GET', '/e2e/windows')
+      const wantLabel = title === 'Bridgecast HDMI' ? 'output' : null
+      return (data.windows ?? []).filter(
+        (w) => w.title === title || (wantLabel && w.label === wantLabel)
+      )
+    },
+
+    async evalInWindow(title, jsSource) {
+      const page = await findPage(title)
+      if (!page) return null
+      return page.evaluate((code) => (0, eval)(code), jsSource)
+    },
+
+    async captureWindowPng(title) {
+      const page = await findPage(title)
+      if (!page) return null
+      return page.screenshot({ type: 'png' })
+    },
+
+    async sampleWindowPixels(title, points, refW, refH, opts = {}) {
+      const png = await this.captureWindowPng(title)
+      if (!png) return null
+      const sampled = samplePngBuffer(png, points, refW, refH)
+      if (!sampled) return null
+      return {
+        width: sampled.width,
+        height: sampled.height,
+        px: sampled.px,
+        png: opts.savePng ? png : null
+      }
+    },
+
+    async sampleWindowLuminanceLoop(excludeTitle, points, iw, ih, ms) {
+      const op = await this.firstWindow()
+      const out = []
+      const end = Date.now() + ms
+      while (Date.now() < end) {
+        const png = await op.screenshot({ type: 'png' })
+        const sampled = samplePngBuffer(png, points, iw, ih)
+        if (sampled) {
+          const lums = sampled.px.map(([r, g, b]) => Math.max(r, g, b))
+          out.push(Math.max(...lums))
+        }
+      }
+      return out
+    },
+
+    async crashWindowRenderer() {
+      throw new TauriGapError(
+        'F-010/HDMI',
+        'forced output renderer crash and auto-rebuild recovery is not yet ported in the Tauri core'
+      )
+    },
+
+    async getDisplays() {
+      throw new TauriGapError(
+        'F-010/HDMI',
+        'OS display enumeration (screen.getAllDisplays / real HDMI management) is not yet ported in the Tauri core'
+      )
+    },
+
+    async getHdmiDebug() {
+      throw new TauriGapError(
+        'F-010/HDMI',
+        'HDMI lifecycle debug hook (__pptHdmi) is not yet ported in the Tauri core'
+      )
+    },
+
+    async setFakeDisplays() {
+      throw new TauriGapError(
+        'F-010/HDMI',
+        'simulated display list (fakeDisplays) is not yet ported in the Tauri core'
+      )
+    },
+
+    async getQuietInfo() {
+      return ctrlJson('GET', '/e2e/quiet')
+    },
+
+    async setDispatchError(message) {
+      await ctrlJson('POST', '/e2e/dispatch-error', { message: message ?? null })
+    },
+
+    async setFakePptxImport() {
+      throw new TauriGapError(
+        'F-018/import',
+        'PPTX import pipeline and font-warning hook are not yet ported in the Tauri core'
+      )
+    },
+
+    async getEngineOpens() {
+      throw new TauriGapError(
+        'F-025/native-slideshow',
+        'native slideshow engine telemetry (__pptEngine) is not yet ported in the Tauri core'
+      )
+    },
+
+    async setAppFocus() {
+      throw new TauriGapError(
+        'F-030/clicker',
+        'background clicker focus simulation is not yet ported in the Tauri core'
+      )
+    },
+
+    async pressClicker() {
+      throw new TauriGapError(
+        'F-030/clicker',
+        'clicker key injection (__pptClicker) is not yet ported in the Tauri core'
+      )
+    },
+
+    async installCrashWatcher(logFile) {
+      crashLogFile = logFile
+    }
+  }
+}

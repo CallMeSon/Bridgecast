@@ -6,7 +6,8 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
-import { isQuietMode, launchElectron } from './launch.mjs'
+import { isQuietMode, launchApp } from './driver/index.mjs'
+import { encodePng, encodeSolidPng, readPngPixels } from './driver/png.mjs'
 import {
   check,
   evidenceRecorderSrc,
@@ -36,7 +37,7 @@ const launchOptions = {
     ELECTRON_RENDERER_URL: ''
   }
 }
-const app = await launchElectron(launchOptions)
+const app = await launchApp(launchOptions)
 await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
@@ -70,18 +71,10 @@ async function saveBlackFrameScreenshots(win, what) {
     // Screenshot is best effort.
   }
   try {
-    const b64 = await app.evaluate(async ({ BrowserWindow }, title) => {
-      const w = BrowserWindow.getAllWindows().find(
-        (x) => !x.isDestroyed() && x.getTitle() === title
-      )
-      if (!w) return null
-      const img = await w.webContents.capturePage()
-      const { width, height } = img.getSize()
-      return width && height ? img.toPNG().toString('base64') : null
-    }, HDMI_TITLE)
-    if (b64) {
+    const png = await app.captureWindowPng(HDMI_TITLE)
+    if (png) {
       const p = path.join(frameDir, `black-frame-${slug}-hdmi.png`)
-      fs.writeFileSync(p, Buffer.from(b64, 'base64'))
+      fs.writeFileSync(p, png)
       saved.push(`HDMI=${p}`)
     }
   } catch {
@@ -96,13 +89,7 @@ async function saveBlackFrameScreenshots(win, what) {
 async function noBlackGap(win, action, what) {
   const ms = 900
   const operator = win.evaluate(evidenceRecorderSrc('.screen .pgm-layer', ms, 'Program'))
-  const hdmi = app.evaluate(
-    ({ BrowserWindow }, [title, src]) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => w.getTitle() === title)
-        .webContents.executeJavaScript(src),
-    [HDMI_TITLE, evidenceRecorderSrc('.output-layer', ms, 'HDMI')]
-  )
+  const hdmi = app.evalInWindow(HDMI_TITLE, evidenceRecorderSrc('.output-layer', ms, 'HDMI'))
   await sleep(100)
   await action()
   const [op, out] = await Promise.all([operator, hdmi])
@@ -125,48 +112,31 @@ async function noBlackGap(win, action, what) {
  * not wait for decoding shows a black frame (plain test pages decode in time).
  */
 async function noisePdf(file, pages) {
-  const pngs = await app.evaluate(({ nativeImage }, n) => {
-    const w = 1920
-    const h = 1080
-    return Array.from({ length: n }, (_, k) => {
-      const buf = Buffer.alloc(w * h * 4)
-      for (let i = 0; i < buf.length; i += 4) {
-        buf[i] = (Math.random() * 255) | 0
-        buf[i + 1] = (Math.random() * 255) | 0
-        buf[i + 2] = 120 + k * 40
-        buf[i + 3] = 255
-      }
-      return nativeImage.createFromBitmap(buf, { width: w, height: h }).toPNG().toString('base64')
-    })
-  }, pages)
+  const w = 1920
+  const h = 1080
   const doc = await PDFDocument.create()
-  for (const b64 of pngs) {
-    const img = await doc.embedPng(Buffer.from(b64, 'base64'))
+  for (let k = 0; k < pages; k++) {
+    const buf = Buffer.alloc(w * h * 4)
+    for (let i = 0; i < buf.length; i += 4) {
+      buf[i] = 120 + k * 40
+      buf[i + 1] = (Math.random() * 255) | 0
+      buf[i + 2] = (Math.random() * 255) | 0
+      buf[i + 3] = 255
+    }
+    const img = await doc.embedPng(encodePng(w, h, buf, 4))
     doc.addPage([960, 540]).drawImage(img, { x: 0, y: 0, width: 960, height: 540 })
   }
   fs.writeFileSync(file, await doc.save())
 }
 
-/** Writes a solid-colour 16:9 PNG (the KV, KV_RGB) made in the main process, like noisePdf's pages. */
+/** Writes a solid-colour 16:9 PNG (the KV, KV_RGB). */
 const KV_RGB = [220, 40, 160]
 const isKv = (p) =>
   Math.abs(p[0] - KV_RGB[0]) < 25 &&
   Math.abs(p[1] - KV_RGB[1]) < 25 &&
   Math.abs(p[2] - KV_RGB[2]) < 25
 async function kvPng(file) {
-  const b64 = await app.evaluate(({ nativeImage }, rgb) => {
-    const w = 1280
-    const h = 720
-    const buf = Buffer.alloc(w * h * 4)
-    for (let i = 0; i < buf.length; i += 4) {
-      buf[i] = rgb[2]
-      buf[i + 1] = rgb[1]
-      buf[i + 2] = rgb[0]
-      buf[i + 3] = 255
-    }
-    return nativeImage.createFromBitmap(buf, { width: w, height: h }).toPNG().toString('base64')
-  }, KV_RGB)
-  fs.writeFileSync(file, Buffer.from(b64, 'base64'))
+  fs.writeFileSync(file, encodeSolidPng(1280, 720, KV_RGB))
 }
 
 // Centre column above the "Halaman n" text (the exact centre is dark text).
@@ -255,17 +225,9 @@ const thumbs = (win) =>
     })
   )
 
-/** Colour of a stored slide image (by deck + file) at (10,10), read in main from disk. */
+/** Colour of a stored slide image (by deck + file) at (10,10), read from disk. */
 const fileCorner = (deckId, file) =>
-  app.evaluate(
-    ({ nativeImage }, p) => {
-      const img = nativeImage.createFromPath(p)
-      const bmp = img.toBitmap()
-      const i = (10 * img.getSize().width + 10) * 4
-      return [bmp[i + 2], bmp[i + 1], bmp[i]]
-    },
-    path.join(userData, 'decks', deckId, file)
-  )
+  readPngPixels(path.join(userData, 'decks', deckId, file), [[10, 10]])[0]
 
 async function dragAndDropChecks(win, tally, pos, cap) {
   const deckZone = win.getByTestId('decks-drop')
@@ -588,23 +550,8 @@ async function dragAndDropChecks(win, tally, pos, cap) {
 // --- HDMI output (Task 11) ---
 const NO_SECOND =
   'No second display detected. Connect HDMI, then set Windows to Extend mode (Win+P, then Extend).'
-const hdmiDebug = () => app.evaluate(() => globalThis.__pptHdmi)
-const hdmiWindows = () =>
-  app.evaluate(
-    ({ BrowserWindow }, title) =>
-      BrowserWindow.getAllWindows()
-        .filter((w) => !w.isDestroyed() && w.getTitle() === title)
-        .map((w) => ({
-          bounds: w.getBounds(),
-          visible: w.isVisible(),
-          focusable: w.isFocusable(),
-          focused: w.isFocused(),
-          onTop: w.isAlwaysOnTop(),
-          offscreen: w.webContents.isOffscreen(),
-          url: w.webContents.getURL()
-        })),
-    HDMI_TITLE
-  )
+const hdmiDebug = () => app.getHdmiDebug()
+const hdmiWindows = () => app.listWindowsByTitle(HDMI_TITLE)
 const sameBounds = (a, b) =>
   a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 /**
@@ -621,17 +568,10 @@ const nearBounds = (a, b) =>
   Math.abs(a.y + a.height - (b.y + b.height)) <= 1
 
 /** [r,g,b] at the top centre of the HDMI window, captured from its own compositor. */
-const hdmiCentre = () =>
-  app.evaluate(async ({ BrowserWindow }, title) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
-    const img = await w.webContents.capturePage()
-    const { width, height } = img.getSize()
-    if (!width || !height) return null
-    const bmp = img.toBitmap()
-    // Same spot as CENTRE: above the slide's dark "Halaman n" text.
-    const i = (Math.floor((height * 300) / 1080) * width + Math.floor(width / 2)) * 4
-    return [bmp[i + 2], bmp[i + 1], bmp[i]]
-  }, HDMI_TITLE)
+const hdmiCentre = async () => {
+  const f = await app.sampleWindowPixels(HDMI_TITLE, [CENTRE], W, H)
+  return f ? f.px[0] : null
+}
 
 async function waitHdmiCentre(pred, what, timeout = 5000) {
   const end = Date.now() + timeout
@@ -644,7 +584,7 @@ async function waitHdmiCentre(pred, what, timeout = 5000) {
   throw new Error(`ASSERT: ${what} (last ${JSON.stringify(px)})`)
 }
 
-const fakeDisplays = (list) => app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
+const fakeDisplays = (list) => app.setFakeDisplays(list)
 
 /**
  * Program probe for the main flow: a simulated 1920×1080 second display (a
@@ -652,10 +592,7 @@ const fakeDisplays = (list) => app.evaluate((_e, l) => globalThis.__pptHdmiFakeD
  */
 const PROBE_ID = 515151
 async function startProbe(win) {
-  const p = await app.evaluate(({ screen }) => {
-    const d = screen.getPrimaryDisplay()
-    return { id: d.id, label: d.label, bounds: d.bounds }
-  })
+  const p = (await app.getDisplays()).primaryDisplay
   const b = p.bounds
   await fakeDisplays([
     {
@@ -1084,13 +1021,7 @@ async function behaviourChecks(win, tally, pos) {
   // 4. A failed action is visible. Main is made to reject program:dispatch (as a
   // disk or state error would); the notice names the problem, stays, and clears on
   // the next successful dispatch.
-  await app.evaluate(({ ipcMain }) => {
-    const h = ipcMain._invokeHandlers
-    globalThis.__realDispatch = h.get('program:dispatch')
-    h.set('program:dispatch', () => {
-      throw new Error('Could not read the slide. Choose the deck again, then try again.')
-    })
-  })
+  await app.setDispatchError('Could not read the slide. Choose the deck again, then try again.')
   await win.keyboard.press('Space')
   const alert = win.getByTestId('action-error')
   await alert.waitFor()
@@ -1102,9 +1033,7 @@ async function behaviourChecks(win, tally, pos) {
   check((await posText()) === nextPos, 'Program is unchanged after the failed action')
   await sleep(1500)
   check((await alert.count()) === 1, 'the notice stays until dismissed or the next success')
-  await app.evaluate(({ ipcMain }) => {
-    ipcMain._invokeHandlers.set('program:dispatch', globalThis.__realDispatch)
-  })
+  await app.setDispatchError(null)
   await win.keyboard.press('ArrowLeft')
   await alert.waitFor({ state: 'detached' })
   check(true, 'the notice clears on the next successful action')
@@ -1312,16 +1241,11 @@ async function hdmiChecks(win) {
       (await hStatus.getAttribute('data-tone')) === 'off',
     `header shows the HDMI indicator: "${await win.getByTestId('output-chip-hdmi').textContent()}"`
   )
-  const real = await app.evaluate(({ screen }) => ({
-    primary: screen.getPrimaryDisplay().id,
-    all: screen.getAllDisplays().map((d) => ({ id: d.id, label: d.label, bounds: d.bounds }))
-  }))
+  const real = await app.getDisplays()
   console.log(`  displays on this machine: ${JSON.stringify(real.all)}`)
 
-  const seen = await app.evaluate(() =>
-    globalThis.__pptHdmi.displays.map(
-      (d) => `${d.id} ${d.width}×${d.height} place ${JSON.stringify(d.place)}`
-    )
+  const seen = (await hdmiDebug()).displays.map(
+    (d) => `${d.id} ${d.width}×${d.height} place ${JSON.stringify(d.place)}`
   )
   console.log(`  HDMI sees: ${seen.join(' | ')}`)
 
@@ -1496,7 +1420,7 @@ async function simulatedHdmiChecks(win, real) {
     bounds: corner(480, 270)
   }
   const fake = fakeDisplays
-  const quietInfo = await app.evaluate(() => globalThis.__pptQuiet ?? { active: false, shiftX: 0 })
+  const quietInfo = await app.getQuietInfo()
   const expectedBounds = (b) => (quietInfo.active ? { ...b, x: b.x + quietInfo.shiftX } : b)
   const outsideReal = (b) =>
     real.all.every(
@@ -1618,13 +1542,13 @@ async function simulatedHdmiChecks(win, real) {
 
     // Realtime zoom: the HDMI window follows the operator's zoom, and the next take resets it.
     const hdmiZoom = () =>
-      app.evaluate(({ BrowserWindow }, title) => {
-        const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
-        return w.webContents.executeJavaScript(`(() => {
+      app.evalInWindow(
+        HDMI_TITLE,
+        `(() => {
           const el = document.querySelector('[data-testid="output-zoom"]')
           return el ? { zoom: el.getAttribute('data-zoom'), transform: el.style.transform || 'none' } : null
-        })()`)
-      }, HDMI_TITLE)
+        })()`
+      )
     const waitHdmiZoom = async (pred, what, timeout = 5000) => {
       const end = Date.now() + timeout
       let z = null
@@ -1754,13 +1678,7 @@ async function simulatedHdmiChecks(win, real) {
             }
           })()`
           if (!onHdmi) return win.evaluate(expr)
-          return app.evaluate(
-            ({ BrowserWindow }, [title, code]) =>
-              BrowserWindow.getAllWindows()
-                .find((x) => x.getTitle() === title)
-                .webContents.executeJavaScript(code),
-            [HDMI_TITLE, expr]
-          )
+          return app.evalInWindow(HDMI_TITLE, expr)
         }
         const waitTile = async (onHdmi, pred, what, timeout = 8000) => {
           const end = Date.now() + timeout
@@ -1844,23 +1762,20 @@ async function simulatedHdmiChecks(win, real) {
         await win.evaluate((e) => window.api.setEventCanvas(e, null), vecEvId)
 
         // Measure 4x tile memory and draw time on 1920x1080 and 3840x2160 stages in real Chromium.
-        const savedStage = await app.evaluate(({ BrowserWindow }, title) => {
-          const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
-          return w.webContents.executeJavaScript(`(() => {
+        const savedStage = await app.evalInWindow(
+          HDMI_TITLE,
+          `(() => {
             const st = document.querySelector('.output-stage')
             return st ? { width: st.style.width, height: st.style.height } : null
-          })()`)
-        }, HDMI_TITLE)
+          })()`
+        )
         const measure4x = async (wPx, hPx, cx) => {
-          await app.evaluate(
-            ({ BrowserWindow }, [title, wPx, hPx]) => {
-              const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
-              return w.webContents.executeJavaScript(`(() => {
-                const st = document.querySelector('.output-stage')
-                if (st) { st.style.width = '${wPx}px'; st.style.height = '${hPx}px' }
-              })()`)
-            },
-            [HDMI_TITLE, wPx, hPx]
+          await app.evalInWindow(
+            HDMI_TITLE,
+            `(() => {
+              const st = document.querySelector('.output-stage')
+              if (st) { st.style.width = '${wPx}px'; st.style.height = '${hPx}px' }
+            })()`
           )
           await win.evaluate(
             (c) => window.api.dispatch({ type: 'zoomSet', scale: 4, cx: c, cy: 0.5 }),
@@ -1890,15 +1805,12 @@ async function simulatedHdmiChecks(win, real) {
           `4x tile memory stays bounded at 1920x1080 (${m1080.w}x${m1080.h}, ${m1080.zoomMs}ms) and 3840x2160 (${m4k.w}x${m4k.h}, ${m4k.zoomMs}ms)`
         )
         if (savedStage) {
-          await app.evaluate(
-            ({ BrowserWindow }, [title, s]) => {
-              const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() === title)
-              return w.webContents.executeJavaScript(`(() => {
-                const st = document.querySelector('.output-stage')
-                if (st) { st.style.width = ${JSON.stringify(s.width)}; st.style.height = ${JSON.stringify(s.height)} }
-              })()`)
-            },
-            [HDMI_TITLE, savedStage]
+          await app.evalInWindow(
+            HDMI_TITLE,
+            `(() => {
+              const st = document.querySelector('.output-stage')
+              if (st) { st.style.width = ${JSON.stringify(savedStage.width)}; st.style.height = ${JSON.stringify(savedStage.height)} }
+            })()`
           )
         }
 
@@ -1968,11 +1880,7 @@ async function simulatedHdmiChecks(win, real) {
     )
 
     // The window refuses to close; turning HDMI off destroys it.
-    await app.evaluate(({ BrowserWindow }, t) => {
-      BrowserWindow.getAllWindows()
-        .find((w) => w.getTitle() === t)
-        .close()
-    }, HDMI_TITLE)
+    await app.closeWindow(HDMI_TITLE)
     await sleep(300)
     check((await hdmiWindows()).length === 1, 'HDMI window cannot be closed')
     const pop3 = await openOutputPopover(win)
@@ -2009,14 +1917,7 @@ const isMagenta = ([r, g, b]) => r > 150 && g < 100 && b > 140
 const sameFrame = (a, b) => a.px.every((p, i) => near(p, b.px[i], 12))
 
 /** Runs `src` in the HDMI output renderer. */
-const hdmiJs = (src) =>
-  app.evaluate(
-    ({ BrowserWindow }, [title, s]) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => !w.isDestroyed() && w.getTitle() === title)
-        .webContents.executeJavaScript(s),
-    [HDMI_TITLE, src]
-  )
+const hdmiJs = (src) => app.evalInWindow(HDMI_TITLE, src)
 
 /** The newest on-screen (not pending) output layer: its media element and state. */
 const OUTPUT_TOP = `(() => {
@@ -2603,17 +2504,9 @@ async function videoChecks(win, tally) {
   await waitPos('02 / 05')
   await win.keyboard.press('ArrowRight')
   await waitPos('03 / 05')
-  const png = await app.evaluate(
-    ({ nativeImage }, [file, pts]) => {
-      const img = nativeImage.createFromPath(file)
-      const { width } = img.getSize()
-      const bmp = img.toBitmap()
-      return pts.map(([x, y]) => {
-        const i = (Math.floor(y / 3) * width + Math.floor(x / 3)) * 4
-        return [bmp[i + 2], bmp[i + 1], bmp[i]]
-      })
-    },
-    [path.join(userData, 'decks', mId, '003.png'), V_PTS]
+  const png = readPngPixels(
+    path.join(userData, 'decks', mId, '003.png'),
+    V_PTS.map(([x, y]) => [Math.floor(x / 3), Math.floor(y / 3)])
   )
   const top7 = await waitOutputTop(
     (t) => t.src.includes(mId) && t.src.endsWith('/003.png'),
@@ -3217,11 +3110,7 @@ try {
   await win.waitForSelector('.app')
 
   // 1280×720 window: the Program panel and controls must stay on screen.
-  await app.evaluate(({ BrowserWindow }) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.getTitle() !== 'Bridgecast HDMI')
-    w.setMinimumSize(800, 500)
-    w.setContentSize(1280, 720)
-  })
+  await app.setWindowSize('operator', 1280, 720, { minWidth: 800, minHeight: 500 })
   await win.waitForTimeout(500)
   console.log('viewport', await win.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
 
@@ -3794,13 +3683,7 @@ try {
 
   // HDMI renderer crash: the window is rebuilt and shows the slide again.
   const before = (await hdmiDebug()).creates
-  await app.evaluate(
-    ({ BrowserWindow }, t) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => w.getTitle() === t)
-        .webContents.forcefullyCrashRenderer(),
-    HDMI_TITLE
-  )
+  await app.crashWindowRenderer(HDMI_TITLE)
   const end = Date.now() + 10_000
   let after = await hdmiDebug()
   let uncovered = false
@@ -3872,28 +3755,12 @@ try {
       await sleep(600)
     }
     const upNextRun = async (keys) => {
-      const rec = app.evaluate(
-        async ({ BrowserWindow }, [title, ps, iw, ih, ms]) => {
-          const w = BrowserWindow.getAllWindows().find(
-            (x) => !x.isDestroyed() && x.getTitle() !== title
-          )
-          const out = []
-          const end = Date.now() + ms
-          while (Date.now() < end) {
-            const img = await w.webContents.capturePage()
-            const { width, height } = img.getSize()
-            const bmp = img.toBitmap()
-            const lums = ps.map(([x, y]) => {
-              const sx = Math.min(width - 1, Math.floor((x * width) / iw))
-              const sy = Math.min(height - 1, Math.floor((y * height) / ih))
-              const i = (sy * width + sx) * 4
-              return Math.max(bmp[i], bmp[i + 1], bmp[i + 2])
-            })
-            out.push(Math.max(...lums))
-          }
-          return out
-        },
-        [HDMI_TITLE, pts, r.iw, r.ih, keys.length * 800 + 1200]
+      const rec = app.sampleWindowLuminanceLoop(
+        HDMI_TITLE,
+        pts,
+        r.iw,
+        r.ih,
+        keys.length * 800 + 1200
       )
       // Installed before any key: counts <img> additions and records the card kinds.
       await win.evaluate(() => {
@@ -4038,28 +3905,7 @@ try {
   const fakePptx2 = path.join(userData, 'Second Warning Deck.pptx')
   fs.writeFileSync(fakePptx1, 'fake-pptx-1')
   fs.writeFileSync(fakePptx2, 'fake-pptx-2')
-  await app.evaluate(
-    (_e, { png, msg }) => {
-      const fsMod = process.mainModule.require('node:fs')
-      const pathMod = process.mainModule.require('node:path')
-      globalThis.__pptFakeImportPptx = async (file, outDir) => {
-        fsMod.mkdirSync(outDir, { recursive: true })
-        const slidePng = pathMod.join(outDir, '001.png')
-        fsMod.copyFileSync(png, slidePng)
-        return {
-          name: pathMod.basename(file).replace(/\.pptx$/i, ''),
-          width: 640,
-          height: 360,
-          slides: [{ pngPath: slidePng, notes: '' }],
-          pdfPath: '',
-          isStatic: true,
-          sourcePath: file,
-          warning: msg
-        }
-      }
-    },
-    { png: warnFixture, msg: warnMsg }
-  )
+  await app.setFakePptxImport({ png: warnFixture, msg: warnMsg })
   await win.evaluate(
     async ({ eventId, files }) => {
       await window.api.importDecks(eventId, files)
@@ -4080,9 +3926,7 @@ try {
   })
   await warnRow.waitFor({ timeout: 30_000 })
   await warnRowSecond.waitFor({ timeout: 30_000 })
-  await app.evaluate(() => {
-    delete globalThis.__pptFakeImportPptx
-  })
+  await app.setFakePptxImport(null)
   const warnDeckId = await warnRow.locator('.deck').getAttribute('data-deck-id')
   check(
     (await win.getByTestId('import-error').count()) === 0,
@@ -4171,7 +4015,7 @@ try {
   )
   check(savedAudio().muted === true, 'Mute audio on is written to settings.json')
   await app.close()
-  app2 = await launchElectron(launchOptions)
+  app2 = await launchApp(launchOptions)
   await installConsoleGuard(app2)
   const win2 = await app2.firstWindow(FIRST_WINDOW)
   await win2.waitForSelector('.app')
@@ -4224,7 +4068,7 @@ try {
 // event created from Home opens the console with that event ---
 {
   const firstData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-home-'))
-  const firstApp = await launchElectron({
+  const firstApp = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: firstData,
       PPT_SKIP_TOUR: '1',
@@ -4274,7 +4118,7 @@ try {
 // banner, after a confirm) returns the output to STANDBY, never Black ---
 {
   const offData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-offair-'))
-  const offApp = await launchElectron({
+  const offApp = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: offData,
       PPT_SKIP_TOUR: '1',

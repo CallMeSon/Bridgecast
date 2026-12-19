@@ -10,8 +10,10 @@ name = "bridgecast_tauri_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
+# Embeds frontendDist (../dist) instead of connecting to Vite devUrl.
+custom-protocol = ["tauri/custom-protocol"]
 # Test-only localhost control API for the e2e driver (e2e/driver/tauri.mjs). Never in release builds.
-e2e = []
+e2e = ["custom-protocol"]
 
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }

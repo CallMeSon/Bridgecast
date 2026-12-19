@@ -50,6 +50,16 @@ export function frameTools({ app, title, width = 1920, height = 1080, saveDir = 
   }
 
   async function dumpFrameOnce(points, save) {
+    if (typeof app.sampleWindowPixels === 'function') {
+      const f = await app.sampleWindowPixels(title, points, width, height, { savePng: save })
+      if (!f) return null
+      let file = null
+      if (f.png && saveDir) {
+        file = path.join(saveDir, `output-${++seq}.png`)
+        fs.writeFileSync(file, f.png)
+      }
+      return { file, width: f.width, height: f.height, px: f.px }
+    }
     const f = await app.evaluate(
       async ({ BrowserWindow }, [t, pts, fw, fh, png]) => {
         const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.getTitle() === t)

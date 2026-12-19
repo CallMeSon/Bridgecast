@@ -171,6 +171,10 @@ export async function installConsoleGuard(app) {
     exitHookInstalled = true
     process.on('exit', onExit)
   }
+  if (typeof app.installCrashWatcher === 'function') {
+    await app.installCrashWatcher(crashLog)
+    return
+  }
   await app.evaluate(({ app: electronApp }, logFile) => {
     // app.evaluate runs in the main process without a `require` in scope; the main
     // module still has one, and the main process is CommonJS.

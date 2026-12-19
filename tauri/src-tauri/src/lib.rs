@@ -15,7 +15,7 @@ use crate::state::{AppState, EVENT_ID};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
 
@@ -329,10 +329,11 @@ pub fn run() {
     let lazy_output = std::env::var("BRIDGECAST_TAURI_LAZY_OUTPUT").as_deref() == Ok("1");
 
     let shared_state = Arc::new(Mutex::new(AppState::new(media_root, web_url, preferred_port)));
-    if lazy_output
-        && let Ok(mut g) = shared_state.lock()
-    {
-        g.hdmi_showing = false;
+    if let Ok(mut g) = shared_state.lock() {
+        g.quiet = quiet_operator;
+        if lazy_output {
+            g.hdmi_showing = false;
+        }
     }
     #[cfg(feature = "e2e")]
     let state_for_setup = Arc::clone(&shared_state);
@@ -386,10 +387,39 @@ pub fn run() {
             let _ = preferred_port;
             println!("BRIDGECAST_TAURI_EVENT={EVENT_ID}");
 
-            if quiet_operator
-                && let Some(main_win) = app.get_webview_window("main")
-            {
-                let _ = main_win.set_position(tauri::PhysicalPosition::new(-2400, 0));
+            let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
+            let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
+                || std::env::var("PPT_OUTPUT_DUMP").is_ok_and(|v| !v.is_empty());
+            let mut query_parts = Vec::new();
+            if skip_home {
+                query_parts.push("skipHome=1");
+            }
+            if skip_tour {
+                query_parts.push("skipTour=1");
+            }
+            let main_url = if query_parts.is_empty() {
+                "index.html#/".to_string()
+            } else {
+                format!("index.html#/?{}", query_parts.join("&"))
+            };
+            let mut main_builder = WebviewWindowBuilder::new(
+                app,
+                "main",
+                WebviewUrl::App(main_url.into()),
+            )
+            .title("Bridgecast")
+            .inner_size(1280.0, 800.0)
+            .resizable(true)
+            .focused(!quiet_operator)
+            .skip_taskbar(quiet_operator)
+            .visible(true);
+            if quiet_operator {
+                main_builder = main_builder.position(-2400.0, 0.0);
+            }
+            let main_win = main_builder
+                .build()
+                .map_err(|e| format!("failed to build main window: {e}"))?;
+            if quiet_operator {
                 #[cfg(windows)]
                 if let Ok(h) = main_win.hwnd() {
                     capture::win::make_non_activating(h.0 as isize);

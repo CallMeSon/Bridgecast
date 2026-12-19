@@ -11,17 +11,7 @@
   },
   "app": {
     "withGlobalTauri": false,
-    "windows": [
-      {
-        "label": "main",
-        "title": "Bridgecast",
-        "url": "index.html#/?skipHome=1&skipTour=1",
-        "width": 1280,
-        "height": 800,
-        "resizable": true,
-        "visible": true
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }
