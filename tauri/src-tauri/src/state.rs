@@ -1,6 +1,10 @@
 //! Application state combining the disk-backed `Library`, `SettingsStore`, and the `program-rs`
 //! reducer (ported from `src/main/state.ts` and `src/shared/program.ts`).
 
+use crate::hdmi::HdmiManager;
+#[cfg(feature = "e2e")]
+use crate::import::FakePptxImport;
+use crate::import::ImportJob;
 use crate::library::{Library, PageStaging, now_ms};
 use crate::omt::OmtSender;
 use crate::ppt::PptBridge;
@@ -8,6 +12,7 @@ use crate::settings::SettingsStore;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug)]
@@ -55,11 +60,13 @@ pub struct AppState {
     pub program: Value,
     pub output_owner: Option<String>,
     pub staging: PageStaging,
-    pub hdmi_showing: bool,
-    pub output_ready: bool,
+    pub hdmi: HdmiManager,
+    pub import_tx: Option<Sender<ImportJob>>,
     pub quiet: bool,
     #[cfg(feature = "e2e")]
     pub dispatch_error: Option<String>,
+    #[cfg(feature = "e2e")]
+    pub fake_pptx_import: Option<FakePptxImport>,
     pub web_url: String,
     pub control_port: u16,
     pub omt: Option<OmtSender>,
@@ -81,6 +88,7 @@ impl AppState {
             .map(ToString::to_string);
         let init_prog = initial_program_state(settings.auto_advance());
 
+        let hdmi_settings = settings.get()["hdmi"].clone();
         let mut st = Self {
             data_root,
             lib,
@@ -90,11 +98,13 @@ impl AppState {
             program: init_prog,
             output_owner: None,
             staging: PageStaging::new(),
-            hdmi_showing: false,
-            output_ready: false,
+            hdmi: HdmiManager::new(hdmi_settings, false),
+            import_tx: None,
             quiet: false,
             #[cfg(feature = "e2e")]
             dispatch_error: None,
+            #[cfg(feature = "e2e")]
+            fake_pptx_import: None,
             web_url,
             control_port,
             omt: None,
@@ -122,6 +132,7 @@ impl AppState {
     pub fn reload_from_disk(&mut self) -> Result<(), String> {
         self.lib = Library::new(self.data_root.clone())?;
         self.settings = SettingsStore::new(&self.data_root);
+        self.hdmi.settings = self.settings.get()["hdmi"].clone();
         self.active_event = self
             .lib
             .list_events()
@@ -280,10 +291,10 @@ impl AppState {
         self.apply_air(pos)
     }
 
-    /// Commits `next`, returning `(state, newly_changed_air_event)`.
-    fn commit(&mut self, next: Value) -> (Value, Option<String>) {
+    /// Commits `next`, returning `(state, changed, newly_changed_air_event)`.
+    fn commit(&mut self, next: Value) -> (Value, bool, Option<String>) {
         if next == self.program {
-            return (self.program.clone(), None);
+            return (self.program.clone(), false, None);
         }
         self.program = next;
         let new_owner = self
@@ -297,10 +308,10 @@ impl AppState {
         } else {
             None
         };
-        (self.program.clone(), owner_changed)
+        (self.program.clone(), true, owner_changed)
     }
 
-    pub fn dispatch(&mut self, action: Value) -> Result<(Value, Option<String>), String> {
+    pub fn dispatch(&mut self, action: Value) -> Result<(Value, bool, Option<String>), String> {
         #[cfg(feature = "e2e")]
         if let Some(msg) = &self.dispatch_error {
             return Err(msg.clone());
@@ -315,7 +326,7 @@ impl AppState {
             json!(now_ms() as f64),
         )?;
         if program_rs::js::is_undefined(&next) {
-            return Ok((self.program.clone(), None));
+            return Ok((self.program.clone(), false, None));
         }
         if let Some(aa) = next.get("autoAdvance").and_then(Value::as_bool)
             && aa != self.settings.auto_advance()
@@ -326,7 +337,7 @@ impl AppState {
         Ok(self.commit(normalized))
     }
 
-    pub fn set_event(&mut self, event_id: &str) -> Result<(Value, Option<String>), String> {
+    pub fn set_event(&mut self, event_id: &str) -> Result<(Value, bool, Option<String>), String> {
         let _ = self.lib.get_decks(event_id)?;
         if let Some(cur_id) = &self.active_event {
             self.positions.insert(
@@ -362,7 +373,7 @@ impl AppState {
         Ok(self.commit(normalized))
     }
 
-    pub fn refresh(&mut self) -> (Value, Option<String>) {
+    pub fn refresh(&mut self) -> (Value, bool, Option<String>) {
         let normalized = self.normalize(self.program.clone());
         self.commit(normalized)
     }
@@ -371,7 +382,7 @@ impl AppState {
         &mut self,
         deck_id: &str,
         order: &[usize],
-    ) -> Result<(Value, Option<String>), String> {
+    ) -> Result<(Value, bool, Option<String>), String> {
         self.lib.reorder_slides(deck_id, order)?;
         for pos in self.positions.values_mut() {
             if pos.deck_id.as_deref() == Some(deck_id)
@@ -388,7 +399,7 @@ impl AppState {
         Ok(self.commit(normalized))
     }
 
-    pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<(Value, Value, Option<String>), String> {
+    pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<(Value, Value, bool, Option<String>), String> {
         let before = self.kv_url_of(event_id);
         let ev = self.lib.set_kv(event_id, src_path)?;
         let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
@@ -403,11 +414,11 @@ impl AppState {
             obj.insert("kvUrl".into(), Value::String(kv_image_url(event_id, file)));
         }
         let normalized = self.normalize(next);
-        let (prog, owner) = self.commit(normalized);
-        Ok((ev, prog, owner))
+        let (prog, changed, owner) = self.commit(normalized);
+        Ok((ev, prog, changed, owner))
     }
 
-    pub fn clear_kv(&mut self, event_id: &str) -> Result<(Value, Value, Option<String>), String> {
+    pub fn clear_kv(&mut self, event_id: &str) -> Result<(Value, Value, bool, Option<String>), String> {
         let before = self.kv_url_of(event_id);
         let ev = self.lib.clear_kv(event_id)?;
         let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
@@ -424,11 +435,11 @@ impl AppState {
             obj.insert("kvUrl".into(), Value::Null);
         }
         let normalized = self.normalize(next);
-        let (prog, owner) = self.commit(normalized);
-        Ok((ev, prog, owner))
+        let (prog, changed, owner) = self.commit(normalized);
+        Ok((ev, prog, changed, owner))
     }
 
-    pub fn remove_event(&mut self, event_id: &str) -> Result<(Value, Option<String>), String> {
+    pub fn remove_event(&mut self, event_id: &str) -> Result<(Value, bool, Option<String>), String> {
         let air = self.program.get("airEvent").and_then(Value::as_str);
         let shown = self.program.get("shown").is_some_and(|v| !v.is_null());
         let kv_on_air = program_rs::port::kv_on_air(self.program.clone()).unwrap_or(false);
@@ -525,8 +536,8 @@ impl AppState {
             if let Some(o) = hdmi.as_object_mut() {
                 o.insert("enabled".into(), Value::Bool(false));
             }
-            if self.settings.save_hdmi(hdmi).is_ok() {
-                self.hdmi_showing = false;
+            if let Ok(saved) = self.settings.save_hdmi(hdmi) {
+                self.hdmi.settings = saved["hdmi"].clone();
                 changed = true;
             }
         }

@@ -15,7 +15,7 @@ pub const KV_MAX_BYTES: u64 = 50 * 1024 * 1024;
 pub const THUMB_WIDTH: u32 = 320;
 pub const THUMB_QUALITY: u8 = 80;
 pub const CANVAS_INVALID: &str =
-    "Canvas size is not valid. Enter a width and height from 320 to 7680.";
+    "Use a width and height from 320 to 7680 pixels, at most 3840\u{00d7}2160 in total.";
 
 pub fn now_ms() -> i64 {
     SystemTime::now()
@@ -244,6 +244,15 @@ impl PageStaging {
             "The page staging batch was not found. Try importing the file again.".into()
         })
     }
+}
+
+#[derive(Debug)]
+pub struct DeckSlideInput {
+    pub png_path: PathBuf,
+    pub notes: String,
+    pub video_path: Option<PathBuf>,
+    pub clicks: Option<i64>,
+    pub hidden: bool,
 }
 
 pub struct Library {
@@ -1309,6 +1318,173 @@ impl Library {
             });
 
             Ok(deck_val)
+        })();
+        if res.is_err() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        res
+    }
+
+    /// Adds a folder or PowerPoint deck whose slide PNGs (and optional videos / source / PDF) are on disk.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_deck(
+        &mut self,
+        event_id: &str,
+        name: &str,
+        source: &str,
+        width: i64,
+        height: i64,
+        slides_in: &[DeckSlideInput],
+        source_path: Option<&Path>,
+        pdf_path: Option<&Path>,
+        playback: Option<&str>,
+        is_static: Option<bool>,
+    ) -> Result<Value, String> {
+        let _ = self.find_event_idx(event_id)?;
+        let id = Uuid::new_v4().to_string();
+        let dir = self.deck_dir(&id)?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let res = (|| -> Result<Value, String> {
+            let mut slides = Vec::with_capacity(slides_in.len());
+            let mut thumb_pairs = Vec::with_capacity(slides_in.len());
+            for (i, s) in slides_in.iter().enumerate() {
+                let file = slide_name(i, "png");
+                let dst = dir.join(&file);
+                fs::copy(&s.png_path, &dst).map_err(|e| e.to_string())?;
+                thumb_pairs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
+                let mut sm = Map::new();
+                sm.insert("file".into(), Value::String(file));
+                sm.insert("notes".into(), Value::String(s.notes.clone()));
+                if let Some(c) = s.clicks
+                    && c > 0
+                {
+                    sm.insert("clicks".into(), json!(c));
+                }
+                if s.hidden {
+                    sm.insert("hidden".into(), Value::Bool(true));
+                }
+                if let Some(vp) = &s.video_path {
+                    let vfile = slide_name(i, "mp4");
+                    fs::copy(vp, dir.join(&vfile)).map_err(|e| e.to_string())?;
+                    sm.insert("video".into(), Value::String(vfile));
+                }
+                slides.push(Value::Object(sm));
+            }
+            if let Some(sp) = source_path
+                && sp.is_file()
+            {
+                let ext = sp
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|s| s.to_ascii_lowercase())
+                    .unwrap_or_else(|| "pptx".into());
+                fs::copy(sp, dir.join(format!("original.{ext}"))).map_err(|e| e.to_string())?;
+                fs::copy(sp, dir.join(format!("source.{ext}"))).map_err(|e| e.to_string())?;
+            }
+            if let Some(pp) = pdf_path
+                && pp.is_file()
+            {
+                fs::copy(pp, dir.join("source.pdf")).map_err(|e| e.to_string())?;
+            }
+            let mut deck = Map::new();
+            deck.insert("id".into(), Value::String(id.clone()));
+            deck.insert("name".into(), Value::String(name.to_string()));
+            deck.insert("source".into(), Value::String(source.to_string()));
+            deck.insert("width".into(), json!(width));
+            deck.insert("height".into(), json!(height));
+            deck.insert("slides".into(), Value::Array(slides));
+            deck.insert("eventId".into(), Value::String(event_id.to_string()));
+            if let Some(pb) = playback {
+                deck.insert("playback".into(), Value::String(pb.to_string()));
+            }
+            if let Some(st) = is_static {
+                deck.insert("importStatic".into(), Value::Bool(st));
+            }
+            let deck_val = Value::Object(deck);
+            self.write_deck(&deck_val)?;
+
+            let ev_idx = self.find_event_idx(event_id)?;
+            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                ids.push(Value::String(id.clone()));
+            }
+            if let Err(e) = self.save_events() {
+                if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                    ids.retain(|x| x.as_str() != Some(id.as_str()));
+                }
+                return Err(e);
+            }
+            std::thread::spawn(move || {
+                for (src, dst) in thumb_pairs {
+                    if !dst.exists() && src.exists() {
+                        let _ = write_thumbnail(&src, &dst);
+                    }
+                }
+            });
+            Ok(deck_val)
+        })();
+        if res.is_err() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        res
+    }
+
+    /// Adds a one-slide media deck (video file + poster PNG + duration).
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_media_deck(
+        &mut self,
+        event_id: &str,
+        name: &str,
+        width: i64,
+        height: i64,
+        poster_bytes: &[u8],
+        video_path: &Path,
+        duration: f64,
+    ) -> Result<Value, String> {
+        let ext = video_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_default();
+        if !matches!(ext.as_str(), "mp4" | "m4v" | "mov" | "webm" | "mkv" | "ogv") {
+            return Err("This file type is not supported. Choose an MP4, M4V, MOV, WebM, MKV or OGV video.".into());
+        }
+        let _ = self.find_event_idx(event_id)?;
+        let id = Uuid::new_v4().to_string();
+        let dir = self.deck_dir(&id)?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let res = (|| -> Result<Value, String> {
+            let file = slide_name(0, "png");
+            let video = slide_name(0, &ext);
+            let poster_dst = dir.join(&file);
+            fs::write(&poster_dst, poster_bytes).map_err(|e| e.to_string())?;
+            fs::copy(video_path, dir.join(&video)).map_err(|e| e.to_string())?;
+            let deck = json!({
+                "id": id,
+                "name": name,
+                "source": "media",
+                "width": width,
+                "height": height,
+                "slides": [{ "file": file, "notes": "", "video": video, "duration": duration }],
+                "eventId": event_id
+            });
+            self.write_deck(&deck)?;
+            let ev_idx = self.find_event_idx(event_id)?;
+            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                ids.push(Value::String(id.clone()));
+            }
+            if let Err(e) = self.save_events() {
+                if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                    ids.retain(|x| x.as_str() != Some(id.as_str()));
+                }
+                return Err(e);
+            }
+            let thumb_dst = dir.join("thumbs").join(thumb_file_name(&file));
+            std::thread::spawn(move || {
+                if !thumb_dst.exists() && poster_dst.exists() {
+                    let _ = write_thumbnail(&poster_dst, &thumb_dst);
+                }
+            });
+            Ok(deck)
         })();
         if res.is_err() {
             let _ = fs::remove_dir_all(&dir);

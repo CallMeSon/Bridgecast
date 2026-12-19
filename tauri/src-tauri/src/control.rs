@@ -3,6 +3,8 @@
 //! `app.evaluate` does in the Electron app, without sending real OS input.
 
 use crate::capture;
+use crate::hdmi;
+use crate::import::FakePptxImport;
 use crate::omt::{OmtSender, find_omt_dir};
 use crate::ppt::PptBridge;
 use crate::state::AppState;
@@ -114,7 +116,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 json!({
                     "ok": true,
                     "pid": std::process::id(),
-                    "output_ready": st.output_ready,
+                    "output_ready": st.hdmi.ready,
                     "active_event": st.active_event,
                     "events": st.lib.list_events(),
                     "settings": st.settings.get(),
@@ -156,15 +158,16 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     Err(_) => return,
                 };
                 match st.dispatch(action) {
-                    Ok((prog, new_owner)) => {
-                        crate::emit_state_and_outputs(&app, &mut st, &prog, new_owner);
-                        Ok(prog)
+                    Ok((prog, changed, new_owner)) => {
+                        let out = crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
+                        Ok((prog, out))
                     }
                     Err(e) => Err(e),
                 }
             };
             match res {
-                Ok(prog) => {
+                Ok((prog, out)) => {
+                    crate::finish_reconcile(&app, out);
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "state": prog }));
                 }
                 Err(e) => {
@@ -347,11 +350,11 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 match crate::create_output_window(&app) {
                     Ok(()) => {
                         if let Ok(mut st) = state.lock() {
-                            st.hdmi_showing = true;
+                            st.hdmi.visible = true;
                         }
                         let _ = app.emit(
                             "hdmi:status",
-                            &json!({ "state": "showing", "displayId": "proto-offscreen" }),
+                            &json!({ "state": "showing" }),
                         );
                         write_json(&mut stream, "200 OK", &json!({ "ok": true, "created": true }));
                     }
@@ -364,14 +367,117 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
         }
         ("GET", "/e2e/quiet") => {
-            let active = state.lock().map(|st| st.quiet).unwrap_or(false);
+            let (active, shift_x) = state
+                .lock()
+                .map(|st| (st.quiet, st.hdmi.quiet_shift(&app)))
+                .unwrap_or((false, 0));
             write_json(
                 &mut stream,
                 "200 OK",
-                &json!({ "active": active, "shiftX": if active { -2400 } else { 0 } }),
+                &json!({ "active": active, "shiftX": shift_x }),
             );
         }
+        ("GET", "/e2e/displays") => {
+            let all = hdmi::real_screen_displays(&app);
+            let primary_disp = all
+                .iter()
+                .find(|d| d.get("primary").and_then(Value::as_bool) == Some(true))
+                .or_else(|| all.first())
+                .cloned()
+                .unwrap_or_else(|| json!({ "id": 1, "label": "Display 1", "bounds": { "x": 0, "y": 0, "width": 1920, "height": 1080 } }));
+            let all_brief: Vec<Value> = all
+                .iter()
+                .map(|d| {
+                    json!({
+                        "id": d["id"],
+                        "label": d["label"],
+                        "bounds": d["bounds"]
+                    })
+                })
+                .collect();
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "primary": primary_disp["id"],
+                    "primaryDisplay": {
+                        "id": primary_disp["id"],
+                        "label": primary_disp["label"],
+                        "bounds": primary_disp["bounds"]
+                    },
+                    "all": all_brief
+                }),
+            );
+        }
+        ("POST", "/e2e/fake-displays") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+            let list = body.get("displays").cloned().unwrap_or(Value::Null);
+            let infos = {
+                let mut st = match state.lock() {
+                    Ok(g) => g,
+                    Err(_) => return,
+                };
+                if let Some(arr) = list.as_array() {
+                    st.hdmi.fake_displays = Some(hdmi::normalize_fake_displays(arr.clone()));
+                } else {
+                    st.hdmi.fake_displays = None;
+                }
+                st.hdmi.displays_for_renderer(&app)
+            };
+            let _ = app.emit("displays:changed", &infos);
+            crate::run_hdmi_reconcile(&app, &state);
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
+        ("GET", "/e2e/hdmi-debug") => {
+            let payload = state
+                .lock()
+                .map(|st| st.hdmi.debug_info(&app))
+                .unwrap_or_else(|_| json!({}));
+            write_json(&mut stream, "200 OK", &payload);
+        }
+        ("POST", "/e2e/fake-pptx-import") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+            if let Ok(mut st) = state.lock() {
+                if let (Some(png), Some(msg)) = (
+                    body.get("png").and_then(Value::as_str),
+                    body.get("msg").and_then(Value::as_str),
+                ) {
+                    st.fake_pptx_import = Some(FakePptxImport {
+                        png: PathBuf::from(png),
+                        msg: msg.to_string(),
+                    });
+                } else {
+                    st.fake_pptx_import = None;
+                }
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
+        ("POST", "/e2e/hdmi-crash") => {
+            let started = state
+                .lock()
+                .map(|mut st| st.hdmi.begin_crash_recovery())
+                .unwrap_or(false);
+            if started {
+                let app_c = app.clone();
+                let st_c = Arc::clone(&state);
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(300));
+                    crate::run_hdmi_reconcile(&app_c, &st_c);
+                });
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": started }));
+        }
         ("GET", "/e2e/windows") => {
+            let (hdmi_vis, active_lbl, cover_lbl) = state
+                .lock()
+                .map(|st| {
+                    (
+                        st.hdmi.visible,
+                        st.hdmi.active_label.clone(),
+                        st.hdmi.cover_label.clone(),
+                    )
+                })
+                .unwrap_or((false, None, None));
             let wins: Vec<Value> = app
                 .webview_windows()
                 .into_iter()
@@ -388,14 +494,24 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                         }),
                         _ => Value::Null,
                     };
+                    let is_active_out = active_lbl.as_deref() == Some(label.as_str());
+                    let is_cover_out = cover_lbl.as_deref() == Some(label.as_str());
+                    let is_output = is_active_out || is_cover_out || label.starts_with("output");
+                    let vis = if is_active_out {
+                        hdmi_vis
+                    } else if is_cover_out {
+                        true
+                    } else {
+                        w.is_visible().unwrap_or(false)
+                    };
                     json!({
                         "label": label,
                         "title": w.title().unwrap_or_default(),
                         "bounds": bounds,
-                        "visible": w.is_visible().unwrap_or(false),
+                        "visible": vis,
                         "focused": w.is_focused().unwrap_or(false),
-                        "focusable": true,
-                        "onTop": false,
+                        "focusable": !is_output,
+                        "onTop": is_output && vis,
                         "offscreen": false,
                         "url": w.url().map(|u| u.to_string()).unwrap_or_default()
                     })
@@ -462,8 +578,17 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         }
         ("POST", "/e2e/window/close") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
-            let label = body.get("label").and_then(Value::as_str).unwrap_or("output");
-            if let Some(win) = app.get_webview_window(label) {
+            let req_label = body.get("label").and_then(Value::as_str).unwrap_or("output");
+            let label = if req_label == "output" {
+                state
+                    .lock()
+                    .ok()
+                    .and_then(|st| st.hdmi.active_label.clone())
+                    .unwrap_or_else(|| "output".to_string())
+            } else {
+                req_label.to_string()
+            };
+            if let Some(win) = app.get_webview_window(&label) {
                 let _ = win.close();
                 write_json(&mut stream, "200 OK", &json!({ "ok": true }));
             } else {

@@ -28,6 +28,8 @@ program-rs = { path = "../crates/program-rs", default-features = false }
 canvas-rs = { path = "../crates/canvas-rs", default-features = false }
 sections-rs = { path = "../crates/sections-rs", default-features = false }
 settings-rs = { path = "../crates/settings-rs", default-features = false }
+displays-rs = { path = "../crates/displays-rs", default-features = false }
+hdmi-plan-rs = { path = "../crates/hdmi-plan-rs", default-features = false }
 libloading = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 

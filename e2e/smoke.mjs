@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
-import { isQuietMode, launchApp } from './driver/index.mjs'
+import { getBackend, isQuietMode, launchApp } from './driver/index.mjs'
 import { encodePng, encodeSolidPng, readPngPixels } from './driver/png.mjs'
 import {
   check,
@@ -28,6 +28,8 @@ const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-frames-'))
 const W = 1920
 const H = 1080
 const HDMI_TITLE = 'Bridgecast HDMI'
+const SLIDE_SCHEME =
+  getBackend() === 'tauri' && process.platform === 'win32' ? 'http://slide.localhost/' : 'slide://'
 
 const launchOptions = {
   env: {
@@ -408,7 +410,7 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       t1.map((t) => t.file).join() === '002.png,001.png,003.png' &&
         t1[0].role === 'live' &&
         t1.every(
-          (t) => t.src === `slide://${deckId}/thumbs/${t.file.replace('.png', '.jpg')}` && t.loaded
+          (t) => t.src === `${SLIDE_SCHEME}${deckId}/thumbs/${t.file.replace('.png', '.jpg')}` && t.loaded
         ),
       `thumbnails after: ${JSON.stringify(t1.map((t) => [t.file, t.role, t.src]))}`
     )
@@ -420,11 +422,11 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     )
     const programSrc = await win.locator('.screen img').getAttribute('src')
     check(
-      programSrc === `slide://${deckId}/${t1[0].file}` && (await tally.textContent()) === 'LIVE',
+      programSrc === `${SLIDE_SCHEME}${deckId}/${t1[0].file}` && (await tally.textContent()) === 'LIVE',
       `Program shows the same image as the live thumbnail (${programSrc})`
     )
     // The card swaps layers: wait until its top (last) image is the expected one.
-    const wantNext = `slide://${deckId}/${t1[1].file}`
+    const wantNext = `${SLIDE_SCHEME}${deckId}/${t1[1].file}`
     await win.waitForFunction(
       (src) => [...document.querySelectorAll('.next-card img')].pop()?.getAttribute('src') === src,
       wantNext
@@ -1287,8 +1289,9 @@ async function hdmiChecks(win) {
         (await hdmiWindows()).length === 0,
       'toggling HDMI with one display keeps it off, shows the message, creates no window'
     )
+    const noSecondErr = await reject({ enabled: true, displayId: null })
     check(
-      (await reject({ enabled: true, displayId: null })).endsWith(`Error: ${NO_SECOND}`),
+      noSecondErr === NO_SECOND || noSecondErr.endsWith(`Error: ${NO_SECOND}`),
       'main refuses to enable HDMI with one display (same message)'
     )
     check(
@@ -3167,7 +3170,7 @@ try {
   check(true, `STANDBY with a KV: the output shows the KV colour (${GRID.length} sample points)`)
   check((await tally.textContent()) === 'STANDBY', 'automatic KV keeps the STANDBY tally')
   check(!(await kvBtn.isDisabled()), 'with a KV: the KV button is enabled')
-  await waitOnAirSrc('slide://kv/', 'Program monitor shows the KV at STANDBY too')
+  await waitOnAirSrc(`${SLIDE_SCHEME}kv/`, 'Program monitor shows the KV at STANDBY too')
   // The automatic KV is on air, but it can still be removed: the standby goes black.
   check(!(await kvRemove().isDisabled()), 'KV on air at STANDBY: Remove is enabled')
   check((await win.getByTestId('kv-hint').count()) === 0, 'no hint: Remove always releases the KV')
@@ -3369,7 +3372,7 @@ try {
   await tallyIs('KV')
   await waitFrame(GRID, (px) => px.every(isKv), 'K puts the KV on the output')
   check((await kvOn()) === 'true', 'K: KV button pressed')
-  await waitOnAirSrc('slide://kv/', 'Program monitor shows exactly the KV on air')
+  await waitOnAirSrc(`${SLIDE_SCHEME}kv/`, 'Program monitor shows exactly the KV on air')
   await win.keyboard.press('b')
   await tallyIs('BLACK')
   await waitFrame(GRID, (px) => px.every(isBlack), 'B over the KV makes the output black')
@@ -3389,7 +3392,7 @@ try {
   // Switching event while the KV is forced on keeps the same KV image on the output.
   await win.keyboard.press('k')
   await tallyIs('KV')
-  const kvSrc = await waitOnAirSrc('slide://kv/', 'forced KV on air before the event switch')
+  const kvSrc = await waitOnAirSrc(`${SLIDE_SCHEME}kv/`, 'forced KV on air before the event switch')
   await win.click('.newbtn')
   await win.fill('[data-testid=new-event-name]', 'Event KV')
   await win.press('[data-testid=new-event-name]', 'Enter')

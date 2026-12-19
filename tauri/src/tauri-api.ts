@@ -1,10 +1,17 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke as rawInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { Api, BroadcastMap } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
 import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
+
+/** Tauri rejects with a plain string; wrap into an Error so callers can read `err.message` like Electron IPC. */
+function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return rawInvoke<T>(cmd, args).catch((err: unknown) => {
+    throw err instanceof Error ? err : new Error(String(err))
+  })
+}
 
 function subscribe<K extends keyof BroadcastMap>(
   event: K,
@@ -60,6 +67,12 @@ export function installTauriApi(): void {
     const origEnumerate = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
     navigator.mediaDevices.enumerateDevices = async () =>
       (await origEnumerate()).filter((d) => !(d.kind === 'audiooutput' && d.deviceId === ''))
+  }
+
+  const filePathMap = new Map<string, string>()
+  ;(window as unknown as { __tauriRegisterFilePaths?: (entries: [string, string][]) => void })
+    .__tauriRegisterFilePaths = (entries) => {
+    for (const [key, fullPath] of entries) filePathMap.set(key, fullPath)
   }
 
   const api: Api = {
@@ -212,15 +225,18 @@ export function installTauriApi(): void {
     onSlideshowAudioRoute: noopUnsub,
     slideshowStatus: () => invoke('slideshow_status'),
     onSlideshowStatus: (cb) => subscribe('slideshow:status', cb),
-    importDecks: async () => {
-      throw new Error('PPTX / folder / video import is not yet ported to Tauri')
-    },
+    importDecks: (eventId, files) => invoke('decks_import', { eventId, files }),
     convertPptx: async () => {
       throw new Error('macOS convertPptx is not supported on Windows')
     },
-    addMedia: async () => {
-      throw new Error('Media deck import is not yet ported to Tauri')
-    },
+    addMedia: (eventId, payload) =>
+      invoke('decks_add_media', {
+        eventId,
+        payload: {
+          ...payload,
+          poster: bytesToBase64(payload.poster)
+        }
+      }),
     editDeck: async () => undefined,
     editDeckDone: async () => undefined,
     applyDeckNow: async () => undefined,
@@ -236,7 +252,8 @@ export function installTauriApi(): void {
     installUpdate: async () => false,
     skipUpdate: async () => ({ kind: 'unsupported' }),
     onUpdateStatus: noopUnsub,
-    pathForFile: (file) => file.name
+    pathForFile: (file) =>
+      filePathMap.get(`${file.name}:${file.size}`) ?? filePathMap.get(file.name) ?? file.name
   }
 
   ;(window as unknown as { api: Api }).api = api

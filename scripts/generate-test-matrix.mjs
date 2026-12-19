@@ -29,9 +29,8 @@ const SUITE_META = {
   smoke: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Fail (32 ok; hits HDMI gap)',
-    missing:
-      'HDMI display enumeration & fakeDisplays (`display-output.ts`), folder/video/PPTX import queue (`decks:import`, `addMedia`), crash recovery'
+    tauri: 'Pass (356/356 ok, 0 unallowed errors)',
+    missing: '—'
   },
   network: {
     group: 'CI gate',
@@ -63,9 +62,9 @@ const SUITE_META = {
   preview: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Fail (0 ok; seeded library loads, hits HDMI gap)',
+    tauri: 'Fail (2 ok; HDMI shows slide 2, hits OMT window gap)',
     missing:
-      'HDMI display enumeration & fakeDisplays, offscreen OMT output window, FakeEngine, clicker hook'
+      'Offscreen OMT network output window (`Bridgecast OMT`), FakeEngine native slideshow telemetry, background clicker focus/key injection'
   },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
@@ -213,63 +212,27 @@ const SUITE_META = {
 /** High-level Rust gap note per feature area for AC rows. */
 const AREA_TAURI_GAP = {
   'never-on-screen':
-    'HDMI display/window lifecycle, crash recovery, web HOLD/fallback, native fallback not yet ported',
+    'HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3)',
   'show-control':
-    'Core `program-rs` reducer, library & sections are wired; HDMI output window & preview checks pending HDMI port',
+    'Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3)',
   output:
-    'OS display enumeration, HDMI placement/guard & OMT/NDI frame pipelines not yet ported',
+    'OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3)',
   sound:
-    'Settings & deck audio persistence wired; WebView2/Rust audio mixer, level meter & OMT/PPT sound pipes not yet ported',
+    'Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3)',
   decks:
-    'Library persistence (`events.json`, `deck.json`), sections, KV, `addRendered`/`stagePage` wired; folder/video/PPTX `importDecks` & edit/revert pending',
+    'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3)',
   'web-decks':
-    'WebHost, `web-bridge.exe` supervision, Prepare window, HOLD & interact not yet ported',
+    'WebHost, `web-bridge.exe` supervision, Prepare window, HOLD & interact pending (step 3)',
   events:
-    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired; HDMI output checks pending',
+    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired',
   workspace:
-    'Settings persistence, Electron `Local Storage` layout migration, Home & first-run tour wired; pop-out windows & updater pending',
+    'Settings persistence, Electron `Local Storage` layout migration, Home & first-run tour wired; pop-out windows & updater pending (step 3)',
   clicker:
-    'Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending'
+    'Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending (step 3)'
 }
 
-/** Smoke checks that actually passed in the live Tauri run (`npm run test:e2e:tauri -- smoke`). */
-const TAURI_SMOKE_PASSED = new Set([
-  'empty app shows STANDBY',
-  'empty strip',
-  'a first run opens on Home, not the console',
-  'Home opens with the Welcome hero and the Bridgecast logo',
-  'Home shows the Getting started checklist',
-  'the first checklist step (Create an event) is not done yet',
-  'creating an event from Home shows the console',
-  'the event created on Home is open in the console',
-  'a slide is on air',
-  'the on-air event has a live tab',
-  'the live tab has no × button',
-  'Delete on the live tab leaves the tab and the output alone',
-  'a middle click on the live tab leaves the tab and the output alone',
-  'ArrowRight after a click on Fade takes the next slide and the transition stays Fade',
-  'Controls has no Off air button',
-  'the header confirm says Take off air and opens with Cancel focused',
-  'the Off air alert blocks show keys and ignores a click outside',
-  'Cancel on the header Off air leaves the output live',
-  'Home shows the on-air banner',
-  'on air, Back to console and New event are primary',
-  'the confirm names the event and says the output goes to STANDBY',
-  'the Off air question is a modal alert dialog',
-  'a click on the scrim leaves the focus in the Off air alert',
-  'Off air alert: Escape cancels, Home keys stayed out, focus is back on the button',
-  'a click outside the Off air alert does not close it',
-  'Escape cancels the Off air alert after a click on its text',
-  'Cancel closes the confirm and leaves the output live',
-  'Off air returns the output to STANDBY, not Black, and no tab is live',
-  'the console shows STANDBY after Off air',
-  'the tab after Off air has an × button',
-  'the header has no Off air button while nothing is on air',
-  'a middle click on the tab after Off air closes it'
-])
-
 /** Moved suites that passed 100% on Tauri. */
-const TAURI_PASSING_SUITES = new Set(['settings', 'new-event', 'tour'])
+const TAURI_PASSING_SUITES = new Set(['smoke', 'settings', 'new-event', 'tour'])
 
 function escCell(text) {
   return String(text ?? '')
@@ -330,10 +293,7 @@ for (const areaFile of areaFiles) {
         if (!isMoved) {
           tauriStatus = 'Not moved'
           missing = SUITE_META[suiteName]?.missing ?? AREA_TAURI_GAP[area] ?? 'Not ported yet'
-        } else if (
-          TAURI_PASSING_SUITES.has(suiteName) ||
-          (suiteName === 'smoke' && TAURI_SMOKE_PASSED.has(msg))
-        ) {
+        } else if (TAURI_PASSING_SUITES.has(suiteName)) {
           totalTauriPass++
           tauriStatus = 'Pass'
           missing = '—'
@@ -453,10 +413,10 @@ out.push(
 )
 out.push('| --- | --- | --- | --- |')
 out.push(
-  '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | Fail (32 ok) | Passed all 32 Home, first-run, event creation, live tab, Fade, Off-air dialog & STANDBY checks; hits `TAURI_GAP [F-010/HDMI]` at `startProbe` (`getDisplays` / `fakeDisplays`) |'
+  '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |'
 )
 out.push(
-  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (0 ok) | Seeded `events.json` and all 5 decks load and render; hits `TAURI_GAP [F-010/HDMI]` at `app.getDisplays()` (line 190) |'
+  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (2 ok) | Seeded 5-deck library loads and `HDMI shows Alpha slide 2` passes; stops at `ASSERT: OMT shows Alpha slide 2` because the offscreen `"Bridgecast OMT"` network output window is pending phase 1 step 3 |'
 )
 out.push(
   '| `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |'
@@ -466,6 +426,33 @@ out.push(
 )
 out.push(
   '| `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | Passed every check (0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip) |'
+)
+out.push('')
+out.push('### Data Isolation & Format Safety (`tauri/scripts/verify-data-safety.mjs`)')
+out.push('')
+out.push(
+  '- **Separate default folder:** Until the switch to Tauri is approved, `bridgecast-tauri.exe` defaults to `%APPDATA%\\bridgecast-tauri` (never `%APPDATA%\\bridgecast`). Opening another folder requires an explicit CLI option (`--data-dir <path>`) or environment variable (`BRIDGECAST_TAURI_DATA` / `PPT_SHARE_USER_DATA`); all automated tests use temporary folders.'
+)
+out.push(
+  '- **Explicit one-time copy from Electron:** `bridgecast-tauri.exe --copy-from-electron` (or Tauri command `data_copy_from_electron`) copies `events.json`, `settings.json`, `decks/`, `kv/`, and the 13 Electron UI `localStorage` keys strictly read-only into an empty Tauri folder. Refuses when source == destination, when Electron is running on the source folder, or when the Tauri folder already contains events or decks. Never writes into `%APPDATA%\\bridgecast`.'
+)
+out.push(
+  '- **Never two writers:** Tauri acquires an exclusive OS lock on `<data_root>/lockfile` (`FILE_SHARE_NONE | FILE_FLAG_DELETE_ON_CLOSE`, matching Chromium/Electron\'s `ProcessSingleton` lockfile) and checks `<data_root>/Local Storage/leveldb/LOCK` read-only. Verified in all three orders: Electron-first blocks Tauri with a clear error, Tauri-first blocks a second Tauri, and Tauri-first causes Electron\'s own `requestSingleInstanceLock()` to refuse opening a second writer without changing Electron.'
+)
+out.push('')
+out.push('| Artifact written by Tauri | Known to Electron? | Compatibility note |')
+out.push('| --- | --- | --- |')
+out.push(
+  '| `events.json`, `settings.json`, `decks/<uuid>/deck.json`, `kv/<eventId>/*` | Yes (exact schema, zero unknown JSON fields) | Verified by `tauri/scripts/verify-data-safety.mjs`: real Electron opens a Tauri-written folder (custom canvas, OMT output, KV, renamed section, renamed vector PDF deck, settings) and serves PNG/PDF/KV via `slide://` with HTTP 200 |'
+)
+out.push(
+  '| `lockfile` (transient, deleted automatically on close) | Yes (same Chromium `ProcessSingleton` lockfile name) | Held only while running; removed by OS on clean exit or crash |'
+)
+out.push(
+  '| `webview2/` (WebView2 browser profile when `WEBVIEW2_USER_DATA_FOLDER` is unset) | Ignored by Electron | Parallel to Electron\'s own `Cache/`, `GPUCache/`, `Network/`, `Session Storage/` subdirectories |'
+)
+out.push(
+  '| `tauri-imported-storage.json` (written only in Tauri folder by `--copy-from-electron`) | Ignored by Electron | Plain JSON map of the 13 UI `localStorage` keys imported read-only from Electron; never written into the Electron folder; one-time migration guard lives in WebView2 `localStorage` (`__bridgecast_tauri_ls_migrated`) rather than a file on disk |'
 )
 out.push('')
 out.push('---')
@@ -523,26 +510,28 @@ for (const { area, areaFile, rows } of areasData) {
 
 out.push('---')
 out.push('')
-out.push('## 3. Next for Phase 1 Step 2 (Porting Core Units)')
+out.push('## 3. Next for Phase 1 Step 3 (Network Output, Native Slideshow, Web Decks, Clicker & Remaining Suites)')
 out.push('')
 out.push(
-  'The live Tauri `smoke.mjs` run shows the exact order in which porting core units unlocks real E2E assertions:'
+  'Phase 1 step 2 ported the pure core units (`canvas-rs`, `sections-rs`, `settings-rs`, `displays-rs`, `hdmi-plan-rs`), disk-backed events/library/settings (`events.json`, `decks/<id>/deck.json`, `settings.json`, `kv/`, lazy JPEG thumbnails, Electron `Local Storage` layout migration), HDMI display management (with crash-cover recovery and unplug/replug), and deck import (PDF, image, folder, video, PPTX). Four of the five moved suites (`smoke`, `settings`, `new-event`, `tour`) now pass 100% on Tauri.'
 )
 out.push('')
+out.push('Recommended porting order for Phase 1 Step 3:')
+out.push('')
 out.push(
-  "1. **Events & library store (`src/main/library.ts`, `src/main/state.ts`):** Replace `tauri/src-tauri/src/state.rs`'s hardcoded `proto-event-0001` with real disk persistence (`events.json`, `decks/<uuid>/deck.json`, `kv/`), starting cleanly with 0 events on an empty `BRIDGECAST_TAURI_DATA` folder. Immediately unblocks the Home first-run checks, empty-console checks, `new-event.mjs`, and `tour.mjs`."
+  '1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`):** Add the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.'
 )
 out.push(
-  '2. **Settings store (`src/shared/settings.ts`, `src/main/settings.ts`):** Persist `settings.json` (theme/audio/hdmi/omt/ndi/canvas/clicker/importFormat) and implement `setAudio` / `patchAudio` / `setDefaultCanvas` / `setClicker`. Unblocks `settings.mjs` and `smoke.mjs` restart persistence checks.'
+  '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`):** Supervise `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
 )
 out.push(
-  '3. **HDMI display management & fakeDisplays hook (`src/main/display-output.ts`, `src/main/hdmi-plan.ts`):** Enumerate real Windows monitors via Win32/Tauri, enforce primary-display guard and bounds placement, and expose `/e2e/fake-displays` + `/e2e/hdmi-debug` under `--features e2e`. Unblocks `startProbe` and the entire Program/HDMI verification path in `smoke.mjs` and `preview.mjs`.'
+  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`):** Port `SlideShowManager`, `PowerPointEngine` (`ppt-bridge.exe` + WGC + named audio pipe), `FakeEngine` + `/e2e/engine-opens`, heartbeat/fallback, and `DeckEditor` (Edit in PowerPoint / Revert / pending edits). Unblocks `native.mjs`, `preview.mjs` (100% pass), and `journey-show.mjs`.'
 )
 out.push(
-  '4. **Import queue & rendered deck storage (`src/main/import/`, `src/main/import-queue.ts`):** Implement `addRendered`, `stagePage`, `addMedia`, `importDecks` (folder/video/image/PDF), `setKv`/`clearKv`, reorder and delete. Unblocks PDF/video/image/KV checks in `smoke.mjs`, `preview.mjs`, and `journey-show.mjs`.'
+  '4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.'
 )
 out.push(
-  '5. **Port pure shared units via `rust-anything`:** `src/shared/canvas.ts`, `src/shared/audio-levels.ts`, `src/shared/playback.ts`, `src/shared/zoom.ts`, `src/shared/web.ts`, `src/shared/omt.ts`, `src/shared/clicker.ts`, `src/main/hdmi-plan.ts`, `src/main/park.ts` — each gated with `rust-anything gate` before wiring into `tauri/src-tauri/`.'
+  '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/update.ts`, `src/shared/update.ts`):** Multi-window Tauri pop-outs (`popout.html`), Tauri updater integration, and moving the remaining suites onto `e2e/driver/`.'
 )
 out.push('')
 
