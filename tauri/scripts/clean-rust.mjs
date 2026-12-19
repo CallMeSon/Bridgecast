@@ -71,7 +71,12 @@ console.log(`Target directory: ${targetDir} (${fmtMb(before)})`)
 // Each manifest with the packages it owns (they are separate Cargo workspaces).
 const crates = [
   { manifest: path.join(tauriRoot, 'src-tauri', 'Cargo.toml'), pkg: 'bridgecast-tauri' },
-  { manifest: path.join(tauriRoot, 'crates', 'program-rs', 'Cargo.toml'), pkg: 'program-rs' }
+  { manifest: path.join(tauriRoot, 'crates', 'program-rs', 'Cargo.toml'), pkg: 'program-rs' },
+  { manifest: path.join(tauriRoot, 'crates', 'canvas-rs', 'Cargo.toml'), pkg: 'canvas-rs' },
+  { manifest: path.join(tauriRoot, 'crates', 'sections-rs', 'Cargo.toml'), pkg: 'sections-rs' },
+  { manifest: path.join(tauriRoot, 'crates', 'settings-rs', 'Cargo.toml'), pkg: 'settings-rs' },
+  { manifest: path.join(tauriRoot, 'crates', 'displays-rs', 'Cargo.toml'), pkg: 'displays-rs' },
+  { manifest: path.join(tauriRoot, 'crates', 'hdmi-plan-rs', 'Cargo.toml'), pkg: 'hdmi-plan-rs' }
 ].filter((c) => fs.existsSync(c.manifest))
 
 const env = { ...process.env, CARGO_TARGET_DIR: targetDir }
