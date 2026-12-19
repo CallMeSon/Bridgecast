@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption } from './select.mjs'
 
@@ -14,7 +14,7 @@ const check = (c, m) => {
   if (!c) throw new Error(`ASSERT: ${m}`)
   console.log(`ok - ${m}`)
 }
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_SKIP_TOUR: '1',
@@ -201,9 +201,8 @@ try {
   }
   console.log('ok - Tab stays inside')
   // A short window: the dialog stays inside it and its body scrolls (it used to run off the bottom).
-  const win = await app.browserWindow(page)
-  const size = await win.evaluate((w) => w.getSize())
-  await win.evaluate((w) => w.setSize(1180, 640))
+  const size = await app.getWindowSize(page, { outer: true })
+  await app.setWindowSize(page, 1180, 640, { outer: true })
   await page.waitForFunction(() => window.innerHeight <= 640)
   const fit = await page.evaluate(() => {
     const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
@@ -219,7 +218,7 @@ try {
   })
   check(fit.top >= 0 && fit.bottom <= fit.vh, `dialog fits a short window (${JSON.stringify(fit)})`)
   check(fit.scrolls && fit.moved, 'settings body scrolls in a short window')
-  await win.evaluate((w, [wd, ht]) => w.setSize(wd, ht), size)
+  await app.setWindowSize(page, size[0], size[1], { outer: true })
   await page.keyboard.press('Escape')
   // Keep the following assertion as the failure signal if Escape did not close the dialog.
   await page
