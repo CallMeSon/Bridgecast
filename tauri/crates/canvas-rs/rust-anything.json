@@ -1,0 +1,187 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/canvas.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "canvas-rs",
+  "exports": [
+    {
+      "name": "sanitizeCanvas",
+      "file": "src/shared/canvas.ts",
+      "line": 53,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Canvas | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "resolveCanvas",
+      "file": "src/shared/canvas.ts",
+      "line": 68,
+      "params": [
+        {
+          "name": "eventCanvas",
+          "ts_type": "Canvas | null | undefined",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "machine",
+          "ts_type": "Canvas",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ResolvedCanvas",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canvasLabel",
+      "file": "src/shared/canvas.ts",
+      "line": 79,
+      "params": [
+        {
+          "name": "c",
+          "ts_type": "ResolvedCanvas",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "displayCanvas",
+      "file": "src/shared/canvas.ts",
+      "line": 84,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "{ width: number; height: number } | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Canvas | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isDeckFit",
+      "file": "src/shared/canvas.ts",
+      "line": 93,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "v is ('fit' | 'fill' | 'stretch')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeFit",
+      "file": "src/shared/canvas.ts",
+      "line": 98,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('fit' | 'fill' | 'stretch')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "contentRect",
+      "file": "src/shared/canvas.ts",
+      "line": 126,
+      "params": [
+        {
+          "name": "canvas",
+          "ts_type": "Canvas",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "content",
+          "ts_type": "{ width: number; height: number } | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "fit",
+          "ts_type": "('fit' | 'fill' | 'stretch')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ContentRect",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "slideShowSize",
+      "file": "src/shared/canvas.ts",
+      "line": 154,
+      "params": [
+        {
+          "name": "canvas",
+          "ts_type": "Canvas",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "slides",
+          "ts_type": "{ width?: number; height?: number } | undefined",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "screen",
+          "ts_type": "Canvas",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Canvas",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

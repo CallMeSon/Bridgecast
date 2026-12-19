@@ -1,0 +1,140 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/settings.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "settings-rs",
+  "exports": [
+    {
+      "name": "sanitizePptImportFormat",
+      "file": "src/shared/settings.ts",
+      "line": 48,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('odp' | 'original')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeSendContentOnly",
+      "file": "src/shared/settings.ts",
+      "line": 58,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeWebChrome",
+      "file": "src/shared/settings.ts",
+      "line": 68,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeHdmi",
+      "file": "src/shared/settings.ts",
+      "line": 129,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "HdmiSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeAudio",
+      "file": "src/shared/settings.ts",
+      "line": 141,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "AudioSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mergeAudio",
+      "file": "src/shared/settings.ts",
+      "line": 159,
+      "params": [
+        {
+          "name": "saved",
+          "ts_type": "AudioSettings",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "patch",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "AudioSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "sanitizeHeaderHidden",
+      "file": "src/shared/settings.ts",
+      "line": 76,
+      "reason": "uses `HEADER_BUTTONS`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "sanitizeSettings",
+      "file": "src/shared/settings.ts",
+      "line": 179,
+      "reason": "uses `Settings`, which mentions `HEADER_BUTTONS`, a class or library type"
+    }
+  ],
+  "end_state": "scaffold"
+}

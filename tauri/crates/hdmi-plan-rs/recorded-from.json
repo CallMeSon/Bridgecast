@@ -1,0 +1,77 @@
+{
+  "unit": "src/main/hdmi-plan.ts",
+  "files": 2,
+  "fingerprint": "d2e408c1b5b9a3ef",
+  "file_sha256": {
+    "src/main/hdmi-plan.ts": "2c4c913d9aa93587b76d176c1ca537de320e62244fc99564c0188c29d6a6523d",
+    "src/shared/displays.ts": "49a33c2969a701d5deca81f55956d9278060b7f3d9831a8bf21e54f9b167c632"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 731,
+  "cases_hash": "9f9a92e46afa61aa",
+  "coverage": {
+    "lines": 283,
+    "reached": 227,
+    "files": [
+      {
+        "file": "src/main/hdmi-plan.ts",
+        "lines": 160,
+        "reached": 160,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/displays.ts",
+        "lines": 123,
+        "reached": 67,
+        "missed": "30, 59-64, 67-75, 79-82, 85, 95-121, 128-135"
+      }
+    ]
+  },
+  "generated": 731,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/main/hdmi-plan.ts",
+    "src/shared/displays.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.20.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "en-ID"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tauri/crates/hdmi-plan-rs",
+      "--from-tests",
+      "--",
+      "node",
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "src/main/hdmi-plan.test.ts"
+    ],
+    "cwd": "../../.."
+  }
+}
