@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
@@ -23,7 +23,7 @@ function check(cond, name, detail = '') {
 
 /** A normal start (no PPT_SKIP_HOME): the operator window opens on Home. */
 async function launch(userData) {
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: path.join(userData, 'dump.json'),

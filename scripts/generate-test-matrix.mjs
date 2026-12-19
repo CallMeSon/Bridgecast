@@ -62,10 +62,10 @@ const SUITE_META = {
   },
   preview: {
     group: 'CI gate',
-    electron: 'Pass (CI)',
-    tauri: 'Not moved',
+    electron: 'Pass (CI + local)',
+    tauri: 'Fail (0 ok; seeded library not loaded)',
     missing:
-      'Library disk loading (`events.json` + `decks/`), HDMI/OMT fake outputs, FakeEngine, clicker hook, deck removal'
+      'Library disk loading (`events.json` + `decks/<id>/deck.json`), HDMI/OMT fake outputs, FakeEngine, clicker hook, deck removal'
   },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
@@ -88,10 +88,10 @@ const SUITE_META = {
   },
   settings: {
     group: 'Blocked (#18)',
-    electron: 'Blocked (#18; local pass)',
-    tauri: 'Not moved',
+    electron: 'Pass (local Windows; #18 on Linux CI)',
+    tauri: 'Fail (6 ok; globalClicker default false)',
     missing:
-      'Settings persistence (`settings.json`), clicker settings, audio device/route persistence, event creation, deck import & deck sound'
+      'Settings schema & persistence (`settings.json`, `globalClicker` default `true`, `clickerKeys`), audio device/route persistence, event creation, deck import & deck sound'
   },
   dock: {
     group: 'Blocked (#17)',
@@ -120,9 +120,10 @@ const SUITE_META = {
   },
   tour: {
     group: 'Blocked (#20)',
-    electron: 'Blocked (#20)',
-    tauri: 'Not moved',
-    missing: '0-event first-run state, event creation, PDF import, web deck dialog flow'
+    electron: 'Pass (local Windows; #20 on Linux CI)',
+    tauri: 'Fail (0 ok; tour hidden due to seeded stub event)',
+    missing:
+      '0-event first-run state (tour only auto-opens when 0 events exist), event creation, PDF import, web deck dialog flow'
   },
   update: {
     group: 'Blocked (#21)',
@@ -132,10 +133,10 @@ const SUITE_META = {
   },
   'new-event': {
     group: 'Blocked (#22)',
-    electron: 'Blocked (#22)',
-    tauri: 'Not moved',
+    electron: 'Pass (local Windows; #22 on Linux CI)',
+    tauri: 'Fail (20 ok; events_create stubbed)',
     missing:
-      '0-event Home start, `events_create` persistence with canvas/outputs, folder/PDF import, OMT/NDI settings'
+      '`events_create` real event creation & persistence with canvas/outputs, folder/PDF import, OMT/NDI settings'
   },
   mixer: {
     group: 'Blocked (#24)',
@@ -412,22 +413,26 @@ out.push(`| Blocked automated ACs (\`[auto-blocked]\`) | ${totalBlocked} |`)
 out.push(`| Manual checklist ACs (\`[manual]\`) | ${totalManual} |`)
 out.push(`| Unverified backlog ACs (\`[none]\`) | ${totalNone} |`)
 out.push('')
-out.push('### Latest `smoke.mjs` run on Tauri (`npm run test:e2e:tauri -- smoke`)')
+out.push('### Latest live Tauri runs (`npm run test:e2e:tauri`)')
 out.push('')
-out.push('- **Passed on Tauri (2 checks):**')
 out.push(
-  '  1. `empty app shows STANDBY` (console starts at STANDBY, operator resized to 1280×720 cleanly via `POST /e2e/window/size`).'
+  '| Moved suite | Electron (local Windows) | Tauri (Windows quiet) | Exact first Tauri gap / result |'
 )
-out.push('  2. `a first run opens on Home, not the console` (honors empty `PPT_SKIP_HOME`).')
-out.push('- **Failed on Tauri (expected migration gaps — 3 blocks):**')
+out.push('| --- | --- | --- | --- |')
 out.push(
-  "  1. Main console block: `locator('footer')` matched 2 elements because Tauri's stub `events_list` always starts with 1 demo event (`proto-event-0001`), rendering the empty-deck card footer alongside the slide strip (Electron starts with 0 events). Immediately after that, `startProbe` hits `TAURI_GAP [F-010/HDMI]: OS display enumeration / fakeDisplays not yet ported`."
+  '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | Fail (2 ok) | Passed `empty app shows STANDBY` + `a first run opens on Home, not the console`; failed on seeded stub event `proto-event-0001` (extra Decks footer + Home skips Welcome hero), `TAURI_GAP [F-010/HDMI]` fakeDisplays, and stubbed PDF import `addRendered` |'
 )
 out.push(
-  '  2. Home first-run block: `.hero-title` timed out because the seeded `proto-event-0001` puts Home in returning-user event-list mode instead of the 0-event Welcome hero.'
+  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (0 ok) | Seeded `events.json` + `decks/<id>/deck.json` not loaded by `tauri/src-tauri/src/state.rs` (deck `Alpha` not found) |'
 )
 out.push(
-  '  3. Off-air block: importing `fixtures/sample.pdf` timed out because `window.api.addRendered` is still a prototype stub (`Import is out of scope for the prototype`).'
+  '| `e2e/settings.mjs` | Pass (39/39 ok) | Fail (6 ok) | Passed Settings focus, version, violet accent, light theme, custom accent, reduce motion; failed on `ASSERT: global clicker is on by default` (stubbed settings schema) |'
+)
+out.push(
+  '| `e2e/new-event.mjs` | Pass (37/37 ok) | Fail (20 ok) | Passed all 20 Home + New Event dialog/folder/canvas/outputs validation checks; failed after clicking Create event because `events_create` is a stub returning `proto-event-0001` |'
+)
+out.push(
+  '| `e2e/tour.mjs` | Pass (21/21 ok) | Fail (0 ok) | `[data-testid=app-tour]` did not auto-open because stub `events_list` always starts with 1 event (`proto-event-0001`) instead of 0 events |'
 )
 out.push('')
 out.push('---')

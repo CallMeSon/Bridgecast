@@ -5,7 +5,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,7 +23,7 @@ function check(cond, name, detail = '') {
   }
 }
 const launch = async () => {
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OMT_FAKE: '1',

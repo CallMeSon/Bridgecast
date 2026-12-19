@@ -21,7 +21,7 @@ const __dirname = path.dirname(here)
 const root = path.resolve(__dirname, '../..')
 
 /** Suites migrated to e2e/driver/index.mjs, in run order. */
-export const MOVED_SUITES = ['smoke']
+export const MOVED_SUITES = ['smoke', 'preview', 'settings', 'new-event', 'tour']
 
 function main() {
   const rawArgs = process.argv.slice(2)
@@ -74,12 +74,17 @@ function main() {
     const okCount = (res.stdout?.match(/^ok - /gm) ?? []).length
     const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`
     const gapMatch = /TAURI_GAP \[[^\]]+\]:[^\r\n]*/.exec(combined)
-    const assertMatch = /ASSERT:[^\r\n]*/.exec(combined)
+    const assertMatch = /Error: ASSERT:[^\r\n]*/.exec(combined)
+    const pwMatch = /(?:locator|page)\.\w+:[^\r\n]*/.exec(combined)
     const errMatch = /(?:Error|TimeoutError):[^\r\n]*/.exec(combined)
     const reason =
       res.status === 0
         ? 'passed'
-        : gapMatch?.[0] || assertMatch?.[0] || errMatch?.[0] || `exit code ${res.status}`
+        : gapMatch?.[0] ||
+          assertMatch?.[0] ||
+          pwMatch?.[0] ||
+          errMatch?.[0] ||
+          `exit code ${res.status}`
 
     results.push({ name, passed: res.status === 0, okCount, durationSec, reason })
   }

@@ -145,8 +145,18 @@ export async function launchTauriDriver(options = {}) {
         // Already exited.
       }
     }
-    fs.rmSync(wvUserData, { recursive: true, force: true })
-    if (ownDataDir) fs.rmSync(ownDataDir, { recursive: true, force: true })
+    try {
+      fs.rmSync(wvUserData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    } catch {
+      // WebView2 helper processes may briefly hold a lock in temp on Windows.
+    }
+    if (ownDataDir) {
+      try {
+        fs.rmSync(ownDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      } catch {
+        // Best-effort temp cleanup.
+      }
+    }
   }
 
   let browser = null
@@ -243,9 +253,10 @@ export async function launchTauriDriver(options = {}) {
       const timeout = opts.timeout ?? 30_000
       const deadline = Date.now() + timeout
       while (Date.now() < deadline) {
-        const op = context
-          .pages()
-          .find((p) => !p.url().includes('#/output') && !p.url().includes('#/prepare'))
+        const op = context.pages().find((p) => {
+          const u = p.url()
+          return u.includes('index.html') && !u.includes('#/output') && !u.includes('#/prepare')
+        })
         if (op) {
           if (quiet) await attachFocusEmulation(op)
           return op

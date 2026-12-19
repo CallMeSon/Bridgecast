@@ -25,17 +25,18 @@ export async function launchElectronDriver(options = {}) {
       const bw = await resolveBrowserWindow(target)
       if (bw) {
         await bw.evaluate(
-          (w, [cw, ch, mw, mh]) => {
+          (w, [cw, ch, mw, mh, outer]) => {
             if (mw != null && mh != null) w.setMinimumSize(mw, mh)
-            w.setContentSize(cw, ch)
+            if (outer) w.setSize(cw, ch)
+            else w.setContentSize(cw, ch)
           },
-          [width, height, opts.minWidth ?? null, opts.minHeight ?? null]
+          [width, height, opts.minWidth ?? null, opts.minHeight ?? null, Boolean(opts.outer)]
         )
         return
       }
       const title = typeof target === 'object' && target?.title ? target.title : null
       await app.evaluate(
-        ({ BrowserWindow }, [t, cw, ch, mw, mh]) => {
+        ({ BrowserWindow }, [t, cw, ch, mw, mh, outer]) => {
           const all = BrowserWindow.getAllWindows().filter((x) => !x.isDestroyed())
           const w = t
             ? all.find((x) => x.getTitle() === t)
@@ -44,24 +45,34 @@ export async function launchElectronDriver(options = {}) {
               )
           if (!w) throw new Error(`Window not found for setWindowSize (${t ?? 'operator'})`)
           if (mw != null && mh != null) w.setMinimumSize(mw, mh)
-          w.setContentSize(cw, ch)
+          if (outer) w.setSize(cw, ch)
+          else w.setContentSize(cw, ch)
         },
-        [title, width, height, opts.minWidth ?? null, opts.minHeight ?? null]
+        [title, width, height, opts.minWidth ?? null, opts.minHeight ?? null, Boolean(opts.outer)]
       )
     },
 
-    async getWindowSize(target) {
+    async getWindowSize(target, opts = {}) {
       const bw = await resolveBrowserWindow(target)
-      if (bw) return bw.evaluate((w) => w.getContentSize())
+      if (bw)
+        return bw.evaluate(
+          (w, outer) => (outer ? w.getSize() : w.getContentSize()),
+          Boolean(opts.outer)
+        )
       const title = typeof target === 'object' && target?.title ? target.title : null
-      return app.evaluate(({ BrowserWindow }, t) => {
-        const all = BrowserWindow.getAllWindows().filter((x) => !x.isDestroyed())
-        const w = t
-          ? all.find((x) => x.getTitle() === t)
-          : all.find((x) => x.getTitle() !== 'Bridgecast HDMI' && x.getTitle() !== 'Bridgecast OMT')
-        if (!w) throw new Error(`Window not found for getWindowSize (${t ?? 'operator'})`)
-        return w.getContentSize()
-      }, title)
+      return app.evaluate(
+        ({ BrowserWindow }, [t, outer]) => {
+          const all = BrowserWindow.getAllWindows().filter((x) => !x.isDestroyed())
+          const w = t
+            ? all.find((x) => x.getTitle() === t)
+            : all.find(
+                (x) => x.getTitle() !== 'Bridgecast HDMI' && x.getTitle() !== 'Bridgecast OMT'
+              )
+          if (!w) throw new Error(`Window not found for getWindowSize (${t ?? 'operator'})`)
+          return outer ? w.getSize() : w.getContentSize()
+        },
+        [title, Boolean(opts.outer)]
+      )
     },
 
     async closeWindow(title) {

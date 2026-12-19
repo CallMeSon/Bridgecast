@@ -10,7 +10,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -123,7 +123,7 @@ function seed(userData) {
 const userData = mkTmp('ppt-share-preview-')
 const fx = seed(userData)
 const { ids } = fx
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: path.join(mkTmp('ppt-share-preview-dump-'), 'dump.json'),
@@ -145,29 +145,13 @@ const program = () => win.evaluate(async () => (await window.api.getSession()).s
 const dispatch = (a) => win.evaluate((x) => window.api.dispatch(x), a)
 const waitProgram = (pred, what) => until(program, pred, what)
 /** Centre pixel of an output window. */
-const pixel = (title) =>
-  app.evaluate(async ({ BrowserWindow }, t) => {
-    const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.getTitle() === t)
-    if (!w) return null
-    const img = await w.webContents.capturePage()
-    const { width, height } = img.getSize()
-    if (!width || !height) return null
-    const bmp = img.toBitmap() // BGRA
-    const i = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4
-    return [bmp[i + 2], bmp[i + 1], bmp[i]]
-  }, title)
+const pixel = async (title) => {
+  const f = await app.sampleWindowPixels(title, [[1, 1]], 2, 2)
+  return f ? f.px[0] : null
+}
 const hdmi = () => pixel('Bridgecast HDMI')
 const omt = () => pixel('Bridgecast OMT')
-const inHdmi = (js) =>
-  app.evaluate(
-    async ({ BrowserWindow }, code) => {
-      const w = BrowserWindow.getAllWindows().find(
-        (x) => !x.isDestroyed() && x.getTitle() === 'Bridgecast HDMI'
-      )
-      return w ? w.webContents.executeJavaScript(code) : null
-    },
-    js
-  )
+const inHdmi = (js) => app.evalInWindow('Bridgecast HDMI', js)
 const picture = () =>
   win.evaluate(() => {
     const p = document.querySelector('[data-testid=preview-picture]')
@@ -203,25 +187,19 @@ try {
   await win.waitForSelector('.app')
   await deckRow('Alpha').waitFor()
 
-  const prim = await app.evaluate(({ screen }) => {
-    const d = screen.getPrimaryDisplay()
-    return { id: d.id, bounds: d.bounds }
-  })
+  const prim = (await app.getDisplays()).primaryDisplay
   const b = prim.bounds
-  await app.evaluate(
-    (_e, l) => globalThis.__pptHdmiFakeDisplays(l),
-    [
-      { id: prim.id, label: 'Display 1', width: b.width, height: b.height, primary: true, bounds: b },
-      {
-        id: 515151,
-        label: 'E2E OUTPUT',
-        width: 1920,
-        height: 1080,
-        primary: false,
-        bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
-      }
-    ]
-  )
+  await app.setFakeDisplays([
+    { id: prim.id, label: 'Display 1', width: b.width, height: b.height, primary: true, bounds: b },
+    {
+      id: 515151,
+      label: 'E2E OUTPUT',
+      width: 1920,
+      height: 1080,
+      primary: false,
+      bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+    }
+  ])
   await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: 515151 }))
   await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Bridgecast', fps: 30 }))
 
@@ -339,7 +317,8 @@ try {
   // ---- deck types start nothing
   let p = await picture()
   check(
-    p.videos === 0 && (await win.getByTestId('preview-note').textContent()).startsWith('Video, 1:15'),
+    p.videos === 0 &&
+      (await win.getByTestId('preview-note').textContent()).startsWith('Video, 1:15'),
     'a previewed video slide is its poster with the duration and no <video> element'
   )
   await deckRow('Lobby').click()
@@ -391,7 +370,7 @@ try {
     (await win.getByRole('button', { name: 'Try again' }).count()) === 1,
     'a slide that cannot be drawn says so and offers Try again'
   )
-  const opens = () => app.evaluate(() => JSON.stringify(globalThis.__pptEngine.opens))
+  const opens = () => app.getEngineOpens().then((x) => JSON.stringify(x))
   const opensBefore = await opens()
   await deckRow('Native').click()
   await waitPicture('Native', '001.png', 'the native deck is previewed')
@@ -463,15 +442,11 @@ try {
 
   // ---- the background clicker goes to the show
   const before = await program()
-  const setFocus = (on) =>
-    app.evaluate(({ BrowserWindow, app: a }, f) => {
-      BrowserWindow.prototype.isFocused = () => f
-      a.emit(f ? 'browser-window-focus' : 'browser-window-blur', {}, BrowserWindow.getAllWindows()[0])
-    }, on)
+  const setFocus = (on) => app.setAppFocus(on)
   await win.evaluate(() => window.api.setClicker(true))
   await setFocus(false)
   await until(
-    () => app.evaluate(() => globalThis.__pptClicker.press('PageDown')),
+    () => app.pressClicker('PageDown'),
     (ok) => ok === true,
     'a background clicker key is claimed'
   )
@@ -697,8 +672,9 @@ try {
   await win.getByTestId('preview-notice').waitFor({ state: 'detached' })
   check((await program()).take === live.take, 'opening another event returns to Live')
   check(
-    (await sw.getByRole('radio', { name: 'Preview', exact: true }).getAttribute('aria-disabled')) ===
-      'true',
+    (await sw
+      .getByRole('radio', { name: 'Preview', exact: true })
+      .getAttribute('aria-disabled')) === 'true',
     'an event without decks has Preview disabled'
   )
 
