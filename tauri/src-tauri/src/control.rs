@@ -109,13 +109,17 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
     let (path, query) = parse_query(raw_path);
     match (method, path) {
         ("GET", "/status") => {
-            let payload = if let Ok(st) = state.lock() {
+            let payload = if let Ok(mut st) = state.lock() {
+                let decks = st.active_decks();
                 json!({
                     "ok": true,
                     "pid": std::process::id(),
                     "output_ready": st.output_ready,
+                    "active_event": st.active_event,
+                    "events": st.lib.list_events(),
+                    "settings": st.settings.get(),
                     "program": st.program,
-                    "decks": st.decks.iter().map(|d| json!({
+                    "decks": decks.iter().map(|d| json!({
                         "id": d.get("id"),
                         "name": d.get("name"),
                         "source": d.get("source"),
@@ -123,6 +127,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                         "slides": d.get("slides").and_then(Value::as_array).map(Vec::len).unwrap_or(0)
                     })).collect::<Vec<_>>(),
                     "omt": st.omt_status,
+                    "ndi": st.ndi_status,
                     "ppt_open": st.ppt.as_ref().and_then(|p| p.session.as_ref()).is_some(),
                     "ppt_session": st.ppt.as_ref().and_then(|p| p.session.as_ref()).map(|s| json!({
                         "deckId": s.deck_id,
@@ -150,11 +155,16 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     Ok(g) => g,
                     Err(_) => return,
                 };
-                st.dispatch(action)
+                match st.dispatch(action) {
+                    Ok((prog, new_owner)) => {
+                        crate::emit_state_and_outputs(&app, &mut st, &prog, new_owner);
+                        Ok(prog)
+                    }
+                    Err(e) => Err(e),
+                }
             };
             match res {
                 Ok(prog) => {
-                    let _ = app.emit("program:state", &prog);
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "state": prog }));
                 }
                 Err(e) => {

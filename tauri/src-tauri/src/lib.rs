@@ -1,17 +1,20 @@
 //! Tauri 2 Rust core of Bridgecast (migration in progress; the Electron app stays the product).
-//! Most commands are still the prototype's stubs over a fixed demo event; phase 1 ports the real
-//! units one by one (see `docs/migration/test-matrix.md`).
 
 mod capture;
 #[cfg(feature = "e2e")]
 mod control;
+pub mod data_safety;
+mod legacy_storage;
+mod library;
 mod omt;
 mod ppt;
 mod protocol;
+mod settings;
 mod state;
 
+use crate::library::{decode_bytes, now_ms};
 use crate::omt::{OmtSender, find_omt_dir};
-use crate::state::{AppState, EVENT_ID};
+use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -19,39 +22,495 @@ use tauri::{AppHandle, Emitter, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
 
+fn lock_state<'a>(st: &'a State<'_, ManagedState>) -> Result<std::sync::MutexGuard<'a, AppState>, String> {
+    st.0.lock().map_err(|_| "state lock poisoned".to_string())
+}
+
+fn fake_omt_mode() -> bool {
+    std::env::var("PPT_OMT_FAKE").as_deref() == Ok("1")
+}
+
+fn fake_ndi_mode() -> bool {
+    std::env::var("PPT_NDI_FAKE").as_deref() == Ok("1")
+}
+
+fn sync_network_status(app: &AppHandle, st: &mut AppState) {
+    let s = st.settings.get();
+    let omt_on = s["omt"]["enabled"].as_bool().unwrap_or(false);
+    let omt_name = s["omt"]["name"].as_str().unwrap_or("Bridgecast").to_string();
+    let next_omt = if omt_on {
+        if fake_omt_mode() {
+            json!({ "state": "running", "connections": 0, "address": "127.0.0.1:6400" })
+        } else {
+            match find_omt_dir().and_then(|dir| OmtSender::open(&omt_name, &dir).ok()) {
+                Some(sender) => {
+                    let status = json!({
+                        "state": "running",
+                        "connections": sender.connections(),
+                        "address": sender.address()
+                    });
+                    st.omt = Some(sender);
+                    status
+                }
+                None => {
+                    st.omt = None;
+                    json!({
+                        "state": "error",
+                        "connections": 0,
+                        "address": null,
+                        "message": "libomt.dll / libvmx.dll not found"
+                    })
+                }
+            }
+        }
+    } else {
+        st.omt = None;
+        json!({ "state": "off", "connections": 0, "address": null })
+    };
+    if next_omt != st.omt_status {
+        st.omt_status = next_omt.clone();
+        let _ = app.emit("omt:status", &next_omt);
+    }
+
+    let ndi_on = s["ndi"]["enabled"].as_bool().unwrap_or(false);
+    let next_ndi = if ndi_on {
+        if fake_ndi_mode() {
+            json!({ "state": "running", "connections": 0, "address": null })
+        } else {
+            json!({
+                "state": "error",
+                "connections": 0,
+                "address": null,
+                "message": "NDI output is not yet ported to Tauri."
+            })
+        }
+    } else {
+        json!({ "state": "off", "connections": 0, "address": null })
+    };
+    if next_ndi != st.ndi_status {
+        st.ndi_status = next_ndi.clone();
+        let _ = app.emit("ndi:status", &next_ndi);
+    }
+}
+
+pub fn emit_state_and_outputs(
+    app: &AppHandle,
+    st: &mut AppState,
+    prog: &Value,
+    new_owner: Option<String>,
+) {
+    let _ = app.emit("program:state", prog);
+    if let Some(owner) = new_owner
+        && let Some(updated_settings) = st.apply_event_outputs(&owner)
+    {
+        sync_network_status(app, st);
+        let _ = app.emit("output:settings", &updated_settings);
+    }
+}
+
 #[tauri::command]
 fn events_list(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    Ok(json!([guard.event]))
+    let guard = lock_state(&st)?;
+    Ok(Value::Array(guard.lib.list_events()))
 }
 
 #[tauri::command]
-fn events_create(st: State<'_, ManagedState>, _name: String) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    Ok(guard.event.clone())
+fn events_create(
+    st: State<'_, ManagedState>,
+    name: String,
+    options: Option<Value>,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.lib.create_event(&name, now_ms(), options.as_ref())
 }
 
 #[tauri::command]
-fn events_select(st: State<'_, ManagedState>, _event_id: String) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    Ok(guard.program.clone())
+fn events_select(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let (prog, new_owner) = guard.set_event(&event_id)?;
+    let _ = guard.lib.touch_event(&event_id, now_ms());
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(prog)
 }
 
 #[tauri::command]
 fn events_summaries(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    Ok(guard.event_summary())
+    let mut guard = lock_state(&st)?;
+    Ok(Value::Array(guard.lib.event_summaries()))
 }
 
 #[tauri::command]
-fn decks_list(st: State<'_, ManagedState>, _event_id: String) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    Ok(Value::Array(guard.decks.clone()))
+fn events_set_archived(
+    st: State<'_, ManagedState>,
+    event_id: String,
+    archived: bool,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    if archived {
+        let p = &guard.program;
+        let same_air = p.get("airEvent").and_then(Value::as_str) == Some(event_id.as_str());
+        let shown = p.get("shown").is_some_and(|v| !v.is_null());
+        let kv_on_air = program_rs::port::kv_on_air(p.clone()).unwrap_or(false);
+        let kv_flag = p.get("kv").and_then(Value::as_bool).unwrap_or(false);
+        let black = p.get("black").and_then(Value::as_bool).unwrap_or(false);
+        let has_kv = p.get("kvUrl").is_some_and(|v| !v.is_null());
+        if same_air && (shown || (kv_flag && kv_on_air) || (black && has_kv)) {
+            return Err(
+                "This event is on air. Take a slide of another event, then archive it.".into(),
+            );
+        }
+    }
+    guard.lib.set_archived(&event_id, archived)
+}
+
+#[tauri::command]
+fn events_delete(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let (prog, new_owner) = guard.remove_event(&event_id)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(prog)
+}
+
+#[tauri::command]
+fn decks_list(st: State<'_, ManagedState>, event_id: String) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    Ok(Value::Array(guard.lib.get_decks(&event_id)?))
+}
+
+#[tauri::command]
+fn decks_stage_page(
+    st: State<'_, ManagedState>,
+    batch: Option<String>,
+    png: Value,
+) -> Result<String, String> {
+    let bytes = decode_bytes(&png)?;
+    let mut guard = lock_state(&st)?;
+    guard.staging.add(batch, &bytes)
+}
+
+#[tauri::command]
+fn decks_add_rendered(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    payload: Value,
+) -> Result<Value, String> {
+    let source = match payload.get("source").and_then(Value::as_str) {
+        Some("pdf") => "pdf",
+        Some("image") => "image",
+        _ => return Err("The import result is not valid. Try importing the file again.".into()),
+    };
+    let what = if source == "pdf" { "PDF" } else { "image" };
+    let name = payload
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("Untitled")
+        .to_string();
+    let width = payload.get("width").and_then(Value::as_i64).unwrap_or(1920);
+    let height = payload.get("height").and_then(Value::as_i64).unwrap_or(1080);
+    let notes: Vec<String> = payload
+        .get("notes")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .map(|v| v.as_str().unwrap_or("").to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    let source_path = payload
+        .get("sourcePath")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+
+    let staged_batch = payload
+        .get("staged")
+        .and_then(Value::as_str)
+        .map(ToString::to_string);
+
+    let mut guard = lock_state(&st)?;
+    let (staged_dir, staged_files, pages) = if let Some(batch_id) = staged_batch {
+        let (dir, files) = guard.staging.take(&batch_id)?;
+        (Some(dir), Some(files), Vec::new())
+    } else {
+        let raw_pages = payload
+            .get("pages")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                format!("The {what} render result is empty. Try importing the {what} again.")
+            })?;
+        if raw_pages.is_empty() {
+            return Err(format!(
+                "The {what} render result is empty. Try importing the {what} again."
+            ));
+        }
+        let mut decoded = Vec::with_capacity(raw_pages.len());
+        for p in raw_pages {
+            decoded.push(decode_bytes(p).map_err(|_| {
+                format!("The {what} render result is not valid. Try importing the {what} again.")
+            })?);
+        }
+        (None, None, decoded)
+    };
+
+    let res = guard.lib.add_rendered_deck(
+        &event_id,
+        &name,
+        source,
+        width,
+        height,
+        pages,
+        staged_files,
+        &notes,
+        source_path.as_deref(),
+    );
+    if let Some(dir) = staged_dir {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    let deck = res?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(deck)
+}
+
+#[tauri::command]
+fn decks_reorder(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    items: Vec<Value>,
+) -> Result<(), String> {
+    let mut guard = lock_state(&st)?;
+    guard.lib.reorder(&event_id, items)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(())
+}
+
+#[tauri::command]
+fn slides_reorder(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    order: Vec<usize>,
+) -> Result<(), String> {
+    let mut guard = lock_state(&st)?;
+    let (prog, new_owner) = guard.reorder_slides(&deck_id, &order)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(())
+}
+
+#[tauri::command]
+fn decks_remove(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    deck_id: String,
+) -> Result<(), String> {
+    let mut guard = lock_state(&st)?;
+    guard.lib.remove_deck(&event_id, &deck_id)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(())
+}
+
+#[tauri::command]
+fn decks_orphans(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    Ok(Value::Array(guard.lib.orphan_decks()))
+}
+
+#[tauri::command]
+fn decks_restore(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    event_id: String,
+) -> Result<bool, String> {
+    let mut guard = lock_state(&st)?;
+    let restored = guard.lib.restore_deck(&deck_id, &event_id)?;
+    if restored {
+        let (prog, new_owner) = guard.refresh();
+        emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    }
+    Ok(restored)
+}
+
+#[tauri::command]
+fn decks_rename(
+    st: State<'_, ManagedState>,
+    event_id: String,
+    deck_id: String,
+    name: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.lib.rename_deck(&event_id, &deck_id, &name)
+}
+
+#[tauri::command]
+fn decks_set_fit(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    deck_id: String,
+    fit: Value,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let deck = guard.lib.set_deck_fit(&event_id, &deck_id, fit)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(deck)
+}
+
+#[tauri::command]
+fn decks_set_audio(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    deck_id: String,
+    audio: Value,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let deck = guard.lib.set_deck_audio(&event_id, &deck_id, &audio)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(deck)
+}
+
+#[tauri::command]
+fn deck_set_playback(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    deck_id: String,
+    playback: Value,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let deck = guard.lib.set_playback(&event_id, &deck_id, playback)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(deck)
+}
+
+#[tauri::command]
+fn sections_add(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    at: Value,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let res = guard.lib.add_section(&event_id, &at, None)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(res)
+}
+
+#[tauri::command]
+fn sections_rename(
+    st: State<'_, ManagedState>,
+    event_id: String,
+    section_id: String,
+    name: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.lib.rename_section(&event_id, &section_id, &name)
+}
+
+#[tauri::command]
+fn sections_remove(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    section_id: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let ev = guard.lib.remove_section(&event_id, &section_id)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(ev)
+}
+
+#[tauri::command]
+fn events_set_canvas(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    canvas: Option<Value>,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let ev = guard.lib.set_event_canvas(&event_id, canvas)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(ev)
+}
+
+#[tauri::command]
+fn canvas_set_default(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    canvas: Value,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let saved = guard.settings.save_canvas(canvas)?;
+    let (prog, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn import_set_format(st: State<'_, ManagedState>, format: Value) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.settings.save_ppt_import_format(format)
+}
+
+#[tauri::command]
+fn header_set_hidden(st: State<'_, ManagedState>, hidden: Value) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.settings.save_header_hidden(hidden)
+}
+
+#[tauri::command]
+fn kv_set(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    path: String,
+) -> Result<Value, String> {
+    if !std::path::Path::new(&path).is_absolute() {
+        return Err(
+            "The file location is not valid. Choose the KV image with Select image or Replace."
+                .into(),
+        );
+    }
+    let mut guard = lock_state(&st)?;
+    let (ev, prog, new_owner) = guard.set_kv(&event_id, &path)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(ev)
+}
+
+#[tauri::command]
+fn kv_clear(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let (ev, prog, new_owner) = guard.clear_kv(&event_id)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(ev)
 }
 
 #[tauri::command]
 fn program_get(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let guard = lock_state(&st)?;
     Ok(guard.session_payload())
 }
 
@@ -61,18 +520,51 @@ fn program_dispatch(
     st: State<'_, ManagedState>,
     action: Value,
 ) -> Result<Value, String> {
-    let next = {
-        let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-        guard.dispatch(action)?
-    };
-    let _ = app.emit("program:state", &next);
-    Ok(next)
+    let mut guard = lock_state(&st)?;
+    let (prog, new_owner) = guard.dispatch(action)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    Ok(prog)
 }
 
 #[tauri::command]
 fn settings_get(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    Ok(guard.settings.clone())
+    let guard = lock_state(&st)?;
+    Ok(guard.settings.get())
+}
+
+#[tauri::command]
+fn clicker_status(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let guard = lock_state(&st)?;
+    Ok(guard.clicker_status())
+}
+
+#[tauri::command]
+fn clicker_set(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    on: bool,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let _ = guard.settings.save_global_clicker(on)?;
+    let status = guard.clicker_status();
+    let _ = app.emit("clicker:status", &status);
+    Ok(status)
+}
+
+#[tauri::command]
+fn clicker_set_keys(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    keys: Value,
+) -> Result<Value, String> {
+    if !keys.is_array() {
+        return Err("The clicker keys are not valid. Reload the app, then try again.".into());
+    }
+    let mut guard = lock_state(&st)?;
+    let _ = guard.settings.save_clicker_keys(keys)?;
+    let status = guard.clicker_status();
+    let _ = app.emit("clicker:status", &status);
+    Ok(status)
 }
 
 #[tauri::command]
@@ -84,85 +576,58 @@ fn app_version() -> String {
 fn displays_list() -> Value {
     json!([
         {
-            "id": "primary",
-            "label": "Primary Display",
+            "id": 1,
+            "label": "Display 1",
             "width": 1920,
             "height": 1080,
-            "x": 0,
-            "y": 0,
             "primary": true
-        },
-        {
-            "id": "proto-offscreen",
-            "label": "Prototype Output (Off-screen 1920x1080)",
-            "width": 1920,
-            "height": 1080,
-            "x": -2400,
-            "y": 0,
-            "primary": false
         }
     ])
 }
 
 #[tauri::command]
 fn hdmi_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let guard = lock_state(&st)?;
     Ok(json!({
-        "state": if guard.hdmi_showing { "showing" } else { "off" },
-        "displayId": "proto-offscreen"
+        "state": if guard.hdmi_showing { "showing" } else { "off" }
     }))
 }
 
 #[tauri::command]
 fn hdmi_set(app: AppHandle, st: State<'_, ManagedState>, hdmi: Value) -> Result<Value, String> {
-    let enabled = hdmi
-        .get("enabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    let status = {
-        let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-        guard.hdmi_showing = enabled;
-        json!({ "state": if enabled { "showing" } else { "off" }, "displayId": "proto-offscreen" })
-    };
+    let mut guard = lock_state(&st)?;
+    let saved = guard.settings.save_hdmi(hdmi)?;
+    let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
+    guard.hdmi_showing = enabled;
+    guard.remember_output(json!({ "hdmi": enabled }));
+    let status = json!({ "state": if enabled { "showing" } else { "off" } });
     let _ = app.emit("hdmi:status", &status);
-    Ok(status)
+    Ok(saved)
 }
 
 #[tauri::command]
 fn audio_set(app: AppHandle, st: State<'_, ManagedState>, audio: Value) -> Result<Value, String> {
-    {
-        let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-        if let Some(obj) = guard.settings.as_object_mut() {
-            obj.insert("audio".into(), audio.clone());
-        }
-    }
-    let _ = app.emit("audio:settings", &audio);
-    Ok(audio)
+    let mut guard = lock_state(&st)?;
+    let saved = guard.settings.save_audio(audio)?;
+    let _ = app.emit("audio:settings", &saved["audio"]);
+    Ok(saved)
 }
 
 #[tauri::command]
-fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Result<Value, String> {
-    let updated = {
-        let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-        if let Some(a) = guard
-            .settings
-            .get_mut("audio")
-            .and_then(Value::as_object_mut)
-            && let Some(p) = patch.as_object()
-        {
-            for (k, v) in p {
-                a.insert(k.clone(), v.clone());
-            }
-        }
-        guard.settings.get("audio").cloned().unwrap_or(json!({}))
-    };
-    let _ = app.emit("audio:settings", &updated);
-    Ok(updated)
+fn audio_patch(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    patch: Value,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let saved = guard.settings.patch_audio(patch)?;
+    let _ = app.emit("audio:settings", &saved["audio"]);
+    Ok(saved)
 }
 
 #[tauri::command]
 fn output_ready(st: State<'_, ManagedState>) -> Result<(), String> {
-    let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let mut guard = lock_state(&st)?;
     guard.output_ready = true;
     Ok(())
 }
@@ -172,56 +637,59 @@ fn output_settled(_deck_id: String) {}
 
 #[tauri::command]
 fn omt_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let guard = lock_state(&st)?;
     Ok(guard.omt_status.clone())
 }
 
 #[tauri::command]
 fn omt_set(app: AppHandle, st: State<'_, ManagedState>, omt: Value) -> Result<Value, String> {
-    let enabled = omt
-        .get("enabled")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let name = omt
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or("Bridgecast-Proto")
-        .to_string();
-    let status = if enabled {
-        match find_omt_dir().and_then(|dir| OmtSender::open(&name, &dir).ok()) {
-            Some(sender) => {
-                let s = json!({
-                    "state": "running",
-                    "connections": sender.connections(),
-                    "address": sender.address()
-                });
-                let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-                guard.omt = Some(sender);
-                guard.omt_status = s.clone();
-                s
-            }
-            None => {
-                let s = json!({
-                    "state": "error",
-                    "connections": 0,
-                    "address": null,
-                    "message": "libomt.dll / libvmx.dll not found"
-                });
-                let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-                guard.omt = None;
-                guard.omt_status = s.clone();
-                s
-            }
-        }
-    } else {
-        let s = json!({ "state": "off", "connections": 0, "address": null });
-        let mut guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-        guard.omt = None;
-        guard.omt_status = s.clone();
-        s
-    };
-    let _ = app.emit("omt:status", &status);
-    Ok(status)
+    let mut guard = lock_state(&st)?;
+    let saved = guard.settings.save_omt(omt)?;
+    let enabled = saved["omt"]["enabled"].as_bool().unwrap_or(false);
+    guard.remember_output(json!({ "omt": enabled }));
+    sync_network_status(&app, &mut guard);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn ndi_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let guard = lock_state(&st)?;
+    Ok(guard.ndi_status.clone())
+}
+
+#[tauri::command]
+fn ndi_set(app: AppHandle, st: State<'_, ManagedState>, ndi: Value) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let saved = guard.settings.save_ndi(ndi)?;
+    let enabled = saved["ndi"]["enabled"].as_bool().unwrap_or(false);
+    guard.remember_output(json!({ "ndi": enabled }));
+    sync_network_status(&app, &mut guard);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn network_set_fps(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    fps: i64,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let mut omt = guard.settings.get()["omt"].clone();
+    if let Some(o) = omt.as_object_mut() {
+        o.insert("fps".into(), json!(if fps == 60 { 60 } else { 30 }));
+    }
+    let saved = guard.settings.save_omt(omt)?;
+    sync_network_status(&app, &mut guard);
+    Ok(saved)
+}
+
+#[tauri::command]
+fn network_set_content_only(
+    st: State<'_, ManagedState>,
+    on: bool,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.settings.save_send_content_only(on)
 }
 
 #[tauri::command]
@@ -231,16 +699,15 @@ fn web_source_id(deck_id: String) -> Value {
 
 #[tauri::command]
 fn web_statuses(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    let statuses: Vec<Value> = guard
-        .decks
+    let mut guard = lock_state(&st)?;
+    let decks = guard.active_decks();
+    let statuses: Vec<Value> = decks
         .iter()
         .filter(|d| d.get("source").and_then(Value::as_str) == Some("web"))
         .map(|d| {
             json!({
                 "deckId": d.get("id"),
-                "state": "ready",
-                "generation": 1
+                "status": "loading"
             })
         })
         .collect();
@@ -249,12 +716,9 @@ fn web_statuses(st: State<'_, ManagedState>) -> Result<Value, String> {
 
 #[tauri::command]
 fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
-    if let Some(d) = guard.deck_by_id(&deck_id)
-        && let Some(u) = d
-            .get("web")
-            .and_then(|w| w.get("url"))
-            .and_then(Value::as_str)
+    let mut guard = lock_state(&st)?;
+    if let Ok(d) = guard.lib.get_deck(&deck_id)
+        && let Some(u) = d.get("web").and_then(|w| w.get("url")).and_then(Value::as_str)
     {
         return Ok(u.to_string());
     }
@@ -263,7 +727,7 @@ fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, 
 
 #[tauri::command]
 fn slideshow_source_id(st: State<'_, ManagedState>, _deck_id: String) -> Result<String, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let guard = lock_state(&st)?;
     Ok(guard
         .ppt
         .as_ref()
@@ -274,21 +738,37 @@ fn slideshow_source_id(st: State<'_, ManagedState>, _deck_id: String) -> Result<
 
 #[tauri::command]
 fn slideshow_stream_url(st: State<'_, ManagedState>, _deck_id: String) -> Result<String, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let guard = lock_state(&st)?;
     Ok(format!("http://127.0.0.1:{}/ppt-stream", guard.control_port))
 }
 
 #[tauri::command]
 fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = st.0.lock().map_err(|_| "state lock poisoned".to_string())?;
+    let guard = lock_state(&st)?;
     Ok(guard.ppt_status.clone())
 }
 
-fn default_media_root() -> PathBuf {
-    if let Ok(env_dir) = std::env::var("BRIDGECAST_TAURI_DATA") {
-        return PathBuf::from(env_dir);
-    }
-    std::env::temp_dir().join("bridgecast-tauri-data")
+#[tauri::command]
+fn data_copy_from_electron(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    source_dir: Option<String>,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let src = match source_dir.filter(|s| !s.is_empty()) {
+        Some(s) => PathBuf::from(s),
+        None => data_safety::default_electron_data_dir()
+            .ok_or_else(|| "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string())?,
+    };
+    let dst = guard.data_root.clone();
+    let report = data_safety::copy_from_electron_into_locked(&src, &dst)?;
+    guard.reload_from_disk()?;
+    let prog = guard.program.clone();
+    let settings = guard.settings.get();
+    let _ = app.emit("program:state", &prog);
+    let _ = app.emit("output:settings", &settings);
+    let _ = app.emit("audio:settings", &settings["audio"]);
+    serde_json::to_value(report).map_err(|e| e.to_string())
 }
 
 pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
@@ -297,7 +777,7 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
         "output",
         WebviewUrl::App("index.html#/output".into()),
     )
-    .title("Bridgecast Output (Off-screen)")
+    .title("Bridgecast HDMI")
     .inner_size(1920.0, 1080.0)
     .position(-2400.0, 0.0)
     .decorations(false)
@@ -317,8 +797,45 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let media_root = default_media_root();
-    let media_root_slide = media_root.clone();
+    let cli = data_safety::parse_cli_args(std::env::args());
+    let data_root = data_safety::resolve_data_root(&cli);
+
+    if cli.copy_from_electron {
+        let src = match cli.electron_dir.or_else(data_safety::default_electron_data_dir) {
+            Some(p) => p,
+            None => {
+                eprintln!("Could not locate Electron Bridgecast data folder (APPDATA is unset).");
+                std::process::exit(1);
+            }
+        };
+        match data_safety::copy_from_electron(&src, &data_root) {
+            Ok(report) => {
+                println!(
+                    "Copied {} files ({} bytes, {} UI storage keys) from \"{}\" into \"{}\".",
+                    report.copied_files,
+                    report.copied_bytes,
+                    report.imported_storage_keys,
+                    report.source,
+                    report.destination
+                );
+                std::process::exit(0);
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    let mut data_lock = match data_safety::DataDirLock::acquire(&data_root) {
+        Ok(lock) => Some(lock),
+        Err(err) => {
+            eprintln!("{err}");
+            std::process::exit(2);
+        }
+    };
+
+    let media_root_slide = data_root.clone();
     let web_url =
         std::env::var("BRIDGECAST_TAURI_WEB_URL").unwrap_or_else(|_| "about:blank".to_string());
     let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
@@ -326,18 +843,16 @@ pub fn run() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     let quiet_operator = std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1");
-    let lazy_output = std::env::var("BRIDGECAST_TAURI_LAZY_OUTPUT").as_deref() == Ok("1");
 
-    let shared_state = Arc::new(Mutex::new(AppState::new(media_root, web_url, preferred_port)));
+    let initial_state = AppState::new(data_root.clone(), web_url, preferred_port)
+        .expect("failed to initialize Bridgecast library");
+    let shared_state = Arc::new(Mutex::new(initial_state));
     if let Ok(mut g) = shared_state.lock() {
         g.quiet = quiet_operator;
-        if lazy_output {
-            g.hdmi_showing = false;
-        }
     }
-    #[cfg(feature = "e2e")]
     let state_for_setup = Arc::clone(&shared_state);
     let state_for_exit = Arc::clone(&shared_state);
+    let data_root_setup = data_root;
 
     let app = tauri::Builder::default()
         .manage(ManagedState(shared_state))
@@ -349,10 +864,35 @@ pub fn run() {
             events_create,
             events_select,
             events_summaries,
+            events_set_archived,
+            events_delete,
             decks_list,
+            decks_stage_page,
+            decks_add_rendered,
+            decks_reorder,
+            slides_reorder,
+            decks_remove,
+            decks_orphans,
+            decks_restore,
+            decks_rename,
+            decks_set_fit,
+            decks_set_audio,
+            deck_set_playback,
+            sections_add,
+            sections_rename,
+            sections_remove,
+            events_set_canvas,
+            canvas_set_default,
+            import_set_format,
+            header_set_hidden,
+            kv_set,
+            kv_clear,
             program_get,
             program_dispatch,
             settings_get,
+            clicker_status,
+            clicker_set,
+            clicker_set_keys,
             app_version,
             displays_list,
             hdmi_get_status,
@@ -363,12 +903,17 @@ pub fn run() {
             output_settled,
             omt_get_status,
             omt_set,
+            ndi_get_status,
+            ndi_set,
+            network_set_fps,
+            network_set_content_only,
             web_source_id,
             web_statuses,
             web_deck_url,
             slideshow_source_id,
             slideshow_stream_url,
             slideshow_status,
+            data_copy_from_electron,
         ])
         .setup(move |app| {
             #[cfg(feature = "e2e")]
@@ -384,8 +929,10 @@ pub fn run() {
                 println!("BRIDGECAST_TAURI_CONTROL_PORT={port}");
             }
             #[cfg(not(feature = "e2e"))]
-            let _ = preferred_port;
-            println!("BRIDGECAST_TAURI_EVENT={EVENT_ID}");
+            {
+                let _ = preferred_port;
+                let _ = &state_for_setup;
+            }
 
             let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
             let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
@@ -413,6 +960,12 @@ pub fn run() {
             .focused(!quiet_operator)
             .skip_taskbar(quiet_operator)
             .visible(true);
+            if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
+                main_builder = main_builder.data_directory(data_root_setup.join("webview2"));
+            }
+            if let Some(script) = legacy_storage::migration_init_script(&data_root_setup) {
+                main_builder = main_builder.initialization_script(&script);
+            }
             if quiet_operator {
                 main_builder = main_builder.position(-2400.0, 0.0);
             }
@@ -426,21 +979,18 @@ pub fn run() {
                 }
             }
 
-            if !lazy_output {
-                create_output_window(app.handle())?;
-            }
-
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("failed to build the Bridgecast Tauri app");
 
     app.run(move |_handle, event| {
-        if let tauri::RunEvent::Exit = event
-            && let Ok(mut guard) = state_for_exit.lock()
-        {
-            guard.omt = None;
-            guard.ppt = None;
+        if let tauri::RunEvent::Exit = event {
+            if let Ok(mut guard) = state_for_exit.lock() {
+                guard.omt = None;
+                guard.ppt = None;
+            }
+            let _ = data_lock.take();
         }
     });
 }

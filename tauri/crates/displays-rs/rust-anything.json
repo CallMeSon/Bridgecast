@@ -1,0 +1,211 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/displays.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "displays-rs",
+  "exports": [
+    {
+      "name": "isHdmiCandidate",
+      "file": "src/shared/displays.ts",
+      "line": 29,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "DisplayInfo",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "operatorId",
+          "ts_type": "number | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "pickDisplay",
+      "file": "src/shared/displays.ts",
+      "line": 38,
+      "params": [
+        {
+          "name": "displays",
+          "ts_type": "DisplayInfo[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "savedId",
+          "ts_type": "number | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "DisplayInfo | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "nativeLength",
+      "file": "src/shared/displays.ts",
+      "line": 58,
+      "params": [
+        {
+          "name": "dip",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "scaleFactor",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "toDisplayInfo",
+      "file": "src/shared/displays.ts",
+      "line": 66,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "DisplayLike",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "primaryId",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "index",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "DisplayInfo",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "displayText",
+      "file": "src/shared/displays.ts",
+      "line": 78,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "DisplayInfo",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hdmiSettingsError",
+      "file": "src/shared/displays.ts",
+      "line": 94,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "displays",
+          "ts_type": "DisplayInfo[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "operatorId",
+          "ts_type": "number | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "resolveHdmi",
+      "file": "src/shared/displays.ts",
+      "line": 127,
+      "params": [
+        {
+          "name": "h",
+          "ts_type": "HdmiSettings",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "displays",
+          "ts_type": "DisplayInfo[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "operatorId",
+          "ts_type": "number | null",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "HdmiSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold",
+  "domain": {
+    "params": {
+      "nativeLength": {
+        "dip": [0, 1, 100, 640, 720, 960, 1080, 1098, 1280, 1440, 1715, 1920, 2560, 3840, 7680],
+        "scaleFactor": [0, -1, 0.5, 1, 1.12, 1.25, 1.5, 1.75, 2, 2.5, 3, { "$num": "NaN" }, { "$num": "Infinity" }]
+      },
+      "toDisplayInfo": {
+        "d": [
+          { "id": 1, "label": "Primary", "size": { "width": 1920, "height": 1080 }, "scaleFactor": 1 },
+          { "id": 2, "label": "  EPSON PJ  ", "size": { "width": 1715, "height": 965 }, "scaleFactor": 1.12 },
+          { "id": 3, "label": "", "size": { "width": 1098, "height": 618 }, "scaleFactor": 1.75 },
+          { "id": 4, "label": "   ", "size": { "width": 1280, "height": 720 }, "scaleFactor": 1.5 },
+          { "id": 5, "label": "4K", "size": { "width": 1920, "height": 1080 }, "scaleFactor": 2 },
+          { "id": 6, "label": "ZeroSF", "size": { "width": 1920, "height": 1080 }, "scaleFactor": 0 }
+        ]
+      }
+    }
+  }
+}

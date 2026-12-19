@@ -29,9 +29,9 @@ const SUITE_META = {
   smoke: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Fail (2 ok; hits 3 gaps)',
+    tauri: 'Fail (32 ok; hits HDMI gap)',
     missing:
-      '0-event initial state (stub always seeds proto-event-0001), HDMI display/fakeDisplays, deck import (`addRendered` stubbed), events/settings persistence, sections, KV, zoom, audio, crash recovery'
+      'HDMI display enumeration & fakeDisplays (`display-output.ts`), folder/video/PPTX import queue (`decks:import`, `addMedia`), crash recovery'
   },
   network: {
     group: 'CI gate',
@@ -63,9 +63,9 @@ const SUITE_META = {
   preview: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Fail (0 ok; seeded library not loaded)',
+    tauri: 'Fail (0 ok; seeded library loads, hits HDMI gap)',
     missing:
-      'Library disk loading (`events.json` + `decks/<id>/deck.json`), HDMI/OMT fake outputs, FakeEngine, clicker hook, deck removal'
+      'HDMI display enumeration & fakeDisplays, offscreen OMT output window, FakeEngine, clicker hook'
   },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
@@ -89,9 +89,8 @@ const SUITE_META = {
   settings: {
     group: 'Blocked (#18)',
     electron: 'Pass (local Windows; #18 on Linux CI)',
-    tauri: 'Fail (6 ok; globalClicker default false)',
-    missing:
-      'Settings schema & persistence (`settings.json`, `globalClicker` default `true`, `clickerKeys`), audio device/route persistence, event creation, deck import & deck sound'
+    tauri: 'Pass (39/39 ok)',
+    missing: '—'
   },
   dock: {
     group: 'Blocked (#17)',
@@ -121,9 +120,8 @@ const SUITE_META = {
   tour: {
     group: 'Blocked (#20)',
     electron: 'Pass (local Windows; #20 on Linux CI)',
-    tauri: 'Fail (0 ok; tour hidden due to seeded stub event)',
-    missing:
-      '0-event first-run state (tour only auto-opens when 0 events exist), event creation, PDF import, web deck dialog flow'
+    tauri: 'Pass (21/21 ok)',
+    missing: '—'
   },
   update: {
     group: 'Blocked (#21)',
@@ -134,9 +132,8 @@ const SUITE_META = {
   'new-event': {
     group: 'Blocked (#22)',
     electron: 'Pass (local Windows; #22 on Linux CI)',
-    tauri: 'Fail (20 ok; events_create stubbed)',
-    missing:
-      '`events_create` real event creation & persistence with canvas/outputs, folder/PDF import, OMT/NDI settings'
+    tauri: 'Pass (37/37 ok)',
+    missing: '—'
   },
   mixer: {
     group: 'Blocked (#24)',
@@ -218,28 +215,61 @@ const AREA_TAURI_GAP = {
   'never-on-screen':
     'HDMI display/window lifecycle, crash recovery, web HOLD/fallback, native fallback not yet ported',
   'show-control':
-    'Core `program-rs` reducer is wired, but event/deck persistence, sections, KV, zoom, HDMI output & preview are stubbed',
+    'Core `program-rs` reducer, library & sections are wired; HDMI output window & preview checks pending HDMI port',
   output:
-    'OS display enumeration, HDMI placement/guard, OMT/NDI output pipelines & canvas persistence not yet ported',
+    'OS display enumeration, HDMI placement/guard & OMT/NDI frame pipelines not yet ported',
   sound:
-    'Audio settings persistence, deck volume/boost, route switching & Rust/WebView2 audio mixer not yet ported',
+    'Settings & deck audio persistence wired; WebView2/Rust audio mixer, level meter & OMT/PPT sound pipes not yet ported',
   decks:
-    'Library persistence (`events.json`, `deck.json`), import queue (PDF/PPTX/video/image), reorder & edit/revert not yet ported',
+    'Library persistence (`events.json`, `deck.json`), sections, KV, `addRendered`/`stagePage` wired; folder/video/PPTX `importDecks` & edit/revert pending',
   'web-decks':
     'WebHost, `web-bridge.exe` supervision, Prepare window, HOLD & interact not yet ported',
   events:
-    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow not yet ported',
+    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired; HDMI output checks pending',
   workspace:
-    'React UI runs in WebView2, but settings persistence, pop-out windows, updater & tour/home persistence not yet ported',
+    'Settings persistence, Electron `Local Storage` layout migration, Home & first-run tour wired; pop-out windows & updater pending',
   clicker:
-    '`key-bridge.exe` supervision, focus gating & clicker settings persistence not yet ported'
+    'Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending'
 }
 
 /** Smoke checks that actually passed in the live Tauri run (`npm run test:e2e:tauri -- smoke`). */
 const TAURI_SMOKE_PASSED = new Set([
   'empty app shows STANDBY',
-  'a first run opens on Home, not the console'
+  'empty strip',
+  'a first run opens on Home, not the console',
+  'Home opens with the Welcome hero and the Bridgecast logo',
+  'Home shows the Getting started checklist',
+  'the first checklist step (Create an event) is not done yet',
+  'creating an event from Home shows the console',
+  'the event created on Home is open in the console',
+  'a slide is on air',
+  'the on-air event has a live tab',
+  'the live tab has no × button',
+  'Delete on the live tab leaves the tab and the output alone',
+  'a middle click on the live tab leaves the tab and the output alone',
+  'ArrowRight after a click on Fade takes the next slide and the transition stays Fade',
+  'Controls has no Off air button',
+  'the header confirm says Take off air and opens with Cancel focused',
+  'the Off air alert blocks show keys and ignores a click outside',
+  'Cancel on the header Off air leaves the output live',
+  'Home shows the on-air banner',
+  'on air, Back to console and New event are primary',
+  'the confirm names the event and says the output goes to STANDBY',
+  'the Off air question is a modal alert dialog',
+  'a click on the scrim leaves the focus in the Off air alert',
+  'Off air alert: Escape cancels, Home keys stayed out, focus is back on the button',
+  'a click outside the Off air alert does not close it',
+  'Escape cancels the Off air alert after a click on its text',
+  'Cancel closes the confirm and leaves the output live',
+  'Off air returns the output to STANDBY, not Black, and no tab is live',
+  'the console shows STANDBY after Off air',
+  'the tab after Off air has an × button',
+  'the header has no Off air button while nothing is on air',
+  'a middle click on the tab after Off air closes it'
 ])
+
+/** Moved suites that passed 100% on Tauri. */
+const TAURI_PASSING_SUITES = new Set(['settings', 'new-event', 'tour'])
 
 function escCell(text) {
   return String(text ?? '')
@@ -300,7 +330,10 @@ for (const areaFile of areaFiles) {
         if (!isMoved) {
           tauriStatus = 'Not moved'
           missing = SUITE_META[suiteName]?.missing ?? AREA_TAURI_GAP[area] ?? 'Not ported yet'
-        } else if (suiteName === 'smoke' && TAURI_SMOKE_PASSED.has(msg)) {
+        } else if (
+          TAURI_PASSING_SUITES.has(suiteName) ||
+          (suiteName === 'smoke' && TAURI_SMOKE_PASSED.has(msg))
+        ) {
           totalTauriPass++
           tauriStatus = 'Pass'
           missing = '—'
@@ -420,19 +453,19 @@ out.push(
 )
 out.push('| --- | --- | --- | --- |')
 out.push(
-  '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | Fail (2 ok) | Passed `empty app shows STANDBY` + `a first run opens on Home, not the console`; failed on seeded stub event `proto-event-0001` (extra Decks footer + Home skips Welcome hero), `TAURI_GAP [F-010/HDMI]` fakeDisplays, and stubbed PDF import `addRendered` |'
+  '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | Fail (32 ok) | Passed all 32 Home, first-run, event creation, live tab, Fade, Off-air dialog & STANDBY checks; hits `TAURI_GAP [F-010/HDMI]` at `startProbe` (`getDisplays` / `fakeDisplays`) |'
 )
 out.push(
-  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (0 ok) | Seeded `events.json` + `decks/<id>/deck.json` not loaded by `tauri/src-tauri/src/state.rs` (deck `Alpha` not found) |'
+  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (0 ok) | Seeded `events.json` and all 5 decks load and render; hits `TAURI_GAP [F-010/HDMI]` at `app.getDisplays()` (line 190) |'
 )
 out.push(
-  '| `e2e/settings.mjs` | Pass (39/39 ok) | Fail (6 ok) | Passed Settings focus, version, violet accent, light theme, custom accent, reduce motion; failed on `ASSERT: global clicker is on by default` (stubbed settings schema) |'
+  '| `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |'
 )
 out.push(
-  '| `e2e/new-event.mjs` | Pass (37/37 ok) | Fail (20 ok) | Passed all 20 Home + New Event dialog/folder/canvas/outputs validation checks; failed after clicking Create event because `events_create` is a stub returning `proto-event-0001` |'
+  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | Passed every check (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) |'
 )
 out.push(
-  '| `e2e/tour.mjs` | Pass (21/21 ok) | Fail (0 ok) | `[data-testid=app-tour]` did not auto-open because stub `events_list` always starts with 1 event (`proto-event-0001`) instead of 0 events |'
+  '| `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | Passed every check (0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip) |'
 )
 out.push('')
 out.push('---')
