@@ -11,6 +11,7 @@
 //   per test process only (and ppt.rs strips it before spawning child WebView2 helpers), while the
 //   localhost control server is compiled only under Cargo's opt-in `e2e` feature.
 import { spawn } from 'node:child_process'
+import * as crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs'
 import * as net from 'node:net'
@@ -83,11 +84,16 @@ export async function launchTauriDriver(options = {}) {
   }
 
   const cdpPort = await getFreePort()
-  const wvUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-wv2-'))
   const ownDataDir = env.PPT_SHARE_USER_DATA
     ? null
     : fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-tauri-data-'))
   const dataDir = env.PPT_SHARE_USER_DATA || ownDataDir
+  // Key WebView2's profile folder by dataDir in os.tmpdir() so restarts with the same
+  // PPT_SHARE_USER_DATA keep localStorage (theme, tour, layouts) while keeping locked EBWebView
+  // files out of the suite's userData directory (which suites delete synchronously in finally).
+  const dirKey = crypto.createHash('sha1').update(path.resolve(dataDir)).digest('hex').slice(0, 12)
+  const wvUserData = path.join(os.tmpdir(), `bridgecast-wv2-${dirKey}`)
+  fs.mkdirSync(wvUserData, { recursive: true })
 
   const browserArgs = [`--remote-debugging-port=${cdpPort}`]
   if (quiet) browserArgs.push('--mute-audio')
@@ -145,12 +151,12 @@ export async function launchTauriDriver(options = {}) {
         // Already exited.
       }
     }
-    try {
-      fs.rmSync(wvUserData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    } catch {
-      // WebView2 helper processes may briefly hold a lock in temp on Windows.
-    }
     if (ownDataDir) {
+      try {
+        fs.rmSync(wvUserData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      } catch {
+        // WebView2 helper processes may briefly hold a lock in temp on Windows.
+      }
       try {
         fs.rmSync(ownDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
       } catch {

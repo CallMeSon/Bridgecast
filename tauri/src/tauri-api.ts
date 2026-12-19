@@ -4,6 +4,7 @@ import type { Api, BroadcastMap } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
+import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
 
 function subscribe<K extends keyof BroadcastMap>(
   event: K,
@@ -23,35 +24,52 @@ function subscribe<K extends keyof BroadcastMap>(
   }
 }
 
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
 const noop = (): void => undefined
 const noopUnsub = (): (() => void) => noop
 
 const defaultSettings = (): Settings => ({
-  hdmi: { enabled: false, displayId: null },
-  audio: { ...DEFAULT_AUDIO },
-  omt: { enabled: false, name: 'Bridgecast', fps: 30, contentOnly: false },
-  ndi: { enabled: false, name: 'Bridgecast' },
-  canvas: { ...DEFAULT_CANVAS },
-  importFormat: 'pptx',
   headerHidden: [],
+  hdmi: { enabled: false, displayId: null },
+  autoAdvance: false,
+  audio: { ...DEFAULT_AUDIO },
+  canvas: { ...DEFAULT_CANVAS },
+  omt: { enabled: false, name: 'Bridgecast', fps: 30 },
+  ndi: { enabled: false, name: 'Bridgecast' },
+  sendContentOnly: true,
+  pptImportFormat: 'odp',
   webChrome: false,
-  clicker: { enabled: false, keys: ['next', 'prev'] }
+  globalClicker: true,
+  clickerKeys: [...DEFAULT_CLICKER_KEYS],
+  updates: { skippedVersion: null }
 })
 
 export function installTauriApi(): void {
+  // WebView2 on http://tauri.localhost returns privacy-redacted audiooutput entries with
+  // deviceId === '' before mic permission; '' collides with the picker's "Default" / "Same as
+  // output device" option. Filter those placeholders out without altering Electron.
+  if (typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+    const origEnumerate = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
+    navigator.mediaDevices.enumerateDevices = async () =>
+      (await origEnumerate()).filter((d) => !(d.kind === 'audiooutput' && d.deviceId === ''))
+  }
+
   const api: Api = {
-    // Core event / library / program state backed by the Rust core (program-rs)
+    // Core event / library / program state backed by the Rust core
     listEvents: () => invoke('events_list'),
-    createEvent: (name) => invoke('events_create', { name }),
+    createEvent: (name, options) => invoke('events_create', { name, options: options ?? null }),
     selectEvent: (eventId) => invoke('events_select', { eventId }),
     eventSummaries: () => invoke('events_summaries'),
-    setEventArchived: async (eventId) => {
-      const evs = await api.listEvents()
-      const found = evs.find((e) => e.id === eventId)
-      if (!found) throw new Error('Event not found')
-      return found
-    },
-    deleteEvent: async () => undefined,
+    setEventArchived: (eventId, archived) => invoke('events_set_archived', { eventId, archived }),
+    deleteEvent: (eventId) => invoke('events_delete', { eventId }),
     listDecks: (eventId) => invoke('decks_list', { eventId }),
     dispatch: (action) => invoke('program_dispatch', { action }),
     getSession: () => invoke('program_get'),
@@ -59,9 +77,9 @@ export function installTauriApi(): void {
 
     // Output & settings
     getSettings: () => invoke<Settings>('settings_get').catch(() => defaultSettings()),
-    getAppVersion: () => invoke<string>('app_version').catch(() => '0.1.0-proto'),
+    getAppVersion: () => invoke<string>('app_version').catch(() => '0.1.0-tauri'),
     listDisplays: () => invoke('displays_list'),
-    onDisplaysChanged: noopUnsub,
+    onDisplaysChanged: (cb) => subscribe('displays:changed', cb),
     setHdmi: (hdmi) => invoke('hdmi_set', { hdmi }),
     getHdmiStatus: () => invoke('hdmi_get_status'),
     onHdmiStatus: (cb) => subscribe('hdmi:status', cb),
@@ -77,33 +95,73 @@ export function installTauriApi(): void {
       void invoke('output_settled', { deckId }).catch(noop)
     },
 
-    // OMT output backed by Rust libloading (libomt.dll + libvmx.dll)
+    // OMT / NDI settings & status
     setOmt: (omt) => invoke('omt_set', { omt }),
     getOmtStatus: () => invoke('omt_get_status'),
     onOmtStatus: (cb) => subscribe('omt:status', cb),
-
-    // NDI stubbed in prototype (OMT proves native DLL loading & frame pipeline)
-    setNdi: async () => ({ state: 'off', connections: 0, address: null }),
-    getNdiStatus: async () => ({ state: 'off', connections: 0, address: null }),
-    onNdiStatus: noopUnsub,
-    setNetworkFps: async () => undefined,
-    setNetworkContentOnly: async () => undefined,
+    setNdi: (ndi) => invoke('ndi_set', { ndi }),
+    getNdiStatus: () => invoke('ndi_get_status'),
+    onNdiStatus: (cb) => subscribe('ndi:status', cb),
+    setNetworkFps: (fps) => invoke('network_set_fps', { fps }),
+    setNetworkContentOnly: (on) => invoke('network_set_content_only', { on }),
     requestOmtAudioPort: noop,
     reportOmtWarning: noop,
 
-    // Web decks (direct WebView2 iframe in prototype)
+    // Library mutations, sections, KV, rendered PDF/image import
+    stagePage: (batch, png) => invoke('decks_stage_page', { batch, png: bytesToBase64(png) }),
+    addRendered: (eventId, payload) =>
+      invoke('decks_add_rendered', {
+        eventId,
+        payload: {
+          ...payload,
+          pages: payload.pages.map(bytesToBase64)
+        }
+      }),
+    reorderDecks: (eventId, items) => invoke('decks_reorder', { eventId, items }),
+    addSection: (eventId, at) => invoke('sections_add', { eventId, at }),
+    renameSection: (eventId, sectionId, name) =>
+      invoke('sections_rename', { eventId, sectionId, name }),
+    removeSection: (eventId, sectionId) => invoke('sections_remove', { eventId, sectionId }),
+    reorderSlides: (deckId, order) => invoke('slides_reorder', { deckId, order }),
+    removeDeck: (eventId, deckId) => invoke('decks_remove', { eventId, deckId }),
+    orphanDecks: () => invoke('decks_orphans'),
+    restoreDeck: (deckId, eventId) => invoke('decks_restore', { deckId, eventId }),
+    renameDeck: (eventId, deckId, name) => invoke('decks_rename', { eventId, deckId, name }),
+    setDeckFit: (eventId, deckId, fit) => invoke('decks_set_fit', { eventId, deckId, fit }),
+    setDeckAudio: (eventId, deckId, audio) => invoke('decks_set_audio', { eventId, deckId, audio }),
+    setDeckPlayback: (eventId, deckId, playback) =>
+      invoke('deck_set_playback', { eventId, deckId, playback }),
+    setEventCanvas: (eventId, canvas) => invoke('events_set_canvas', { eventId, canvas }),
+    setDefaultCanvas: (canvas) => invoke('canvas_set_default', { canvas }),
+    setImportFormat: (format) => invoke('import_set_format', { format }),
+    setHeaderHidden: (hidden) => invoke('header_set_hidden', { hidden }),
+    setKv: (eventId, path) => invoke('kv_set', { eventId, path }),
+    clearKv: (eventId) => invoke('kv_clear', { eventId }),
+    onImportProgress: (cb) => subscribe('import:progress', cb),
+
+    // Clicker settings (hook daemon ported in phase 1 step 3)
+    clickerStatus: () => invoke('clicker_status'),
+    setClicker: (on) => invoke('clicker_set', { on }),
+    setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
+    onClickerStatus: (cb) => subscribe('clicker:status', cb),
+
+    // Web decks (ported in phase 1 step 3)
     addWebDeck: async () => {
-      throw new Error('Adding web decks is out of scope for the prototype')
+      throw new Error('Web decks are not yet ported to Tauri')
     },
-    setWebUrl: async () => undefined,
+    setWebUrl: async () => {
+      throw new Error('Web decks are not yet ported to Tauri')
+    },
     reloadWeb: async () => undefined,
     navWeb: async () => undefined,
     stopWeb: async () => undefined,
     homeWeb: async () => undefined,
-    setWebZoom: async () => undefined,
+    setWebZoom: async () => {
+      throw new Error('Web decks are not yet ported to Tauri')
+    },
     webNavStates: async () => [],
     onWebNavState: noopUnsub,
-    webInput: async () => undefined,
+    webInput: async () => false,
     setWebInteract: async () => undefined,
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
     webFrame: async () => undefined,
@@ -111,19 +169,40 @@ export function installTauriApi(): void {
     webHeld: async () => undefined,
     openPrepare: async () => undefined,
     signOutWeb: async () => undefined,
-    webChromeStatus: async () => ({ enabled: false, available: false, signedIn: false, signingIn: false }),
-    setWebChrome: async () => ({ enabled: false, available: false, signedIn: false, signingIn: false }),
-    signInGoogle: async () => ({ enabled: false, available: false, signedIn: false, signingIn: false }),
+    webChromeStatus: async () => ({
+      enabled: false,
+      available: false,
+      signedIn: false,
+      signingIn: false,
+      note: null,
+      browserPath: null
+    }),
+    setWebChrome: async () => ({
+      enabled: false,
+      available: false,
+      signedIn: false,
+      signingIn: false,
+      note: null,
+      browserPath: null
+    }),
+    signInGoogle: async () => ({
+      enabled: false,
+      available: false,
+      signedIn: false,
+      signingIn: false,
+      note: null,
+      browserPath: null
+    }),
     onWebChromeStatus: noopUnsub,
     webStatuses: () => invoke('web_statuses'),
     onWebStatus: (cb) => subscribe('web:status', cb),
-    webOutputs: async () => ({ hdmi: true, omt: false }),
+    webOutputs: async () => ({ hdmi: false, omt: false }),
     onWebOutputs: noopUnsub,
     webCaptureFailed: async () => undefined,
     webCaptureWarnings: async () => [],
     onWebCaptureWarnings: noopUnsub,
 
-    // Native PowerPoint slideshow via existing ppt-bridge.exe unchanged
+    // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
     slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
     slideshowCrop: async () => null,
     requestSlideshowAudioPort: noop,
@@ -133,78 +212,24 @@ export function installTauriApi(): void {
     onSlideshowAudioRoute: noopUnsub,
     slideshowStatus: () => invoke('slideshow_status'),
     onSlideshowStatus: (cb) => subscribe('slideshow:status', cb),
-
-    // Stubbed library mutations / editor / clicker / updater (out of prototype scope)
-    importDecks: async () => undefined,
-    addRendered: async () => {
-      throw new Error('Import is out of scope for the prototype')
+    importDecks: async () => {
+      throw new Error('PPTX / folder / video import is not yet ported to Tauri')
     },
-    stagePage: async () => '',
     convertPptx: async () => {
-      throw new Error('macOS convertPptx is out of scope for the prototype')
+      throw new Error('macOS convertPptx is not supported on Windows')
     },
     addMedia: async () => {
-      throw new Error('Import is out of scope for the prototype')
+      throw new Error('Media deck import is not yet ported to Tauri')
     },
-    reorderDecks: async () => undefined,
-    addSection: async () => {
-      throw new Error('Sections editing is out of scope for the prototype')
-    },
-    renameSection: async () => {
-      throw new Error('Sections editing is out of scope for the prototype')
-    },
-    removeSection: async () => {
-      throw new Error('Sections editing is out of scope for the prototype')
-    },
-    reorderSlides: async () => undefined,
-    removeDeck: async () => undefined,
-    orphanDecks: async () => [],
-    restoreDeck: async () => false,
-    renameDeck: async () => {
-      throw new Error('Rename is out of scope for the prototype')
-    },
-    setDeckFit: async () => {
-      throw new Error('Deck fit edit is out of scope for the prototype')
-    },
-    setDeckAudio: async () => {
-      throw new Error('Deck audio edit is out of scope for the prototype')
-    },
-    setEventCanvas: async () => undefined,
-    setDefaultCanvas: async () => undefined,
-    setImportFormat: async () => undefined,
-    setHeaderHidden: async () => undefined,
-    setKv: async () => undefined,
-    clearKv: async () => undefined,
-    onImportProgress: noopUnsub,
-    clickerStatus: async () => ({
-      enabled: false,
-      active: false,
-      keys: ['next', 'prev'],
-      error: null
-    }),
-    setClicker: async () => ({
-      enabled: false,
-      active: false,
-      keys: ['next', 'prev'],
-      error: null
-    }),
-    setClickerKeys: async () => ({
-      enabled: false,
-      active: false,
-      keys: ['next', 'prev'],
-      error: null
-    }),
-    onClickerStatus: noopUnsub,
     editDeck: async () => undefined,
     editDeckDone: async () => undefined,
     applyDeckNow: async () => undefined,
     revertDeck: async () => undefined,
     isDeckEdited: async () => false,
-    setDeckPlayback: async () => {
-      throw new Error('Playback edit is out of scope for the prototype')
-    },
     onDeckPending: noopUnsub,
     onDeckEditError: noopUnsub,
+
+    // Updater
     getUpdateStatus: async () => ({ kind: 'unsupported' }),
     checkForUpdate: async () => ({ kind: 'unsupported' }),
     downloadUpdate: async () => ({ kind: 'unsupported' }),
