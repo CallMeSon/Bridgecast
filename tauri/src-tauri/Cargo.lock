@@ -144,6 +144,8 @@ name = "bridgecast-tauri"
 version = "0.1.0"
 dependencies = [
  "canvas-rs",
+ "displays-rs",
+ "hdmi-plan-rs",
  "image",
  "libloading",
  "program-rs",
@@ -632,6 +634,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "displays-rs"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1252,6 +1266,18 @@ name = "hashbrown"
 version = "0.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+
+[[package]]
+name = "hdmi-plan-rs"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "heck"

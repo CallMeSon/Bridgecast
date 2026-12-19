@@ -4,6 +4,8 @@ mod capture;
 #[cfg(feature = "e2e")]
 mod control;
 pub mod data_safety;
+mod hdmi;
+mod import;
 mod legacy_storage;
 mod library;
 mod omt;
@@ -12,6 +14,7 @@ mod protocol;
 mod settings;
 mod state;
 
+use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
 use crate::omt::{OmtSender, find_omt_dir};
 use crate::state::AppState;
@@ -93,18 +96,82 @@ fn sync_network_status(app: &AppHandle, st: &mut AppState) {
     }
 }
 
+pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
+    let outcome = {
+        let Ok(mut st) = state.lock() else { return };
+        let out = st.hdmi.plan_reconcile(app);
+        if let Some(tid) = out.retarget_id {
+            let mut h = st.settings.get()["hdmi"].clone();
+            if let Some(o) = h.as_object_mut() {
+                o.insert("displayId".into(), json!(tid));
+            }
+            let _ = st.settings.save_hdmi(h);
+        }
+        out
+    };
+    hdmi::execute_window_op(app, outcome.op, outcome.allow_close);
+    if let Some(status) = outcome.status_changed {
+        let _ = app.emit("hdmi:status", &status);
+    }
+}
+
 pub fn emit_state_and_outputs(
     app: &AppHandle,
     st: &mut AppState,
     prog: &Value,
+    changed: bool,
     new_owner: Option<String>,
-) {
+) -> Option<hdmi::ReconcileOutcome> {
+    if !changed {
+        return None;
+    }
     let _ = app.emit("program:state", prog);
-    if let Some(owner) = new_owner
-        && let Some(updated_settings) = st.apply_event_outputs(&owner)
-    {
-        sync_network_status(app, st);
-        let _ = app.emit("output:settings", &updated_settings);
+    if let Some(owner) = new_owner {
+        let want_hdmi_on = st
+            .lib
+            .find_event(&owner)
+            .and_then(|e| e.get("outputs"))
+            .and_then(|o| o.get("hdmi"))
+            .and_then(Value::as_bool)
+            == Some(true);
+        let mut changed = st.apply_event_outputs(&owner).is_some();
+        if want_hdmi_on
+            && st.settings.get()["hdmi"]["enabled"].as_bool() != Some(true)
+        {
+            let mut input = st.settings.get()["hdmi"].clone();
+            if let Some(o) = input.as_object_mut() {
+                o.insert("enabled".into(), Value::Bool(true));
+            }
+            if let Ok(resolved) = st.hdmi.validate_and_resolve(app, &input)
+                && let Ok(saved) = st.settings.save_hdmi(resolved)
+            {
+                st.hdmi.settings = saved["hdmi"].clone();
+                changed = true;
+            }
+        }
+        if changed {
+            let out = st.hdmi.plan_reconcile(app);
+            if let Some(tid) = out.retarget_id {
+                let mut h = st.settings.get()["hdmi"].clone();
+                if let Some(o) = h.as_object_mut() {
+                    o.insert("displayId".into(), json!(tid));
+                }
+                let _ = st.settings.save_hdmi(h);
+            }
+            sync_network_status(app, st);
+            let _ = app.emit("output:settings", &st.settings.get());
+            return Some(out);
+        }
+    }
+    None
+}
+
+pub fn finish_reconcile(app: &AppHandle, outcome: Option<hdmi::ReconcileOutcome>) {
+    if let Some(out) = outcome {
+        hdmi::execute_window_op(app, out.op, out.allow_close);
+        if let Some(status) = out.status_changed {
+            let _ = app.emit("hdmi:status", &status);
+        }
     }
 }
 
@@ -125,15 +192,19 @@ fn events_create(
 }
 
 #[tauri::command]
-fn events_select(
+async fn events_select(
     app: AppHandle,
     st: State<'_, ManagedState>,
     event_id: String,
 ) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let (prog, new_owner) = guard.set_event(&event_id)?;
-    let _ = guard.lib.touch_event(&event_id, now_ms());
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, out) = {
+        let mut guard = lock_state(&st)?;
+        let (prog, changed, new_owner) = guard.set_event(&event_id)?;
+        let _ = guard.lib.touch_event(&event_id, now_ms());
+        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        (prog, out)
+    };
+    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -168,14 +239,18 @@ fn events_set_archived(
 }
 
 #[tauri::command]
-fn events_delete(
+async fn events_delete(
     app: AppHandle,
     st: State<'_, ManagedState>,
     event_id: String,
 ) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let (prog, new_owner) = guard.remove_event(&event_id)?;
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, out) = {
+        let mut guard = lock_state(&st)?;
+        let (prog, changed, new_owner) = guard.remove_event(&event_id)?;
+        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        (prog, out)
+    };
+    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -183,6 +258,137 @@ fn events_delete(
 fn decks_list(st: State<'_, ManagedState>, event_id: String) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     Ok(Value::Array(guard.lib.get_decks(&event_id)?))
+}
+
+#[tauri::command]
+fn decks_import(
+    st: State<'_, ManagedState>,
+    event_id: String,
+    files: Vec<Value>,
+) -> Result<(), String> {
+    let mut guard = lock_state(&st)?;
+    let _ = guard.lib.get_decks(&event_id)?;
+    if files.len() > 200 {
+        return Err("The file list is not valid. Choose the files again.".into());
+    }
+    let mut jobs = Vec::with_capacity(files.len());
+    for f in files {
+        let id = f
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "The file list is not valid. Choose the files again.".to_string())?
+            .to_string();
+        let raw_path = f
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "The file list is not valid. Choose the files again.".to_string())?;
+        let p = PathBuf::from(raw_path);
+        if !p.is_absolute() {
+            return Err(
+                "The file location is not valid. Drag the file in from File Explorer, or use Add files."
+                    .into(),
+            );
+        }
+        let name = p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or(raw_path)
+            .to_string();
+        jobs.push(ImportJob {
+            id,
+            event_id: event_id.clone(),
+            name,
+            path: p,
+        });
+    }
+    let tx = guard
+        .import_tx
+        .as_ref()
+        .ok_or_else(|| "Import worker is not running.".to_string())?
+        .clone();
+    drop(guard);
+    for job in jobs {
+        let _ = tx.send(job);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn decks_add_media(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    payload: Value,
+) -> Result<Value, String> {
+    let bad = "The video details are not valid. Choose the video file again.";
+    let raw_path = payload
+        .get("path")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| bad.to_string())?;
+    let path = PathBuf::from(raw_path);
+    if !path.is_absolute() {
+        return Err(bad.into());
+    }
+    if !is_media_path(&path) {
+        return Err(
+            "This file type is not supported. Choose an MP4, M4V, MOV, WebM, MKV or OGV video."
+                .into(),
+        );
+    }
+    if !path.is_file() {
+        return Err(
+            "The video file was not found. Check that it was not moved, then choose it again."
+                .into(),
+        );
+    }
+    let duration = payload
+        .get("duration")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .ok_or_else(|| bad.to_string())?;
+    let width = payload
+        .get("width")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v.round() as i64)
+        .ok_or_else(|| bad.to_string())?;
+    let height = payload
+        .get("height")
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v.round() as i64)
+        .ok_or_else(|| bad.to_string())?;
+    let poster = payload
+        .get("poster")
+        .ok_or_else(|| bad.to_string())
+        .and_then(decode_bytes)
+        .map_err(|_| bad.to_string())?;
+    if poster.is_empty() {
+        return Err(bad.into());
+    }
+    let name = payload
+        .get("name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| {
+            path.file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Video")
+                .to_string()
+        });
+
+    let mut guard = lock_state(&st)?;
+    let deck = guard
+        .lib
+        .add_media_deck(&event_id, &name, width, height, &poster, &path, duration)?;
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+    Ok(deck)
 }
 
 #[tauri::command]
@@ -275,8 +481,8 @@ fn decks_add_rendered(
         let _ = std::fs::remove_dir_all(dir);
     }
     let deck = res?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
 }
 
@@ -289,8 +495,8 @@ fn decks_reorder(
 ) -> Result<(), String> {
     let mut guard = lock_state(&st)?;
     guard.lib.reorder(&event_id, items)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(())
 }
 
@@ -302,8 +508,8 @@ fn slides_reorder(
     order: Vec<usize>,
 ) -> Result<(), String> {
     let mut guard = lock_state(&st)?;
-    let (prog, new_owner) = guard.reorder_slides(&deck_id, &order)?;
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.reorder_slides(&deck_id, &order)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(())
 }
 
@@ -316,8 +522,8 @@ fn decks_remove(
 ) -> Result<(), String> {
     let mut guard = lock_state(&st)?;
     guard.lib.remove_deck(&event_id, &deck_id)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(())
 }
 
@@ -337,8 +543,8 @@ fn decks_restore(
     let mut guard = lock_state(&st)?;
     let restored = guard.lib.restore_deck(&deck_id, &event_id)?;
     if restored {
-        let (prog, new_owner) = guard.refresh();
-        emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+        let (prog, changed, new_owner) = guard.refresh();
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     }
     Ok(restored)
 }
@@ -364,8 +570,8 @@ fn decks_set_fit(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let deck = guard.lib.set_deck_fit(&event_id, &deck_id, fit)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
 }
 
@@ -379,8 +585,8 @@ fn decks_set_audio(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let deck = guard.lib.set_deck_audio(&event_id, &deck_id, &audio)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
 }
 
@@ -394,8 +600,8 @@ fn deck_set_playback(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let deck = guard.lib.set_playback(&event_id, &deck_id, playback)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
 }
 
@@ -408,8 +614,8 @@ fn sections_add(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let res = guard.lib.add_section(&event_id, &at, None)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(res)
 }
 
@@ -433,8 +639,8 @@ fn sections_remove(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let ev = guard.lib.remove_section(&event_id, &section_id)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(ev)
 }
 
@@ -447,8 +653,8 @@ fn events_set_canvas(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let ev = guard.lib.set_event_canvas(&event_id, canvas)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(ev)
 }
 
@@ -460,8 +666,8 @@ fn canvas_set_default(
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let saved = guard.settings.save_canvas(canvas)?;
-    let (prog, new_owner) = guard.refresh();
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(saved)
 }
 
@@ -491,8 +697,8 @@ fn kv_set(
         );
     }
     let mut guard = lock_state(&st)?;
-    let (ev, prog, new_owner) = guard.set_kv(&event_id, &path)?;
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (ev, prog, changed, new_owner) = guard.set_kv(&event_id, &path)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(ev)
 }
 
@@ -503,8 +709,8 @@ fn kv_clear(
     event_id: String,
 ) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
-    let (ev, prog, new_owner) = guard.clear_kv(&event_id)?;
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (ev, prog, changed, new_owner) = guard.clear_kv(&event_id)?;
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(ev)
 }
 
@@ -515,14 +721,18 @@ fn program_get(st: State<'_, ManagedState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn program_dispatch(
+async fn program_dispatch(
     app: AppHandle,
     st: State<'_, ManagedState>,
     action: Value,
 ) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let (prog, new_owner) = guard.dispatch(action)?;
-    emit_state_and_outputs(&app, &mut guard, &prog, new_owner);
+    let (prog, out) = {
+        let mut guard = lock_state(&st)?;
+        let (prog, changed, new_owner) = guard.dispatch(action)?;
+        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        (prog, out)
+    };
+    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -573,35 +783,29 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
-fn displays_list() -> Value {
-    json!([
-        {
-            "id": 1,
-            "label": "Display 1",
-            "width": 1920,
-            "height": 1080,
-            "primary": true
-        }
-    ])
+fn displays_list(app: AppHandle, st: State<'_, ManagedState>) -> Result<Value, String> {
+    let guard = lock_state(&st)?;
+    Ok(Value::Array(guard.hdmi.displays_for_renderer(&app)))
 }
 
 #[tauri::command]
 fn hdmi_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     let guard = lock_state(&st)?;
-    Ok(json!({
-        "state": if guard.hdmi_showing { "showing" } else { "off" }
-    }))
+    Ok(guard.hdmi.status.clone())
 }
 
 #[tauri::command]
-fn hdmi_set(app: AppHandle, st: State<'_, ManagedState>, hdmi: Value) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let saved = guard.settings.save_hdmi(hdmi)?;
-    let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
-    guard.hdmi_showing = enabled;
-    guard.remember_output(json!({ "hdmi": enabled }));
-    let status = json!({ "state": if enabled { "showing" } else { "off" } });
-    let _ = app.emit("hdmi:status", &status);
+async fn hdmi_set(app: AppHandle, st: State<'_, ManagedState>, hdmi: Value) -> Result<Value, String> {
+    let saved = {
+        let mut guard = lock_state(&st)?;
+        let resolved = guard.hdmi.validate_and_resolve(&app, &hdmi)?;
+        let saved = guard.settings.save_hdmi(resolved)?;
+        let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
+        guard.hdmi.settings = saved["hdmi"].clone();
+        guard.remember_output(json!({ "hdmi": enabled }));
+        saved
+    };
+    run_hdmi_reconcile(&app, &st.0);
     Ok(saved)
 }
 
@@ -626,9 +830,12 @@ fn audio_patch(
 }
 
 #[tauri::command]
-fn output_ready(st: State<'_, ManagedState>) -> Result<(), String> {
-    let mut guard = lock_state(&st)?;
-    guard.output_ready = true;
+async fn output_ready(app: AppHandle, st: State<'_, ManagedState>) -> Result<(), String> {
+    {
+        let mut guard = lock_state(&st)?;
+        guard.hdmi.ready = true;
+    }
+    run_hdmi_reconcile(&app, &st.0);
     Ok(())
 }
 
@@ -849,6 +1056,7 @@ pub fn run() {
     let shared_state = Arc::new(Mutex::new(initial_state));
     if let Ok(mut g) = shared_state.lock() {
         g.quiet = quiet_operator;
+        g.hdmi.quiet = quiet_operator;
     }
     let state_for_setup = Arc::clone(&shared_state);
     let state_for_exit = Arc::clone(&shared_state);
@@ -867,6 +1075,8 @@ pub fn run() {
             events_set_archived,
             events_delete,
             decks_list,
+            decks_import,
+            decks_add_media,
             decks_stage_page,
             decks_add_rendered,
             decks_reorder,
@@ -934,6 +1144,14 @@ pub fn run() {
                 let _ = &state_for_setup;
             }
 
+            let import_tx = import::spawn_import_worker(
+                app.handle().clone(),
+                Arc::clone(&state_for_setup),
+            );
+            if let Ok(mut guard) = state_for_setup.lock() {
+                guard.import_tx = Some(import_tx);
+            }
+
             let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
             let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
                 || std::env::var("PPT_OUTPUT_DUMP").is_ok_and(|v| !v.is_empty());
@@ -967,7 +1185,9 @@ pub fn run() {
                 main_builder = main_builder.initialization_script(&script);
             }
             if quiet_operator {
-                main_builder = main_builder.position(-2400.0, 0.0);
+                let real = hdmi::HdmiManager::real_display_rects(app.handle());
+                let shift = hdmi::quiet_shift_x(&real, 4096);
+                main_builder = main_builder.position(shift as f64, 0.0);
             }
             let main_win = main_builder
                 .build()
@@ -978,6 +1198,11 @@ pub fn run() {
                     capture::win::make_non_activating(h.0 as isize);
                 }
             }
+            let app_for_hdmi = app.handle().clone();
+            let state_for_hdmi = Arc::clone(&state_for_setup);
+            std::thread::spawn(move || {
+                run_hdmi_reconcile(&app_for_hdmi, &state_for_hdmi);
+            });
 
             Ok(())
         })

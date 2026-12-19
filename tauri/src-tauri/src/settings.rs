@@ -247,8 +247,10 @@ impl SettingsStore {
     }
 
     pub fn save_canvas(&mut self, canvas: Value) -> Result<Value, String> {
-        let clean = canvas_rs::port::sanitize_canvas(canvas)?
-            .ok_or_else(|| "Canvas size is not valid. Enter a width and height from 320 to 7680.".to_string())?;
+        let clean = canvas_rs::port::sanitize_canvas(canvas)?.ok_or_else(|| {
+            "Use a width and height from 320 to 7680 pixels, at most 3840\u{00d7}2160 in total."
+                .to_string()
+        })?;
         self.update_field("canvas", clean)
     }
 
