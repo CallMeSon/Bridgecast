@@ -1,0 +1,78 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/slideshow/walk.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "walk-rs",
+  "exports": [
+    {
+      "name": "walkSteps",
+      "file": "src/main/slideshow/walk.ts",
+      "line": 16,
+      "params": [
+        {
+          "name": "slides",
+          "ts_type": "WalkSlide[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "from",
+          "ts_type": "WalkPos",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "to",
+          "ts_type": "WalkPos",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "max",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "stepOnce",
+      "file": "src/main/slideshow/walk.ts",
+      "line": 40,
+      "params": [
+        {
+          "name": "slides",
+          "ts_type": "WalkSlide[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "pos",
+          "ts_type": "WalkPos",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "dir",
+          "ts_type": "1 | -1",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "WalkPos | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

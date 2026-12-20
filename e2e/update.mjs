@@ -1,10 +1,10 @@
-// Auto-update in real Electron (Playwright) with the fake engine (PPT_UPDATE_FAKE=1).
+// Auto-update with the fake engine (PPT_UPDATE_FAKE=1), on Electron or (--backend=tauri) on Tauri.
 // Run: npm run test:e2e:update  (builds first). Headless: xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:update
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,7 +23,7 @@ function check(cond, name, detail = '') {
 
 /** One launch with its own library. The fake engine offers 99.0.0 after ~15 s. */
 async function launch(userData) {
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_UPDATE_FAKE: '1',

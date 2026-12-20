@@ -226,6 +226,10 @@ impl SettingsStore {
         Ok(self.current.clone())
     }
 
+    pub fn save_updates(&mut self, updates: Value) -> Result<Value, String> {
+        self.update_field("updates", sanitize_updates(&updates))
+    }
+
     pub fn save_hdmi(&mut self, hdmi: Value) -> Result<Value, String> {
         let clean = settings_rs::port::sanitize_hdmi(hdmi)?;
         self.update_field("hdmi", clean)

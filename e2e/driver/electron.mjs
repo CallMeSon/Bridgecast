@@ -304,6 +304,21 @@ export async function launchElectronDriver(options = {}) {
       return app.evaluate(() => globalThis.__pptEngine?.opens ?? [])
     },
 
+    async getEngineInfo() {
+      return app.evaluate(() => {
+        const e = globalThis.__pptEngine
+        return { fake: e?.fake === true, helperError: e?.helperError ?? null }
+      })
+    },
+
+    async crashEngine(reopenMs = 0) {
+      await app.evaluate((_e, ms) => globalThis.__pptEngine.crash(ms), reopenMs)
+    },
+
+    async reopenEngine() {
+      await app.evaluate(() => globalThis.__pptEngine.reopenNow())
+    },
+
     async setAppFocus(focused) {
       await app.evaluate(({ BrowserWindow, app: a }, f) => {
         BrowserWindow.prototype.isFocused = () => f

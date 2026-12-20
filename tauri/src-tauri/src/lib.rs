@@ -13,7 +13,9 @@ mod net;
 mod ppt;
 mod protocol;
 mod settings;
+mod slideshow;
 mod state;
+mod updater;
 
 use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
@@ -78,6 +80,14 @@ pub fn emit_state_and_outputs(
     // What is on air decides whether the clicker keys are claimed.
     if let Some(clicker) = &st.clicker {
         clicker.sync();
+    }
+    // A version found during a show downloads once the Program is off air.
+    if let Some(updater) = &st.updater {
+        updater.program_changed(prog);
+    }
+    // What is on air decides which slide shows stay open and where they are.
+    if let Some(slideshow) = &st.slideshow {
+        slideshow.sync();
     }
     if let Some(owner) = new_owner {
         let want_hdmi_on = st
@@ -680,6 +690,19 @@ async fn program_dispatch(
     st: State<'_, ManagedState>,
     action: Value,
 ) -> Result<Value, String> {
+    // Resume PowerPoint clears the manager's fallback first (the engine gate refuses it while set).
+    if action.get("type").and_then(Value::as_str) == Some("resumeNative") {
+        let (slideshow, prog) = {
+            let guard = lock_state(&st)?;
+            (guard.slideshow.clone(), guard.program.clone())
+        };
+        if let Some(slideshow) = slideshow
+            && let Some(id) = action.get("deckId").and_then(Value::as_str)
+        {
+            slideshow.resume_native(id);
+        }
+        return Ok(prog);
+    }
     let (prog, out) = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.dispatch(action)?;
@@ -970,16 +993,72 @@ fn slideshow_source_id(st: State<'_, ManagedState>, _deck_id: String) -> Result<
 #[tauri::command]
 fn slideshow_stream_url(st: State<'_, ManagedState>, _deck_id: String) -> Result<String, String> {
     let guard = lock_state(&st)?;
+    // Without a captured frame the layer shows the slide's picture (never black, never desktop).
+    if !guard.ppt_latest_jpeg.lock().is_ok_and(|g| g.is_some()) {
+        return Err("The slide show cannot be captured on this PC yet.".into());
+    }
     Ok(format!(
         "http://127.0.0.1:{}/ppt-stream",
         guard.control_port
     ))
 }
 
+fn updater_of(st: &State<'_, ManagedState>) -> Result<Option<Arc<updater::UpdateManager>>, String> {
+    Ok(lock_state(st)?.updater.clone())
+}
+
+fn update_status_of(u: &Option<Arc<updater::UpdateManager>>) -> Value {
+    u.as_ref()
+        .map_or_else(|| json!({ "kind": "unsupported" }), |u| u.status())
+}
+
+#[tauri::command]
+fn update_status(st: State<'_, ManagedState>) -> Result<Value, String> {
+    Ok(update_status_of(&updater_of(&st)?))
+}
+
+#[tauri::command]
+async fn update_check(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let u = updater_of(&st)?;
+    if let Some(m) = u.clone() {
+        let _ = tauri::async_runtime::spawn_blocking(move || m.check(true)).await;
+    }
+    Ok(update_status_of(&u))
+}
+
+#[tauri::command]
+async fn update_download(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let u = updater_of(&st)?;
+    if let Some(m) = u.clone() {
+        let _ = tauri::async_runtime::spawn_blocking(move || m.download()).await;
+    }
+    Ok(update_status_of(&u))
+}
+
+#[tauri::command]
+fn update_install(st: State<'_, ManagedState>) -> Result<bool, String> {
+    Ok(updater_of(&st)?.is_some_and(|m| m.install()))
+}
+
+#[tauri::command]
+fn update_skip(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let u = updater_of(&st)?;
+    if let Some(m) = &u {
+        m.skip();
+    }
+    Ok(update_status_of(&u))
+}
+
 #[tauri::command]
 fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let guard = lock_state(&st)?;
-    Ok(guard.ppt_status.clone())
+    let (decks, slideshow) = {
+        let mut guard = lock_state(&st)?;
+        (guard.active_decks(), guard.slideshow.clone())
+    };
+    Ok(match slideshow {
+        Some(s) => s.status(&decks, None, "powerpoint"),
+        None => slideshow::output::default_status(),
+    })
 }
 
 #[tauri::command]
@@ -1171,6 +1250,11 @@ pub fn run() {
             slideshow_source_id,
             slideshow_stream_url,
             slideshow_status,
+            update_status,
+            update_check,
+            update_download,
+            update_install,
+            update_skip,
             data_copy_from_electron,
         ])
         .setup(move |app| {
@@ -1210,6 +1294,20 @@ pub fn run() {
                 guard.clicker = Some(clicker_handle.clone());
             }
             app.manage(clicker_handle);
+
+            if let Some(manager) = updater::spawn(app.handle(), &state_for_setup)
+                && let Ok(mut guard) = state_for_setup.lock()
+            {
+                guard.updater = Some(manager);
+            }
+
+            if let Some(spawned) = slideshow::output::spawn(app.handle(), &state_for_setup, debug_dump) {
+                if let Ok(mut guard) = state_for_setup.lock() {
+                    guard.slideshow = Some(spawned.handle.clone());
+                    guard.engine_fake = spawned.fake;
+                }
+                spawned.handle.sync();
+            }
 
             let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
             let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
@@ -1267,10 +1365,17 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            let (net, clicker) = state_for_exit.lock().ok().map_or((None, None), |mut guard| {
-                guard.ppt = None;
-                (guard.net.clone(), guard.clicker.clone())
-            });
+            let (net, clicker, slideshow) =
+                state_for_exit.lock().ok().map_or((None, None, None), |mut guard| {
+                    guard.ppt = None;
+                    if let Some(u) = &guard.updater {
+                        u.prepare_quit();
+                    }
+                    (guard.net.clone(), guard.clicker.clone(), guard.slideshow.clone())
+                });
+            if let Some(slideshow) = slideshow {
+                slideshow.shutdown();
+            }
             if let Some(clicker) = clicker {
                 clicker.shutdown();
             }

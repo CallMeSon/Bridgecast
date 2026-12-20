@@ -2,6 +2,7 @@
 // in-memory FakeEngine (PPT_ENGINE_FAKE=1) instead of PowerPoint.
 // Run: npm run test:e2e:native   (builds first, then launches out/main/index.js)
 //
+// Runs on both backends through the shared driver (`--backend=tauri` for the Tauri app).
 // Separate from smoke.mjs on purpose: smoke is red at baseline ("a hidden output window
 // mutes its video") and stops at its first failed check, so checks added there would
 // never run. The library is seeded on disk (a native deck with clicks [3,0,1], a vector
@@ -20,7 +21,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { evidenceRecorderSrc, formatBlackFrameEvidence } from './frames.mjs'
 
@@ -37,6 +38,8 @@ function check(cond, msg) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const HDMI_TITLE = 'Bridgecast HDMI'
+/** Edit in PowerPoint (the deck editor) runs on Electron; on Tauri it is not ported yet. */
+const EDITOR_PORTED = getBackend() !== 'tauri'
 const PROBE_ID = 515151
 
 // ---------------------------------------------------------------- fixtures on disk
@@ -166,7 +169,7 @@ function seed(userData) {
 
 // ---------------------------------------------------------------- app helpers
 async function launch(userData) {
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: mkTmp('ppt-share-native-dump-'),
@@ -208,23 +211,18 @@ const waitEngine = (win, deckId, st) =>
   )
 
 /** The HDMI window: layers (kind, canvas, img) and [r,g,b] of its centre pixel. */
-const hdmi = (app) =>
-  app.evaluate(async ({ BrowserWindow }, title) => {
-    const w = BrowserWindow.getAllWindows().find((x) => !x.isDestroyed() && x.getTitle() === title)
-    if (!w) return null
-    const img = await w.webContents.capturePage()
-    const { width, height } = img.getSize()
-    const bmp = img.toBitmap() // BGRA
-    const i = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4
-    const dom = await w.webContents.executeJavaScript(
-      `[...document.querySelectorAll('[data-state]')].map((l) => ({
-        state: l.dataset.state, kind: l.dataset.kind || null,
-        canvas: !!l.querySelector('canvas:not(.stream-still)'),
-        stream: !!l.querySelector('.stream-layer, [data-source]'),
-        poster: !!l.querySelector('img') }))`
-    )
-    return { px: [bmp[i + 2], bmp[i + 1], bmp[i]], layers: dom }
-  }, HDMI_TITLE)
+const LAYERS_JS = `[...document.querySelectorAll('[data-state]')].map((l) => ({
+  state: l.dataset.state, kind: l.dataset.kind || null,
+  canvas: !!l.querySelector('canvas:not(.stream-still)'),
+  stream: !!l.querySelector('.stream-layer, [data-source]'),
+  poster: !!l.querySelector('img') }))`
+const hdmi = async (app) => {
+  const f = await app.sampleWindowPixels(HDMI_TITLE, [[50, 50]], 100, 100)
+  if (!f) return null
+  const layers = await app.evalInWindow(HDMI_TITLE, LAYERS_JS)
+  if (!layers) return null
+  return { px: f.px[0], layers }
+}
 const near = (px, c) => px.every((v, i) => Math.abs(v - c[i]) < 40)
 const waitHdmi = (app, pred, what, t = 12_000) =>
   until(
@@ -245,32 +243,26 @@ async function main() {
     const { ids } = fx
 
     // ---- HDMI output on a simulated second display
-    const prim = await app.evaluate(({ screen }) => {
-      const d = screen.getPrimaryDisplay()
-      return { id: d.id, label: d.label, bounds: d.bounds }
-    })
+    const prim = (await app.getDisplays()).primaryDisplay
     const b = prim.bounds
-    await app.evaluate(
-      (_e, l) => globalThis.__pptHdmiFakeDisplays(l),
-      [
-        {
-          id: prim.id,
-          label: 'Display 1',
-          width: b.width,
-          height: b.height,
-          primary: true,
-          bounds: b
-        },
-        {
-          id: PROBE_ID,
-          label: 'E2E OUTPUT',
-          width: 1920,
-          height: 1080,
-          primary: false,
-          bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
-        }
-      ]
-    )
+    await app.setFakeDisplays([
+      {
+        id: prim.id,
+        label: 'Display 1',
+        width: b.width,
+        height: b.height,
+        primary: true,
+        bounds: b
+      },
+      {
+        id: PROBE_ID,
+        label: 'E2E OUTPUT',
+        width: 1920,
+        height: 1080,
+        primary: false,
+        bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+      }
+    ])
     await win.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), PROBE_ID)
     await until(
       () => win.evaluate(() => window.api.getHdmiStatus()),
@@ -284,7 +276,7 @@ async function main() {
     // ---- the engine opens the native decks; the chips say Native · Ready
     await waitEngine(win, ids.native, 'ready')
     check(
-      (await app.evaluate(() => globalThis.__pptEngine)).fake === true,
+      (await app.getEngineInfo()).fake === true,
       'the FakeEngine is the slide show engine'
     )
     await win.locator('.deck', { hasText: 'Native A' }).getByText('Native · Ready').waitFor()
@@ -363,7 +355,7 @@ async function main() {
     await waitHdmi(app, (x) => near(x.px, GREEN), 'HDMI shows slide 2')
 
     // ---- engine crash: the output shows the PNG of the same slide, never black
-    await app.evaluate(() => globalThis.__pptEngine.crash(4000))
+    await app.crashEngine(4000)
     await win.getByTestId('native-warning').waitFor({ timeout: 8000 })
     const warnText = await win.getByTestId('native-warning').textContent({ timeout: 3000 })
     check(
@@ -387,7 +379,7 @@ async function main() {
 
     // ---- the engine restarts in the background; once the slide show is open again the deck
     // goes back to native by itself (the Resume button is for a session that was already open).
-    await app.evaluate(() => globalThis.__pptEngine.reopenNow())
+    await app.reopenEngine()
     st = await waitState(win, (s) => s.shown?.playback === 'native', 'native again', 20_000)
     check(st.shown.index === 1, 'the slide show returns to native on the same slide')
     await win.getByTestId('native-warning').waitFor({ state: 'detached' })
@@ -396,34 +388,38 @@ async function main() {
     check(top(h).kind === 'stream', 'the output layer is the slide show stream again')
     await waitEngine(win, ids.native, 'ready')
 
-    // ---- Edit in PowerPoint while the deck is live: the saved edit stays pending
-    await win.evaluate((d) => window.api.editDeck(d), ids.native)
-    const edit = path.join(fx.dir(ids.native), 'edit.pptx')
-    check(fs.existsSync(edit), 'Edit in PowerPoint prepared the working copy edit.pptx')
-    fs.writeFileSync(edit, 'v2 edited')
-    await win.getByText('Changes apply when this deck leaves air.').waitFor({ timeout: 15_000 })
-    check(true, 'a save while live shows "Changes apply when this deck leaves air."')
-    check(
-      fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8') === 'v1',
-      'the live deck still uses its old file while the edit is pending'
-    )
-    // The deck leaves air: the pending version is applied.
-    await dispatch(win, { type: 'selectDeck', deckId: ids.native2 })
-    await win
-      .getByText('Changes apply when this deck leaves air.')
-      .waitFor({ state: 'detached', timeout: 15_000 })
-    await until(
-      async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
-      (t) => t === 'v2 edited',
-      'the edit is applied once the deck left air',
-      15_000
-    )
-    check(true, 'the pending edit is applied after the deck left air')
-    check(
-      fs.readFileSync(path.join(fx.dir(ids.native), 'original.pptx'), 'utf8') === 'v1',
-      'original.pptx is never modified'
-    )
-    await win.evaluate((d) => window.api.editDeckDone(d), ids.native)
+    if (EDITOR_PORTED) {
+      // ---- Edit in PowerPoint while the deck is live: the saved edit stays pending
+      await win.evaluate((d) => window.api.editDeck(d), ids.native)
+      const edit = path.join(fx.dir(ids.native), 'edit.pptx')
+      check(fs.existsSync(edit), 'Edit in PowerPoint prepared the working copy edit.pptx')
+      fs.writeFileSync(edit, 'v2 edited')
+      await win.getByText('Changes apply when this deck leaves air.').waitFor({ timeout: 15_000 })
+      check(true, 'a save while live shows "Changes apply when this deck leaves air."')
+      check(
+        fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8') === 'v1',
+        'the live deck still uses its old file while the edit is pending'
+      )
+      // The deck leaves air: the pending version is applied.
+      await dispatch(win, { type: 'selectDeck', deckId: ids.native2 })
+      await win
+        .getByText('Changes apply when this deck leaves air.')
+        .waitFor({ state: 'detached', timeout: 15_000 })
+      await until(
+        async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
+        (t) => t === 'v2 edited',
+        'the edit is applied once the deck left air',
+        15_000
+      )
+      check(true, 'the pending edit is applied after the deck left air')
+      check(
+        fs.readFileSync(path.join(fx.dir(ids.native), 'original.pptx'), 'utf8') === 'v1',
+        'original.pptx is never modified'
+      )
+      await win.evaluate((d) => window.api.editDeckDone(d), ids.native)
+    } else {
+      console.log('skip - Edit in PowerPoint (TAURI_GAP [F-025/deck-editor]: the deck editor is not ported yet)')
+    }
 
     // ---- a PDF (vector) deck renders a <canvas> layer
     st = await dispatch(win, { type: 'selectDeck', deckId: ids.vector })
@@ -446,13 +442,7 @@ async function main() {
     const recordNoBlack = async (action) => {
       const ms = 900
       const opP = win.evaluate(evidenceRecorderSrc('.screen .pgm-layer', ms, 'Program'))
-      const hdmiP = app.evaluate(
-        ({ BrowserWindow }, [title, src]) =>
-          BrowserWindow.getAllWindows()
-            .find((w) => !w.isDestroyed() && w.getTitle() === title)
-            .webContents.executeJavaScript(src),
-        [HDMI_TITLE, evidenceRecorderSrc('.output-layer', ms, 'HDMI')]
-      )
+      const hdmiP = app.evalInWindow(HDMI_TITLE, evidenceRecorderSrc('.output-layer', ms, 'HDMI'))
       await sleep(100)
       await action()
       const [op, out] = await Promise.all([opP, hdmiP])
@@ -467,14 +457,7 @@ async function main() {
         info: `(Program ${op.total} frames, min ${op.min}; HDMI ${out.total} frames, min ${out.min})${details}`
       }
     }
-    const hdmiText = () =>
-      app.evaluate(
-        ({ BrowserWindow }, title) =>
-          BrowserWindow.getAllWindows()
-            .find((w) => !w.isDestroyed() && w.getTitle() === title)
-            .webContents.executeJavaScript('document.body.innerText.trim()'),
-        HDMI_TITLE
-      )
+    const hdmiText = () => app.evalInWindow(HDMI_TITLE, 'document.body.innerText.trim()')
 
     st = await dispatch(win, { type: 'selectDeck', deckId: ids.broken })
     check(st.shown?.deckId === ids.broken, 'the broken PDF deck goes live')
@@ -555,7 +538,7 @@ async function main() {
     await dispatch(win, { type: 'toggleBlack' })
     await win.evaluate((id) => window.api.setHdmi({ enabled: false, displayId: id }), PROBE_ID)
     await until(
-      () => app.evaluate(() => globalThis.__pptHdmi),
+      () => app.getHdmiDebug(),
       (d) => d && !d.exists && d.status.state === 'off',
       'HDMI off before starting on a broken slide',
       8000
@@ -564,7 +547,7 @@ async function main() {
     await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })
     await win.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), PROBE_ID)
     const hdBroken = await until(
-      () => app.evaluate(() => globalThis.__pptHdmi),
+      () => app.getHdmiDebug(),
       (d) => d && d.ready && d.visible && d.status.state === 'showing',
       'HDMI becomes ready and visible even when its first slide is broken',
       8000

@@ -671,12 +671,13 @@ try {
   await win.getByText('Other Event', { exact: true }).first().click()
   await win.getByTestId('preview-notice').waitFor({ state: 'detached' })
   check((await program()).take === live.take, 'opening another event returns to Live')
-  check(
-    (await sw
-      .getByRole('radio', { name: 'Preview', exact: true })
-      .getAttribute('aria-disabled')) === 'true',
+  // The deck list of the opened event arrives a moment after the click (a second hop on Tauri).
+  await until(
+    () => sw.getByRole('radio', { name: 'Preview', exact: true }).getAttribute('aria-disabled'),
+    (v) => v === 'true',
     'an event without decks has Preview disabled'
   )
+  check(true, 'an event without decks has Preview disabled')
 
   check(errors.length === 0, `no page errors (${errors.join('; ')})`)
 } finally {

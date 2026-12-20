@@ -290,6 +290,18 @@ impl Library {
         Ok(self.root.join("decks").join(deck_id))
     }
 
+    /// Path of the deck's PowerPoint file (`source.<ext>`).
+    pub fn source_file_path(&self, deck_id: &str) -> Result<PathBuf, String> {
+        let dir = self.deck_dir(deck_id)?;
+        for ext in [".pptx", ".ppt", ".odp"] {
+            let file = dir.join(format!("source{ext}"));
+            if file.exists() {
+                return Ok(file);
+            }
+        }
+        Err("The PowerPoint file of this deck was not found. Import the deck again.".into())
+    }
+
     fn kv_dir(&self, event_id: &str) -> Result<PathBuf, String> {
         if !is_uuid(event_id) {
             return Err(

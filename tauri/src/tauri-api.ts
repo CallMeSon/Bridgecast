@@ -270,12 +270,12 @@ export function installTauriApi(): void {
     onDeckEditError: noopUnsub,
 
     // Updater
-    getUpdateStatus: async () => ({ kind: 'unsupported' }),
-    checkForUpdate: async () => ({ kind: 'unsupported' }),
-    downloadUpdate: async () => ({ kind: 'unsupported' }),
-    installUpdate: async () => false,
-    skipUpdate: async () => ({ kind: 'unsupported' }),
-    onUpdateStatus: noopUnsub,
+    getUpdateStatus: () => invoke('update_status'),
+    checkForUpdate: () => invoke('update_check'),
+    downloadUpdate: () => invoke('update_download'),
+    installUpdate: () => invoke('update_install'),
+    skipUpdate: () => invoke('update_skip'),
+    onUpdateStatus: (cb) => subscribe('update:status', cb),
     pathForFile: (file) =>
       filePathMap.get(`${file.name}:${file.size}`) ?? filePathMap.get(file.name) ?? file.name
   }
