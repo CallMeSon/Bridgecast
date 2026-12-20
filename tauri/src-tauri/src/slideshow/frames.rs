@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -30,6 +30,35 @@ struct Slot {
     hwnd: isize,
     stop: Arc<AtomicBool>,
     latest: Arc<Mutex<Latest>>,
+    clients: Arc<AtomicUsize>,
+    last_active: Arc<Mutex<Instant>>,
+}
+
+struct ClientGuard {
+    clients: Arc<AtomicUsize>,
+    last_active: Arc<Mutex<Instant>>,
+}
+
+impl ClientGuard {
+    fn acquire(clients: Arc<AtomicUsize>, last_active: Arc<Mutex<Instant>>) -> Self {
+        clients.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut t) = last_active.lock() {
+            *t = Instant::now();
+        }
+        Self {
+            clients,
+            last_active,
+        }
+    }
+}
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        if let Ok(mut t) = self.last_active.lock() {
+            *t = Instant::now();
+        }
+        self.clients.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 pub struct FrameHub {
@@ -40,6 +69,13 @@ pub struct FrameHub {
 
 fn safe_id(id: &str) -> bool {
     !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+struct SlotHandles {
+    latest: Arc<Mutex<Latest>>,
+    stop: Arc<AtomicBool>,
+    clients: Arc<AtomicUsize>,
+    last_active: Arc<Mutex<Instant>>,
 }
 
 impl FrameHub {
@@ -76,7 +112,7 @@ impl FrameHub {
         )
     }
 
-    /// Captures `hwnd` for this deck (a second call for the same window does nothing).
+    /// Captures `hwnd` for this deck (a second call for the same window refreshes activity).
     pub fn ensure(&self, deck_id: &str, hwnd: isize) {
         if !safe_id(deck_id) {
             return;
@@ -84,7 +120,12 @@ impl FrameHub {
         let Ok(mut slots) = self.slots.lock() else {
             return;
         };
-        if slots.get(deck_id).is_some_and(|s| s.hwnd == hwnd) {
+        if let Some(existing) = slots.get(deck_id)
+            && existing.hwnd == hwnd
+        {
+            if let Ok(mut t) = existing.last_active.lock() {
+                *t = Instant::now();
+            }
             return;
         }
         if let Some(old) = slots.remove(deck_id) {
@@ -94,9 +135,56 @@ impl FrameHub {
             hwnd,
             stop: Arc::new(AtomicBool::new(false)),
             latest: Arc::new(Mutex::new(Latest::default())),
+            clients: Arc::new(AtomicUsize::new(0)),
+            last_active: Arc::new(Mutex::new(Instant::now())),
         };
         spawn_capture(hwnd, Arc::clone(&slot.stop), Arc::clone(&slot.latest));
         slots.insert(deck_id.to_string(), slot);
+    }
+
+    /// Releases every capture slot that has no connected stream client and has been idle for at
+    /// least `idle_for`. Returns how many slots were released.
+    pub fn release_idle(&self, idle_for: Duration) -> usize {
+        let Ok(mut slots) = self.slots.lock() else {
+            return 0;
+        };
+        let expired: Vec<String> = slots
+            .iter()
+            .filter_map(|(id, s)| {
+                if s.clients.load(Ordering::SeqCst) > 0 {
+                    return None;
+                }
+                let elapsed = s
+                    .last_active
+                    .lock()
+                    .map(|t| t.elapsed())
+                    .unwrap_or(Duration::ZERO);
+                (elapsed >= idle_for).then(|| id.clone())
+            })
+            .collect();
+        let count = expired.len();
+        for id in expired {
+            if let Some(old) = slots.remove(&id) {
+                old.stop.store(true, Ordering::SeqCst);
+            }
+        }
+        count
+    }
+
+    /// Periodically releases idle captures while this hub is alive.
+    pub fn start_idle_reaper(self: &Arc<Self>, idle_for: Duration, poll: Duration) {
+        let weak = Arc::downgrade(self);
+        let _ = thread::Builder::new()
+            .name("frame-idle-reaper".into())
+            .spawn(move || {
+                loop {
+                    thread::sleep(poll);
+                    let Some(hub) = weak.upgrade() else {
+                        return;
+                    };
+                    hub.release_idle(idle_for);
+                }
+            });
     }
 
     /// A capture of this deck runs (an output asked for it).
@@ -147,11 +235,15 @@ impl FrameHub {
             .and_then(|s| s.get(deck_id).map(|s| Arc::clone(&s.latest)))
     }
 
-    fn stop_of(&self, deck_id: &str) -> Option<Arc<AtomicBool>> {
-        self.slots
-            .lock()
-            .ok()
-            .and_then(|s| s.get(deck_id).map(|s| Arc::clone(&s.stop)))
+    fn slot_handles(&self, deck_id: &str) -> Option<SlotHandles> {
+        self.slots.lock().ok().and_then(|s| {
+            s.get(deck_id).map(|s| SlotHandles {
+                latest: Arc::clone(&s.latest),
+                stop: Arc::clone(&s.stop),
+                clients: Arc::clone(&s.clients),
+                last_active: Arc::clone(&s.last_active),
+            })
+        })
     }
 
     fn serve(&self, mut stream: TcpStream) {
@@ -174,7 +266,13 @@ impl FrameHub {
             let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
             return;
         };
-        let (Some(latest), Some(stop)) = (self.latest_of(deck), self.stop_of(deck)) else {
+        let Some(SlotHandles {
+            latest,
+            stop,
+            clients,
+            last_active,
+        }) = self.slot_handles(deck)
+        else {
             let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
             return;
         };
@@ -182,6 +280,7 @@ impl FrameHub {
             let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
             return;
         }
+        let _client = ClientGuard::acquire(clients, last_active);
         let hdr = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-cache\r\n\r\n";
         // The boundary follows each part at once (a browser shows a part only when the next boundary
         // arrives, and a still slide sends no further frame).
@@ -348,5 +447,37 @@ mod tests {
         assert!(safe_id("1b9d-AA"));
         assert!(!safe_id("../x"));
         assert!(!safe_id(""));
+    }
+
+    #[test]
+    fn idle_capture_is_released_when_unused_and_kept_while_a_client_streams() {
+        let hub = FrameHub::start().unwrap();
+        hub.ensure("deck-1", 1);
+        hub.publish("deck-1", vec![0xff, 0xd8, 1, 2, 3]);
+        // Not idle yet.
+        assert_eq!(hub.release_idle(Duration::from_secs(60)), 0);
+        assert!(hub.captures("deck-1"));
+
+        // While a client is connected, even a zero idle threshold keeps the capture alive.
+        let mut s = get(&hub.url("deck-1"));
+        let _ = read_some(&mut s, 64);
+        assert_eq!(hub.release_idle(Duration::ZERO), 0);
+        assert!(hub.captures("deck-1"));
+
+        // After the client disconnects and the idle window passes, the capture is released.
+        drop(s);
+        let end = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < end {
+            if hub.release_idle(Duration::from_millis(20)) == 1 {
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!hub.captures("deck-1"));
+
+        // Re-ensuring restarts capture cleanly.
+        hub.ensure("deck-1", 1);
+        assert!(hub.captures("deck-1"));
+        hub.release("deck-1");
     }
 }
