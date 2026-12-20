@@ -54,8 +54,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   `capture.rs` (Windows Graphics
   Capture), `ppt.rs` (the unchanged C# helpers over JSON lines), `control.rs` (test-only control
   API, compiled only with the `e2e` cargo feature).
-- `src/`: the `window.api` adapter (`tauri-api.ts`), the `slide://` URL shim (`ipc-tauri.ts`) and
-  the WebView2 `StreamLayer` (`TauriStreamLayer.tsx`).
+- `src/`: the `window.api` adapter (`tauri-api.ts`), the `slide://` URL shim (`ipc-tauri.ts`),
+  the WebView2 `StreamLayer` (`TauriStreamLayer.tsx`), and the no-op `WebPrecapture`
+  (`TauriWebPrecapture.tsx`, since Rust's `FrameHub` feeds the ready gate directly).
 - `scripts/clean-rust.mjs`: `npm run clean:rust`.
 
 Most commands are still the prototype's stubs over a fixed demo event. What works and what does

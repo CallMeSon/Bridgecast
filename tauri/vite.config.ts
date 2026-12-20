@@ -11,6 +11,8 @@ const sharedIpcOrig = path.resolve(repoRoot, 'src/shared/ipc.ts')
 const sharedIpcTauri = path.resolve(__dirname, 'src/ipc-tauri.ts')
 const streamLayerOrig = path.resolve(rendererRoot, 'components/StreamLayer.tsx')
 const streamLayerTauri = path.resolve(__dirname, 'src/TauriStreamLayer.tsx')
+const webPrecaptureOrig = path.resolve(rendererRoot, 'components/WebPrecapture.tsx')
+const webPrecaptureTauri = path.resolve(__dirname, 'src/TauriWebPrecapture.tsx')
 
 export default defineConfig({
   root: __dirname,
@@ -22,7 +24,13 @@ export default defineConfig({
       resolveId(source, importer) {
         if (!importer) return null
         const cleanImporter = path.resolve(importer.split('?')[0])
-        if (cleanImporter === sharedIpcTauri || cleanImporter === streamLayerTauri) return null
+        if (
+          cleanImporter === sharedIpcTauri ||
+          cleanImporter === streamLayerTauri ||
+          cleanImporter === webPrecaptureTauri
+        ) {
+          return null
+        }
         if (source.endsWith('/shared/ipc') || source.endsWith('/shared/ipc.ts') || source === './ipc') {
           const resolved = path.resolve(path.dirname(cleanImporter), source)
           const withTs = resolved.endsWith('.ts') ? resolved : `${resolved}.ts`
@@ -32,6 +40,15 @@ export default defineConfig({
           const resolved = path.resolve(path.dirname(cleanImporter), source)
           const withTsx = resolved.endsWith('.tsx') ? resolved : `${resolved}.tsx`
           if (withTsx === streamLayerOrig) return streamLayerTauri
+        }
+        if (
+          source === './WebPrecapture' ||
+          source.endsWith('/WebPrecapture') ||
+          source.endsWith('/WebPrecapture.tsx')
+        ) {
+          const resolved = path.resolve(path.dirname(cleanImporter), source)
+          const withTsx = resolved.endsWith('.tsx') ? resolved : `${resolved}.tsx`
+          if (withTsx === webPrecaptureOrig) return webPrecaptureTauri
         }
         return null
       }
