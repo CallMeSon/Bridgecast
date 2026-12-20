@@ -46,7 +46,8 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   frames from the frame server of `slideshow/frames.rs`, and the page's sound arrives through
   the helper's pipe into the same output gain as PowerPoint's. The real helper runs in the app
   on Windows, and under test only with `PPT_WEB_REAL=1`; `PPT_WEB_BACKEND=electron` turns it
-  off (web decks then never become ready). Not ported yet: Interact, the Prepare window, Sign out, Chrome mode),
+  off (web decks then never become ready). Includes Interact (`input.rs`), the Prepare window
+  (`prepare.rs`), Sign out, capture warnings, `webOutputs`, and `HeldAcks`. Not ported yet: Chrome mode (Linux)),
   `popout.rs` (pop-out windows: only `/popout.html` may open, from `window.open` of the operator
   window, sized and placed like Electron; the operator page names each window with `?id=` so the
   core can close it when the opener closes it, see `installPopoutCloseSync` in `tauri-api.ts`),

@@ -686,12 +686,14 @@ impl NetController {
             self.cfg.fps,
         );
         self.win = Some(w);
+        self.publish();
     }
 
     fn destroy_window(&mut self) {
         let w = self.win.take();
         self.win_seq += 1;
         self.ready = false;
+        self.publish();
         if self.sound_lost {
             self.sound_lost = false;
             for id in NetId::ALL {
@@ -1049,6 +1051,7 @@ impl NetController {
             return;
         }
         self.st.insert(id, s.clone());
+        self.publish();
         (self.on_status)(id, &s);
     }
 }

@@ -50,6 +50,68 @@ fn sync_network(st: &AppState) {
     }
 }
 
+/// Which app window role a Tauri window label maps to (`AppWindowRole` in `host-rules.ts`).
+pub fn window_role(label: &str) -> &'static str {
+    if label == "output" || label.starts_with("output-") {
+        "hdmi"
+    } else if net::window::seq_of_label(label).is_some() {
+        "omt"
+    } else if web::prepare::deck_of_label(label).is_some() {
+        "prepare"
+    } else if label == "main" || label.starts_with("popout-") {
+        "operator"
+    } else {
+        "other"
+    }
+}
+
+/// Which outputs are currently active (`outputsActive` in `src/main/index.ts`).
+pub fn outputs_active(st: &AppState) -> (bool, bool) {
+    let hdmi = st.hdmi.status["state"].as_str() == Some("showing");
+    let omt = st
+        .net
+        .as_ref()
+        .is_some_and(net::controller::NetHandle::window_active);
+    (hdmi, omt)
+}
+
+/// Broadcasts `web:outputs` when active outputs change and drops capture warnings of outputs that
+/// are no longer active (`outputsMaybeChanged` in `src/main/index.ts`).
+pub fn outputs_maybe_changed(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
+    let (emit_outputs, emit_warnings) = {
+        let Ok(mut st) = state.lock() else { return };
+        let now = outputs_active(&st);
+        let emit_outputs = if st.last_web_outputs != Some(now) {
+            st.last_web_outputs = Some(now);
+            Some(json!({ "hdmi": now.0, "omt": now.1 }))
+        } else {
+            None
+        };
+        let next = web_host_rules_rs::port::update_capture_warnings(
+            Value::Array(st.web_capture_warnings.clone()),
+            None,
+            String::new(),
+            false,
+            json!({ "hdmi": now.0, "omt": now.1 }),
+            None,
+        )
+        .unwrap_or_else(|_| st.web_capture_warnings.clone());
+        let emit_warnings = if next != st.web_capture_warnings {
+            st.web_capture_warnings = next.clone();
+            Some(Value::Array(next))
+        } else {
+            None
+        };
+        (emit_outputs, emit_warnings)
+    };
+    if let Some(o) = emit_outputs {
+        let _ = app.emit("web:outputs", o);
+    }
+    if let Some(w) = emit_warnings {
+        let _ = app.emit("web:captureWarnings", w);
+    }
+}
+
 pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     let outcome = {
         let Ok(mut st) = state.lock() else { return };
@@ -66,6 +128,7 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     hdmi::execute_window_op(app, outcome.op, outcome.allow_close);
     if let Some(status) = outcome.status_changed {
         let _ = app.emit("hdmi:status", &status);
+        outputs_maybe_changed(app, state);
     }
 }
 
@@ -178,6 +241,9 @@ pub fn finish_reconcile(app: &AppHandle, outcome: Option<hdmi::ReconcileOutcome>
         hdmi::execute_window_op(app, out.op, out.allow_close);
         if let Some(status) = out.status_changed {
             let _ = app.emit("hdmi:status", &status);
+            if let Some(st) = app.try_state::<ManagedState>() {
+                outputs_maybe_changed(app, &st.0);
+            }
         }
         // The output window may have come, moved or gone.
         slideshow::stage::update();
@@ -1113,7 +1179,7 @@ fn web_add(
     let name = if given.is_empty() {
         web_rs::port::web_domain(url.clone())?
     } else {
-        given.chars().take(120).collect()
+        web_host_rules_rs::port::web_deck_name(given.to_string(), url.clone())?
     };
     let deck = guard
         .lib
@@ -1173,17 +1239,18 @@ async fn web_nav(
         .map_err(|e| e.to_string())?
 }
 
-/// Only the operator window (and its pop-outs) drive a page; the outputs only show it.
-fn operator_window(window: &tauri::WebviewWindow) -> Result<(), String> {
-    let label = window.label();
-    if label == "main" || label.starts_with("popout-") {
-        Ok(())
+/// Only the operator window (and its pop-outs) or a Prepare window drive a page; outputs only show it.
+fn control_window(window: &tauri::WebviewWindow) -> Result<&'static str, String> {
+    let role = window_role(window.label());
+    if role == "operator" || role == "prepare" {
+        Ok(role)
     } else {
         Err("This window cannot control a web page.".into())
     }
 }
 
 /// One input event of the operator's Interact (or a frozen page): false when refused.
+/// A Prepare window may drive only the deck it was opened for (`prepareInputAllowed`).
 #[tauri::command]
 fn web_input(
     window: tauri::WebviewWindow,
@@ -1191,7 +1258,15 @@ fn web_input(
     deck_id: String,
     input: Value,
 ) -> Result<bool, String> {
-    operator_window(&window)?;
+    let role = control_window(&window)?;
+    let prepare_deck = web::prepare::deck_of_label(window.label()).map(ToString::to_string);
+    if !web_host_rules_rs::port::prepare_input_allowed(
+        role.to_string(),
+        deck_id.clone(),
+        prepare_deck,
+    )? {
+        return Ok(false);
+    }
     Ok(web_host(&st)?.prepare_input(&deck_id, &input))
 }
 
@@ -1202,8 +1277,16 @@ fn web_set_interact(
     deck_id: String,
     on: bool,
 ) -> Result<(), String> {
-    operator_window(&window)?;
-    web_host(&st)?.set_interact(&deck_id, on)
+    let role = control_window(&window)?;
+    let prepare_deck = web::prepare::deck_of_label(window.label()).map(ToString::to_string);
+    if !web_host_rules_rs::port::prepare_input_allowed(
+        role.to_string(),
+        deck_id.clone(),
+        prepare_deck,
+    )? {
+        return Err("This window cannot control a web page.".into());
+    }
+    web_host(&st)?.set_interact(&deck_id, on, window.label())
 }
 
 #[tauri::command]
@@ -1232,13 +1315,199 @@ async fn web_home(st: State<'_, ManagedState>, deck_id: String) -> Result<(), St
         .map_err(|e| e.to_string())?
 }
 
-/// An output received a captured frame of the page (ready gate).
+/// An app window received a captured frame of the page (ready gate). Only active outputs (or the
+/// operator window when no output is active) count; a Prepare window never opens the ready gate.
 #[tauri::command]
-fn web_frame(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
-    if let Some(host) = lock_state(&st)?.web.clone() {
+fn web_frame(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+) -> Result<(), String> {
+    let (host, active) = {
+        let guard = lock_state(&st)?;
+        (guard.web.clone(), outputs_active(&guard))
+    };
+    let role = window_role(window.label());
+    let allowed = web_host_rules_rs::port::frame_sender_allowed(
+        role.to_string(),
+        json!({ "hdmi": active.0, "omt": active.1 }),
+    )
+    .ok()
+    .and_then(|v| v.as_bool())
+    .unwrap_or(false);
+    if allowed && let Some(host) = host {
         host.frame_seen(&deck_id);
     }
     Ok(())
+}
+
+/// An active output (or the operator when no output is active) lost its capture of the page.
+#[tauri::command]
+fn web_ended(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+) -> Result<(), String> {
+    let (host, active) = {
+        let guard = lock_state(&st)?;
+        (guard.web.clone(), outputs_active(&guard))
+    };
+    let role = window_role(window.label());
+    let allowed = web_host_rules_rs::port::frame_sender_allowed(
+        role.to_string(),
+        json!({ "hdmi": active.0, "omt": active.1 }),
+    )
+    .ok()
+    .and_then(|v| v.as_bool())
+    .unwrap_or(false);
+    if allowed && let Some(host) = host {
+        host.capture_ended(&deck_id);
+    }
+    Ok(())
+}
+
+/// An output (or operator) reports it paused the live page's stream during HOLD (`HeldAcks`).
+#[tauri::command]
+fn web_held(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+) -> Result<(), String> {
+    let acks = Arc::clone(&lock_state(&st)?.web_held_acks);
+    acks.ack(&deck_id, window_role(window.label()));
+    Ok(())
+}
+
+/// Opens (or focuses) the Prepare window for `deck_id`. Async so WebView2 window creation runs
+/// off the IPC thread and never deadlocks the UI message loop.
+#[tauri::command]
+async fn web_open_prepare(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+) -> Result<(), String> {
+    let (data_root, quiet, host) = {
+        let guard = lock_state(&st)?;
+        (guard.data_root.clone(), guard.quiet, guard.web.clone())
+    };
+    let label = web::prepare::label_for(&deck_id).ok_or_else(|| "Invalid deck ID.".to_string())?;
+    web::prepare::open(&app, &deck_id, &data_root, quiet, move || {
+        if let Some(host) = host {
+            host.release_interact_owner(&label);
+        }
+    })
+}
+
+/// Drops Interact switches owned by a Prepare window that is reloading or closing (AC-033.48).
+#[tauri::command]
+fn web_prepare_closing(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+) -> Result<(), String> {
+    if window_role(window.label()) != "prepare" {
+        return Ok(());
+    }
+    if let Some(host) = lock_state(&st)?.web.clone() {
+        host.release_interact_owner(window.label());
+    }
+    Ok(())
+}
+
+/// Closes the Prepare window cleanly when its page calls `window.close()` (Done button).
+#[tauri::command]
+fn web_close_prepare(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+) -> Result<(), String> {
+    if window_role(window.label()) != "prepare" {
+        return Ok(());
+    }
+    if let Some(host) = lock_state(&st)?.web.clone() {
+        host.release_interact_owner(window.label());
+    }
+    let _ = window.close();
+    Ok(())
+}
+
+/// Clears all website sign-in data and reloads pages; refused while any web page is on air.
+#[tauri::command]
+async fn web_sign_out(st: State<'_, ManagedState>) -> Result<(), String> {
+    let (host, web_live) = {
+        let guard = lock_state(&st)?;
+        (
+            guard.web.clone(),
+            guard.program["shown"]["web"].is_object(),
+        )
+    };
+    if let Some(host) = host {
+        tauri::async_runtime::spawn_blocking(move || host.sign_out_all())
+            .await
+            .map_err(|e| e.to_string())?
+    } else if web_live {
+        Err(web::SIGN_OUT_LIVE.into())
+    } else {
+        Ok(())
+    }
+}
+
+/// Which outputs count for the ready gate (`{ hdmi, omt }`).
+#[tauri::command]
+fn web_outputs(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let guard = lock_state(&st)?;
+    let (hdmi, omt) = outputs_active(&guard);
+    Ok(json!({ "hdmi": hdmi, "omt": omt }))
+}
+
+/// Reports (or clears) a capture failure on an HDMI or OMT output window.
+#[tauri::command]
+fn web_capture_failed(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    failed: bool,
+) -> Result<(), String> {
+    let role = window_role(window.label());
+    if role != "hdmi" && role != "omt" {
+        return Ok(());
+    }
+    let emit_warnings = {
+        let mut guard = lock_state(&st)?;
+        let active = outputs_active(&guard);
+        let deck = guard.active_decks().into_iter().find(|d| {
+            d.get("id").and_then(Value::as_str) == Some(deck_id.as_str())
+        });
+        let kind = deck
+            .and_then(|d| playback_rs::port::playback_of(d).ok())
+            .filter(|p| p == "native")
+            .map(|_| "slides".to_string())
+            .unwrap_or_else(|| "web".to_string());
+        let next = web_host_rules_rs::port::update_capture_warnings(
+            Value::Array(guard.web_capture_warnings.clone()),
+            Some(role.to_string()),
+            deck_id,
+            failed,
+            json!({ "hdmi": active.0, "omt": active.1 }),
+            Some(kind),
+        )?;
+        if next != guard.web_capture_warnings {
+            guard.web_capture_warnings = next.clone();
+            Some(Value::Array(next))
+        } else {
+            None
+        }
+    };
+    if let Some(w) = emit_warnings {
+        let _ = app.emit("web:captureWarnings", w);
+    }
+    Ok(())
+}
+
+/// Active capture warnings reported by output windows.
+#[tauri::command]
+fn web_capture_warnings(st: State<'_, ManagedState>) -> Result<Value, String> {
+    let guard = lock_state(&st)?;
+    Ok(Value::Array(guard.web_capture_warnings.clone()))
 }
 
 /// What an output shows of a web deck: the helper window's captured frames (`frames`), or the page
@@ -1338,7 +1607,14 @@ fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, 
 }
 
 #[tauri::command]
-fn slideshow_source_id(st: State<'_, ManagedState>, _deck_id: String) -> Result<String, String> {
+fn slideshow_source_id(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    _deck_id: String,
+) -> Result<String, String> {
+    if window_role(window.label()) == "prepare" {
+        return Err("This window cannot read the slide show capture.".into());
+    }
     let guard = lock_state(&st)?;
     Ok(guard
         .ppt
@@ -1682,6 +1958,15 @@ pub fn run() {
             web_set_interact,
             web_home,
             web_frame,
+            web_ended,
+            web_held,
+            web_open_prepare,
+            web_prepare_closing,
+            web_close_prepare,
+            web_sign_out,
+            web_outputs,
+            web_capture_failed,
+            web_capture_warnings,
             web_deck_url,
             web_stream,
             web_nav_states,
@@ -1810,6 +2095,7 @@ pub fn run() {
             main_win.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     popout::close_all(&app_for_popouts);
+                    web::prepare::close_all(&app_for_popouts);
                 }
             });
             if quiet_operator {

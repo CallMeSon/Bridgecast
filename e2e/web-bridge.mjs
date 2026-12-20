@@ -98,6 +98,66 @@ async function main() {
     await win.evaluate((d) => window.api.setWebInteract(d, false), deck.id)
     check((await send()) === false, 'Interact off again: input is refused')
 
+    // Outputs and capture warnings IPC.
+    const outs = await win.evaluate(() => window.api.webOutputs())
+    check(outs.hdmi === false && outs.omt === false, 'webOutputs reports no active outputs')
+    const warns = await win.evaluate(() => window.api.webCaptureWarnings())
+    check(Array.isArray(warns) && warns.length === 0, 'webCaptureWarnings starts empty')
+
+    // Prepare window: opens once, drives only its own deck, never opens the ready gate,
+    // and drops Interact when closed.
+    const deck2 = await win.evaluate(([e, u]) => window.api.addWebDeck(e, u), [
+      eventId,
+      `${base}/second`
+    ])
+    await waitFor(async () => (await web())[deck2.id]?.status === 'loading', 'second page loading')
+    await win.evaluate((d) => window.api.openPrepare(d), deck.id)
+    const prep = await waitFor(
+      async () =>
+        app.windows().find((p) => p.url().includes(`#/prepare?deck=${encodeURIComponent(deck.id)}`)),
+      'Prepare window opened'
+    )
+    await prep.waitForSelector('.prepare')
+    check(true, 'Prepare window opened for the web deck')
+    await win.evaluate((d) => window.api.openPrepare(d), deck.id)
+    await sleep(200)
+    const prepCount = app
+      .windows()
+      .filter((p) => p.url().includes(`#/prepare?deck=${encodeURIComponent(deck.id)}`)).length
+    check(prepCount === 1, 'opening Prepare again reuses the existing window')
+    await prep.evaluate((d) => window.api.webFrame(d), deck2.id)
+    await sleep(200)
+    check((await web())[deck2.id]?.status === 'loading', 'Prepare window never opens the ready gate')
+    check(
+      (await prep.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])) === false,
+      'Prepare input refused on air while Interact is off'
+    )
+    await prep.evaluate((d) => window.api.setWebInteract(d, true), deck.id)
+    check(
+      (await prep.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])) === true,
+      'Prepare input accepted on air while Interact is on'
+    )
+    check(
+      (await prep.evaluate(([d, i]) => window.api.webInput(d, i), [deck2.id, click])) === false,
+      'Prepare window cannot send input to another web deck'
+    )
+    await app.closeWindowOf(prep.url())
+    await waitFor(async () => (await send()) === false, 'closing Prepare drops Interact')
+    check((await send()) === false, 'closing Prepare drops Interact')
+
+    // Sign out is refused while a web page is on air.
+    const signOutErr = await win.evaluate(() =>
+      window.api.signOutWeb().then(
+        () => null,
+        (e) => (e instanceof Error ? e.message : String(e))
+      )
+    )
+    check(
+      typeof signOutErr === 'string' &&
+        signOutErr.endsWith('Take another deck first, then sign out.'),
+      'Sign out refused while a web page is on air'
+    )
+
     // Navigate while live: the helper gets the new address (no real page to render).
     await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [deck.id, `${base}/other`])
 
@@ -122,6 +182,12 @@ async function main() {
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready again')
     st = await dispatch({ type: 'resumeWeb' })
     check(st.webHold === false && st.shown?.web?.deckId === deck.id, 'Resume web ends HOLD')
+
+    // Off air: Sign out succeeds.
+    st = await dispatch({ type: 'offAir' })
+    check(!st.shown, 'off air before sign out')
+    await win.evaluate(() => window.api.signOutWeb())
+    check(true, 'Sign out succeeds when no web page is on air')
   } finally {
     await app.close().catch(() => undefined)
   }

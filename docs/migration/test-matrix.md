@@ -31,7 +31,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 | Metric | Count |
 | --- | ---: |
-| Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 32 |
+| Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 34 |
 | Suites moved onto `e2e/driver/` | 11 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `web-bridge.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
 | Automated ACs (`[auto]`) | 393 (304 in moved suites, 304 passing on Tauri) |
@@ -68,7 +68,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 ---
 
-## 1. All E2E Suites (32 runnable suites + 5 shared helpers)
+## 1. All E2E Suites (34 runnable suites + 5 shared helpers)
 
 | Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | What is missing on Tauri |
 | --- | --- | --- | --- | --- | ---: | --- |
@@ -76,6 +76,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/clicker.mjs` | Local Windows (`test:e2e:all`) | Moved | Pass (local Windows) | Pass (23/23 ok, fake key hook and recorded shortcuts; the real key-bridge.exe answers ping in a Rust test) | 0 | — |
 | `e2e/display-mode.mjs` | Manual / diagnostic | Electron only | Manual (Windows) | Not moved | 0 | OS display mode / Extend vs Duplicate detection & HDMI placement |
 | `e2e/dock.mjs` | Blocked (#17) | Electron only | Blocked (#17, flaky) | Not moved | 0 | Window resize hooks, library/event persistence across reloads |
+| `e2e/editor-real.mjs` | Other | Electron only | Unknown | Not moved | 0 | Not yet classified |
 | `e2e/import-lag.mjs` | Manual / perf | Electron only | Manual | Not moved | 0 | Import queue background worker & live responsiveness under import |
 | `e2e/journey-show.mjs` | Local Windows (`test:e2e:all`, real media) | Electron only | Pass (local Windows) | Not moved | 0 | Full PPT/PDF/video/image/KV import queue, HDMI + OMT outputs, native slideshow, real media playback |
 | `e2e/layout.mjs` | Blocked (#15) | Electron only | Blocked (#15) | Not moved | 0 | Event creation, PDF/video/web deck import, KV upload, deck rename, window resize sweep |
@@ -101,6 +102,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/web-bridge-canvas-real.mjs` | Manual / real WebView2 helper (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Real `web-bridge.exe` oversized canvas capture + interact coordinate mapping |
 | `e2e/web-bridge-real.mjs` | Manual / real WebView2 helper (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Real `web-bridge.exe` run: the Rust backend, supervisor, window capture and sound pipe are in code and tested against a stand-in helper; no real WebView2 run yet |
 | `e2e/web-bridge.mjs` | CI gate | Moved | Pass (CI) | Pass (fake page helper only) | 6 | Real `web-bridge.exe` run (WebView2 window, capture, sound); the suite itself uses the fake helper on both backends |
+| `e2e/web-engine-real.mjs` | Other | Electron only | Unknown | Not moved | 0 | Not yet classified |
 | `e2e/web-linux-real.mjs` | Manual / Linux Chrome helper | Electron only | Manual (Linux) | Not moved (Windows-first) | 0 | Linux Chrome helper (`web-bridge-linux`) — deferred past Windows phase 1 |
 | `e2e/web-regression.mjs` | Manual / web regression | Electron only | Manual | Not moved | 0 | WebHost lifecycle, capture fallback & HOLD regressions |
 | `e2e/web.mjs` | CI gate | Electron only | Pass (CI) | Not moved | 89 | WebHost, web deck CRUD, Prepare window, HOLD/reload/nav, zoom/interact, web capture & audio |

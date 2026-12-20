@@ -87,6 +87,11 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     }
   }, [source, id])
 
+  // Acknowledge HOLD once paused so main can proceed with Reload / Back / Forward / Navigate.
+  useEffect(() => {
+    if (paused) latest.current.onPaused?.()
+  }, [paused])
+
   const markReady = (): void => {
     if (!readyRef.current) {
       readyRef.current = true

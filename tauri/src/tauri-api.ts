@@ -122,6 +122,18 @@ function installPopoutCloseSync(): void {
 
 export function installTauriApi(): void {
   installPopoutCloseSync()
+  // Prepare window: WebView2's `window.close()` closes the JS page but leaves the native window,
+  // and navigation/reload must drop any Interact switch owned by this Prepare window (AC-033.48).
+  if (window.location.hash.startsWith('#/prepare')) {
+    const release = (): void => {
+      void rawInvoke('web_prepare_closing').catch(noop)
+    }
+    window.addEventListener('beforeunload', release)
+    window.addEventListener('pagehide', release)
+    window.close = () => {
+      void rawInvoke('web_close_prepare').catch(noop)
+    }
+  }
   // WebView2 on http://tauri.localhost returns privacy-redacted audiooutput entries with
   // deviceId === '' before mic permission; '' collides with the picker's "Default" / "Same as
   // output device" option. Filter those placeholders out without altering Electron.
@@ -237,10 +249,10 @@ export function installTauriApi(): void {
     setWebInteract: (deckId, on) => invoke('web_set_interact', { deckId, on }),
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
     webFrame: (deckId) => invoke('web_frame', { deckId }),
-    webEnded: async () => undefined,
-    webHeld: async () => undefined,
-    openPrepare: async () => undefined,
-    signOutWeb: async () => undefined,
+    webEnded: (deckId) => invoke('web_ended', { deckId }),
+    webHeld: (deckId) => invoke('web_held', { deckId }),
+    openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),
+    signOutWeb: () => invoke('web_sign_out'),
     webChromeStatus: async () => ({
       enabled: false,
       available: false,
@@ -268,11 +280,11 @@ export function installTauriApi(): void {
     onWebChromeStatus: noopUnsub,
     webStatuses: () => invoke('web_statuses'),
     onWebStatus: (cb) => subscribe('web:status', cb),
-    webOutputs: async () => ({ hdmi: false, omt: false }),
-    onWebOutputs: noopUnsub,
-    webCaptureFailed: async () => undefined,
-    webCaptureWarnings: async () => [],
-    onWebCaptureWarnings: noopUnsub,
+    webOutputs: () => invoke('web_outputs'),
+    onWebOutputs: (cb) => subscribe('web:outputs', cb),
+    webCaptureFailed: (deckId, failed) => invoke('web_capture_failed', { deckId, failed }),
+    webCaptureWarnings: () => invoke('web_capture_warnings'),
+    onWebCaptureWarnings: (cb) => subscribe('web:captureWarnings', cb),
 
     // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
     slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
