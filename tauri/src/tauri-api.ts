@@ -206,17 +206,13 @@ export function installTauriApi(): void {
     setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
     onClickerStatus: (cb) => subscribe('clicker:status', cb),
 
-    // Web decks (ported in phase 1 step 3)
-    addWebDeck: async () => {
-      throw new Error('Web decks are not yet ported to Tauri')
-    },
-    setWebUrl: async () => {
-      throw new Error('Web decks are not yet ported to Tauri')
-    },
-    reloadWeb: async () => undefined,
-    navWeb: async () => undefined,
-    stopWeb: async () => undefined,
-    homeWeb: async () => undefined,
+    // Web decks: the operator rules run in the core; no real page backend yet (see web/mod.rs).
+    addWebDeck: (eventId, url, name) => invoke('web_add', { eventId, url, name }),
+    setWebUrl: (deckId, url) => invoke('web_set_url', { deckId, url }),
+    reloadWeb: (deckId) => invoke('web_reload', { deckId }),
+    navWeb: (deckId, dir) => invoke('web_nav', { deckId, dir }),
+    stopWeb: (deckId) => invoke('web_stop', { deckId }),
+    homeWeb: (deckId) => invoke('web_home', { deckId }),
     setWebZoom: async () => {
       throw new Error('Web decks are not yet ported to Tauri')
     },
@@ -225,7 +221,7 @@ export function installTauriApi(): void {
     webInput: async () => false,
     setWebInteract: async () => undefined,
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
-    webFrame: async () => undefined,
+    webFrame: (deckId) => invoke('web_frame', { deckId }),
     webEnded: async () => undefined,
     webHeld: async () => undefined,
     openPrepare: async () => undefined,

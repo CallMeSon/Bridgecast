@@ -10,7 +10,7 @@ import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const tmpDirs = []
@@ -36,7 +36,7 @@ const base = `http://127.0.0.1:${server.address().port}`
 
 async function main() {
   const userData = mkTmp('ppt-share-web-bridge-')
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: mkTmp('ppt-share-web-bridge-dump-'),
@@ -54,8 +54,8 @@ async function main() {
       await win.evaluate((x) => window.api.dispatch(x), a)
       return (await session()).state
     }
-    const web = () => app.evaluate(() => globalThis.__pptWeb)
-    const engine = () => app.evaluate(() => globalThis.__pptWebEngine)
+    const web = () => app.getWebDebug()
+    const engine = () => app.getWebEngine()
     async function waitFor(pred, what, timeout = 20_000) {
       const end = Date.now() + timeout
       let last = null
@@ -83,7 +83,7 @@ async function main() {
     check(deck.source === 'web', 'web deck added')
 
     await waitFor(async () => (await web())[deck.id]?.status === 'loading', 'page loading')
-    await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deck.id)
+    await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready')
 
     let st = await dispatch({ type: 'selectDeck', deckId: deck.id })
@@ -93,7 +93,7 @@ async function main() {
     await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [deck.id, `${base}/other`])
 
     // Kill the fake helper: main holds, restarts it and reopens the page.
-    await app.evaluate(() => globalThis.__pptWebEngine.kill())
+    await app.killWebEngine()
     st = await waitFor(
       async () => ((await session()).state.webHold ? (await session()).state : null),
       'HOLD after the helper died'
@@ -109,7 +109,7 @@ async function main() {
     const again = await engine()
     check(again.ready === true, 'the supervisor restarted the helper')
 
-    await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deck.id)
+    await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready again')
     st = await dispatch({ type: 'resumeWeb' })
     check(st.webHold === false && st.shown?.web?.deckId === deck.id, 'Resume web ends HOLD')

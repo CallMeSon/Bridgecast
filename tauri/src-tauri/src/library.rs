@@ -1503,6 +1503,66 @@ impl Library {
         }
         res
     }
+
+    /// A web deck: one placeholder picture (replaced by a snapshot of the page once it loads)
+    /// and the address. `url` must already be cleaned (`sanitize_web_url`).
+    pub fn add_web_deck(
+        &mut self,
+        event_id: &str,
+        name: &str,
+        url: &str,
+        width: i64,
+        height: i64,
+        placeholder_png: &[u8],
+    ) -> Result<Value, String> {
+        let _ = self.find_event_idx(event_id)?;
+        let id = Uuid::new_v4().to_string();
+        let dir = self.deck_dir(&id)?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let res = (|| -> Result<Value, String> {
+            let file = slide_name(0, "png");
+            fs::write(dir.join(&file), placeholder_png).map_err(|e| e.to_string())?;
+            let deck = json!({
+                "id": id,
+                "name": name,
+                "source": "web",
+                "width": width,
+                "height": height,
+                "slides": [{ "file": file, "notes": "" }],
+                "web": { "url": url },
+                "eventId": event_id
+            });
+            self.write_deck(&deck)?;
+            let ev_idx = self.find_event_idx(event_id)?;
+            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                ids.push(Value::String(id.clone()));
+            }
+            if let Err(e) = self.save_events() {
+                if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                    ids.retain(|x| x.as_str() != Some(id.as_str()));
+                }
+                return Err(e);
+            }
+            Ok(deck)
+        })();
+        if res.is_err() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        res
+    }
+
+    /// Saves a new address of a web deck. `url` must already be cleaned.
+    pub fn set_web_url(&mut self, deck_id: &str, url: &str) -> Result<Value, String> {
+        let mut deck = self.get_deck(deck_id)?;
+        if deck.get("source").and_then(Value::as_str) != Some("web") {
+            return Err("This deck is not a web page. Choose a web deck from the list.".into());
+        }
+        let mut web = deck.get("web").cloned().unwrap_or_else(|| json!({}));
+        web["url"] = Value::String(url.to_string());
+        deck["web"] = web;
+        self.write_deck(&deck)?;
+        Ok(deck)
+    }
 }
 
 #[cfg(test)]
