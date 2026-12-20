@@ -293,6 +293,25 @@ export async function launchElectronDriver(options = {}) {
       }))
     },
 
+    /** Web host page state per deck (`__pptWeb`, only under PPT_OUTPUT_DUMP). */
+    async getWebDebug() {
+      return app.evaluate(() => globalThis.__pptWeb)
+    },
+
+    /** The fake page helper: `{ ready }`. */
+    async getWebEngine() {
+      return app.evaluate(() => globalThis.__pptWebEngine)
+    },
+
+    async killWebEngine() {
+      await app.evaluate(() => globalThis.__pptWebEngine.kill())
+    },
+
+    /** An output reports the first captured frame of the deck's page (no capture under test). */
+    async webFrame(deckId) {
+      await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deckId)
+    },
+
     /** The network output's debug snapshot (`__pptOmt`, only under PPT_OUTPUT_DUMP). */
     async getOmtDebug() {
       return app.evaluate(() => globalThis.__pptOmt)

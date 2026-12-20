@@ -31,7 +31,8 @@ export const MOVED_SUITES = [
   'clicker',
   'native',
   'update',
-  'popout'
+  'popout',
+  'web-bridge'
 ]
 
 function main() {

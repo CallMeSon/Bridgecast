@@ -77,6 +77,9 @@ pub struct AppState {
     pub slideshow: Option<SlideShowHandle>,
     /// The in-memory engine behind `slideshow` (tests only).
     pub engine_fake: Option<FakeEngine>,
+    /// The web page host (ready gate and HOLD); `None` = no page backend, so a web deck never
+    /// becomes ready and never goes on air.
+    pub web: Option<Arc<crate::web::WebHost>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
     pub ppt: Option<PptBridge>,
@@ -118,6 +121,7 @@ impl AppState {
             clicker: None,
             slideshow: None,
             engine_fake: None,
+            web: None,
             updater: None,
             ppt: None,
             ppt_status: json!({
@@ -360,6 +364,35 @@ impl AppState {
             shown["step"] = json!(0);
             next["shown"] = shown;
         }
+        // Ready gate: a web page goes on air only once it is loaded and a frame was captured.
+        let web_ready = |id: &str| self.web.as_ref().is_some_and(|w| w.ready(id));
+        let web_id = next["shown"]["web"]["deckId"].as_str().map(ToString::to_string);
+        if let Some(id) = &web_id {
+            let hidden = |s: &Value| {
+                s["black"].as_bool() == Some(true)
+                    || program_rs::port::kv_on_air(s.clone()).unwrap_or(false)
+            };
+            let cur = &self.program;
+            // A take of a page that is not ready is refused. K or B going off would show the
+            // page again: only when it is ready. Unfreeze keeps the same `shown`: refused until
+            // the page is ready, the output stays frozen.
+            let refused = (next["shown"] != cur["shown"] && !web_ready(id))
+                || (hidden(cur) && !hidden(&next) && !web_ready(id))
+                || (cur["frozen"].as_bool() == Some(true)
+                    && next["frozen"].as_bool() != Some(true)
+                    && !hidden(&next)
+                    && !web_ready(id));
+            if refused {
+                return Ok((self.program.clone(), false, None));
+            }
+        }
+        // Resume web only once the page has recovered.
+        if action_type == "resumeWeb"
+            && let Some(held) = self.program["shown"]["web"]["deckId"].as_str()
+            && !web_ready(held)
+        {
+            return Ok((self.program.clone(), false, None));
+        }
         if let Some(aa) = next.get("autoAdvance").and_then(Value::as_bool)
             && aa != self.settings.auto_advance()
         {
@@ -367,6 +400,17 @@ impl AppState {
         }
         let normalized = self.apply_air(next);
         Ok(self.commit(normalized))
+    }
+
+    /// HOLD: the live web page failed; the output keeps its last good frame. Only the web host
+    /// sets it, and only while a web deck is on air; it never ends by itself.
+    pub fn set_web_hold(&mut self, on: bool) -> (Value, bool, Option<String>) {
+        if on && self.program["shown"]["web"].is_null() {
+            return (self.program.clone(), false, None);
+        }
+        let mut next = self.program.clone();
+        next["webHold"] = Value::Bool(on);
+        self.commit(next)
     }
 
     pub fn set_event(&mut self, event_id: &str) -> Result<(Value, bool, Option<String>), String> {

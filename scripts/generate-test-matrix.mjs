@@ -48,8 +48,9 @@ const SUITE_META = {
   'web-bridge': {
     group: 'CI gate',
     electron: 'Pass (CI)',
-    tauri: 'Not moved',
-    missing: 'WebEngineSupervisor, FakeWebEngine hook, web-bridge.exe integration in Rust core'
+    tauri: 'Pass (fake page helper only)',
+    missing:
+      'Real `web-bridge.exe` page backend (WebView2 window, capture, sound); the suite itself uses the fake helper on both backends'
   },
   native: {
     group: 'CI gate',
@@ -224,7 +225,7 @@ const AREA_TAURI_GAP = {
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3)',
   'web-decks':
-    'WebHost, `web-bridge.exe` supervision, Prepare window, HOLD & interact pending (step 3)',
+    'Web deck add and address, ready gate, HOLD and helper restart run over a fake page helper; the real `web-bridge.exe` backend, Prepare window, capture and interact pending (step 3)',
   events:
     'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired',
   workspace:
@@ -244,7 +245,8 @@ const TAURI_PASSING_SUITES = new Set([
   'preview',
   'native',
   'update',
-  'popout'
+  'popout',
+  'web-bridge'
 ])
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
@@ -570,7 +572,7 @@ out.push(
   '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) â€” PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Left: `PowerPointEngine` over `ppt-bridge.exe` (window capture into the output layer, placement, sound pipe and PowerPoint volume control) and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.'
 )
 out.push(
-  '4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.'
+  '4. **Web decks (`src/main/web/`, `src/shared/web.ts`) — PARTLY DONE in step 3 PR 6 (`src-tauri/src/web/`: add deck and address, ready gate and HOLD in `AppState`, status broadcast, helper restart and reopen, over a fake page helper; `web-bridge.mjs` passes on Tauri):** Left: `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, Next/Prev forwarded as a key, zoom/interact, snapshots, `web.mjs`.'
 )
 out.push(
   '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) — pop-outs DONE in step 3 PR 5 (`src-tauri/src/popout.rs`, `popout.html`, `popout.mjs` on Tauri: 171 ok, 1 check fails the same way on Electron); updater state machine DONE in PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out window background colour, relaunch restore of pop-outs (needs `--show-windows`), and a real update engine.'

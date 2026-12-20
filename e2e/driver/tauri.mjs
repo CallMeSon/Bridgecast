@@ -544,6 +544,22 @@ export async function launchTauriDriver(options = {}) {
       return ctrlJson('GET', '/e2e/omt')
     },
 
+    async getWebDebug() {
+      return ctrlJson('GET', '/e2e/web')
+    },
+
+    async getWebEngine() {
+      return ctrlJson('GET', '/e2e/web-engine')
+    },
+
+    async killWebEngine() {
+      await ctrlJson('POST', '/e2e/web-engine-kill', {})
+    },
+
+    async webFrame(deckId) {
+      await ctrlJson('POST', '/e2e/web-frame', { deckId })
+    },
+
     async getNetDebug() {
       return ctrlJson('GET', '/e2e/net')
     },

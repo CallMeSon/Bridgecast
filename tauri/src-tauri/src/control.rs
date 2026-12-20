@@ -698,6 +698,36 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        ("GET", "/e2e/web") => {
+            let web = state.lock().ok().and_then(|st| st.web.clone());
+            match web {
+                Some(w) => write_json(&mut stream, "200 OK", &w.debug()),
+                None => write_json(&mut stream, "200 OK", &Value::Null),
+            }
+        }
+        ("GET", "/e2e/web-engine") => {
+            let web = state.lock().ok().and_then(|st| st.web.clone());
+            match web {
+                Some(w) => write_json(&mut stream, "200 OK", &w.engine_info()),
+                None => write_json(&mut stream, "200 OK", &Value::Null),
+            }
+        }
+        ("POST", "/e2e/web-engine-kill") => {
+            if let Some(w) = state.lock().ok().and_then(|st| st.web.clone()) {
+                w.kill_engine();
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
+        ("POST", "/e2e/web-frame") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            if let (Some(w), Some(id)) = (
+                state.lock().ok().and_then(|st| st.web.clone()),
+                body.get("deckId").and_then(Value::as_str),
+            ) {
+                w.frame_seen(id);
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("GET", "/e2e/engine") => {
             // Like `globalThis.__pptEngine` of the Electron app.
             let fake = state.lock().ok().and_then(|st| st.engine_fake.clone());

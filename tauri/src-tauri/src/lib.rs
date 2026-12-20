@@ -17,6 +17,7 @@ mod settings;
 mod slideshow;
 mod state;
 mod updater;
+mod web;
 
 use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
@@ -67,6 +68,16 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     }
 }
 
+/// Keeps one page per web deck of the open event (and the page on air) open.
+pub fn sync_web(st: &mut AppState) {
+    let Some(web) = st.web.clone() else { return };
+    let decks = st.active_decks();
+    let shown = st.program["shown"]["web"]["deckId"]
+        .as_str()
+        .map(ToString::to_string);
+    web.sync(&decks, shown.as_deref());
+}
+
 pub fn emit_state_and_outputs(
     app: &AppHandle,
     st: &mut AppState,
@@ -74,6 +85,7 @@ pub fn emit_state_and_outputs(
     changed: bool,
     new_owner: Option<String>,
 ) -> Option<hdmi::ReconcileOutcome> {
+    sync_web(st);
     if !changed {
         return None;
     }
@@ -957,6 +969,11 @@ fn web_source_id(deck_id: String) -> Value {
 #[tauri::command]
 fn web_statuses(st: State<'_, ManagedState>) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
+    if let Some(web) = &guard.web {
+        return Ok(Value::Array(
+            web.statuses().iter().map(web::PageStatus::to_value).collect(),
+        ));
+    }
     let decks = guard.active_decks();
     let statuses: Vec<Value> = decks
         .iter()
@@ -969,6 +986,139 @@ fn web_statuses(st: State<'_, ManagedState>) -> Result<Value, String> {
         })
         .collect();
     Ok(Value::Array(statuses))
+}
+
+/// An address a web deck may take (`sanitizeWebUrl`): the cleaned address, or the reason.
+fn clean_web_url(input: &str) -> Result<String, String> {
+    let clean = web_rs::port::sanitize_web_url(input.to_string())?;
+    match clean.get("url").and_then(Value::as_str) {
+        Some(url) => Ok(url.to_string()),
+        None => Err(clean
+            .get("error")
+            .and_then(Value::as_str)
+            .unwrap_or("Enter a web address.")
+            .to_string()),
+    }
+}
+
+/// A black PNG at the canvas size: a new web deck's first picture until its page has loaded.
+fn black_png(width: i64, height: i64) -> Result<Vec<u8>, String> {
+    let (w, h) = (width.clamp(1, 8192) as u32, height.clamp(1, 8192) as u32);
+    let img = image::RgbaImage::from_pixel(w, h, image::Rgba([0, 0, 0, 255]));
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
+#[tauri::command]
+fn web_add(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    event_id: String,
+    url: String,
+    name: Option<String>,
+) -> Result<Value, String> {
+    let url = clean_web_url(&url)?;
+    let given = name.unwrap_or_default();
+    let given = given.trim();
+    let mut guard = lock_state(&st)?;
+    let width = guard.program["canvas"]["width"].as_i64().unwrap_or(1920);
+    let height = guard.program["canvas"]["height"].as_i64().unwrap_or(1080);
+    let png = black_png(width, height)?;
+    let name = if given.is_empty() {
+        web_rs::port::web_domain(url.clone())?
+    } else {
+        given.chars().take(120).collect()
+    };
+    let deck = guard
+        .lib
+        .add_web_deck(&event_id, &name, &url, width, height, &png)?;
+    let (prog, changed, new_owner) = guard.refresh();
+    emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+    Ok(deck)
+}
+
+/// The page host and the shared state, for the commands that wait on a page.
+fn web_host(st: &State<'_, ManagedState>) -> Result<Arc<web::WebHost>, String> {
+    lock_state(st)?
+        .web
+        .clone()
+        .ok_or_else(|| "The web page is not open. Reload the deck, then try again.".to_string())
+}
+
+#[tauri::command]
+async fn web_set_url(
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    url: String,
+) -> Result<Value, String> {
+    let url = clean_web_url(&url)?;
+    let (deck, host) = {
+        let mut guard = lock_state(&st)?;
+        (guard.lib.set_web_url(&deck_id, &url)?, guard.web.clone())
+    };
+    if let Some(host) = host {
+        // No page open (a deck of another event): it loads the new address when its event opens.
+        let _ = tauri::async_runtime::spawn_blocking(move || host.navigate(&deck_id, &url)).await;
+    }
+    Ok(deck)
+}
+
+#[tauri::command]
+async fn web_reload(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    let host = web_host(&st)?;
+    tauri::async_runtime::spawn_blocking(move || host.reload(&deck_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn web_nav(
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    dir: String,
+) -> Result<(), String> {
+    if dir != "back" && dir != "forward" {
+        return Err("The navigation is not valid. Use Back or Forward.".into());
+    }
+    // The fake page has no history: nothing to go back or forward to.
+    web_host(&st)?.stop(&deck_id)
+}
+
+#[tauri::command]
+fn web_stop(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    web_host(&st)?.stop(&deck_id)
+}
+
+#[tauri::command]
+async fn web_home(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    let (host, url) = {
+        let mut guard = lock_state(&st)?;
+        let url = guard
+            .lib
+            .get_deck(&deck_id)?
+            .get("web")
+            .and_then(|w| w.get("url"))
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        (guard.web.clone(), url)
+    };
+    let (Some(host), Some(url)) = (host, url) else {
+        return Err("The web page is not open. Reload the deck, then try again.".into());
+    };
+    tauri::async_runtime::spawn_blocking(move || host.navigate(&deck_id, &url))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// An output received a captured frame of the page (ready gate).
+#[tauri::command]
+fn web_frame(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    if let Some(host) = lock_state(&st)?.web.clone() {
+        host.frame_seen(&deck_id);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -1253,6 +1403,13 @@ pub fn run() {
             network_set_content_only,
             web_source_id,
             web_statuses,
+            web_add,
+            web_set_url,
+            web_reload,
+            web_nav,
+            web_stop,
+            web_home,
+            web_frame,
             web_deck_url,
             slideshow_source_id,
             slideshow_stream_url,
@@ -1314,6 +1471,13 @@ pub fn run() {
                     guard.engine_fake = spawned.fake;
                 }
                 spawned.handle.sync();
+            }
+
+            if let Some(host) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
+                && let Ok(mut guard) = state_for_setup.lock()
+            {
+                guard.web = Some(host);
+                sync_web(&mut guard);
             }
 
             let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
@@ -1387,6 +1551,9 @@ pub fn run() {
                     guard.ppt = None;
                     if let Some(u) = &guard.updater {
                         u.prepare_quit();
+                    }
+                    if let Some(w) = &guard.web {
+                        w.shutdown();
                     }
                     (guard.net.clone(), guard.clicker.clone(), guard.slideshow.clone())
                 });
