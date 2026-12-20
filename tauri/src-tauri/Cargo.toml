@@ -35,6 +35,8 @@ clicker-rs = { path = "../crates/clicker-rs", default-features = false }
 update-rs = { path = "../crates/update-rs", default-features = false }
 walk-rs = { path = "../crates/walk-rs", default-features = false }
 playback-rs = { path = "../crates/playback-rs", default-features = false }
+audio-pipe-rs = { path = "../crates/audio-pipe-rs", default-features = false }
+park-rs = { path = "../crates/park-rs", default-features = false }
 popout-rs = { path = "../crates/popout-rs", default-features = false }
 web-rs = { path = "../crates/web-rs", default-features = false }
 tauri-plugin-global-shortcut = "2"
@@ -52,6 +54,7 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
+  "Win32_System_IO",
   "Win32_System_WinRT",
   "Win32_System_WinRT_Direct3D11",
   "Win32_System_WinRT_Graphics_Capture",

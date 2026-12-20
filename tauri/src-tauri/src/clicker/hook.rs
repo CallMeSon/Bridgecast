@@ -104,7 +104,7 @@ impl KeyHook for HelperKeyHook {
 
     fn stop(&mut self) {
         // The OS removes the hook with the process, also when the helper is stuck.
-        if let Some(mut h) = self.helper.take() {
+        if let Some(h) = self.helper.take() {
             h.kill_now();
         }
     }

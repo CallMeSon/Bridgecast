@@ -749,6 +749,23 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 &json!({ "fake": fake.is_some(), "helperError": null, "opens": opens }),
             );
         }
+        ("GET", "/e2e/powerpoint") => {
+            // The real engine's level, route and sound blocks sent to the windows.
+            let pp = state.lock().ok().and_then(|st| st.powerpoint.clone());
+            let body = pp.map_or_else(
+                || json!({ "real": false }),
+                |p| {
+                    let mut d = p.engine.debug();
+                    d["real"] = json!(true);
+                    d["pcmBlocks"] = json!(p.sound.fanout().posted());
+                    d["pcmWindows"] = json!(p.sound.fanout().len());
+                    d["note"] = json!(p.sound.note());
+                    d["route"] = json!(p.sound.route_mode());
+                    d
+                },
+            );
+            write_json(&mut stream, "200 OK", &body);
+        }
         ("POST", "/e2e/engine-crash") => {
             // The engine dies; the restart opens the slide show again after `reopenMs`.
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));

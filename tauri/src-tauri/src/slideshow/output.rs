@@ -2,7 +2,10 @@
 //! broadcast (the `createSlideShow` part of `src/main/index.ts`).
 
 use super::fake::FakeEngine;
+use super::frames::FrameHub;
 use super::manager::{ManagerDeps, SlideShowHandle, Snapshot, Timing};
+use super::powerpoint::{EngineOptions, Layout, PowerPointEngine};
+use super::sound::{AudioReport, SlideSound};
 use super::{Size, SlideShowEngine};
 use crate::state::AppState;
 use serde_json::{Value, json};
@@ -15,12 +18,18 @@ struct RealDeps {
     handle: OnceLock<SlideShowHandle>,
     last_status: Mutex<String>,
     engine_name: &'static str,
+    /// The real engine: its start failure shows in the status until a later open works.
+    engine: OnceLock<Arc<PowerPointEngine>>,
 }
 
 impl RealDeps {
     fn status(&self, decks: &[Value]) -> Value {
         match self.handle.get() {
-            Some(h) => h.status(decks, None, self.engine_name),
+            Some(h) => h.status(
+                decks,
+                self.engine.get().and_then(|e| e.helper_error()),
+                self.engine_name,
+            ),
             None => default_status(),
         }
     }
@@ -62,7 +71,9 @@ impl ManagerDeps for RealDeps {
 
     fn dispatch(&self, action: Value) {
         let out = {
-            let Ok(mut st) = self.state.lock() else { return };
+            let Ok(mut st) = self.state.lock() else {
+                return;
+            };
             let Ok((prog, changed, new_owner)) = st.dispatch(action) else {
                 return;
             };
@@ -85,20 +96,16 @@ impl ManagerDeps for RealDeps {
     }
 
     fn screen_size(&self) -> Size {
-        self.app
-            .primary_monitor()
-            .ok()
-            .flatten()
-            .map_or(
-                Size {
-                    width: 1920,
-                    height: 1080,
-                },
-                |m| Size {
-                    width: i64::from(m.size().width),
-                    height: i64::from(m.size().height),
-                },
-            )
+        self.app.primary_monitor().ok().flatten().map_or(
+            Size {
+                width: 1920,
+                height: 1080,
+            },
+            |m| Size {
+                width: i64::from(m.size().width),
+                height: i64::from(m.size().height),
+            },
+        )
     }
 
     fn status_changed(&self) {
@@ -121,39 +128,161 @@ impl ManagerDeps for RealDeps {
     }
 }
 
-/// What `spawn` made: the manager, and the fake engine when a test asked for it.
+/// The real PowerPoint: its engine, the sound of its slides and the pictures of its shows.
+pub struct PowerPoint {
+    pub engine: Arc<PowerPointEngine>,
+    pub sound: Arc<SlideSound>,
+    pub frames: Arc<FrameHub>,
+}
+
+/// What `spawn` made: the manager, the fake engine when a test asked for it, or the real PowerPoint.
 pub struct Spawned {
     pub handle: SlideShowHandle,
     pub fake: Option<FakeEngine>,
+    pub powerpoint: Option<Arc<PowerPoint>>,
 }
 
-/// Starts the slideshow manager. Only the in-memory FakeEngine exists yet: it stands in under
-/// test (`PPT_OUTPUT_DUMP` + `PPT_ENGINE_FAKE=1`); without it no slide show is ever opened and
-/// native decks play as images (never black, never desktop).
+/// Where the show window and its parked mirror go: left of every display, so neither is ever on a
+/// screen or under the mouse pointer. The mirror is the one that is captured.
+fn layout_for(app: &AppHandle, canvas: Size) -> Layout {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let displays: Vec<(i64, i64)> = monitors
+        .iter()
+        .map(|m| (i64::from(m.position().x), i64::from(m.position().y)))
+        .collect();
+    let mirror = park_at(&displays, canvas.width);
+    let scale = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map_or(1.0, |m| m.scale_factor());
+    Layout {
+        dpi: scale * 96.0,
+        show: (mirror.0 - canvas.width - 200, mirror.1),
+        mirror,
+    }
+}
+
+/// An off-screen parking spot: left of all displays with a 200 px gap (`park-rs`, gated).
+pub fn park_at(displays: &[(i64, i64)], width: i64) -> (i64, i64) {
+    let displays: Vec<Value> = displays
+        .iter()
+        .map(|(x, y)| json!({ "x": x, "y": y }))
+        .collect();
+    let at = park_rs::port::park_at(displays, width as f64).unwrap_or(Value::Null);
+    let n = |k: &str| at[k].as_f64().unwrap_or(0.0) as i64;
+    (n("x"), n("y"))
+}
+
+fn spawn_real(
+    app: &AppHandle,
+    deps: &Arc<RealDeps>,
+) -> Option<(Arc<PowerPoint>, Arc<dyn SlideShowEngine>)> {
+    let exe = crate::ppt::find_helper_exe("ppt-bridge", "ppt-bridge.exe")
+        .unwrap_or_else(|| "ppt-bridge.exe".into());
+    let frames = FrameHub::start().ok()?;
+
+    // The sound and the engine need each other: they meet through these cells.
+    let engine_cell: Arc<OnceLock<Arc<PowerPointEngine>>> = Arc::new(OnceLock::new());
+    let sound_cell: Arc<OnceLock<Arc<SlideSound>>> = Arc::new(OnceLock::new());
+    let note_app = app.clone();
+    let route_app = app.clone();
+    let set_engine = Arc::clone(&engine_cell);
+    let sound = SlideSound::new(
+        Arc::new(move |s| match set_engine.get() {
+            Some(e) => e.set_sound(s),
+            None => Ok(()),
+        }),
+        Box::new(move |note| {
+            let _ = note_app.emit("slideshow:note", &note);
+        }),
+        Box::new(move |mode| {
+            let _ = route_app.emit("slideshow:audioRoute", mode);
+        }),
+    );
+    let _ = sound_cell.set(Arc::clone(&sound));
+
+    let layout_app = app.clone();
+    let status_deps = Arc::downgrade(deps);
+    let audio_cell = Arc::clone(&sound_cell);
+    let release = Arc::clone(&frames);
+    let engine = PowerPointEngine::new(EngineOptions {
+        exe,
+        args: Vec::new(),
+        layout: Box::new(move |canvas| layout_for(&layout_app, canvas)),
+        on_start_failure: Box::new(move |_| {
+            if let Some(d) = status_deps.upgrade() {
+                d.status_changed();
+            }
+        }),
+        on_audio: Box::new(move |report: AudioReport| {
+            if let Some(s) = audio_cell.get() {
+                s.engine_audio(report);
+            }
+        }),
+        on_session_end: Box::new(move |deck| release.release(deck)),
+    });
+    let _ = engine_cell.set(Arc::clone(&engine));
+    let _ = deps.engine.set(Arc::clone(&engine));
+    let pp = Arc::new(PowerPoint {
+        engine: Arc::clone(&engine),
+        sound,
+        frames,
+    });
+    let engine_dyn: Arc<dyn SlideShowEngine> = engine;
+    Some((pp, engine_dyn))
+}
+
+/// Starts the slideshow manager. Under test (`PPT_OUTPUT_DUMP`) the in-memory FakeEngine stands in
+/// when `PPT_ENGINE_FAKE=1`, and no engine exists otherwise unless `PPT_ENGINE_REAL=1` (so a quiet
+/// run never opens PowerPoint windows). In the app the real PowerPoint engine runs on Windows;
+/// when it cannot start, native decks play as images (never black, never desktop).
 pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) -> Option<Spawned> {
     let fake_requested = std::env::var("PPT_ENGINE_FAKE").is_ok_and(|v| v == "1");
-    if !(under_test && fake_requested) {
+    let real_requested = std::env::var("PPT_ENGINE_REAL").is_ok_and(|v| v == "1");
+    let use_fake = under_test && fake_requested;
+    let use_real = cfg!(windows) && (!under_test || real_requested);
+    if !use_fake && !use_real {
         return None;
     }
-    let decks_state = Arc::clone(state);
-    let engine = FakeEngine::new(Arc::new(move || {
-        decks_state
-            .lock()
-            .map(|mut st| st.active_decks())
-            .unwrap_or_default()
-    }));
     let deps = Arc::new(RealDeps {
         app: app.clone(),
         state: Arc::clone(state),
         handle: OnceLock::new(),
         last_status: Mutex::new(String::new()),
         engine_name: "powerpoint",
+        engine: OnceLock::new(),
     });
-    let engine_dyn: Arc<dyn SlideShowEngine> = Arc::new(engine.clone());
+    let (engine_dyn, fake, powerpoint): (Arc<dyn SlideShowEngine>, _, _) = if use_fake {
+        let decks_state = Arc::clone(state);
+        let engine = FakeEngine::new(Arc::new(move || {
+            decks_state
+                .lock()
+                .map(|mut st| st.active_decks())
+                .unwrap_or_default()
+        }));
+        (Arc::new(engine.clone()), Some(engine), None)
+    } else {
+        let (pp, engine) = spawn_real(app, &deps)?;
+        (engine, None, Some(pp))
+    };
     let handle = SlideShowHandle::new(engine_dyn, deps.clone(), true, Timing::default());
     let _ = deps.handle.set(handle.clone());
     Some(Spawned {
         handle,
-        fake: Some(engine),
+        fake,
+        powerpoint,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::park_at;
+
+    #[test]
+    fn parks_left_of_every_display_with_a_gap() {
+        assert_eq!(park_at(&[], 1920), (-2120, 0));
+        assert_eq!(park_at(&[(0, 0), (1920, 0)], 1920), (-2120, 0));
+        assert_eq!(park_at(&[(-1920, -300), (0, 0)], 1000), (-3120, -300));
+    }
 }

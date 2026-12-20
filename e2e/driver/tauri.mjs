@@ -614,6 +614,11 @@ export async function launchTauriDriver(options = {}) {
       return { fake: e.fake, helperError: e.helperError }
     },
 
+    /** The real PowerPoint engine's level, route and sound blocks (`real: false` without one). */
+    async getPowerPoint() {
+      return ctrlJson('GET', '/e2e/powerpoint')
+    },
+
     async crashEngine(reopenMs = 0) {
       await ctrlJson('POST', '/e2e/engine-crash', { reopenMs })
     },

@@ -6,8 +6,11 @@
 //! manager. Results come back to the manager thread as messages.
 
 pub mod fake;
+pub mod frames;
 pub mod manager;
 pub mod output;
+pub mod powerpoint;
+pub mod sound;
 
 pub use manager::SlideShowHandle;
 
