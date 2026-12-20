@@ -661,12 +661,53 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        ("GET", "/e2e/engine") => {
+            // Like `globalThis.__pptEngine` of the Electron app.
+            let fake = state.lock().ok().and_then(|st| st.engine_fake.clone());
+            let opens = fake.as_ref().map_or_else(Vec::new, |f| {
+                f.opens()
+                    .into_iter()
+                    .map(|(deck_id, file, size)| {
+                        json!({
+                            "deckId": deck_id,
+                            "file": file,
+                            "canvas": { "width": size.width, "height": size.height }
+                        })
+                    })
+                    .collect()
+            });
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({ "fake": fake.is_some(), "helperError": null, "opens": opens }),
+            );
+        }
+        ("POST", "/e2e/engine-crash") => {
+            // The engine dies; the restart opens the slide show again after `reopenMs`.
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let reopen_ms = body["reopenMs"].as_u64().unwrap_or(0);
+            if let Some(f) = state.lock().ok().and_then(|st| st.engine_fake.clone()) {
+                f.delay_ready(reopen_ms);
+                f.crash();
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
+        ("POST", "/e2e/engine-reopen") => {
+            if let Some(f) = state.lock().ok().and_then(|st| st.engine_fake.clone()) {
+                f.delay_ready(0);
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("POST", "/quit") => {
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
-            let (net, clicker) = state.lock().ok().map_or((None, None), |mut st| {
-                st.ppt = None;
-                (st.net.clone(), st.clicker.clone())
-            });
+            let (net, clicker, slideshow) =
+                state.lock().ok().map_or((None, None, None), |mut st| {
+                    st.ppt = None;
+                    (st.net.clone(), st.clicker.clone(), st.slideshow.clone())
+                });
+            if let Some(s) = slideshow {
+                s.shutdown();
+            }
             if let Some(c) = clicker {
                 c.shutdown();
             }

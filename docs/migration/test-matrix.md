@@ -32,9 +32,9 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Metric | Count |
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 29 |
-| Suites moved onto `e2e/driver/` | 7 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`) |
+| Suites moved onto `e2e/driver/` | 9 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
-| Automated ACs (`[auto]`) | 392 (274 in moved suites, 245 passing on Tauri) |
+| Automated ACs (`[auto]`) | 392 (297 in moved suites, 293 passing on Tauri) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 |
 | Manual checklist ACs (`[manual]`) | 64 |
 | Unverified backlog ACs (`[none]`) | 254 |
@@ -44,7 +44,9 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Moved suite | Electron (local Windows) | Tauri (Windows quiet) | Exact first Tauri gap / result |
 | --- | --- | --- | --- |
 | `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |
-| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (21 ok) | The OMT checks now pass (network output is ported); stops at `TAURI_GAP [F-025/native-slideshow]`: the native slideshow engine telemetry (`__pptEngine`) belongs to phase 1 step 3, PowerPoint block |
+| `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events (the last check now polls the Preview radio, because the deck list of the opened event arrives a moment later on Tauri) |
+| `e2e/native.mjs` | Pass (all checks) | **Pass (53 ok, 1 skipped)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides. **Skipped: the Edit in PowerPoint block** (`TAURI_GAP [F-025/deck-editor]`: the deck editor is not ported) |
+| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on the install button takes the slide, skip survives a relaunch, manual check brings it back). The Tauri build has no real update engine: outside tests it reports `unsupported`, never checks, never touches the installed Electron app and publishes nothing |
 | `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |
 | `e2e/clicker.mjs` | Pass (23/23 ok) | **Pass (23/23 ok)** | Passed every check with the fake key hook and recorded shortcuts (nothing global is registered under test): keys claimed only in the background and on air, a press steps the Program, hook mode takes only the picked keys, chip click, missing helper falls back to shortcuts with the reason. The real `key-bridge.exe` starts, answers ping and ends in `cargo test -- --ignored` |
 | `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |
@@ -82,17 +84,17 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/mixer.mjs` | Blocked (#24) | Electron only | Blocked (#24) | Not moved | 0 | Audio mixer IPC, deck volume/mute persistence, Web Audio / Rust audio routing |
 | `e2e/native-real-open.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Production SlideShowManager + PowerPoint open-file safety |
 | `e2e/native-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Production SlideShowManager driving `ppt-bridge.exe` + WGC + audio pipe |
-| `e2e/native.mjs` | CI gate | Electron only | Pass (CI) | Not moved | 23 | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `e2e/native.mjs` | CI gate | Moved | Pass (CI) | Pass (the Edit in PowerPoint block is skipped) | 23 | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
 | `e2e/network.mjs` | CI gate | Moved | Pass (CI) | Pass (65/65 ok, fake OMT + NDI, off-screen window captured with WGC) | 34 | — |
 | `e2e/new-event.mjs` | Blocked (#22) | Moved | Pass (local Windows; #22 on Linux CI) | Flaky (passes in about 1 run in 3, same on main) | 0 | Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port |
 | `e2e/packaged.mjs` | Manual / release artifact | Electron only | Manual (packaged) | Not moved | 0 | Packaged Tauri release binary + NSIS bundle smoke check |
 | `e2e/popout.mjs` | Blocked (#16) | Electron only | Blocked (#16) | Not moved | 0 | Pop-out window policy (`popout.html`), multi-window Tauri pop-out support |
-| `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Fail (21 ok; stops at the native slideshow telemetry gap) | 29 | FakeEngine native slideshow telemetry (`__pptEngine`), background clicker focus/key injection |
+| `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Pass | 29 | — |
 | `e2e/settings.mjs` | Blocked (#18) | Moved | Pass (local Windows; #18 on Linux CI) | Pass (39/39 ok) | 0 | — |
 | `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 211 | — |
 | `e2e/soak.mjs` | Nightly soak | Electron only | Nightly CI | Not moved | 0 | Long-running slide/video/OMT/memory stability on Tauri |
 | `e2e/tour.mjs` | Blocked (#20) | Moved | Pass (local Windows; #20 on Linux CI) | Pass (21/21 ok) | 0 | — |
-| `e2e/update.mjs` | Blocked (#21) | Electron only | Blocked (#21) | Not moved | 0 | Tauri updater plugin (`latest.json`), update status/download/skip IPC |
+| `e2e/update.mjs` | Blocked (#21) | Moved | Blocked (#21) | Pass (fake engine) | 0 | A real update engine (feed and signing key are an owner choice); the Tauri app has none and never touches the installed Electron app |
 | `e2e/web-bridge-canvas-real.mjs` | Manual / real WebView2 helper (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Real `web-bridge.exe` oversized canvas capture + interact coordinate mapping |
 | `e2e/web-bridge-real.mjs` | Manual / real WebView2 helper (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Real `web-bridge.exe` integration + WGC capture in Rust core |
 | `e2e/web-bridge.mjs` | CI gate | Electron only | Pass (CI) | Not moved | 6 | WebEngineSupervisor, FakeWebEngine hook, web-bridge.exe integration in Rust core |
@@ -133,19 +135,19 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-000.19` | `F-000` | All | `auto`: `web` › "HOLD pauses the stream and keeps it on the output" | No | Pass (CI) | Not moved | WebHost, web deck CRUD, Prepare window, HOLD/reload/nav, zoom/interact, web capture & audio |
 | `AC-000.20` | `F-000` | All | `auto`: `web` › "B off is refused while the page has failed (output stays black)" | No | Pass (CI) | Not moved | WebHost, web deck CRUD, Prepare window, HOLD/reload/nav, zoom/interact, web capture & audio |
 | `AC-000.21` | `F-000` | All | `auto`: `web` › "switching event keeps the live web page on air" | No | Pass (CI) | Not moved | WebHost, web deck CRUD, Prepare window, HOLD/reload/nav, zoom/interact, web capture & audio |
-| `AC-000.22` | `F-000` | All | `auto`: `native` › "after the crash the output shows the same slide's PNG" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-000.23` | `F-000` | All | `auto`: `native` › "the output layer is the slide show stream again" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-000.24` | `F-000` | All | `auto`: `native` › "a broken source.pdf shows the slide PNG (not black)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-000.22` | `F-000` | All | `auto`: `native` › "after the crash the output shows the same slide's PNG" | Yes | Pass (CI) | Pass | — |
+| `AC-000.23` | `F-000` | All | `auto`: `native` › "the output layer is the slide show stream again" | Yes | Pass (CI) | Pass | — |
+| `AC-000.24` | `F-000` | All | `auto`: `native` › "a broken source.pdf shows the slide PNG (not black)" | Yes | Pass (CI) | Pass | — |
 | `AC-000.25` | `F-000` | All | `auto`: `network` › "after output:ready the frames show slide 1" | Yes | Pass (CI) | Pass | — |
 | `AC-000.26` | `F-000` | All | `auto`: `network` › "the crash causes no black frame (the last content repeats)" | Yes | Pass (CI) | Pass | — |
 | `AC-000.27` | `F-000` | All | `manual`: test-checklist › "Output HDMI" | Manual | Manual checklist | Manual (pending port) | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
 | `AC-000.28` | `F-000` | Windows | `manual`: test-checklist › "Deck web di WebView2 (Windows, helper `web-bridge`)" | Manual | Manual checklist | Manual (pending port) | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
 | `AC-000.29` | `F-000` | All | `none` (backlog) | Unverified | Unverified | Unverified | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
 | `AC-000.30` | `F-000` | All | `auto`: `web` › "switching event keeps the live web page on air" | No | Pass (CI) | Not moved | WebHost, web deck CRUD, Prepare window, HOLD/reload/nav, zoom/interact, web capture & audio |
-| `AC-000.31` | `F-000` | All | `auto`: `preview` › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed" | Yes | Pass (CI + local) | Fail (expected gap) | HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3) |
-| `AC-000.32` | `F-000` | All | `auto`: `native` › "broken slide image keeps the previous picture (no black frame)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-000.33` | `F-000` | All | `auto`: `native` › "broken PDF page waits for heavy poster PNG before revealing (no black frame)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-000.34` | `F-000` | All | `auto`: `native` › "turning HDMI on while a broken slide is on air still shows the HDMI window" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-000.31` | `F-000` | All | `auto`: `preview` › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed" | Yes | Pass (CI + local) | Pass | — |
+| `AC-000.32` | `F-000` | All | `auto`: `native` › "broken slide image keeps the previous picture (no black frame)" | Yes | Pass (CI) | Pass | — |
+| `AC-000.33` | `F-000` | All | `auto`: `native` › "broken PDF page waits for heavy poster PNG before revealing (no black frame)" | Yes | Pass (CI) | Pass | — |
+| `AC-000.34` | `F-000` | All | `auto`: `native` › "turning HDMI on while a broken slide is on air still shows the HDMI window" | Yes | Pass (CI) | Pass | — |
 
 ### show-control (`docs/features/show-control.md`, 150 ACs)
 
@@ -182,7 +184,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-003.9` | `F-003` | All | `manual`: test-checklist › "Dockable layout dan pop-out (Windows)" | Manual | Manual checklist | Manual (pending port) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
 | `AC-003.10` | `F-003` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
 | `AC-003.11` | `F-003` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-003.12` | `F-003` | All | `auto`: `preview` › "PageDown does not move the preview" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
+| `AC-003.12` | `F-003` | All | `auto`: `preview` › "PageDown does not move the preview" | Yes | Pass (CI + local) | Pass | — |
 | `AC-004.1` | `F-004` | All | `auto`: `smoke` › "F shows FROZEN" | Yes | Pass (CI + local) | Pass | — |
 | `AC-004.2` | `F-004` | All | `auto`: `smoke` › "F then Space keeps the old frame" | Yes | Pass (CI + local) | Pass | — |
 | `AC-004.3` | `F-004` | All | `auto`: `smoke` › "frozen: Next panel titled Frozen" | Yes | Pass (CI + local) | Pass | — |
@@ -275,32 +277,32 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-012.4` | `F-012` | All | `auto`: `smoke` › "the notice clears on the next successful action" | Yes | Pass (CI + local) | Pass | — |
 | `AC-012.5` | `F-012` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
 | `AC-012.6` | `F-012` | All | `none` (backlog) | Unverified | Unverified | Unverified | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.1` | `F-049` | All | `auto`: `preview` › "the take counter did not change while browsing" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.2` | `F-049` | All | `auto`: `preview` › "a fresh start has Live selected" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.3` | `F-049` | All | `auto`: `preview` › "Preview titles the main panel Preview and shows the slide on air" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.4` | `F-049` | All | `auto`: `preview` › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.5` | `F-049` | All | `auto`: `preview` › "Space, arrows, D and N move the preview and not the show" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.6` | `F-049` | All | `auto`: `preview` › "PageDown does not move the preview" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.7` | `F-049` | All | `auto`: `preview` › "B, . and F act on the show in Preview" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.8` | `F-049` | All | `auto`: `preview` › "a background clicker press advances the show, not the preview" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.9` | `F-049` | All | `auto`: `preview` › "Next in Info advances the show and not the preview" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.10` | `F-049` | All | `auto`: `preview` › "Put live puts the slide on the output and the switch is back on Live" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.11` | `F-049` | All | `auto`: `preview` › "on the slide that is on air Put live reads On air and is disabled" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.12` | `F-049` | All | `auto`: `preview` › "Put live names Black and Freeze, and one click turns both off" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.13` | `F-049` | All | `auto`: `preview` › "Put live is disabled for a web page that is not ready" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.14` | `F-049` | All | `auto`: `preview` › "the notice stays with Decks, Slide strip and Info closed" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.15` | `F-049` | All | `auto`: `preview` › "with Info closed the running show is in a corner box with Prev and Next" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.16` | `F-049` | All | `auto`: `preview` › "Space right after the switch or a Preview button acts once, on the preview" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.17` | `F-049` | All | `auto`: `preview` › "a layout saved before the rename loads with the panel titled Info" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.18` | `F-049` | All | `auto`: `preview` › "a slide that cannot be drawn says so and offers Try again" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.19` | `F-049` | All | `auto`: `preview` › "opening another event returns to Live" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.20` | `F-049` | All | `auto`: `preview` › "a previewed video slide is its poster with the duration and no <video> element" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.21` | `F-049` | All | `auto`: `preview` › "previewing an animated PowerPoint deck opens nothing in the slide show engine" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.22` | `F-049` | All | `auto`: `preview` › "a previewed web deck is its snapshot and opens no capture" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.23` | `F-049` | All | `auto`: `preview` › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.24` | `F-049` | All | `auto`: `preview` › "at 1024x640 the notice, Put live and Black are visible without scrolling" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.25` | `F-049` | All | `auto`: `preview` › "a previewed slide that is not on air has the dashed outline, in the panel and the strip" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
-| `AC-049.26` | `F-049` | All | `auto`: `preview` › "the previewed deck row is neutral and the live deck row keeps the accent" | Yes | Pass (CI + local) | Fail (expected gap) | Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3) |
+| `AC-049.1` | `F-049` | All | `auto`: `preview` › "the take counter did not change while browsing" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.2` | `F-049` | All | `auto`: `preview` › "a fresh start has Live selected" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.3` | `F-049` | All | `auto`: `preview` › "Preview titles the main panel Preview and shows the slide on air" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.4` | `F-049` | All | `auto`: `preview` › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.5` | `F-049` | All | `auto`: `preview` › "Space, arrows, D and N move the preview and not the show" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.6` | `F-049` | All | `auto`: `preview` › "PageDown does not move the preview" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.7` | `F-049` | All | `auto`: `preview` › "B, . and F act on the show in Preview" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.8` | `F-049` | All | `auto`: `preview` › "a background clicker press advances the show, not the preview" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.9` | `F-049` | All | `auto`: `preview` › "Next in Info advances the show and not the preview" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.10` | `F-049` | All | `auto`: `preview` › "Put live puts the slide on the output and the switch is back on Live" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.11` | `F-049` | All | `auto`: `preview` › "on the slide that is on air Put live reads On air and is disabled" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.12` | `F-049` | All | `auto`: `preview` › "Put live names Black and Freeze, and one click turns both off" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.13` | `F-049` | All | `auto`: `preview` › "Put live is disabled for a web page that is not ready" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.14` | `F-049` | All | `auto`: `preview` › "the notice stays with Decks, Slide strip and Info closed" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.15` | `F-049` | All | `auto`: `preview` › "with Info closed the running show is in a corner box with Prev and Next" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.16` | `F-049` | All | `auto`: `preview` › "Space right after the switch or a Preview button acts once, on the preview" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.17` | `F-049` | All | `auto`: `preview` › "a layout saved before the rename loads with the panel titled Info" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.18` | `F-049` | All | `auto`: `preview` › "a slide that cannot be drawn says so and offers Try again" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.19` | `F-049` | All | `auto`: `preview` › "opening another event returns to Live" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.20` | `F-049` | All | `auto`: `preview` › "a previewed video slide is its poster with the duration and no <video> element" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.21` | `F-049` | All | `auto`: `preview` › "previewing an animated PowerPoint deck opens nothing in the slide show engine" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.22` | `F-049` | All | `auto`: `preview` › "a previewed web deck is its snapshot and opens no capture" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.23` | `F-049` | All | `auto`: `preview` › "HDMI and OMT showed the live slide in every sampled frame while decks were browsed" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.24` | `F-049` | All | `auto`: `preview` › "at 1024x640 the notice, Put live and Black are visible without scrolling" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.25` | `F-049` | All | `auto`: `preview` › "a previewed slide that is not on air has the dashed outline, in the panel and the strip" | Yes | Pass (CI + local) | Pass | — |
+| `AC-049.26` | `F-049` | All | `auto`: `preview` › "the previewed deck row is neutral and the live deck row keeps the accent" | Yes | Pass (CI + local) | Pass | — |
 
 ### output (`docs/features/output.md`, 85 ACs)
 
@@ -476,42 +478,42 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-022.18` | `F-022` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-022.19` | `F-022` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-022.20` | `F-022` | All | `auto`: `smoke` › "import warnings do not return after an app restart, even when never closed" | Yes | Pass (CI + local) | Pass | — |
-| `AC-023.1` | `F-023` | All | `auto`: `native` › "the native deck chip says Native · Ready" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-023.2` | `F-023` | All | `auto`: `native` › "take puts the native deck live" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-023.3` | `F-023` | All | `auto`: `native` › "Up next says "Next: step" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-023.4` | `F-023` | All | `auto`: `native` › "no step text once the steps are done" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-023.5` | `F-023` | All | `auto`: `native` › "the 4th Next moves to slide 2 (new take)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-023.1` | `F-023` | All | `auto`: `native` › "the native deck chip says Native · Ready" | Yes | Pass (CI) | Pass | — |
+| `AC-023.2` | `F-023` | All | `auto`: `native` › "take puts the native deck live" | Yes | Pass (CI) | Pass | — |
+| `AC-023.3` | `F-023` | All | `auto`: `native` › "Up next says "Next: step" | Yes | Pass (CI) | Pass | — |
+| `AC-023.4` | `F-023` | All | `auto`: `native` › "no step text once the steps are done" | Yes | Pass (CI) | Pass | — |
+| `AC-023.5` | `F-023` | All | `auto`: `native` › "the 4th Next moves to slide 2 (new take)" | Yes | Pass (CI) | Pass | — |
 | `AC-023.6` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-023.7` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-023.8` | `F-023` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-023.9` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-023.10` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-023.11` | `F-023` | Windows | `manual`: test-checklist › "Putar PPT asli (native slideshow)" | Manual | Manual checklist | Manual (pending port) | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-024.1` | `F-024` | All | `auto`: `native` › "the fallback warning appears after the engine crashed" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-024.2` | `F-024` | All | `auto`: `native` › "fallen back: still slides, same slide" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-024.3` | `F-024` | All | `auto`: `native` › "the layer is the PNG, not a stream (" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-024.4` | `F-024` | All | `auto`: `native` › "after the crash the output shows the same slide's PNG (" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-024.5` | `F-024` | All | `auto`: `native` › "the slide show returns to native on the same slide" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-024.1` | `F-024` | All | `auto`: `native` › "the fallback warning appears after the engine crashed" | Yes | Pass (CI) | Pass | — |
+| `AC-024.2` | `F-024` | All | `auto`: `native` › "fallen back: still slides, same slide" | Yes | Pass (CI) | Pass | — |
+| `AC-024.3` | `F-024` | All | `auto`: `native` › "the layer is the PNG, not a stream (" | Yes | Pass (CI) | Pass | — |
+| `AC-024.4` | `F-024` | All | `auto`: `native` › "after the crash the output shows the same slide's PNG (" | Yes | Pass (CI) | Pass | — |
+| `AC-024.5` | `F-024` | All | `auto`: `native` › "the slide show returns to native on the same slide" | Yes | Pass (CI) | Pass | — |
 | `AC-024.6` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-024.7` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-024.8` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-024.9` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-025.1` | `F-025` | All | `auto`: `native` › "Edit in PowerPoint prepared the working copy edit.pptx" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-025.2` | `F-025` | All | `auto`: `native` › "a save while live shows "Changes apply when this deck leaves air."" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
-| `AC-025.3` | `F-025` | All | `auto`: `native` › "the pending edit is applied after the deck left air" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-025.1` | `F-025` | All | `auto`: `native` › "Edit in PowerPoint prepared the working copy edit.pptx" | Yes | Pass (CI) | Skipped (deck editor not ported) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
+| `AC-025.2` | `F-025` | All | `auto`: `native` › "a save while live shows "Changes apply when this deck leaves air."" | Yes | Pass (CI) | Skipped (deck editor not ported) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
+| `AC-025.3` | `F-025` | All | `auto`: `native` › "the pending edit is applied after the deck left air" | Yes | Pass (CI) | Skipped (deck editor not ported) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
 | `AC-025.4` | `F-025` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-025.5` | `F-025` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-025.6` | `F-025` | All | `auto`: `native` › "original.pptx is never modified" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-025.6` | `F-025` | All | `auto`: `native` › "original.pptx is never modified" | Yes | Pass (CI) | Skipped (deck editor not ported) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
 | `AC-025.7` | `F-025` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-025.8` | `F-025` | Linux | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-026.1` | `F-026` | All | `auto`: `native` › "a vector deck renders a <canvas> layer on the output" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-026.1` | `F-026` | All | `auto`: `native` › "a vector deck renders a <canvas> layer on the output" | Yes | Pass (CI) | Pass | — |
 | `AC-026.2` | `F-026` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-026.3` | `F-026` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-026.4` | `F-026` | All | `auto`: `native` › "a broken source.pdf shows the slide PNG (not black)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-026.4` | `F-026` | All | `auto`: `native` › "a broken source.pdf shows the slide PNG (not black)" | Yes | Pass (CI) | Pass | — |
 | `AC-026.5` | `F-026` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-026.6` | `F-026` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-026.7` | `F-026` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-026.8` | `F-026` | All | `auto`: `native` › "broken PDF page with broken poster keeps the previous picture (no black frame)" | No | Pass (CI) | Not moved | SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe |
+| `AC-026.8` | `F-026` | All | `auto`: `native` › "broken PDF page with broken poster keeps the previous picture (no black frame)" | Yes | Pass (CI) | Pass | — |
 | `AC-027.1` | `F-027` | macOS | `manual`: test-checklist › "PowerPoint on macOS (PowerPoint / Keynote / LibreOffice)" | Manual | Manual checklist | Manual (pending port) | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-027.2` | `F-027` | macOS | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-027.3` | `F-027` | macOS | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
@@ -962,7 +964,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-041.15` | `F-041` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending (step 3) |
 | `AC-041.16` | `F-041` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending (step 3) |
 | `AC-041.17` | `F-041` | Windows | `manual`: test-checklist › "Tombol clicker eksklusif (Windows, 2026-11-29)" | Manual | Manual checklist | Manual (pending port) | Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending (step 3) |
-| `AC-042.14` | `F-042` | All | `auto`: `preview` › "a background clicker press advances the show, not the preview" | Yes | Pass (CI + local) | Fail (expected gap) | Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending (step 3) |
+| `AC-042.14` | `F-042` | All | `auto`: `preview` › "a background clicker press advances the show, not the preview" | Yes | Pass (CI + local) | Pass | — |
 | `AC-042.1` | `F-042` | All | `auto`: `smoke` › "clicker chip starts on" | Yes | Pass (CI + local) | Pass | — |
 | `AC-042.2` | `F-042` | All | `auto`: `smoke` › "one click on the clicker chip turns the clicker off" | Yes | Pass (CI + local) | Pass | — |
 | `AC-042.3` | `F-042` | All | `auto`: `smoke` › "a second click on the clicker chip turns the clicker back on" | Yes | Pass (CI + local) | Pass | — |
@@ -987,6 +989,6 @@ Recommended porting order for Phase 1 Step 3:
 
 1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.
 2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.
-3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`):** Port `SlideShowManager`, `PowerPointEngine` (`ppt-bridge.exe` + WGC + named audio pipe), `FakeEngine` + `/e2e/engine-opens`, heartbeat/fallback, and `DeckEditor` (Edit in PowerPoint / Revert / pending edits). Unblocks `native.mjs`, `preview.mjs` (100% pass), and `journey-show.mjs`.
+3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Left: `PowerPointEngine` over `ppt-bridge.exe` (window capture into the output layer, placement, sound pipe and PowerPoint volume control) and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.
 4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.
-5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/update.ts`, `src/shared/update.ts`):** Multi-window Tauri pop-outs (`popout.html`), Tauri updater integration, and moving the remaining suites onto `e2e/driver/`.
+5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) — updater state machine DONE in step 3 PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out windows (`popout.html`, `popout.mjs`) and a real update engine.

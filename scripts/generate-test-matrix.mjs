@@ -54,16 +54,15 @@ const SUITE_META = {
   native: {
     group: 'CI gate',
     electron: 'Pass (CI)',
-    tauri: 'Not moved',
+    tauri: 'Pass (the Edit in PowerPoint block is skipped)',
     missing:
-      'SlideShowManager, FakeEngine hook, heartbeat/fallback, deck edit/revert, PowerPoint audio pipe'
+      'DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe'
   },
   preview: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Fail (21 ok; stops at the native slideshow telemetry gap)',
-    missing:
-      'FakeEngine native slideshow telemetry (`__pptEngine`), background clicker focus/key injection'
+    tauri: 'Pass',
+    missing: '—'
   },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
@@ -125,8 +124,9 @@ const SUITE_META = {
   update: {
     group: 'Blocked (#21)',
     electron: 'Blocked (#21)',
-    tauri: 'Not moved',
-    missing: 'Tauri updater plugin (`latest.json`), update status/download/skip IPC'
+    tauri: 'Pass (fake engine)',
+    missing:
+      'A real update engine (feed and signing key are an owner choice); the Tauri app has none and never touches the installed Electron app'
   },
   'new-event': {
     group: 'Blocked (#22)',
@@ -239,8 +239,22 @@ const TAURI_PASSING_SUITES = new Set([
   'new-event',
   'tour',
   'network',
-  'clicker'
+  'clicker',
+  'preview',
+  'native',
+  'update'
 ])
+
+/** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
+const TAURI_SKIPPED_CHECKS = {
+  native: [
+    'Edit in PowerPoint prepared the working copy',
+    'a save while live shows',
+    'the live deck still uses its old file',
+    'the pending edit is applied after the deck left air',
+    'original.pptx is never modified'
+  ]
+}
 
 function escCell(text) {
   return String(text ?? '')
@@ -301,6 +315,9 @@ for (const areaFile of areaFiles) {
         if (!isMoved) {
           tauriStatus = 'Not moved'
           missing = SUITE_META[suiteName]?.missing ?? AREA_TAURI_GAP[area] ?? 'Not ported yet'
+        } else if (TAURI_SKIPPED_CHECKS[suiteName]?.some((m) => msg.startsWith(m))) {
+          tauriStatus = 'Skipped (deck editor not ported)'
+          missing = SUITE_META[suiteName]?.missing ?? 'Not ported yet'
         } else if (TAURI_PASSING_SUITES.has(suiteName)) {
           totalTauriPass++
           tauriStatus = 'Pass'
@@ -424,7 +441,13 @@ out.push(
   '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |'
 )
 out.push(
-  '| `e2e/preview.mjs` | Pass (51/51 ok) | Fail (21 ok) | The OMT checks now pass (network output is ported); stops at `TAURI_GAP [F-025/native-slideshow]`: the native slideshow engine telemetry (`__pptEngine`) belongs to phase 1 step 3, PowerPoint block |'
+  '| `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events (the last check now polls the Preview radio, because the deck list of the opened event arrives a moment later on Tauri) |'
+)
+out.push(
+  '| `e2e/native.mjs` | Pass (all checks) | **Pass (53 ok, 1 skipped)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides. **Skipped: the Edit in PowerPoint block** (`TAURI_GAP [F-025/deck-editor]`: the deck editor is not ported) |'
+)
+out.push(
+  '| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on the install button takes the slide, skip survives a relaunch, manual check brings it back). The Tauri build has no real update engine: outside tests it reports `unsupported`, never checks, never touches the installed Electron app and publishes nothing |'
 )
 out.push(
   '| `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |'
@@ -541,13 +564,13 @@ out.push(
   '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
 )
 out.push(
-  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`):** Port `SlideShowManager`, `PowerPointEngine` (`ppt-bridge.exe` + WGC + named audio pipe), `FakeEngine` + `/e2e/engine-opens`, heartbeat/fallback, and `DeckEditor` (Edit in PowerPoint / Revert / pending edits). Unblocks `native.mjs`, `preview.mjs` (100% pass), and `journey-show.mjs`.'
+  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Left: `PowerPointEngine` over `ppt-bridge.exe` (window capture into the output layer, placement, sound pipe and PowerPoint volume control) and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.'
 )
 out.push(
   '4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.'
 )
 out.push(
-  '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/update.ts`, `src/shared/update.ts`):** Multi-window Tauri pop-outs (`popout.html`), Tauri updater integration, and moving the remaining suites onto `e2e/driver/`.'
+  '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) — updater state machine DONE in step 3 PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out windows (`popout.html`, `popout.mjs`) and a real update engine.'
 )
 out.push('')
 

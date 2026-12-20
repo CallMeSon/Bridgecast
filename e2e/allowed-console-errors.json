@@ -6,6 +6,11 @@
   },
   {
     "suites": ["native.mjs"],
+    "pattern": "^console\\.error: \\[pdf\\] .* could not be drawn, showing its poster: [A-Za-z][A-Za-z0-9]? \\(",
+    "reason": "Same broken source.pdf of e2e/native.mjs on the Tauri app: its production bundle minifies the pdf.js exception class name to one or two characters."
+  },
+  {
+    "suites": ["native.mjs"],
     "pattern": "^console\\.error: \\[pdf\\] .* could not be drawn, showing its poster: InvalidPDFException",
     "reason": "e2e/native.mjs deliberately feeds a broken source.pdf and checks that the output falls back to the slide PNG (never black). The renderer reports each page it cannot draw."
   },

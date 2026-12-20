@@ -8,6 +8,7 @@ use crate::import::ImportJob;
 use crate::library::{Library, PageStaging, now_ms};
 use crate::clicker::ClickerHandle;
 use crate::net::controller::NetHandle;
+use crate::slideshow::{SlideShowHandle, fake::FakeEngine};
 use crate::ppt::PptBridge;
 use crate::settings::SettingsStore;
 use serde_json::{Value, json};
@@ -72,6 +73,12 @@ pub struct AppState {
     pub control_port: u16,
     pub net: Option<NetHandle>,
     pub clicker: Option<ClickerHandle>,
+    /// The native slideshow manager; without one no slide show opens and native decks play as images.
+    pub slideshow: Option<SlideShowHandle>,
+    /// The in-memory engine behind `slideshow` (tests only).
+    pub engine_fake: Option<FakeEngine>,
+    /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
+    pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
     pub ppt: Option<PptBridge>,
     pub ppt_status: Value,
     pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
@@ -109,6 +116,9 @@ impl AppState {
             control_port,
             net: None,
             clicker: None,
+            slideshow: None,
+            engine_fake: None,
+            updater: None,
             ppt: None,
             ppt_status: json!({
                 "decks": {},
@@ -317,6 +327,7 @@ impl AppState {
         if let Some(msg) = &self.dispatch_error {
             return Err(msg.clone());
         }
+        let action_type = action.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         let decks = self.active_decks();
         let sections = self.active_sections();
         let next = program_rs::port::reduce(
@@ -328,6 +339,26 @@ impl AppState {
         )?;
         if program_rs::js::is_undefined(&next) {
             return Ok((self.program.clone(), false, None));
+        }
+        let mut next = next;
+        // Engine gate: a native slide taken while its slide show is not ready plays as images
+        // (never black, never desktop).
+        let action_type = action_type.as_str();
+        if let Some(nat) = next.get("shown").filter(|v| v.is_object()).cloned()
+            && nat["playback"].as_str() == Some("native")
+            && Some(&nat) != self.program.get("shown")
+            && action_type != "enginePosition"
+            && !nat["deckId"]
+                .as_str()
+                .is_some_and(|id| self.slideshow.as_ref().is_some_and(|s| s.ready(id)))
+        {
+            if action_type == "resumeNative" {
+                return Ok((self.program.clone(), false, None));
+            }
+            let mut shown = nat;
+            shown["playback"] = json!("images");
+            shown["step"] = json!(0);
+            next["shown"] = shown;
         }
         if let Some(aa) = next.get("autoAdvance").and_then(Value::as_bool)
             && aa != self.settings.auto_advance()

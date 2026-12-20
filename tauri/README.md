@@ -21,7 +21,13 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
 - `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
   with byte ranges), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
   sender thread, `libomt` and the NDI runtime through `libloading`, and one parked window whose
-  picture is taken with Windows Graphics Capture), `capture.rs` (Windows Graphics
+  picture is taken with Windows Graphics Capture), `clicker/` (the presentation clicker: the
+  supervised `key-bridge.exe` hook with a global-shortcut fallback), `slideshow/` (the native
+  slideshow manager: at most two sessions, heartbeat, fallback to images and background restart,
+  the engine gate in `AppState`; only the in-memory test engine exists so far, so without it
+  native decks play as images), `updater.rs` (the update state machine; only a fake engine exists,
+  so outside tests the app reports `unsupported` and never checks or installs anything),
+  `capture.rs` (Windows Graphics
   Capture), `ppt.rs` (the unchanged C# helpers over JSON lines), `control.rs` (test-only control
   API, compiled only with the `e2e` cargo feature).
 - `src/`: the `window.api` adapter (`tauri-api.ts`), the `slide://` URL shim (`ipc-tauri.ts`) and

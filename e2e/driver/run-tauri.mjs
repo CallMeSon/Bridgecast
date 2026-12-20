@@ -28,7 +28,9 @@ export const MOVED_SUITES = [
   'new-event',
   'tour',
   'network',
-  'clicker'
+  'clicker',
+  'native',
+  'update'
 ]
 
 function main() {

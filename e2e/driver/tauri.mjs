@@ -478,10 +478,20 @@ export async function launchTauriDriver(options = {}) {
     },
 
     async getEngineOpens() {
-      throw new TauriGapError(
-        'F-025/native-slideshow',
-        'native slideshow engine telemetry (__pptEngine) is not yet ported in the Tauri core'
-      )
+      return (await ctrlJson('GET', '/e2e/engine')).opens
+    },
+
+    async getEngineInfo() {
+      const e = await ctrlJson('GET', '/e2e/engine')
+      return { fake: e.fake, helperError: e.helperError }
+    },
+
+    async crashEngine(reopenMs = 0) {
+      await ctrlJson('POST', '/e2e/engine-crash', { reopenMs })
+    },
+
+    async reopenEngine() {
+      await ctrlJson('POST', '/e2e/engine-reopen', {})
     },
 
     async setAppFocus(focused) {
