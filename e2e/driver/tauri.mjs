@@ -126,6 +126,7 @@ export async function launchTauriDriver(options = {}) {
   })
   child.stderr.on('data', (chunk) => {
     stderrTail = (stderrTail + chunk.toString()).slice(-2000)
+    if (process.env.E2E_ECHO_STDERR) process.stderr.write(chunk)
   })
   child.on('exit', (code, signal) => {
     if (!closing && !quitting && crashLogFile) {

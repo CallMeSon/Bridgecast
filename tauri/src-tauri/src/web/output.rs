@@ -12,6 +12,9 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
+/// How long a freshly opened page may take to deliver its first captured frame.
+const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
+
 struct RealDeps {
     app: AppHandle,
     state: Arc<Mutex<AppState>>,
@@ -99,14 +102,29 @@ impl WebDeps for RealDeps {
         let _ = self.app.emit("web:navState", s.to_value());
     }
 
-    /// The page's window or pipe changed (a restart), or the page went: a running capture moves
-    /// to the new window, and the page's sound follows the deck on air.
+    /// The page's window or pipe changed (opened, restarted), or the page went: the capture
+    /// follows the window, its first frame opens the ready gate (Electron asks the operator
+    /// window for that), and the page's sound follows the deck on air.
+    ///
+    /// shortcut: a page keeps its capture running for as long as it is open; release it once
+    /// the page has been ready for a while if many open pages cost too much.
     fn page_changed(&self, deck_id: &str) {
         let Some(host) = self.host() else { return };
         if let Some(frames) = &self.frames {
-            match host.window_id(deck_id).and_then(|w| w.parse::<isize>().ok()) {
-                Some(hwnd) if frames.captures(deck_id) => frames.ensure(deck_id, hwnd),
-                Some(_) => {}
+            match host
+                .window_id(deck_id)
+                .and_then(|w| w.parse::<isize>().ok())
+            {
+                Some(hwnd) => {
+                    frames.ensure(deck_id, hwnd);
+                    let (frames, host, id) =
+                        (Arc::clone(frames), Arc::clone(&host), deck_id.to_string());
+                    std::thread::spawn(move || {
+                        if frames.wait_frame(&id, FIRST_FRAME_WAIT) {
+                            host.frame_seen(&id);
+                        }
+                    });
+                }
                 None => frames.release(deck_id),
             }
         }
@@ -128,11 +146,7 @@ pub struct Spawned {
 /// `PPT_ENGINE_FAKE=1`, and the real one runs only with `PPT_WEB_REAL=1`, so a quiet run never
 /// opens a page window. Without a helper no page opens and a web deck never becomes ready, so it
 /// never goes on air (never black, never desktop).
-pub fn spawn(
-    app: &AppHandle,
-    state: &Arc<Mutex<AppState>>,
-    under_test: bool,
-) -> Option<Spawned> {
+pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) -> Option<Spawned> {
     let fake_requested = std::env::var("PPT_ENGINE_FAKE").is_ok_and(|v| v == "1");
     let real_requested = std::env::var("PPT_WEB_REAL").is_ok_and(|v| v == "1");
     let use_fake = under_test && fake_requested;
