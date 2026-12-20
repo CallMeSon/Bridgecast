@@ -1,0 +1,85 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/clicker.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "clicker-rs",
+  "exports": [
+    {
+      "name": "sanitizeClickerKeys",
+      "file": "src/shared/clicker.ts",
+      "line": 51,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('pagedown' | 'right' | 'down' | 'pageup' | 'left' | 'up' | 'b' | 'period' | 'f5' | 'escape')[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeGlobalClicker",
+      "file": "src/shared/clicker.ts",
+      "line": 59,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "shouldRegisterClicker",
+      "file": "src/shared/clicker.ts",
+      "line": 68,
+      "params": [
+        {
+          "name": "i",
+          "ts_type": "{\r\n  enabled: boolean\r\n  operatorOpen: boolean\r\n  bridgecastFocused: boolean\r\n  onAir: boolean\r\n}",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "clickerNote",
+      "file": "src/shared/clicker.ts",
+      "line": 96,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ClickerStatus",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "replace"
+}

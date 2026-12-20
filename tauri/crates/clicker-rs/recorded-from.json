@@ -1,0 +1,69 @@
+{
+  "unit": "src/shared/clicker.ts",
+  "files": 1,
+  "fingerprint": "3d57cec7663a327e",
+  "file_sha256": {
+    "src/shared/clicker.ts": "546e550355f65fcd04f596130fed4d9ee3b66956d2d3a36cada4f4628f7f1a1d"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 262,
+  "cases_hash": "b128066b8e2deb5a",
+  "coverage": {
+    "lines": 94,
+    "reached": 94,
+    "files": [
+      {
+        "file": "src/shared/clicker.ts",
+        "lines": 94,
+        "reached": 94,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 262,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/shared/clicker.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.20.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "en-ID"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tauri/crates/clicker-rs",
+      "--from-tests",
+      "--",
+      "node",
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "src/shared/clicker.test.ts"
+    ],
+    "cwd": "../../.."
+  }
+}

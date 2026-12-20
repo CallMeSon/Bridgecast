@@ -1,0 +1,187 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/update.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "update-rs",
+  "exports": [
+    {
+      "name": "updateNotes",
+      "file": "src/shared/update.ts",
+      "line": 18,
+      "params": [
+        {
+          "name": "status",
+          "ts_type": "(| { kind: 'idle'; checkFailed?: boolean }\r\n  | { kind: 'checking' }\r\n  | { kind: 'available'; version: string; notes: string }\r\n  | { kind: 'downloading'; version: string; percent: number; notes?: string }\r\n  | { kind: 'ready'; version: string; notes?: string }\r\n  | { kind: 'error'; version: string; message: string; notes?: string }\r\n  /** This build cannot self-update (dev build, macOS): no update UI is shown. */\r\n  | { kind: 'unsupported' })",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isUpdateSupported",
+      "file": "src/shared/update.ts",
+      "line": 22,
+      "params": [
+        {
+          "name": "status",
+          "ts_type": "(| { kind: 'idle'; checkFailed?: boolean }\r\n  | { kind: 'checking' }\r\n  | { kind: 'available'; version: string; notes: string }\r\n  | { kind: 'downloading'; version: string; percent: number; notes?: string }\r\n  | { kind: 'ready'; version: string; notes?: string }\r\n  | { kind: 'error'; version: string; message: string; notes?: string }\r\n  /** This build cannot self-update (dev build, macOS): no update UI is shown. */\r\n  | { kind: 'unsupported' })",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isNewerVersion",
+      "file": "src/shared/update.ts",
+      "line": 65,
+      "params": [
+        {
+          "name": "candidate",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "current",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isPrerelease",
+      "file": "src/shared/update.ts",
+      "line": 76,
+      "params": [
+        {
+          "name": "version",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "releaseNotesText",
+      "file": "src/shared/update.ts",
+      "line": 94,
+      "params": [
+        {
+          "name": "notes",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "releaseNotesLines",
+      "file": "src/shared/update.ts",
+      "line": 115,
+      "params": [
+        {
+          "name": "markdown",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "({ kind: 'heading' | 'bullet' | 'paragraph'; text: string })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canInstallNow",
+      "file": "src/shared/update.ts",
+      "line": 139,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeUpdates",
+      "file": "src/shared/update.ts",
+      "line": 143,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "UpdateSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "newestReleaseFor",
+      "file": "src/shared/update.ts",
+      "line": 176,
+      "params": [
+        {
+          "name": "releases",
+          "ts_type": "ReleaseSummary[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "platform",
+          "ts_type": "('win' | 'linux')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "ReleaseSummary | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "replace"
+}

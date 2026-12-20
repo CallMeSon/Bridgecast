@@ -1,0 +1,116 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/playback.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "playback-rs",
+  "exports": [
+    {
+      "name": "defaultPlayback",
+      "file": "src/shared/playback.ts",
+      "line": 4,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "DeckMeta['source']",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "isStatic",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('native' | 'vector' | 'images')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "playbackOf",
+      "file": "src/shared/playback.ts",
+      "line": 11,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "DeckMeta",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('native' | 'vector' | 'images')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canNative",
+      "file": "src/shared/playback.ts",
+      "line": 16,
+      "params": [
+        {
+          "name": "d",
+          "ts_type": "DeckMeta",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isPlayback",
+      "file": "src/shared/playback.ts",
+      "line": 20,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "v is ('native' | 'vector' | 'images')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "engineName",
+      "file": "src/shared/playback.ts",
+      "line": 31,
+      "params": [
+        {
+          "name": "kind",
+          "ts_type": "('powerpoint' | 'libreoffice' | 'none')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "'PowerPoint' | 'LibreOffice'",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "engineStates",
+      "file": "src/shared/playback.ts",
+      "line": 53,
+      "reason": "takes object with ready/fellBack methods"
+    }
+  ],
+  "end_state": "replace"
+}

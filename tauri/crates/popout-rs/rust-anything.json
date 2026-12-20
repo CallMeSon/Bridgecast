@@ -1,0 +1,92 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/popout-policy.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "popout-rs",
+  "exports": [
+    {
+      "name": "isPopoutUrl",
+      "file": "src/main/popout-policy.ts",
+      "line": 18,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "devUrl",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseWindowFeatures",
+      "file": "src/main/popout-policy.ts",
+      "line": 36,
+      "params": [
+        {
+          "name": "features",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Partial<Box>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "clampToDisplays",
+      "file": "src/main/popout-policy.ts",
+      "line": 59,
+      "params": [
+        {
+          "name": "box",
+          "ts_type": "Box",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "workAreas",
+          "ts_type": "Box[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "primary",
+          "ts_type": "Box",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "Box",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "popoutWindowOptions",
+      "file": "src/main/popout-policy.ts",
+      "line": 97,
+      "reason": "uses `BrowserWindowConstructorOptions`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    }
+  ],
+  "end_state": "replace"
+}

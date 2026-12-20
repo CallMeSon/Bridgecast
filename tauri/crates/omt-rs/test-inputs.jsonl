@@ -1,0 +1,110 @@
+{"fn":"audioPlan","args":["hdmi",true,true,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",true,true,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",true,true,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",true,false,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",true,false,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",true,false,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",false,true,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",false,true,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",false,true,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",false,false,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",false,false,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["hdmi",false,false,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",true,true,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",true,true,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",true,true,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",true,false,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",true,false,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",true,false,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",false,true,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",false,true,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",false,true,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",false,false,"local"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",false,false,"omt"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"audioPlan","args":["omt",false,false,"both"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":129}}
+{"fn":"canvasChangeConfirm","args":[false,false],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":188}}
+{"fn":"canvasChangeConfirm","args":[true,false],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":191}}
+{"fn":"canvasChangeConfirm","args":[false,true],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":194}}
+{"fn":"canvasChangeConfirm","args":[true,true],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":197}}
+{"fn":"dropWarning","args":[[{"sent":534,"dropped":66,"at":100000},{"sent":534,"dropped":66,"at":99000},{"sent":534,"dropped":66,"at":98000},{"sent":534,"dropped":66,"at":97000},{"sent":534,"dropped":66,"at":96000},{"sent":534,"dropped":66,"at":95000},{"sent":534,"dropped":66,"at":94000},{"sent":534,"dropped":66,"at":93000},{"sent":534,"dropped":66,"at":92000},{"sent":534,"dropped":66,"at":91000}],60,100000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":79}}
+{"fn":"dropWarning","args":[[{"sent":534,"dropped":66,"at":100000},{"sent":534,"dropped":66,"at":99000},{"sent":534,"dropped":66,"at":98000},{"sent":534,"dropped":66,"at":97000},{"sent":534,"dropped":66,"at":96000},{"sent":534,"dropped":66,"at":95000},{"sent":534,"dropped":66,"at":94000},{"sent":534,"dropped":66,"at":93000},{"sent":534,"dropped":66,"at":92000},{"sent":534,"dropped":66,"at":91000}],30,100000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":82}}
+{"fn":"dropWarning","args":[[{"sent":546,"dropped":54,"at":100000},{"sent":546,"dropped":54,"at":99000},{"sent":546,"dropped":54,"at":98000},{"sent":546,"dropped":54,"at":97000},{"sent":546,"dropped":54,"at":96000},{"sent":546,"dropped":54,"at":95000},{"sent":546,"dropped":54,"at":94000},{"sent":546,"dropped":54,"at":93000},{"sent":546,"dropped":54,"at":92000},{"sent":546,"dropped":54,"at":91000}],60,100000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":85}}
+{"fn":"dropWarning","args":[[{"sent":0,"dropped":600,"at":80000}],60,100000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":88}}
+{"fn":"dropWarning","args":[[],60,100000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":89}}
+{"fn":"hasConnections","args":[null,null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":268}}
+{"fn":"hasConnections","args":[{"state":"running","connections":0,"address":null},{"state":"running","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":269}}
+{"fn":"hasConnections","args":[{"state":"running","connections":0,"address":null},null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":270}}
+{"fn":"hasConnections","args":[{"state":"running","connections":1,"address":null},null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":273}}
+{"fn":"hasConnections","args":[null,{"state":"running","connections":2,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":274}}
+{"fn":"hasConnections","args":[{"state":"running","connections":0,"address":null},{"state":"running","connections":1,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":275}}
+{"fn":"ndiBadge","args":[null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":237}}
+{"fn":"ndiBadge","args":[{"state":"off","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":238}}
+{"fn":"ndiBadge","args":[{"state":"running","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":241}}
+{"fn":"ndiBadge","args":[{"state":"running","connections":1,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":242}}
+{"fn":"ndiBadge","args":[{"state":"running","connections":2,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":243}}
+{"fn":"ndiBadge","args":[{"state":"error","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":246}}
+{"fn":"netShortText","args":["OMT",null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":301}}
+{"fn":"netShortText","args":["OMT",{"state":"off","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":302}}
+{"fn":"netShortText","args":["OMT",{"state":"running","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":303}}
+{"fn":"netShortText","args":["OMT",{"state":"running","connections":2,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":304}}
+{"fn":"netShortText","args":["NDI",{"state":"running","connections":1,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":305}}
+{"fn":"netShortText","args":["NDI",{"state":"starting","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":306}}
+{"fn":"netShortText","args":["NDI",{"state":"error","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":307}}
+{"fn":"networkOn","args":[{"omt":{"enabled":false,"name":"Bridgecast","fps":30},"ndi":{"enabled":false,"name":"Bridgecast"}}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":254}}
+{"fn":"networkOn","args":[{"omt":{"enabled":true,"name":"Bridgecast","fps":30},"ndi":{"enabled":false,"name":"Bridgecast"}}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":255}}
+{"fn":"networkOn","args":[{"omt":{"enabled":false,"name":"Bridgecast","fps":30},"ndi":{"enabled":true,"name":"Bridgecast"}}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":256}}
+{"fn":"networkOn","args":[{"omt":{"enabled":true,"name":"Bridgecast","fps":30},"ndi":{"enabled":true,"name":"Bridgecast"}}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":257}}
+{"fn":"networkRunning","args":[null,null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":282}}
+{"fn":"networkRunning","args":[{"state":"off","connections":0,"address":null},{"state":"starting","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":283}}
+{"fn":"networkRunning","args":[{"state":"error","connections":0,"address":null},null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":284}}
+{"fn":"networkRunning","args":[{"state":"running","connections":0,"address":null},null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":287}}
+{"fn":"networkRunning","args":[null,{"state":"running","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":288}}
+{"fn":"networkRunning","args":[{"state":"off","connections":0,"address":null},{"state":"running","connections":0,"address":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":289}}
+{"fn":"noReceiversHint","args":["running",0,1000000,1014999],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":175}}
+{"fn":"noReceiversHint","args":["running",0,1000000,1015000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":176}}
+{"fn":"noReceiversHint","args":["running",1,1000000,1060000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":179}}
+{"fn":"noReceiversHint","args":["starting",0,1000000,1060000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":180}}
+{"fn":"noReceiversHint","args":["error",0,1000000,1060000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":181}}
+{"fn":"noReceiversHint","args":["running",0,null,1060000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":182}}
+{"fn":"omtBadge","args":[null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":153}}
+{"fn":"omtBadge","args":[{"state":"off","connections":0,"address":"PC (Bridgecast)"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":154}}
+{"fn":"omtBadge","args":[{"state":"running","connections":0,"address":"PC (Bridgecast)"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":158}}
+{"fn":"omtBadge","args":[{"state":"running","connections":1,"address":"PC (Bridgecast)"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":162}}
+{"fn":"omtBadge","args":[{"state":"running","connections":2,"address":"PC (Bridgecast)"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":163}}
+{"fn":"omtBadge","args":[{"state":"starting","connections":0,"address":"PC (Bridgecast)"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":167}}
+{"fn":"omtBadge","args":[{"state":"error","connections":0,"address":"PC (Bridgecast)"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":168}}
+{"fn":"restartAllowed","args":[[990000,999000],1000000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":62}}
+{"fn":"restartAllowed","args":[[950000,990000,999000],1000000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":65}}
+{"fn":"restartAllowed","args":[[880000,940000,999000],1000000],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":68}}
+{"fn":"sanitizeNdi","args":[{"$undefined":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":208}}
+{"fn":"sanitizeNdi","args":[null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":208}}
+{"fn":"sanitizeNdi","args":["x"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":208}}
+{"fn":"sanitizeNdi","args":[7],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":208}}
+{"fn":"sanitizeNdi","args":[[]],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":208}}
+{"fn":"sanitizeNdi","args":[{"enabled":true,"name":"  Sala 1 "}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":211}}
+{"fn":"sanitizeNdi","args":[{"name":"  "}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":217}}
+{"fn":"sanitizeNdi","args":[{"name":5}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":218}}
+{"fn":"sanitizeNdi","args":[{"name":"\u0007"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":219}}
+{"fn":"sanitizeNdi","args":[{"enabled":"yes"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":220}}
+{"fn":"sanitizeNdi","args":[{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":223}}
+{"fn":"sanitizeNdi","args":[{"name":"\u0007x"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":226}}
+{"fn":"sanitizeOmt","args":[{"$undefined":true}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":27}}
+{"fn":"sanitizeOmt","args":[null],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":27}}
+{"fn":"sanitizeOmt","args":["x"],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":27}}
+{"fn":"sanitizeOmt","args":[7],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":27}}
+{"fn":"sanitizeOmt","args":[[]],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":27}}
+{"fn":"sanitizeOmt","args":[{"enabled":true,"name":"Aula","fps":60}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":31}}
+{"fn":"sanitizeOmt","args":[{"fps":45}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":39}}
+{"fn":"sanitizeOmt","args":[{"fps":"60"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":39}}
+{"fn":"sanitizeOmt","args":[{"fps":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":39}}
+{"fn":"sanitizeOmt","args":[{"fps":{"$num":"NaN"}}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":39}}
+{"fn":"sanitizeOmt","args":[{"fps":0}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":39}}
+{"fn":"sanitizeOmt","args":[{"name":"  "}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":44}}
+{"fn":"sanitizeOmt","args":[{"name":""}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":44}}
+{"fn":"sanitizeOmt","args":[{"name":5}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":44}}
+{"fn":"sanitizeOmt","args":[{"name":null}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":44}}
+{"fn":"sanitizeOmt","args":[{"name":"\u0007\u0001"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":44}}
+{"fn":"sanitizeOmt","args":[{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":49}}
+{"fn":"sanitizeOmt","args":[{"name":"\u0007x"}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":50}}
+{"fn":"sanitizeOmt","args":[{"name":"  Sala 1  "}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":51}}
+{"fn":"sanitizeOmt","args":[{"enabled":1}],"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/omt.test.ts","line":55}}

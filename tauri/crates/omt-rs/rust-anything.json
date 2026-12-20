@@ -1,0 +1,355 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/shared/omt.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "omt-rs",
+  "exports": [
+    {
+      "name": "sanitizeOmt",
+      "file": "src/shared/omt.ts",
+      "line": 26,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "OmtSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sanitizeNdi",
+      "file": "src/shared/omt.ts",
+      "line": 52,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "NdiSettings",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "networkOn",
+      "file": "src/shared/omt.ts",
+      "line": 78,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "{ omt: OmtSettings; ndi: NdiSettings }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "restartAllowed",
+      "file": "src/shared/omt.ts",
+      "line": 86,
+      "params": [
+        {
+          "name": "failures",
+          "ts_type": "number[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "now",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "dropWarning",
+      "file": "src/shared/omt.ts",
+      "line": 97,
+      "params": [
+        {
+          "name": "samples",
+          "ts_type": "{ sent: number; dropped: number; at: number }[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "fps",
+          "ts_type": "30 | 60",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "now",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "audioPlan",
+      "file": "src/shared/omt.ts",
+      "line": 119,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "'hdmi' | 'omt'",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "hdmiShowing",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "networkRunning",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "route",
+          "ts_type": "('local' | 'omt' | 'both')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ local: boolean; tap: boolean }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "operatorPlays",
+      "file": "src/shared/omt.ts",
+      "line": 135,
+      "params": [
+        {
+          "name": "hdmiShowing",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "networkRunning",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "monitor",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ local: boolean; auto: boolean }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "hasConnections",
+      "file": "src/shared/omt.ts",
+      "line": 170,
+      "params": [
+        {
+          "name": "omt",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "ndi",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "networkRunning",
+      "file": "src/shared/omt.ts",
+      "line": 175,
+      "params": [
+        {
+          "name": "omt",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "ndi",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "canvasChangeConfirm",
+      "file": "src/shared/omt.ts",
+      "line": 180,
+      "params": [
+        {
+          "name": "onAir",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "receivers",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "omtBadge",
+      "file": "src/shared/omt.ts",
+      "line": 193,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "OmtBadge",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "ndiBadge",
+      "file": "src/shared/omt.ts",
+      "line": 207,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "OmtBadge",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "netShortText",
+      "file": "src/shared/omt.ts",
+      "line": 225,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "'OMT' | 'NDI'",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "s",
+          "ts_type": "OmtStatus | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "noReceiversHint",
+      "file": "src/shared/omt.ts",
+      "line": 238,
+      "params": [
+        {
+          "name": "state",
+          "ts_type": "OmtStatus['state']",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "connections",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "since",
+          "ts_type": "number | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "now",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "replace"
+}

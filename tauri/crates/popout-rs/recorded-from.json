@@ -1,0 +1,109 @@
+{
+  "unit": "src/main/popout-policy.ts",
+  "files": 6,
+  "fingerprint": "7600d8ff0724dd77",
+  "file_sha256": {
+    "src/main/app-protocol.ts": "c5911947ab1cd4678408eb52245d7aae9b38290d15c4387934e34645c4f8866d",
+    "src/main/popout-policy.ts": "545d92ea59330a83cea0d2dbca0f0ab7569fb8fb44a0fe25c5136d99a41f73cc",
+    "src/main/quiet-e2e.ts": "e74623c18d057778143af2d394d94561fb7cf0dfbfc861217a747dd5a497a88d",
+    "src/main/slide-protocol.ts": "a5b5ddd02055bfcb001c65d707a1325058119482cc48592b6567b5d73b550c5f",
+    "src/main/uuid.ts": "7ebf9db828a54f9d1e316d4d45bc3669ce82281283015f2b377657b1e0e1a6ae",
+    "src/shared/types.ts": "afa22d76228f51b2036b064a82c3932069aaebbea96cab5b726f53e9e334e8fe"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 663,
+  "cases_hash": "a3dac55c9e809675",
+  "coverage": {
+    "lines": 538,
+    "reached": 307,
+    "files": [
+      {
+        "file": "src/main/app-protocol.ts",
+        "lines": 66,
+        "reached": 33,
+        "missed": "29-31, 34-35, 39-58, 65-72"
+      },
+      {
+        "file": "src/main/popout-policy.ts",
+        "lines": 123,
+        "reached": 88,
+        "missed": "31-32, 98-130"
+      },
+      {
+        "file": "src/main/quiet-e2e.ts",
+        "lines": 113,
+        "reached": 41,
+        "missed": "22-23, 27-29, 33-34, 38-44, 51-58, 65-72, 76-83, 87-94, 101-126"
+      },
+      {
+        "file": "src/main/slide-protocol.ts",
+        "lines": 137,
+        "reached": 46,
+        "missed": "17-29, 37-50, 57-70, 81-101, 105-106, 110-112, 121-141, 145-147"
+      },
+      {
+        "file": "src/main/uuid.ts",
+        "lines": 2,
+        "reached": 2,
+        "missed": ""
+      },
+      {
+        "file": "src/shared/types.ts",
+        "lines": 97,
+        "reached": 97,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 663,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/main/app-protocol.ts",
+    "src/main/popout-policy.ts",
+    "src/main/quiet-e2e.ts",
+    "src/main/slide-protocol.ts",
+    "src/main/uuid.ts",
+    "src/shared/types.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.20.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "en-ID"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tauri/crates/popout-rs",
+      "--from-tests",
+      "--",
+      "node",
+      "node_modules/vitest/vitest.mjs",
+      "run",
+      "src/main/popout-policy.test.ts"
+    ],
+    "cwd": "../../.."
+  }
+}

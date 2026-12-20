@@ -1,0 +1,723 @@
+{"fn":"sanitizeWebUrl","args":["a:b:csrc/a/b.ts"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a"],"ok":{"url":"https://www.google.com/search?q=a"},"post":true}
+{"fn":"sanitizeWebUrl","args":["tab\tseparated"],"ok":{"url":"https://www.google.com/search?q=tab%09separated"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a..b"],"ok":{"url":"https://a..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödé"],"ok":{"url":"https://www.google.com/search?q=%C3%BCn%C3%AFc%C3%B6d%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1"],"ok":{"url":"https://www.google.com/search?q=key_name-1"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣ"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3"},"post":true}
+{"fn":"sanitizeWebUrl","args":["Hello World"],"ok":{"url":"https://www.google.com/search?q=Hello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldtab\tseparated"],"ok":{"url":"https://www.google.com/search?q=hello%20worldtab%09separated"},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.ts"],"ok":{"url":"https://src/a/b.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.c"],"ok":{"url":"https://a.b.c/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["tab\tseparatedİstanbul"],"ok":{"url":"https://www.google.com/search?q=tab%09separated%C4%B0stanbul"},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.tsab"],"ok":{"url":"https://src/a/b.tsab"},"post":true}
+{"fn":"sanitizeWebUrl","args":["abstraße"],"ok":{"url":"https://www.google.com/search?q=abstra%C3%9Fe"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leading"],"ok":{"url":"https://.leading/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["./x/**/*.json"],"ok":{"url":"https://./x/**/*.json"},"post":true}
+{"fn":"sanitizeWebUrl","args":[":emoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=%3Aemoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["trailing.HELLO"],"ok":{"url":"https://trailing.hello/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿bom"],"ok":{"url":"https://www.google.com/search?q=bom"},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿bomtrailing."],"ok":{"url":"https://bomtrailing./"},"post":true}
+{"fn":"sanitizeWebUrl","args":["日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣHello World"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3Hello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["é"],"ok":{"url":"https://www.google.com/search?q=e%CC%81"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  "],"ok":{"url":"https://www.google.com/search?q=padded"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.path"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀c"],"ok":{"url":"https://www.google.com/search?q=a%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":[""],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["{name} has {count} itemssrc/a/b.ts"],"ok":{"url":"https://www.google.com/search?q=%7Bname%7D%20has%20%7Bcount%7D%20itemssrc%2Fa%2Fb.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":["{name} has {count} items"],"ok":{"url":"https://www.google.com/search?q=%7Bname%7D%20has%20%7Bcount%7D%20items"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.ca..b"],"ok":{"url":"https://a.b.ca..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀a.b.c"],"ok":{"url":"https://xn--a-iv3s.b.c/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["trailing."],"ok":{"url":"https://trailing./"},"post":true}
+{"fn":"sanitizeWebUrl","args":["abc"],"ok":{"url":"https://www.google.com/search?q=abc"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.path  padded  "],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["straße"],"ok":{"url":"https://www.google.com/search?q=stra%C3%9Fe"},"post":true}
+{"fn":"sanitizeWebUrl","args":["Hello Worldab"],"ok":{"url":"https://www.google.com/search?q=Hello%20Worldab"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello"],"ok":{"url":"https://www.google.com/search?q=hello"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀src/a/b.ts"],"ok":{"url":"https://xn--src-qh33b/a/b.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ab"],"ok":{"url":"https://www.google.com/search?q=ab"},"post":true}
+{"fn":"sanitizeWebUrl","args":[":"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1line1\nline2"],"ok":{"url":"https://www.google.com/search?q=key_name-1line1%0Aline2"},"post":true}
+{"fn":"sanitizeWebUrl","args":["emoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀ctrailing."],"ok":{"url":"https://xn--abctrailing-ow17jba./"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  .leading"],"ok":{"url":"https://www.google.com/search?q=padded%20%20.leading"},"post":true}
+{"fn":"sanitizeWebUrl","args":["İstanbul"],"ok":{"url":"https://www.google.com/search?q=%C4%B0stanbul"},"post":true}
+{"fn":"sanitizeWebUrl","args":["tab\tseparated:"],"ok":{"url":"https://www.google.com/search?q=tab%09separated%3A"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣa"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3a"},"post":true}
+{"fn":"sanitizeWebUrl","args":["日本語のテキストtrailing."],"ok":{"url":"https://xn--trailing-ff4gvveeqg2a7641qf9de53p./"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödé{name} has {count} items"],"ok":{"url":"https://www.google.com/search?q=%C3%BCn%C3%AFc%C3%B6d%C3%A9%7Bname%7D%20has%20%7Bcount%7D%20items"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀emoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLO"],"ok":{"url":"https://www.google.com/search?q=HELLO"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ab  padded  "],"ok":{"url":"https://www.google.com/search?q=ab%20%20padded"},"post":true}
+{"fn":"sanitizeWebUrl","args":["helloa"],"ok":{"url":"https://www.google.com/search?q=helloa"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello world  padded  "],"ok":{"url":"https://www.google.com/search?q=hello%20world%20%20padded"},"post":true}
+{"fn":"sanitizeWebUrl","args":["emoji 👍🏽 mixstraße"],"ok":{"url":"https://www.google.com/search?q=emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mixstra%C3%9Fe"},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.tsHello World"],"ok":{"url":"https://www.google.com/search?q=src%2Fa%2Fb.tsHello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["./x/**/*.jsona:b:c"],"ok":{"url":"https://./x/**/*.jsona:b:c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["İstanbula😀b😀c"],"ok":{"url":"https://www.google.com/search?q=%C4%B0stanbula%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["abca:b:c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.cns:key.path"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worlda:b:c"],"ok":{"url":"https://www.google.com/search?q=hello%20worlda%3Ab%3Ac"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿bomhello"],"ok":{"url":"https://www.google.com/search?q=bomhello"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello world"],"ok":{"url":"https://www.google.com/search?q=hello%20world"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingabc"],"ok":{"url":"https://.leadingabc/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀cabc"],"ok":{"url":"https://www.google.com/search?q=a%F0%9F%98%80b%F0%9F%98%80cabc"},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1./x/**/*.json"],"ok":{"url":"https://key_name-1./x/**/*.json"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingHELLO"],"ok":{"url":"https://.leadinghello/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["é日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=e%CC%81%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödéé"],"ok":{"url":"https://www.google.com/search?q=%C3%BCn%C3%AFc%C3%B6d%C3%A9e%CC%81"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldsrc/a/b.ts"],"ok":{"url":"https://www.google.com/search?q=hello%20worldsrc%2Fa%2Fb.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":["helloline1\nline2"],"ok":{"url":"https://www.google.com/search?q=helloline1%0Aline2"},"post":true}
+{"fn":"sanitizeWebUrl","args":["./x/**/*.jsonabc"],"ok":{"url":"https://./x/**/*.jsonabc"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:ckey_name-1"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLOhello"],"ok":{"url":"https://www.google.com/search?q=HELLOhello"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingemoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=.leadingemoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["emoji 👍🏽 mix./x/**/*.json"],"ok":{"url":"https://www.google.com/search?q=emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix.%2Fx%2F**%2F*.json"},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLOns:key.path"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.patha..b"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingΣΊΣΥΦΟΣ"],"ok":{"url":"https://.xn--leading-rlf8lobbbyo/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hellostraße"],"ok":{"url":"https://www.google.com/search?q=hellostra%C3%9Fe"},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLO.leading"],"ok":{"url":"https://hello.leading/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLOHello World"],"ok":{"url":"https://www.google.com/search?q=HELLOHello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:c{name} has {count} items"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["ab﻿bom"],"ok":{"url":"https://www.google.com/search?q=ab%EF%BB%BFbom"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.ca:b:c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2key_name-1"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2key_name-1"},"post":true}
+{"fn":"sanitizeWebUrl","args":["İstanbulΣΊΣΥΦΟΣ"],"ok":{"url":"https://www.google.com/search?q=%C4%B0stanbul%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3"},"post":true}
+{"fn":"sanitizeWebUrl","args":["straßea..b"],"ok":{"url":"https://xn--straea-eta..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.pathemoji 👍🏽 mix"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀c./x/**/*.json"],"ok":{"url":"https://xn--abc-rh33bba./x/**/*.json"},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.tsstraße"],"ok":{"url":"https://src/a/b.tsstra%C3%9Fe"},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2trailing."],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2trailing."},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  a"],"ok":{"url":"https://www.google.com/search?q=padded%20%20a"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀a😀b😀c"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80a%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿bomHello World"],"ok":{"url":"https://www.google.com/search?q=bomHello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLO﻿bom"],"ok":{"url":"https://www.google.com/search?q=HELLO%EF%BB%BFbom"},"post":true}
+{"fn":"sanitizeWebUrl","args":["trailing.line1\nline2"],"ok":{"url":"https://www.google.com/search?q=trailing.line1%0Aline2"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿bomünïcödé"],"ok":{"url":"https://www.google.com/search?q=bom%C3%BCn%C3%AFc%C3%B6d%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["./x/**/*.jsona😀b😀c"],"ok":{"url":"https://./x/**/*.jsona%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀"],"ok":{"url":"https://www.google.com/search?q=a%F0%9F%98%80"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ab日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=ab%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["İstanbul./x/**/*.json"],"ok":{"url":"https://xn--istanbul-o0e./x/**/*.json"},"post":true}
+{"fn":"sanitizeWebUrl","args":["Hello Worldabc"],"ok":{"url":"https://www.google.com/search?q=Hello%20Worldabc"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:cHello World"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLOsrc/a/b.ts"],"ok":{"url":"https://hellosrc/a/b.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":[":HELLO"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.ca😀b😀c"],"ok":{"url":"https://a.b.xn--cabc-w973cba/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀İstanbul"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80%C4%B0stanbul"},"post":true}
+{"fn":"sanitizeWebUrl","args":["Hello World  padded  "],"ok":{"url":"https://www.google.com/search?q=Hello%20World%20%20padded"},"post":true}
+{"fn":"sanitizeWebUrl","args":[":line1\nline2"],"ok":{"url":"https://www.google.com/search?q=%3Aline1%0Aline2"},"post":true}
+{"fn":"sanitizeWebUrl","args":["aHELLO"],"ok":{"url":"https://www.google.com/search?q=aHELLO"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=padded%20%20%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödéa..b"],"ok":{"url":"https://xn--ncda-dpa7a2c3b..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingtab\tseparated"],"ok":{"url":"https://www.google.com/search?q=.leadingtab%09separated"},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=key_name-1%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2Hello World"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2Hello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldkey_name-1"],"ok":{"url":"https://www.google.com/search?q=hello%20worldkey_name-1"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣhello"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3hello"},"post":true}
+{"fn":"sanitizeWebUrl","args":["tab\tseparateda"],"ok":{"url":"https://www.google.com/search?q=tab%09separateda"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿boma"],"ok":{"url":"https://www.google.com/search?q=boma"},"post":true}
+{"fn":"sanitizeWebUrl","args":["HELLOkey_name-1"],"ok":{"url":"https://www.google.com/search?q=HELLOkey_name-1"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödéünïcödé"],"ok":{"url":"https://www.google.com/search?q=%C3%BCn%C3%AFc%C3%B6d%C3%A9%C3%BCn%C3%AFc%C3%B6d%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["日本語のテキスト:"],"ok":{"url":"https://xn--u9jyglbycm1962fo4bc84j/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.path😀"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣa😀b😀c"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3a%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["helloa.b.c"],"ok":{"url":"https://helloa.b.c/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:chello"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.ts😀"],"ok":{"url":"https://src/a/b.ts%F0%9F%98%80"},"post":true}
+{"fn":"sanitizeWebUrl","args":["abünïcödé"],"ok":{"url":"https://www.google.com/search?q=ab%C3%BCn%C3%AFc%C3%B6d%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  a:b:c"],"ok":{"url":"https://www.google.com/search?q=padded%20%20a%3Ab%3Ac"},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1Hello World"],"ok":{"url":"https://www.google.com/search?q=key_name-1Hello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1tab\tseparated"],"ok":{"url":"https://www.google.com/search?q=key_name-1tab%09separated"},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2﻿bom"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2%EF%BB%BFbom"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldHELLO"],"ok":{"url":"https://www.google.com/search?q=hello%20worldHELLO"},"post":true}
+{"fn":"sanitizeWebUrl","args":["emoji 👍🏽 mixns:key.path"],"ok":{"url":"https://www.google.com/search?q=emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mixns%3Akey.path"},"post":true}
+{"fn":"sanitizeWebUrl","args":["aa"],"ok":{"url":"https://www.google.com/search?q=aa"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.patha.b.c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["Hello World日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=Hello%20World%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["abca.b.c"],"ok":{"url":"https://abca.b.c/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀hello world"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80hello%20world"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:cemoji 👍🏽 mix"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2a😀b😀c"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2a%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["straßeHELLO"],"ok":{"url":"https://www.google.com/search?q=stra%C3%9FeHELLO"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödéhello world"],"ok":{"url":"https://www.google.com/search?q=%C3%BCn%C3%AFc%C3%B6d%C3%A9hello%20world"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldtrailing."],"ok":{"url":"https://www.google.com/search?q=hello%20worldtrailing."},"post":true}
+{"fn":"sanitizeWebUrl","args":["trailing.src/a/b.ts"],"ok":{"url":"https://trailing.src/a/b.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣtab\tseparated"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3tab%09separated"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a:b:c日本語のテキスト"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["aİstanbul"],"ok":{"url":"https://www.google.com/search?q=a%C4%B0stanbul"},"post":true}
+{"fn":"sanitizeWebUrl","args":["aünïcödé"],"ok":{"url":"https://www.google.com/search?q=a%C3%BCn%C3%AFc%C3%B6d%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  emoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=padded%20%20emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["é  padded  "],"ok":{"url":"https://www.google.com/search?q=e%CC%81%20%20padded"},"post":true}
+{"fn":"sanitizeWebUrl","args":["﻿bom./x/**/*.json"],"ok":{"url":"https://bom./x/**/*.json"},"post":true}
+{"fn":"sanitizeWebUrl","args":["é{name} has {count} items"],"ok":{"url":"https://www.google.com/search?q=e%CC%81%7Bname%7D%20has%20%7Bcount%7D%20items"},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["straßesrc/a/b.ts"],"ok":{"url":"https://xn--straesrc-tya/a/b.ts"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a﻿bom"],"ok":{"url":"https://www.google.com/search?q=a%EF%BB%BFbom"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.c:"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a..ba.b.c"],"ok":{"url":"https://a..ba.b.c/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["abcemoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=abcemoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ünïcödéa:b:c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["日本語のテキストtab\tseparated"],"ok":{"url":"https://www.google.com/search?q=%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88tab%09separated"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀c日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=a%F0%9F%98%80b%F0%9F%98%80c%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["tab\tseparatedns:key.path"],"ok":{"url":"https://www.google.com/search?q=tab%09separatedns%3Akey.path"},"post":true}
+{"fn":"sanitizeWebUrl","args":["key_name-1a:b:c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀cline1\nline2"],"ok":{"url":"https://www.google.com/search?q=a%F0%9F%98%80b%F0%9F%98%80cline1%0Aline2"},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.tsns:key.path"],"ok":{"url":"https://src/a/b.tsns:key.path"},"post":true}
+{"fn":"sanitizeWebUrl","args":["trailing.a..b"],"ok":{"url":"https://trailing.a..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["emoji 👍🏽 mix  padded  "],"ok":{"url":"https://www.google.com/search?q=emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix%20%20padded"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldHello World"],"ok":{"url":"https://www.google.com/search?q=hello%20worldHello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingtrailing."],"ok":{"url":"https://.leadingtrailing./"},"post":true}
+{"fn":"sanitizeWebUrl","args":["line1\nline2a:b:c"],"ok":{"url":"https://www.google.com/search?q=line1%0Aline2a%3Ab%3Ac"},"post":true}
+{"fn":"sanitizeWebUrl","args":["İstanbula..b"],"ok":{"url":"https://xn--istanbula-5jf..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.cHELLO"],"ok":{"url":"https://a.b.chello/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a..babc"],"ok":{"url":"https://a..babc/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldstraße"],"ok":{"url":"https://www.google.com/search?q=hello%20worldstra%C3%9Fe"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b😀cns:key.path"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["a..ba"],"ok":{"url":"https://a..ba/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["😀😀"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%98%80%F0%9F%98%80"},"post":true}
+{"fn":"sanitizeWebUrl","args":["src/a/b.tsΣΊΣΥΦΟΣ"],"ok":{"url":"https://src/a/b.ts%CE%A3%CE%8A%CE%A3%CE%A5%CE%A6%CE%9F%CE%A3"},"post":true}
+{"fn":"sanitizeWebUrl","args":[".leadingab"],"ok":{"url":"https://.leadingab/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["emoji 👍🏽 mix.leading"],"ok":{"url":"https://www.google.com/search?q=emoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix.leading"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a.b.cab"],"ok":{"url":"https://a.b.cab/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.pathHello World"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["İstanbul:"],"ok":{"url":"https://xn--istanbul-o0e/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["aa:b:c"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.pathkey_name-1"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΊΣΥΦΟΣa..b"],"ok":{"url":"https://xn--a-ulb2cobbmi..b/"},"post":true}
+{"fn":"sanitizeWebUrl","args":["tab\tseparatedkey_name-1"],"ok":{"url":"https://www.google.com/search?q=tab%09separatedkey_name-1"},"post":true}
+{"fn":"sanitizeWebUrl","args":["Hello Worldünïcödé"],"ok":{"url":"https://www.google.com/search?q=Hello%20World%C3%BCn%C3%AFc%C3%B6d%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  a😀b😀c"],"ok":{"url":"https://www.google.com/search?q=padded%20%20a%F0%9F%98%80b%F0%9F%98%80c"},"post":true}
+{"fn":"sanitizeWebUrl","args":["hello worldemoji 👍🏽 mix"],"ok":{"url":"https://www.google.com/search?q=hello%20worldemoji%20%F0%9F%91%8D%F0%9F%8F%BD%20mix"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a日本語のテキスト"],"ok":{"url":"https://www.google.com/search?q=a%E6%97%A5%E6%9C%AC%E8%AA%9E%E3%81%AE%E3%83%86%E3%82%AD%E3%82%B9%E3%83%88"},"post":true}
+{"fn":"sanitizeWebUrl","args":["  padded  abc"],"ok":{"url":"https://www.google.com/search?q=padded%20%20abc"},"post":true}
+{"fn":"sanitizeWebUrl","args":["./x/**/*.jsonHello World"],"ok":{"url":"https://www.google.com/search?q=.%2Fx%2F**%2F*.jsonHello%20World"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ns:key.path日本語のテキスト"],"ok":{"error":"Enter a web address that starts with https://."},"post":true}
+{"fn":"sanitizeWebUrl","args":["héllo wörld"],"ok":{"url":"https://www.google.com/search?q=h%C3%A9llo%20w%C3%B6rld"},"post":true}
+{"fn":"sanitizeWebUrl","args":["👍🏽 thumbs"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%91%8D%F0%9F%8F%BD%20thumbs"},"post":true}
+{"fn":"sanitizeWebUrl","args":["日本語"],"ok":{"url":"https://www.google.com/search?q=%E6%97%A5%E6%9C%AC%E8%AA%9E"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ılık ırmak"],"ok":{"url":"https://www.google.com/search?q=%C4%B1l%C4%B1k%20%C4%B1rmak"},"post":true}
+{"fn":"sanitizeWebUrl","args":["👨‍👩‍👧 family"],"ok":{"url":"https://www.google.com/search?q=%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9%E2%80%8D%F0%9F%91%A7%20family"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a b"],"ok":{"url":"https://www.google.com/search?q=a%C2%A0b"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a😀b"],"ok":{"url":"https://www.google.com/search?q=a%F0%9F%98%80b"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a²b x½ y①"],"ok":{"url":"https://www.google.com/search?q=a%C2%B2b%20x%C2%BD%20y%E2%91%A0"},"post":true}
+{"fn":"sanitizeWebUrl","args":["aⅠb Ⅻ"],"ok":{"url":"https://www.google.com/search?q=a%E2%85%A0b%20%E2%85%AB"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a𐐀b 𝐀bc"],"ok":{"url":"https://www.google.com/search?q=a%F0%90%90%80b%20%F0%9D%90%80bc"},"post":true}
+{"fn":"sanitizeWebUrl","args":["कि ٣٤"],"ok":{"url":"https://www.google.com/search?q=%E0%A4%95%E0%A4%BF%20%D9%A3%D9%A4"},"post":true}
+{"fn":"sanitizeWebUrl","args":["Iı İi"],"ok":{"url":"https://www.google.com/search?q=I%C4%B1%20%C4%B0i"},"post":true}
+{"fn":"sanitizeWebUrl","args":["K K k"],"ok":{"url":"https://www.google.com/search?q=K%20%E2%84%AA%20k"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ſ s S"],"ok":{"url":"https://www.google.com/search?q=%C5%BF%20s%20S"},"post":true}
+{"fn":"sanitizeWebUrl","args":["x‍y 👨‍👩‍👧"],"ok":{"url":"https://www.google.com/search?q=x%E2%80%8Dy%20%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9%E2%80%8D%F0%9F%91%A7"},"post":true}
+{"fn":"sanitizeWebUrl","args":["a b c　d"],"ok":{"url":"https://www.google.com/search?q=a%C2%A0b%E2%80%89c%E3%80%80d"},"post":true}
+{"fn":"sanitizeWebUrl","args":["١٢٣ ٤٥"],"ok":{"url":"https://www.google.com/search?q=%D9%A1%D9%A2%D9%A3%20%D9%A4%D9%A5"},"post":true}
+{"fn":"sanitizeWebUrl","args":["𝟘𝟙 ²³"],"ok":{"url":"https://www.google.com/search?q=%F0%9D%9F%98%F0%9D%9F%99%20%C2%B2%C2%B3"},"post":true}
+{"fn":"sanitizeWebUrl","args":["snake_case foo-bar o'neil"],"ok":{"url":"https://www.google.com/search?q=snake_case%20foo-bar%20o'neil"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ǅungla Ǆ"],"ok":{"url":"https://www.google.com/search?q=%C7%85ungla%20%C7%84"},"post":true}
+{"fn":"sanitizeWebUrl","args":["one\r\ntwo threefour"],"ok":{"url":"https://www.google.com/search?q=one%0D%0Atwo%E2%80%A8three%C2%85four"},"post":true}
+{"fn":"sanitizeWebUrl","args":["café café"],"ok":{"url":"https://www.google.com/search?q=cafe%CC%81%20caf%C3%A9"},"post":true}
+{"fn":"sanitizeWebUrl","args":["ΣΑΣ σας ς"],"ok":{"url":"https://www.google.com/search?q=%CE%A3%CE%91%CE%A3%20%CF%83%CE%B1%CF%82%20%CF%82"},"post":true}
+{"fn":"webDomain","args":["a..b"],"ok":"a..b","post":true}
+{"fn":"webDomain","args":["ünïcödé"],"ok":"ünïcödé","post":true}
+{"fn":"webDomain","args":["HELLOstraße"],"ok":"HELLOstraße","post":true}
+{"fn":"webDomain","args":["hello"],"ok":"hello","post":true}
+{"fn":"webDomain","args":["😀"],"ok":"😀","post":true}
+{"fn":"webDomain","args":["a"],"ok":"a","post":true}
+{"fn":"webDomain","args":["ab"],"ok":"ab","post":true}
+{"fn":"webDomain","args":["key_name-1"],"ok":"key_name-1","post":true}
+{"fn":"webDomain","args":["aa..b"],"ok":"aa..b","post":true}
+{"fn":"webDomain","args":["日本語のテキスト.leading"],"ok":"日本語のテキスト.leading","post":true}
+{"fn":"webDomain","args":["  padded  "],"ok":"  padded  ","post":true}
+{"fn":"webDomain","args":["ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ","post":true}
+{"fn":"webDomain","args":["😀a:b:c"],"ok":"😀a:b:c","post":true}
+{"fn":"webDomain","args":["a.b.c"],"ok":"a.b.c","post":true}
+{"fn":"webDomain","args":[":"],"ok":":","post":true}
+{"fn":"webDomain","args":["ns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":[".leading"],"ok":".leading","post":true}
+{"fn":"webDomain","args":["src/a/b.tsünïcödé"],"ok":"src/a/b.tsünïcödé","post":true}
+{"fn":"webDomain","args":["trailing.  padded  "],"ok":"trailing.  padded  ","post":true}
+{"fn":"webDomain","args":["İstanbul"],"ok":"İstanbul","post":true}
+{"fn":"webDomain","args":["a.b.c﻿bom"],"ok":"a.b.c﻿bom","post":true}
+{"fn":"webDomain","args":["trailing."],"ok":"trailing.","post":true}
+{"fn":"webDomain","args":[":hello world"],"ok":":hello world","post":true}
+{"fn":"webDomain","args":[""],"ok":"","post":true}
+{"fn":"webDomain","args":["a😀b😀c"],"ok":"a😀b😀c","post":true}
+{"fn":"webDomain","args":["tab\tseparatedstraße"],"ok":"tab\tseparatedstraße","post":true}
+{"fn":"webDomain","args":["日本語のテキスト"],"ok":"日本語のテキスト","post":true}
+{"fn":"webDomain","args":["line1\nline2"],"ok":"line1\nline2","post":true}
+{"fn":"webDomain","args":["{name} has {count} items"],"ok":"{name} has {count} items","post":true}
+{"fn":"webDomain","args":["  padded  Hello World"],"ok":"  padded  Hello World","post":true}
+{"fn":"webDomain","args":["./x/**/*.json./x/**/*.json"],"ok":"./x/**/*.json./x/**/*.json","post":true}
+{"fn":"webDomain","args":["emoji 👍🏽 mix"],"ok":"emoji 👍🏽 mix","post":true}
+{"fn":"webDomain","args":["Hello Worldns:key.path"],"ok":"Hello Worldns:key.path","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsontrailing."],"ok":"./x/**/*.jsontrailing.","post":true}
+{"fn":"webDomain","args":["a.b.ckey_name-1"],"ok":"a.b.ckey_name-1","post":true}
+{"fn":"webDomain","args":["./x/**/*.json"],"ok":"./x/**/*.json","post":true}
+{"fn":"webDomain","args":["Hello World"],"ok":"Hello World","post":true}
+{"fn":"webDomain","args":["hello worlda😀b😀c"],"ok":"hello worlda😀b😀c","post":true}
+{"fn":"webDomain","args":["akey_name-1"],"ok":"akey_name-1","post":true}
+{"fn":"webDomain","args":["İstanbula..b"],"ok":"İstanbula..b","post":true}
+{"fn":"webDomain","args":["a:b:c"],"ok":"","post":true}
+{"fn":"webDomain","args":["ns:key.pathline1\nline2"],"ok":"","post":true}
+{"fn":"webDomain","args":["tab\tseparated"],"ok":"tab\tseparated","post":true}
+{"fn":"webDomain","args":["﻿bom"],"ok":"﻿bom","post":true}
+{"fn":"webDomain","args":["src/a/b.ts"],"ok":"src/a/b.ts","post":true}
+{"fn":"webDomain","args":["a😀b😀c日本語のテキスト"],"ok":"a😀b😀c日本語のテキスト","post":true}
+{"fn":"webDomain","args":["HELLO"],"ok":"HELLO","post":true}
+{"fn":"webDomain","args":["hello world"],"ok":"hello world","post":true}
+{"fn":"webDomain","args":["a..b.leading"],"ok":"a..b.leading","post":true}
+{"fn":"webDomain","args":["hello world:"],"ok":"hello world:","post":true}
+{"fn":"webDomain","args":["ab日本語のテキスト"],"ok":"ab日本語のテキスト","post":true}
+{"fn":"webDomain","args":["line1\nline2{name} has {count} items"],"ok":"line1\nline2{name} has {count} items","post":true}
+{"fn":"webDomain","args":["tab\tseparatedab"],"ok":"tab\tseparatedab","post":true}
+{"fn":"webDomain","args":["abc"],"ok":"abc","post":true}
+{"fn":"webDomain","args":["ns:key.pathİstanbul"],"ok":"","post":true}
+{"fn":"webDomain","args":["straße"],"ok":"straße","post":true}
+{"fn":"webDomain","args":["é"],"ok":"é","post":true}
+{"fn":"webDomain","args":["a😀b😀cemoji 👍🏽 mix"],"ok":"a😀b😀cemoji 👍🏽 mix","post":true}
+{"fn":"webDomain","args":["aabc"],"ok":"aabc","post":true}
+{"fn":"webDomain","args":["éns:key.path"],"ok":"éns:key.path","post":true}
+{"fn":"webDomain","args":["日本語のテキストabc"],"ok":"日本語のテキストabc","post":true}
+{"fn":"webDomain","args":["hello world﻿bom"],"ok":"hello world﻿bom","post":true}
+{"fn":"webDomain","args":["abcstraße"],"ok":"abcstraße","post":true}
+{"fn":"webDomain","args":[".leadingsrc/a/b.ts"],"ok":".leadingsrc/a/b.ts","post":true}
+{"fn":"webDomain","args":["{name} has {count} itemsa:b:c"],"ok":"{name} has {count} itemsa:b:c","post":true}
+{"fn":"webDomain","args":["helloé"],"ok":"helloé","post":true}
+{"fn":"webDomain","args":[".leadinga"],"ok":".leadinga","post":true}
+{"fn":"webDomain","args":["line1\nline2line1\nline2"],"ok":"line1\nline2line1\nline2","post":true}
+{"fn":"webDomain","args":["İstanbulünïcödé"],"ok":"İstanbulünïcödé","post":true}
+{"fn":"webDomain","args":["a.b.ca"],"ok":"a.b.ca","post":true}
+{"fn":"webDomain","args":["a:b:ctab\tseparated"],"ok":"","post":true}
+{"fn":"webDomain","args":["ΣΊΣΥΦΟΣ﻿bom"],"ok":"ΣΊΣΥΦΟΣ﻿bom","post":true}
+{"fn":"webDomain","args":["éab"],"ok":"éab","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsonkey_name-1"],"ok":"./x/**/*.jsonkey_name-1","post":true}
+{"fn":"webDomain","args":[".leadingé"],"ok":".leadingé","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsonsrc/a/b.ts"],"ok":"./x/**/*.jsonsrc/a/b.ts","post":true}
+{"fn":"webDomain","args":["ΣΊΣΥΦΟΣhello"],"ok":"ΣΊΣΥΦΟΣhello","post":true}
+{"fn":"webDomain","args":["straßea:b:c"],"ok":"straßea:b:c","post":true}
+{"fn":"webDomain","args":["ns:key.pathemoji 👍🏽 mix"],"ok":"","post":true}
+{"fn":"webDomain","args":["hello:"],"ok":"","post":true}
+{"fn":"webDomain","args":["straßea😀b😀c"],"ok":"straßea😀b😀c","post":true}
+{"fn":"webDomain","args":["hello world./x/**/*.json"],"ok":"hello world./x/**/*.json","post":true}
+{"fn":"webDomain","args":["emoji 👍🏽 mixünïcödé"],"ok":"emoji 👍🏽 mixünïcödé","post":true}
+{"fn":"webDomain","args":[".leading日本語のテキスト"],"ok":".leading日本語のテキスト","post":true}
+{"fn":"webDomain","args":["日本語のテキストİstanbul"],"ok":"日本語のテキストİstanbul","post":true}
+{"fn":"webDomain","args":["trailing.abc"],"ok":"trailing.abc","post":true}
+{"fn":"webDomain","args":["abcab"],"ok":"abcab","post":true}
+{"fn":"webDomain","args":["src/a/b.ts{name} has {count} items"],"ok":"src/a/b.ts{name} has {count} items","post":true}
+{"fn":"webDomain","args":["﻿bomHello World"],"ok":"﻿bomHello World","post":true}
+{"fn":"webDomain","args":["tab\tseparatedΣΊΣΥΦΟΣ"],"ok":"tab\tseparatedΣΊΣΥΦΟΣ","post":true}
+{"fn":"webDomain","args":["a..b﻿bom"],"ok":"a..b﻿bom","post":true}
+{"fn":"webDomain","args":["ns:key.path{name} has {count} items"],"ok":"","post":true}
+{"fn":"webDomain","args":["ünïcödéa😀b😀c"],"ok":"ünïcödéa😀b😀c","post":true}
+{"fn":"webDomain","args":["😀İstanbul"],"ok":"😀İstanbul","post":true}
+{"fn":"webDomain","args":["a:b:ca.b.c"],"ok":"","post":true}
+{"fn":"webDomain","args":["a:b:ca:b:c"],"ok":"","post":true}
+{"fn":"webDomain","args":["ns:key.pathabc"],"ok":"","post":true}
+{"fn":"webDomain","args":["emoji 👍🏽 mixab"],"ok":"emoji 👍🏽 mixab","post":true}
+{"fn":"webDomain","args":["tab\tseparatedhello world"],"ok":"tab\tseparatedhello world","post":true}
+{"fn":"webDomain","args":["abchello"],"ok":"abchello","post":true}
+{"fn":"webDomain","args":["hello worldab"],"ok":"hello worldab","post":true}
+{"fn":"webDomain","args":["ns:key.pathab"],"ok":"","post":true}
+{"fn":"webDomain","args":["./x/**/*.json:"],"ok":"./x/**/*.json:","post":true}
+{"fn":"webDomain","args":["ns:key.pathns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":["asrc/a/b.ts"],"ok":"asrc/a/b.ts","post":true}
+{"fn":"webDomain","args":["  padded  hello"],"ok":"  padded  hello","post":true}
+{"fn":"webDomain","args":["﻿bomkey_name-1"],"ok":"﻿bomkey_name-1","post":true}
+{"fn":"webDomain","args":["HELLOa:b:c"],"ok":"","post":true}
+{"fn":"webDomain","args":["hello world{name} has {count} items"],"ok":"hello world{name} has {count} items","post":true}
+{"fn":"webDomain","args":["{name} has {count} itemsab"],"ok":"{name} has {count} itemsab","post":true}
+{"fn":"webDomain","args":["tab\tseparated{name} has {count} items"],"ok":"tab\tseparated{name} has {count} items","post":true}
+{"fn":"webDomain","args":["key_name-1.leading"],"ok":"key_name-1.leading","post":true}
+{"fn":"webDomain","args":["trailing.İstanbul"],"ok":"trailing.İstanbul","post":true}
+{"fn":"webDomain","args":["﻿bomtrailing."],"ok":"﻿bomtrailing.","post":true}
+{"fn":"webDomain","args":["line1\nline2ab"],"ok":"line1\nline2ab","post":true}
+{"fn":"webDomain","args":["hello world.leading"],"ok":"hello world.leading","post":true}
+{"fn":"webDomain","args":["helloline1\nline2"],"ok":"helloline1\nline2","post":true}
+{"fn":"webDomain","args":["straßehello world"],"ok":"straßehello world","post":true}
+{"fn":"webDomain","args":["helloa..b"],"ok":"helloa..b","post":true}
+{"fn":"webDomain","args":["trailing.ab"],"ok":"trailing.ab","post":true}
+{"fn":"webDomain","args":["😀emoji 👍🏽 mix"],"ok":"😀emoji 👍🏽 mix","post":true}
+{"fn":"webDomain","args":["line1\nline2ns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":["日本語のテキストa"],"ok":"日本語のテキストa","post":true}
+{"fn":"webDomain","args":["İstanbultab\tseparated"],"ok":"İstanbultab\tseparated","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsona😀b😀c"],"ok":"./x/**/*.jsona😀b😀c","post":true}
+{"fn":"webDomain","args":["a.b.cstraße"],"ok":"a.b.cstraße","post":true}
+{"fn":"webDomain","args":["a..b日本語のテキスト"],"ok":"a..b日本語のテキスト","post":true}
+{"fn":"webDomain","args":["😀line1\nline2"],"ok":"😀line1\nline2","post":true}
+{"fn":"webDomain","args":["a😀b😀cline1\nline2"],"ok":"a😀b😀cline1\nline2","post":true}
+{"fn":"webDomain","args":["hello worldΣΊΣΥΦΟΣ"],"ok":"hello worldΣΊΣΥΦΟΣ","post":true}
+{"fn":"webDomain","args":["trailing.straße"],"ok":"trailing.straße","post":true}
+{"fn":"webDomain","args":[":ns:key.path"],"ok":":ns:key.path","post":true}
+{"fn":"webDomain","args":[":Hello World"],"ok":":Hello World","post":true}
+{"fn":"webDomain","args":["trailing.ns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":["a😀b😀cé"],"ok":"a😀b😀cé","post":true}
+{"fn":"webDomain","args":["aHELLO"],"ok":"aHELLO","post":true}
+{"fn":"webDomain","args":["日本語のテキストa.b.c"],"ok":"日本語のテキストa.b.c","post":true}
+{"fn":"webDomain","args":["İstanbul﻿bom"],"ok":"İstanbul﻿bom","post":true}
+{"fn":"webDomain","args":["éstraße"],"ok":"éstraße","post":true}
+{"fn":"webDomain","args":["ΣΊΣΥΦΟΣhello world"],"ok":"ΣΊΣΥΦΟΣhello world","post":true}
+{"fn":"webDomain","args":["  padded  a"],"ok":"  padded  a","post":true}
+{"fn":"webDomain","args":["a:b:cΣΊΣΥΦΟΣ"],"ok":"","post":true}
+{"fn":"webDomain","args":["Hello Worlda"],"ok":"Hello Worlda","post":true}
+{"fn":"webDomain","args":["hello worldHello World"],"ok":"hello worldHello World","post":true}
+{"fn":"webDomain","args":[":./x/**/*.json"],"ok":":./x/**/*.json","post":true}
+{"fn":"webDomain","args":["a:b:cns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":["trailing.trailing."],"ok":"trailing.trailing.","post":true}
+{"fn":"webDomain","args":["HELLOabc"],"ok":"HELLOabc","post":true}
+{"fn":"webDomain","args":["straßekey_name-1"],"ok":"straßekey_name-1","post":true}
+{"fn":"webDomain","args":["straßeHELLO"],"ok":"straßeHELLO","post":true}
+{"fn":"webDomain","args":["straßeline1\nline2"],"ok":"straßeline1\nline2","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsontab\tseparated"],"ok":"./x/**/*.jsontab\tseparated","post":true}
+{"fn":"webDomain","args":["éHello World"],"ok":"éHello World","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsonstraße"],"ok":"./x/**/*.jsonstraße","post":true}
+{"fn":"webDomain","args":["a:b:cHELLO"],"ok":"","post":true}
+{"fn":"webDomain","args":["a﻿bom"],"ok":"a﻿bom","post":true}
+{"fn":"webDomain","args":["hello worldtrailing."],"ok":"hello worldtrailing.","post":true}
+{"fn":"webDomain","args":["ékey_name-1"],"ok":"ékey_name-1","post":true}
+{"fn":"webDomain","args":["abctab\tseparated"],"ok":"abctab\tseparated","post":true}
+{"fn":"webDomain","args":["İstanbulabc"],"ok":"İstanbulabc","post":true}
+{"fn":"webDomain","args":["tab\tseparated  padded  "],"ok":"tab\tseparated  padded  ","post":true}
+{"fn":"webDomain","args":["a..bHello World"],"ok":"a..bHello World","post":true}
+{"fn":"webDomain","args":[":key_name-1"],"ok":":key_name-1","post":true}
+{"fn":"webDomain","args":["a.b.chello"],"ok":"a.b.chello","post":true}
+{"fn":"webDomain","args":["tab\tseparated./x/**/*.json"],"ok":"tab\tseparated./x/**/*.json","post":true}
+{"fn":"webDomain","args":["a.b.cé"],"ok":"a.b.cé","post":true}
+{"fn":"webDomain","args":["abcns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":["﻿bom{name} has {count} items"],"ok":"﻿bom{name} has {count} items","post":true}
+{"fn":"webDomain","args":["./x/**/*.jsona"],"ok":"./x/**/*.jsona","post":true}
+{"fn":"webDomain","args":["./x/**/*.json😀"],"ok":"./x/**/*.json😀","post":true}
+{"fn":"webDomain","args":["﻿bom😀"],"ok":"﻿bom😀","post":true}
+{"fn":"webDomain","args":["abcabc"],"ok":"abcabc","post":true}
+{"fn":"webDomain","args":["hello world  padded  "],"ok":"hello world  padded  ","post":true}
+{"fn":"webDomain","args":["a:"],"ok":"","post":true}
+{"fn":"webDomain","args":["﻿bomabc"],"ok":"﻿bomabc","post":true}
+{"fn":"webDomain","args":[":straße"],"ok":":straße","post":true}
+{"fn":"webDomain","args":["hello worldtab\tseparated"],"ok":"hello worldtab\tseparated","post":true}
+{"fn":"webDomain","args":[".leadingabc"],"ok":".leadingabc","post":true}
+{"fn":"webDomain","args":["abcΣΊΣΥΦΟΣ"],"ok":"abcΣΊΣΥΦΟΣ","post":true}
+{"fn":"webDomain","args":["日本語のテキスト  padded  "],"ok":"日本語のテキスト  padded  ","post":true}
+{"fn":"webDomain","args":["tab\tseparatedns:key.path"],"ok":"","post":true}
+{"fn":"webDomain","args":["ΣΊΣΥΦΟΣ.leading"],"ok":"ΣΊΣΥΦΟΣ.leading","post":true}
+{"fn":"webDomain","args":["hello😀"],"ok":"hello😀","post":true}
+{"fn":"webDomain","args":["a..btab\tseparated"],"ok":"a..btab\tseparated","post":true}
+{"fn":"webDomain","args":["HELLOa😀b😀c"],"ok":"HELLOa😀b😀c","post":true}
+{"fn":"webDomain","args":["  padded  a.b.c"],"ok":"  padded  a.b.c","post":true}
+{"fn":"webDomain","args":["trailing.é"],"ok":"trailing.é","post":true}
+{"fn":"webDomain","args":["Hello Worldİstanbul"],"ok":"Hello Worldİstanbul","post":true}
+{"fn":"webDomain","args":["  padded  key_name-1"],"ok":"  padded  key_name-1","post":true}
+{"fn":"webDomain","args":["日本語のテキスト:"],"ok":"日本語のテキスト:","post":true}
+{"fn":"webDomain","args":["ünïcödé:"],"ok":"ünïcödé:","post":true}
+{"fn":"webDomain","args":["tab\tseparateda:b:c"],"ok":"","post":true}
+{"fn":"webDomain","args":["straße.leading"],"ok":"straße.leading","post":true}
+{"fn":"webDomain","args":["src/a/b.tsa.b.c"],"ok":"src/a/b.tsa.b.c","post":true}
+{"fn":"webDomain","args":["ünïcödé{name} has {count} items"],"ok":"ünïcödé{name} has {count} items","post":true}
+{"fn":"webDomain","args":["ns:key.patha:b:c"],"ok":"","post":true}
+{"fn":"webDomain","args":["abchello world"],"ok":"abchello world","post":true}
+{"fn":"webDomain","args":["tab\tseparated:"],"ok":"","post":true}
+{"fn":"webDomain","args":[".leadinga😀b😀c"],"ok":".leadinga😀b😀c","post":true}
+{"fn":"webDomain","args":["trailing.tab\tseparated"],"ok":"trailing.tab\tseparated","post":true}
+{"fn":"webDomain","args":["héllo wörld"],"ok":"héllo wörld","post":true}
+{"fn":"webDomain","args":["👍🏽 thumbs"],"ok":"👍🏽 thumbs","post":true}
+{"fn":"webDomain","args":["日本語"],"ok":"日本語","post":true}
+{"fn":"webDomain","args":["ılık ırmak"],"ok":"ılık ırmak","post":true}
+{"fn":"webDomain","args":["👨‍👩‍👧 family"],"ok":"👨‍👩‍👧 family","post":true}
+{"fn":"webDomain","args":["a b"],"ok":"a b","post":true}
+{"fn":"webDomain","args":["a😀b"],"ok":"a😀b","post":true}
+{"fn":"webDomain","args":["a²b x½ y①"],"ok":"a²b x½ y①","post":true}
+{"fn":"webDomain","args":["aⅠb Ⅻ"],"ok":"aⅠb Ⅻ","post":true}
+{"fn":"webDomain","args":["a𐐀b 𝐀bc"],"ok":"a𐐀b 𝐀bc","post":true}
+{"fn":"webDomain","args":["कि ٣٤"],"ok":"कि ٣٤","post":true}
+{"fn":"webDomain","args":["Iı İi"],"ok":"Iı İi","post":true}
+{"fn":"webDomain","args":["K K k"],"ok":"K K k","post":true}
+{"fn":"webDomain","args":["ſ s S"],"ok":"ſ s S","post":true}
+{"fn":"webDomain","args":["x‍y 👨‍👩‍👧"],"ok":"x‍y 👨‍👩‍👧","post":true}
+{"fn":"webDomain","args":["a b c　d"],"ok":"a b c　d","post":true}
+{"fn":"webDomain","args":["١٢٣ ٤٥"],"ok":"١٢٣ ٤٥","post":true}
+{"fn":"webDomain","args":["𝟘𝟙 ²³"],"ok":"𝟘𝟙 ²³","post":true}
+{"fn":"webDomain","args":["snake_case foo-bar o'neil"],"ok":"snake_case foo-bar o'neil","post":true}
+{"fn":"webDomain","args":["ǅungla Ǆ"],"ok":"ǅungla Ǆ","post":true}
+{"fn":"webDomain","args":["one\r\ntwo threefour"],"ok":"one\r\ntwo threefour","post":true}
+{"fn":"webDomain","args":["café café"],"ok":"café café","post":true}
+{"fn":"webDomain","args":["ΣΑΣ σας ς"],"ok":"ΣΑΣ σας ς","post":true}
+{"fn":"captureWarningText","args":["hdmi","😀"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["./x/**/*.json","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","slides"],"ok":"The slide show cannot be shown on HDMI. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt",{"$undefined":true}],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","web"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a:b:c","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["s","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","hello world"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","trailing."],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ns:key.path","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["aline1\nline2","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["src/a/b.ts","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["  padded  "],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["emoji 👍🏽 mix","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","  padded  ab"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hello",{"$undefined":true}],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt",".leading"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hello","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt",":"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi",{"$undefined":true}],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["./x/**/*.json","src/a/b.ts"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a..bİstanbul"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","ΣΊΣΥΦΟΣ"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","﻿bomstraße"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["abc","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","i"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello World./x/**/*.json","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["b","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","straße"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ab","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","ns:key.path"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","ünïcödé"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a..b"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","Hello World"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["HELLOa:b:c","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":[":","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["HELLO:","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","﻿bom"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","line1\nline2"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi",".leading"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["web","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["日本語のテキスト","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hello world","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["d","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","abc"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hello world","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","I"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["﻿bom","ΣΊΣΥΦΟΣ"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["é","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["tab\tseparated","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["key_name-1tab\tseparated","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","tab\tseparateda.b.c"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","ab"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","helloé"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["﻿bom","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","straße"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["  padded  ","ünïcödé"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","tab\tseparated日本語のテキスト"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["line1\nline2","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hello","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["akey_name-1","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["ΣΊΣΥΦΟΣ{name} has {count} items","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":[":","key_name-1"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","  padded  😀"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["{name} has {count} items","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","omt"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["HELLO","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","trailing."],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["e","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["  padded  ","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["E","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a..b","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["we","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","hello world"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello Worldline1\nline2","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a.b.c"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["helloemoji 👍🏽 mix","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","tab\tseparated"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","mi"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","HELLOHELLO"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","m"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello World","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["é","{name} has {count} items"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","key_name-1"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","emoji 👍🏽 mix"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello World","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["a😀b😀c","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","  padded  "],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":[":","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["B","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["LIDES","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","tab\tseparated日本語のテキスト"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["İstanbul","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","Hello Worlda"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ΣΊΣΥΦΟΣ","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["abc","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","  padded  "],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["line1\nline2😀","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","İstanbul"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","é"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","ΣΊΣΥΦΟΣstraße"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["./x/**/*.jsonhello world","日本語のテキスト"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","M"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["O ","Hello World"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a..b","a..b"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","ab"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["key_name-1","y_nam"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","straßekey_name-1"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a.b.cΣΊΣΥΦΟΣ"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","İstanbulİstanbul"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a:b:c","./x/**/*.json"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ünïcödésrc/a/b.ts","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["abc","hello world"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","{name} has {count} items"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt",".leadingsrc/a/b.ts"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["trailing.","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":[".leading","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["tab\tseparated","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ünïcödé","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["./x/**/*.json","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","HELLOstraße"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":[".leading","a..b"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ünïcödé",{"$undefined":true}],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a:b:c"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["eb","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","T"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["line1\nline2tab\tseparated","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["😀","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["emoji 👍🏽 mix","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","a:b:c"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["İstanbulab"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["😀a😀b😀c","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello World","Hello World"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["key_name-1abc","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["日本語のテキスト","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","😀ünïcödé"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["{name} has {count} items",".leading:"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["﻿bomemoji 👍🏽 mix","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a😀b😀c"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["HELLO","é"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ünïcödé.leading","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a.b.c","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","{name} has {count} itemsΣΊΣΥΦΟΣ"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hellohello world","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","line1\nline2"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi",":"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ES","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["a..b","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["straße","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["﻿bomİstanbul","abchello"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","src/a/b.ts"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","tab\tseparated  padded  "],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["tab\tseparatedsrc/a/b.ts","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":[".leadinga","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["key_name-1","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","./x/**/*.json"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ünïcödéhello world","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","ünïcödé"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["HELLOa.b.c","src/a/b.ts"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","é"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello Worldemoji 👍🏽 mix","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["src/a/b.tsa..b","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["emoji 👍🏽 mixİstanbul","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Hello Worldtrailing.","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ab",""],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ΣΊΣΥΦΟΣ","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":[".leadinghello world","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a:b:c","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["a😀b😀cHELLO","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["hdmi","abc"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["HELLO","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt",""],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a😀b😀c","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","éa😀b😀c"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["src/a/b.ts","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","abhello world"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","ΣΊΣΥΦΟΣ"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hello world"," worl"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["  padded  ",{"$undefined":true}],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","hello"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ünïcödé","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","﻿bom"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","😀a.b.c"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a.b.c","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["src/a/b.ts.leading","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true}
+{"fn":"captureWarningText","args":["omt","src/a/b.tsa..b"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["trailing.","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["İstanbul",{"$undefined":true}],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":[".leading","ΣΊΣΥΦΟΣ"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["omt","a"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","Hello World"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ΣΊΣΥΦΟΣünïcödé","web"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["héllo wörld","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["👍🏽 thumbs","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["日本語","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["é","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["İstanbul","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["straße","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ılık ırmak","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["👨‍👩‍👧 family","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a b","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ΣΊΣΥΦΟΣ","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a😀b","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["﻿bom","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a²b x½ y①","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["aⅠb Ⅻ","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a𐐀b 𝐀bc","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["कि ٣٤","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["Iı İi","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["K K k","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ſ s S","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["x‍y 👨‍👩‍👧","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["a b c　d","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["١٢٣ ٤٥","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["𝟘𝟙 ²³","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["snake_case foo-bar o'neil","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ǅungla Ǆ","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["one\r\ntwo threefour","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["café café","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["ΣΑΣ σας ς","😀"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","héllo wörld"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","👍🏽 thumbs"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","日本語"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi",""],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","İstanbul"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","ılık ırmak"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","👨‍👩‍👧 family"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a b"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a😀b"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a²b x½ y①"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","aⅠb Ⅻ"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","a𐐀b 𝐀bc"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"captureWarningText","args":["hdmi","कि ٣٤"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true}
+{"fn":"isPageZoom","args":[[]],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[true],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[0],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[["a",1]],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[{}],"ok":false,"post":true}
+{"fn":"isPageZoom","args":["x"],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[{"a":{"b":"c"}}],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[{"a":"b"}],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[null],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[{"2":4,"10":3,"zebra":1,"apple":2,"é":5,"Apple":6}],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[{"n":9007199254740992,"f":1e+21,"t":0.1,"neg":-7}],"ok":false,"post":true}
+{"fn":"isPageZoom","args":[[3,1,2]],"ok":false,"post":true}
+{"fn":"captureWarningText","args":["hdmi"],"ok":"The web page cannot be shown on HDMI. It shows the last snapshot.","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":49}}
+{"fn":"captureWarningText","args":["omt"],"ok":"The web page cannot be shown on OMT. It shows the last snapshot.","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":52}}
+{"fn":"captureWarningText","args":["hdmi","slides"],"ok":"The slide show cannot be shown on HDMI. It shows still slides.","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":57}}
+{"fn":"captureWarningText","args":["omt","slides"],"ok":"The slide show cannot be shown on OMT. It shows still slides.","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":60}}
+{"fn":"isPageZoom","args":[1.25],"ok":true,"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":68}}
+{"fn":"isPageZoom","args":[0.5],"ok":true,"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":69}}
+{"fn":"isPageZoom","args":[1.3],"ok":false,"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"isPageZoom","args":["1"],"ok":false,"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"isPageZoom","args":[{"$num":"NaN"}],"ok":false,"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"isPageZoom","args":[null],"ok":false,"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":72}}
+{"fn":"sanitizeWebUrl","args":[" https://canva.com/x "],"ok":{"url":"https://canva.com/x"},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":6}}
+{"fn":"sanitizeWebUrl","args":["canva.com/design/ABC/view"],"ok":{"url":"https://canva.com/design/ABC/view"},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":9}}
+{"fn":"sanitizeWebUrl","args":["http://x.org"],"ok":{"url":"http://x.org/","warning":"This page is not secure (http). Use https if the site supports it."},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":14}}
+{"fn":"sanitizeWebUrl","args":["canva"],"ok":{"url":"https://www.google.com/search?q=canva"},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":20}}
+{"fn":"sanitizeWebUrl","args":["kartu undangan canva"],"ok":{"url":"https://www.google.com/search?q=kartu%20undangan%20canva"},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":23}}
+{"fn":"sanitizeWebUrl","args":["localhost"],"ok":{"url":"https://localhost/"},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":26}}
+{"fn":"sanitizeWebUrl","args":["javascript:alert(1)"],"ok":{"error":"Enter a web address that starts with https://."},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"sanitizeWebUrl","args":["file:///etc/passwd"],"ok":{"error":"Enter a web address that starts with https://."},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"sanitizeWebUrl","args":[""],"ok":{"error":"Enter a web address that starts with https://."},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"sanitizeWebUrl","args":["   "],"ok":{"error":"Enter a web address that starts with https://."},"post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":31}}
+{"fn":"webDomain","args":["https://www.canva.com/design/x"],"ok":"canva.com","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":39}}
+{"fn":"webDomain","args":["https://docs.google.com/a"],"ok":"docs.google.com","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":40}}
+{"fn":"webDomain","args":["nonsense"],"ok":"nonsense","post":true,"from":{"source":"tests","file":"C:/Users/PC/orca/workspaces/ppt-share/rust-proto/src/shared/web.test.ts","line":43}}
