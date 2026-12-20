@@ -524,6 +524,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                         "title": w.title().unwrap_or_default(),
                         "bounds": bounds,
                         "visible": vis,
+                        "minimized": w.is_minimized().unwrap_or(false),
                         "focused": w.is_focused().unwrap_or(false),
                         "focusable": !is_output,
                         "onTop": is_output && vis,
@@ -593,6 +594,42 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     "404 Not Found",
                     &json!({ "ok": false, "error": format!("window '{label}' not found") }),
                 );
+            }
+        }
+        ("POST", "/e2e/window/bounds") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let label = body.get("label").and_then(Value::as_str).unwrap_or("main");
+            let num = |k: &str| body.get(k).and_then(Value::as_f64);
+            match (app.get_webview_window(label), num("x"), num("y"), num("width"), num("height")) {
+                (Some(win), Some(x), Some(y), Some(w), Some(h)) => {
+                    let _ = win.set_size(tauri::LogicalSize::new(w, h));
+                    let _ = win.set_position(tauri::LogicalPosition::new(x, y));
+                    write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+                }
+                _ => write_json(
+                    &mut stream,
+                    "404 Not Found",
+                    &json!({ "ok": false, "error": format!("window '{label}' or its box is missing") }),
+                ),
+            }
+        }
+        ("POST", "/e2e/window/state") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            let label = body.get("label").and_then(Value::as_str).unwrap_or("main");
+            let state = body.get("state").and_then(Value::as_str).unwrap_or("");
+            match app.get_webview_window(label) {
+                Some(win) => {
+                    let _ = match state {
+                        "minimize" => win.minimize(),
+                        _ => win.unminimize().and_then(|()| win.show()),
+                    };
+                    write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+                }
+                None => write_json(
+                    &mut stream,
+                    "404 Not Found",
+                    &json!({ "ok": false, "error": format!("window '{label}' not found") }),
+                ),
             }
         }
         ("POST", "/e2e/window/close") => {

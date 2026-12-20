@@ -81,7 +81,31 @@ const defaultSettings = (): Settings => ({
   updates: { skippedVersion: null }
 })
 
+/**
+ * WebView2 closes a pop-out's page when the opener calls `window.close()` (dockview docking a
+ * panel back) but leaves the native window open. Name each pop-out so the core can close it.
+ */
+function installPopoutCloseSync(): void {
+  const open = window.open.bind(window)
+  window.open = ((url?: string | URL, target?: string, features?: string): WindowProxy | null => {
+    const u = url ? new URL(String(url), window.location.href) : null
+    if (!u || u.pathname !== '/popout.html') return open(url, target, features)
+    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+    u.searchParams.set('id', id)
+    const w = open(u.toString(), target, features)
+    if (w) {
+      const timer = window.setInterval(() => {
+        if (!w.closed) return
+        window.clearInterval(timer)
+        void invoke('popout_closed', { id })
+      }, 150)
+    }
+    return w
+  }) as typeof window.open
+}
+
 export function installTauriApi(): void {
+  installPopoutCloseSync()
   // WebView2 on http://tauri.localhost returns privacy-redacted audiooutput entries with
   // deviceId === '' before mic permission; '' collides with the picker's "Default" / "Same as
   // output device" option. Filter those placeholders out without altering Electron.

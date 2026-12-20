@@ -151,6 +151,7 @@ dependencies = [
  "libloading",
  "omt-rs",
  "playback-rs",
+ "popout-rs",
  "program-rs",
  "rusty-leveldb",
  "sections-rs",
@@ -2482,6 +2483,19 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "popout-rs"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

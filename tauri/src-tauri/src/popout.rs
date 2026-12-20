@@ -1,0 +1,171 @@
+//! Pop-out windows: a dockview panel dragged out of the operator window opens
+//! `window.open('/popout.html', ...)`. Only that one URL is allowed (rule from
+//! `src/main/popout-policy.ts`, ported in `popout-rs`); everything else is denied.
+//! The pop-out page is a blank shell: dockview writes the operator's React tree into its
+//! document, so the window has no IPC capability (see `capabilities/default.json`).
+
+use crate::hdmi::{HdmiManager, Rect};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::Duration;
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+const MIN_W: f64 = 240.0;
+const MIN_H: f64 = 160.0;
+const DEFAULT_W: f64 = 640.0;
+const DEFAULT_H: f64 = 480.0;
+/// Origins the operator page is served from: packaged WebView2, other platforms, `vite dev`.
+const ORIGINS: [&str; 3] = [
+    "http://tauri.localhost",
+    "tauri://localhost",
+    "http://localhost:1420",
+];
+
+static NEXT_ID: AtomicU32 = AtomicU32::new(1);
+
+/// True when `url` is the pop-out page of this app.
+pub fn is_popout(url: &str) -> bool {
+    ORIGINS.iter().any(|o| {
+        popout_rs::port::is_popout_url(url.to_string(), Some((*o).to_string())).unwrap_or(false)
+    })
+}
+
+/// Outer box of a new pop-out, clamped into the displays like `clampToDisplays` in Electron.
+fn placed(app: &AppHandle, features: &NewWindowFeatures, quiet: bool) -> (f64, f64, f64, f64) {
+    let size = features.size();
+    let w = size.map_or(DEFAULT_W, |s| s.width).max(MIN_W);
+    let h = size.map_or(DEFAULT_H, |s| s.height).max(MIN_H);
+    let displays = HdmiManager::real_display_rects(app);
+    let want = features.position().map(|p| (p.x, p.y));
+    let (mut x, mut y) = want.unwrap_or((120.0, 120.0));
+    if let Some(primary) = displays.first() {
+        let areas: Vec<Value> = displays.iter().map(|d| d.to_value()).collect();
+        let boxed = json!({ "x": x, "y": y, "width": w, "height": h });
+        if let Ok(c) =
+            popout_rs::port::clamp_to_displays(boxed, Value::Array(areas), primary.to_value())
+        {
+            x = c["x"].as_f64().unwrap_or(x);
+            y = c["y"].as_f64().unwrap_or(y);
+        }
+    }
+    if quiet {
+        let q = crate::hdmi::quiet_rect(
+            Rect {
+                x: x as i64,
+                y: y as i64,
+                width: w as i64,
+                height: h as i64,
+            },
+            &displays,
+        );
+        return (q.x as f64, q.y as f64, w, h);
+    }
+    (x, y, w, h)
+}
+
+/// `on_new_window` handler for the operator window.
+pub fn on_new_window(
+    app: AppHandle,
+    quiet: bool,
+) -> impl Fn(tauri::Url, NewWindowFeatures) -> NewWindowResponse<tauri::Wry> + Send + 'static {
+    move |url, features| {
+        if !is_popout(url.as_str()) {
+            return NewWindowResponse::Deny;
+        }
+        let (x, y, w, h) = placed(&app, &features, quiet);
+        // The operator page names the window (`?id=`) so it can close it again, see `popout_closed`.
+        let id = url
+            .query_pairs()
+            .find(|(k, _)| k == "id")
+            .map(|(_, v)| v.into_owned())
+            .filter(|v| is_id(v) && app.get_webview_window(&format!("popout-{v}")).is_none())
+            .unwrap_or_else(|| format!("n{}", NEXT_ID.fetch_add(1, Ordering::SeqCst)));
+        let label = format!("popout-{id}");
+        let built = WebviewWindowBuilder::new(
+            &app,
+            &label,
+            WebviewUrl::External("about:blank".parse().expect("about:blank")),
+        )
+        .window_features(features)
+        .title("Bridgecast")
+        .min_inner_size(MIN_W, MIN_H)
+        .inner_size(w, h)
+        .position(x, y)
+        .focused(!quiet)
+        .skip_taskbar(quiet)
+        .build();
+        match built {
+            Ok(window) => {
+                close_through_page(&window);
+                #[cfg(windows)]
+                if quiet && let Ok(h) = window.hwnd() {
+                    crate::capture::win::make_non_activating(h.0 as isize);
+                }
+                NewWindowResponse::Create { window }
+            }
+            Err(_) => NewWindowResponse::Deny,
+        }
+    }
+}
+
+/// The OS closes a pop-out (its X): the opener only learns of it (`window.closed`, which dockview
+/// polls to dock the panel back) when the page closes itself, so ask the page to do that and
+/// destroy the window a moment later.
+fn close_through_page(window: &tauri::WebviewWindow) {
+    let asked = Arc::new(AtomicBool::new(false));
+    let win = window.clone();
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            if asked.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            api.prevent_close();
+            let _ = win.eval("window.close()");
+            let win = win.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                let _ = win.destroy();
+            });
+        }
+    });
+}
+
+fn is_id(v: &str) -> bool {
+    !v.is_empty() && v.len() <= 24 && v.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The opener closed a pop-out with `window.close()`: WebView2 closes the page but leaves the
+/// native window, so the operator page (`tauri-api.ts`) asks for it to go.
+pub fn closed(app: &AppHandle, id: &str) {
+    if is_id(id)
+        && let Some(win) = app.get_webview_window(&format!("popout-{id}"))
+    {
+        let _ = win.destroy();
+    }
+}
+
+/// Closes every pop-out (when the operator window goes away).
+pub fn close_all(app: &AppHandle) {
+    for (label, win) in app.webview_windows() {
+        if label.starts_with("popout-") {
+            let _ = win.destroy();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_popout;
+
+    #[test]
+    fn only_the_popout_page_is_allowed() {
+        assert!(is_popout("http://tauri.localhost/popout.html"));
+        assert!(is_popout("http://localhost:1420/popout.html"));
+        assert!(!is_popout("http://tauri.localhost/index.html"));
+        assert!(!is_popout("https://example.com/popout.html"));
+        assert!(!is_popout("http://tauri.localhost.evil.com/popout.html"));
+        assert!(!is_popout("about:blank"));
+    }
+}

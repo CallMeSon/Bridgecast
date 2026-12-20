@@ -30,7 +30,8 @@ export const MOVED_SUITES = [
   'network',
   'clicker',
   'native',
-  'update'
+  'update',
+  'popout'
 ]
 
 function main() {

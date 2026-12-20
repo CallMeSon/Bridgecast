@@ -35,6 +35,7 @@ clicker-rs = { path = "../crates/clicker-rs", default-features = false }
 update-rs = { path = "../crates/update-rs", default-features = false }
 walk-rs = { path = "../crates/walk-rs", default-features = false }
 playback-rs = { path = "../crates/playback-rs", default-features = false }
+popout-rs = { path = "../crates/popout-rs", default-features = false }
 tauri-plugin-global-shortcut = "2"
 libloading = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

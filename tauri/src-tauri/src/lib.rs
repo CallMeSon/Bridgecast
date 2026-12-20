@@ -10,6 +10,7 @@ mod import;
 mod legacy_storage;
 mod library;
 mod net;
+mod popout;
 mod ppt;
 mod protocol;
 mod settings;
@@ -28,6 +29,11 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
+
+#[tauri::command]
+fn popout_closed(app: AppHandle, id: String) {
+    popout::closed(&app, &id);
+}
 
 fn lock_state<'a>(
     st: &'a State<'_, ManagedState>,
@@ -1193,6 +1199,7 @@ pub fn run() {
             protocol::handle_slide_request(&media_root_slide, request)
         })
         .invoke_handler(tauri::generate_handler![
+            popout_closed,
             events_list,
             events_create,
             events_select,
@@ -1319,6 +1326,9 @@ pub fn run() {
             if skip_tour {
                 query_parts.push("skipTour=1");
             }
+            if debug_dump {
+                query_parts.push("e2e=1");
+            }
             let main_url = if query_parts.is_empty() {
                 "index.html#/".to_string()
             } else {
@@ -1331,7 +1341,8 @@ pub fn run() {
                     .resizable(true)
                     .focused(!quiet_operator)
                     .skip_taskbar(quiet_operator)
-                    .visible(true);
+                    .visible(true)
+                    .on_new_window(popout::on_new_window(app.handle().clone(), quiet_operator));
             if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
                 main_builder = main_builder.data_directory(data_root_setup.join("webview2"));
             }
@@ -1346,6 +1357,12 @@ pub fn run() {
             let main_win = main_builder
                 .build()
                 .map_err(|e| format!("failed to build main window: {e}"))?;
+            let app_for_popouts = app.handle().clone();
+            main_win.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    popout::close_all(&app_for_popouts);
+                }
+            });
             if quiet_operator {
                 #[cfg(windows)]
                 if let Ok(h) = main_win.hwnd() {
