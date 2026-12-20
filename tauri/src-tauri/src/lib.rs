@@ -1320,6 +1320,7 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
             .inner_size(1920.0, 1080.0)
             .position(-2400.0, 0.0)
             .decorations(false)
+            .shadow(false)
             .resizable(false)
             .focused(false)
             .skip_taskbar(true)
@@ -1330,6 +1331,7 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
     #[cfg(windows)]
     if let Ok(h) = out_win.hwnd() {
         capture::win::make_non_activating(h.0 as isize);
+        capture::win::make_square(h.0 as isize);
     }
     Ok(())
 }

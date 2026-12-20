@@ -2,6 +2,7 @@
 // Run: node e2e/native-real-engine.mjs [--backend=tauri] --show-windows
 // Needs PowerPoint, and no other PowerPoint running (the kill step ends it). PowerPoint opens
 // windows (parked off every display) and may flash a splash: run it only when the owner agreed.
+// The fake output display sits to the RIGHT of every real display, never on the owner's screen.
 // On Tauri the real engine is off under test unless PPT_ENGINE_REAL=1, which this suite sets.
 //
 // Covered: import as Native, engine ready, take, the output shows the live picture (never black),
@@ -16,6 +17,7 @@ import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { getBackend, launchApp, skipIfQuiet } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+import { decodePng } from './driver/png.mjs'
 
 skipIfQuiet('native-real-engine opens a real PowerPoint slide show')
 
@@ -36,7 +38,9 @@ if (process.platform !== 'win32') {
   process.exit(2)
 }
 if (pptRunning()) {
-  console.log('A PowerPoint is already running. Close it first; this suite would share (and kill) it.')
+  console.log(
+    'A PowerPoint is already running. Close it first; this suite would share (and kill) it.'
+  )
   process.exit(2)
 }
 
@@ -121,11 +125,16 @@ try {
       width: 1920,
       height: 1080,
       primary: false,
-      bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+      bounds: { x: b.x + b.width + 200, y: b.y, width: 960, height: 540 }
     }
   ])
   await api((id) => window.api.setHdmi({ enabled: true, displayId: id }), PROBE_ID)
-  await until(() => api(() => window.api.getHdmiStatus()), (s) => s.state === 'showing', 'HDMI', 20000)
+  await until(
+    () => api(() => window.api.getHdmiStatus()),
+    (s) => s.state === 'showing',
+    'HDMI',
+    20000
+  )
 
   // ---- take: the engine opens PowerPoint, the output shows its picture
   await dispatch({ type: 'selectDeck', deckId: deck.id })
@@ -140,6 +149,35 @@ try {
   )
   check(!!live, 'the output shows the live PowerPoint picture, not black')
 
+  // The live picture must match the slide's own picture (the PNG the output falls back to):
+  // no bar on a side, no grey strip on top, no offset. Compared at 96 x 54 samples.
+  const shot = await app.sampleWindowPixels(HDMI_TITLE, [[1, 1]], 2, 2, { savePng: true })
+  const slidePng = decodePng(fs.readFileSync(path.join(userData, 'decks', deck.id, '001.png')))
+  const shotPng = decodePng(shot.png)
+  let sum = 0
+  let edge = 0
+  const cols = 96
+  const rows = 54
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      const at = (img) => {
+        const x = Math.min(img.width - 1, Math.floor(((i + 0.5) * img.width) / cols))
+        const y = Math.min(img.height - 1, Math.floor(((j + 0.5) * img.height) / rows))
+        return img.data.subarray((y * img.width + x) * 4, (y * img.width + x) * 4 + 3)
+      }
+      const a = at(slidePng)
+      const c = at(shotPng)
+      const d = Math.max(Math.abs(a[0] - c[0]), Math.abs(a[1] - c[1]), Math.abs(a[2] - c[2]))
+      sum += d
+      if ((i < 2 || i >= cols - 2 || j < 2) && d > 60) edge++
+    }
+  }
+  check(
+    sum / (cols * rows) < 12,
+    `the live picture matches the slide picture (mean ${(sum / (cols * rows)).toFixed(1)})`
+  )
+  check(edge === 0, `no bar or strip on the left, right or top edge (${edge} samples off)`)
+
   // ---- click steps
   const steps = []
   for (let i = 0; i < 4; i++) {
@@ -148,18 +186,29 @@ try {
     steps.push(`${st.shown.index}:${st.shown.step ?? 0}`)
   }
   check(steps.join(',') === '0:1,0:2,0:3,1:0', `Next walks the click steps (${steps.join(',')})`)
+  if (steps.join(',') !== '0:1,0:2,0:3,1:0' && tauri)
+    console.log('engine state:', JSON.stringify(await app.getPowerPoint()))
 
   // ---- sound: the level PowerPoint's session gets
   if (tauri) {
     let s = await soundIs((x) => x.sound, 'the level is set while the native deck is on air')
-    check(s.sound.volume === 1 && s.sound.muted === false, `deck 100% x master 100% (${JSON.stringify(s.sound)})`)
+    check(
+      s.sound.volume === 1 && s.sound.muted === false,
+      `deck 100% x master 100% (${JSON.stringify(s.sound)})`
+    )
     check(s.lastSoundReply?.ok === true, 'the helper answered the level command')
     await api(() => window.api.patchAudio({ masterVolume: 50 }))
     s = await soundIs((x) => x.sound?.volume === 0.5, 'master 50%')
-    await api((a) => window.api.setDeckAudio(a[0], a[1], { volume: 80, muted: false }), [ev.id, deck.id])
+    await api(
+      (a) => window.api.setDeckAudio(a[0], a[1], { volume: 80, muted: false }),
+      [ev.id, deck.id]
+    )
     s = await soundIs((x) => Math.abs(x.sound?.volume - 0.4) < 1e-9, 'deck 80% x master 50%')
     check(true, 'the level is deck times master (0.4)')
-    await api((a) => window.api.setDeckAudio(a[0], a[1], { volume: 400, muted: false }), [ev.id, deck.id])
+    await api(
+      (a) => window.api.setDeckAudio(a[0], a[1], { volume: 400, muted: false }),
+      [ev.id, deck.id]
+    )
     await api(() => window.api.patchAudio({ masterVolume: 100 }))
     s = await soundIs((x) => x.sound?.volume === 1, 'boost is capped')
     check(s.sound.volume === 1, 'a boosted deck never goes above 100% of the session')
@@ -173,7 +222,10 @@ try {
     check(s.sound.muted, 'Black mutes the session')
     await dispatch({ type: 'toggleBlack' })
     await soundIs((x) => x.sound?.muted === false, 'Black off unmutes')
-    await api((a) => window.api.setDeckAudio(a[0], a[1], { volume: 100, muted: false }), [ev.id, deck.id])
+    await api(
+      (a) => window.api.setDeckAudio(a[0], a[1], { volume: 100, muted: false }),
+      [ev.id, deck.id]
+    )
   }
 
   // ---- Black and back

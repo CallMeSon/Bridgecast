@@ -16,6 +16,10 @@ use std::time::{Duration, Instant};
 /// Frames per second at most: a static slide sends nothing, an animation is smooth enough.
 const MIN_FRAME_GAP: Duration = Duration::from_millis(33);
 
+/// A still slide sends its frame again this often: a browser shows a multipart image only while
+/// parts keep coming.
+const KEEP_ALIVE: Duration = Duration::from_millis(250);
+
 #[derive(Default)]
 struct Latest {
     seq: u64,
@@ -172,24 +176,29 @@ impl FrameHub {
             return;
         }
         let hdr = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-cache\r\n\r\n";
-        if stream.write_all(hdr.as_bytes()).is_err() {
+        // The boundary follows each part at once (a browser shows a part only when the next boundary
+        // arrives, and a still slide sends no further frame).
+        if stream.write_all(hdr.as_bytes()).is_err() || stream.write_all(b"--frame\r\n").is_err() {
             return;
         }
         let mut sent = 0;
+        let mut last_write = Instant::now();
         while !stop.load(Ordering::SeqCst) {
+            let stale = last_write.elapsed() >= KEEP_ALIVE;
             let next = latest
                 .lock()
                 .ok()
-                .and_then(|l| (l.seq != sent).then(|| (l.seq, l.jpeg.clone())));
+                .and_then(|l| (l.seq != sent || stale).then(|| (l.seq, l.jpeg.clone())));
             if let Some((seq, Some(jpg))) = next {
                 sent = seq;
+                last_write = Instant::now();
                 let part = format!(
-                    "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+                    "Content-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
                     jpg.len()
                 );
                 if stream.write_all(part.as_bytes()).is_err()
                     || stream.write_all(&jpg).is_err()
-                    || stream.write_all(b"\r\n").is_err()
+                    || stream.write_all(b"\r\n--frame\r\n").is_err()
                     || stream.flush().is_err()
                 {
                     return;

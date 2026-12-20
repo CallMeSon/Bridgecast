@@ -8,7 +8,7 @@
 
 use super::controller::{Event, NetWindow, WinEvent};
 use super::types::Size;
-use crate::capture::win::{WgcSession, make_non_activating};
+use crate::capture::win::{WgcSession, make_non_activating, make_square};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
@@ -77,6 +77,7 @@ impl TauriNetWindow {
         let _ = win.set_position(PhysicalPosition::new(PARK, PARK));
         let hwnd = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
         make_non_activating(hwnd);
+        make_square(hwnd);
         let allow_close = Arc::new(AtomicBool::new(false));
         let allow = Arc::clone(&allow_close);
         win.on_window_event(move |ev| {

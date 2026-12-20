@@ -181,77 +181,129 @@ fn find_export_pptx_script() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
-fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<(String, i64, i64, Vec<DeckSlideInput>, Option<PathBuf>, bool, Option<String>), String> {
+/// The operator copy for a failed `scripts/export-pptx.ps1` (its stderr is `CODE: detail`).
+fn friendly_pptx_error(stderr: &str) -> String {
+    let code = ["NOTFOUND", "NOAPP", "OPEN", "EXPORT", "INUSE", "PASSWORD"]
+        .into_iter()
+        .find(|c| stderr.lines().any(|l| l.starts_with(&format!("{c}:"))));
+    let lower = stderr.to_lowercase();
+    match code {
+        Some("NOTFOUND") => "File not found. Check the file location, then choose it again.".into(),
+        Some("NOAPP") => "PowerPoint was not found on this computer. Install Microsoft PowerPoint, or export the file to PDF and import the PDF.".into(),
+        Some("PASSWORD") => "This presentation has a password. Remove it in PowerPoint, then import again.".into(),
+        Some("OPEN") if ["password", "kata sandi", "protected", "dilindungi"].iter().any(|w| lower.contains(w)) => "This file is password protected. Remove the password in PowerPoint, save, then import again.".into(),
+        Some("OPEN") => "Could not open the file. Close it in PowerPoint, then try again. If the file is damaged, open and save it again in PowerPoint.".into(),
+        Some("INUSE") => "This file is open in PowerPoint. Save and close it there, then import again.".into(),
+        Some("EXPORT") => "PowerPoint could not export the slides. Make sure the file is not damaged and there is enough disk space, then try again.".into(),
+        _ => "PowerPoint import failed. Close the file in PowerPoint, then try again.".into(),
+    }
+}
+
+/// Exported slide files in slide order: the number at the end of the name decides.
+fn order_exported_files(mut names: Vec<String>) -> Vec<String> {
+    let num = |n: &str| -> u64 {
+        let digits: String = n
+            .trim_end_matches(|c: char| !c.is_ascii_digit())
+            .chars()
+            .rev()
+            .take_while(char::is_ascii_digit)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        digits.parse().unwrap_or(0)
+    };
+    names.retain(|n| n.to_lowercase().ends_with(".png"));
+    names.sort_by(|a, b| num(a).cmp(&num(b)).then_with(|| a.cmp(b)));
+    names
+}
+
+type PptxExport = (String, i64, i64, Vec<DeckSlideInput>, Option<PathBuf>, bool, Option<String>);
+
+/// PowerPoint import (Windows): `scripts/export-pptx.ps1` through PowerPoint COM, the same call and
+/// the same one-line JSON manifest as `src/main/import/pptx.ts`.
+fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String> {
     let script = find_export_pptx_script().ok_or_else(|| {
         "PowerPoint export script (scripts/export-pptx.ps1) not found.".to_string()
     })?;
     fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let output = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            &script.to_string_lossy(),
-            "-InputPath",
-            &file.to_string_lossy(),
-            "-OutputDir",
-            &out_dir.to_string_lossy(),
-            "-Width",
-            "1920",
-        ])
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        &script.to_string_lossy(),
+        "-Path",
+        &file.to_string_lossy(),
+        "-OutDir",
+        &out_dir.to_string_lossy(),
+        "-Width",
+        "1920",
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd
         .output()
-        .map_err(|e| format!("Could not start PowerPoint export: {e}"))?;
+        .map_err(|_| "PowerShell was not found. PowerPoint import is supported on Windows only.".to_string())?;
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "PowerPoint could not export this presentation. Check that PowerPoint is installed and the file opens cleanly.".into()
-        } else {
-            stderr
+        return Err(friendly_pptx_error(&String::from_utf8_lossy(&output.stderr)));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let line = stdout
+        .trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())
+        .unwrap_or("");
+    let meta: Value = serde_json::from_str(line)
+        .map_err(|_| "The PowerPoint import result could not be read. Try again.".to_string())?;
+    let work = out_dir.join("_export");
+    let names: Vec<String> = fs::read_dir(&work)
+        .map_err(|_| NO_SLIDES.to_string())?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .collect();
+    let names = order_exported_files(names);
+    if names.is_empty() {
+        return Err(NO_SLIDES.into());
+    }
+    let list = |key: &str| meta.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    let (notes, clicks, hidden) = (list("notes"), list("clicks"), list("hidden"));
+    let mut slides = Vec::with_capacity(names.len());
+    for (i, n) in names.iter().enumerate() {
+        let png = out_dir.join(format!("{:03}.png", i + 1));
+        fs::rename(work.join(n), &png).map_err(|e| e.to_string())?;
+        slides.push(DeckSlideInput {
+            png_path: png,
+            notes: notes.get(i).and_then(Value::as_str).unwrap_or("").to_string(),
+            video_path: None,
+            clicks: clicks.get(i).and_then(Value::as_i64).filter(|&n| n > 0),
+            hidden: hidden.get(i).and_then(Value::as_bool).unwrap_or(false),
         });
     }
-    let meta_path = out_dir.join("meta.json");
-    let meta_text = fs::read_to_string(&meta_path)
-        .map_err(|_| "PowerPoint export did not write meta.json.".to_string())?;
-    let meta: Value = serde_json::from_str(&meta_text).map_err(|e| e.to_string())?;
+    let _ = fs::remove_dir_all(&work);
     let width = meta.get("width").and_then(Value::as_i64).unwrap_or(1920);
     let height = meta.get("height").and_then(Value::as_i64).unwrap_or(1080);
-    let is_static = meta
-        .get("isStatic")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let warning = meta
-        .get("warning")
+    let is_static = meta.get("isStatic").and_then(Value::as_bool).unwrap_or(false);
+    let pdf = meta
+        .get("pdf")
         .and_then(Value::as_str)
-        .map(ToString::to_string);
-    let slides_arr = meta
-        .get("slides")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "PowerPoint export produced no slides.".to_string())?;
-    let mut slides = Vec::with_capacity(slides_arr.len());
-    for s in slides_arr {
-        let f = s.get("file").and_then(Value::as_str).unwrap_or("");
-        slides.push(DeckSlideInput {
-            png_path: out_dir.join(f),
-            notes: s
-                .get("notes")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string(),
-            video_path: None,
-            clicks: s.get("clicks").and_then(Value::as_i64).filter(|&n| n > 0),
-            hidden: s.get("hidden").and_then(Value::as_bool).unwrap_or(false),
-        });
-    }
-    let pdf_path = out_dir.join("source.pdf");
-    let pdf = pdf_path.is_file().then_some(pdf_path);
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .filter(|p| p.is_file());
     let name = file
         .file_stem()
         .and_then(|n| n.to_str())
         .unwrap_or("Presentation")
         .to_string();
-    Ok((name, width, height, slides, pdf, is_static, warning))
+    Ok((name, width, height, slides, pdf, is_static, None))
 }
+
+const NO_SLIDES: &str = "No slides were exported. Make sure the file contains slides, then try again.";
 
 const VIDEO_CANNOT_PLAY: &str =
     "This video cannot be played by Bridgecast. Export it as H.264 MP4 or WebM, then add it again.";
@@ -523,6 +575,25 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exported_slides_are_ordered_by_their_number() {
+        let names = ["Slide10.PNG", "Slide2.png", "notes.txt", "Slide1.png"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            order_exported_files(names),
+            vec!["Slide1.png", "Slide2.png", "Slide10.PNG"]
+        );
+    }
+
+    #[test]
+    fn a_failed_export_gets_the_operator_copy_of_its_code() {
+        assert!(friendly_pptx_error("NOAPP: no COM").starts_with("PowerPoint was not found"));
+        assert!(friendly_pptx_error("OPEN: file is Protected").contains("password protected"));
+        assert!(friendly_pptx_error("INUSE: x").contains("open in PowerPoint"));
+        assert!(friendly_pptx_error("something else").starts_with("PowerPoint import failed"));
+    }
 
     #[test]
     fn folder_deck_rejects_empty_and_missing_png() {
