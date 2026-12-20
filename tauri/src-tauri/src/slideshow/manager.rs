@@ -1351,6 +1351,54 @@ mod tests {
         wait("index 2", || r.app.shown()["index"] == 2);
     }
 
+    /// Real runs of the animated sample deck: a take before the session is open plays as images
+    /// and resumes with every click built (`resumeNative`), so the first Next leaves the slide.
+    /// A take of an open session walks the clicks first (0:1, 0:2, then 1:0). Moves take time and
+    /// their positions arrive on another thread, like the helper's.
+    #[test]
+    fn next_walks_the_clicks_of_an_open_session_and_leaves_a_resumed_take() {
+        let early = rig();
+        early.engine.delay_moves(30);
+        early.engine.delay_ready(150);
+        early.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        wait("resumed native", || {
+            early.handle.ready("a") && early.app.shown()["playback"] == "native"
+        });
+        assert_eq!(
+            early.app.shown()["step"],
+            2,
+            "a resumed take shows every click built"
+        );
+        settle(&early);
+        early.app.go(json!({ "type": "next" }));
+        wait("next leaves the slide", || early.app.shown()["index"] == 1);
+        settle(&early);
+        assert_eq!(early.app.shown()["step"], 0);
+
+        // The library points the program at the first deck of the event (reconcile): the session
+        // opens before the operator takes it.
+        let open = rig();
+        open.engine.delay_moves(30);
+        {
+            let mut p = lock(&open.app.program);
+            p["deckId"] = json!("a");
+            p["index"] = json!(0);
+        }
+        open.handle.sync();
+        wait("pre-opened", || open.handle.ready("a"));
+        open.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        assert_eq!(open.app.shown()["playback"], "native");
+        assert_eq!(open.app.shown()["step"], 0);
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            open.app.go(json!({ "type": "next" }));
+            settle(&open);
+            let sh = open.app.shown();
+            seen.push(format!("{}:{}", sh["index"], sh["step"]));
+        }
+        assert_eq!(seen, ["0:1", "0:2", "1:0"], "engine {:?}", open.engine.calls());
+    }
+
     #[test]
     fn a_crashed_engine_falls_back_then_resumes_after_the_restart() {
         let r = rig();

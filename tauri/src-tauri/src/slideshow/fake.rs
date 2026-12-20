@@ -22,6 +22,7 @@ struct Inner {
     hung: bool,
     crashed: bool,
     ready_delay_ms: u64,
+    move_delay_ms: u64,
     shutdown_hangs: bool,
     clicks_override: HashMap<String, Vec<i64>>,
     live: HashSet<String>,
@@ -112,6 +113,12 @@ impl FakeEngine {
         self.shared.with(|i| i.ready_delay_ms = ms);
     }
 
+    /// A move (next, prev, goto) takes this long and its position report arrives on another
+    /// thread after the reply, like the helper's reader thread delivers it.
+    pub fn delay_moves(&self, ms: u64) {
+        self.shared.with(|i| i.move_delay_ms = ms);
+    }
+
     /// `(deckId, file, width, height)` of every open so far.
     pub fn opens(&self) -> Vec<(String, String, Size)> {
         self.shared.with(|i| i.opens.clone())
@@ -184,12 +191,28 @@ impl FakeSession {
     fn emit(&self, slides: &[Value]) {
         let (index, step) = *self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let clicks = self.clicks(slides, index);
-        self.shared.emit(EngineEvent::Position(EnginePosition {
+        let ev = EngineEvent::Position(EnginePosition {
             deck_id: self.deck_id.clone(),
             index,
             step,
             clicks,
-        }));
+        });
+        if self.shared.with(|i| i.move_delay_ms) > 0 {
+            let shared = self.shared.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(5));
+                shared.emit(ev);
+            });
+        } else {
+            self.shared.emit(ev);
+        }
+    }
+
+    fn move_wait(&self) {
+        let ms = self.shared.with(|i| i.move_delay_ms);
+        if ms > 0 {
+            std::thread::sleep(Duration::from_millis(ms));
+        }
     }
 }
 
@@ -204,6 +227,7 @@ impl EngineSession for FakeSession {
 
     fn next(&self) -> Result<(), String> {
         self.guard(format!("next:{}", self.deck_id))?;
+        self.move_wait();
         let slides = self.slides();
         {
             let mut p = self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -226,6 +250,7 @@ impl EngineSession for FakeSession {
 
     fn prev(&self) -> Result<(), String> {
         self.guard(format!("prev:{}", self.deck_id))?;
+        self.move_wait();
         let slides = self.slides();
         {
             let mut p = self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -247,6 +272,7 @@ impl EngineSession for FakeSession {
 
     fn goto(&self, index: i64) -> Result<(), String> {
         self.guard(format!("goto:{}:{}", self.deck_id, index))?;
+        self.move_wait();
         let slides = self.slides();
         *self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = (index, 0);
         self.emit(&slides);
