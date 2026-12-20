@@ -209,6 +209,36 @@ export async function launchElectronDriver(options = {}) {
       }))
     },
 
+    /** The network output's debug snapshot (`__pptOmt`, only under PPT_OUTPUT_DUMP). */
+    async getOmtDebug() {
+      return app.evaluate(() => globalThis.__pptOmt)
+    },
+
+    /** What the fake OMT and NDI targets received (`__pptNet`). */
+    async getNetDebug() {
+      return app.evaluate(() => globalThis.__pptNet)
+    },
+
+    /** Quits the app and reports how it ended: { exited, code, signal, ms }. */
+    async quitAndWait(timeoutMs = 10_000) {
+      const proc = app.process()
+      const exited = new Promise((resolve) =>
+        proc.once('exit', (code, signal) => resolve({ code, signal }))
+      )
+      const t0 = Date.now()
+      await app.evaluate(({ app: a }) => a.quit()).catch(() => undefined)
+      const r = await Promise.race([
+        exited,
+        new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+      ])
+      return {
+        exited: r !== null,
+        code: r?.code ?? null,
+        signal: r?.signal ?? null,
+        ms: Date.now() - t0
+      }
+    },
+
     async getHdmiDebug() {
       return app.evaluate(() => globalThis.__pptHdmi)
     },

@@ -19,7 +19,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   current folder upwards: run `cargo` from inside `tauri/`, or set `CARGO_TARGET_DIR`.
 - `crates/program-rs/`: Rust port of `src/shared/program.ts` (made and gated with rust-anything).
 - `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
-  with byte ranges), `omt.rs` (`libomt.dll` through `libloading`), `capture.rs` (Windows Graphics
+  with byte ranges), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
+  sender thread, `libomt` and the NDI runtime through `libloading`, and one parked window whose
+  picture is taken with Windows Graphics Capture), `capture.rs` (Windows Graphics
   Capture), `ppt.rs` (the unchanged C# helpers over JSON lines), `control.rs` (test-only control
   API, compiled only with the `e2e` cargo feature).
 - `src/`: the `window.api` adapter (`tauri-api.ts`), the `slide://` URL shim (`ipc-tauri.ts`) and

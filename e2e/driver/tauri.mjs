@@ -115,6 +115,7 @@ export async function launchTauriDriver(options = {}) {
 
   let ctrlPort = null
   let closing = false
+  let quitting = false
   let stderrTail = ''
   let crashLogFile = null
 
@@ -127,7 +128,7 @@ export async function launchTauriDriver(options = {}) {
     stderrTail = (stderrTail + chunk.toString()).slice(-2000)
   })
   child.on('exit', (code, signal) => {
-    if (!closing && crashLogFile) {
+    if (!closing && !quitting && crashLogFile) {
       try {
         fs.appendFileSync(
           crashLogFile,
@@ -249,7 +250,9 @@ export async function launchTauriDriver(options = {}) {
         chooser.setFiles = async (files, opts) => {
           const entries = collectFileEntries(files)
           if (entries.length > 0) {
-            await page.evaluate((e) => window.__tauriRegisterFilePaths?.(e), entries).catch(() => {})
+            await page
+              .evaluate((e) => window.__tauriRegisterFilePaths?.(e), entries)
+              .catch(() => {})
           }
           return origSetFiles(files, opts)
         }
@@ -412,6 +415,10 @@ export async function launchTauriDriver(options = {}) {
         await ctrlJson('POST', '/e2e/hdmi-crash', {})
         return
       }
+      if (title === 'Bridgecast OMT') {
+        await ctrlJson('POST', '/e2e/omt-crash', {})
+        return
+      }
       throw new TauriGapError(
         'F-010/HDMI',
         `forced renderer crash for "${title}" is not yet ported in the Tauri core`
@@ -420,6 +427,34 @@ export async function launchTauriDriver(options = {}) {
 
     async getDisplays() {
       return ctrlJson('GET', '/e2e/displays')
+    },
+
+    async getOmtDebug() {
+      return ctrlJson('GET', '/e2e/omt')
+    },
+
+    async getNetDebug() {
+      return ctrlJson('GET', '/e2e/net')
+    },
+
+    async quitAndWait(timeoutMs = 10_000) {
+      quitting = true // a quit the suite asked for is not a crash
+      const exited = new Promise((resolve) => {
+        if (child.exitCode !== null) resolve({ code: child.exitCode, signal: child.signalCode })
+        else child.once('exit', (code, signal) => resolve({ code, signal }))
+      })
+      const t0 = Date.now()
+      await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
+      const r = await Promise.race([
+        exited,
+        new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+      ])
+      return {
+        exited: r !== null,
+        code: r?.code ?? null,
+        signal: r?.signal ?? null,
+        ms: Date.now() - t0
+      }
     },
 
     async getHdmiDebug() {

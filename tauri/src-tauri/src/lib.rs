@@ -8,7 +8,7 @@ mod hdmi;
 mod import;
 mod legacy_storage;
 mod library;
-mod omt;
+mod net;
 mod ppt;
 mod protocol;
 mod settings;
@@ -16,7 +16,8 @@ mod state;
 
 use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
-use crate::omt::{OmtSender, find_omt_dir};
+use crate::net::NetSettings;
+use crate::net::controller::WinEvent;
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -25,74 +26,16 @@ use tauri::{AppHandle, Emitter, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
 
-fn lock_state<'a>(st: &'a State<'_, ManagedState>) -> Result<std::sync::MutexGuard<'a, AppState>, String> {
+fn lock_state<'a>(
+    st: &'a State<'_, ManagedState>,
+) -> Result<std::sync::MutexGuard<'a, AppState>, String> {
     st.0.lock().map_err(|_| "state lock poisoned".to_string())
 }
 
-fn fake_omt_mode() -> bool {
-    std::env::var("PPT_OMT_FAKE").as_deref() == Ok("1")
-}
-
-fn fake_ndi_mode() -> bool {
-    std::env::var("PPT_NDI_FAKE").as_deref() == Ok("1")
-}
-
-fn sync_network_status(app: &AppHandle, st: &mut AppState) {
-    let s = st.settings.get();
-    let omt_on = s["omt"]["enabled"].as_bool().unwrap_or(false);
-    let omt_name = s["omt"]["name"].as_str().unwrap_or("Bridgecast").to_string();
-    let next_omt = if omt_on {
-        if fake_omt_mode() {
-            json!({ "state": "running", "connections": 0, "address": "127.0.0.1:6400" })
-        } else {
-            match find_omt_dir().and_then(|dir| OmtSender::open(&omt_name, &dir).ok()) {
-                Some(sender) => {
-                    let status = json!({
-                        "state": "running",
-                        "connections": sender.connections(),
-                        "address": sender.address()
-                    });
-                    st.omt = Some(sender);
-                    status
-                }
-                None => {
-                    st.omt = None;
-                    json!({
-                        "state": "error",
-                        "connections": 0,
-                        "address": null,
-                        "message": "libomt.dll / libvmx.dll not found"
-                    })
-                }
-            }
-        }
-    } else {
-        st.omt = None;
-        json!({ "state": "off", "connections": 0, "address": null })
-    };
-    if next_omt != st.omt_status {
-        st.omt_status = next_omt.clone();
-        let _ = app.emit("omt:status", &next_omt);
-    }
-
-    let ndi_on = s["ndi"]["enabled"].as_bool().unwrap_or(false);
-    let next_ndi = if ndi_on {
-        if fake_ndi_mode() {
-            json!({ "state": "running", "connections": 0, "address": null })
-        } else {
-            json!({
-                "state": "error",
-                "connections": 0,
-                "address": null,
-                "message": "NDI output is not yet ported to Tauri."
-            })
-        }
-    } else {
-        json!({ "state": "off", "connections": 0, "address": null })
-    };
-    if next_ndi != st.ndi_status {
-        st.ndi_status = next_ndi.clone();
-        let _ = app.emit("ndi:status", &next_ndi);
+/// Tells the network output what the saved settings say now.
+fn sync_network(st: &AppState) {
+    if let Some(net) = &st.net {
+        net.apply(NetSettings::from_settings(&st.settings.get()));
     }
 }
 
@@ -126,6 +69,11 @@ pub fn emit_state_and_outputs(
         return None;
     }
     let _ = app.emit("program:state", prog);
+    // The Canvas may differ (event override, machine default), and what is on air decides the
+    // part of the picture the network sends.
+    if let Some(net) = &st.net {
+        net.canvas_changed();
+    }
     if let Some(owner) = new_owner {
         let want_hdmi_on = st
             .lib
@@ -135,9 +83,7 @@ pub fn emit_state_and_outputs(
             .and_then(Value::as_bool)
             == Some(true);
         let mut changed = st.apply_event_outputs(&owner).is_some();
-        if want_hdmi_on
-            && st.settings.get()["hdmi"]["enabled"].as_bool() != Some(true)
-        {
+        if want_hdmi_on && st.settings.get()["hdmi"]["enabled"].as_bool() != Some(true) {
             let mut input = st.settings.get()["hdmi"].clone();
             if let Some(o) = input.as_object_mut() {
                 o.insert("enabled".into(), Value::Bool(true));
@@ -158,7 +104,7 @@ pub fn emit_state_and_outputs(
                 }
                 let _ = st.settings.save_hdmi(h);
             }
-            sync_network_status(app, st);
+            sync_network(st);
             let _ = app.emit("output:settings", &st.settings.get());
             return Some(out);
         }
@@ -421,7 +367,10 @@ fn decks_add_rendered(
         .unwrap_or("Untitled")
         .to_string();
     let width = payload.get("width").and_then(Value::as_i64).unwrap_or(1920);
-    let height = payload.get("height").and_then(Value::as_i64).unwrap_or(1080);
+    let height = payload
+        .get("height")
+        .and_then(Value::as_i64)
+        .unwrap_or(1080);
     let notes: Vec<String> = payload
         .get("notes")
         .and_then(Value::as_array)
@@ -749,11 +698,7 @@ fn clicker_status(st: State<'_, ManagedState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn clicker_set(
-    app: AppHandle,
-    st: State<'_, ManagedState>,
-    on: bool,
-) -> Result<Value, String> {
+fn clicker_set(app: AppHandle, st: State<'_, ManagedState>, on: bool) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let _ = guard.settings.save_global_clicker(on)?;
     let status = guard.clicker_status();
@@ -795,7 +740,11 @@ fn hdmi_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-async fn hdmi_set(app: AppHandle, st: State<'_, ManagedState>, hdmi: Value) -> Result<Value, String> {
+async fn hdmi_set(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    hdmi: Value,
+) -> Result<Value, String> {
     let saved = {
         let mut guard = lock_state(&st)?;
         let resolved = guard.hdmi.validate_and_resolve(&app, &hdmi)?;
@@ -818,19 +767,74 @@ fn audio_set(app: AppHandle, st: State<'_, ManagedState>, audio: Value) -> Resul
 }
 
 #[tauri::command]
-fn audio_patch(
-    app: AppHandle,
-    st: State<'_, ManagedState>,
-    patch: Value,
-) -> Result<Value, String> {
+fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let saved = guard.settings.patch_audio(patch)?;
     let _ = app.emit("audio:settings", &saved["audio"]);
     Ok(saved)
 }
 
+/// Raw 48 kHz planar stereo from the network window's sound tap (`samples` in the header).
 #[tauri::command]
-async fn output_ready(app: AppHandle, st: State<'_, ManagedState>) -> Result<(), String> {
+fn omt_audio(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let Some(seq) = net::window::seq_of_label(window.label()) else {
+        return Err("Not the network window.".into());
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Sound must be sent as raw bytes.".into());
+    };
+    let samples: u32 = request
+        .headers()
+        .get("samples")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .ok_or("Sound has no sample count.")?;
+    let data: Vec<f32> = bytes
+        .chunks_exact(4)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect();
+    let net = lock_state(&st)?.net.clone();
+    if let Some(net) = net {
+        net.window_event(seq, WinEvent::Audio { data, samples });
+    }
+    Ok(())
+}
+
+/// The network window's sound tap could not load (`reportOmtWarning`).
+#[tauri::command]
+fn omt_warning(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    warning: String,
+) -> Result<(), String> {
+    let Some(seq) = net::window::seq_of_label(window.label()) else {
+        return Err("Not the network window.".into());
+    };
+    let net = lock_state(&st)?.net.clone();
+    if let Some(net) = net {
+        net.window_event(seq, WinEvent::Warning(warning));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn output_ready(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+) -> Result<(), String> {
+    if let Some(seq) = net::window::seq_of_label(window.label()) {
+        // Only this window's own renderer can make the network output ready.
+        let net = lock_state(&st)?.net.clone();
+        if let Some(net) = net {
+            net.window_event(seq, WinEvent::Ready);
+        }
+        return Ok(());
+    }
     {
         let mut guard = lock_state(&st)?;
         guard.hdmi.ready = true;
@@ -845,58 +849,61 @@ fn output_settled(_deck_id: String) {}
 #[tauri::command]
 fn omt_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     let guard = lock_state(&st)?;
-    Ok(guard.omt_status.clone())
+    Ok(guard.net.as_ref().map_or_else(
+        || net::NetStatus::off().to_json(),
+        |n| n.status(net::NetId::Omt).to_json(),
+    ))
 }
 
 #[tauri::command]
-fn omt_set(app: AppHandle, st: State<'_, ManagedState>, omt: Value) -> Result<Value, String> {
+fn omt_set(st: State<'_, ManagedState>, omt: Value) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let saved = guard.settings.save_omt(omt)?;
     let enabled = saved["omt"]["enabled"].as_bool().unwrap_or(false);
     guard.remember_output(json!({ "omt": enabled }));
-    sync_network_status(&app, &mut guard);
+    sync_network(&guard);
     Ok(saved)
 }
 
 #[tauri::command]
 fn ndi_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     let guard = lock_state(&st)?;
-    Ok(guard.ndi_status.clone())
+    Ok(guard.net.as_ref().map_or_else(
+        || net::NetStatus::off().to_json(),
+        |n| n.status(net::NetId::Ndi).to_json(),
+    ))
 }
 
 #[tauri::command]
-fn ndi_set(app: AppHandle, st: State<'_, ManagedState>, ndi: Value) -> Result<Value, String> {
+fn ndi_set(st: State<'_, ManagedState>, ndi: Value) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let saved = guard.settings.save_ndi(ndi)?;
     let enabled = saved["ndi"]["enabled"].as_bool().unwrap_or(false);
     guard.remember_output(json!({ "ndi": enabled }));
-    sync_network_status(&app, &mut guard);
+    sync_network(&guard);
     Ok(saved)
 }
 
 #[tauri::command]
-fn network_set_fps(
-    app: AppHandle,
-    st: State<'_, ManagedState>,
-    fps: i64,
-) -> Result<Value, String> {
+fn network_set_fps(st: State<'_, ManagedState>, fps: i64) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     let mut omt = guard.settings.get()["omt"].clone();
     if let Some(o) = omt.as_object_mut() {
         o.insert("fps".into(), json!(if fps == 60 { 60 } else { 30 }));
     }
     let saved = guard.settings.save_omt(omt)?;
-    sync_network_status(&app, &mut guard);
+    sync_network(&guard);
     Ok(saved)
 }
 
 #[tauri::command]
-fn network_set_content_only(
-    st: State<'_, ManagedState>,
-    on: bool,
-) -> Result<Value, String> {
+fn network_set_content_only(st: State<'_, ManagedState>, on: bool) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
-    guard.settings.save_send_content_only(on)
+    let saved = guard.settings.save_send_content_only(on)?;
+    if let Some(net) = &guard.net {
+        net.content_changed();
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -925,7 +932,10 @@ fn web_statuses(st: State<'_, ManagedState>) -> Result<Value, String> {
 fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, String> {
     let mut guard = lock_state(&st)?;
     if let Ok(d) = guard.lib.get_deck(&deck_id)
-        && let Some(u) = d.get("web").and_then(|w| w.get("url")).and_then(Value::as_str)
+        && let Some(u) = d
+            .get("web")
+            .and_then(|w| w.get("url"))
+            .and_then(Value::as_str)
     {
         return Ok(u.to_string());
     }
@@ -946,7 +956,10 @@ fn slideshow_source_id(st: State<'_, ManagedState>, _deck_id: String) -> Result<
 #[tauri::command]
 fn slideshow_stream_url(st: State<'_, ManagedState>, _deck_id: String) -> Result<String, String> {
     let guard = lock_state(&st)?;
-    Ok(format!("http://127.0.0.1:{}/ppt-stream", guard.control_port))
+    Ok(format!(
+        "http://127.0.0.1:{}/ppt-stream",
+        guard.control_port
+    ))
 }
 
 #[tauri::command]
@@ -964,8 +977,9 @@ fn data_copy_from_electron(
     let mut guard = lock_state(&st)?;
     let src = match source_dir.filter(|s| !s.is_empty()) {
         Some(s) => PathBuf::from(s),
-        None => data_safety::default_electron_data_dir()
-            .ok_or_else(|| "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string())?,
+        None => data_safety::default_electron_data_dir().ok_or_else(|| {
+            "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string()
+        })?,
     };
     let dst = guard.data_root.clone();
     let report = data_safety::copy_from_electron_into_locked(&src, &dst)?;
@@ -979,21 +993,18 @@ fn data_copy_from_electron(
 }
 
 pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
-    let out_win = WebviewWindowBuilder::new(
-        app,
-        "output",
-        WebviewUrl::App("index.html#/output".into()),
-    )
-    .title("Bridgecast HDMI")
-    .inner_size(1920.0, 1080.0)
-    .position(-2400.0, 0.0)
-    .decorations(false)
-    .resizable(false)
-    .focused(false)
-    .skip_taskbar(true)
-    .visible(true)
-    .build()
-    .map_err(|e| format!("failed to build output window: {e}"))?;
+    let out_win =
+        WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
+            .title("Bridgecast HDMI")
+            .inner_size(1920.0, 1080.0)
+            .position(-2400.0, 0.0)
+            .decorations(false)
+            .resizable(false)
+            .focused(false)
+            .skip_taskbar(true)
+            .visible(true)
+            .build()
+            .map_err(|e| format!("failed to build output window: {e}"))?;
 
     #[cfg(windows)]
     if let Ok(h) = out_win.hwnd() {
@@ -1008,7 +1019,10 @@ pub fn run() {
     let data_root = data_safety::resolve_data_root(&cli);
 
     if cli.copy_from_electron {
-        let src = match cli.electron_dir.or_else(data_safety::default_electron_data_dir) {
+        let src = match cli
+            .electron_dir
+            .or_else(data_safety::default_electron_data_dir)
+        {
             Some(p) => p,
             None => {
                 eprintln!("Could not locate Electron Bridgecast data folder (APPDATA is unset).");
@@ -1110,6 +1124,8 @@ pub fn run() {
             audio_set,
             audio_patch,
             output_ready,
+            omt_audio,
+            omt_warning,
             output_settled,
             omt_get_status,
             omt_set,
@@ -1144,13 +1160,18 @@ pub fn run() {
                 let _ = &state_for_setup;
             }
 
-            let import_tx = import::spawn_import_worker(
-                app.handle().clone(),
-                Arc::clone(&state_for_setup),
-            );
+            let import_tx =
+                import::spawn_import_worker(app.handle().clone(), Arc::clone(&state_for_setup));
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.import_tx = Some(import_tx);
             }
+
+            let debug_dump = std::env::var("PPT_OUTPUT_DUMP").is_ok_and(|v| !v.is_empty());
+            let net_handle = net::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            if let Ok(mut guard) = state_for_setup.lock() {
+                guard.net = Some(net_handle.clone());
+            }
+            net_handle.start();
 
             let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
             let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
@@ -1167,17 +1188,14 @@ pub fn run() {
             } else {
                 format!("index.html#/?{}", query_parts.join("&"))
             };
-            let mut main_builder = WebviewWindowBuilder::new(
-                app,
-                "main",
-                WebviewUrl::App(main_url.into()),
-            )
-            .title("Bridgecast")
-            .inner_size(1280.0, 800.0)
-            .resizable(true)
-            .focused(!quiet_operator)
-            .skip_taskbar(quiet_operator)
-            .visible(true);
+            let mut main_builder =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App(main_url.into()))
+                    .title("Bridgecast")
+                    .inner_size(1280.0, 800.0)
+                    .resizable(true)
+                    .focused(!quiet_operator)
+                    .skip_taskbar(quiet_operator)
+                    .visible(true);
             if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
                 main_builder = main_builder.data_directory(data_root_setup.join("webview2"));
             }
@@ -1211,9 +1229,12 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            if let Ok(mut guard) = state_for_exit.lock() {
-                guard.omt = None;
+            let net = state_for_exit.lock().ok().and_then(|mut guard| {
                 guard.ppt = None;
+                guard.net.clone()
+            });
+            if let Some(net) = net {
+                net.shutdown();
             }
             let _ = data_lock.take();
         }
