@@ -1,0 +1,723 @@
+//! Keeps the web-bridge helper alive (port of `web-engine-supervisor.ts`): pings it, and when it
+//! hangs or dies it holds the pages on air, starts a new helper in the background and reopens
+//! every page at its last address. After `max_failures` restarts it gives up: the pages stay
+//! closed, never black, never desktop.
+//!
+//! It is itself the `PageEngine` the host uses, so the host keeps one stable reference while the
+//! helper process behind it is replaced.
+
+use super::engine::{EventSink, OpenOptions, Opened, PageEngine, PageEvent};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::thread;
+use std::time::Duration;
+
+/// Copy for the operator when the helper has been restarted too many times.
+pub const WEB_ENGINE_FALLBACK: &str = "The web page helper keeps stopping. Web pages show their last snapshot until the app is restarted.";
+
+pub struct SupervisorOptions {
+    /// Starts a fresh helper (a new `BridgeEngine`).
+    pub create: Box<dyn Fn() -> Arc<dyn PageEngine> + Send + Sync>,
+    /// HOLD the deck on air (the supervisor only knows deck ids).
+    pub on_hold: Box<dyn Fn(&str) + Send + Sync>,
+    /// Too many failures, or a helper that cannot start at all.
+    pub on_fallback: Box<dyn Fn(&str) + Send + Sync>,
+    pub ping: Duration,
+    /// Give up after this many helper restarts.
+    pub max_failures: u32,
+    /// The text of a start failure (`BridgeEngine`'s), which gives up at once.
+    pub start_failure: &'static str,
+}
+
+struct OpenPage {
+    options: OpenOptions,
+    /// Last address asked for (a navigate updates it, so a restart reopens there).
+    url: String,
+}
+
+struct Live {
+    engine: Arc<dyn PageEngine>,
+}
+
+struct Inner {
+    opts: SupervisorOptions,
+    live: Mutex<Option<Live>>,
+    pages: Mutex<HashMap<String, OpenPage>>,
+    sink: Mutex<Option<EventSink>>,
+    failures: AtomicU32,
+    generation: AtomicU64,
+    stopped: AtomicBool,
+    restarting: Mutex<bool>,
+    restarted: Condvar,
+    heartbeat: AtomicBool,
+}
+
+pub struct Supervisor {
+    inner: Arc<Inner>,
+}
+
+impl Supervisor {
+    pub fn new(opts: SupervisorOptions) -> Arc<Self> {
+        Arc::new(Self {
+            inner: Arc::new(Inner {
+                opts,
+                live: Mutex::new(None),
+                pages: Mutex::new(HashMap::new()),
+                sink: Mutex::new(None),
+                failures: AtomicU32::new(0),
+                generation: AtomicU64::new(0),
+                stopped: AtomicBool::new(false),
+                restarting: Mutex::new(false),
+                restarted: Condvar::new(),
+                heartbeat: AtomicBool::new(false),
+            }),
+        })
+    }
+
+    /// True once the supervisor gave up.
+    pub fn gave_up(&self) -> bool {
+        self.inner.stopped.load(Ordering::SeqCst)
+    }
+}
+
+impl Inner {
+    fn emit(&self, ev: PageEvent) {
+        let sink = self.sink.lock().ok().and_then(|s| s.clone());
+        if let Some(s) = sink {
+            s(ev);
+        }
+    }
+
+    fn current(&self) -> Option<Arc<dyn PageEngine>> {
+        self.live
+            .lock()
+            .ok()
+            .and_then(|l| l.as_ref().map(|l| Arc::clone(&l.engine)))
+    }
+
+    /// The running helper, started on demand.
+    fn engine(self: &Arc<Self>) -> Result<Arc<dyn PageEngine>, String> {
+        if self.stopped.load(Ordering::SeqCst) {
+            return Err(WEB_ENGINE_FALLBACK.into());
+        }
+        if let Some(e) = self.current() {
+            return Ok(e);
+        }
+        Ok(self.start())
+    }
+
+    fn start(self: &Arc<Self>) -> Arc<dyn PageEngine> {
+        let engine = (self.opts.create)();
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let weak = Arc::downgrade(self);
+        engine.subscribe(Arc::new(move |ev| {
+            let Some(me) = Weak::upgrade(&weak) else { return };
+            if me.generation.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            let exited = matches!(ev, PageEvent::Exited);
+            me.emit(ev);
+            if exited {
+                let me = Arc::clone(&me);
+                thread::spawn(move || me.restart(false));
+            }
+        }));
+        if let Ok(mut l) = self.live.lock() {
+            *l = Some(Live {
+                engine: Arc::clone(&engine),
+            });
+        }
+        if !self.heartbeat.swap(true, Ordering::SeqCst) {
+            let weak = Arc::downgrade(self);
+            let every = self.opts.ping;
+            let _ = thread::Builder::new()
+                .name("web-heartbeat".into())
+                .spawn(move || {
+                    loop {
+                        thread::sleep(every);
+                        let Some(me) = Weak::upgrade(&weak) else { return };
+                        if me.stopped.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        me.beat();
+                    }
+                });
+        }
+        engine
+    }
+
+    /// One heartbeat: an unanswered ping means the helper hangs.
+    fn beat(self: &Arc<Self>) {
+        if self.restarting.lock().is_ok_and(|r| *r) {
+            return;
+        }
+        let Some(engine) = self.current() else { return };
+        if engine.ping().is_err() {
+            self.restart(true);
+        }
+    }
+
+    /// Waits while a replacement helper is coming up.
+    fn wait_restart(&self) {
+        let Ok(mut r) = self.restarting.lock() else { return };
+        while *r {
+            r = match self.restarted.wait_timeout(r, Duration::from_secs(120)) {
+                Ok((g, _)) => g,
+                Err(_) => return,
+            };
+        }
+    }
+
+    /// The helper hung or died: hold what is on air, replace it, reopen the pages.
+    fn restart(self: &Arc<Self>, hung: bool) {
+        if self.stopped.load(Ordering::SeqCst) {
+            return;
+        }
+        {
+            let Ok(mut r) = self.restarting.lock() else { return };
+            if *r {
+                return;
+            }
+            *r = true;
+        }
+        let done = || {
+            if let Ok(mut r) = self.restarting.lock() {
+                *r = false;
+            }
+            self.restarted.notify_all();
+        };
+        if hung {
+            let decks: Vec<String> = self
+                .pages
+                .lock()
+                .map(|p| p.keys().cloned().collect())
+                .unwrap_or_default();
+            for id in &decks {
+                (self.opts.on_hold)(id);
+            }
+        }
+        let old = self.live.lock().ok().and_then(|mut l| l.take());
+        if let Some(old) = old {
+            // Events of the old helper stop counting before it is shut down.
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            old.engine.shutdown();
+        }
+        if self.stopped.load(Ordering::SeqCst) {
+            done();
+            return;
+        }
+        let failures = self.failures.fetch_add(1, Ordering::SeqCst) + 1;
+        if failures > self.opts.max_failures {
+            self.give_up();
+            done();
+            return;
+        }
+        let engine = self.start();
+        let pages: Vec<(String, OpenOptions)> = self
+            .pages
+            .lock()
+            .map(|p| {
+                p.iter()
+                    .map(|(id, page)| {
+                        (
+                            id.clone(),
+                            OpenOptions {
+                                url: page.url.clone(),
+                                ..page.options.clone()
+                            },
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (id, o) in pages {
+            if engine.open(&id, &o).is_err() {
+                // The new helper did not come up: the failure counter above limits the retries.
+                self.give_up();
+                break;
+            }
+            self.emit(PageEvent::Reopened(id));
+        }
+        done();
+    }
+
+    /// Stop trying and tell the app.
+    fn give_up(&self) {
+        if self.stopped.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        (self.opts.on_fallback)(WEB_ENGINE_FALLBACK);
+    }
+}
+
+impl PageEngine for Supervisor {
+    fn subscribe(&self, sink: EventSink) {
+        if let Ok(mut s) = self.inner.sink.lock() {
+            *s = Some(sink);
+        }
+    }
+
+    fn running(&self) -> bool {
+        !self.gave_up() && self.inner.current().is_some_and(|e| e.running())
+    }
+
+    fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
+        if let Ok(mut p) = self.inner.pages.lock() {
+            p.insert(
+                deck_id.to_string(),
+                OpenPage {
+                    options: o.clone(),
+                    url: o.url.clone(),
+                },
+            );
+        }
+        self.inner.wait_restart();
+        let engine = self.inner.engine()?;
+        match engine.open(deck_id, o) {
+            Ok(r) => Ok(r),
+            Err(e) => {
+                // A helper that cannot start at all (missing exe, blocked, no DLL) degrades the
+                // session the same way three crashes do.
+                if e == self.inner.opts.start_failure {
+                    self.inner.give_up();
+                }
+                Err(e)
+            }
+        }
+    }
+
+    fn navigate(&self, deck_id: &str, url: &str) -> Result<(), String> {
+        if let Ok(mut p) = self.inner.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.url = url.to_string();
+        }
+        self.inner.wait_restart();
+        self.inner.engine()?.navigate(deck_id, url)
+    }
+
+    fn reload(&self, deck_id: &str) -> Result<(), String> {
+        self.inner.wait_restart();
+        self.inner.engine()?.reload(deck_id)
+    }
+
+    fn back(&self, deck_id: &str) -> Result<(), String> {
+        self.inner.wait_restart();
+        self.inner.engine()?.back(deck_id)
+    }
+
+    fn forward(&self, deck_id: &str) -> Result<(), String> {
+        self.inner.wait_restart();
+        self.inner.engine()?.forward(deck_id)
+    }
+
+    fn stop(&self, deck_id: &str) {
+        if let Some(e) = self.inner.current() {
+            e.stop(deck_id);
+        }
+    }
+
+    fn set_zoom(&self, deck_id: &str, zoom: f64) -> Result<(), String> {
+        if let Ok(mut p) = self.inner.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.options.zoom = zoom;
+        }
+        self.inner.wait_restart();
+        self.inner.engine()?.set_zoom(deck_id, zoom)
+    }
+
+    fn resize(&self, deck_id: &str, width: i64, height: i64) -> Result<(), String> {
+        if let Ok(mut p) = self.inner.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.options.width = width;
+            page.options.height = height;
+        }
+        self.inner.wait_restart();
+        self.inner.engine()?.resize(deck_id, width, height)
+    }
+
+    fn input(&self, deck_id: &str, ev: &Value) {
+        if let Some(e) = self.inner.current() {
+            e.input(deck_id, ev);
+        }
+    }
+
+    fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String> {
+        match self.inner.current() {
+            Some(e) => e.snapshot(deck_id),
+            None => Ok(None),
+        }
+    }
+
+    fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String> {
+        match self.inner.current() {
+            Some(e) => e.set_muted(deck_id, muted),
+            None => Ok(()),
+        }
+    }
+
+    fn set_live(&self, deck_id: &str, live: bool) {
+        if let Ok(mut p) = self.inner.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.options.live = live;
+        }
+        if let Some(e) = self.inner.current() {
+            e.set_live(deck_id, live);
+        }
+    }
+
+    fn sign_out(&self, profile: &str) -> Result<(), String> {
+        match self.inner.current() {
+            Some(e) => e.sign_out(profile),
+            None => Ok(()),
+        }
+    }
+
+    fn close(&self, deck_id: &str) -> Result<(), String> {
+        if let Ok(mut p) = self.inner.pages.lock() {
+            p.remove(deck_id);
+        }
+        match self.inner.current() {
+            Some(e) => e.close(deck_id),
+            None => Ok(()),
+        }
+    }
+
+    fn ping(&self) -> Result<(), String> {
+        match self.inner.current() {
+            Some(e) => e.ping(),
+            None => Ok(()),
+        }
+    }
+
+    fn shutdown(&self) {
+        self.inner.stopped.store(true, Ordering::SeqCst);
+        if let Ok(mut p) = self.inner.pages.lock() {
+            p.clear();
+        }
+        let old = self.inner.live.lock().ok().and_then(|mut l| l.take());
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        if let Some(old) = old {
+            old.engine.shutdown();
+        }
+        self.inner.restarted.notify_all();
+    }
+
+    fn window_id(&self, deck_id: &str) -> Option<String> {
+        self.inner.current().and_then(|e| e.window_id(deck_id))
+    }
+
+    fn audio_pipe(&self, deck_id: &str) -> Option<String> {
+        self.inner.current().and_then(|e| e.audio_pipe(deck_id))
+    }
+
+    fn real(&self) -> bool {
+        true
+    }
+
+    fn kill(&self) {
+        if let Some(e) = self.inner.current() {
+            e.kill();
+        }
+    }
+
+    fn info(&self) -> Value {
+        json!({
+            "ready": self.running(),
+            "restarts": self.inner.failures.load(Ordering::SeqCst),
+            "gaveUp": self.gave_up()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    /// A helper that does nothing but answer: tests make it hang or die.
+    struct Stub {
+        id: usize,
+        sink: Mutex<Option<EventSink>>,
+        hung: AtomicBool,
+        opens: Mutex<Vec<(String, String)>>,
+        down: AtomicBool,
+    }
+
+    impl Stub {
+        fn emit(&self, ev: PageEvent) {
+            let s = self.sink.lock().unwrap().clone();
+            if let Some(s) = s {
+                s(ev);
+            }
+        }
+    }
+
+    impl PageEngine for Stub {
+        fn subscribe(&self, sink: EventSink) {
+            *self.sink.lock().unwrap() = Some(sink);
+        }
+        fn running(&self) -> bool {
+            !self.down.load(Ordering::SeqCst)
+        }
+        fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
+            self.opens
+                .lock()
+                .unwrap()
+                .push((deck_id.to_string(), o.url.clone()));
+            Ok(Opened {
+                window_id: format!("{}{}", 100 + self.id, deck_id.len()),
+                audio_pipe: Some(format!("pipe-{}-{deck_id}", self.id)),
+            })
+        }
+        fn navigate(&self, _d: &str, _u: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn reload(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn back(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn forward(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&self, _d: &str) {}
+        fn set_zoom(&self, _d: &str, _z: f64) -> Result<(), String> {
+            Ok(())
+        }
+        fn resize(&self, _d: &str, _w: i64, _h: i64) -> Result<(), String> {
+            Ok(())
+        }
+        fn input(&self, _d: &str, _e: &Value) {}
+        fn snapshot(&self, _d: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn set_muted(&self, _d: &str, _m: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_live(&self, _d: &str, _l: bool) {}
+        fn sign_out(&self, _p: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn ping(&self) -> Result<(), String> {
+            if self.hung.load(Ordering::SeqCst) {
+                Err("no answer".into())
+            } else {
+                Ok(())
+            }
+        }
+        fn shutdown(&self) {
+            self.down.store(true, Ordering::SeqCst);
+        }
+        fn window_id(&self, d: &str) -> Option<String> {
+            Some(format!("{}{}", 100 + self.id, d.len()))
+        }
+        fn audio_pipe(&self, d: &str) -> Option<String> {
+            Some(format!("pipe-{}-{d}", self.id))
+        }
+    }
+
+    struct Rig {
+        sup: Arc<Supervisor>,
+        made: Arc<Mutex<Vec<Arc<Stub>>>>,
+        held: Arc<Mutex<Vec<String>>>,
+        fallbacks: Arc<AtomicUsize>,
+        events: Arc<Mutex<Vec<PageEvent>>>,
+    }
+
+    fn rig(max_failures: u32) -> Rig {
+        let made: Arc<Mutex<Vec<Arc<Stub>>>> = Arc::new(Mutex::new(Vec::new()));
+        let held = Arc::new(Mutex::new(Vec::new()));
+        let fallbacks = Arc::new(AtomicUsize::new(0));
+        let (m, h, f) = (Arc::clone(&made), Arc::clone(&held), Arc::clone(&fallbacks));
+        let sup = Supervisor::new(SupervisorOptions {
+            create: Box::new(move || {
+                let mut made = m.lock().unwrap();
+                let s = Arc::new(Stub {
+                    id: made.len(),
+                    sink: Mutex::new(None),
+                    hung: AtomicBool::new(false),
+                    opens: Mutex::new(Vec::new()),
+                    down: AtomicBool::new(false),
+                });
+                made.push(Arc::clone(&s));
+                s
+            }),
+            on_hold: Box::new(move |d| h.lock().unwrap().push(d.to_string())),
+            on_fallback: Box::new(move |_| {
+                f.fetch_add(1, Ordering::SeqCst);
+            }),
+            ping: Duration::from_millis(30),
+            max_failures,
+            start_failure: "start failed",
+        });
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let e = Arc::clone(&events);
+        sup.subscribe(Arc::new(move |ev| e.lock().unwrap().push(ev)));
+        Rig {
+            sup,
+            made,
+            held,
+            fallbacks,
+            events,
+        }
+    }
+
+    fn opts(url: &str) -> OpenOptions {
+        OpenOptions {
+            url: url.into(),
+            width: 1920,
+            height: 1080,
+            zoom: 1.0,
+            profile: "default".into(),
+            live: false,
+            x: -5000,
+            y: 0,
+        }
+    }
+
+    fn wait(what: &str, mut f: impl FnMut() -> bool) {
+        for _ in 0..200 {
+            if f() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        panic!("timed out: {what}");
+    }
+
+    #[test]
+    fn a_helper_that_dies_is_replaced_and_every_page_reopens_at_its_last_address() {
+        let r = rig(3);
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        r.sup.open("b", &opts("https://b.example/")).unwrap();
+        r.sup.navigate("a", "https://a.example/two").unwrap();
+        let first = r.made.lock().unwrap()[0].clone();
+        let old_window = r.sup.window_id("a").unwrap();
+        first.emit(PageEvent::Exited);
+        wait("second helper", || r.made.lock().unwrap().len() == 2);
+        wait("pages reopened", || {
+            r.made.lock().unwrap()[1].opens.lock().unwrap().len() == 2
+        });
+        let second = r.made.lock().unwrap()[1].clone();
+        let mut opens = second.opens.lock().unwrap().clone();
+        opens.sort();
+        assert_eq!(
+            opens,
+            vec![
+                ("a".to_string(), "https://a.example/two".to_string()),
+                ("b".to_string(), "https://b.example/".to_string())
+            ]
+        );
+        assert_ne!(r.sup.window_id("a").unwrap(), old_window, "the new window is told");
+        assert!(r.held.lock().unwrap().is_empty(), "a dead helper is held by the host, not here");
+        wait("reopened events", || {
+            r.events
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|e| matches!(e, PageEvent::Reopened(_)))
+                .count()
+                == 2
+        });
+        assert!(r.events.lock().unwrap().contains(&PageEvent::Exited));
+    }
+
+    #[test]
+    fn a_helper_that_stops_answering_holds_the_pages_then_is_replaced() {
+        let r = rig(3);
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        r.made.lock().unwrap()[0].hung.store(true, Ordering::SeqCst);
+        wait("held", || r.held.lock().unwrap().contains(&"a".to_string()));
+        wait("second helper", || r.made.lock().unwrap().len() == 2);
+        wait("reopened", || {
+            r.made.lock().unwrap()[1].opens.lock().unwrap().len() == 1
+        });
+        assert!(r.made.lock().unwrap()[0].down.load(Ordering::SeqCst), "the old helper is shut down");
+    }
+
+    #[test]
+    fn after_three_restarts_it_gives_up_and_pages_stay_closed() {
+        let r = rig(3);
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        for n in 1..=3 {
+            wait("helper up", || r.made.lock().unwrap().len() == n && r.sup.running());
+            wait("page open", || {
+                r.made.lock().unwrap()[n - 1].opens.lock().unwrap().len() == 1
+            });
+            let h = r.made.lock().unwrap()[n - 1].clone();
+            h.emit(PageEvent::Exited);
+            wait("restarted", || r.made.lock().unwrap().len() == n + 1);
+        }
+        wait("last page open", || {
+            r.made.lock().unwrap()[3].opens.lock().unwrap().len() == 1
+        });
+        let h = r.made.lock().unwrap()[3].clone();
+        h.emit(PageEvent::Exited);
+        wait("gave up", || r.sup.gave_up());
+        assert_eq!(r.fallbacks.load(Ordering::SeqCst), 1);
+        assert_eq!(r.made.lock().unwrap().len(), 4, "no fifth helper");
+        assert!(r.sup.open("b", &opts("https://b.example/")).is_err());
+        assert!(!r.sup.running());
+    }
+
+    #[test]
+    fn a_helper_that_cannot_start_gives_up_at_once() {
+        let made = Arc::new(AtomicUsize::new(0));
+        let fallbacks = Arc::new(AtomicUsize::new(0));
+        let (m, f) = (Arc::clone(&made), Arc::clone(&fallbacks));
+        struct Dead;
+        impl PageEngine for Dead {
+            fn subscribe(&self, _s: EventSink) {}
+            fn running(&self) -> bool {
+                false
+            }
+            fn open(&self, _d: &str, _o: &OpenOptions) -> Result<Opened, String> {
+                Err("start failed".into())
+            }
+            fn navigate(&self, _d: &str, _u: &str) -> Result<(), String> { Ok(()) }
+            fn reload(&self, _d: &str) -> Result<(), String> { Ok(()) }
+            fn back(&self, _d: &str) -> Result<(), String> { Ok(()) }
+            fn forward(&self, _d: &str) -> Result<(), String> { Ok(()) }
+            fn stop(&self, _d: &str) {}
+            fn set_zoom(&self, _d: &str, _z: f64) -> Result<(), String> { Ok(()) }
+            fn resize(&self, _d: &str, _w: i64, _h: i64) -> Result<(), String> { Ok(()) }
+            fn input(&self, _d: &str, _e: &Value) {}
+            fn snapshot(&self, _d: &str) -> Result<Option<String>, String> { Ok(None) }
+            fn set_muted(&self, _d: &str, _m: bool) -> Result<(), String> { Ok(()) }
+            fn set_live(&self, _d: &str, _l: bool) {}
+            fn sign_out(&self, _p: &str) -> Result<(), String> { Ok(()) }
+            fn close(&self, _d: &str) -> Result<(), String> { Ok(()) }
+            fn ping(&self) -> Result<(), String> { Ok(()) }
+            fn shutdown(&self) {}
+            fn window_id(&self, _d: &str) -> Option<String> { None }
+            fn audio_pipe(&self, _d: &str) -> Option<String> { None }
+        }
+        let sup = Supervisor::new(SupervisorOptions {
+            create: Box::new(move || {
+                m.fetch_add(1, Ordering::SeqCst);
+                Arc::new(Dead)
+            }),
+            on_hold: Box::new(|_| {}),
+            on_fallback: Box::new(move |_| {
+                f.fetch_add(1, Ordering::SeqCst);
+            }),
+            ping: Duration::from_millis(30),
+            max_failures: 3,
+            start_failure: "start failed",
+        });
+        assert!(sup.open("a", &opts("https://a.example/")).is_err());
+        assert!(sup.gave_up());
+        assert_eq!(fallbacks.load(Ordering::SeqCst), 1);
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+    }
+}

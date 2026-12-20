@@ -1,0 +1,333 @@
+//! What a web deck's page runs in: the contract `WebHost` drives (port of `WebPageEngine` in
+//! `src/main/web/web-engine.ts`), the in-memory engine tests use, and the shared event types.
+//!
+//! The real engines are `bridge.rs` (one `web-bridge.exe` hosting a WebView2 window per deck) and
+//! `supervisor.rs` (keeps that helper alive). Every call is blocking; the host runs the slow ones
+//! (`open`) on their own thread and never holds a lock across a call.
+
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+pub const HELPER_STOPPED: &str = "The web page helper stopped.";
+/// The fake helper reports its events this long after a request.
+const FAKE_EVENT_MS: u64 = 20;
+/// The fake helper comes back this long after it was killed.
+const FAKE_RESTART_MS: u64 = 0;
+
+/// Everything `open` needs: the address, the canvas, the page zoom, the sign-in profile and where
+/// the helper parks the window (outside every display).
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenOptions {
+    pub url: String,
+    pub width: i64,
+    pub height: i64,
+    pub zoom: f64,
+    /// `default`, or a deck id (its own sign-in profile).
+    pub profile: String,
+    /// The deck is on the output (a page on air may not open a window).
+    pub live: bool,
+    pub x: i64,
+    pub y: i64,
+}
+
+/// What a helper window is called by the outside: its handle (decimal, like ppt-bridge's) and the
+/// named pipe that carries the page's sound.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opened {
+    pub window_id: String,
+    pub audio_pipe: Option<String>,
+}
+
+/// Navigation state of a page (`web:navState`, the shape of `WebNavState` in `shared/web.ts`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NavState {
+    pub deck_id: String,
+    pub url: String,
+    pub title: String,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub loading: bool,
+    pub zoom: f64,
+    pub cursor: String,
+}
+
+impl NavState {
+    pub fn to_value(&self) -> Value {
+        json!({
+            "deckId": self.deck_id,
+            "url": self.url,
+            "title": self.title,
+            "canGoBack": self.can_go_back,
+            "canGoForward": self.can_go_forward,
+            "loading": self.loading,
+            "zoom": self.zoom,
+            "cursor": self.cursor
+        })
+    }
+}
+
+/// What an engine reports about its pages.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PageEvent {
+    Nav(NavState),
+    /// `loading` (a new main-frame document started), `ready` or `error`.
+    Status {
+        deck_id: String,
+        status: &'static str,
+        message: Option<String>,
+    },
+    /// The page stopped (renderer crash).
+    Crashed(String),
+    /// The page did not answer for a while.
+    Hung(String),
+    /// The helper is gone: every page stopped.
+    Exited,
+    /// A new helper opened the page again: its window and pipe are new.
+    Reopened(String),
+}
+
+pub type EventSink = Arc<dyn Fn(PageEvent) + Send + Sync>;
+
+pub trait PageEngine: Send + Sync {
+    /// Events from now on go to `sink` (set once by the host).
+    fn subscribe(&self, sink: EventSink);
+    /// The helper runs (started and not exited).
+    fn running(&self) -> bool;
+    fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String>;
+    fn navigate(&self, deck_id: &str, url: &str) -> Result<(), String>;
+    fn reload(&self, deck_id: &str) -> Result<(), String>;
+    fn back(&self, deck_id: &str) -> Result<(), String>;
+    fn forward(&self, deck_id: &str) -> Result<(), String>;
+    /// Ends a load in progress. Never fails: it only ends a load.
+    fn stop(&self, deck_id: &str);
+    fn set_zoom(&self, deck_id: &str, zoom: f64) -> Result<(), String>;
+    fn resize(&self, deck_id: &str, width: i64, height: i64) -> Result<(), String>;
+    /// Fire and forget: input never delays the operator.
+    fn input(&self, deck_id: &str, ev: &Value);
+    /// Base64 PNG of the page itself (no cursor, no frame); `None` when there is no frame yet.
+    fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String>;
+    /// Mutes the page's own playback on this PC (its sound reaches the outputs through the pipe).
+    fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String>;
+    /// The deck went on or off the output (a page on air may not open a window).
+    fn set_live(&self, deck_id: &str, live: bool);
+    fn sign_out(&self, profile: &str) -> Result<(), String>;
+    fn close(&self, deck_id: &str) -> Result<(), String>;
+    /// Never returns while the helper hangs (the supervisor's heartbeat).
+    fn ping(&self) -> Result<(), String>;
+    fn shutdown(&self);
+    /// The window handle of an open page (the capture asks for it again after a restart).
+    fn window_id(&self, deck_id: &str) -> Option<String>;
+    fn audio_pipe(&self, deck_id: &str) -> Option<String>;
+    /// A real page runs in a helper window the outputs capture (false: nothing to capture).
+    fn real(&self) -> bool {
+        false
+    }
+    /// Test hook: the helper dies and comes back (the in-memory engine does it itself).
+    fn kill(&self) {}
+    /// `{ ready, kills, ... }` for the tests.
+    fn info(&self) -> Value {
+        json!({ "ready": self.running() })
+    }
+}
+
+/// The in-memory page helper: opens pages instantly, never renders anything. A test kills it.
+pub struct FakeEngine {
+    alive: Mutex<bool>,
+    /// Bumped by every kill and by shutdown: events of an older helper are dropped.
+    epoch: AtomicU64,
+    kills: AtomicU64,
+    pages: Mutex<HashMap<String, String>>,
+    sink: Mutex<Option<EventSink>>,
+    me: Weak<FakeEngine>,
+}
+
+impl FakeEngine {
+    pub fn new() -> Arc<Self> {
+        Arc::new_cyclic(|me| Self {
+            alive: Mutex::new(true),
+            epoch: AtomicU64::new(0),
+            kills: AtomicU64::new(0),
+            pages: Mutex::new(HashMap::new()),
+            sink: Mutex::new(None),
+            me: me.clone(),
+        })
+    }
+
+    fn emit(&self, ev: PageEvent) {
+        let sink = self.sink.lock().ok().and_then(|s| s.clone());
+        if let Some(s) = sink {
+            s(ev);
+        }
+    }
+
+    fn guard(&self) -> Result<(), String> {
+        if self.alive.lock().is_ok_and(|a| *a) {
+            Ok(())
+        } else {
+            Err(HELPER_STOPPED.to_string())
+        }
+    }
+
+    /// `loading`, then `ready`, a moment after the request.
+    fn load_soon(&self, deck_id: &str) {
+        let epoch = self.epoch.load(Ordering::SeqCst);
+        let Some(me) = self.me.upgrade() else { return };
+        let deck = deck_id.to_string();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(FAKE_EVENT_MS));
+            if me.epoch.load(Ordering::SeqCst) != epoch {
+                return;
+            }
+            me.status(&deck, "loading");
+            me.status(&deck, "ready");
+        });
+    }
+
+    fn status(&self, deck_id: &str, status: &'static str) {
+        self.emit(PageEvent::Status {
+            deck_id: deck_id.to_string(),
+            status,
+            message: None,
+        });
+    }
+
+    fn remember(&self, deck_id: &str, url: &str) {
+        if let Ok(mut p) = self.pages.lock() {
+            p.insert(deck_id.to_string(), url.to_string());
+        }
+    }
+}
+
+impl PageEngine for FakeEngine {
+    fn subscribe(&self, sink: EventSink) {
+        if let Ok(mut s) = self.sink.lock() {
+            *s = Some(sink);
+        }
+    }
+
+    fn running(&self) -> bool {
+        self.alive.lock().is_ok_and(|a| *a)
+    }
+
+    fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
+        self.guard()?;
+        self.remember(deck_id, &o.url);
+        self.load_soon(deck_id);
+        Ok(Opened {
+            window_id: String::new(),
+            audio_pipe: None,
+        })
+    }
+
+    fn navigate(&self, deck_id: &str, url: &str) -> Result<(), String> {
+        self.guard()?;
+        self.remember(deck_id, url);
+        self.load_soon(deck_id);
+        Ok(())
+    }
+
+    fn reload(&self, deck_id: &str) -> Result<(), String> {
+        self.guard()?;
+        self.load_soon(deck_id);
+        Ok(())
+    }
+
+    /// The in-memory page has no history.
+    fn back(&self, _deck_id: &str) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn forward(&self, _deck_id: &str) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn stop(&self, _deck_id: &str) {}
+
+    fn set_zoom(&self, _deck_id: &str, _zoom: f64) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn resize(&self, _deck_id: &str, _width: i64, _height: i64) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn input(&self, _deck_id: &str, _ev: &Value) {}
+
+    fn snapshot(&self, _deck_id: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    fn set_muted(&self, _deck_id: &str, _muted: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_live(&self, _deck_id: &str, _live: bool) {}
+
+    fn sign_out(&self, _profile: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn close(&self, deck_id: &str) -> Result<(), String> {
+        if let Ok(mut p) = self.pages.lock() {
+            p.remove(deck_id);
+        }
+        Ok(())
+    }
+
+    fn ping(&self) -> Result<(), String> {
+        self.guard()
+    }
+
+    fn shutdown(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        if let Ok(mut p) = self.pages.lock() {
+            p.clear();
+        }
+    }
+
+    fn window_id(&self, _deck_id: &str) -> Option<String> {
+        None
+    }
+
+    fn audio_pipe(&self, _deck_id: &str) -> Option<String> {
+        None
+    }
+
+    /// The helper process died: every page stops, a new helper starts in the background and
+    /// reopens every page at its last address.
+    fn kill(&self) {
+        if let Ok(mut a) = self.alive.lock() {
+            *a = false;
+        }
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.kills.fetch_add(1, Ordering::SeqCst);
+        self.emit(PageEvent::Exited);
+        let Some(me) = self.me.upgrade() else { return };
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(FAKE_RESTART_MS));
+            if let Ok(mut a) = me.alive.lock() {
+                *a = true;
+            }
+            let reopen: Vec<String> = me
+                .pages
+                .lock()
+                .map(|p| p.keys().cloned().collect())
+                .unwrap_or_default();
+            for id in reopen {
+                // The helper reports the new document at once, the load a moment later.
+                me.status(&id, "loading");
+                me.load_soon(&id);
+            }
+        });
+    }
+
+    fn info(&self) -> Value {
+        json!({
+            "ready": self.running(),
+            "kills": self.kills.load(Ordering::SeqCst)
+        })
+    }
+}

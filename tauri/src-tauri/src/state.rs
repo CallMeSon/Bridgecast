@@ -82,6 +82,8 @@ pub struct AppState {
     /// The web page host (ready gate and HOLD); `None` = no page backend, so a web deck never
     /// becomes ready and never goes on air.
     pub web: Option<Arc<crate::web::WebHost>>,
+    /// The captured helper windows of the web decks (a real page helper only).
+    pub web_frames: Option<Arc<crate::slideshow::frames::FrameHub>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
     pub ppt: Option<PptBridge>,
@@ -125,6 +127,7 @@ impl AppState {
             engine_fake: None,
             powerpoint: None,
             web: None,
+            web_frames: None,
             updater: None,
             ppt: None,
             ppt_status: json!({

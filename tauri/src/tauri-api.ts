@@ -132,8 +132,9 @@ export function installTauriApi(): void {
   }
 
   const filePathMap = new Map<string, string>()
-  ;(window as unknown as { __tauriRegisterFilePaths?: (entries: [string, string][]) => void })
-    .__tauriRegisterFilePaths = (entries) => {
+  ;(
+    window as unknown as { __tauriRegisterFilePaths?: (entries: [string, string][]) => void }
+  ).__tauriRegisterFilePaths = (entries) => {
     for (const [key, fullPath] of entries) filePathMap.set(key, fullPath)
   }
 
@@ -222,18 +223,16 @@ export function installTauriApi(): void {
     setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
     onClickerStatus: (cb) => subscribe('clicker:status', cb),
 
-    // Web decks: the operator rules run in the core; no real page backend yet (see web/mod.rs).
+    // Web decks: the operator rules and the page helper (web-bridge.exe) run in the core (web/).
     addWebDeck: (eventId, url, name) => invoke('web_add', { eventId, url, name }),
     setWebUrl: (deckId, url) => invoke('web_set_url', { deckId, url }),
     reloadWeb: (deckId) => invoke('web_reload', { deckId }),
     navWeb: (deckId, dir) => invoke('web_nav', { deckId, dir }),
     stopWeb: (deckId) => invoke('web_stop', { deckId }),
     homeWeb: (deckId) => invoke('web_home', { deckId }),
-    setWebZoom: async () => {
-      throw new Error('Web decks are not yet ported to Tauri')
-    },
-    webNavStates: async () => [],
-    onWebNavState: noopUnsub,
+    setWebZoom: (deckId, zoom) => invoke('web_set_zoom', { deckId, zoom }),
+    webNavStates: () => invoke('web_nav_states'),
+    onWebNavState: (cb) => subscribe('web:navState', cb),
     webInput: async () => false,
     setWebInteract: async () => undefined,
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),

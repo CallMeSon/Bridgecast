@@ -1,14 +1,42 @@
-//! Connects the web host to the Tauri app: Program state (live, frozen, HOLD) and the
-//! `web:status` broadcast (the `WebHost` wiring of `src/main/index.ts`).
+//! Connects the web host to the Tauri app: Program state (live, frozen, HOLD), the `web:status`
+//! and `web:nav` broadcasts, the helper window the outputs capture and the page's sound (the
+//! `WebHost` wiring of `src/main/index.ts`).
 
+use super::bridge::{BridgeEngine, BridgeOptions, HELPER_START_FAILED, find_exe};
+use super::engine::{FakeEngine, NavState, PageEngine};
+use super::supervisor::{Supervisor, SupervisorOptions};
 use super::{PageStatus, WebDeps, WebHost};
+use crate::slideshow::frames::FrameHub;
 use crate::state::AppState;
-use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
 
 struct RealDeps {
     app: AppHandle,
     state: Arc<Mutex<AppState>>,
+    frames: Option<Arc<FrameHub>>,
+    host: OnceLock<Weak<WebHost>>,
+}
+
+impl RealDeps {
+    fn host(&self) -> Option<Arc<WebHost>> {
+        self.host.get().and_then(Weak::upgrade)
+    }
+
+    fn hold_deck(app: &AppHandle, state: &Arc<Mutex<AppState>>, deck_id: &str) {
+        let out = {
+            let Ok(mut st) = state.lock() else {
+                return;
+            };
+            if st.program["shown"]["web"]["deckId"].as_str() != Some(deck_id) {
+                return;
+            }
+            let (prog, changed, new_owner) = st.set_web_hold(true);
+            crate::emit_state_and_outputs(app, &mut st, &prog, changed, new_owner)
+        };
+        crate::finish_reconcile(app, out);
+    }
 }
 
 impl WebDeps for RealDeps {
@@ -53,22 +81,104 @@ impl WebDeps for RealDeps {
     fn status_changed(&self, s: &PageStatus) {
         let _ = self.app.emit("web:status", s.to_value());
     }
+
+    /// Left of every display, so the mouse pointer can never be inside the page window (Windows
+    /// capture paints the pointer into the frame).
+    fn park(&self, width: i64) -> (i64, i64) {
+        let displays: Vec<(i64, i64)> = self
+            .app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| (i64::from(m.position().x), i64::from(m.position().y)))
+            .collect();
+        crate::slideshow::output::park_at(&displays, width)
+    }
+
+    fn nav_changed(&self, s: &NavState) {
+        let _ = self.app.emit("web:navState", s.to_value());
+    }
+
+    /// The page's window or pipe changed (a restart), or the page went: a running capture moves
+    /// to the new window, and the page's sound follows the deck on air.
+    fn page_changed(&self, deck_id: &str) {
+        let Some(host) = self.host() else { return };
+        if let Some(frames) = &self.frames {
+            match host.window_id(deck_id).and_then(|w| w.parse::<isize>().ok()) {
+                Some(hwnd) if frames.captures(deck_id) => frames.ensure(deck_id, hwnd),
+                Some(_) => {}
+                None => frames.release(deck_id),
+            }
+        }
+        if let Ok(mut st) = self.state.lock() {
+            crate::sync_web_sound(&mut st);
+        }
+    }
 }
 
-/// Starts the web host. Only the in-memory page helper exists: it runs under test
-/// (`PPT_OUTPUT_DUMP` with `PPT_ENGINE_FAKE=1`); without it no page opens and a web deck never
-/// becomes ready, so it never goes on air.
+/// What `spawn` made.
+pub struct Spawned {
+    pub host: Arc<WebHost>,
+    /// The captured helper windows (a real engine only).
+    pub frames: Option<Arc<FrameHub>>,
+}
+
+/// Starts the web host. In the app on Windows the page helper (`web-bridge.exe` behind a
+/// supervisor) runs; under test (`PPT_OUTPUT_DUMP`) the in-memory helper stands in when
+/// `PPT_ENGINE_FAKE=1`, and the real one runs only with `PPT_WEB_REAL=1`, so a quiet run never
+/// opens a page window. Without a helper no page opens and a web deck never becomes ready, so it
+/// never goes on air (never black, never desktop).
 pub fn spawn(
     app: &AppHandle,
     state: &Arc<Mutex<AppState>>,
     under_test: bool,
-) -> Option<Arc<WebHost>> {
+) -> Option<Spawned> {
     let fake_requested = std::env::var("PPT_ENGINE_FAKE").is_ok_and(|v| v == "1");
-    if !(under_test && fake_requested) {
+    let real_requested = std::env::var("PPT_WEB_REAL").is_ok_and(|v| v == "1");
+    let use_fake = under_test && fake_requested;
+    let use_real = cfg!(windows)
+        && !use_fake
+        && (!under_test || real_requested)
+        && std::env::var("PPT_WEB_BACKEND").as_deref() != Ok("electron");
+    if !use_fake && !use_real {
         return None;
     }
-    Some(WebHost::new(Arc::new(RealDeps {
+    let (engine, frames): (Arc<dyn PageEngine>, Option<Arc<FrameHub>>) = if use_fake {
+        (FakeEngine::new(), None)
+    } else {
+        let exe = find_exe()?;
+        let user_data = app
+            .path()
+            .app_data_dir()
+            .ok()
+            .map(|d| d.join("web-profile"))?;
+        let frames = FrameHub::start().ok()?;
+        let app_hold = app.clone();
+        let state_hold = Arc::clone(state);
+        let sup = Supervisor::new(SupervisorOptions {
+            create: Box::new(move || {
+                let _ = std::fs::create_dir_all(&user_data);
+                BridgeEngine::new(BridgeOptions {
+                    exe: exe.clone(),
+                    args: vec!["--user-data".into(), user_data.display().to_string()],
+                    on_start_failure: Box::new(|m| eprintln!("[web] {m}")),
+                })
+            }),
+            on_hold: Box::new(move |deck| RealDeps::hold_deck(&app_hold, &state_hold, deck)),
+            on_fallback: Box::new(|m| eprintln!("[web] {m}")),
+            ping: Duration::from_millis(1000),
+            max_failures: 3,
+            start_failure: HELPER_START_FAILED,
+        });
+        (sup, Some(frames))
+    };
+    let deps = Arc::new(RealDeps {
         app: app.clone(),
         state: Arc::clone(state),
-    })))
+        frames: frames.clone(),
+        host: OnceLock::new(),
+    });
+    let host = WebHost::new(deps.clone(), engine);
+    let _ = deps.host.set(Arc::downgrade(&host));
+    Some(Spawned { host, frames })
 }

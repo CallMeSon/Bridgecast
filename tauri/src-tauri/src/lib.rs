@@ -27,7 +27,7 @@ use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
@@ -79,6 +79,22 @@ pub fn sync_web(st: &mut AppState) {
     web.sync(&decks, shown.as_deref());
 }
 
+/// The pages' own sound follows the program: only the page on air is unmuted on this PC, and its
+/// pipe feeds the outputs (the output windows add the deck level and the master).
+pub fn sync_web_sound(st: &mut AppState) {
+    let Some(web) = st.web.clone() else { return };
+    let live = st.program["shown"]["web"]["deckId"]
+        .as_str()
+        .map(ToString::to_string);
+    let covered = st.program["black"].as_bool() == Some(true)
+        || program_rs::port::kv_on_air(st.program.clone()).unwrap_or(false);
+    web.apply_sound(live.as_deref(), covered);
+    if let Some(pp) = &st.powerpoint {
+        pp.sound
+            .set_web_pipe(live.as_deref().and_then(|d| web.audio_pipe(d)));
+    }
+}
+
 pub fn emit_state_and_outputs(
     app: &AppHandle,
     st: &mut AppState,
@@ -87,6 +103,7 @@ pub fn emit_state_and_outputs(
     new_owner: Option<String>,
 ) -> Option<hdmi::ReconcileOutcome> {
     sync_web(st);
+    sync_web_sound(st);
     if !changed {
         return None;
     }
@@ -1097,8 +1114,11 @@ async fn web_nav(
     if dir != "back" && dir != "forward" {
         return Err("The navigation is not valid. Use Back or Forward.".into());
     }
-    // The fake page has no history: nothing to go back or forward to.
-    web_host(&st)?.stop(&deck_id)
+    let host = web_host(&st)?;
+    let step = if dir == "back" { -1 } else { 1 };
+    tauri::async_runtime::spawn_blocking(move || host.step_history(&deck_id, step))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1134,6 +1154,88 @@ fn web_frame(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String>
         host.frame_seen(&deck_id);
     }
     Ok(())
+}
+
+/// What an output shows of a web deck: the helper window's captured frames (`frames`), or the page
+/// itself in a frame when no helper exists (`page`, the in-memory helper under test).
+#[tauri::command]
+async fn web_stream(st: State<'_, ManagedState>, deck_id: String) -> Result<Value, String> {
+    let (web, frames, page_url) = {
+        let mut guard = lock_state(&st)?;
+        let page_url = guard
+            .lib
+            .get_deck(&deck_id)
+            .ok()
+            .and_then(|d| {
+                d.get("web")
+                    .and_then(|w| w.get("url"))
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| guard.web_url.clone());
+        (guard.web.clone(), guard.web_frames.clone(), page_url)
+    };
+    let (Some(web), Some(frames)) = (web.filter(|w| w.real()), frames) else {
+        return Ok(json!({ "kind": "page", "url": page_url }));
+    };
+    let no_picture = "The web page cannot be captured yet.";
+    tauri::async_runtime::spawn_blocking(move || {
+        // The page may still be opening when the first output asks.
+        let end = Instant::now() + Duration::from_secs(3);
+        let hwnd = loop {
+            if let Some(h) = web.window_id(&deck_id).and_then(|w| w.parse::<isize>().ok()) {
+                break h;
+            }
+            if Instant::now() >= end {
+                return Err(no_picture.to_string());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        frames.ensure(&deck_id, hwnd);
+        if frames.wait_frame(&deck_id, Duration::from_secs(3)) {
+            Ok(json!({ "kind": "frames", "url": frames.url(&deck_id) }))
+        } else {
+            Err(no_picture.to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn web_nav_states(st: State<'_, ManagedState>) -> Result<Value, String> {
+    Ok(Value::Array(
+        lock_state(&st)?
+            .web
+            .as_ref()
+            .map(|w| w.nav_states().iter().map(web::engine::NavState::to_value).collect())
+            .unwrap_or_default(),
+    ))
+}
+
+/// A page zoom from the list; refused while the deck is on air and not frozen.
+#[tauri::command]
+async fn web_set_zoom(
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    zoom: f64,
+) -> Result<Value, String> {
+    let (host, deck) = {
+        let mut guard = lock_state(&st)?;
+        let host = guard
+            .web
+            .clone()
+            .ok_or_else(|| "The web page is not open. Reload the deck, then try again.".to_string())?;
+        let live = guard.program["shown"]["web"]["deckId"].as_str() == Some(deck_id.as_str());
+        let frozen = guard.program["frozen"].as_bool() == Some(true);
+        if live && !frozen {
+            return Err("Freeze first or take another deck, then change the page zoom.".into());
+        }
+        (host, guard.lib.set_web_zoom(&deck_id, zoom)?)
+    };
+    // The helper applies it to the page, not to the window; a failure is only a warning.
+    let _ = tauri::async_runtime::spawn_blocking(move || host.set_zoom(&deck_id, zoom)).await;
+    Ok(deck)
 }
 
 #[tauri::command]
@@ -1489,6 +1591,9 @@ pub fn run() {
             web_home,
             web_frame,
             web_deck_url,
+            web_stream,
+            web_nav_states,
+            web_set_zoom,
             slideshow_source_id,
             slideshow_stream_url,
             slideshow_note,
@@ -1555,10 +1660,11 @@ pub fn run() {
                 spawned.handle.sync();
             }
 
-            if let Some(host) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
+            if let Some(spawned) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
                 && let Ok(mut guard) = state_for_setup.lock()
             {
-                guard.web = Some(host);
+                guard.web = Some(spawned.host);
+                guard.web_frames = spawned.frames;
                 sync_web(&mut guard);
             }
 

@@ -99,6 +99,11 @@ impl FrameHub {
         slots.insert(deck_id.to_string(), slot);
     }
 
+    /// A capture of this deck runs (an output asked for it).
+    pub fn captures(&self, deck_id: &str) -> bool {
+        self.slots.lock().is_ok_and(|s| s.contains_key(deck_id))
+    }
+
     /// Waits until the deck has a frame; false when none came in time.
     pub fn wait_frame(&self, deck_id: &str, timeout: Duration) -> bool {
         let end = Instant::now() + timeout;

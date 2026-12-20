@@ -1,29 +1,29 @@
 //! Web decks: the operator rules of `src/main/web/web-host.ts` (ready gate, HOLD, status, restart
 //! of the page helper), over a page engine.
 //!
-//! Only the in-memory engine exists so far (`PPT_ENGINE_FAKE=1` under `PPT_OUTPUT_DUMP`); no real
-//! page is ever opened, so outside tests a web deck never becomes ready and never goes on air
-//! (never black, never desktop). The WebView2 `web-bridge.exe` backend is not ported yet.
+//! The engine is `WebView2`'s `web-bridge.exe` behind a supervisor in the app (`bridge.rs`,
+//! `supervisor.rs`) and the in-memory `FakeEngine` under test (`PPT_ENGINE_FAKE=1` under
+//! `PPT_OUTPUT_DUMP`). Without an engine a web deck never becomes ready and never goes on air
+//! (never black, never desktop).
 //!
-//! Locking rule: `WebHost` never calls `WebDeps` while its own lock is held, and `AppState` may
-//! call `ready` (host lock only) while it holds its own lock.
+//! Locking rule: `WebHost` never calls `WebDeps` or the engine while its own lock is held, and
+//! `AppState` may call `ready` (host lock only) while it holds its own lock.
 
+pub mod bridge;
+pub mod engine;
 pub mod output;
+pub mod supervisor;
 
+use engine::{HELPER_STOPPED, NavState, OpenOptions, PageEngine, PageEvent};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 const NOT_OPEN: &str = "The web page is not open. Reload the deck, then try again.";
-const HELPER_STOPPED: &str = "The web page helper stopped.";
 /// A page on air waits this long for the outputs to hold their last frame before it navigates.
 const HOLD_SETTLE_MS: u64 = 300;
-/// The fake helper reports its events this long after a request.
-const FAKE_EVENT_MS: u64 = 20;
-/// The fake helper comes back this long after it was killed.
-const FAKE_RESTART_MS: u64 = 0;
 
 /// What the host needs from the app (Program state, the status broadcast).
 pub trait WebDeps: Send + Sync + 'static {
@@ -39,6 +39,14 @@ pub trait WebDeps: Send + Sync + 'static {
     fn canvas(&self) -> (i64, i64);
     /// A page's status changed.
     fn status_changed(&self, s: &PageStatus);
+    /// Where the helper parks a page window of this width: outside every display.
+    fn park(&self, width: i64) -> (i64, i64) {
+        (-width - 4000, 0)
+    }
+    /// A page's navigation state changed.
+    fn nav_changed(&self, _s: &NavState) {}
+    /// A page's window or sound pipe changed, or the page went (the capture and the sound follow).
+    fn page_changed(&self, _deck_id: &str) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -62,20 +70,26 @@ impl PageStatus {
 struct Page {
     /// Last address asked for (a restart reopens there).
     url: String,
+    zoom: f64,
+    profile: String,
     loaded: bool,
     frame_seen: bool,
     failed: Option<String>,
     status: &'static str,
+    nav: Option<NavState>,
 }
 
 impl Page {
-    fn new(url: String) -> Self {
+    fn new(url: String, zoom: f64, profile: String) -> Self {
         Self {
             url,
+            zoom,
+            profile,
             loaded: false,
             frame_seen: false,
             failed: None,
             status: "loading",
+            nav: None,
         }
     }
 
@@ -99,24 +113,34 @@ struct Inner {
     closed: bool,
 }
 
-/// The in-memory page helper: opens pages instantly, never renders anything. A test kills it.
-struct FakeEngine {
-    alive: Mutex<bool>,
-    /// Bumped by every kill: events of an older helper are dropped.
-    epoch: AtomicU64,
-    kills: AtomicU64,
+/// What the program wants of the pages' own sound: only the page on air is unmuted on this PC
+/// (its sound reaches the outputs through the pipe), and none while Black or a KV covers it.
+#[derive(Clone)]
+struct SoundWish {
+    live: Option<String>,
+    covered: bool,
+}
+
+enum SoundMsg {
+    Wish(SoundWish),
+    /// A page opened: ask again for the pages that were not told yet.
+    Again,
+    /// The helper restarted: it knows neither mute nor live of any page.
+    Forget,
 }
 
 pub struct WebHost {
     inner: Mutex<Inner>,
     deps: Arc<dyn WebDeps>,
-    engine: FakeEngine,
+    engine: Arc<dyn PageEngine>,
     me: Weak<WebHost>,
+    sound: Mutex<Sender<SoundMsg>>,
 }
 
 impl WebHost {
-    pub fn new(deps: Arc<dyn WebDeps>) -> Arc<Self> {
-        Arc::new_cyclic(|me| Self {
+    pub fn new(deps: Arc<dyn WebDeps>, engine: Arc<dyn PageEngine>) -> Arc<Self> {
+        let (sound_tx, sound_rx) = channel::<SoundMsg>();
+        let host = Arc::new_cyclic(|me| Self {
             inner: Mutex::new(Inner {
                 pages: HashMap::new(),
                 on_air: None,
@@ -124,13 +148,45 @@ impl WebHost {
                 closed: false,
             }),
             deps,
-            engine: FakeEngine {
-                alive: Mutex::new(true),
-                epoch: AtomicU64::new(0),
-                kills: AtomicU64::new(0),
-            },
+            engine,
             me: me.clone(),
-        })
+            sound: Mutex::new(sound_tx),
+        });
+        let weak = Arc::downgrade(&host);
+        // One worker keeps the helper's mute and live requests in order and off the caller's
+        // thread (the caller may hold the app state lock; a request takes up to 5 s).
+        let worker = Arc::downgrade(&host);
+        let _ = std::thread::Builder::new()
+            .name("web-sound".into())
+            .spawn(move || {
+                let mut told: HashMap<String, (bool, bool)> = HashMap::new();
+                let mut last: Option<SoundWish> = None;
+                while let Ok(msg) = sound_rx.recv() {
+                    match msg {
+                        SoundMsg::Wish(w) => last = Some(w),
+                        SoundMsg::Forget => told.clear(),
+                        SoundMsg::Again => {}
+                    }
+                    // Only the newest wish matters.
+                    while let Ok(newer) = sound_rx.try_recv() {
+                        match newer {
+                            SoundMsg::Wish(w) => last = Some(w),
+                            SoundMsg::Forget => told.clear(),
+                            SoundMsg::Again => {}
+                        }
+                    }
+                    let Some(host) = worker.upgrade() else { return };
+                    if let Some(w) = &last {
+                        host.tell_pages(w, &mut told);
+                    }
+                }
+            });
+        host.engine.subscribe(Arc::new(move |ev| {
+            if let Some(h) = weak.upgrade() {
+                h.on_engine(ev);
+            }
+        }));
+        host
     }
 
     fn this(&self) -> Option<Arc<WebHost>> {
@@ -158,64 +214,173 @@ impl WebHost {
     }
 
     /// Opens pages for the web decks that have none and closes pages of decks no longer listed,
-    /// except the one on air (`syncPlan`). Called under the app lock: it only sends status events (a broadcast), never reads app state.
+    /// except the one on air (`syncPlan`). Called under the app lock: it only sends status events
+    /// (a broadcast), never reads app state; the helper is asked on another thread.
     pub fn sync(&self, decks: &[Value], shown_deck: Option<&str>) {
         let mut events = Vec::new();
         let mut to_open = Vec::new();
+        let mut gone = Vec::new();
         {
             let Ok(mut g) = self.inner.lock() else { return };
             if g.closed {
                 return;
             }
             g.on_air = shown_deck.map(ToString::to_string);
-            let wanted: Vec<(&str, &str)> = decks
+            let wanted: Vec<(&str, &str, f64, String)> = decks
                 .iter()
                 .filter(|d| d.get("source").and_then(Value::as_str) == Some("web"))
-                .filter_map(|d| Some((d.get("id")?.as_str()?, d.get("web")?.get("url")?.as_str()?)))
+                .filter_map(|d| {
+                    let web = d.get("web")?;
+                    Some((
+                        d.get("id")?.as_str()?,
+                        web.get("url")?.as_str()?,
+                        web.get("zoom").and_then(Value::as_f64).unwrap_or(1.0),
+                        web.get("profile")
+                            .and_then(Value::as_str)
+                            .unwrap_or("default")
+                            .to_string(),
+                    ))
+                })
                 .collect();
-            let keep: Vec<&str> = wanted.iter().map(|(id, _)| *id).collect();
-            let gone: Vec<String> = g
+            let keep: Vec<&str> = wanted.iter().map(|(id, ..)| *id).collect();
+            let removed: Vec<String> = g
                 .pages
                 .keys()
                 .filter(|id| !keep.contains(&id.as_str()) && Some(id.as_str()) != shown_deck)
                 .cloned()
                 .collect();
-            for id in gone {
+            for id in removed {
                 g.pages.remove(&id);
+                gone.push(id);
             }
-            for (id, url) in wanted {
+            for (id, url, zoom, profile) in wanted {
                 if !g.pages.contains_key(id) {
-                    let page = Page::new(url.to_string());
+                    g.pages
+                        .insert(id.to_string(), Page::new(url.to_string(), zoom, profile));
                     events.push(PageStatus {
                         deck_id: id.to_string(),
                         status: "loading",
                         message: None,
                     });
-                    g.pages.insert(id.to_string(), page);
                     to_open.push(id.to_string());
                 }
             }
         }
         // Status events only go through the broadcast, never into the app state.
         self.emit(events);
+        let Some(host) = self.this() else { return };
+        for id in gone {
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || {
+                let _ = host.engine.close(&id);
+                host.deps.page_changed(&id);
+            });
+        }
         for id in to_open {
-            self.engine_open(&id);
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || host.open_page(&id));
         }
     }
 
-    /// Fake helper: `navStarted`, then `loaded`, a moment after the request.
-    fn engine_open(&self, deck_id: &str) {
-        let epoch = self.engine.epoch.load(Ordering::SeqCst);
-        let Some(host) = self.this() else { return };
-        let deck = deck_id.to_string();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(FAKE_EVENT_MS));
-            if host.engine.epoch.load(Ordering::SeqCst) != epoch {
-                return;
+    /// Asks the helper for the deck's window (slow: a cold WebView2 takes seconds).
+    fn open_page(&self, deck_id: &str) {
+        let Some((url, zoom, profile)) = self.inner.lock().ok().and_then(|g| {
+            g.pages
+                .get(deck_id)
+                .map(|p| (p.url.clone(), p.zoom, p.profile.clone()))
+        }) else {
+            return;
+        };
+        let (width, height) = self.deps.canvas();
+        let (x, y) = self.deps.park(width);
+        let live = self.deps.live(deck_id);
+        let opened = self.engine.open(
+            deck_id,
+            &OpenOptions {
+                url,
+                width,
+                height,
+                zoom,
+                profile,
+                live,
+                x,
+                y,
+            },
+        );
+        match opened {
+            Ok(_) => {
+                self.sound_msg(SoundMsg::Again);
+                self.deps.page_changed(deck_id);
             }
-            host.nav_started(&deck);
-            host.loaded(&deck);
-        });
+            Err(e) => {
+                if self.inner.lock().is_ok_and(|g| g.pages.contains_key(deck_id)) {
+                    self.load_failed(deck_id, &e);
+                }
+            }
+        }
+    }
+
+    /// What the helper reports about its pages.
+    fn on_engine(&self, ev: PageEvent) {
+        match ev {
+            PageEvent::Nav(s) => self.nav(s),
+            PageEvent::Status {
+                deck_id,
+                status: "loading",
+                ..
+            } => {
+                self.nav_started(&deck_id);
+            }
+            PageEvent::Status {
+                deck_id,
+                status: "ready",
+                ..
+            } => self.loaded(&deck_id),
+            PageEvent::Status {
+                deck_id,
+                status: "error",
+                message,
+            } => {
+                let text = message.unwrap_or_else(|| "The web page could not be loaded.".into());
+                self.load_failed(&deck_id, &text);
+            }
+            PageEvent::Status { .. } => {}
+            PageEvent::Crashed(deck_id) => {
+                let url = self.page_url(&deck_id).unwrap_or_default();
+                self.crashed(&deck_id, &load_failed_text(&url));
+            }
+            PageEvent::Hung(deck_id) => {
+                if self.deps.live(&deck_id) {
+                    self.deps.hold();
+                }
+            }
+            PageEvent::Reopened(deck_id) => {
+                self.sound_msg(SoundMsg::Forget);
+                self.deps.page_changed(&deck_id);
+            }
+            PageEvent::Exited => {
+                self.sound_msg(SoundMsg::Forget);
+                let decks: Vec<String> = self
+                    .inner
+                    .lock()
+                    .map(|g| g.pages.keys().cloned().collect())
+                    .unwrap_or_default();
+                for id in &decks {
+                    self.crashed(id, HELPER_STOPPED);
+                }
+            }
+        }
+    }
+
+    fn nav(&self, s: NavState) {
+        let deck_id = s.deck_id.clone();
+        if let Ok(mut g) = self.inner.lock() {
+            let Some(p) = g.pages.get_mut(&deck_id) else {
+                return;
+            };
+            p.nav = Some(s.clone());
+        }
+        self.deps.nav_changed(&s);
     }
 
     fn nav_started(&self, deck_id: &str) {
@@ -251,6 +416,23 @@ impl WebHost {
         self.emit(event.into_iter().collect());
     }
 
+    /// The main-frame load failed: the page is in error, and HOLD when it is on air.
+    fn load_failed(&self, deck_id: &str, message: &str) {
+        let event = {
+            let Ok(mut g) = self.inner.lock() else { return };
+            let Some(p) = g.pages.get_mut(deck_id) else {
+                return;
+            };
+            p.loaded = false;
+            p.failed = Some(message.to_string());
+            Self::refresh(deck_id, p)
+        };
+        self.emit(event.into_iter().collect());
+        if self.deps.live(deck_id) {
+            self.deps.hold();
+        }
+    }
+
     /// The page stopped (the helper died): it is not ready, and HOLD when it is on air.
     fn crashed(&self, deck_id: &str, message: &str) {
         let event = {
@@ -264,6 +446,7 @@ impl WebHost {
             Self::refresh(deck_id, p)
         };
         self.emit(event.into_iter().collect());
+        self.deps.page_changed(deck_id);
         if self.deps.live(deck_id) {
             self.deps.hold();
         }
@@ -314,6 +497,16 @@ impl WebHost {
         out
     }
 
+    /// Navigation state of every open page that has reported one.
+    pub fn nav_states(&self) -> Vec<NavState> {
+        let Ok(g) = self.inner.lock() else {
+            return Vec::new();
+        };
+        let mut out: Vec<NavState> = g.pages.values().filter_map(|p| p.nav.clone()).collect();
+        out.sort_by(|a, b| a.deck_id.cmp(&b.deck_id));
+        out
+    }
+
     fn page_url(&self, deck_id: &str) -> Result<String, String> {
         let g = self
             .inner
@@ -343,89 +536,164 @@ impl WebHost {
     }
 
     pub fn reload(&self, deck_id: &str) -> Result<(), String> {
-        let url = self.page_url(deck_id)?;
+        self.page_url(deck_id)?;
         self.hold_first(deck_id);
         self.page_url(deck_id)?;
-        self.guard()?;
-        self.engine_open_url(deck_id, url);
-        Ok(())
+        self.engine.reload(deck_id)
+    }
+
+    /// Back (`-1`) or forward (`1`) in the page's history.
+    pub fn step_history(&self, deck_id: &str, dir: i64) -> Result<(), String> {
+        self.page_url(deck_id)?;
+        // Nothing to go back to: a HOLD for a no-op would freeze the output for nothing.
+        let can = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|g| g.pages.get(deck_id).and_then(|p| p.nav.clone()))
+            .is_some_and(|n| if dir < 0 { n.can_go_back } else { n.can_go_forward });
+        if !can {
+            return Ok(());
+        }
+        self.hold_first(deck_id);
+        self.page_url(deck_id)?;
+        if dir < 0 {
+            self.engine.back(deck_id)
+        } else {
+            self.engine.forward(deck_id)
+        }
     }
 
     pub fn navigate(&self, deck_id: &str, url: &str) -> Result<(), String> {
         self.page_url(deck_id)?;
         self.hold_first(deck_id);
         self.page_url(deck_id)?;
-        self.guard()?;
-        self.engine_open_url(deck_id, url.to_string());
-        Ok(())
-    }
-
-    fn engine_open_url(&self, deck_id: &str, url: String) {
         if let Ok(mut g) = self.inner.lock()
             && let Some(p) = g.pages.get_mut(deck_id)
         {
-            p.url = url;
+            p.url = url.to_string();
         }
-        self.engine_open(deck_id);
-    }
-
-    fn guard(&self) -> Result<(), String> {
-        if self.engine.alive.lock().is_ok_and(|a| *a) {
-            Ok(())
-        } else {
-            Err(HELPER_STOPPED.to_string())
-        }
+        self.engine.navigate(deck_id, url)
     }
 
     /// Stops a load in progress. Allowed on air: it only ends a load.
     pub fn stop(&self, deck_id: &str) -> Result<(), String> {
-        self.page_url(deck_id).map(|_| ())
+        self.page_url(deck_id)?;
+        self.engine.stop(deck_id);
+        Ok(())
     }
 
-    /// The helper process died: every page stops (HOLD while one is on air), a new helper starts
-    /// in the background and reopens every page at its last address.
-    pub fn kill_engine(&self) {
-        if let Ok(mut a) = self.engine.alive.lock() {
-            *a = false;
+    pub fn set_zoom(&self, deck_id: &str, zoom: f64) -> Result<(), String> {
+        self.page_url(deck_id)?;
+        if let Ok(mut g) = self.inner.lock()
+            && let Some(p) = g.pages.get_mut(deck_id)
+        {
+            p.zoom = zoom;
         }
-        self.engine.epoch.fetch_add(1, Ordering::SeqCst);
-        self.engine.kills.fetch_add(1, Ordering::SeqCst);
+        self.engine.set_zoom(deck_id, zoom)
+    }
+
+    /// The Canvas changed: every page window follows.
+    pub fn resize(&self, width: i64, height: i64) {
         let decks: Vec<String> = self
             .inner
             .lock()
             .map(|g| g.pages.keys().cloned().collect())
             .unwrap_or_default();
-        for id in &decks {
-            self.crashed(id, HELPER_STOPPED);
+        for id in decks {
+            let _ = self.engine.resize(&id, width, height);
         }
-        let Some(host) = self.this() else { return };
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(FAKE_RESTART_MS));
-            if host.inner.lock().is_ok_and(|g| g.closed) {
-                return;
+    }
+
+    /// One already validated input event for a page (the operator's Interact), without focus.
+    pub fn input(&self, deck_id: &str, ev: &Value) -> bool {
+        if self.page_url(deck_id).is_err() {
+            return false;
+        }
+        self.engine.input(deck_id, ev);
+        true
+    }
+
+    /// The program changed: tell the pages which one is on air (it alone is unmuted, and not
+    /// while covered, and it gets the helper's popup rule).
+    /// Never blocks: the helper is asked on the sound worker.
+    pub fn apply_sound(&self, live: Option<&str>, covered: bool) {
+        if let Ok(tx) = self.sound.lock() {
+            let _ = tx.send(SoundMsg::Wish(SoundWish {
+                live: live.map(ToString::to_string),
+                covered,
+            }));
+        }
+    }
+
+    fn tell_pages(&self, wish: &SoundWish, told: &mut HashMap<String, (bool, bool)>) {
+        let decks = self.deck_ids();
+        told.retain(|id, _| decks.contains(id));
+        for id in decks {
+            let on_air = wish.live.as_deref() == Some(id.as_str());
+            let want = (!(on_air && !wish.covered), on_air);
+            let known = told.get(&id).copied();
+            if known.map(|k| k.0) != Some(want.0) && self.engine.set_muted(&id, want.0).is_err() {
+                continue; // sent again with the next change of the program
             }
-            if let Ok(mut a) = host.engine.alive.lock() {
-                *a = true;
+            if known.map(|k| k.1) != Some(want.1) {
+                self.engine.set_live(&id, want.1);
             }
-            let reopen: Vec<String> = host
-                .inner
-                .lock()
-                .map(|g| g.pages.keys().cloned().collect())
-                .unwrap_or_default();
-            for id in reopen {
-                // The helper reports the new document at once, the load a moment later.
-                host.nav_started(&id);
-                host.engine_open(&id);
-            }
-        });
+            told.insert(id, want);
+        }
+    }
+
+    fn sound_msg(&self, msg: SoundMsg) {
+        if let Ok(tx) = self.sound.lock() {
+            let _ = tx.send(msg);
+        }
+    }
+
+    /// Every deck with a page, for the sound rules.
+    pub fn deck_ids(&self) -> Vec<String> {
+        self.inner
+            .lock()
+            .map(|g| g.pages.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    /// Pages run in helper windows the outputs capture.
+    pub fn real(&self) -> bool {
+        self.engine.real()
+    }
+
+    /// The page's helper window handle (the capture).
+    pub fn window_id(&self, deck_id: &str) -> Option<String> {
+        self.engine.window_id(deck_id).filter(|w| !w.is_empty())
+    }
+
+    /// The named pipe that carries the page's sound.
+    pub fn audio_pipe(&self, deck_id: &str) -> Option<String> {
+        self.engine.audio_pipe(deck_id)
+    }
+
+    /// A PNG of the page itself (base64), or `None` before its first frame.
+    pub fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String> {
+        self.page_url(deck_id)?;
+        self.engine.snapshot(deck_id)
+    }
+
+    /// Clears the sign-in data of the given profiles (the helper reloads their pages).
+    pub fn sign_out(&self, profiles: &[String]) {
+        for p in profiles {
+            let _ = self.engine.sign_out(p);
+        }
+    }
+
+    /// The helper process died: every page stops (HOLD while one is on air), a new helper starts
+    /// in the background and reopens every page at its last address.
+    pub fn kill_engine(&self) {
+        self.engine.kill();
     }
 
     /// `{ ready, kills }` of the page helper (tests).
     pub fn engine_info(&self) -> Value {
-        json!({
-            "ready": self.engine.alive.lock().is_ok_and(|a| *a),
-            "kills": self.engine.kills.load(Ordering::SeqCst)
-        })
+        self.engine.info()
     }
 
     /// Page state per deck (`PPT_OUTPUT_DUMP`).
@@ -449,11 +717,12 @@ impl WebHost {
                 json!({
                     "status": status,
                     "webHold": self.deps.live(&id) && held,
-                    "windowOpen": false,
+                    "windowOpen": self.window_id(&id).is_some(),
                     "frameSeen": frame_seen,
                     "contentSize": [w, h],
                     "sizeOk": true,
-                    "url": url
+                    "url": url,
+                    "audioPipe": self.audio_pipe(&id)
                 }),
             );
         }
@@ -466,14 +735,28 @@ impl WebHost {
             g.closed = true;
             g.pages.clear();
         }
-        self.engine.epoch.fetch_add(1, Ordering::SeqCst);
+        self.engine.shutdown();
     }
+}
+
+/// The operator copy for a page that stopped (same as the Electron host).
+pub fn load_failed_text(url: &str) -> String {
+    let domain = url
+        .split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(url)
+        .trim_start_matches("www.");
+    format!("Could not open {domain}. Check the internet connection, then Reload.")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicBool;
+    use engine::FakeEngine;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
     struct TestDeps {
         live: Mutex<Option<String>>,
@@ -532,7 +815,7 @@ mod tests {
     #[test]
     fn a_page_is_ready_only_after_load_and_a_frame() {
         let deps = TestDeps::new();
-        let host = WebHost::new(deps.clone());
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
         host.sync(&[deck("a", "https://a.example/")], None);
         assert!(!host.ready("a"));
         wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
@@ -545,14 +828,14 @@ mod tests {
     #[test]
     fn a_killed_helper_holds_the_page_on_air_and_reopens_it() {
         let deps = TestDeps::new();
-        let host = WebHost::new(deps.clone());
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
         host.sync(&[deck("a", "https://a.example/")], Some("a"));
         *deps.live.lock().unwrap() = Some("a".into());
         wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
         host.frame_seen("a");
         host.navigate("a", "https://a.example/other").unwrap();
         host.kill_engine();
-        assert_eq!(deps.holds.load(Ordering::SeqCst) >= 1, true);
+        assert!(deps.holds.load(Ordering::SeqCst) >= 1);
         assert_eq!(host.statuses()[0].status, "error");
         assert!(!host.ready("a"));
         wait("helper back", || host.engine_info()["ready"] == json!(true));
@@ -569,7 +852,7 @@ mod tests {
     #[test]
     fn pages_follow_the_decks_of_the_event_except_the_one_on_air() {
         let deps = TestDeps::new();
-        let host = WebHost::new(deps);
+        let host = WebHost::new(deps, FakeEngine::new());
         host.sync(
             &[
                 deck("a", "https://a.example/"),
@@ -592,7 +875,7 @@ mod tests {
     #[test]
     fn navigating_a_page_on_air_holds_first() {
         let deps = TestDeps::new();
-        let host = WebHost::new(deps.clone());
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
         host.sync(&[deck("a", "https://a.example/")], Some("a"));
         *deps.live.lock().unwrap() = Some("a".into());
         host.navigate("a", "https://a.example/next").unwrap();

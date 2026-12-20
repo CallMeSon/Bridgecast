@@ -53,6 +53,12 @@ pub fn sound_wanted(program: &Value) -> bool {
     audio_pipe_rs::port::sound_wanted(program.clone()).unwrap_or(false)
 }
 
+/// A web page's sound is wanted in the outputs while its page is on air and neither Black nor a
+/// KV covers it (`webSoundWanted`, gated against the TS).
+pub fn web_sound_wanted(program: &Value) -> bool {
+    audio_pipe_rs::port::web_sound_wanted(program.clone()).unwrap_or(false)
+}
+
 /// Deck level times master (at most 1), muted when either is muted or Black/KV covers the slide.
 /// `None` when no native slide is shown: the session goes back to what it was.
 /// The rule is `sessionSound` of `audio-pipe.ts` (`audio-pipe-rs`, gated against the TS).
@@ -295,6 +301,8 @@ struct SoundState {
     last_sound: Option<String>,
     note: Option<String>,
     last: Option<(Value, Value)>,
+    /// The helper's pipe for the web deck on air (web-bridge), `None` otherwise.
+    web_pipe: Option<String>,
 }
 
 impl SlideSound {
@@ -335,6 +343,7 @@ impl SlideSound {
                 last_sound: None,
                 note: None,
                 last: None,
+                web_pipe: None,
             }),
             set_sound: tx,
             on_note,
@@ -380,6 +389,23 @@ impl SlideSound {
         }
     }
 
+    /// The pipe of the web deck that just went on air (`None` when none is). One reader at a time:
+    /// a native slide and a web page are never on air together, so switching decks closes the
+    /// old connection and opens the new one.
+    pub fn set_web_pipe(&self, path: Option<String>) {
+        let last = {
+            let Ok(mut st) = self.state.lock() else {
+                return;
+            };
+            if st.web_pipe == path {
+                return;
+            }
+            st.web_pipe = path;
+            st.last.clone()
+        };
+        self.apply_route(last.as_ref().map(|(p, _)| p));
+    }
+
     /// The program state or the sound settings changed.
     pub fn program(&self, program: &Value, audio: &Value) {
         let (note, want, send) = {
@@ -420,20 +446,29 @@ impl SlideSound {
         }
     }
 
+    /// Reads the pipe of the deck on air: PowerPoint's (native slide) or the web-bridge helper's
+    /// (web page). Black and the KV only stop the forwarding, so the reading resumes without a
+    /// reconnect.
     fn apply_route(&self, program: Option<&Value>) {
-        let route = self
+        let (route, web_pipe) = self
             .state
             .lock()
-            .map(|s| s.route.clone())
-            .unwrap_or_else(|_| AudioReport::none());
+            .map(|s| (s.route.clone(), s.web_pipe.clone()))
+            .unwrap_or_else(|_| (AudioReport::none(), None));
         let native_path = if route.mode == "pipe" {
             route.pipe.as_deref()
         } else {
             None
         };
-        self.pipe.open(native_path);
-        let want = program.is_some_and(sound_wanted) && route.mode == "pipe";
-        self.fanout.set_wanted(want);
+        let web_on_air = program.is_some_and(|p| !p["shown"]["web"].is_null());
+        self.pipe.open(if web_on_air {
+            web_pipe.as_deref()
+        } else {
+            native_path
+        });
+        let native_want = program.is_some_and(sound_wanted) && route.mode == "pipe";
+        let web_want = program.is_some_and(web_sound_wanted) && web_pipe.is_some();
+        self.fanout.set_wanted(native_want || web_want);
     }
 
     fn set_note(&self, n: Option<String>) {
