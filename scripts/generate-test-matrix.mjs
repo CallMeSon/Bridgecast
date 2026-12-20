@@ -57,7 +57,7 @@ const SUITE_META = {
     electron: 'Pass (CI)',
     tauri: 'Pass (the Edit in PowerPoint block is skipped)',
     missing:
-      'DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe'
+      'DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner)'
   },
   preview: {
     group: 'CI gate',
@@ -166,7 +166,7 @@ const SUITE_META = {
     group: 'Manual / real PowerPoint (Windows)',
     electron: 'Manual (Windows)',
     tauri: 'Not moved',
-    missing: 'Production SlideShowManager driving `ppt-bridge.exe` + WGC + audio pipe'
+    missing: 'Not moved to the shared driver; `native-real-engine.mjs` covers the engine on both apps (real run pending)'
   },
   'native-real-open': {
     group: 'Manual / real PowerPoint (Windows)',
@@ -221,7 +221,7 @@ const AREA_TAURI_GAP = {
   output:
     'OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3)',
   sound:
-    'Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3)',
+    'Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending)',
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3)',
   'web-decks':
@@ -569,7 +569,7 @@ out.push(
   '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
 )
 out.push(
-  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Left: `PowerPointEngine` over `ppt-bridge.exe` (window capture into the output layer, placement, sound pipe and PowerPoint volume control) and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.'
+  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Step 3 PR A added `PowerPointEngine` over `ppt-bridge.exe` (capture into the output layer, session volume, PCM pipe; real run with the owner still to do, `e2e/native-real-engine.mjs`). Left: show placement above the output and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.'
 )
 out.push(
   '4. **Web decks (`src/main/web/`, `src/shared/web.ts`) � PARTLY DONE in step 3 PR 6 (`src-tauri/src/web/`: add deck and address, ready gate and HOLD in `AppState`, status broadcast, helper restart and reopen, over a fake page helper; `web-bridge.mjs` passes on Tauri):** Left: `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, Next/Prev forwarded as a key, zoom/interact, snapshots, `web.mjs`.'

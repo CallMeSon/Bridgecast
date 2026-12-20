@@ -24,8 +24,12 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   picture is taken with Windows Graphics Capture), `clicker/` (the presentation clicker: the
   supervised `key-bridge.exe` hook with a global-shortcut fallback), `slideshow/` (the native
   slideshow manager: at most two sessions, heartbeat, fallback to images and background restart,
-  the engine gate in `AppState`; only the in-memory test engine exists so far, so without it
-  native decks play as images), `updater.rs` (the update state machine; only a fake engine exists,
+  the engine gate in `AppState`; `powerpoint.rs` is the real engine over the unchanged
+  `ppt-bridge.exe` (requests are concurrent, so a 60 s open never holds back the heartbeat),
+  `frames.rs` serves the captured mirror window as MJPEG, `sound.rs` sets PowerPoint's session
+  volume (deck x master, at most 100%) and forwards its PCM to the output windows; under test the
+  real engine runs only with `PPT_ENGINE_REAL=1`, with `PPT_ENGINE_FAKE=1` the in-memory engine
+  stands in, otherwise native decks play as images), `updater.rs` (the update state machine; only a fake engine exists,
   so outside tests the app reports `unsupported` and never checks or installs anything),
   `web/` (web decks: the operator rules of `WebHost` (page per deck of the open event, ready
   gate, HOLD, status broadcast, helper restart and reopen at the last address), the web gate in
