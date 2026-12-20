@@ -11,6 +11,7 @@ pub mod manager;
 pub mod output;
 pub mod powerpoint;
 pub mod sound;
+pub mod stage;
 
 pub use manager::SlideShowHandle;
 

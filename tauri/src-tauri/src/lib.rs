@@ -108,6 +108,8 @@ pub fn emit_state_and_outputs(
     if let Some(slideshow) = &st.slideshow {
         slideshow.sync();
     }
+    // The live native show sits on the output display, under the output window.
+    slideshow::stage::update();
     // PowerPoint's own volume follows what is on air.
     if let Some(pp) = &st.powerpoint {
         pp.sound.program(&st.program, &st.settings.get()["audio"]);
@@ -156,6 +158,8 @@ pub fn finish_reconcile(app: &AppHandle, outcome: Option<hdmi::ReconcileOutcome>
         if let Some(status) = out.status_changed {
             let _ = app.emit("hdmi:status", &status);
         }
+        // The output window may have come, moved or gone.
+        slideshow::stage::update();
     }
 }
 

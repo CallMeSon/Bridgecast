@@ -125,6 +125,8 @@ impl ManagerDeps for RealDeps {
         *last = json;
         drop(last);
         let _ = self.app.emit("slideshow:status", &next);
+        // A show that became ready (or fell back) moves on or off the output display.
+        super::stage::update();
     }
 }
 
@@ -142,8 +144,12 @@ pub struct Spawned {
     pub powerpoint: Option<Arc<PowerPoint>>,
 }
 
-/// Where the show window and its parked mirror go: left of every display, so neither is ever on a
-/// screen or under the mouse pointer. The mirror is the one that is captured.
+/// Where the show window and its parked mirror go. The mirror is parked left of every display, so
+/// it is never on a screen or under the mouse pointer; it is the one that is captured. The show
+/// window opens at the primary display's corner at the bottom of the Z order, like Electron's
+/// `ShowStage`: PowerPoint lays a show out wrongly (grey strip on top, black bars on the sides)
+/// when it opens on no display, and the output display may be a fake one in tests. The stage
+/// then moves the live show under the output window.
 fn layout_for(app: &AppHandle, canvas: Size) -> Layout {
     let monitors = app.available_monitors().unwrap_or_default();
     let displays: Vec<(i64, i64)> = monitors
@@ -158,9 +164,14 @@ fn layout_for(app: &AppHandle, canvas: Size) -> Layout {
         .map_or(1.0, |m| m.scale_factor());
     Layout {
         dpi: scale * 96.0,
-        show: (mirror.0 - canvas.width - 200, mirror.1),
+        show: (0, 0),
         mirror,
     }
+}
+
+/// Where a show window sits while it is not on the output display (see `layout_for`).
+pub fn parked_show(app: &AppHandle, canvas: Size) -> (i64, i64) {
+    layout_for(app, canvas).show
 }
 
 /// An off-screen parking spot: left of all displays with a 200 px gap (`park-rs`, gated).
@@ -264,6 +275,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         (Arc::new(engine.clone()), Some(engine), None)
     } else {
         let (pp, engine) = spawn_real(app, &deps)?;
+        super::stage::init(app, state);
         (engine, None, Some(pp))
     };
     let handle = SlideShowHandle::new(engine_dyn, deps.clone(), true, Timing::default());
