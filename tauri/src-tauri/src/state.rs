@@ -84,6 +84,8 @@ pub struct AppState {
     pub web: Option<Arc<crate::web::WebHost>>,
     /// The captured helper windows of the web decks (a real page helper only).
     pub web_frames: Option<Arc<crate::slideshow::frames::FrameHub>>,
+    /// Edit in PowerPoint and Revert; `None` = not started yet.
+    pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
     pub ppt: Option<PptBridge>,
@@ -128,6 +130,7 @@ impl AppState {
             powerpoint: None,
             web: None,
             web_frames: None,
+            editor: None,
             updater: None,
             ppt: None,
             ppt_status: json!({

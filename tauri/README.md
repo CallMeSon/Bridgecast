@@ -31,7 +31,11 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   real engine runs only with `PPT_ENGINE_REAL=1`, with `PPT_ENGINE_FAKE=1` the in-memory engine
   stands in, otherwise native decks play as images; output windows have square corners and no
   shadow like Electron's frameless outputs, and `npm run test:e2e:output-pixels` compares the
-  picture of both apps off-screen), `updater.rs` (the update state machine; only a fake engine exists,
+  picture of both apps off-screen; `editor.rs` is Edit in PowerPoint and Revert: the working copy
+  `edit.*` is watched, a save is exported again from a snapshot one second after the last change
+  and swapped into the deck, and while the deck is on air the new version waits as pending;
+  `editor_real.rs` wires it to the library and watches the folder with a 200 ms poll, so no extra
+  dependency; under test with `PPT_ENGINE_FAKE=1` the export re-uses the deck's slides), `updater.rs` (the update state machine; only a fake engine exists,
   so outside tests the app reports `unsupported` and never checks or installs anything),
   `web/` (web decks: the operator rules of `WebHost` (page per deck of the open event, ready
   gate, HOLD, status broadcast, zoom, history, helper restart and reopen at the last address)

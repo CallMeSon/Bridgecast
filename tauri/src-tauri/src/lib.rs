@@ -127,6 +127,10 @@ pub fn emit_state_and_outputs(
     }
     // The live native show sits on the output display, under the output window.
     slideshow::stage::update();
+    // A saved edit of a deck that left air is applied now.
+    if let Some(editor) = &st.editor {
+        editor.left_air();
+    }
     // PowerPoint's own volume follows what is on air.
     if let Some(pp) = &st.powerpoint {
         pp.sound.program(&st.program, &st.settings.get()["audio"]);
@@ -530,9 +534,57 @@ fn decks_remove(
 ) -> Result<(), String> {
     let mut guard = lock_state(&st)?;
     guard.lib.remove_deck(&event_id, &deck_id)?;
+    if let Some(editor) = &guard.editor {
+        editor.forget(&deck_id);
+    }
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(())
+}
+
+fn deck_editor(st: &State<'_, ManagedState>) -> Result<Arc<slideshow::editor::DeckEditor>, String> {
+    lock_state(st)?
+        .editor
+        .clone()
+        .ok_or_else(|| "Editing is not available yet. Wait a moment, then try again.".to_string())
+}
+
+/// Edit in PowerPoint: opens the deck's working copy (`confirmed` is for LibreOffice, not used here).
+#[tauri::command]
+async fn deck_edit(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    let editor = deck_editor(&st)?;
+    tauri::async_runtime::spawn_blocking(move || editor.edit(&deck_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn deck_edit_done(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    let editor = deck_editor(&st)?;
+    tauri::async_runtime::spawn_blocking(move || editor.done(&deck_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn deck_apply_now(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    let editor = deck_editor(&st)?;
+    tauri::async_runtime::spawn_blocking(move || editor.apply_now(&deck_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn deck_revert(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
+    let editor = deck_editor(&st)?;
+    tauri::async_runtime::spawn_blocking(move || editor.revert(&deck_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn deck_is_edited(st: State<'_, ManagedState>, deck_id: String) -> Result<bool, String> {
+    Ok(lock_state(&st)?.lib.is_edited(&deck_id))
 }
 
 #[tauri::command]
@@ -1545,6 +1597,11 @@ pub fn run() {
             slides_reorder,
             decks_remove,
             decks_orphans,
+            deck_edit,
+            deck_edit_done,
+            deck_apply_now,
+            deck_revert,
+            deck_is_edited,
             decks_restore,
             decks_rename,
             decks_set_fit,
@@ -1660,6 +1717,11 @@ pub fn run() {
                 spawned.handle.sync();
             }
 
+            let editor = slideshow::editor_real::spawn(app.handle(), &state_for_setup);
+            if let Ok(mut guard) = state_for_setup.lock() {
+                guard.editor = Some(editor);
+            }
+
             if let Some(spawned) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
                 && let Ok(mut guard) = state_for_setup.lock()
             {
@@ -1737,6 +1799,9 @@ pub fn run() {
             let (net, clicker, slideshow, powerpoint) =
                 state_for_exit.lock().ok().map_or((None, None, None, None), |mut guard| {
                     guard.ppt = None;
+                    if let Some(editor) = &guard.editor {
+                        editor.dispose();
+                    }
                     if let Some(u) = &guard.updater {
                         u.prepare_quit();
                     }
