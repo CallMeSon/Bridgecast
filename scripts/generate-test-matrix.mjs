@@ -225,7 +225,7 @@ const AREA_TAURI_GAP = {
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert (deck editor) in code and run over the in-memory engine, real PowerPoint save still to be checked',
   'web-decks':
-    'Web deck add and address, ready gate, HOLD, zoom, history and helper restart run over a fake page helper; the real `web-bridge.exe` backend (supervisor, window capture, page sound pipe) is in code and unit tested against a stand-in helper, real run pending; Prepare window and interact pending (step 3)',
+    'Web deck add and address, ready gate, HOLD, zoom, history and helper restart run over a fake page helper; the real `web-bridge.exe` backend (supervisor, window capture, page sound pipe) is in code and unit tested against a stand-in helper, real run pending; Interact (operator input to the page on air) runs over the fake helper; the Prepare window, Sign out and capture warnings are pending',
   events:
     'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired',
   workspace:

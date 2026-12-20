@@ -140,6 +140,8 @@ pub struct FakeEngine {
     epoch: AtomicU64,
     kills: AtomicU64,
     pages: Mutex<HashMap<String, String>>,
+    /// Every input event a page was sent (tests read them).
+    inputs: Mutex<Vec<(String, Value)>>,
     sink: Mutex<Option<EventSink>>,
     me: Weak<FakeEngine>,
 }
@@ -151,9 +153,15 @@ impl FakeEngine {
             epoch: AtomicU64::new(0),
             kills: AtomicU64::new(0),
             pages: Mutex::new(HashMap::new()),
+            inputs: Mutex::new(Vec::new()),
             sink: Mutex::new(None),
             me: me.clone(),
         })
+    }
+
+    #[cfg(test)]
+    pub fn inputs(&self) -> Vec<(String, Value)> {
+        self.inputs.lock().map(|i| i.clone()).unwrap_or_default()
     }
 
     fn emit(&self, ev: PageEvent) {
@@ -254,7 +262,11 @@ impl PageEngine for FakeEngine {
         self.guard()
     }
 
-    fn input(&self, _deck_id: &str, _ev: &Value) {}
+    fn input(&self, deck_id: &str, ev: &Value) {
+        if let Ok(mut i) = self.inputs.lock() {
+            i.push((deck_id.to_string(), ev.clone()));
+        }
+    }
 
     fn snapshot(&self, _deck_id: &str) -> Result<Option<String>, String> {
         Ok(None)
