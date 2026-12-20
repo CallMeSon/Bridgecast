@@ -15,6 +15,10 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// How long a freshly opened page may take to deliver its first captured frame.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
+/// Idle web page captures (no output, monitor, or Prepare streaming them) stop after this long,
+/// and restart on demand when `web_stream` asks for the page again.
+const IDLE_CAPTURE_RELEASE: Duration = Duration::from_secs(30);
+const IDLE_REAPER_POLL: Duration = Duration::from_secs(5);
 /// HOLD before navigating waits at most this long for the outputs to pause their stream.
 const HELD_ACK_TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -124,10 +128,8 @@ impl WebDeps for RealDeps {
 
     /// The page's window or pipe changed (opened, restarted), or the page went: the capture
     /// follows the window, its first frame opens the ready gate (Electron asks the operator
-    /// window for that), and the page's sound follows the deck on air.
-    ///
-    /// shortcut: a page keeps its capture running for as long as it is open; release it once
-    /// the page has been ready for a while if many open pages cost too much.
+    /// window for that), and the page's sound follows the deck on air. Unused captures are
+    /// released by `FrameHub::start_idle_reaper` after `IDLE_CAPTURE_RELEASE`.
     fn page_changed(&self, deck_id: &str) {
         let Some(host) = self.host() else { return };
         if let Some(frames) = &self.frames {
@@ -187,6 +189,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
             .ok()
             .map(|d| d.join("web-profile"))?;
         let frames = FrameHub::start().ok()?;
+        frames.start_idle_reaper(IDLE_CAPTURE_RELEASE, IDLE_REAPER_POLL);
         let app_hold = app.clone();
         let state_hold = Arc::clone(state);
         let sup = Supervisor::new(SupervisorOptions {
