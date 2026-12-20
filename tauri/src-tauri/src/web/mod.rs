@@ -11,16 +11,19 @@
 
 pub mod bridge;
 pub mod engine;
+pub mod input;
 pub mod output;
 pub mod supervisor;
 
 use engine::{HELPER_STOPPED, NavState, OpenOptions, PageEngine, PageEvent};
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
+const INTERACT_NOT_LIVE: &str =
+    "Interact works only while the web page is on air. Take the deck first, then turn Interact on.";
 const NOT_OPEN: &str = "The web page is not open. Reload the deck, then try again.";
 /// A page on air waits this long for the outputs to hold their last frame before it navigates.
 const HOLD_SETTLE_MS: u64 = 300;
@@ -110,6 +113,8 @@ struct Inner {
     on_air: Option<String>,
     /// Decks whose HOLD before navigating still waits for the outputs to pause.
     holding: HashMap<String, ()>,
+    /// Decks whose page takes the operator's clicks and keys while on air (Interact).
+    interact: HashSet<String>,
     closed: bool,
 }
 
@@ -145,6 +150,7 @@ impl WebHost {
                 pages: HashMap::new(),
                 on_air: None,
                 holding: HashMap::new(),
+                interact: HashSet::new(),
                 closed: false,
             }),
             deps,
@@ -226,6 +232,8 @@ impl WebHost {
                 return;
             }
             g.on_air = shown_deck.map(ToString::to_string);
+            // Interact stays only for the page on air.
+            g.interact.retain(|d| Some(d.as_str()) == shown_deck);
             let wanted: Vec<(&str, &str, f64, String)> = decks
                 .iter()
                 .filter(|d| d.get("source").and_then(Value::as_str) == Some("web"))
@@ -605,13 +613,46 @@ impl WebHost {
         }
     }
 
-    /// One already validated input event for a page (the operator's Interact), without focus.
-    pub fn input(&self, deck_id: &str, ev: &Value) -> bool {
+    /// One input event of the operator for a page: checked (0 to 1, known kinds; refused while the
+    /// deck is on air, not frozen and without Interact) and sent without focus. False when refused.
+    pub fn prepare_input(&self, deck_id: &str, raw: &Value) -> bool {
         if self.page_url(deck_id).is_err() {
             return false;
         }
-        self.engine.input(deck_id, ev);
+        let Some(ev) = input::prepare_input(
+            raw,
+            self.deps.canvas(),
+            self.deps.live(deck_id),
+            self.deps.frozen(),
+            self.interacting(deck_id),
+        ) else {
+            return false;
+        };
+        self.engine.input(deck_id, &ev);
         true
+    }
+
+    /// Interact on or off. On needs the page on air; off is always allowed. It never changes HOLD
+    /// or Freeze. shortcut: the switch has no owner window (Electron drops it when that window
+    /// reloads), it ends when the page leaves air or the page closes.
+    pub fn set_interact(&self, deck_id: &str, on: bool) -> Result<(), String> {
+        self.page_url(deck_id)?;
+        if !input::interact_allowed(on, self.deps.live(deck_id)) {
+            return Err(INTERACT_NOT_LIVE.into());
+        }
+        let mut g = self.inner.lock().map_err(|_| "web host poisoned".to_string())?;
+        if on {
+            g.interact.insert(deck_id.to_string());
+        } else {
+            g.interact.remove(deck_id);
+        }
+        Ok(())
+    }
+
+    /// Interact is on for the deck on air: its page takes input while it is live.
+    pub fn interacting(&self, deck_id: &str) -> bool {
+        self.deps.live(deck_id)
+            && self.inner.lock().is_ok_and(|g| g.interact.contains(deck_id))
     }
 
     /// The program changed: tell the pages which one is on air (it alone is unmuted, and not
@@ -761,6 +802,7 @@ mod tests {
     struct TestDeps {
         live: Mutex<Option<String>>,
         held: AtomicBool,
+        frozen: AtomicBool,
         holds: AtomicU64,
         statuses: Mutex<Vec<PageStatus>>,
     }
@@ -770,6 +812,7 @@ mod tests {
             Arc::new(Self {
                 live: Mutex::new(None),
                 held: AtomicBool::new(false),
+                frozen: AtomicBool::new(false),
                 holds: AtomicU64::new(0),
                 statuses: Mutex::new(Vec::new()),
             })
@@ -781,7 +824,7 @@ mod tests {
             self.live.lock().unwrap().as_deref() == Some(deck_id)
         }
         fn frozen(&self) -> bool {
-            false
+            self.frozen.load(Ordering::SeqCst)
         }
         fn held(&self) -> bool {
             self.held.load(Ordering::SeqCst)
@@ -881,5 +924,37 @@ mod tests {
         host.navigate("a", "https://a.example/next").unwrap();
         assert!(deps.held.load(Ordering::SeqCst));
         assert!(host.navigate("zzz", "https://x.example/").is_err());
+    }
+
+    #[test]
+    fn interact_lets_the_operator_drive_the_page_on_air_and_ends_with_it() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        let host = WebHost::new(deps.clone(), engine.clone());
+        let click = json!({ "kind": "mouse", "type": "mouseDown", "x": 0.5, "y": 0.5, "button": "left", "clickCount": 1 });
+        host.sync(&[deck("a", "https://a.example/"), deck("b", "https://b.example/")], None);
+        // not on air: input goes through, Interact cannot be turned on
+        assert!(host.prepare_input("a", &click));
+        assert!(host.set_interact("a", true).unwrap_err().contains("on air"));
+        // on air, not frozen: refused until Interact is on
+        host.sync(&[deck("a", "https://a.example/")], Some("a"));
+        *deps.live.lock().unwrap() = Some("a".into());
+        assert!(!host.prepare_input("a", &click));
+        host.set_interact("a", true).unwrap();
+        assert!(host.prepare_input("a", &click));
+        host.set_interact("a", false).unwrap();
+        assert!(!host.prepare_input("a", &click));
+        // frozen: input is allowed without Interact
+        deps.frozen.store(true, Ordering::SeqCst);
+        assert!(host.prepare_input("a", &click));
+        deps.frozen.store(false, Ordering::SeqCst);
+        // the switch ends when the page leaves air
+        host.set_interact("a", true).unwrap();
+        *deps.live.lock().unwrap() = None;
+        host.sync(&[deck("a", "https://a.example/")], None);
+        *deps.live.lock().unwrap() = Some("a".into());
+        assert!(!host.interacting("a"));
+        assert!(host.set_interact("nope", false).is_err(), "no such page");
+        assert_eq!(engine.inputs().len(), 3);
     }
 }

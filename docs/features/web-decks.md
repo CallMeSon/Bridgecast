@@ -286,10 +286,12 @@
     [none]
   - AC-033.52 Given Interact on and a cropped page, when Space is held and the stage does not hold the keyboard, then dragging pans instead of clicking.
     [none]
-- Code: src/main/web/prepare-window.ts, src/main/web/interact.ts, src/renderer/src/PrepareView.tsx, src/renderer/src/prepare-ui.ts, src/renderer/src/use-web-interact.ts
+- Code: src/main/web/prepare-window.ts, src/main/web/interact.ts, src/renderer/src/PrepareView.tsx, src/renderer/src/prepare-ui.ts, src/renderer/src/use-web-interact.ts, tauri/src-tauri/src/web/input.rs
 - Tests:
   - src/main/web/interact.test.ts
   - src/main/web/prepare-window.test.ts
+  - tauri/src-tauri/src/web/input.rs
+  - e2e/web-bridge.mjs › "Interact on: input reaches the page on air"
   - src/renderer/src/use-web-interact.test.ts
   - src/renderer/src/prepare-ui.test.ts
   - e2e/web.mjs › "Prepare input refused while the deck is live and not frozen"

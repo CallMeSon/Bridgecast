@@ -1173,6 +1173,39 @@ async fn web_nav(
         .map_err(|e| e.to_string())?
 }
 
+/// Only the operator window (and its pop-outs) drive a page; the outputs only show it.
+fn operator_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+    let label = window.label();
+    if label == "main" || label.starts_with("popout-") {
+        Ok(())
+    } else {
+        Err("This window cannot control a web page.".into())
+    }
+}
+
+/// One input event of the operator's Interact (or a frozen page): false when refused.
+#[tauri::command]
+fn web_input(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    input: Value,
+) -> Result<bool, String> {
+    operator_window(&window)?;
+    Ok(web_host(&st)?.prepare_input(&deck_id, &input))
+}
+
+#[tauri::command]
+fn web_set_interact(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    deck_id: String,
+    on: bool,
+) -> Result<(), String> {
+    operator_window(&window)?;
+    web_host(&st)?.set_interact(&deck_id, on)
+}
+
 #[tauri::command]
 fn web_stop(st: State<'_, ManagedState>, deck_id: String) -> Result<(), String> {
     web_host(&st)?.stop(&deck_id)
@@ -1645,6 +1678,8 @@ pub fn run() {
             web_reload,
             web_nav,
             web_stop,
+            web_input,
+            web_set_interact,
             web_home,
             web_frame,
             web_deck_url,

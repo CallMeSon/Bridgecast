@@ -89,6 +89,15 @@ async function main() {
     let st = await dispatch({ type: 'selectDeck', deckId: deck.id })
     check(st.shown?.web?.deckId === deck.id, 'the deck goes on air')
 
+    // Interact: the operator's clicks reach a page on air only while Interact is on.
+    const click = { kind: 'mouse', type: 'mouseDown', x: 0.5, y: 0.5, button: 'left', clickCount: 1 }
+    const send = () => win.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])
+    check((await send()) === false, 'Interact off: input is refused while the page is on air')
+    await win.evaluate((d) => window.api.setWebInteract(d, true), deck.id)
+    check((await send()) === true, 'Interact on: input reaches the page on air')
+    await win.evaluate((d) => window.api.setWebInteract(d, false), deck.id)
+    check((await send()) === false, 'Interact off again: input is refused')
+
     // Navigate while live: the helper gets the new address (no real page to render).
     await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [deck.id, `${base}/other`])
 
