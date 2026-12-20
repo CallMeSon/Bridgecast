@@ -13,31 +13,116 @@ pub mod bridge;
 pub mod engine;
 pub mod input;
 pub mod output;
+pub mod prepare;
 pub mod supervisor;
 
 use engine::{HELPER_STOPPED, NavState, OpenOptions, PageEngine, PageEvent};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, Weak};
+use std::time::{Duration, Instant};
 
+pub const SIGN_OUT_LIVE: &str = "Take another deck first, then sign out.";
 const INTERACT_NOT_LIVE: &str =
     "Interact works only while the web page is on air. Take the deck first, then turn Interact on.";
 const NOT_OPEN: &str = "The web page is not open. Reload the deck, then try again.";
-/// A page on air waits this long for the outputs to hold their last frame before it navigates.
+/// Fallback wait when no output acknowledgement tracker is wired.
 const HOLD_SETTLE_MS: u64 = 300;
+
+struct HeldWaiter {
+    id: u64,
+    deck_id: String,
+    left: HashSet<String>,
+}
+
+/// Waits until the active output windows (or the operator window when no output is active) report
+/// that they paused a deck's stream (`web:held`), or until a timeout (`HeldAcks` in `host-rules.ts`).
+#[derive(Default)]
+pub struct HeldAcks {
+    inner: Mutex<(u64, Vec<HeldWaiter>)>,
+    cv: Condvar,
+}
+
+impl HeldAcks {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Blocks until every role in `roles` acknowledges `deck_id`, or `timeout` elapses.
+    /// Returns `true` when every role acknowledged, `false` on timeout.
+    pub fn wait(&self, deck_id: &str, roles: Vec<String>, timeout: Duration) -> bool {
+        if roles.is_empty() {
+            return true;
+        }
+        let left: HashSet<String> = roles.into_iter().collect();
+        let Ok(mut g) = self.inner.lock() else {
+            return false;
+        };
+        g.0 += 1;
+        let id = g.0;
+        g.1.push(HeldWaiter {
+            id,
+            deck_id: deck_id.to_string(),
+            left,
+        });
+        let deadline = Instant::now() + timeout;
+        loop {
+            let done = g
+                .1
+                .iter()
+                .find(|w| w.id == id)
+                .is_none_or(|w| w.left.is_empty());
+            if done {
+                g.1.retain(|w| w.id != id);
+                return true;
+            }
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                g.1.retain(|w| w.id != id);
+                return false;
+            };
+            let Ok((guard, _)) = self.cv.wait_timeout(g, rem) else {
+                return false;
+            };
+            g = guard;
+        }
+    }
+
+    /// Records that `role` paused `deck_id`'s stream.
+    pub fn ack(&self, deck_id: &str, role: &str) {
+        let Ok(mut g) = self.inner.lock() else {
+            return;
+        };
+        let mut wake = false;
+        for w in &mut g.1 {
+            if w.deck_id == deck_id && w.left.remove(role) && w.left.is_empty() {
+                wake = true;
+            }
+        }
+        if wake {
+            self.cv.notify_all();
+        }
+    }
+}
 
 /// What the host needs from the app (Program state, the status broadcast).
 pub trait WebDeps: Send + Sync + 'static {
     /// The deck's page is on the output.
     fn live(&self, deck_id: &str) -> bool;
+    /// Any web deck is currently on the output (blocks Sign out).
+    fn any_web_live(&self) -> bool {
+        false
+    }
     /// The output is frozen.
     fn frozen(&self) -> bool;
     /// HOLD is on.
     fn held(&self) -> bool;
     /// HOLD the page on air (no-op when nothing web is on air).
     fn hold(&self);
+    /// Waits for active outputs to pause `deck_id`'s stream (or times out).
+    fn wait_held(&self, _deck_id: &str) {
+        std::thread::sleep(Duration::from_millis(HOLD_SETTLE_MS));
+    }
     /// Canvas pixels (the page window size).
     fn canvas(&self) -> (i64, i64);
     /// A page's status changed.
@@ -113,8 +198,9 @@ struct Inner {
     on_air: Option<String>,
     /// Decks whose HOLD before navigating still waits for the outputs to pause.
     holding: HashMap<String, ()>,
-    /// Decks whose page takes the operator's clicks and keys while on air (Interact).
-    interact: HashSet<String>,
+    /// Decks whose page takes the operator's clicks and keys while on air (Interact),
+    /// mapped to the window label that turned it on so closing that window drops the switch.
+    interact: HashMap<String, String>,
     closed: bool,
 }
 
@@ -150,7 +236,7 @@ impl WebHost {
                 pages: HashMap::new(),
                 on_air: None,
                 holding: HashMap::new(),
-                interact: HashSet::new(),
+                interact: HashMap::new(),
                 closed: false,
             }),
             deps,
@@ -233,7 +319,7 @@ impl WebHost {
             }
             g.on_air = shown_deck.map(ToString::to_string);
             // Interact stays only for the page on air.
-            g.interact.retain(|d| Some(d.as_str()) == shown_deck);
+            g.interact.retain(|d, _| Some(d.as_str()) == shown_deck);
             let wanted: Vec<(&str, &str, f64, String)> = decks
                 .iter()
                 .filter(|d| d.get("source").and_then(Value::as_str) == Some("web"))
@@ -530,14 +616,22 @@ impl WebHost {
     /// and navigate once the outputs hold their last frame, so the audience never sees the next
     /// document before the ready gate. HOLD then ends only through Resume web (or a take, K, B).
     fn hold_first(&self, deck_id: &str) {
-        if !self.deps.live(deck_id) || self.deps.frozen() || self.deps.held() {
+        let should_hold = web_host_rules_rs::port::hold_before_navigate(json!({
+            "live": self.deps.live(deck_id),
+            "frozen": self.deps.frozen(),
+            "held": self.deps.held(),
+        }))
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+        if !should_hold {
             return;
         }
         if let Ok(mut g) = self.inner.lock() {
             g.holding.insert(deck_id.to_string(), ());
         }
         self.deps.hold();
-        std::thread::sleep(Duration::from_millis(HOLD_SETTLE_MS));
+        self.deps.wait_held(deck_id);
         if let Ok(mut g) = self.inner.lock() {
             g.holding.remove(deck_id);
         }
@@ -632,27 +726,44 @@ impl WebHost {
         true
     }
 
-    /// Interact on or off. On needs the page on air; off is always allowed. It never changes HOLD
-    /// or Freeze. shortcut: the switch has no owner window (Electron drops it when that window
-    /// reloads), it ends when the page leaves air or the page closes.
-    pub fn set_interact(&self, deck_id: &str, on: bool) -> Result<(), String> {
+    /// Interact on or off. On needs the page on air; off is always allowed. The window label that
+    /// turned it on owns the switch and drops it when that window closes. It never changes HOLD or
+    /// Freeze.
+    pub fn set_interact(&self, deck_id: &str, on: bool, owner: &str) -> Result<(), String> {
         self.page_url(deck_id)?;
         if !input::interact_allowed(on, self.deps.live(deck_id)) {
             return Err(INTERACT_NOT_LIVE.into());
         }
         let mut g = self.inner.lock().map_err(|_| "web host poisoned".to_string())?;
         if on {
-            g.interact.insert(deck_id.to_string());
+            g.interact.insert(deck_id.to_string(), owner.to_string());
         } else {
             g.interact.remove(deck_id);
         }
         Ok(())
     }
 
+    /// Drops any Interact switches owned by a window that closed (AC-033.48).
+    pub fn release_interact_owner(&self, owner: &str) {
+        if let Ok(mut g) = self.inner.lock() {
+            g.interact.retain(|_, o| o != owner);
+        }
+    }
+
+    /// An output's capture of the page ended: HOLD while the deck is on air.
+    pub fn capture_ended(&self, deck_id: &str) {
+        if self.deps.live(deck_id) {
+            self.deps.hold();
+        }
+    }
+
     /// Interact is on for the deck on air: its page takes input while it is live.
     pub fn interacting(&self, deck_id: &str) -> bool {
         self.deps.live(deck_id)
-            && self.inner.lock().is_ok_and(|g| g.interact.contains(deck_id))
+            && self
+                .inner
+                .lock()
+                .is_ok_and(|g| g.interact.contains_key(deck_id))
     }
 
     /// The program changed: tell the pages which one is on air (it alone is unmuted, and not
@@ -717,6 +828,39 @@ impl WebHost {
     pub fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String> {
         self.page_url(deck_id)?;
         self.engine.snapshot(deck_id)
+    }
+
+    /// Clears every site's sign-in data across open profiles and reloads their pages.
+    /// Refused while any web deck is on air (AC-031.28).
+    pub fn sign_out_all(&self) -> Result<(), String> {
+        if self.deps.any_web_live() {
+            return Err(SIGN_OUT_LIVE.into());
+        }
+        let (profiles, events) = {
+            let mut g = self
+                .inner
+                .lock()
+                .map_err(|_| "web host poisoned".to_string())?;
+            let mut profiles = HashSet::new();
+            let mut events = Vec::new();
+            for (id, p) in &mut g.pages {
+                profiles.insert(p.profile.clone());
+                p.loaded = false;
+                p.failed = None;
+                if let Some(ev) = Self::refresh(id, p) {
+                    events.push(ev);
+                }
+            }
+            let list: Vec<String> = if profiles.is_empty() {
+                vec!["default".to_string()]
+            } else {
+                profiles.into_iter().collect()
+            };
+            (list, events)
+        };
+        self.emit(events);
+        self.sign_out(&profiles);
+        Ok(())
     }
 
     /// Clears the sign-in data of the given profiles (the helper reloads their pages).
@@ -822,6 +966,9 @@ mod tests {
     impl WebDeps for TestDeps {
         fn live(&self, deck_id: &str) -> bool {
             self.live.lock().unwrap().as_deref() == Some(deck_id)
+        }
+        fn any_web_live(&self) -> bool {
+            self.live.lock().unwrap().is_some()
         }
         fn frozen(&self) -> bool {
             self.frozen.load(Ordering::SeqCst)
@@ -935,26 +1082,83 @@ mod tests {
         host.sync(&[deck("a", "https://a.example/"), deck("b", "https://b.example/")], None);
         // not on air: input goes through, Interact cannot be turned on
         assert!(host.prepare_input("a", &click));
-        assert!(host.set_interact("a", true).unwrap_err().contains("on air"));
+        assert!(host.set_interact("a", true, "main").unwrap_err().contains("on air"));
         // on air, not frozen: refused until Interact is on
         host.sync(&[deck("a", "https://a.example/")], Some("a"));
         *deps.live.lock().unwrap() = Some("a".into());
         assert!(!host.prepare_input("a", &click));
-        host.set_interact("a", true).unwrap();
+        host.set_interact("a", true, "prepare-a").unwrap();
         assert!(host.prepare_input("a", &click));
-        host.set_interact("a", false).unwrap();
+        host.set_interact("a", false, "prepare-a").unwrap();
         assert!(!host.prepare_input("a", &click));
         // frozen: input is allowed without Interact
         deps.frozen.store(true, Ordering::SeqCst);
         assert!(host.prepare_input("a", &click));
         deps.frozen.store(false, Ordering::SeqCst);
+        // closing the owner window drops its Interact switch
+        host.set_interact("a", true, "prepare-a").unwrap();
+        assert!(host.interacting("a"));
+        host.release_interact_owner("prepare-a");
+        assert!(!host.interacting("a"));
         // the switch ends when the page leaves air
-        host.set_interact("a", true).unwrap();
+        host.set_interact("a", true, "main").unwrap();
         *deps.live.lock().unwrap() = None;
         host.sync(&[deck("a", "https://a.example/")], None);
         *deps.live.lock().unwrap() = Some("a".into());
         assert!(!host.interacting("a"));
-        assert!(host.set_interact("nope", false).is_err(), "no such page");
+        assert!(host.set_interact("nope", false, "main").is_err(), "no such page");
         assert_eq!(engine.inputs().len(), 3);
+    }
+
+    #[test]
+    fn sign_out_is_refused_while_a_web_page_is_on_air_and_reloads_when_off_air() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
+        host.frame_seen("a");
+        assert!(host.ready("a"));
+        *deps.live.lock().unwrap() = Some("a".into());
+        assert_eq!(host.sign_out_all().unwrap_err(), SIGN_OUT_LIVE);
+        assert!(host.ready("a"));
+        *deps.live.lock().unwrap() = None;
+        host.sign_out_all().unwrap();
+        assert!(!host.ready("a"));
+    }
+
+    #[test]
+    fn capture_ended_holds_only_the_page_on_air() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.capture_ended("a");
+        assert!(!deps.held.load(Ordering::SeqCst));
+        *deps.live.lock().unwrap() = Some("a".into());
+        host.capture_ended("a");
+        assert!(deps.held.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn held_acks_waits_for_every_role_and_times_out_when_missing() {
+        let acks = Arc::new(HeldAcks::new());
+        // An ack before wait does not count.
+        acks.ack("w", "hdmi");
+        assert!(!acks.wait("w", vec!["hdmi".into()], Duration::from_millis(40)));
+
+        let acks2 = Arc::clone(&acks);
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            acks2.ack("w", "hdmi");
+            acks2.ack("other", "omt");
+            acks2.ack("w", "prepare");
+            std::thread::sleep(Duration::from_millis(20));
+            acks2.ack("w", "omt");
+        });
+        assert!(acks.wait(
+            "w",
+            vec!["hdmi".into(), "omt".into()],
+            Duration::from_millis(500)
+        ));
+        t.join().unwrap();
     }
 }

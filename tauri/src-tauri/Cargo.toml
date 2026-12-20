@@ -39,6 +39,7 @@ audio-pipe-rs = { path = "../crates/audio-pipe-rs", default-features = false }
 park-rs = { path = "../crates/park-rs", default-features = false }
 popout-rs = { path = "../crates/popout-rs", default-features = false }
 web-rs = { path = "../crates/web-rs", default-features = false }
+web-host-rules-rs = { path = "../crates/web-host-rules-rs", default-features = false }
 tauri-plugin-global-shortcut = "2"
 libloading = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }

@@ -159,6 +159,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, debug: bool) -> NetH
         .unwrap_or_else(|_| NetSettings::from_settings(&json!({})));
     let canvas_state = Arc::clone(state);
     let rect_state = Arc::clone(state);
+    let status_state = Arc::clone(state);
     let status_app = app.clone();
     let (controller, handle, rx) = NetController::new(
         settings,
@@ -188,6 +189,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, debug: bool) -> NetH
                 NetId::Ndi => "ndi:status",
             };
             let _ = status_app.emit(channel, s.to_json());
+            crate::outputs_maybe_changed(&status_app, &status_state);
         }),
         Box::new(RealDeps {
             app: app.clone(),

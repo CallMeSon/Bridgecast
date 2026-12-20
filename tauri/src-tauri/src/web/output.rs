@@ -5,20 +5,24 @@
 use super::bridge::{BridgeEngine, BridgeOptions, HELPER_START_FAILED, find_exe};
 use super::engine::{FakeEngine, NavState, PageEngine};
 use super::supervisor::{Supervisor, SupervisorOptions};
-use super::{PageStatus, WebDeps, WebHost};
+use super::{HeldAcks, PageStatus, WebDeps, WebHost};
 use crate::slideshow::frames::FrameHub;
 use crate::state::AppState;
+use serde_json::json;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 /// How long a freshly opened page may take to deliver its first captured frame.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
+/// HOLD before navigating waits at most this long for the outputs to pause their stream.
+const HELD_ACK_TIMEOUT: Duration = Duration::from_millis(1000);
 
 struct RealDeps {
     app: AppHandle,
     state: Arc<Mutex<AppState>>,
     frames: Option<Arc<FrameHub>>,
+    held_acks: Arc<HeldAcks>,
     host: OnceLock<Weak<WebHost>>,
 }
 
@@ -49,6 +53,12 @@ impl WebDeps for RealDeps {
             .is_ok_and(|st| st.program["shown"]["web"]["deckId"].as_str() == Some(deck_id))
     }
 
+    fn any_web_live(&self) -> bool {
+        self.state
+            .lock()
+            .is_ok_and(|st| st.program["shown"]["web"].is_object())
+    }
+
     fn frozen(&self) -> bool {
         self.state
             .lock()
@@ -70,6 +80,16 @@ impl WebDeps for RealDeps {
             crate::emit_state_and_outputs(&self.app, &mut st, &prog, changed, new_owner)
         };
         crate::finish_reconcile(&self.app, out);
+    }
+
+    fn wait_held(&self, deck_id: &str) {
+        let (hdmi, omt) = self
+            .state
+            .lock()
+            .map_or((false, false), |st| crate::outputs_active(&st));
+        let roles = web_host_rules_rs::port::held_ack_roles(json!({ "hdmi": hdmi, "omt": omt }))
+            .unwrap_or_default();
+        self.held_acks.wait(deck_id, roles, HELD_ACK_TIMEOUT);
     }
 
     fn canvas(&self) -> (i64, i64) {
@@ -186,10 +206,15 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         });
         (sup, Some(frames))
     };
+    let held_acks = state
+        .lock()
+        .map(|st| Arc::clone(&st.web_held_acks))
+        .unwrap_or_else(|_| Arc::new(HeldAcks::new()));
     let deps = Arc::new(RealDeps {
         app: app.clone(),
         state: Arc::clone(state),
         frames: frames.clone(),
+        held_acks,
         host: OnceLock::new(),
     });
     let host = WebHost::new(deps.clone(), engine);

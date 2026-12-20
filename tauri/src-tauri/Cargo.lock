@@ -178,6 +178,7 @@ dependencies = [
  "update-rs",
  "uuid",
  "walk-rs",
+ "web-host-rules-rs",
  "web-rs",
  "windows",
 ]
@@ -4015,6 +4016,19 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "web-host-rules-rs"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

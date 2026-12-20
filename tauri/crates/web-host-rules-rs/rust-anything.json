@@ -1,0 +1,308 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/web/host-rules.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "web-host-rules-rs",
+  "exports": [
+    {
+      "name": "webDeckName",
+      "file": "src/main/web/host-rules.ts",
+      "line": 34,
+      "params": [
+        {
+          "name": "title",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mergeDisableFeatures",
+      "file": "src/main/web/host-rules.ts",
+      "line": 44,
+      "params": [
+        {
+          "name": "existing",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "feature",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isAppPageUrl",
+      "file": "src/main/web/host-rules.ts",
+      "line": 58,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "app",
+          "ts_type": "{ origin?: string; dev?: string }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "failLoadIsError",
+      "file": "src/main/web/host-rules.ts",
+      "line": 90,
+      "params": [
+        {
+          "name": "errorCode",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "isMainFrame",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "frameSenderAllowed",
+      "file": "src/main/web/host-rules.ts",
+      "line": 102,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "('hdmi' | 'omt' | 'operator' | 'prepare')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "outputsActive",
+          "ts_type": "{ hdmi: boolean; omt: boolean }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "updateCaptureWarnings",
+      "file": "src/main/web/host-rules.ts",
+      "line": 123,
+      "params": [
+        {
+          "name": "list",
+          "ts_type": "readonly WebCaptureWarning[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "output",
+          "ts_type": "'hdmi' | 'omt' | null",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "deckId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "failed",
+          "ts_type": "boolean",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "outputsActive",
+          "ts_type": "{ hdmi: boolean; omt: boolean }",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "kind",
+          "ts_type": "('web' | 'slides')",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "WebCaptureWarning[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "verificationWall",
+      "file": "src/main/web/host-rules.ts",
+      "line": 158,
+      "params": [
+        {
+          "name": "url",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "holdBeforeNavigate",
+      "file": "src/main/web/host-rules.ts",
+      "line": 175,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "{ live: boolean; frozen: boolean; held: boolean }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "prepareInputAllowed",
+      "file": "src/main/web/host-rules.ts",
+      "line": 183,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "('hdmi' | 'omt' | 'operator' | 'prepare')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "deckId",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "prepareDeck",
+          "ts_type": "string | null",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "heldAckRoles",
+      "file": "src/main/web/host-rules.ts",
+      "line": 192,
+      "params": [
+        {
+          "name": "outputsActive",
+          "ts_type": "{ hdmi: boolean; omt: boolean }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('hdmi' | 'omt' | 'operator' | 'prepare')[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "pageSizeWarning",
+      "file": "src/main/web/host-rules.ts",
+      "line": 236,
+      "params": [
+        {
+          "name": "actual",
+          "ts_type": "number[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "canvas",
+          "ts_type": "{ width: number; height: number }",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "HeldAcks",
+      "file": "src/main/web/host-rules.ts",
+      "line": 200,
+      "reason": "class: stateful timer class"
+    },
+    {
+      "name": "NavCoalescer",
+      "file": "src/main/web/host-rules.ts",
+      "line": 250,
+      "reason": "class: stateful timer class"
+    },
+    {
+      "name": "syncPlan",
+      "file": "src/main/web/host-rules.ts",
+      "line": 19,
+      "reason": "uses `Iterable`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    }
+  ],
+  "end_state": "replace"
+}

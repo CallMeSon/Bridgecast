@@ -84,6 +84,12 @@ pub struct AppState {
     pub web: Option<Arc<crate::web::WebHost>>,
     /// The captured helper windows of the web decks (a real page helper only).
     pub web_frames: Option<Arc<crate::slideshow::frames::FrameHub>>,
+    /// Waits for output windows to pause a live web page before navigation (`web:held`).
+    pub web_held_acks: Arc<crate::web::HeldAcks>,
+    /// Active capture warnings reported by HDMI/OMT output windows (`web:captureWarnings`).
+    pub web_capture_warnings: Vec<Value>,
+    /// Last broadcast `{ hdmi, omt }` active outputs pair (`web:outputs`).
+    pub last_web_outputs: Option<(bool, bool)>,
     /// Edit in PowerPoint and Revert; `None` = not started yet.
     pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
@@ -130,6 +136,9 @@ impl AppState {
             powerpoint: None,
             web: None,
             web_frames: None,
+            web_held_acks: Arc::new(crate::web::HeldAcks::new()),
+            web_capture_warnings: Vec::new(),
+            last_web_outputs: None,
             editor: None,
             updater: None,
             ppt: None,
