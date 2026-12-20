@@ -33,16 +33,9 @@ pub struct BridgeOptions {
     pub on_start_failure: Box<dyn Fn(&str) + Send + Sync>,
 }
 
-/// Where `web-bridge.exe` is: `resources/web-bridge/` packaged, the build output in development.
+/// Where `web-bridge.exe` is: the build output of the repository (the Tauri app ships no helpers
+/// yet, like `ppt-bridge.exe` and `key-bridge.exe`).
 pub fn find_exe() -> Option<PathBuf> {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let packaged = dir.join("resources").join("web-bridge").join("web-bridge.exe");
-        if packaged.exists() {
-            return Some(packaged);
-        }
-    }
     crate::ppt::find_helper_exe("web-bridge", "web-bridge.exe")
 }
 
