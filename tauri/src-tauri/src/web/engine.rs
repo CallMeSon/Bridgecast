@@ -159,6 +159,7 @@ impl FakeEngine {
         })
     }
 
+    #[cfg(test)]
     pub fn inputs(&self) -> Vec<(String, Value)> {
         self.inputs.lock().map(|i| i.clone()).unwrap_or_default()
     }
