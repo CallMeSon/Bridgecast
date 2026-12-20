@@ -164,6 +164,7 @@ dependencies = [
  "libloading",
  "omt-rs",
  "park-rs",
+ "placement-rs",
  "playback-rs",
  "popout-rs",
  "program-rs",
@@ -2474,6 +2475,18 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "placement-rs"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "playback-rs"

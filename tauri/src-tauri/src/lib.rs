@@ -1049,7 +1049,11 @@ async fn output_ready(
 }
 
 #[tauri::command]
-fn output_settled(_deck_id: String) {}
+fn output_settled(window: tauri::WebviewWindow, deck_id: String) {
+    if window_role(window.label()) == "hdmi" {
+        slideshow::stage::set_settled(Some(deck_id));
+    }
+}
 
 #[tauri::command]
 fn omt_get_status(st: State<'_, ManagedState>) -> Result<Value, String> {

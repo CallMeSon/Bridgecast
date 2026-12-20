@@ -1,0 +1,44 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/slideshow/placement.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "placement-rs",
+  "exports": [
+    {
+      "name": "nativeSource",
+      "file": "src/main/slideshow/placement.ts",
+      "line": 18,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ShowStage",
+      "file": "src/main/slideshow/placement.ts",
+      "line": 55,
+      "reason": "class: stateful timer and async host class"
+    },
+    {
+      "name": "raisedDeck",
+      "file": "src/main/slideshow/placement.ts",
+      "line": 30,
+      "reason": "takes or returns a function"
+    }
+  ],
+  "end_state": "replace"
+}
