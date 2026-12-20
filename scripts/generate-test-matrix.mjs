@@ -68,8 +68,9 @@ const SUITE_META = {
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
     electron: 'Pass (local Windows)',
-    tauri: 'Not moved',
-    missing: 'key-bridge.exe supervision, exclusive clicker hook, clicker settings & focus tracking'
+    tauri:
+      'Pass (23/23 ok, fake key hook and recorded shortcuts; the real key-bridge.exe answers ping in a Rust test)',
+    missing: '—'
   },
   'journey-show': {
     group: 'Local Windows (`test:e2e:all`, real media)',
@@ -131,7 +132,8 @@ const SUITE_META = {
     group: 'Blocked (#22)',
     electron: 'Pass (local Windows; #22 on Linux CI)',
     tauri: 'Flaky (passes in about 1 run in 3, same on main)',
-    missing: 'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port'
+    missing:
+      'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port'
   },
   mixer: {
     group: 'Blocked (#24)',
@@ -231,7 +233,14 @@ const AREA_TAURI_GAP = {
 }
 
 /** Moved suites that passed 100% on Tauri. */
-const TAURI_PASSING_SUITES = new Set(['smoke', 'settings', 'new-event', 'tour', 'network'])
+const TAURI_PASSING_SUITES = new Set([
+  'smoke',
+  'settings',
+  'new-event',
+  'tour',
+  'network',
+  'clicker'
+])
 
 function escCell(text) {
   return String(text ?? '')
@@ -421,6 +430,9 @@ out.push(
   '| `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |'
 )
 out.push(
+  '| `e2e/clicker.mjs` | Pass (23/23 ok) | **Pass (23/23 ok)** | Passed every check with the fake key hook and recorded shortcuts (nothing global is registered under test): keys claimed only in the background and on air, a press steps the Program, hook mode takes only the picked keys, chip click, missing helper falls back to shortcuts with the reason. The real `key-bridge.exe` starts, answers ping and ends in `cargo test -- --ignored` |'
+)
+out.push(
   '| `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |'
 )
 out.push(
@@ -439,7 +451,7 @@ out.push(
   '- **Explicit one-time copy from Electron:** `bridgecast-tauri.exe --copy-from-electron` (or Tauri command `data_copy_from_electron`) copies `events.json`, `settings.json`, `decks/`, `kv/`, and the 13 Electron UI `localStorage` keys strictly read-only into an empty Tauri folder. Refuses when source == destination, when Electron is running on the source folder, or when the Tauri folder already contains events or decks. Never writes into `%APPDATA%\\bridgecast`.'
 )
 out.push(
-  '- **Never two writers:** Tauri acquires an exclusive OS lock on `<data_root>/lockfile` (`FILE_SHARE_NONE | FILE_FLAG_DELETE_ON_CLOSE`, matching Chromium/Electron\'s `ProcessSingleton` lockfile) and checks `<data_root>/Local Storage/leveldb/LOCK` read-only. Verified in all three orders: Electron-first blocks Tauri with a clear error, Tauri-first blocks a second Tauri, and Tauri-first causes Electron\'s own `requestSingleInstanceLock()` to refuse opening a second writer without changing Electron.'
+  "- **Never two writers:** Tauri acquires an exclusive OS lock on `<data_root>/lockfile` (`FILE_SHARE_NONE | FILE_FLAG_DELETE_ON_CLOSE`, matching Chromium/Electron's `ProcessSingleton` lockfile) and checks `<data_root>/Local Storage/leveldb/LOCK` read-only. Verified in all three orders: Electron-first blocks Tauri with a clear error, Tauri-first blocks a second Tauri, and Tauri-first causes Electron's own `requestSingleInstanceLock()` to refuse opening a second writer without changing Electron."
 )
 out.push('')
 out.push('| Artifact written by Tauri | Known to Electron? | Compatibility note |')
@@ -451,7 +463,7 @@ out.push(
   '| `lockfile` (transient, deleted automatically on close) | Yes (same Chromium `ProcessSingleton` lockfile name) | Held only while running; removed by OS on clean exit or crash |'
 )
 out.push(
-  '| `webview2/` (WebView2 browser profile when `WEBVIEW2_USER_DATA_FOLDER` is unset) | Ignored by Electron | Parallel to Electron\'s own `Cache/`, `GPUCache/`, `Network/`, `Session Storage/` subdirectories |'
+  "| `webview2/` (WebView2 browser profile when `WEBVIEW2_USER_DATA_FOLDER` is unset) | Ignored by Electron | Parallel to Electron's own `Cache/`, `GPUCache/`, `Network/`, `Session Storage/` subdirectories |"
 )
 out.push(
   '| `tauri-imported-storage.json` (written only in Tauri folder by `--copy-from-electron`) | Ignored by Electron | Plain JSON map of the 13 UI `localStorage` keys imported read-only from Electron; never written into the Electron folder; one-time migration guard lives in WebView2 `localStorage` (`__bridgecast_tauri_ls_migrated`) rather than a file on disk |'
@@ -512,7 +524,9 @@ for (const { area, areaFile, rows } of areasData) {
 
 out.push('---')
 out.push('')
-out.push('## 3. Next for Phase 1 Step 3 (Network Output, Native Slideshow, Web Decks, Clicker & Remaining Suites)')
+out.push(
+  '## 3. Next for Phase 1 Step 3 (Network Output, Native Slideshow, Web Decks, Clicker & Remaining Suites)'
+)
 out.push('')
 out.push(
   'Phase 1 step 2 ported the pure core units (`canvas-rs`, `sections-rs`, `settings-rs`, `displays-rs`, `hdmi-plan-rs`), disk-backed events/library/settings (`events.json`, `decks/<id>/deck.json`, `settings.json`, `kv/`, lazy JPEG thumbnails, Electron `Local Storage` layout migration), HDMI display management (with crash-cover recovery and unplug/replug), and deck import (PDF, image, folder, video, PPTX). Four of the five moved suites (`smoke`, `settings`, `new-event`, `tour`) now pass 100% on Tauri.'
@@ -524,7 +538,7 @@ out.push(
   '1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.'
 )
 out.push(
-  '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`):** Supervise `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
+  '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
 )
 out.push(
   '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`):** Port `SlideShowManager`, `PowerPointEngine` (`ppt-bridge.exe` + WGC + named audio pipe), `FakeEngine` + `/e2e/engine-opens`, heartbeat/fallback, and `DeckEditor` (Edit in PowerPoint / Revert / pending edits). Unblocks `native.mjs`, `preview.mjs` (100% pass), and `journey-show.mjs`.'

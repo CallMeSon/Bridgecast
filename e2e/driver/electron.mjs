@@ -319,6 +319,16 @@ export async function launchElectronDriver(options = {}) {
       return app.evaluate((_e, k) => globalThis.__pptClicker.press(k), key)
     },
 
+    /** The clicker's status as the app computes it now. */
+    async getClickerStatus() {
+      return app.evaluate(() => globalThis.__pptClicker.status())
+    },
+
+    /** A key through the (fake) keyboard hook; false when the hook does not take it. */
+    async pressKeyHook(vk) {
+      return app.evaluate((_e, k) => globalThis.__pptKeyHook.press(k), vk)
+    },
+
     async installCrashWatcher(logFile) {
       await app.evaluate(({ app: electronApp }, lf) => {
         const nodeFs = process.mainModule?.require?.('node:fs') ?? null

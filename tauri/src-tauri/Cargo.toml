@@ -31,6 +31,8 @@ settings-rs = { path = "../crates/settings-rs", default-features = false }
 displays-rs = { path = "../crates/displays-rs", default-features = false }
 hdmi-plan-rs = { path = "../crates/hdmi-plan-rs", default-features = false }
 omt-rs = { path = "../crates/omt-rs", default-features = false }
+clicker-rs = { path = "../crates/clicker-rs", default-features = false }
+tauri-plugin-global-shortcut = "2"
 libloading = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 

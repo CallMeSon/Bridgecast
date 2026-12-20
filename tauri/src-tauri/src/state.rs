@@ -6,6 +6,7 @@ use crate::hdmi::HdmiManager;
 use crate::import::FakePptxImport;
 use crate::import::ImportJob;
 use crate::library::{Library, PageStaging, now_ms};
+use crate::clicker::ClickerHandle;
 use crate::net::controller::NetHandle;
 use crate::ppt::PptBridge;
 use crate::settings::SettingsStore;
@@ -70,6 +71,7 @@ pub struct AppState {
     pub web_url: String,
     pub control_port: u16,
     pub net: Option<NetHandle>,
+    pub clicker: Option<ClickerHandle>,
     pub ppt: Option<PptBridge>,
     pub ppt_status: Value,
     pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
@@ -106,6 +108,7 @@ impl AppState {
             web_url,
             control_port,
             net: None,
+            clicker: None,
             ppt: None,
             ppt_status: json!({
                 "decks": {},
@@ -568,21 +571,6 @@ impl AppState {
             }
         }
         changed.then(|| self.settings.get())
-    }
-
-    pub fn clicker_status(&self) -> Value {
-        let s = self.settings.get();
-        let on_air = self.program.get("shown").is_some_and(|v| !v.is_null());
-        json!({
-            "enabled": s.get("globalClicker").and_then(Value::as_bool).unwrap_or(true),
-            "active": false,
-            "failed": [],
-            "wayland": false,
-            "onAir": on_air,
-            "keys": s.get("clickerKeys").cloned().unwrap_or_else(|| json!(crate::settings::DEFAULT_CLICKER_KEYS)),
-            "mode": "exclusive",
-            "problem": null
-        })
     }
 
     pub fn session_payload(&self) -> Value {
