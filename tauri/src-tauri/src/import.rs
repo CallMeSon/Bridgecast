@@ -2,7 +2,7 @@
 //! PowerPoint files (via `scripts/export-pptx.ps1` or the `--features e2e` fake PPTX hook),
 //! and media deck validation (`decks:addMedia`).
 
-use crate::library::DeckSlideInput;
+use crate::library::{DeckSlideInput, ImportedDeck};
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -303,6 +303,27 @@ fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String
     Ok((name, width, height, slides, pdf, is_static, None))
 }
 
+/// PowerPoint runs one export at a time (imports and edits share this).
+static POWERPOINT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn export_pptx_one_at_a_time(file: &Path, out_dir: &Path) -> Result<PptxExport, String> {
+    let _turn = POWERPOINT.lock().unwrap_or_else(|e| e.into_inner());
+    export_pptx_windows(file, out_dir)
+}
+
+/// Exports a saved working copy (or the imported file, for Revert) again.
+pub fn export_for_edit(file: &Path, out_dir: &Path) -> Result<ImportedDeck, String> {
+    let (_name, width, height, slides, pdf_path, is_static, _) = export_pptx_one_at_a_time(file, out_dir)?;
+    Ok(ImportedDeck {
+        width,
+        height,
+        slides,
+        pdf_path,
+        is_static,
+        source_path: file.to_path_buf(),
+    })
+}
+
 const NO_SLIDES: &str = "No slides were exported. Make sure the file contains slides, then try again.";
 
 const VIDEO_CANNOT_PLAY: &str =
@@ -526,7 +547,7 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                     }
 
                     let (name, width, height, slides, pdf_path, is_static, warning) =
-                        export_pptx_windows(&job.path, &out_dir)?;
+                        export_pptx_one_at_a_time(&job.path, &out_dir)?;
                     emit_progress(90, "busy", None, None);
                     let playback = if is_static && pdf_path.is_some() {
                         "vector"

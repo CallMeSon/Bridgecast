@@ -55,9 +55,9 @@ const SUITE_META = {
   native: {
     group: 'CI gate',
     electron: 'Pass (CI)',
-    tauri: 'Pass (the Edit in PowerPoint block is skipped)',
+    tauri: 'Pass',
     missing:
-      'DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner)'
+      'Real run with PowerPoint (`e2e/native-real-engine.mjs`: the live picture, sound, and Edit in PowerPoint with a real save) is still to be done with the owner'
   },
   preview: {
     group: 'CI gate',
@@ -223,7 +223,7 @@ const AREA_TAURI_GAP = {
   sound:
     'Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending)',
   decks:
-    'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3)',
+    'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert (deck editor) in code and run over the in-memory engine, real PowerPoint save still to be checked',
   'web-decks':
     'Web deck add and address, ready gate, HOLD, zoom, history and helper restart run over a fake page helper; the real `web-bridge.exe` backend (supervisor, window capture, page sound pipe) is in code and unit tested against a stand-in helper, real run pending; Prepare window and interact pending (step 3)',
   events:
@@ -251,14 +251,7 @@ const TAURI_PASSING_SUITES = new Set([
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
 const TAURI_SKIPPED_CHECKS = {
-  popout: ['window colour is the main window page colour', 'Dock back puts Notes at its default place'],
-  native: [
-    'Edit in PowerPoint prepared the working copy',
-    'a save while live shows',
-    'the live deck still uses its old file',
-    'the pending edit is applied after the deck left air',
-    'original.pptx is never modified'
-  ]
+  popout: ['window colour is the main window page colour', 'Dock back puts Notes at its default place']
 }
 
 function escCell(text) {
@@ -449,7 +442,7 @@ out.push(
   '| `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events (the last check now polls the Preview radio, because the deck list of the opened event arrives a moment later on Tauri) |'
 )
 out.push(
-  '| `e2e/native.mjs` | Pass (all checks) | **Pass (53 ok, 1 skipped)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides. **Skipped: the Edit in PowerPoint block** (`TAURI_GAP [F-025/deck-editor]`: the deck editor is not ported) |'
+  '| `e2e/native.mjs` | Pass (all checks) | **Pass (61 ok)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides. Edit in PowerPoint with a pending save while live, applied when the deck leaves air, and Revert. |'
 )
 out.push(
   '| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on the install button takes the slide, skip survives a relaunch, manual check brings it back). The Tauri build has no real update engine: outside tests it reports `unsupported`, never checks, never touches the installed Electron app and publishes nothing |'
@@ -569,7 +562,7 @@ out.push(
   '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
 )
 out.push(
-  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Step 3 PR A added `PowerPointEngine` over `ppt-bridge.exe` (capture into the output layer, session volume, PCM pipe; real run with the owner still to do, `e2e/native-real-engine.mjs`). Left: show placement above the output and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.'
+  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Step 3 PR A added `PowerPointEngine` over `ppt-bridge.exe` (capture into the output layer, session volume, PCM pipe; real run with the owner still to do, `e2e/native-real-engine.mjs`). The deck editor (`slideshow/editor.rs`: Edit in PowerPoint, Revert, pending edits) is in too. Left: show placement above the output. Unblocks `native-real*.mjs` and `journey-show.mjs`.'
 )
 out.push(
   '4. **Web decks (`src/main/web/`, `src/shared/web.ts`) � PARTLY DONE in step 3 PR 6 (`src-tauri/src/web/`: add deck and address, ready gate and HOLD in `AppState`, status broadcast, helper restart and reopen, over a fake page helper; `web-bridge.mjs` passes on Tauri):** Left: `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, Next/Prev forwarded as a key, zoom/interact, snapshots, `web.mjs`.'

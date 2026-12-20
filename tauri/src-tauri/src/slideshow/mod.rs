@@ -5,6 +5,8 @@
 //! manager runs on its own short thread with a time limit, so a hung engine never blocks the
 //! manager. Results come back to the manager thread as messages.
 
+pub mod editor;
+pub mod editor_real;
 pub mod fake;
 pub mod frames;
 pub mod manager;

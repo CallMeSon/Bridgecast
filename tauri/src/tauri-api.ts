@@ -296,13 +296,14 @@ export function installTauriApi(): void {
           poster: bytesToBase64(payload.poster)
         }
       }),
-    editDeck: async () => undefined,
-    editDeckDone: async () => undefined,
-    applyDeckNow: async () => undefined,
-    revertDeck: async () => undefined,
-    isDeckEdited: async () => false,
-    onDeckPending: noopUnsub,
-    onDeckEditError: noopUnsub,
+    // Edit in PowerPoint: the LibreOffice confirmation is Linux only, so `confirmed` is not sent.
+    editDeck: (deckId) => invoke('deck_edit', { deckId }),
+    editDeckDone: (deckId) => invoke('deck_edit_done', { deckId }),
+    applyDeckNow: (deckId) => invoke('deck_apply_now', { deckId }),
+    revertDeck: (deckId) => invoke('deck_revert', { deckId }),
+    isDeckEdited: (deckId) => invoke('deck_is_edited', { deckId }),
+    onDeckPending: (cb) => subscribe('deck:pending', cb),
+    onDeckEditError: (cb) => subscribe('deck:editError', cb),
 
     // Updater
     getUpdateStatus: () => invoke('update_status'),

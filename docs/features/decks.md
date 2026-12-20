@@ -112,15 +112,17 @@
   - AC-025.2 Given a saved edit while the deck is live, the banner reads "Changes apply when this deck leaves air." and the live deck keeps its old source file. [auto: native › "a save while live shows "Changes apply when this deck leaves air.""]
   - AC-025.3 Given that pending edit and the deck leaves air, the saved version is applied to the deck's files and the banner goes away. [auto: native › "the pending edit is applied after the deck left air"]
   - AC-025.4 Given the pending banner, Apply now asks "Apply the changes now, while this deck is on air?" inline; only Apply now applies it, Cancel or Escape keeps waiting. [none]
-  - AC-025.5 Given Revert, the confirmation reads "Undo all edits and go back to the imported file?"; reverting re-exports original.* and drops the working copy, so a later save of it cannot undo the revert. [none]
+  - AC-025.5 Given Revert, the confirmation reads "Undo all edits and go back to the imported file?"; reverting re-exports original.* and drops the working copy, so a later save of it cannot undo the revert. [auto: native › "Revert puts the imported file back as the deck source"]
   - AC-025.6 Given original.*, edits and Revert never modify it. [auto: native › "original.pptx is never modified"]
   - AC-025.7 Given a save, the export starts 1000 ms after the last file change; a failed export shows "Your changes could not be loaded. The previous version is still used. Save the file again in PowerPoint." and the old files stay. [none]
   - AC-025.8 (Linux) Given Edit in LibreOffice, the warning "LibreOffice may change animations or layout when it saves a PowerPoint file. The client's original file is not changed." comes first and only the Edit in LibreOffice button continues. [none]
-- Code: src/main/slideshow/editor.ts, src/main/import/pptx.ts, scripts/export-pptx.ps1
+- Code: src/main/slideshow/editor.ts, src/main/import/pptx.ts, scripts/export-pptx.ps1, tauri/src-tauri/src/slideshow/editor.rs, tauri/src-tauri/src/slideshow/editor_real.rs
 - Tests:
   - src/main/slideshow/editor.test.ts
+  - tauri/src-tauri/src/slideshow/editor/tests.rs
   - e2e/native.mjs › "a save while live shows "Changes apply when this deck leaves air.""
   - e2e/native.mjs › "original.pptx is never modified"
+  - e2e/native.mjs › "Revert puts the imported file back as the deck source"
 - Manual: docs/test-checklist.md › "Putar PPT asli (native slideshow)"
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 

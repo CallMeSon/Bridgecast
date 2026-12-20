@@ -255,10 +255,122 @@ pub struct DeckSlideInput {
     pub hidden: bool,
 }
 
+/// A PowerPoint file exported again (PNGs, notes, clicks, optional PDF) for `replace`.
+#[derive(Debug)]
+pub struct ImportedDeck {
+    pub width: i64,
+    pub height: i64,
+    pub slides: Vec<DeckSlideInput>,
+    pub pdf_path: Option<PathBuf>,
+    pub is_static: bool,
+    /// The PowerPoint file the slides came from; it becomes the deck's `source.*`.
+    pub source_path: PathBuf,
+}
+
+/// The PowerPoint file kinds a deck keeps as `original.*`, `source.*` and `edit.*`.
+const POWERPOINT_EXTS: [&str; 3] = [".pptx", ".ppt", ".odp"];
+
+/// Files of a deck folder that a replacement swaps out: slide PNGs and MP4s, `source.*`, `thumbs`.
+fn is_replaced_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    let numbered = b.len() == 7
+        && b[..3].iter().all(u8::is_ascii_digit)
+        && matches!(&name[3..], ".png" | ".mp4");
+    numbered || name.starts_with("source.") || name == "thumbs"
+}
+
+/// Same length and same bytes, read in pieces (a PowerPoint file may be hundreds of MB).
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::io::Read;
+    fn fill(f: &mut fs::File, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut n = 0;
+        while n < buf.len() {
+            let k = f.read(&mut buf[n..])?;
+            if k == 0 {
+                break;
+            }
+            n += k;
+        }
+        Ok(n)
+    }
+    let (Ok(mut fa), Ok(mut fb)) = (fs::File::open(a), fs::File::open(b)) else {
+        return false;
+    };
+    let (mut pa, mut pb) = (vec![0u8; 1 << 16], vec![0u8; 1 << 16]);
+    loop {
+        let (Ok(na), Ok(nb)) = (fill(&mut fa, &mut pa), fill(&mut fb, &mut pb)) else {
+            return false;
+        };
+        if na != nb || pa[..na] != pb[..nb] {
+            return false;
+        }
+        if na == 0 {
+            return true;
+        }
+    }
+}
+
+/// New files of a deck built next to it (`.new-<tag>`), not yet swapped in. Dropping it removes them.
+#[derive(Debug)]
+pub struct StagedReplacement {
+    stage: PathBuf,
+    slides: Vec<Value>,
+}
+
+impl Drop for StagedReplacement {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.stage);
+    }
+}
+
+/// Copies the new slides, `source.*` and `source.pdf` into a staging folder inside `dir`.
+/// Needs no library lock: only the swap (`Library::install_replacement`) does.
+pub fn stage_replacement(dir: &Path, imported: &ImportedDeck) -> Result<StagedReplacement, String> {
+    if imported.slides.is_empty() {
+        return Err("The new version has no slides. Save the file with at least one slide.".into());
+    }
+    let ext = imported
+        .source_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| format!(".{}", e.to_ascii_lowercase()))
+        .unwrap_or_default();
+    if !POWERPOINT_EXTS.contains(&ext.as_str()) {
+        return Err("The new version is not a PowerPoint file. Save it as PPTX or PPT.".into());
+    }
+    let stage = dir.join(format!(".new-{}", Uuid::new_v4()));
+    fs::create_dir(&stage).map_err(|e| e.to_string())?;
+    let mut staged = StagedReplacement {
+        stage: stage.clone(),
+        slides: Vec::new(),
+    };
+    for (i, s) in imported.slides.iter().enumerate() {
+        let file = slide_name(i, "png");
+        fs::copy(&s.png_path, stage.join(&file)).map_err(|e| e.to_string())?;
+        let mut meta = Map::new();
+        meta.insert("file".into(), Value::String(file));
+        meta.insert("notes".into(), Value::String(s.notes.clone()));
+        if let Some(c) = s.clicks.filter(|&c| c > 0) {
+            meta.insert("clicks".into(), json!(c));
+        }
+        if s.hidden {
+            meta.insert("hidden".into(), Value::Bool(true));
+        }
+        staged.slides.push(Value::Object(meta));
+    }
+    fs::copy(&imported.source_path, stage.join(format!("source{ext}"))).map_err(|e| e.to_string())?;
+    if let Some(pdf) = imported.pdf_path.as_ref().filter(|p| p.is_file()) {
+        fs::copy(pdf, stage.join("source.pdf")).map_err(|e| e.to_string())?;
+    }
+    Ok(staged)
+}
+
 pub struct Library {
     root: PathBuf,
     events: Vec<Value>,
     deck_cache: HashMap<String, Value>,
+    /// Decks whose old edit.* could not be deleted (still open in PowerPoint); see `discard_edit`.
+    stale_edits: HashSet<String>,
 }
 
 impl Library {
@@ -269,6 +381,7 @@ impl Library {
             root,
             events,
             deck_cache: HashMap::new(),
+            stale_edits: HashSet::new(),
         })
     }
 
@@ -1586,6 +1699,228 @@ impl Library {
         self.write_deck(&deck)?;
         Ok(deck)
     }
+
+    /// The PowerPoint file `base.<ext>` in the deck folder (`original`, `source` or `edit`), if any.
+    fn deck_file(&self, deck_id: &str, base: &str) -> Option<PathBuf> {
+        let dir = self.deck_dir(deck_id).ok()?;
+        POWERPOINT_EXTS
+            .iter()
+            .map(|ext| dir.join(format!("{base}{ext}")))
+            .find(|f| f.exists())
+    }
+
+    /// The deck's file differs from the imported one (it was edited in PowerPoint).
+    pub fn is_edited(&self, deck_id: &str) -> bool {
+        let Some(original) = self.deck_file(deck_id, "original") else {
+            return false;
+        };
+        let Some(dir) = original.parent() else {
+            return false;
+        };
+        let ext = original.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let source = dir.join(format!("source.{ext}"));
+        !source.exists() || !same_file(&original, &source)
+    }
+
+    /// Path of the imported file (`original.*`, never changed), to import again as the deck's new
+    /// version. The copy over `source.*` happens in `install_replacement` when that import
+    /// succeeds, so a failed import keeps the edited version with matching slides.
+    pub fn revert_deck(&self, deck_id: &str) -> Result<PathBuf, String> {
+        let original = self.deck_file(deck_id, "original").ok_or_else(|| {
+            "The imported file of this deck was not found. Import the deck again.".to_string()
+        })?;
+        if !self.is_edited(deck_id) {
+            return Err("This deck has not been edited, so there is nothing to undo.".into());
+        }
+        Ok(original)
+    }
+
+    fn stale_marker(&self, deck_id: &str) -> Result<PathBuf, String> {
+        Ok(self.deck_dir(deck_id)?.join("edit.stale"))
+    }
+
+    /// The working copy holds edits that were discarded but could not be deleted.
+    fn is_edit_stale(&self, deck_id: &str) -> bool {
+        self.stale_edits.contains(deck_id)
+            || self.stale_marker(deck_id).is_ok_and(|m| m.exists())
+    }
+
+    fn clear_edit_stale(&mut self, deck_id: &str) {
+        self.stale_edits.remove(deck_id);
+        if let Ok(m) = self.stale_marker(deck_id) {
+            let _ = fs::remove_file(m);
+        }
+    }
+
+    /// Prepares the working copy `edit.<ext>` from `source.<ext>`. An earlier working copy that
+    /// holds changes is kept (`fresh: false`), so unsaved work from a former session is not lost.
+    pub fn begin_edit(&mut self, deck_id: &str) -> Result<(PathBuf, bool), String> {
+        let source = self.source_file_path(deck_id)?;
+        let ext = source
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| format!(".{e}"))
+            .unwrap_or_default();
+        let dir = self.deck_dir(deck_id)?;
+        let file = dir.join(format!("edit{ext}"));
+        for other in POWERPOINT_EXTS.iter().filter(|o| **o != ext) {
+            let _ = fs::remove_file(dir.join(format!("edit{other}")));
+        }
+        let stale = self.is_edit_stale(deck_id);
+        if !stale && file.exists() {
+            return Ok((file, false));
+        }
+        // A stale copy (old edits that could not be deleted) is overwritten from the file in use.
+        if fs::copy(&source, &file).is_err() {
+            if stale {
+                return Err(
+                    "Close the PowerPoint window that has the old edit open, then try again.".into(),
+                );
+            }
+            let _ = fs::remove_file(&file);
+            return Err(
+                "The working copy could not be prepared. Close the deck in PowerPoint, then try again."
+                    .into(),
+            );
+        }
+        self.clear_edit_stale(deck_id);
+        Ok((file, true))
+    }
+
+    /// The working copy exists and differs from the file in use.
+    pub fn edit_changed(&self, deck_id: &str) -> bool {
+        let Some(edit) = self.deck_file(deck_id, "edit") else {
+            return false;
+        };
+        if self.is_edit_stale(deck_id) {
+            return false;
+        }
+        self.source_file_path(deck_id)
+            .is_ok_and(|source| !same_file(&edit, &source))
+    }
+
+    /// Removes the working copy. A copy PowerPoint still holds open cannot be deleted: the deck is
+    /// then marked stale (in memory and in `edit.stale`, which survives a restart and goes with the
+    /// deck folder), so the next `begin_edit` overwrites it instead of showing discarded edits again.
+    pub fn discard_edit(&mut self, deck_id: &str) {
+        let Ok(dir) = self.deck_dir(deck_id) else {
+            return;
+        };
+        let mut failed = false;
+        for ext in POWERPOINT_EXTS {
+            let f = dir.join(format!("edit{ext}"));
+            if f.exists() && fs::remove_file(&f).is_err() {
+                failed = true; // still open in PowerPoint
+            }
+        }
+        if !failed {
+            self.clear_edit_stale(deck_id);
+            return;
+        }
+        self.stale_edits.insert(deck_id.to_string());
+        if let Ok(m) = self.stale_marker(deck_id) {
+            let _ = fs::write(m, "stale");
+        }
+    }
+
+    /// The folder of a PowerPoint deck whose files may be replaced.
+    pub fn replace_dir(&mut self, deck_id: &str) -> Result<PathBuf, String> {
+        let deck = self.read_deck(deck_id)?;
+        if deck.get("source").and_then(Value::as_str) != Some("pptx") {
+            return Err("Only a PowerPoint deck can be replaced from a PowerPoint file.".into());
+        }
+        self.deck_dir(deck_id)
+    }
+
+    /// Swaps a staged version in: slides (PNGs, notes, clicks, hidden), `source.*` and
+    /// `source.pdf` replace the deck's; name, fit, audio and `original.*` stay. If anything fails
+    /// the old files and `deck.json` are put back, so the deck is never half replaced. Playback
+    /// stays, except `vector` becomes `native` when the new version is not static. Only renames
+    /// and one `deck.json` write happen here, so the caller may hold its lock around it.
+    pub fn install_replacement(
+        &mut self,
+        deck_id: &str,
+        staged: StagedReplacement,
+        imported: &ImportedDeck,
+    ) -> Result<Value, String> {
+        let dir = self.replace_dir(deck_id)?;
+        let current = self.read_deck(deck_id)?;
+        let mut deck = current.clone();
+        {
+            let Some(obj) = deck.as_object_mut() else {
+                return Err("Deck not found. Reload the deck list, or import the deck again.".into());
+            };
+            obj.insert("width".into(), json!(imported.width));
+            obj.insert("height".into(), json!(imported.height));
+            obj.insert("slides".into(), Value::Array(staged.slides.clone()));
+            obj.remove("playback");
+            obj.remove("importStatic");
+            obj.insert("importStatic".into(), Value::Bool(imported.is_static));
+            if let Some(pb) = current.get("playback").and_then(Value::as_str) {
+                // Only the import default (a static deck imported as vector) follows the deck to
+                // native once it has animation; a mode the operator chose stays as it is.
+                let default_vector =
+                    pb == "vector" && current.get("importStatic") == Some(&Value::Bool(true));
+                let next = if default_vector && !imported.is_static { "native" } else { pb };
+                obj.insert("playback".into(), Value::String(next.to_string()));
+            }
+        }
+        let backup = dir.join(format!(".old-{}", Uuid::new_v4()));
+        let mut keep_backup = false;
+        let res = (|| -> Result<(), String> {
+            let old: Vec<String> = fs::read_dir(&dir)
+                .map_err(|e| e.to_string())?
+                .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .filter(|n| is_replaced_name(n))
+                .collect();
+            fs::create_dir(&backup).map_err(|e| e.to_string())?;
+            let mut moved: Vec<String> = Vec::new();
+            let mut placed: Vec<String> = Vec::new();
+            let swap = (|| -> Result<(), String> {
+                for n in &old {
+                    fs::rename(dir.join(n), backup.join(n)).map_err(|e| e.to_string())?;
+                    moved.push(n.clone());
+                }
+                for entry in fs::read_dir(&staged.stage).map_err(|e| e.to_string())? {
+                    let n = entry.map_err(|e| e.to_string())?.file_name();
+                    fs::rename(staged.stage.join(&n), dir.join(&n)).map_err(|e| e.to_string())?;
+                    placed.push(n.to_string_lossy().into_owned());
+                }
+                self.write_deck(&deck)
+            })();
+            if let Err(err) = swap {
+                for n in &placed {
+                    let p = dir.join(n);
+                    let _ = if p.is_dir() { fs::remove_dir_all(&p) } else { fs::remove_file(&p) };
+                }
+                for n in &moved {
+                    if fs::rename(backup.join(n), dir.join(n)).is_err() {
+                        keep_backup = true; // never delete the only copy of a file
+                    }
+                }
+                return Err(err);
+            }
+            Ok(())
+        })();
+        if !keep_backup {
+            let _ = fs::remove_dir_all(&backup);
+        }
+        res?;
+        let thumbs: Vec<(PathBuf, PathBuf)> = staged
+            .slides
+            .iter()
+            .filter_map(|s| s.get("file").and_then(Value::as_str))
+            .map(|f| (dir.join(f), dir.join("thumbs").join(thumb_file_name(f))))
+            .collect();
+        std::thread::spawn(move || {
+            for (src, dst) in thumbs {
+                if !dst.exists() && src.exists() {
+                    let _ = write_thumbnail(&src, &dst);
+                }
+            }
+        });
+        Ok(deck)
+    }
 }
 
 #[cfg(test)]
@@ -1647,5 +1982,281 @@ mod tests {
         assert_eq!(decks[0]["audio"]["volume"], json!(400));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A PowerPoint deck of two slides whose imported file holds `v1`.
+    fn pptx_deck(dir: &Path) -> (Library, String, PathBuf) {
+        let mut lib = Library::new(dir.to_path_buf()).unwrap();
+        let ev = lib.create_event("Gala", 1, None).unwrap();
+        let ev_id = ev["id"].as_str().unwrap().to_string();
+        let work = dir.join("in");
+        fs::create_dir_all(&work).unwrap();
+        let slide = |n: &str| DeckSlideInput {
+            png_path: {
+                let p = work.join(n);
+                fs::write(&p, n).unwrap();
+                p
+            },
+            notes: format!("note {n}"),
+            video_path: None,
+            clicks: None,
+            hidden: false,
+        };
+        let src = work.join("deck.pptx");
+        fs::write(&src, "v1").unwrap();
+        let deck = lib
+            .add_deck(
+                &ev_id,
+                "Deck",
+                "pptx",
+                1920,
+                1080,
+                &[slide("a.png"), slide("b.png")],
+                Some(&src),
+                None,
+                Some("native"),
+                Some(false),
+            )
+            .unwrap();
+        let id = deck["id"].as_str().unwrap().to_string();
+        let deck_dir = dir.join("decks").join(&id);
+        (lib, id, deck_dir)
+    }
+
+    fn imported(dir: &Path, text: &str, slides: usize, is_static: bool) -> ImportedDeck {
+        let out = dir.join(format!("out-{}", Uuid::new_v4()));
+        fs::create_dir_all(&out).unwrap();
+        let src = out.join("edit.pptx");
+        fs::write(&src, text).unwrap();
+        ImportedDeck {
+            width: 1280,
+            height: 720,
+            slides: (0..slides)
+                .map(|i| {
+                    let png = out.join(format!("s{i}.png"));
+                    fs::write(&png, format!("{text}-{i}")).unwrap();
+                    DeckSlideInput {
+                        png_path: png,
+                        notes: format!("{text} note {i}"),
+                        video_path: None,
+                        clicks: (i == 0).then_some(2),
+                        hidden: i == 1,
+                    }
+                })
+                .collect(),
+            pdf_path: None,
+            is_static,
+            source_path: src,
+        }
+    }
+
+    fn tmp(prefix: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("{prefix}-{}", Uuid::new_v4()));
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn is_edited_is_false_until_source_differs_from_original() {
+        let root = tmp("bc-lib-edited");
+        let (lib, id, dir) = pptx_deck(&root);
+        assert!(!lib.is_edited(&id));
+        assert!(lib.revert_deck(&id).unwrap_err().contains("not been edited"));
+        fs::write(dir.join("source.pptx"), "v2").unwrap();
+        assert!(lib.is_edited(&id));
+        assert_eq!(lib.revert_deck(&id).unwrap(), dir.join("original.pptx"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn begin_edit_copies_source_reuses_unsaved_changes_and_discard_removes_it() {
+        let root = tmp("bc-lib-begin");
+        let (mut lib, id, dir) = pptx_deck(&root);
+        let (file, fresh) = lib.begin_edit(&id).unwrap();
+        assert_eq!((file.clone(), fresh), (dir.join("edit.pptx"), true));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "v1");
+        assert!(!lib.edit_changed(&id));
+        fs::write(&file, "v1 plus").unwrap();
+        assert!(lib.edit_changed(&id));
+        assert_eq!(lib.begin_edit(&id).unwrap(), (file.clone(), false));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "v1 plus");
+        lib.discard_edit(&id);
+        assert!(!file.exists());
+        assert!(!lib.edit_changed(&id));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A copy PowerPoint still holds open cannot be deleted: the next begin_edit starts again from source.
+    #[cfg(windows)]
+    #[test]
+    fn an_edit_that_cannot_be_deleted_is_stale_and_overwritten_next_time() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tmp("bc-lib-stale");
+        let (mut lib, id, dir) = pptx_deck(&root);
+        let (file, _) = lib.begin_edit(&id).unwrap();
+        fs::write(&file, "old edits").unwrap();
+        // share mode READ only: Windows refuses to delete the file while this handle lives
+        let held = fs::OpenOptions::new().read(true).share_mode(1).open(&file).unwrap();
+        lib.discard_edit(&id);
+        assert!(file.exists());
+        assert!(dir.join("edit.stale").exists());
+        assert!(!lib.edit_changed(&id), "stale edits are never exported again");
+        // the window is still open: the copy cannot be overwritten either
+        assert_eq!(
+            lib.begin_edit(&id).unwrap_err(),
+            "Close the PowerPoint window that has the old edit open, then try again."
+        );
+        drop(held);
+        // a restarted app finds the marker on disk
+        let mut restarted = Library::new(root.clone()).unwrap();
+        let (again, fresh) = restarted.begin_edit(&id).unwrap();
+        assert!(fresh);
+        assert_eq!(fs::read_to_string(&again).unwrap(), "v1");
+        assert!(!dir.join("edit.stale").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn replace_swaps_slides_and_source_and_keeps_name_audio_and_original() {
+        let root = tmp("bc-lib-replace");
+        let (mut lib, id, dir) = pptx_deck(&root);
+        let ev_id = lib.event_of_deck(&id).unwrap();
+        lib.rename_deck(&ev_id, &id, "Renamed").unwrap();
+        lib.set_deck_audio(&ev_id, &id, &json!({ "volume": 400, "muted": false })).unwrap();
+        let new = imported(&root, "v2", 3, false);
+        let staged = stage_replacement(&lib.replace_dir(&id).unwrap(), &new).unwrap();
+        let deck = lib.install_replacement(&id, staged, &new).unwrap();
+        assert_eq!(deck["name"], json!("Renamed"));
+        assert_eq!(deck["audio"]["volume"], json!(400));
+        assert_eq!(deck["width"], json!(1280));
+        let slides = deck["slides"].as_array().unwrap();
+        assert_eq!(slides.len(), 3);
+        assert_eq!(slides[0]["clicks"], json!(2));
+        assert_eq!(slides[1]["hidden"], json!(true));
+        assert_eq!(slides[2]["notes"], json!("v2 note 2"));
+        assert_eq!(fs::read_to_string(dir.join("003.png")).unwrap(), "v2-2");
+        assert_eq!(fs::read_to_string(dir.join("source.pptx")).unwrap(), "v2");
+        assert_eq!(fs::read_to_string(dir.join("original.pptx")).unwrap(), "v1");
+        assert_eq!(deck["playback"], json!("native"));
+        // no staging or backup folder is left
+        let left: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.starts_with(".new-") || n.starts_with(".old-"))
+            .collect();
+        assert!(left.is_empty(), "{left:?}");
+        assert_eq!(lib.get_deck(&id).unwrap()["slides"].as_array().unwrap().len(), 3);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn replace_drops_slides_the_new_version_no_longer_has() {
+        let root = tmp("bc-lib-fewer");
+        let (mut lib, id, dir) = pptx_deck(&root);
+        let new = imported(&root, "v2", 1, false);
+        let staged = stage_replacement(&lib.replace_dir(&id).unwrap(), &new).unwrap();
+        lib.install_replacement(&id, staged, &new).unwrap();
+        assert!(dir.join("001.png").exists());
+        assert!(!dir.join("002.png").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_static_deck_imported_as_vector_follows_the_new_version_to_native() {
+        let root = tmp("bc-lib-vector");
+        let (mut lib, id, _dir) = pptx_deck(&root);
+        let ev_id = lib.event_of_deck(&id).unwrap();
+        // the import default: static and vector
+        let mut deck = lib.get_deck(&id).unwrap();
+        deck["playback"] = json!("vector");
+        deck["importStatic"] = json!(true);
+        lib.write_deck(&deck).unwrap();
+        let _ = ev_id;
+        let new = imported(&root, "v2", 1, false);
+        let staged = stage_replacement(&lib.replace_dir(&id).unwrap(), &new).unwrap();
+        let deck = lib.install_replacement(&id, staged, &new).unwrap();
+        assert_eq!(deck["playback"], json!("native"));
+        assert_eq!(deck["importStatic"], json!(false));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_mode_the_operator_chose_stays_after_a_replacement() {
+        let root = tmp("bc-lib-images");
+        let (mut lib, id, _dir) = pptx_deck(&root);
+        let mut deck = lib.get_deck(&id).unwrap();
+        deck["playback"] = json!("images");
+        lib.write_deck(&deck).unwrap();
+        let new = imported(&root, "v2", 1, false);
+        let staged = stage_replacement(&lib.replace_dir(&id).unwrap(), &new).unwrap();
+        assert_eq!(lib.install_replacement(&id, staged, &new).unwrap()["playback"], json!("images"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_new_version_without_slides_or_a_powerpoint_file_is_refused_and_nothing_changes() {
+        let root = tmp("bc-lib-refuse");
+        let (mut lib, id, dir) = pptx_deck(&root);
+        let dir_of = lib.replace_dir(&id).unwrap();
+        let empty = imported(&root, "v2", 0, false);
+        assert!(stage_replacement(&dir_of, &empty).unwrap_err().contains("no slides"));
+        let mut odd = imported(&root, "v2", 1, false);
+        let txt = odd.source_path.with_file_name("edit.txt");
+        fs::write(&txt, "x").unwrap();
+        odd.source_path = txt;
+        assert!(stage_replacement(&dir_of, &odd).unwrap_err().contains("not a PowerPoint file"));
+        assert_eq!(fs::read_to_string(dir.join("source.pptx")).unwrap(), "v1");
+        assert_eq!(lib.get_deck(&id).unwrap()["slides"].as_array().unwrap().len(), 2);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_failing_swap_puts_the_old_files_back() {
+        let root = tmp("bc-lib-rollback");
+        let (mut lib, id, dir) = pptx_deck(&root);
+        let new = imported(&root, "v2", 3, false);
+        let staged = stage_replacement(&lib.replace_dir(&id).unwrap(), &new).unwrap();
+        // a folder where deck.json belongs makes the final write fail after the files moved
+        fs::remove_file(dir.join("deck.json")).unwrap();
+        fs::create_dir(dir.join("deck.json")).unwrap();
+        assert!(lib.install_replacement(&id, staged, &new).is_err());
+        fs::remove_dir(dir.join("deck.json")).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("source.pptx")).unwrap(), "v1");
+        assert_eq!(fs::read_to_string(dir.join("001.png")).unwrap(), "a.png");
+        assert!(!dir.join("003.png").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_a_powerpoint_deck_can_be_replaced() {
+        let root = tmp("bc-lib-notppt");
+        let mut lib = Library::new(root.clone()).unwrap();
+        let ev = lib.create_event("E", 1, None).unwrap();
+        let deck = lib
+            .add_rendered_deck(ev["id"].as_str().unwrap(), "P", "pdf", 1, 1, vec![vec![1]], None, &[], None)
+            .unwrap();
+        assert!(
+            lib.replace_dir(deck["id"].as_str().unwrap())
+                .unwrap_err()
+                .contains("Only a PowerPoint deck")
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn same_file_compares_bytes_across_buffer_sizes() {
+        let d = tmp("bc-same");
+        let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
+        fs::write(d.join("a"), &big).unwrap();
+        fs::write(d.join("b"), &big).unwrap();
+        assert!(same_file(&d.join("a"), &d.join("b")));
+        let mut other = big.clone();
+        *other.last_mut().unwrap() ^= 1;
+        fs::write(d.join("c"), &other).unwrap();
+        assert!(!same_file(&d.join("a"), &d.join("c")), "a difference in the last byte");
+        fs::write(d.join("d"), &big[..big.len() - 1]).unwrap();
+        assert!(!same_file(&d.join("a"), &d.join("d")), "a shorter file");
+        assert!(!same_file(&d.join("a"), &d.join("missing")));
+        let _ = fs::remove_dir_all(&d);
     }
 }

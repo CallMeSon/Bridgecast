@@ -21,7 +21,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import * as zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { getBackend, launchApp } from './driver/index.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { evidenceRecorderSrc, formatBlackFrameEvidence } from './frames.mjs'
 
@@ -38,8 +38,6 @@ function check(cond, msg) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const HDMI_TITLE = 'Bridgecast HDMI'
-/** Edit in PowerPoint (the deck editor) runs on Electron; on Tauri it is not ported yet. */
-const EDITOR_PORTED = getBackend() !== 'tauri'
 const PROBE_ID = 515151
 
 // ---------------------------------------------------------------- fixtures on disk
@@ -388,38 +386,52 @@ async function main() {
     check(top(h).kind === 'stream', 'the output layer is the slide show stream again')
     await waitEngine(win, ids.native, 'ready')
 
-    if (EDITOR_PORTED) {
-      // ---- Edit in PowerPoint while the deck is live: the saved edit stays pending
-      await win.evaluate((d) => window.api.editDeck(d), ids.native)
-      const edit = path.join(fx.dir(ids.native), 'edit.pptx')
-      check(fs.existsSync(edit), 'Edit in PowerPoint prepared the working copy edit.pptx')
-      fs.writeFileSync(edit, 'v2 edited')
-      await win.getByText('Changes apply when this deck leaves air.').waitFor({ timeout: 15_000 })
-      check(true, 'a save while live shows "Changes apply when this deck leaves air."')
-      check(
-        fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8') === 'v1',
-        'the live deck still uses its old file while the edit is pending'
-      )
-      // The deck leaves air: the pending version is applied.
-      await dispatch(win, { type: 'selectDeck', deckId: ids.native2 })
-      await win
-        .getByText('Changes apply when this deck leaves air.')
-        .waitFor({ state: 'detached', timeout: 15_000 })
-      await until(
-        async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
-        (t) => t === 'v2 edited',
-        'the edit is applied once the deck left air',
-        15_000
-      )
-      check(true, 'the pending edit is applied after the deck left air')
-      check(
-        fs.readFileSync(path.join(fx.dir(ids.native), 'original.pptx'), 'utf8') === 'v1',
-        'original.pptx is never modified'
-      )
-      await win.evaluate((d) => window.api.editDeckDone(d), ids.native)
-    } else {
-      console.log('skip - Edit in PowerPoint (TAURI_GAP [F-025/deck-editor]: the deck editor is not ported yet)')
-    }
+    // ---- Edit in PowerPoint while the deck is live: the saved edit stays pending
+    await win.evaluate((d) => window.api.editDeck(d), ids.native)
+    const edit = path.join(fx.dir(ids.native), 'edit.pptx')
+    check(fs.existsSync(edit), 'Edit in PowerPoint prepared the working copy edit.pptx')
+    fs.writeFileSync(edit, 'v2 edited')
+    await win.getByText('Changes apply when this deck leaves air.').waitFor({ timeout: 15_000 })
+    check(true, 'a save while live shows "Changes apply when this deck leaves air."')
+    check(
+      fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8') === 'v1',
+      'the live deck still uses its old file while the edit is pending'
+    )
+    // The deck leaves air: the pending version is applied.
+    await dispatch(win, { type: 'selectDeck', deckId: ids.native2 })
+    await win
+      .getByText('Changes apply when this deck leaves air.')
+      .waitFor({ state: 'detached', timeout: 15_000 })
+    await until(
+      async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
+      (t) => t === 'v2 edited',
+      'the edit is applied once the deck left air',
+      15_000
+    )
+    check(true, 'the pending edit is applied after the deck left air')
+    check(
+      fs.readFileSync(path.join(fx.dir(ids.native), 'original.pptx'), 'utf8') === 'v1',
+      'original.pptx is never modified'
+    )
+    await win.evaluate((d) => window.api.editDeckDone(d), ids.native)
+    check(
+      (await win.evaluate((d) => window.api.isDeckEdited(d), ids.native)) === true,
+      'a deck whose file was edited counts as edited'
+    )
+    // ---- Revert goes back to the imported file; the deck is off air, so it is applied at once
+    await win.evaluate((d) => window.api.revertDeck(d), ids.native)
+    await until(
+      async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
+      (t) => t === 'v1',
+      'Revert puts the imported file back',
+      15_000
+    )
+    check(true, 'Revert puts the imported file back as the deck source')
+    check(
+      (await win.evaluate((d) => window.api.isDeckEdited(d), ids.native)) === false &&
+        !fs.existsSync(path.join(fx.dir(ids.native), 'edit.pptx')),
+      'after Revert the deck is no longer edited and the working copy is gone'
+    )
 
     // ---- a PDF (vector) deck renders a <canvas> layer
     st = await dispatch(win, { type: 'selectDeck', deckId: ids.vector })
