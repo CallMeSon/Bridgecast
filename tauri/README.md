@@ -34,9 +34,16 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   picture of both apps off-screen), `updater.rs` (the update state machine; only a fake engine exists,
   so outside tests the app reports `unsupported` and never checks or installs anything),
   `web/` (web decks: the operator rules of `WebHost` (page per deck of the open event, ready
-  gate, HOLD, status broadcast, helper restart and reopen at the last address), the web gate in
-  `AppState`; only a fake page helper exists, under test, so outside tests a web deck never
-  becomes ready and never goes on air), `popout.rs` (pop-out windows: only `/popout.html` may open, from `window.open` of the operator
+  gate, HOLD, status broadcast, zoom, history, helper restart and reopen at the last address)
+  over a page engine: `bridge.rs` drives the unchanged `native/web-bridge` helper (one WebView2
+  window per deck, parked outside every display), `supervisor.rs` pings it every second,
+  restarts it and reopens the pages, and after three restarts gives up (pages stay closed,
+  never black); under test the in-memory helper stands in. The outputs show the helper window's
+  frames from the frame server of `slideshow/frames.rs`, and the page's sound arrives through
+  the helper's pipe into the same output gain as PowerPoint's. The real helper runs in the app
+  on Windows, and under test only with `PPT_WEB_REAL=1`; `PPT_WEB_BACKEND=electron` turns it
+  off (web decks then never become ready). Not ported yet: Interact, the Prepare window, Sign out, Chrome mode),
+  `popout.rs` (pop-out windows: only `/popout.html` may open, from `window.open` of the operator
   window, sized and placed like Electron; the operator page names each window with `?id=` so the
   core can close it when the opener closes it, see `installPopoutCloseSync` in `tauri-api.ts`),
   `capture.rs` (Windows Graphics

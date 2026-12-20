@@ -84,9 +84,12 @@ impl JsonLineHelper {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
-            // Test runs pass WebView2 flags (remote debugging port) through this variable; a helper
-            // that hosts its own WebView2 (web-bridge) must not inherit them.
-            .env_remove("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS");
+            // Test runs pass WebView2 flags (remote debugging port) and a user data folder through
+            // these variables; a helper that hosts its own WebView2 (web-bridge) must not inherit
+            // them: the variable beats the folder the helper is given, and a second environment
+            // with other flags on the app's own folder fails with 0x8007139F.
+            .env_remove("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+            .env_remove("WEBVIEW2_USER_DATA_FOLDER");
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
 

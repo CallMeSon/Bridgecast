@@ -50,7 +50,7 @@ const SUITE_META = {
     electron: 'Pass (CI)',
     tauri: 'Pass (fake page helper only)',
     missing:
-      'Real `web-bridge.exe` page backend (WebView2 window, capture, sound); the suite itself uses the fake helper on both backends'
+      'Real `web-bridge.exe` run (WebView2 window, capture, sound); the suite itself uses the fake helper on both backends'
   },
   native: {
     group: 'CI gate',
@@ -190,7 +190,7 @@ const SUITE_META = {
     group: 'Manual / real WebView2 helper (Windows)',
     electron: 'Manual (Windows)',
     tauri: 'Not moved',
-    missing: 'Real `web-bridge.exe` integration + WGC capture in Rust core'
+    missing: 'Real `web-bridge.exe` run: the Rust backend, supervisor, window capture and sound pipe are in code and tested against a stand-in helper; no real WebView2 run yet'
   },
   'web-bridge-canvas-real': {
     group: 'Manual / real WebView2 helper (Windows)',
@@ -225,7 +225,7 @@ const AREA_TAURI_GAP = {
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3)',
   'web-decks':
-    'Web deck add and address, ready gate, HOLD and helper restart run over a fake page helper; the real `web-bridge.exe` backend, Prepare window, capture and interact pending (step 3)',
+    'Web deck add and address, ready gate, HOLD, zoom, history and helper restart run over a fake page helper; the real `web-bridge.exe` backend (supervisor, window capture, page sound pipe) is in code and unit tested against a stand-in helper, real run pending; Prepare window and interact pending (step 3)',
   events:
     'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired',
   workspace:

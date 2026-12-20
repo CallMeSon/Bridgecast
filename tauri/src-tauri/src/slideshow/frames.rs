@@ -99,6 +99,11 @@ impl FrameHub {
         slots.insert(deck_id.to_string(), slot);
     }
 
+    /// A capture of this deck runs (an output asked for it).
+    pub fn captures(&self, deck_id: &str) -> bool {
+        self.slots.lock().is_ok_and(|s| s.contains_key(deck_id))
+    }
+
     /// Waits until the deck has a frame; false when none came in time.
     pub fn wait_frame(&self, deck_id: &str, timeout: Duration) -> bool {
         let end = Instant::now() + timeout;
@@ -160,6 +165,8 @@ impl FrameHub {
             .and_then(|l| l.strip_prefix("GET "))
             .and_then(|l| l.split(' ').next())
             .unwrap_or("");
+        // `?n=...` only makes the browser load a fresh stream (a page that came back).
+        let path = path.split('?').next().unwrap_or("");
         let mut parts = path.trim_start_matches('/').split('/');
         let (Some("frames"), Some(token), Some(deck), None) =
             (parts.next(), parts.next(), parts.next(), parts.next())
@@ -309,6 +316,17 @@ mod tests {
         assert!(got.windows(5).any(|w| w == [0xff, 0xd8, 1, 2, 3]));
         hub.release("deck-1");
         assert!(!hub.has_frame("deck-1"));
+    }
+
+    #[test]
+    fn a_query_string_does_not_change_the_stream() {
+        let hub = FrameHub::start().unwrap();
+        hub.ensure("deck-1", 1);
+        hub.publish("deck-1", vec![0xff, 0xd8, 1]);
+        let mut s = get(&format!("{}?n=1", hub.url("deck-1")));
+        let got = String::from_utf8_lossy(&read_some(&mut s, 12)).into_owned();
+        assert!(got.starts_with("HTTP/1.1 200"), "{got}");
+        hub.release("deck-1");
     }
 
     #[test]
