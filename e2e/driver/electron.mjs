@@ -19,7 +19,91 @@ export async function launchElectronDriver(options = {}) {
     firstWindow: (opts) => app.firstWindow(opts),
     windows: () => app.windows(),
     on: (event, listener) => app.on(event, listener),
+    waitForEvent: (event, opts) => app.waitForEvent(event, opts),
     close: () => app.close(),
+
+    // Native windows whose page URL starts with `urlPrefix` (pop-outs, ...).
+    async nativeWindows(urlPrefix = '') {
+      return app.evaluate(({ BrowserWindow }, u) => {
+        return BrowserWindow.getAllWindows()
+          .filter(
+            (w) =>
+              !w.isDestroyed() &&
+              w.webContents.getURL().startsWith(u) &&
+              (u.includes('#/') || !/#\/(output|prepare)/.test(w.webContents.getURL()))
+          )
+          .map((w) => ({
+            url: w.webContents.getURL(),
+            title: w.getTitle(),
+            bounds: w.getBounds(),
+            visible: w.isVisible(),
+            minimized: w.isMinimized()
+          }))
+      }, urlPrefix)
+    },
+
+    /** `opts.outer`: size the whole window, not its page (Tauri's set_size always sizes the page). */
+    async setContentSizeOf(urlPrefix, width, height, opts = {}) {
+      await app.evaluate(
+        ({ BrowserWindow }, [u, w, h, outer]) => {
+          const win = BrowserWindow.getAllWindows().find(
+            (x) => !x.isDestroyed() && x.webContents.getURL().startsWith(u)
+          )
+          if (outer) win?.setSize(w, h)
+          else win?.setContentSize(w, h)
+        },
+        [urlPrefix, width, height, !!opts.outer]
+      )
+    },
+
+    async setBoundsOf(urlPrefix, b) {
+      await app.evaluate(
+        ({ BrowserWindow }, [u, box]) => {
+          BrowserWindow.getAllWindows()
+            .find((x) => !x.isDestroyed() && x.webContents.getURL().startsWith(u))
+            ?.setBounds(box)
+        },
+        [urlPrefix, b]
+      )
+    },
+
+    async getBackgroundColorOf(urlPrefix) {
+      return app.evaluate(({ BrowserWindow }, u) => {
+        return BrowserWindow.getAllWindows()
+          .find((x) => !x.isDestroyed() && x.webContents.getURL().startsWith(u))
+          ?.getBackgroundColor()
+      }, urlPrefix)
+    },
+
+    /** state: 'minimize' (hide on Linux, which has no minimise under xvfb) | 'restore' */
+    async setWindowStateOf(urlPrefix, state, opts = {}) {
+      return app.evaluate(
+        ({ BrowserWindow }, [u, st, quiet]) => {
+          const w = BrowserWindow.getAllWindows().find(
+            (x) => !x.isDestroyed() && x.webContents.getURL().startsWith(u)
+          )
+          if (!w) return null
+          if (st === 'minimize') {
+            if (process.platform === 'linux') w.hide()
+            else w.minimize()
+            return process.platform === 'linux' ? 'hide' : 'minimize'
+          }
+          if (quiet) w.showInactive()
+          else w.show()
+          w.restore()
+          return 'restore'
+        },
+        [urlPrefix, state, !!opts.quiet]
+      )
+    },
+
+    async closeWindowOf(urlPrefix) {
+      await app.evaluate(({ BrowserWindow }, u) => {
+        BrowserWindow.getAllWindows()
+          .find((x) => !x.isDestroyed() && x.webContents.getURL().startsWith(u))
+          ?.close()
+      }, urlPrefix)
+    },
 
     async setWindowSize(target, width, height, opts = {}) {
       const bw = await resolveBrowserWindow(target)

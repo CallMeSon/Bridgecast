@@ -262,8 +262,69 @@ export async function launchTauriDriver(options = {}) {
   for (const p of context.pages()) wirePage(p)
   context.on('page', (page) => {
     wirePage(page)
-    emitter.emit('window', page)
+    // A popup is first an about:blank page that is replaced when it navigates: report the real one.
+    void (async () => {
+      const end = Date.now() + 3000
+      while (!page.isClosed() && page.url() === 'about:blank' && Date.now() < end) {
+        await new Promise((r) => setTimeout(r, 50))
+      }
+      if (!page.isClosed()) emitter.emit('window', page)
+    })()
   })
+
+  // WebView2 never reports a page opened by `window.open` (a pop-out) to a CDP client that was
+  // already connected: it is in /json/list, but Playwright's context never gets it. A fresh
+  // connection does list it, so the watcher adopts such pages from a new connection.
+  const adopted = new Map() // targetId -> { page, browser }
+  const targetIds = new WeakMap()
+  async function targetIdOf(ctx, page) {
+    if (targetIds.has(page)) return targetIds.get(page)
+    try {
+      const session = await ctx.newCDPSession(page)
+      const info = await session.send('Target.getTargetInfo')
+      await session.detach().catch(() => {})
+      targetIds.set(page, info.targetInfo.targetId)
+      return info.targetInfo.targetId
+    } catch {
+      return null
+    }
+  }
+  let watching = false
+  async function adoptMissingPages() {
+    if (watching || closing || quitting) return
+    watching = true
+    try {
+      const list = await fetch(`http://127.0.0.1:${cdpPort}/json/list`).then((r) => r.json())
+      const ids = list.filter((t) => t.type === 'page').map((t) => t.id)
+      for (const [id, a] of adopted) if (a.page.isClosed() || !ids.includes(id)) adopted.delete(id)
+      const known = new Set(adopted.keys())
+      for (const p of context.pages()) {
+        const id = await targetIdOf(context, p)
+        if (id) known.add(id)
+      }
+      if (!ids.some((id) => !known.has(id))) return
+      const extra = await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`)
+      const ctx = extra.contexts()[0]
+      let took = false
+      for (const p of ctx?.pages() ?? []) {
+        const id = await targetIdOf(ctx, p)
+        // A popup starts as about:blank and is replaced once it navigates: wait for the real page.
+        if (!id || known.has(id) || p.url() === 'about:blank') continue
+        adopted.set(id, { page: p, browser: extra })
+        took = true
+        wirePage(p)
+        emitter.emit('window', p)
+      }
+      if (!took) await extra.close().catch(() => {})
+    } catch {
+      // The app is quitting or CDP is busy: try again on the next tick.
+    } finally {
+      watching = false
+    }
+  }
+  const watcher = setInterval(() => void adoptMissingPages(), 300)
+  watcher.unref()
+  const allPages = () => [...context.pages(), ...[...adopted.values()].map((a) => a.page)]
 
   const ctrlBase = `http://127.0.0.1:${ctrlPort}`
   async function ctrlJson(method, route, body) {
@@ -282,7 +343,7 @@ export async function launchTauriDriver(options = {}) {
   }
 
   async function findPage(title) {
-    const pages = context.pages()
+    const pages = allPages()
     const direct = matchPageByTitle(pages, title)
     if (direct) return direct
     for (const p of pages) {
@@ -322,12 +383,62 @@ export async function launchTauriDriver(options = {}) {
       throw new Error(`Timed out waiting for Tauri operator window (${timeout}ms)`)
     },
 
-    windows: () => context.pages(),
+    windows: () => allPages().filter((p) => !p.isClosed()),
     on: (event, listener) => emitter.on(event, listener),
+    waitForEvent: (event, opts = {}) =>
+      new Promise((resolve, reject) => {
+        const t = setTimeout(() => {
+          emitter.off(event, onEvent)
+          reject(new Error(`Timeout ${opts.timeout ?? 30000}ms waiting for "${event}"`))
+        }, opts.timeout ?? 30_000)
+        const onEvent = (v) => {
+          clearTimeout(t)
+          resolve(v)
+        }
+        emitter.once(event, onEvent)
+      }),
+
+    // Native windows whose page URL starts with `urlPrefix` (pop-outs, ...).
+    async nativeWindows(urlPrefix = '') {
+      const data = await ctrlJson('GET', '/e2e/windows')
+      return (data.windows ?? []).filter(
+        (w) =>
+          (w.url ?? '').startsWith(urlPrefix) &&
+          (urlPrefix.includes('#/') || !/#\/(output|prepare)/.test(w.url ?? ''))
+      )
+    },
+
+    async setBoundsOf(urlPrefix, b) {
+      const w = (await this.nativeWindows(urlPrefix))[0]
+      if (w) await ctrlJson('POST', '/e2e/window/bounds', { label: w.label, ...b })
+    },
+
+    async getBackgroundColorOf() {
+      throw new TauriGapError('F-025/popout', 'a window background colour is not readable yet')
+    },
+
+    /** state: 'minimize' | 'restore' */
+    async setWindowStateOf(urlPrefix, state) {
+      const w = (await this.nativeWindows(urlPrefix))[0]
+      if (!w) return null
+      await ctrlJson('POST', '/e2e/window/state', { label: w.label, state })
+      return state
+    },
+
+    async setContentSizeOf(urlPrefix, width, height) {
+      const w = (await this.nativeWindows(urlPrefix))[0]
+      if (w) await ctrlJson('POST', '/e2e/window/size', { label: w.label, width, height })
+    },
+
+    async closeWindowOf(urlPrefix) {
+      const w = (await this.nativeWindows(urlPrefix))[0]
+      if (w) await ctrlJson('POST', '/e2e/window/close', { label: w.label })
+    },
 
     async close() {
       if (closing) return
       closing = true
+      clearInterval(watcher)
       try {
         await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
         await browser.close().catch(() => {})
@@ -439,6 +550,7 @@ export async function launchTauriDriver(options = {}) {
 
     async quitAndWait(timeoutMs = 10_000) {
       quitting = true // a quit the suite asked for is not a crash
+      clearInterval(watcher)
       const exited = new Promise((resolve) => {
         if (child.exitCode !== null) resolve({ code: child.exitCode, signal: child.signalCode })
         else child.once('exit', (code, signal) => resolve({ code, signal }))

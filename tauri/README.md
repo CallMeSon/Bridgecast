@@ -27,6 +27,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   the engine gate in `AppState`; only the in-memory test engine exists so far, so without it
   native decks play as images), `updater.rs` (the update state machine; only a fake engine exists,
   so outside tests the app reports `unsupported` and never checks or installs anything),
+  `popout.rs` (pop-out windows: only `/popout.html` may open, from `window.open` of the operator
+  window, sized and placed like Electron; the operator page names each window with `?id=` so the
+  core can close it when the opener closes it, see `installPopoutCloseSync` in `tauri-api.ts`),
   `capture.rs` (Windows Graphics
   Capture), `ppt.rs` (the unchanged C# helpers over JSON lines), `control.rs` (test-only control
   API, compiled only with the `e2e` cargo feature).

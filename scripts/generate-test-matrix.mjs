@@ -98,9 +98,10 @@ const SUITE_META = {
   },
   popout: {
     group: 'Blocked (#16)',
-    electron: 'Blocked (#16)',
-    tauri: 'Not moved',
-    missing: 'Pop-out window policy (`popout.html`), multi-window Tauri pop-out support'
+    electron: 'Blocked (#16): 1 check fails (Dock back default place), same on both',
+    tauri:
+      'Moved: 171 ok, 1 fails like on Electron (Dock back default place); skips window colour (gap) and the 2 relaunch sections (need --show-windows)',
+    missing: 'Native window background colour; relaunch restore not run in quiet mode'
   },
   layout: {
     group: 'Blocked (#15)',
@@ -242,11 +243,13 @@ const TAURI_PASSING_SUITES = new Set([
   'clicker',
   'preview',
   'native',
-  'update'
+  'update',
+  'popout'
 ])
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
 const TAURI_SKIPPED_CHECKS = {
+  popout: ['window colour is the main window page colour', 'Dock back puts Notes at its default place'],
   native: [
     'Edit in PowerPoint prepared the working copy',
     'a save while live shows',
@@ -316,7 +319,7 @@ for (const areaFile of areaFiles) {
           tauriStatus = 'Not moved'
           missing = SUITE_META[suiteName]?.missing ?? AREA_TAURI_GAP[area] ?? 'Not ported yet'
         } else if (TAURI_SKIPPED_CHECKS[suiteName]?.some((m) => msg.startsWith(m))) {
-          tauriStatus = 'Skipped (deck editor not ported)'
+          tauriStatus = 'Skipped (named gap)'
           missing = SUITE_META[suiteName]?.missing ?? 'Not ported yet'
         } else if (TAURI_PASSING_SUITES.has(suiteName)) {
           totalTauriPass++
@@ -570,7 +573,7 @@ out.push(
   '4. **Web decks (`src/main/web/`, `src/shared/web.ts`):** Port `WebHost`, `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, ready gate, HOLD/reload/nav/zoom/interact. Unblocks `web.mjs` and `web-bridge.mjs`.'
 )
 out.push(
-  '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) â€” updater state machine DONE in step 3 PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out windows (`popout.html`, `popout.mjs`) and a real update engine.'
+  '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) — pop-outs DONE in step 3 PR 5 (`src-tauri/src/popout.rs`, `popout.html`, `popout.mjs` on Tauri: 171 ok, 1 check fails the same way on Electron); updater state machine DONE in PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out window background colour, relaunch restore of pop-outs (needs `--show-windows`), and a real update engine.'
 )
 out.push('')
 
