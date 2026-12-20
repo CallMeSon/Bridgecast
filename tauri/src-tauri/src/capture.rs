@@ -31,7 +31,8 @@ pub mod win {
     use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
     use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, SetWindowLongPtrW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
     use windows::core::Interface;
     /// Marks an off-screen output window non-activating and taskbar-free so it never steals focus.
@@ -42,6 +43,53 @@ pub mod win {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let want = ex | (WS_EX_NOACTIVATE.0 as isize) | (WS_EX_TOOLWINDOW.0 as isize);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
+        }
+    }
+
+    /// Puts `own_raw` directly below `other_raw` (`placeBelow` in `src/main/slideshow/win-zorder.ts`).
+    /// Refused unless `other_raw` is still topmost, so our output window never stops being topmost.
+    pub fn place_below(own_raw: isize, other_raw: isize) -> bool {
+        if own_raw == 0 || other_raw == 0 {
+            return false;
+        }
+        let own = HWND(own_raw as *mut c_void);
+        let other = HWND(other_raw as *mut c_void);
+        // SAFETY: Valid HWNDs checked for non-zero; SetWindowPos handles stale HWNDs safely.
+        unsafe {
+            let ex = GetWindowLongPtrW(other, GWL_EXSTYLE);
+            if (ex & (WS_EX_TOPMOST.0 as isize)) == 0 {
+                return false;
+            }
+            SetWindowPos(
+                own,
+                Some(other),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE,
+            )
+            .is_ok()
+        }
+    }
+
+    /// Puts `own_raw` back at the top of the topmost Z order without taking focus.
+    pub fn bring_topmost(own_raw: isize) {
+        if own_raw == 0 {
+            return;
+        }
+        let own = HWND(own_raw as *mut c_void);
+        // SAFETY: Valid HWND checked for non-zero; SetWindowPos handles stale HWNDs safely.
+        unsafe {
+            let _ = SetWindowPos(
+                own,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE,
+            );
         }
     }
 
