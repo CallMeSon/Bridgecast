@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -49,10 +50,12 @@ pub fn find_helper_exe(subdir: &str, exe_name: &str) -> Option<PathBuf> {
     None
 }
 
+/// Requests take `&self`: several threads may wait on one helper at once (a 60 s `open` must not
+/// hold back the 1 s heartbeat ping).
 pub struct JsonLineHelper {
-    child: Child,
-    stdin: Option<ChildStdin>,
-    next_id: i64,
+    child: Mutex<Child>,
+    stdin: Mutex<Option<ChildStdin>>,
+    next_id: AtomicI64,
     pending: Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>,
     pub events: Arc<Mutex<Vec<Value>>>,
     pub exe_path: PathBuf,
@@ -151,18 +154,17 @@ impl JsonLineHelper {
         }
 
         Ok(Self {
-            child,
-            stdin,
-            next_id: 1,
+            child: Mutex::new(child),
+            stdin: Mutex::new(stdin),
+            next_id: AtomicI64::new(1),
             pending,
             events,
             exe_path: exe.to_path_buf(),
         })
     }
 
-    pub fn request(&mut self, cmd: &str, mut body: Value, timeout: Duration) -> Result<Value, String> {
-        let id = self.next_id;
-        self.next_id += 1;
+    pub fn request(&self, cmd: &str, mut body: Value, timeout: Duration) -> Result<Value, String> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         if let Some(obj) = body.as_object_mut() {
             obj.insert("id".into(), json!(id));
             obj.insert("cmd".into(), json!(cmd));
@@ -171,57 +173,86 @@ impl JsonLineHelper {
         }
         let (tx, rx) = mpsc::channel();
         {
-            let mut map = self.pending.lock().map_err(|_| "lock poisoned".to_string())?;
+            let mut map = self
+                .pending
+                .lock()
+                .map_err(|_| "lock poisoned".to_string())?;
             map.insert(id, tx);
         }
         let line = serde_json::to_string(&body).map_err(|e| e.to_string())?;
-        if let Some(stdin) = self.stdin.as_mut() {
+        {
+            let mut guard = self.stdin.lock().map_err(|_| "lock poisoned".to_string())?;
+            let Some(stdin) = guard.as_mut() else {
+                if let Ok(mut map) = self.pending.lock() {
+                    map.remove(&id);
+                }
+                return Err("helper stdin closed".to_string());
+            };
             writeln!(stdin, "{line}").map_err(|e| format!("helper stdin write failed: {e}"))?;
             stdin
                 .flush()
                 .map_err(|e| format!("helper stdin flush failed: {e}"))?;
-        } else {
-            return Err("helper stdin closed".to_string());
         }
         match rx.recv_timeout(timeout) {
             Ok(reply) => Ok(reply),
-            Err(_) => {
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                Err(format!("helper stopped during '{cmd}'"))
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Ok(mut map) = self.pending.lock() {
                     map.remove(&id);
                 }
-                Err(format!("helper command '{cmd}' timed out after {timeout:?}"))
+                Err(format!(
+                    "helper command '{cmd}' timed out after {timeout:?}"
+                ))
             }
         }
     }
 
     pub fn latest_events(&self) -> Vec<Value> {
-        self.events
-            .lock()
-            .map(|e| e.clone())
-            .unwrap_or_default()
+        self.events.lock().map(|e| e.clone()).unwrap_or_default()
     }
 
     /// Ends the helper at once (closes stdin, then kills): for a helper whose work the OS undoes
     /// with the process, like a keyboard hook.
-    pub fn kill_now(&mut self) {
-        self.stdin.take();
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+    pub fn kill_now(&self) {
+        if let Ok(mut s) = self.stdin.lock() {
+            s.take();
+        }
+        if let Ok(mut c) = self.child.lock() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
     }
 
     /// Graceful shutdown: close stdin so the helper closes its sessions (and quits only a
     /// PowerPoint instance it launched itself). Never kills POWERPNT.EXE.
-    pub fn shutdown(&mut self) {
-        self.stdin.take();
-        let deadline = Instant::now() + Duration::from_secs(6);
+    pub fn shutdown(&self) {
+        self.shutdown_within(Duration::from_secs(6));
+    }
+
+    /// Closes stdin and waits up to `wait` for the helper to end; kills only the helper after.
+    /// Returns true when it ended on its own.
+    pub fn shutdown_within(&self, wait: Duration) -> bool {
+        if let Ok(mut s) = self.stdin.lock() {
+            s.take();
+        }
+        let deadline = Instant::now() + wait;
         while Instant::now() < deadline {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
+            let done = self
+                .child
+                .lock()
+                .is_ok_and(|mut c| !matches!(c.try_wait(), Ok(None)));
+            if done {
+                return true;
             }
             thread::sleep(Duration::from_millis(50));
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Ok(mut c) = self.child.lock() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        false
     }
 }
 
@@ -257,10 +288,17 @@ impl PptBridge {
     }
 
     pub fn ping(&mut self) -> Result<Value, String> {
-        self.helper.request("ping", json!({}), Duration::from_secs(3))
+        self.helper
+            .request("ping", json!({}), Duration::from_secs(3))
     }
 
-    pub fn open(&mut self, deck_id: &str, file: &Path, width: u32, height: u32) -> Result<Value, String> {
+    pub fn open(
+        &mut self,
+        deck_id: &str,
+        file: &Path,
+        width: u32,
+        height: u32,
+    ) -> Result<Value, String> {
         let reply = self.helper.request(
             "open",
             json!({
@@ -329,9 +367,11 @@ impl PptBridge {
     }
 
     pub fn close(&mut self, deck_id: &str) -> Result<Value, String> {
-        let r = self
-            .helper
-            .request("close", json!({ "deckId": deck_id }), Duration::from_secs(5));
+        let r = self.helper.request(
+            "close",
+            json!({ "deckId": deck_id }),
+            Duration::from_secs(5),
+        );
         self.session = None;
         r
     }

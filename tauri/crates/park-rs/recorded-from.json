@@ -1,0 +1,63 @@
+{
+  "unit": "src/main/park.ts",
+  "files": 1,
+  "fingerprint": "f2de70a7dacab2bf",
+  "file_sha256": {
+    "src/main/park.ts": "6bc1fabd681cf67f24546756ac6db05e7c38464d70d5bcf6fe390adfd10b9e7a"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 207,
+  "cases_hash": "1c00c93373269894",
+  "coverage": {
+    "lines": 13,
+    "reached": 13,
+    "files": [
+      {
+        "file": "src/main/park.ts",
+        "lines": 13,
+        "reached": 13,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 207,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/main/park.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.20.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "en-ID"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tauri/crates/park-rs"
+    ],
+    "cwd": "../../.."
+  }
+}

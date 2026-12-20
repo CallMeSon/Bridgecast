@@ -1,0 +1,71 @@
+{
+  "unit": "src/main/slideshow/audio-pipe.ts",
+  "files": 11,
+  "fingerprint": "aac799ab4f849926",
+  "file_sha256": {
+    "src/main/slideshow/audio-pipe.ts": "9fee50a3e845fc6b17cab5f0887175f79074579e28d4e9be9e8c16a01f38810b",
+    "src/main/slideshow/bridge-protocol.ts": "016ca06c8eed9538b6f6d2650368e4e60ab40b758518892b4ff3351d88c91580",
+    "src/main/slideshow/powerpoint-engine.ts": "94099aa43e054f5bebf66bed8f70c949c7021896a82d7acb544a25d28902bdaf",
+    "src/shared/audio-levels.ts": "ef432ed1847fd46d414bcb054b8f9fb213d5793b8565eebba1b8bd191b148f4a",
+    "src/shared/canvas.ts": "2c36152628f919f8402bff08edfceec29492d58bedbbb9aff37a1b43e54c34a1",
+    "src/shared/crop.ts": "9a11da4d6219996fd7a88e9b6e25dfbc2588828f68baffd8079f1e24b2e34d48",
+    "src/shared/media.ts": "8376136d554190fe618928ee42a131f2d8f969a3641931cace3415dc9113d5f0",
+    "src/shared/playback.ts": "a0809e5b37319b2d14c45c9f908b93a4790c662e024d24916fd119914735c5e5",
+    "src/shared/program.ts": "f7243ce8dedb67239d45ddac2a3cc0e2375f656ec028dbdd6c4b71dd1cc8e0d8",
+    "src/shared/sections.ts": "6fd5a1cf2063041f3461f25906c423877652eadad58684a8d74a67e44ad363af",
+    "src/shared/zoom.ts": "76b99d1c3fa9f251e8bea0581554077b235dda850d6f117265491dccd6c35649"
+  },
+  "closure": 2,
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false,
+    "no_messages": false
+  },
+  "time_zone": {
+    "TZ": null
+  },
+  "locale": {
+    "LC_ALL": null,
+    "LC_CTYPE": null,
+    "LC_MESSAGES": null,
+    "LANG": null
+  },
+  "cases": 800,
+  "cases_hash": "f77dee2df79709b7",
+  "generated": 800,
+  "dropped": 0,
+  "inapplicable": 0,
+  "explored": [],
+  "sources": true,
+  "ran": [
+    "src/main/slideshow/audio-pipe.ts",
+    "src/main/slideshow/bridge-protocol.ts",
+    "src/main/slideshow/powerpoint-engine.ts",
+    "src/shared/audio-levels.ts",
+    "src/shared/canvas.ts",
+    "src/shared/crop.ts",
+    "src/shared/media.ts",
+    "src/shared/playback.ts",
+    "src/shared/program.ts",
+    "src/shared/sections.ts",
+    "src/shared/zoom.ts"
+  ],
+  "runtime": {
+    "program": "node",
+    "version": "v24.20.0",
+    "v8": "13.6.233.17-node.53",
+    "icu": "78.3",
+    "unicode": "17.0",
+    "tz": "2026c",
+    "cldr": "48.0",
+    "intl_locale": "en-ID"
+  },
+  "invocation": {
+    "args": [
+      "record",
+      "tauri/crates/audio-pipe-rs"
+    ],
+    "cwd": "../../.."
+  }
+}

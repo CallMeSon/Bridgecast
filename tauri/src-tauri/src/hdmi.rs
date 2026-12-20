@@ -627,6 +627,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             .inner_size(bounds.width as f64, bounds.height as f64)
             .position(PARK_X, PARK_Y)
             .decorations(false)
+            .shadow(false)
             .resizable(false)
             .focused(false)
             .skip_taskbar(true)
@@ -636,6 +637,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
                 #[cfg(windows)]
                 if let Ok(h) = win.hwnd() {
                     crate::capture::win::make_non_activating(h.0 as isize);
+                    crate::capture::win::make_square(h.0 as isize);
                 }
                 win.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event

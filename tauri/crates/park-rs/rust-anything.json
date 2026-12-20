@@ -1,0 +1,36 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/park.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "park-rs",
+  "exports": [
+    {
+      "name": "parkAt",
+      "file": "src/main/park.ts",
+      "line": 5,
+      "params": [
+        {
+          "name": "displays",
+          "ts_type": "readonly { x: number; y: number }[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "width",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ x: number; y: number }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": []
+}

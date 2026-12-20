@@ -1,0 +1,115 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "src/main/slideshow/audio-pipe.ts",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "audio-pipe-rs",
+  "exports": [
+    {
+      "name": "nativeLive",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 217,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "soundWanted",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 226,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "webSoundWanted",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 234,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "sessionSound",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 243,
+      "params": [
+        {
+          "name": "s",
+          "ts_type": "ProgramState",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "audio",
+          "ts_type": "AudioSettings",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "PptSessionSound | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "PcmBlocker",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 26,
+      "reason": "class: 100 blocks a second of typed arrays; ported by hand in the app with its own tests"
+    },
+    {
+      "name": "PcmPipe",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 86,
+      "reason": "class: `PcmPipe constructor`: uses `PcmPipeOptions`, which has function members"
+    },
+    {
+      "name": "PcmFanout",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 170,
+      "reason": "class: accessor `size`"
+    },
+    {
+      "name": "SlideSound",
+      "file": "src/main/slideshow/audio-pipe.ts",
+      "line": 273,
+      "reason": "class: public field `fanout`"
+    }
+  ]
+}

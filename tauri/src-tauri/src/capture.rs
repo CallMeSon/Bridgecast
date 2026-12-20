@@ -21,6 +21,9 @@ pub mod win {
         D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION, D3D11_TEXTURE2D_DESC, D3D11_USAGE_STAGING,
         D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
     };
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
+    };
     use windows::Win32::Graphics::Dxgi::IDXGIDevice;
     use windows::Win32::System::WinRT::Direct3D11::{
         CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
@@ -39,6 +42,22 @@ pub mod win {
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let want = ex | (WS_EX_NOACTIVATE.0 as isize) | (WS_EX_TOOLWINDOW.0 as isize);
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
+        }
+    }
+
+    /// Square corners like Electron's frameless outputs: Windows 11 rounds an undecorated window
+    /// unless told not to, and a rounded corner shows the desktop in the picture's corner.
+    pub fn make_square(hwnd_raw: isize) {
+        let hwnd = HWND(hwnd_raw as *mut c_void);
+        let pref = DWMWCP_DONOTROUND;
+        // SAFETY: Valid HWND from a Tauri window; the attribute value outlives the call.
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                (&raw const pref).cast(),
+                std::mem::size_of_val(&pref) as u32,
+            );
         }
     }
 

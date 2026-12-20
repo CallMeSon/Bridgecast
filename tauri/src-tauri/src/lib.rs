@@ -27,6 +27,7 @@ use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 struct ManagedState(Arc<Mutex<AppState>>);
@@ -107,6 +108,12 @@ pub fn emit_state_and_outputs(
     if let Some(slideshow) = &st.slideshow {
         slideshow.sync();
     }
+    // The live native show sits on the output display, under the output window.
+    slideshow::stage::update();
+    // PowerPoint's own volume follows what is on air.
+    if let Some(pp) = &st.powerpoint {
+        pp.sound.program(&st.program, &st.settings.get()["audio"]);
+    }
     if let Some(owner) = new_owner {
         let want_hdmi_on = st
             .lib
@@ -151,6 +158,8 @@ pub fn finish_reconcile(app: &AppHandle, outcome: Option<hdmi::ReconcileOutcome>
         if let Some(status) = out.status_changed {
             let _ = app.emit("hdmi:status", &status);
         }
+        // The output window may have come, moved or gone.
+        slideshow::stage::update();
     }
 }
 
@@ -818,6 +827,9 @@ fn audio_set(app: AppHandle, st: State<'_, ManagedState>, audio: Value) -> Resul
     let mut guard = lock_state(&st)?;
     let saved = guard.settings.save_audio(audio)?;
     let _ = app.emit("audio:settings", &saved["audio"]);
+    if let Some(pp) = &guard.powerpoint {
+        pp.sound.program(&guard.program, &saved["audio"]);
+    }
     Ok(saved)
 }
 
@@ -826,6 +838,9 @@ fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Res
     let mut guard = lock_state(&st)?;
     let saved = guard.settings.patch_audio(patch)?;
     let _ = app.emit("audio:settings", &saved["audio"]);
+    if let Some(pp) = &guard.powerpoint {
+        pp.sound.program(&guard.program, &saved["audio"]);
+    }
     Ok(saved)
 }
 
@@ -1147,16 +1162,77 @@ fn slideshow_source_id(st: State<'_, ManagedState>, _deck_id: String) -> Result<
 }
 
 #[tauri::command]
-fn slideshow_stream_url(st: State<'_, ManagedState>, _deck_id: String) -> Result<String, String> {
-    let guard = lock_state(&st)?;
+async fn slideshow_stream_url(
+    st: State<'_, ManagedState>,
+    deck_id: String,
+) -> Result<String, String> {
+    let (powerpoint, slideshow, control_port, latest) = {
+        let guard = lock_state(&st)?;
+        (
+            guard.powerpoint.clone(),
+            guard.slideshow.clone(),
+            guard.control_port,
+            Arc::clone(&guard.ppt_latest_jpeg),
+        )
+    };
+    let no_picture = "The slide show cannot be captured on this PC yet.";
     // Without a captured frame the layer shows the slide's picture (never black, never desktop).
-    if !guard.ppt_latest_jpeg.lock().is_ok_and(|g| g.is_some()) {
-        return Err("The slide show cannot be captured on this PC yet.".into());
+    if let Some(pp) = powerpoint {
+        let hwnd = slideshow
+            .and_then(|s| s.capture_window_id(&deck_id))
+            .and_then(|id| id.parse::<isize>().ok())
+            .ok_or(no_picture)?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            pp.frames.ensure(&deck_id, hwnd);
+            if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
+                Ok(pp.frames.url(&deck_id))
+            } else {
+                Err(no_picture.to_string())
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())?;
     }
-    Ok(format!(
-        "http://127.0.0.1:{}/ppt-stream",
-        guard.control_port
-    ))
+    if !latest.lock().is_ok_and(|g| g.is_some()) {
+        return Err(no_picture.into());
+    }
+    Ok(format!("http://127.0.0.1:{control_port}/ppt-stream"))
+}
+
+/// The operator note about PowerPoint's sound (null = none).
+#[tauri::command]
+fn slideshow_note(st: State<'_, ManagedState>) -> Result<Option<String>, String> {
+    Ok(lock_state(&st)?.powerpoint.as_ref().and_then(|p| p.sound.note()))
+}
+
+#[tauri::command]
+fn slideshow_audio_route(st: State<'_, ManagedState>) -> Result<String, String> {
+    Ok(lock_state(&st)?
+        .powerpoint
+        .as_ref()
+        .map_or_else(|| "device".to_string(), |p| p.sound.route_mode()))
+}
+
+/// A window asks for PowerPoint's sound: 10 ms blocks of planar float32 bytes, while a native
+/// slide is on air.
+#[tauri::command]
+fn slideshow_audio_subscribe(
+    window: tauri::WebviewWindow,
+    st: State<'_, ManagedState>,
+    on_block: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
+) -> Result<(), String> {
+    let Some(pp) = lock_state(&st)?.powerpoint.clone() else {
+        return Ok(());
+    };
+    pp.sound.fanout().add(
+        window.label(),
+        Box::new(move |block| {
+            on_block
+                .send(tauri::ipc::InvokeResponseBody::Raw(block.to_vec()))
+                .is_ok()
+        }),
+    );
+    Ok(())
 }
 
 fn updater_of(st: &State<'_, ManagedState>) -> Result<Option<Arc<updater::UpdateManager>>, String> {
@@ -1248,6 +1324,7 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
             .inner_size(1920.0, 1080.0)
             .position(-2400.0, 0.0)
             .decorations(false)
+            .shadow(false)
             .resizable(false)
             .focused(false)
             .skip_taskbar(true)
@@ -1258,6 +1335,7 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
     #[cfg(windows)]
     if let Ok(h) = out_win.hwnd() {
         capture::win::make_non_activating(h.0 as isize);
+        capture::win::make_square(h.0 as isize);
     }
     Ok(())
 }
@@ -1413,6 +1491,9 @@ pub fn run() {
             web_deck_url,
             slideshow_source_id,
             slideshow_stream_url,
+            slideshow_note,
+            slideshow_audio_route,
+            slideshow_audio_subscribe,
             slideshow_status,
             update_status,
             update_check,
@@ -1469,6 +1550,7 @@ pub fn run() {
                 if let Ok(mut guard) = state_for_setup.lock() {
                     guard.slideshow = Some(spawned.handle.clone());
                     guard.engine_fake = spawned.fake;
+                    guard.powerpoint = spawned.powerpoint;
                 }
                 spawned.handle.sync();
             }
@@ -1546,8 +1628,8 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            let (net, clicker, slideshow) =
-                state_for_exit.lock().ok().map_or((None, None, None), |mut guard| {
+            let (net, clicker, slideshow, powerpoint) =
+                state_for_exit.lock().ok().map_or((None, None, None, None), |mut guard| {
                     guard.ppt = None;
                     if let Some(u) = &guard.updater {
                         u.prepare_quit();
@@ -1555,8 +1637,19 @@ pub fn run() {
                     if let Some(w) = &guard.web {
                         w.shutdown();
                     }
-                    (guard.net.clone(), guard.clicker.clone(), guard.slideshow.clone())
+                    (
+                        guard.net.clone(),
+                        guard.clicker.clone(),
+                        guard.slideshow.clone(),
+                        guard.powerpoint.clone(),
+                    )
                 });
+            if let Some(pp) = powerpoint {
+                // PowerPoint's own volume goes back to what it was before the helper ends.
+                let _ = pp.engine.set_sound(None);
+                pp.sound.dispose();
+                pp.frames.release_all();
+            }
             if let Some(slideshow) = slideshow {
                 slideshow.shutdown();
             }

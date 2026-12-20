@@ -31,7 +31,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 | Metric | Count |
 | --- | ---: |
-| Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 29 |
+| Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 34 `.mjs` files; the prototype report counted 31 before two helpers were separated) | 30 |
 | Suites moved onto `e2e/driver/` | 11 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `web-bridge.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
 | Automated ACs (`[auto]`) | 392 (303 in moved suites, 299 passing on Tauri) |
@@ -68,7 +68,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 ---
 
-## 1. All E2E Suites (29 runnable suites + 5 shared helpers)
+## 1. All E2E Suites (30 runnable suites + 5 shared helpers)
 
 | Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | What is missing on Tauri |
 | --- | --- | --- | --- | --- | ---: | --- |
@@ -82,9 +82,10 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/layouts.mjs` | Blocked (#19) | Electron only | Blocked (#19) | Not moved | 0 | Window resize hooks, saved layout persistence & preset reload checks |
 | `e2e/media-omt.mjs` | Local Windows (`test:e2e:all`, real media) | Electron only | Pass (local Windows) | Not moved | 0 | OMT offscreen audio tap, AudioWorklet level meter, media playback & route switching |
 | `e2e/mixer.mjs` | Blocked (#24) | Electron only | Blocked (#24) | Not moved | 0 | Audio mixer IPC, deck volume/mute persistence, Web Audio / Rust audio routing |
+| `e2e/native-real-engine.mjs` | Other | Electron only | Unknown | Not moved | 0 | Not yet classified |
 | `e2e/native-real-open.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Production SlideShowManager + PowerPoint open-file safety |
-| `e2e/native-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Production SlideShowManager driving `ppt-bridge.exe` + WGC + audio pipe |
-| `e2e/native.mjs` | CI gate | Moved | Pass (CI) | Pass (the Edit in PowerPoint block is skipped) | 23 | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
+| `e2e/native-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | Not moved to the shared driver; `native-real-engine.mjs` covers the engine on both apps (real run pending) |
+| `e2e/native.mjs` | CI gate | Moved | Pass (CI) | Pass (the Edit in PowerPoint block is skipped) | 23 | DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner) |
 | `e2e/network.mjs` | CI gate | Moved | Pass (CI) | Pass (65/65 ok, fake OMT + NDI, off-screen window captured with WGC) | 34 | — |
 | `e2e/new-event.mjs` | Blocked (#22) | Moved | Pass (local Windows; #22 on Linux CI) | Flaky (passes in about 1 run in 3, same on main) | 0 | Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port |
 | `e2e/packaged.mjs` | Manual / release artifact | Electron only | Manual (packaged) | Not moved | 0 | Packaged Tauri release binary + NSIS bundle smoke check |
@@ -398,61 +399,61 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 
 | AC ID | Feature | Platform | Check / Tag | Suite moved? | Electron | Tauri | Missing on Tauri |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `AC-018.1` | `F-018` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.2` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
+| `AC-018.1` | `F-018` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.2` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
 | `AC-018.3` | `F-018` | All | `auto`: `smoke` › "Mute audio starts off (the output plays with sound)" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.4` | `F-018` | All | `auto`: `smoke` › "deck 50 x master 50: output gain 0.25" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.5` | `F-018` | All | `auto`: `smoke` › "deck muted: output gain 0.00, still the same <video> and take" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.6` | `F-018` | All | `auto`: `smoke` › "Mute audio mutes the HDMI output's playing video at once and is saved" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.7` | `F-018` | All | `auto`: `smoke` › "Mute audio off unmutes the output video again" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.8` | `F-018` | All | `auto`: `smoke` › "volumes back to 100: output gain 1.00, same <video> and take" | Yes | Pass (CI + local) | Pass | — |
-| `AC-018.9` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.10` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.11` | `F-018` | All | `auto-blocked`: #14 | Blocked | Blocked (#14) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.12` | `F-018` | All | `auto-blocked`: #14 | Blocked | Blocked (#14) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.13` | `F-018` | All | `auto-blocked`: #14 | Blocked | Blocked (#14) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.14` | `F-018` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.15` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.16` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.17` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-018.18` | `F-018` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
+| `AC-018.9` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.10` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.11` | `F-018` | All | `auto-blocked`: #14 | Blocked | Blocked (#14) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.12` | `F-018` | All | `auto-blocked`: #14 | Blocked | Blocked (#14) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.13` | `F-018` | All | `auto-blocked`: #14 | Blocked | Blocked (#14) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.14` | `F-018` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.15` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.16` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.17` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-018.18` | `F-018` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
 | `AC-019.1` | `F-019` | All | `auto`: `smoke` › "audio device list starts with the Default option" | Yes | Pass (CI + local) | Pass | — |
-| `AC-019.2` | `F-019` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.3` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.4` | `F-019` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
+| `AC-019.2` | `F-019` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-019.3` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-019.4` | `F-019` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
 | `AC-019.5` | `F-019` | All | `auto`: `smoke` › "a saved audio device that is gone shows the warning in the HDMI section" | Yes | Pass (CI + local) | Pass | — |
-| `AC-019.6` | `F-019` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
+| `AC-019.6` | `F-019` | All | `auto-blocked`: #18 | Blocked | Blocked (#18) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
 | `AC-019.7` | `F-019` | All | `auto`: `network` › "HDMI showing: exactly one window plays locally (HDMI), the HDMI window never taps" | Yes | Pass (CI) | Pass | — |
 | `AC-019.8` | `F-019` | All | `auto`: `network` › "HDMI hidden, OMT on: exactly ONE window plays local sound (OMT); the HDMI window never taps" | Yes | Pass (CI) | Pass | — |
 | `AC-019.9` | `F-019` | All | `auto`: `network` › "HDMI off, route both: OMT local on, tap on, exactly one local window" | Yes | Pass (CI) | Pass | — |
 | `AC-019.10` | `F-019` | All | `auto`: `network` › "route OMT: nobody plays locally, the OMT window taps" | Yes | Pass (CI) | Pass | — |
 | `AC-019.11` | `F-019` | All | `auto`: `network` › "route Local: OMT window local on, tap off" | Yes | Pass (CI) | Pass | — |
-| `AC-019.12` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.13` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.14` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
+| `AC-019.12` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-019.13` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-019.14` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
 | `AC-019.15` | `F-019` | All | `auto`: `smoke` › "Mute audio is still on after restarting the app" | Yes | Pass (CI + local) | Pass | — |
 | `AC-019.16` | `F-019` | All | `auto`: `smoke` › "the saved audio device is still selected after restarting the app" | Yes | Pass (CI + local) | Pass | — |
 | `AC-019.17` | `F-019` | All | `auto`: `smoke` › "unplugged: the hidden output plays no sound though the saved Mute is off" | Yes | Pass (CI + local) | Pass | — |
-| `AC-019.18` | `F-019` | Windows | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.19` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-019.20` | `F-019` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.1` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.2` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.3` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.4` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.5` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.6` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.7` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.8` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.9` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.10` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.11` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.12` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.13` | `F-020` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.14` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.15` | `F-020` | All | `manual`: test-checklist › "Audio Mixer and limiter (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.16` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
-| `AC-020.17` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; OMT/NDI audio tap, level meter & PowerPoint sound pipe pending (step 3) |
+| `AC-019.18` | `F-019` | Windows | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-019.19` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-019.20` | `F-019` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.1` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.2` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.3` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.4` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.5` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.6` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.7` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.8` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.9` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.10` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.11` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.12` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.13` | `F-020` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.14` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.15` | `F-020` | All | `manual`: test-checklist › "Audio Mixer and limiter (Windows)" | Manual | Manual checklist | Manual (pending port) | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.16` | `F-020` | All | `auto-blocked`: #24 | Blocked | Blocked (#24) | Not moved | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
+| `AC-020.17` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending) |
 
 ### decks (`docs/features/decks.md`, 105 ACs)
 
@@ -498,12 +499,12 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-024.7` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-024.8` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-024.9` | `F-024` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-025.1` | `F-025` | All | `auto`: `native` › "Edit in PowerPoint prepared the working copy edit.pptx" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
-| `AC-025.2` | `F-025` | All | `auto`: `native` › "a save while live shows "Changes apply when this deck leaves air."" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
-| `AC-025.3` | `F-025` | All | `auto`: `native` › "the pending edit is applied after the deck left air" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
+| `AC-025.1` | `F-025` | All | `auto`: `native` › "Edit in PowerPoint prepared the working copy edit.pptx" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner) |
+| `AC-025.2` | `F-025` | All | `auto`: `native` › "a save while live shows "Changes apply when this deck leaves air."" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner) |
+| `AC-025.3` | `F-025` | All | `auto`: `native` › "the pending edit is applied after the deck left air" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner) |
 | `AC-025.4` | `F-025` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-025.5` | `F-025` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
-| `AC-025.6` | `F-025` | All | `auto`: `native` › "original.pptx is never modified" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits), PowerPointEngine over ppt-bridge, PowerPoint audio pipe |
+| `AC-025.6` | `F-025` | All | `auto`: `native` › "original.pptx is never modified" | Yes | Pass (CI) | Skipped (named gap) | DeckEditor (Edit in PowerPoint, Revert, pending edits); the real PowerPointEngine is in (`e2e/native-real-engine.mjs`, real run still to be done with the owner) |
 | `AC-025.7` | `F-025` | All | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-025.8` | `F-025` | Linux | `none` (backlog) | Unverified | Unverified | Unverified | Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert pending (step 3) |
 | `AC-026.1` | `F-026` | All | `auto`: `native` › "a vector deck renders a <canvas> layer on the output" | Yes | Pass (CI) | Pass | — |
@@ -989,6 +990,6 @@ Recommended porting order for Phase 1 Step 3:
 
 1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.
 2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.
-3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Left: `PowerPointEngine` over `ppt-bridge.exe` (window capture into the output layer, placement, sound pipe and PowerPoint volume control) and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.
+3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Step 3 PR A added `PowerPointEngine` over `ppt-bridge.exe` (capture into the output layer, session volume, PCM pipe; real run with the owner still to do, `e2e/native-real-engine.mjs`). Left: show placement above the output and `DeckEditor` (Edit in PowerPoint, Revert, pending edits). Unblocks `native-real*.mjs` and `journey-show.mjs`.
 4. **Web decks (`src/main/web/`, `src/shared/web.ts`) � PARTLY DONE in step 3 PR 6 (`src-tauri/src/web/`: add deck and address, ready gate and HOLD in `AppState`, status broadcast, helper restart and reopen, over a fake page helper; `web-bridge.mjs` passes on Tauri):** Left: `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, Next/Prev forwarded as a key, zoom/interact, snapshots, `web.mjs`.
 5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) � pop-outs DONE in step 3 PR 5 (`src-tauri/src/popout.rs`, `popout.html`, `popout.mjs` on Tauri: 171 ok, 1 check fails the same way on Electron); updater state machine DONE in PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out window background colour, relaunch restore of pop-outs (needs `--show-windows`), and a real update engine.

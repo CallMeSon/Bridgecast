@@ -1,4 +1,4 @@
-import { invoke as rawInvoke } from '@tauri-apps/api/core'
+import { Channel, invoke as rawInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { Api, BroadcastMap } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
@@ -60,6 +60,22 @@ function requestOmtAudioPort(): void {
     void rawInvoke('omt_audio', bytes, { headers: { samples: String(samples) } }).catch(() => {})
   }
   window.postMessage('omt:audio-port', '*', [ch.port1])
+}
+
+/**
+ * PowerPoint's sound for this window. Electron's main hands each window a MessagePort; here the
+ * core streams 10 ms blocks of planar float32 bytes over a Tauri channel and the page forwards them
+ * through its own port, so the sound path (`useSlideshowSound`) stays the same.
+ */
+function requestSlideshowAudioPort(): void {
+  const ch = new MessageChannel()
+  const blocks = new Channel<ArrayBuffer>()
+  blocks.onmessage = (buf) => {
+    const data = new Float32Array(buf)
+    ch.port2.postMessage({ data, samples: data.length / 2 })
+  }
+  window.postMessage('slideshow:audio-port', '*', [ch.port1])
+  void rawInvoke('slideshow_audio_subscribe', { onBlock: blocks }).catch(() => ch.port2.close())
 }
 
 const noop = (): void => undefined
@@ -262,11 +278,11 @@ export function installTauriApi(): void {
     // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
     slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
     slideshowCrop: async () => null,
-    requestSlideshowAudioPort: noop,
-    slideshowNote: async () => null,
-    onSlideshowNote: noopUnsub,
-    slideshowAudioRoute: async () => 'device',
-    onSlideshowAudioRoute: noopUnsub,
+    requestSlideshowAudioPort,
+    slideshowNote: () => invoke('slideshow_note'),
+    onSlideshowNote: (cb) => subscribe('slideshow:note', cb),
+    slideshowAudioRoute: () => invoke('slideshow_audio_route'),
+    onSlideshowAudioRoute: (cb) => subscribe('slideshow:audioRoute', cb),
     slideshowStatus: () => invoke('slideshow_status'),
     onSlideshowStatus: (cb) => subscribe('slideshow:status', cb),
     importDecks: (eventId, files) => invoke('decks_import', { eventId, files }),
