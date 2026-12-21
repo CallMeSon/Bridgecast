@@ -1702,50 +1702,65 @@ fn slideshow_audio_subscribe(
     Ok(())
 }
 
-fn updater_of(st: &State<'_, ManagedState>) -> Result<Option<Arc<updater::UpdateManager>>, String> {
-    Ok(lock_state(st)?.updater.clone())
+fn updater_of(
+    st: &State<'_, ManagedState>,
+) -> Result<(Option<Arc<updater::UpdateManager>>, Option<String>), String> {
+    let guard = lock_state(st)?;
+    Ok((
+        guard.updater.clone(),
+        guard.updater_disabled_reason.clone(),
+    ))
 }
 
-fn update_status_of(u: &Option<Arc<updater::UpdateManager>>) -> Value {
-    u.as_ref()
-        .map_or_else(|| json!({ "kind": "unsupported" }), |u| u.status())
+fn update_status_of(
+    u: &Option<Arc<updater::UpdateManager>>,
+    disabled_reason: Option<&str>,
+) -> Value {
+    u.as_ref().map_or_else(
+        || match disabled_reason {
+            Some(reason) => json!({ "kind": "unsupported", "reason": reason }),
+            None => json!({ "kind": "unsupported" }),
+        },
+        |u| u.status(),
+    )
 }
 
 #[tauri::command]
 fn update_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    Ok(update_status_of(&updater_of(&st)?))
+    let (u, reason) = updater_of(&st)?;
+    Ok(update_status_of(&u, reason.as_deref()))
 }
 
 #[tauri::command]
 async fn update_check(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let u = updater_of(&st)?;
+    let (u, reason) = updater_of(&st)?;
     if let Some(m) = u.clone() {
         let _ = tauri::async_runtime::spawn_blocking(move || m.check(true)).await;
     }
-    Ok(update_status_of(&u))
+    Ok(update_status_of(&u, reason.as_deref()))
 }
 
 #[tauri::command]
 async fn update_download(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let u = updater_of(&st)?;
+    let (u, reason) = updater_of(&st)?;
     if let Some(m) = u.clone() {
         let _ = tauri::async_runtime::spawn_blocking(move || m.download()).await;
     }
-    Ok(update_status_of(&u))
+    Ok(update_status_of(&u, reason.as_deref()))
 }
 
 #[tauri::command]
 fn update_install(st: State<'_, ManagedState>) -> Result<bool, String> {
-    Ok(updater_of(&st)?.is_some_and(|m| m.install()))
+    Ok(updater_of(&st)?.0.is_some_and(|m| m.install()))
 }
 
 #[tauri::command]
 fn update_skip(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let u = updater_of(&st)?;
+    let (u, reason) = updater_of(&st)?;
     if let Some(m) = &u {
         m.skip();
     }
-    Ok(update_status_of(&u))
+    Ok(update_status_of(&u, reason.as_deref()))
 }
 
 #[tauri::command]
@@ -1872,6 +1887,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ManagedState(shared_state))
         .on_window_event(|window, event| {
             // The clicker keys are claimed only while no Bridgecast window has focus.
@@ -2026,10 +2042,11 @@ pub fn run() {
             }
             app.manage(clicker_handle);
 
-            if let Some(manager) = updater::spawn(app.handle(), &state_for_setup)
-                && let Ok(mut guard) = state_for_setup.lock()
-            {
-                guard.updater = Some(manager);
+            let (updater_mgr, updater_disabled_reason) =
+                updater::spawn(app.handle(), &state_for_setup);
+            if let Ok(mut guard) = state_for_setup.lock() {
+                guard.updater = updater_mgr;
+                guard.updater_disabled_reason = updater_disabled_reason;
             }
 
             if let Some(spawned) = slideshow::output::spawn(app.handle(), &state_for_setup, debug_dump) {

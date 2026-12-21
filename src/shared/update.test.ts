@@ -138,4 +138,18 @@ describe('newestReleaseFor', () => {
   it('returns null when no release carries this OS', () => {
     expect(newestReleaseFor([rel('v0.5.0', linux)], 'win')).toBeNull()
   })
+
+  it('ignores Tauri test prereleases even if they carry higher versions or mis-flagged fields', () => {
+    const tauriAssets = ['Bridgecast-Tauri_0.9.0_x64-setup.exe', 'latest-tauri.json']
+    const releases = [
+      rel('v0.6.1', win),
+      rel('tauri-v0.9.0-test.1', tauriAssets, { prerelease: true }),
+      rel('tauri-v0.9.0', tauriAssets, { prerelease: true }),
+      rel('tauri-v9.0.0', win, { prerelease: false })
+    ]
+    expect(newestReleaseFor(releases, 'win')?.tag).toBe('v0.6.1')
+    expect(
+      newestReleaseFor([rel('tauri-v0.9.0-test.1', tauriAssets, { prerelease: true })], 'win')
+    ).toBeNull()
+  })
 })

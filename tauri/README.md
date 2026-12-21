@@ -35,8 +35,11 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   `edit.*` is watched, a save is exported again from a snapshot one second after the last change
   and swapped into the deck, and while the deck is on air the new version waits as pending;
   `editor_real.rs` wires it to the library and watches the folder with a 200 ms poll, so no extra
-  dependency; under test with `PPT_ENGINE_FAKE=1` the export re-uses the deck's slides), `updater.rs` (the update state machine; only a fake engine exists,
-  so outside tests the app reports `unsupported` and never checks or installs anything),
+  dependency; under test with `PPT_ENGINE_FAKE=1` the export re-uses the deck's slides),
+  `updater.rs` (the update state machine over `tauri-plugin-updater` for GitHub test prereleases
+  tagged `tauri-v*` carrying `latest-tauri.json`, separate from Electron's `latest.yml`; stays
+  off with a clear reason until `plugins.updater.pubkey` is configured in `tauri.conf.json`, and
+  uses `FakeUpdateEngine` under `PPT_UPDATE_FAKE=1`),
   `web/` (web decks: the operator rules of `WebHost` (page per deck of the open event, ready
   gate, HOLD, status broadcast, zoom, history, helper restart and reopen at the last address)
   over a page engine: `bridge.rs` drives the unchanged `native/web-bridge` helper (one WebView2
