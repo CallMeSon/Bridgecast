@@ -24,6 +24,22 @@ const HELPERS = new Set([
   'select.mjs'
 ])
 
+/** Maps `[auto-blocked: #n]` issue refs to the blocked E2E suite in `e2e/`. */
+const BLOCKED_ISSUE_TO_SUITE = {
+  '#14': 'journey-show',
+  '#15': 'layout',
+  '#16': 'popout',
+  '#17': 'dock',
+  '#18': 'settings',
+  '#19': 'layouts',
+  '#20': 'tour',
+  '#21': 'update',
+  '#22': 'new-event',
+  '#23': 'clicker',
+  '#24': 'mixer',
+  '#25': 'app-scheme'
+}
+
 /** Metadata per runnable E2E suite in e2e/. */
 const SUITE_META = {
   smoke: {
@@ -43,26 +59,26 @@ const SUITE_META = {
     electron: 'Pass (CI)',
     tauri: 'Not moved',
     missing:
-      'WebHost, web deck CRUD, Prepare window, HOLD/reload/nav, zoom/interact, web capture & audio'
+      'Next/Prev key forwarding on live web pages, Canvas resize of open pages, snapshot renewal, auto-name from title, stall/verification warnings, and real web page run'
   },
   'web-bridge': {
     group: 'CI gate',
     electron: 'Pass (CI)',
-    tauri: 'Pass (fake page helper only)',
+    tauri: 'Pass (22/22 ok, fake page helper)',
     missing:
       'Real `web-bridge.exe` run (WebView2 window, capture, sound); the suite itself uses the fake helper on both backends'
   },
   native: {
     group: 'CI gate',
     electron: 'Pass (CI)',
-    tauri: 'Pass',
+    tauri: 'Pass (61/61 ok)',
     missing:
-      'Real run with PowerPoint (`e2e/native-real-engine.mjs`: the live picture, sound, and Edit in PowerPoint with a real save) is still to be done with the owner'
+      'Real run with PowerPoint (`e2e/native-real-engine.mjs`: live picture, sound, ShowStage raise/lower, and Edit in PowerPoint with a real save) in owner real-run session'
   },
   preview: {
     group: 'CI gate',
     electron: 'Pass (CI + local)',
-    tauri: 'Pass',
+    tauri: 'Pass (51/51 ok)',
     missing: '—'
   },
   clicker: {
@@ -76,14 +92,13 @@ const SUITE_META = {
     group: 'Local Windows (`test:e2e:all`, real media)',
     electron: 'Pass (local Windows)',
     tauri: 'Not moved',
-    missing:
-      'Full PPT/PDF/video/image/KV import queue, HDMI + OMT outputs, native slideshow, real media playback'
+    missing: 'Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri'
   },
   'media-omt': {
     group: 'Local Windows (`test:e2e:all`, real media)',
     electron: 'Pass (local Windows)',
     tauri: 'Not moved',
-    missing: 'OMT offscreen audio tap, AudioWorklet level meter, media playback & route switching'
+    missing: 'Move to `e2e/driver/` and verify video playback + non-faststart MP4 + OMT audio tap'
   },
   settings: {
     group: 'Blocked (#18)',
@@ -95,7 +110,7 @@ const SUITE_META = {
     group: 'Blocked (#17)',
     electron: 'Blocked (#17, flaky)',
     tauri: 'Not moved',
-    missing: 'Window resize hooks, library/event persistence across reloads'
+    missing: 'Move to `e2e/driver/` and verify dock persistence & repair across restarts on Tauri'
   },
   popout: {
     group: 'Blocked (#16)',
@@ -108,14 +123,13 @@ const SUITE_META = {
     group: 'Blocked (#15)',
     electron: 'Blocked (#15)',
     tauri: 'Not moved',
-    missing:
-      'Event creation, PDF/video/web deck import, KV upload, deck rename, window resize sweep'
+    missing: 'Move to `e2e/driver/` and run responsive window-size sweep on Tauri'
   },
   layouts: {
     group: 'Blocked (#19)',
     electron: 'Blocked (#19)',
     tauri: 'Not moved',
-    missing: 'Window resize hooks, saved layout persistence & preset reload checks'
+    missing: 'Move to `e2e/driver/` and verify presets, saved layouts, and live-show isolation on Tauri'
   },
   tour: {
     group: 'Blocked (#20)',
@@ -126,22 +140,21 @@ const SUITE_META = {
   update: {
     group: 'Blocked (#21)',
     electron: 'Blocked (#21)',
-    tauri: 'Pass (fake engine)',
-    missing:
-      'A real update engine (feed and signing key are an owner choice); the Tauri app has none and never touches the installed Electron app'
+    tauri: 'Pass (19/19 ok, fake engine)',
+    missing: 'Real Tauri updater engine (`tauri-plugin-updater` via GitHub test prereleases)'
   },
   'new-event': {
     group: 'Blocked (#22)',
     electron: 'Pass (local Windows; #22 on Linux CI)',
-    tauri: 'Flaky (passes in about 1 run in 3, same on main)',
+    tauri: 'Flaky (passes in about 1 run in 3)',
     missing:
-      'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3; the run then hangs. Same on `main` before the network port'
+      'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3'
   },
   mixer: {
     group: 'Blocked (#24)',
     electron: 'Blocked (#24)',
     tauri: 'Not moved',
-    missing: 'Audio mixer IPC, deck volume/mute persistence, Web Audio / Rust audio routing'
+    missing: 'Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri'
   },
   'app-scheme': {
     group: 'Blocked (#25)',
@@ -166,13 +179,44 @@ const SUITE_META = {
     group: 'Manual / real PowerPoint (Windows)',
     electron: 'Manual (Windows)',
     tauri: 'Not moved',
-    missing: 'Not moved to the shared driver; `native-real-engine.mjs` covers the engine on both apps (real run pending)'
+    missing:
+      'Not moved to the shared driver; `native-real-engine.mjs` covers the engine on both apps (17/17 ok on Tauri)'
+  },
+  'native-real-engine': {
+    group: 'Manual / real PowerPoint (Windows)',
+    electron: 'Manual (Windows)',
+    tauri: 'Manual (17/17 ok on #144)',
+    missing: 'Re-run with video/sound and ShowStage raise/lower in owner real-run session'
   },
   'native-real-open': {
     group: 'Manual / real PowerPoint (Windows)',
     electron: 'Manual (Windows)',
     tauri: 'Not moved',
     missing: 'Production SlideShowManager + PowerPoint open-file safety'
+  },
+  'output-compare': {
+    group: 'Quiet parity check',
+    electron: 'Pass (0.00 mean diff)',
+    tauri: 'Pass (0.00 mean diff, 0.000% pixels off)',
+    missing: '—'
+  },
+  'output-pixels': {
+    group: 'Quiet parity check',
+    electron: 'Pass (used by output-compare.mjs)',
+    tauri: 'Pass (used by output-compare.mjs)',
+    missing: '—'
+  },
+  'web-engine-real': {
+    group: 'Manual / real WebView2 helper (Windows)',
+    electron: 'Manual (Windows)',
+    tauri: 'Manual (11/11 ok on #145)',
+    missing: 'Re-run with Prepare, Sign out, idle capture release in owner real-run session'
+  },
+  'editor-real': {
+    group: 'Manual / real PowerPoint (Windows)',
+    electron: 'Manual (Windows)',
+    tauri: 'Manual (all ok on #146)',
+    missing: 'Live pending edit + leave air check in owner real-run session'
   },
   packaged: {
     group: 'Manual / release artifact',
@@ -190,7 +234,7 @@ const SUITE_META = {
     group: 'Manual / real WebView2 helper (Windows)',
     electron: 'Manual (Windows)',
     tauri: 'Not moved',
-    missing: 'Real `web-bridge.exe` run: the Rust backend, supervisor, window capture and sound pipe are in code and tested against a stand-in helper; no real WebView2 run yet'
+    missing: 'Covered by `web-engine-real.mjs` (11/11 ok on #145); full web real-run session pending'
   },
   'web-bridge-canvas-real': {
     group: 'Manual / real WebView2 helper (Windows)',
@@ -215,43 +259,44 @@ const SUITE_META = {
 /** High-level Rust gap note per feature area for AC rows. */
 const AREA_TAURI_GAP = {
   'never-on-screen':
-    'HDMI lifecycle & crash-cover recovery wired; web HOLD/fallback & native slideshow fallback pending (step 3)',
+    'HDMI lifecycle, crash-cover, OMT crash recovery, native fallback, and web HOLD wired & passing; real web page HOLD (`e2e/web.mjs`) awaits real-run session',
   'show-control':
-    'Core `program-rs`, library, sections, KV, zoom & HDMI output wired; Preview OMT/native/clicker checks pending (step 3)',
+    'Core `program-rs`, Preview/Live, OMT/NDI, native steps, sections, KV, zoom, and clicker passing; Next/Prev arrow key forwarding to live web pages pending',
   output:
-    'OS display enumeration, HDMI placement/guard/unplug/replug & canvas persistence wired; OMT/NDI offscreen output & frame clock pending (step 3)',
+    'HDMI placement/guard/unplug/replug, 1:1 pixel parity (`output-pixels` 0.00 diff), OMT/NDI offscreen output & frame clock passing (65/65); real libomt/NDI runtime check pending',
   sound:
-    'Settings & deck audio persistence wired; PowerPoint session level, Mute and PCM pipe are in code (real run pending)',
+    'Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved',
   decks:
-    'Library persistence, sections, KV, PDF/image/folder/video/PPTX import wired; PowerPoint Edit/Revert (deck editor) in code and run over the in-memory engine, real PowerPoint save still to be checked',
+    'Library persistence, sections, KV, PDF/image/folder/video/PPTX import, native slideshow, ShowStage raise/lower, and Edit/Revert wired & passing; real PowerPoint video/sound check pending',
   'web-decks':
-    'Web deck add and address, ready gate, HOLD, zoom, history and helper restart run over a fake page helper; the real `web-bridge.exe` backend (supervisor, window capture, page sound pipe) is in code and unit tested against a stand-in helper, real run pending; Interact (operator input to the page on air) runs over the fake helper; the Prepare window, Sign out and capture warnings are pending',
+    'WebHost, `web-bridge.exe` backend, supervisor, WGC capture (with 30 s idle release), page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, and `HeldAcks` merged (#145/#147/#148/#149/#150); Next/Prev key forwarding, Canvas resize of open pages, snapshot renewal, auto-name from title, stall/verification warnings, and real `e2e/web.mjs` pending',
   events:
-    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air flow wired',
+    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired; `e2e/new-event.mjs` flaky on 4K event renderer crash (~1 in 3 runs)',
   workspace:
-    'Settings persistence, Electron `Local Storage` layout migration, Home & first-run tour wired; pop-out windows & updater pending (step 3)',
+    'Settings (39/39), tour (21/21), pop-outs (171/172, same 1 failure as Electron), and fake updater (19/19) wired; `dock.mjs` (21 ACs), `layouts.mjs` (13 ACs), `layout.mjs` (1 AC), pop-out background colour, and real `tauri-plugin-updater` pending',
   clicker:
-    'Clicker settings persistence (`globalClicker`, `clickerKeys`) wired; `key-bridge.exe` hook daemon & focus gating pending (step 3)'
+    'Clicker settings, supervised `key-bridge.exe` hook, global-shortcut fallback, and focus gating wired & passing (`e2e/clicker.mjs` 23/23)'
 }
 
-/** Moved suites that passed 100% on Tauri. */
+/** Moved suites that pass 100% on Tauri (excludes flaky `new-event` and partial `popout`). */
 const TAURI_PASSING_SUITES = new Set([
   'smoke',
-  'settings',
-  'new-event',
-  'tour',
-  'network',
-  'clicker',
   'preview',
   'native',
-  'update',
-  'popout',
-  'web-bridge'
+  'network',
+  'web-bridge',
+  'clicker',
+  'settings',
+  'tour',
+  'update'
 ])
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
 const TAURI_SKIPPED_CHECKS = {
-  popout: ['window colour is the main window page colour', 'Dock back puts Notes at its default place']
+  popout: [
+    'window colour is the main window page colour',
+    'Dock back puts Notes at its default place'
+  ]
 }
 
 function escCell(text) {
@@ -272,13 +317,16 @@ const idx = parseIndex(fs.readFileSync(path.join(root, 'FEATURES.md'), 'utf8'))
 const areaFiles = [...new Set(idx.rows.map((r) => r.areaFile))]
 const areasData = []
 const acCountBySuite = new Map()
+const blockedCountBySuite = new Map()
 let totalAC = 0
 let totalAuto = 0
 let totalBlocked = 0
 let totalManual = 0
 let totalNone = 0
 let totalMovedAuto = 0
-let totalTauriPass = 0
+let totalTauriPassAuto = 0
+let totalMovedBlocked = 0
+let totalTauriPassBlocked = 0
 
 for (const areaFile of areaFiles) {
   const area = path.basename(areaFile, '.md')
@@ -317,7 +365,7 @@ for (const areaFile of areaFiles) {
           tauriStatus = 'Skipped (named gap)'
           missing = SUITE_META[suiteName]?.missing ?? 'Not ported yet'
         } else if (TAURI_PASSING_SUITES.has(suiteName)) {
-          totalTauriPass++
+          totalTauriPassAuto++
           tauriStatus = 'Pass'
           missing = '—'
         } else {
@@ -326,17 +374,38 @@ for (const areaFile of areaFiles) {
         }
       } else if (blockedTag) {
         totalBlocked++
-        checkDesc = `\`auto-blocked\`: ${blockedTag.ref}`
-        suiteMoved = 'Blocked'
-        electronStatus = `Blocked (${blockedTag.ref})`
-        tauriStatus = 'Not moved'
-        missing = AREA_TAURI_GAP[area] ?? 'Not ported yet'
+        const issueRef = blockedTag.ref.trim()
+        suiteName = BLOCKED_ISSUE_TO_SUITE[issueRef] ?? null
+        if (suiteName) {
+          blockedCountBySuite.set(suiteName, (blockedCountBySuite.get(suiteName) ?? 0) + 1)
+        }
+        checkDesc = suiteName
+          ? `\`auto-blocked\`: ${issueRef} (\`${suiteName}\`)`
+          : `\`auto-blocked\`: ${issueRef}`
+        const isMoved = suiteName ? movedSet.has(suiteName) : false
+        suiteMoved = isMoved ? 'Yes (blocked on Electron)' : 'No (blocked)'
+        if (isMoved) totalMovedBlocked++
+        electronStatus = `Blocked (${issueRef})`
+        if (suiteName && isMoved && TAURI_PASSING_SUITES.has(suiteName)) {
+          totalTauriPassBlocked++
+          tauriStatus = 'Pass'
+          missing = SUITE_META[suiteName]?.missing ?? '—'
+        } else if (suiteName && isMoved) {
+          tauriStatus = SUITE_META[suiteName]?.tauri ?? 'Moved (partial/flaky)'
+          missing = SUITE_META[suiteName]?.missing ?? AREA_TAURI_GAP[area] ?? 'Not ported yet'
+        } else {
+          tauriStatus = 'Not moved'
+          missing =
+            (suiteName ? SUITE_META[suiteName]?.missing : null) ??
+            AREA_TAURI_GAP[area] ??
+            'Not ported yet'
+        }
       } else if (manualTag) {
         totalManual++
         checkDesc = `\`manual\`: ${manualTag.ref}`
         suiteMoved = 'Manual'
         electronStatus = 'Manual checklist'
-        tauriStatus = 'Manual (pending port)'
+        tauriStatus = 'Manual (pending real-run)'
         missing = AREA_TAURI_GAP[area] ?? 'Not ported yet'
       } else if (noneTag) {
         totalNone++
@@ -362,6 +431,9 @@ for (const areaFile of areaFiles) {
   }
   areasData.push({ area, areaFile, rows })
 }
+
+const totalAutomated = totalAuto + totalBlocked
+const totalTauriPassAll = totalTauriPassAuto + totalTauriPassBlocked
 
 const out = []
 out.push('# Bridgecast Rust / Tauri 2 Migration — E2E & Acceptance Criteria Matrix')
@@ -416,16 +488,21 @@ out.push('')
 out.push('| Metric | Count |')
 out.push('| --- | ---: |')
 out.push(
-  `| Runnable E2E suites in \`e2e/\` (note: plus 5 shared helper modules = 34 \`.mjs\` files; the prototype report counted 31 before two helpers were separated) | ${e2eFiles.length} |`
+  `| Runnable E2E suites in \`e2e/\` (note: plus 5 shared helper modules = ${e2eFiles.length + HELPERS.size} \`.mjs\` files) | ${e2eFiles.length} |`
 )
 out.push(
   `| Suites moved onto \`e2e/driver/\` | ${MOVED_SUITES.length} (${MOVED_SUITES.map((s) => `\`${s}.mjs\``).join(', ')}) |`
 )
 out.push(`| Total acceptance criteria (\`FEATURES.md\`) | ${totalAC} |`)
 out.push(
-  `| Automated ACs (\`[auto]\`) | ${totalAuto} (${totalMovedAuto} in moved suites, ${totalTauriPass} passing on Tauri) |`
+  `| Automated ACs (\`[auto]\`) | ${totalAuto} (${totalMovedAuto} in moved suites, **${totalTauriPassAuto} passing on Tauri**) |`
 )
-out.push(`| Blocked automated ACs (\`[auto-blocked]\`) | ${totalBlocked} |`)
+out.push(
+  `| Blocked automated ACs (\`[auto-blocked]\`) | ${totalBlocked} (${totalMovedBlocked} in moved suites, **${totalTauriPassBlocked} passing in 100%-green Tauri suites**) |`
+)
+out.push(
+  `| **Total automated ACs passing on Tauri (100%-green suites)** | **${totalTauriPassAll} / ${totalAutomated}** (${totalTauriPassAuto} \`[auto]\` + ${totalTauriPassBlocked} \`[auto-blocked]\`) |`
+)
 out.push(`| Manual checklist ACs (\`[manual]\`) | ${totalManual} |`)
 out.push(`| Unverified backlog ACs (\`[none]\`) | ${totalNone} |`)
 out.push('')
@@ -439,28 +516,34 @@ out.push(
   '| `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |'
 )
 out.push(
-  '| `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events (the last check now polls the Preview radio, because the deck list of the opened event arrives a moment later on Tauri) |'
+  '| `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events |'
 )
 out.push(
-  '| `e2e/native.mjs` | Pass (all checks) | **Pass (61 ok)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides. Edit in PowerPoint with a pending save while live, applied when the deck leaves air, and Revert. |'
+  '| `e2e/native.mjs` | Pass (61/61 ok) | **Pass (61/61 ok, 0 unallowed errors)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides, Edit in PowerPoint pending save, and Revert |'
 )
 out.push(
-  '| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on the install button takes the slide, skip survives a relaunch, manual check brings it back). The Tauri build has no real update engine: outside tests it reports `unsupported`, never checks, never touches the installed Electron app and publishes nothing |'
+  '| `e2e/web-bridge.mjs` | Pass (22/22 ok) | **Pass (22/22 ok)** | Fake page helper: take, Interact off/on, Prepare window open/reuse/ready-gate refusal/per-deck input/Interact drop on close, Sign out refused on air & accepted off air, `webOutputs`, `webCaptureWarnings`, helper killed -> HOLD -> restart -> reopen -> Resume web |'
 )
 out.push(
-  '| `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Passed every check with the fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. The off-screen window is captured with Windows Graphics Capture |'
+  '| `e2e/network.mjs` | Pass (65/65 ok) | **Pass (65/65 ok)** | Fake OMT and NDI senders: frame size, fps and Canvas changes, Next/Black/KV content, audio route and tap, OMT window crash recovery without a black frame, library missing, NDI missing, Send content only crop, quit while sending. Off-screen window captured with WGC |'
 )
 out.push(
-  '| `e2e/clicker.mjs` | Pass (23/23 ok) | **Pass (23/23 ok)** | Passed every check with the fake key hook and recorded shortcuts (nothing global is registered under test): keys claimed only in the background and on air, a press steps the Program, hook mode takes only the picked keys, chip click, missing helper falls back to shortcuts with the reason. The real `key-bridge.exe` starts, answers ping and ends in `cargo test -- --ignored` |'
+  '| `e2e/clicker.mjs` | Pass (23/23 ok) | **Pass (23/23 ok)** | Fake key hook and recorded shortcuts: keys claimed only in the background and on air, press steps Program, hook mode takes only picked keys, chip click, missing helper falls back to shortcuts with reason |'
 )
 out.push(
-  '| `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Passed every check (theme/accent/reduce-motion, globalClicker & clickerKeys persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume) |'
+  '| `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Theme/accent/reduce-motion, `globalClicker` & `clickerKeys` persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume |'
 )
 out.push(
-  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (passes in about 1 run in 3) | When it passes, every check passes. Otherwise the operator window renderer crashes right after the 4K event is created (about 1 run in 3, the run then hangs) or the deck list shows the previous event for a moment. Measured on `main` too (4 of 6 runs failed on main before the network port). Checks (0-event Home start, New event dialog, natural folder sorting, 4K canvas & per-event outputs switching, PDF import, restart persistence) when the run survives |'
+  '| `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | 0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip |'
 )
 out.push(
-  '| `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | Passed every check (0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip) |'
+  '| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on install button takes the slide, skip survives relaunch, manual check brings it back). Real `tauri-plugin-updater` engine pending |'
+)
+out.push(
+  '| `e2e/popout.mjs` | Blocked (#16): 171/172 ok | **Partial (171/172 ok)** | Same 1 failing check as Electron (`Dock back puts Notes at its default place`); skips native window colour (gap) and 2 relaunch sections (need `--show-windows`) |'
+)
+out.push(
+  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (~1 in 3 passes) | Operator window renderer crashes ("Target crashed") right after the 4K event is created in ~2 of 3 runs; passes all 37 checks when it survives |'
 )
 out.push('')
 out.push('### Data Isolation & Format Safety (`tauri/scripts/verify-data-safety.mjs`)')
@@ -492,12 +575,12 @@ out.push(
 out.push('')
 out.push('---')
 out.push('')
-out.push(`## 1. All E2E Suites (${e2eFiles.length} runnable suites + 5 shared helpers)`)
+out.push(`## 1. All E2E Suites (${e2eFiles.length} runnable suites + ${HELPERS.size} shared helpers)`)
 out.push('')
 out.push(
-  '| Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | What is missing on Tauri |'
+  '| Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | `[auto-blocked]` ACs | What is missing on Tauri |'
 )
-out.push('| --- | --- | --- | --- | --- | ---: | --- |')
+out.push('| --- | --- | --- | --- | --- | ---: | ---: | --- |')
 
 for (const file of e2eFiles) {
   const name = file.replace(/\.mjs$/, '')
@@ -509,8 +592,9 @@ for (const file of e2eFiles) {
   }
   const moved = movedSet.has(name) ? 'Moved' : 'Electron only'
   const acs = acCountBySuite.get(name) ?? 0
+  const blocked = blockedCountBySuite.get(name) ?? 0
   out.push(
-    `| \`e2e/${file}\` | ${escCell(meta.group)} | ${moved} | ${escCell(meta.electron)} | ${escCell(meta.tauri)} | ${acs} | ${escCell(meta.missing)} |`
+    `| \`e2e/${file}\` | ${escCell(meta.group)} | ${moved} | ${escCell(meta.electron)} | ${escCell(meta.tauri)} | ${acs} | ${blocked} | ${escCell(meta.missing)} |`
   )
 }
 
@@ -545,30 +629,31 @@ for (const { area, areaFile, rows } of areasData) {
 
 out.push('---')
 out.push('')
-out.push(
-  '## 3. Next for Phase 1 Step 3 (Network Output, Native Slideshow, Web Decks, Clicker & Remaining Suites)'
-)
+out.push('## 3. Remaining Gaps by Feature (Ranked by Live-Event Importance)')
 out.push('')
 out.push(
-  'Phase 1 step 2 ported the pure core units (`canvas-rs`, `sections-rs`, `settings-rs`, `displays-rs`, `hdmi-plan-rs`), disk-backed events/library/settings (`events.json`, `decks/<id>/deck.json`, `settings.json`, `kv/`, lazy JPEG thumbnails, Electron `Local Storage` layout migration), HDMI display management (with crash-cover recovery and unplug/replug), and deck import (PDF, image, folder, video, PPTX). Four of the five moved suites (`smoke`, `settings`, `new-event`, `tour`) now pass 100% on Tauri.'
+  'Merged into `main` (#144–#151): real PowerPoint engine + ShowStage raise/lower (`placement-rs`), deck editor (Edit in PowerPoint / Revert / pending edits), real `web-bridge.exe` backend + supervisor + WGC capture with 30 s idle release + page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, `HeldAcks` (`web-host-rules-rs`), and no-op `TauriWebPrecapture`.'
 )
 out.push('')
-out.push('Recommended porting order for Phase 1 Step 3:')
+out.push('Remaining gaps ordered by live-event impact:')
 out.push('')
 out.push(
-  '1. **Network output (OMT + NDI, `src/main/net-output.ts`, `src/main/omt/`, `src/main/ndi/`, `src/shared/omt.ts`) — DONE in step 3 PR 2 (`src-tauri/src/net/`, `network.mjs` 65/65 on Tauri; real libomt and real NDI runtime not yet run on Tauri):** Added the offscreen `"Bridgecast OMT"` window (`#/output?role=omt`), shared frame clock, fake OMT/NDI bindings for CI, and audio tap routing (`AudioWorklet` -> OMT/NDI). Unblocks `preview.mjs` (`OMT shows Alpha slide 2`), `network.mjs`, and `media-omt.mjs`.'
+  '1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Forward Next/Prev (`ArrowRight`/`ArrowLeft`) to live web pages without changing position/take (AC-031.12/13); resize open web pages on Canvas change (AC-031.8/46); renew web deck `001.png` snapshot on load and leave air (AC-031.6); auto-rename web deck from page title (AC-031.5); 8 s capture stall/slow warnings and Google `verificationWall` warning (AC-031.21).'
 )
 out.push(
-  '2. **Background clicker daemon (`src/main/clicker.ts`, `src/main/key-hook.ts`, `src/shared/clicker.ts`) — DONE in step 3 PR 3 (`src-tauri/src/clicker/`, `clicker.mjs` 23/23 on Tauri; real global shortcuts and a real key press through the hook not yet run):** Supervised `key-bridge.exe` from Rust, wire focus gating (`shouldRegisterClicker`), and expose `/e2e/app-focus` + `/e2e/clicker-press` hooks. Unblocks `clicker.mjs` and the clicker section of `preview.mjs`.'
+  '2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.'
 )
 out.push(
-  '3. **Native PowerPoint slideshow & editor (`src/main/slideshow/`, `src/main/editor.ts`, `src/shared/playback.ts`) — PARTLY DONE in step 3 PR 4 (`src-tauri/src/slideshow/`: `SlideShowManager` with heartbeat, fallback and restart, the in-memory engine, the engine gate in `AppState`, `walk-rs`; `native.mjs` and `preview.mjs` pass on Tauri):** Step 3 PR A added `PowerPointEngine` over `ppt-bridge.exe` (capture into the output layer, session volume, PCM pipe; real run with the owner still to do, `e2e/native-real-engine.mjs`). The deck editor (`slideshow/editor.rs`: Edit in PowerPoint, Revert, pending edits) is in too. Left: show placement above the output. Unblocks `native-real*.mjs` and `journey-show.mjs`.'
+  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029 — 12 `[auto-blocked: #24]` ACs in `e2e/mixer.mjs` + `e2e/media-omt.mjs` + 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs`):** Move `mixer.mjs` and `media-omt.mjs` onto `e2e/driver/` and verify faders, Master, zone meter, CLIP, limiter, and non-faststart MP4/OMT audio on Tauri.'
 )
 out.push(
-  '4. **Web decks (`src/main/web/`, `src/shared/web.ts`) � PARTLY DONE in step 3 PR 6 (`src-tauri/src/web/`: add deck and address, ready gate and HOLD in `AppState`, status broadcast, helper restart and reopen, over a fake page helper; `web-bridge.mjs` passes on Tauri):** Left: `WebView2PageBackend` (`web-bridge.exe` supervision + WGC + PCM pipe), Prepare window, Next/Prev forwarded as a key, zoom/interact, snapshots, `web.mjs`.'
+  '4. **4K event creation stability (F-035, F-037 — 13 `[auto-blocked: #22]` ACs in `e2e/new-event.mjs`):** Fix the intermittent operator renderer crash ("Target crashed") when creating a 4K event on Tauri (~2 of 3 runs).'
 )
 out.push(
-  '5. **Workspace pop-out windows & updater (`src/main/popout-policy.ts`, `src/main/updater/`, `src/shared/update.ts`) � pop-outs DONE in step 3 PR 5 (`src-tauri/src/popout.rs`, `popout.html`, `popout.mjs` on Tauri: 171 ok, 1 check fails the same way on Electron); updater state machine DONE in PR 4 (`src-tauri/src/updater.rs`, `update.mjs` 19/19 on Tauri with the fake engine; no real engine, owner chooses feed and signing key):** Left: pop-out window background colour, relaunch restore of pop-outs (needs `--show-windows`), and a real update engine.'
+  '5. **Operator workspace layout & presets (F-043, F-044, F-045 — 21 `[auto-blocked: #17]` ACs in `e2e/dock.mjs`, 13 `[auto-blocked: #19]` in `e2e/layouts.mjs`, 1 `[auto-blocked: #15]` in `e2e/layout.mjs`, 8 `[auto-blocked: #16]` in `e2e/popout.mjs`):** Move `dock.mjs`, `layouts.mjs`, and `layout.mjs` onto `e2e/driver/` and verify layout persistence, repair, live-show isolation, and pop-out native window background colour.'
+)
+out.push(
+  '6. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.'
 )
 out.push('')
 
@@ -576,5 +661,5 @@ const dest = path.join(root, 'docs', 'migration', 'test-matrix.md')
 fs.mkdirSync(path.dirname(dest), { recursive: true })
 fs.writeFileSync(dest, out.join('\n'), 'utf8')
 console.log(
-  `Wrote ${dest}: ${e2eFiles.length} suites, ${totalAC} ACs (${totalAuto} auto, ${totalBlocked} blocked, ${totalManual} manual, ${totalNone} none)`
+  `Wrote ${dest}: ${e2eFiles.length} suites, ${totalAC} ACs (${totalAuto} auto [${totalTauriPassAuto} Tauri pass], ${totalBlocked} blocked [${totalTauriPassBlocked} Tauri pass], ${totalManual} manual, ${totalNone} none)`
 )
