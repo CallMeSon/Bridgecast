@@ -1,0 +1,106 @@
+# Tauri on Windows: for the owner's review (23 December 2026)
+
+Nothing is merged. #157 to the PR that adds this file are open and stacked (order in `HANDOFF.md`).
+The Electron app is unchanged and stays the shipping product.
+
+## The build to try
+
+- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.0_x64-setup.exe`
+- Size: 9,489,874 bytes
+- SHA-256: `593aacdfd31ff81a0e7b6fc03c35e3794f7ddb8b5deffcefbf5aa2d1bd375b19`
+- Built from `1e9d3e54` (later commits change documents only). It was **not installed or started**.
+- Unsigned. It installs next to Electron Bridgecast and uses its own folder, `%APPDATA%\bridgecast-tauri`.
+- It contains `libomt.dll` and `libvmx.dll` copied from the installed Electron app.
+
+To bring your events over once: start `bridgecast-tauri.exe --copy-from-electron` from the install
+folder while neither app is open. The Electron folder is only read.
+
+## Needs your decision
+
+**`webview2-com` as a direct dependency (#165).** MIT licence, pinned to 0.39.1, the version wry
+already builds, so `Cargo.lock` gains no package and no second version. It is how the app reads the
+path of a picked or dropped file (Electron's `webUtils.getPathForFile`), and #171 also uses it to
+notice a dead output renderer. The alternative without it, Tauri's own drag-and-drop paths plus a
+dialog plugin, was not taken: Tauri's drop handler turns off the page's drag-and-drop (deck
+reordering and the dock), the dialog is a new library and does not cover drops, and sending the file
+bytes instead would copy gigabyte videos. Without it, no import by dialog or drop works.
+
+## What works
+
+The console, events, sections, KV, imports (PowerPoint, PDF, image, video, folder, web page), Program
+and preview, HDMI output, OMT and NDI output, web decks, native PowerPoint slide show with Edit and
+Revert, mixer, clicker, dock layouts and pop-outs, settings, tour.
+
+Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen windows):
+
+- `smoke`, `preview`, `settings`, `new-event`, `file-paths`, `tour`, `network`, `clicker`, `native`,
+  `update`, `journey-show`, `web-bridge`, `mixer`, `media-omt`, `soak` pass.
+- `popout`, `dock`, `layouts`, `layout` fail the same checks as on Electron (`HANDOFF.md`).
+- HDMI pixels: Tauri and Electron differ by 0.00 on a 16:9 and a 4:3 slide (`test:e2e:output-pixels`).
+- Data: each app reads what the other wrote; `%APPDATA%\bridgecast` unchanged
+  (`tauri/scripts/verify-data-safety.mjs`).
+- Every untested and manual criterion has a status with evidence in `test-matrix.md`
+  (`ac-evidence.json`): a named test, the shared file, both code paths, or "needs your session".
+
+## Differences from Electron
+
+**Not there on Tauri**
+
+- No second web backend. If the web helper fails four times, web decks show their last picture until
+  restart; Electron moves them to its built-in browser. `PPT_WEB_BACKEND=electron` leaves web decks
+  without pages. No clamped-window warning and no ad blocker fallback (neither app blocks ads in the
+  WebView2 helper).
+- No in-app update until you set the updater public key and publish a test release.
+- No `web.log` file; web diagnostics go only to the console, which a release build does not have.
+- The pop-out has no permission-deny handler (AC-045.13).
+- Linux and macOS.
+
+**Behaves differently**
+
+- Windows: Electron has a hidden menu bar (Alt shows it; F11 full screen, Ctrl+W closes the window).
+  Tauri has none of these.
+- Capture: page and slide show windows are captured with Windows Graphics Capture, not
+  `desktopCapturer`. Picture, mouse pointer and native pop-up lists need a real look.
+- After an output renderer crash Electron keeps the last frame on screen until the new window is
+  ready. WebView2 may show a blank page for about a second.
+- Data: its own folder; web sign-ins are not shared with Electron; theme, layouts and tour state are
+  copied only by `--copy-from-electron`.
+- Error texts: the "... is not valid. Reload the app" family (section name, slide order, deck name,
+  clicker, send content only, Archived, Interact) is replaced by Tauri's own argument error; only a
+  fault in the app can send such a value. A few "not found" sentences are worded differently (target
+  event, slide, KV, PDF, video, slide image).
+- Both apps can be open at the same time (separate folders). Do not run both at a show: each would
+  drive the second display.
+
+**The same in both apps, but not as `FEATURES.md` says**
+
+- AC-040.15: the app shows "Works when Bridgecast is in the background" with checkboxes.
+- AC-024.9: the capture-failure sentence is only logged.
+
+## Never tried
+
+- A real installer run, including the NDI Runtime download and the UAC prompt.
+- Real NDI or OMT receivers; the OMT libraries inside the package.
+- A real second display on the current stack, unplugging it, and real audio devices.
+- Real PowerPoint video, sound and animation. `native-real-engine` (17 ok), `web-engine-real`
+  (11 ok) and `editor-real` last ran on the #144 to #146 stack, before everything above.
+- Real web pages (`e2e/web.mjs` needs Electron's page window), Google sign-in, Prepare.
+- The message box for a start that fails, and focus on a second start.
+- `tauri/src` (the bridge between page and core) is not type-checked by any `tsconfig`.
+- CI does not run the Tauri e2e suites; they ran on this PC only.
+
+## One real session (about an hour)
+
+Install, then, with the second display connected and nothing else using PowerPoint:
+
+1. Import a PowerPoint with video, sound and animations; a PDF; a video; an image folder; a KV.
+   Use the dialog for some and drag from File Explorer for others, once onto a popped-out Decks panel.
+2. Show it on the second display. Next, Prev, Freeze, Black, KV, Zoom. Watch for the desktop, black
+   frames and a mouse pointer. Listen for sound from one place only.
+3. Add a web page, sign in to Google, take it, click in Prepare with Interact, pull the network and
+   press Reload (HOLD), then Sign out of all websites.
+4. Turn on OMT, then NDI, and check picture and sound on a receiver.
+5. Clicker with another app in front.
+6. Edit a live PowerPoint deck in PowerPoint; take it off air and see the change.
+7. Unplug and replug the second display. Minimise the console with a pop-out open.
+8. Start the app a second time; close and reopen it and check layouts and pop-outs.
