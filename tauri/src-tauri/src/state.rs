@@ -355,6 +355,21 @@ impl AppState {
         let action_type = action.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         let decks = self.active_decks();
         let sections = self.active_sections();
+        // A live web page owns Next/Prev: one press is one arrow key, the position never moves.
+        // With Interact on, no arrow key is sent (the reducer keeps the state as it is).
+        if let Some(key) = program_rs::port::web_key(
+            self.program.clone(),
+            Value::Array(decks.clone()),
+            action.clone(),
+        )? && let Some(deck_id) = self.program["shown"]["deckId"].as_str()
+            // `web_key` already proved the deck is the web deck on air.
+            && !self.web.as_ref().is_some_and(|w| w.interact_on(deck_id))
+        {
+            if let Some(web) = &self.web {
+                web.key(deck_id, &key);
+            }
+            return Ok((self.program.clone(), false, None));
+        }
         let next = program_rs::port::reduce(
             self.program.clone(),
             action,

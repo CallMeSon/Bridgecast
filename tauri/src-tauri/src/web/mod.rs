@@ -726,6 +726,19 @@ impl WebHost {
         true
     }
 
+    /// Next/Prev on air: exactly one keyDown and one keyUp (no char, no repeat), without focus.
+    pub fn key(&self, deck_id: &str, key: &str) {
+        if self.page_url(deck_id).is_err() {
+            return;
+        }
+        for kind in ["keyDown", "keyUp"] {
+            self.engine.input(
+                deck_id,
+                &json!({ "kind": "key", "type": kind, "keyCode": key, "modifiers": [] }),
+            );
+        }
+    }
+
     /// Interact on or off. On needs the page on air; off is always allowed. The window label that
     /// turned it on owns the switch and drops it when that window closes. It never changes HOLD or
     /// Freeze.
@@ -755,6 +768,14 @@ impl WebHost {
         if self.deps.live(deck_id) {
             self.deps.hold();
         }
+    }
+
+    /// The Interact switch of a deck, without asking the app whether it is on air: `dispatch`
+    /// calls this while it holds the state lock that `interacting` would take.
+    pub fn interact_on(&self, deck_id: &str) -> bool {
+        self.inner
+            .lock()
+            .is_ok_and(|g| g.interact.contains_key(deck_id))
     }
 
     /// Interact is on for the deck on air: its page takes input while it is live.
@@ -1060,6 +1081,38 @@ mod tests {
         );
         host.sync(&[], None);
         assert!(host.statuses().is_empty());
+    }
+
+    #[test]
+    fn next_and_prev_send_one_key_down_and_one_key_up_to_the_page() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        let host = WebHost::new(deps, engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], Some("a"));
+        host.key("a", "ArrowRight");
+        host.key("a", "ArrowLeft");
+        host.key("nope", "ArrowRight");
+        let sent: Vec<(String, String, String)> = engine
+            .inputs()
+            .into_iter()
+            .map(|(id, ev)| {
+                (
+                    id,
+                    ev["type"].as_str().unwrap_or("").to_string(),
+                    ev["keyCode"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        let want = |t: &str, k: &str| ("a".to_string(), t.to_string(), k.to_string());
+        assert_eq!(
+            sent,
+            vec![
+                want("keyDown", "ArrowRight"),
+                want("keyUp", "ArrowRight"),
+                want("keyDown", "ArrowLeft"),
+                want("keyUp", "ArrowLeft"),
+            ]
+        );
     }
 
     #[test]
