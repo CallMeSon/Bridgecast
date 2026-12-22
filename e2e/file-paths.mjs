@@ -167,6 +167,26 @@ try {
     await imported(route, [deck], id)
   }
 
+  // No window offers the browser's own menu: a right-click that reaches the page is cancelled.
+  const noBrowserMenu = (page) =>
+    page.evaluate(
+      () =>
+        !document.body.dispatchEvent(
+          new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+        )
+    )
+  if (TAURI) {
+    check(await noBrowserMenu(win), 'console: no browser right-click menu')
+    const home = win.url()
+    const opened = await win.evaluate(() => {
+      const other = window.open('https://bridgecast.invalid/', '_blank')
+      location.assign('https://bridgecast.invalid/')
+      return !!other
+    })
+    await sleep(800)
+    check(!opened && win.url() === home, 'console: no new window and no leaving the app', win.url())
+  }
+
   // A popped-out Decks panel takes files too.
   await win.locator('[role=tab]', { hasText: 'File paths' }).click()
   await win.locator('.deck', { hasText: 'by-dialog' }).first().waitFor()
@@ -179,6 +199,7 @@ try {
   await sleep(600) // the console notices a new pop-out within 150 ms
   await drop(pop, '.deck', [clip('by-popout-drop.mp4')])
   await imported('pop-out drag and drop, video', ['by-popout-drop'])
+  if (TAURI) check(await noBrowserMenu(pop), 'pop-out: no browser right-click menu')
 } catch (e) {
   failed++
   console.log(`FAIL - crashed: ${String(e).split('\n').slice(0, 4).join(' | ')}`)

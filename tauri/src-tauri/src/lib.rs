@@ -23,6 +23,7 @@ mod slideshow;
 mod state;
 mod updater;
 mod web;
+mod window_setup;
 
 use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
@@ -1815,7 +1816,7 @@ fn data_copy_from_electron(
 
 pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
     let out_win =
-        WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
+        crate::window_setup::set_up(WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into())))
             .title("Bridgecast HDMI")
             .inner_size(1920.0, 1080.0)
             .decorations(false)
@@ -1900,6 +1901,7 @@ pub fn run() {
     }
     let state_for_setup = Arc::clone(&shared_state);
     let state_for_exit = Arc::clone(&shared_state);
+    window_setup::set_data_root(&data_root);
     let data_root_setup = data_root;
 
     let app = tauri::Builder::default()
@@ -2107,7 +2109,7 @@ pub fn run() {
                 format!("index.html#/?{}", query_parts.join("&"))
             };
             let mut main_builder =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App(main_url.into()))
+                crate::window_setup::set_up(WebviewWindowBuilder::new(app, "main", WebviewUrl::App(main_url.into())))
                     .title("Bridgecast")
                     .resizable(true)
                     .background_color(operator::BACKGROUND)
@@ -2118,9 +2120,6 @@ pub fn run() {
                     // is off every display (`park`).
                     .visible(false)
                     .on_new_window(popout::on_new_window(app.handle().clone(), quiet_operator));
-            if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
-                main_builder = main_builder.data_directory(data_root_setup.join("webview2"));
-            }
             if let Some(script) = legacy_storage::migration_init_script(&data_root_setup) {
                 main_builder = main_builder.initialization_script(&script);
             }
