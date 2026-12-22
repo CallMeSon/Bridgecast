@@ -1,6 +1,6 @@
-# Tauri migration: handoff (2026-12-21)
+# Tauri migration: handoff (2026-12-23)
 
-Updated after completing the four planned PRs from the previous handoff (#148-#151) and confirming green CI across #144-#147. Read `test-matrix.md` next to this file for the AC counts (393 auto ACs, 304 passing on Tauri at the last regeneration).
+The Windows migration is ready for the owner's review: start with `REVIEW.md` next to this file. Read `test-matrix.md` next to this file for the AC counts (393 auto ACs, 304 passing on Tauri at the last regeneration).
 
 ## Open PRs, in stack order
 
@@ -19,6 +19,15 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 9 | #165 | `migrate/p1s4-file-paths` | `migrate/p1s4-soak` |
 | 10 | #166 | `migrate/p1s4-package` | `migrate/p1s4-file-paths` |
 | 11 | #167 | `migrate/p1s4-window-setup` | `migrate/p1s4-package` |
+| 12 | #168 | `migrate/p1s4-export-timeout` | `migrate/p1s4-window-setup` |
+| 13 | #169 | `migrate/p1s4-ndi-installer` | `migrate/p1s4-export-timeout` |
+| 14 | #170 | `migrate/p1s4-ac-evidence` | `migrate/p1s4-ndi-installer` |
+| 15 | #171 | `migrate/p1s4-crash-detect` | `migrate/p1s4-ac-evidence` |
+| 16 | #172 | `migrate/p1s4-second-start` | `migrate/p1s4-crash-detect` |
+| 17 | #173 | `migrate/p1s4-no-throttle` | `migrate/p1s4-second-start` |
+| 18 | #174 | `migrate/p1s4-web-profile` | `migrate/p1s4-no-throttle` |
+| 19 | #175 | `migrate/p1s4-settings-error` | `migrate/p1s4-web-profile` |
+| 20 | #176 | `migrate/p1s4-review` | `migrate/p1s4-settings-error` |
 
 #165 adds a direct dependency (`webview2-com`, MIT, already built through wry) that awaits the owner's approval; the PR body says why and what the alternative is. Before #165 no import by dialog or drag-and-drop worked in a normal Tauri run.
 
