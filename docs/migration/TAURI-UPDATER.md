@@ -14,16 +14,45 @@ GitHub's `/releases/latest` endpoint skips prereleases and belongs to the shippi
 Instead, `TauriUpdateEngine` queries:
 
 ```text
-GET https://api.github.com/repos/CallMeSon/Bridgecast/releases?per_page=30
+GET https://api.github.com/repos/CallMeSon/Bridgecast/releases?per_page=100&page=1   (then page=2, ...)
 ```
+
+Tauri reads every page until one comes back with fewer than 100 releases, at most 5 pages.
 
 and selects only the highest non-draft **prerelease** whose:
 
 1. Tag starts with `tauri-v` (e.g. `tauri-v0.2.0-test.1` or `tauri-v0.2.0`).
 2. Assets include `latest-tauri.json` (standard Tauri v2 static updater JSON manifest).
 
+### Keep old `tauri-v*` releases deleted (Electron 0.6.1 reads only 30 releases)
+
+The shipped Electron 0.6.1 asks GitHub for `releases?per_page=30` and nothing else. GitHub lists
+newest first, so if more than 29 `tauri-v*` releases are newer than the newest Electron release,
+the Electron release falls off that page and every installed Electron app silently stops seeing
+updates. **Delete old `tauri-v*` releases (and their tags) after each new one** and keep at most
+20. The Tauri updater logs `[update] N tauri-v releases exist (keep at most 20)...` on every
+check once there are more. `src/shared/update.test.ts` pins the 30-release window.
+
 Electron's `newestReleaseFor` rejects prereleases, non-`vX.Y.Z` tags, and releases without
 `latest.yml` / `latest-linux.yml`, so neither app can ever pick up the other's releases.
+
+## Install and quit order
+
+"Restart and install" (and a normal quit with a downloaded update) never starts the installer
+first. On Windows `tauri-plugin-updater` runs the installer with `ShellExecuteW` and then calls
+`std::process::exit(0)`, which would skip every cleanup. So the app quits normally (PowerPoint
+volume restored, slide show, web and clicker helpers, network output, data-folder lock file
+released) and `UpdateManager::finish_quit` runs the installer as the very last step of the
+`RunEvent::Exit` handler. Nothing installs while a slide, KV or web page is on air: the check is
+made at the click, at the start of the quit and once more right before the installer starts. Settings
+are written to disk when they change, so there is nothing left to flush at quit.
+
+## Download timeouts
+
+The 15 s `HTTP_TIMEOUT` limits only the releases listing and the `latest-tauri.json` manifest. The
+installer download has no total limit; it fails only if the connection cannot open or no bytes
+arrive for 30 s. (`tauri-plugin-updater` 2.14.1 already leaves the download without a total limit;
+a test with a slow local feed pins it, so a plugin upgrade that changes it fails the unit tests.)
 
 ## 1. Generate the signing keypair (once, on your own PC)
 

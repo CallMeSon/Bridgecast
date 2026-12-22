@@ -22,7 +22,18 @@ use url::Url;
 const DOWNLOAD_FAILED_MESSAGE: &str = "Download failed. Check your connection and try again.";
 const GITHUB_RELEASES_API: &str = "https://api.github.com";
 const GITHUB_REPO: &str = "CallMeSon/Bridgecast";
+/// Total limit for the small requests: the releases listing and the `latest-tauri.json` manifest.
+/// Never applied to the installer download, which can legitimately take minutes.
 const HTTP_TIMEOUT: Duration = Duration::from_secs(15);
+/// A download that receives no bytes for this long is dead (connect and each body read).
+const STALL_TIMEOUT: Duration = Duration::from_secs(30);
+const RELEASES_PAGE_SIZE: usize = 100;
+/// 500 releases is far more than this repo will ever hold; a hard cap keeps a bad feed bounded.
+const MAX_RELEASE_PAGES: usize = 5;
+/// The shipped Electron 0.6.1 reads only `releases?per_page=30`. If more than this many Tauri
+/// test releases pile up, its newest stable release can fall off that page and Electron users
+/// stop seeing updates. Old `tauri-v*` releases must be deleted before that happens.
+pub const TAURI_RELEASES_KEEP: usize = 20;
 
 /// Tag prefix that identifies a Tauri test release on GitHub (`tauri-v0.2.0` or `tauri-v0.2.0-test.1`).
 pub const TAURI_TAG_PREFIX: &str = "tauri-v";
@@ -38,9 +49,11 @@ pub type Found = (String, String);
 pub trait UpdateEngine: Send + Sync {
     fn check(&self) -> Result<Option<Found>, String>;
     fn download(&self, on_progress: &dyn Fn(i64)) -> Result<(), String>;
-    fn quit_and_install(&self);
-    /// Whether a downloaded update is installed when the app quits normally.
-    fn set_install_on_quit(&self, enabled: bool);
+    /// Asks the app to quit normally, so every quit cleanup runs. Does not install.
+    fn request_quit(&self);
+    /// Starts the downloaded installer. On Windows this ends the process, so it must be the last
+    /// thing the quit does.
+    fn install_now(&self);
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -117,6 +130,21 @@ pub fn newest_tauri_release(releases: &[GithubRelease]) -> Option<SelectedTauriR
     best
 }
 
+/// Warns when so many `tauri-v*` releases exist that Electron 0.6.1 (newest 30 only) could lose
+/// sight of its own newest release.
+pub fn tauri_release_pile_warning(releases: &[GithubRelease]) -> Option<String> {
+    let count = releases
+        .iter()
+        .filter(|r| r.tag_name.starts_with(TAURI_TAG_PREFIX))
+        .count();
+    (count > TAURI_RELEASES_KEEP).then(|| {
+        format!(
+            "{count} tauri-v releases exist (keep at most {TAURI_RELEASES_KEEP}): delete the old ones, \
+             or Electron 0.6.1, which reads only the newest 30 releases, can stop seeing its updates"
+        )
+    })
+}
+
 /// Returns the trimmed public key when configured, or `None` when empty/missing.
 pub fn configured_pubkey(raw: Option<&str>) -> Option<String> {
     raw.map(str::trim)
@@ -131,7 +159,8 @@ pub struct TauriUpdateEngine<R: Runtime> {
     api_base: String,
     pending: Mutex<Option<Update>>,
     ready: Mutex<Option<(Update, Vec<u8>)>>,
-    install_on_quit: AtomicBool,
+    check_timeout: Duration,
+    stall_timeout: Duration,
     #[cfg(test)]
     dry_run_install: bool,
     #[cfg(test)]
@@ -146,7 +175,8 @@ impl<R: Runtime> TauriUpdateEngine<R> {
             api_base,
             pending: Mutex::new(None),
             ready: Mutex::new(None),
-            install_on_quit: AtomicBool::new(false),
+            check_timeout: HTTP_TIMEOUT,
+            stall_timeout: STALL_TIMEOUT,
             #[cfg(test)]
             dry_run_install: false,
             #[cfg(test)]
@@ -154,6 +184,7 @@ impl<R: Runtime> TauriUpdateEngine<R> {
         }
     }
 
+    /// Reads every page of the releases listing (newest first), up to `MAX_RELEASE_PAGES`.
     async fn fetch_releases(&self) -> Result<Vec<GithubRelease>, String> {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             // Match tauri-plugin-updater's ring provider without pulling in aws-lc-rs.
@@ -161,26 +192,41 @@ impl<R: Runtime> TauriUpdateEngine<R> {
             let _ = rustls::crypto::ring::default_provider().install_default();
         }
         let base = self.api_base.trim_end_matches('/');
-        let url = format!("{base}/repos/{GITHUB_REPO}/releases?per_page=30");
         let client = reqwest::Client::builder()
-            .timeout(HTTP_TIMEOUT)
+            .timeout(self.check_timeout)
             .user_agent("Bridgecast-Tauri")
             .build()
             .map_err(|e| format!("http client: {e}"))?;
-        let resp = client
-            .get(&url)
-            .header("Accept", "application/vnd.github+json")
-            .send()
-            .await
-            .map_err(|e| format!("github releases: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!("GitHub releases: HTTP {}", resp.status().as_u16()));
+        let mut all = Vec::new();
+        for page in 1..=MAX_RELEASE_PAGES {
+            let url = format!(
+                "{base}/repos/{GITHUB_REPO}/releases?per_page={RELEASES_PAGE_SIZE}&page={page}"
+            );
+            let resp = client
+                .get(&url)
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await
+                .map_err(|e| format!("github releases: {e}"))?;
+            if !resp.status().is_success() {
+                return Err(format!("GitHub releases: HTTP {}", resp.status().as_u16()));
+            }
+            let batch = resp
+                .json::<Vec<GithubRelease>>()
+                .await
+                .map_err(|e| format!("github releases json: {e}"))?;
+            let last = batch.len() < RELEASES_PAGE_SIZE;
+            all.extend(batch);
+            if last {
+                break;
+            }
         }
-        resp.json::<Vec<GithubRelease>>()
-            .await
-            .map_err(|e| format!("github releases json: {e}"))
+        Ok(all)
     }
 
+    /// Runs the installer. On Windows `tauri-plugin-updater` starts it and then calls
+    /// `std::process::exit(0)`, so nothing after this call runs: only call it once every quit
+    /// cleanup has finished.
     fn run_install(&self) {
         let taken = self.ready.lock().ok().and_then(|mut g| g.take());
         let Some((update, bytes)) = taken else {
@@ -201,23 +247,34 @@ impl<R: Runtime> UpdateEngine for TauriUpdateEngine<R> {
     fn check(&self) -> Result<Option<Found>, String> {
         tauri::async_runtime::block_on(async {
             let releases = self.fetch_releases().await?;
+            if let Some(warning) = tauri_release_pile_warning(&releases) {
+                eprintln!("[update] {warning}");
+            }
             let Some(selected) = newest_tauri_release(&releases) else {
                 return Ok(None);
             };
             let feed_url =
                 Url::parse(&selected.feed_url).map_err(|e| format!("invalid feed url: {e}"))?;
+            let stall = self.stall_timeout;
             let updater = self
                 .app
                 .updater_builder()
                 .endpoints(vec![feed_url])
                 .map_err(|e| e.to_string())?
                 .pubkey(&self.pubkey)
-                .timeout(HTTP_TIMEOUT)
+                // Total limit for the manifest request only (the plugin does not pass it on to the
+                // download).
+                .timeout(self.check_timeout)
+                // Applies to the manifest and the download: no connection or no bytes for
+                // `stall`, not a cap on the whole transfer.
+                .configure_client(move |c| c.connect_timeout(stall).read_timeout(stall))
                 .build()
                 .map_err(|e| e.to_string())?;
             let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
                 return Ok(None);
             };
+            // tauri-plugin-updater 2.14.1 builds `Update` with `timeout: None`, so the total
+            // limit above never reaches the download. the slow-download unit test pins that: it fails if a plugin upgrade starts applying it.
             let version = update.version.clone();
             let raw_notes = if !selected.body.trim().is_empty() {
                 selected.body
@@ -278,15 +335,16 @@ impl<R: Runtime> UpdateEngine for TauriUpdateEngine<R> {
         })
     }
 
-    fn quit_and_install(&self) {
-        self.run_install();
+    fn request_quit(&self) {
+        #[cfg(test)]
+        if self.dry_run_install {
+            return;
+        }
+        self.app.exit(0);
     }
 
-    fn set_install_on_quit(&self, enabled: bool) {
-        self.install_on_quit.store(enabled, Ordering::SeqCst);
-        if enabled {
-            self.run_install();
-        }
+    fn install_now(&self) {
+        self.run_install();
     }
 }
 
@@ -319,12 +377,12 @@ impl UpdateEngine for FakeUpdateEngine {
         Ok(())
     }
 
-    fn quit_and_install(&self) {
-        println!("[update] fake engine: quitAndInstall()");
+    fn request_quit(&self) {
+        println!("[update] fake engine: requestQuit()");
     }
 
-    fn set_install_on_quit(&self, enabled: bool) {
-        println!("[update] fake engine: setInstallOnQuit({enabled})");
+    fn install_now(&self) {
+        println!("[update] fake engine: installNow()");
     }
 }
 
@@ -338,6 +396,8 @@ pub trait UpdateDeps: Send + Sync {
 struct Inner {
     status: Value,
     installed: bool,
+    /// The installer runs at the very end of the quit (`finish_quit`), after all cleanup.
+    install_on_exit: bool,
 }
 
 pub struct UpdateManager {
@@ -376,6 +436,7 @@ impl UpdateManager {
             inner: Mutex::new(Inner {
                 status: json!({ "kind": "idle" }),
                 installed: false,
+                install_on_exit: false,
             }),
             on_air: AtomicBool::new(false),
         })
@@ -503,6 +564,7 @@ impl UpdateManager {
         self.set(json!({ "kind": "ready", "version": version, "notes": notes }));
     }
 
+    /// "Restart and install": quits the app normally; the installer starts in `finish_quit`.
     pub fn install(&self) -> bool {
         {
             let mut g = self.lock();
@@ -510,18 +572,35 @@ impl UpdateManager {
                 return false;
             }
             g.installed = true;
+            g.install_on_exit = true;
         }
-        self.engine.quit_and_install();
+        self.engine.request_quit();
         true
     }
 
-    /// Call when the app is quitting: never installs while something is on air.
+    /// Call at the start of a quit: decides whether the downloaded update installs at its end.
+    /// Never when something is on air. Does not install by itself.
     pub fn prepare_quit(&self) -> bool {
-        let g = self.lock();
-        let install = !g.installed && kind(&g.status) == "ready" && !self.is_on_air();
-        drop(g);
-        self.engine.set_install_on_quit(install);
+        let mut g = self.lock();
+        let install =
+            g.install_on_exit || (!g.installed && kind(&g.status) == "ready" && !self.is_on_air());
+        g.install_on_exit = install;
         install
+    }
+
+    /// Call as the very last step of a quit, after every cleanup (PowerPoint volume, slide show,
+    /// helpers, lock file). On Windows the installer ends the process, so nothing runs after it.
+    /// Checks the air once more: nothing installs on air.
+    pub fn finish_quit(&self) {
+        {
+            let mut g = self.lock();
+            if !g.install_on_exit || self.is_on_air() {
+                return;
+            }
+            g.install_on_exit = false;
+            g.installed = true;
+        }
+        self.engine.install_now();
     }
 
     /// Skips the announced version, also after it was downloaded: it is then never installed.
@@ -762,61 +841,16 @@ mod tests {
         }
     }
 
-    fn start_local_feed(
-        version: &str,
-        signature: &str,
-        artifact_status: u16,
-        artifact_body: Vec<u8>,
+    /// Serves HTTP on 127.0.0.1 from a background thread. `handler` gets the request path and
+    /// writes the whole response itself, so a test can send a body slowly or stop halfway.
+    fn serve(
+        handler: impl Fn(&str, &mut std::net::TcpStream, &AtomicBool) + Send + 'static,
     ) -> LocalFeed {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind 127.0.0.1");
         let port = listener.local_addr().unwrap().port();
         listener.set_nonblocking(true).unwrap();
-        let base_url = format!("http://127.0.0.1:{port}");
         let stop = Arc::new(AtomicBool::new(false));
         let stop_bg = Arc::clone(&stop);
-
-        let releases_json = json!([
-            {
-                "tag_name": "v9.9.9",
-                "draft": false,
-                "prerelease": false,
-                "body": "Electron stable release (must be ignored by Tauri)",
-                "assets": [
-                    { "name": "latest.yml", "browser_download_url": format!("{base_url}/electron/latest.yml") }
-                ]
-            },
-            {
-                "tag_name": format!("tauri-v{version}"),
-                "draft": false,
-                "prerelease": true,
-                "body": "### Tauri Test\n- Signed local test release",
-                "assets": [
-                    { "name": TAURI_FEED_ASSET, "browser_download_url": format!("{base_url}/download/{TAURI_FEED_ASSET}") }
-                ]
-            }
-        ])
-        .to_string();
-
-        let platform_entry = json!({
-            "signature": signature,
-            "url": format!("{base_url}/download/installer.exe")
-        });
-        let manifest_json = json!({
-            "version": version,
-            "notes": "Manifest notes",
-            "pub_date": "2026-12-21T00:00:00Z",
-            "platforms": {
-                "windows-x86_64": platform_entry,
-                "windows-x86_64-nsis": platform_entry,
-                "windows-aarch64": platform_entry,
-                "windows-aarch64-nsis": platform_entry,
-                "linux-x86_64": platform_entry,
-                "darwin-aarch64": platform_entry,
-                "darwin-x86_64": platform_entry
-            }
-        })
-        .to_string();
-
         std::thread::spawn(move || {
             while !stop_bg.load(Ordering::SeqCst) {
                 match listener.accept() {
@@ -825,37 +859,14 @@ mod tests {
                         let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
                         let mut buf = [0u8; 4096];
                         let n = stream.read(&mut buf).unwrap_or(0);
-                        let req = String::from_utf8_lossy(&buf[..n]);
+                        let req = String::from_utf8_lossy(&buf[..n]).to_string();
                         let path = req
                             .lines()
                             .next()
                             .and_then(|l| l.split_whitespace().nth(1))
-                            .unwrap_or("");
-                        let (status, ctype, body): (u16, &str, Vec<u8>) =
-                            if path.starts_with("/repos/") {
-                                (200, "application/json", releases_json.as_bytes().to_vec())
-                            } else if path.ends_with(TAURI_FEED_ASSET) {
-                                (200, "application/json", manifest_json.as_bytes().to_vec())
-                            } else if path.ends_with("installer.exe") {
-                                (
-                                    artifact_status,
-                                    "application/octet-stream",
-                                    artifact_body.clone(),
-                                )
-                            } else {
-                                (404, "text/plain", b"not found".to_vec())
-                            };
-                        let reason = match status {
-                            200 => "OK",
-                            404 => "Not Found",
-                            _ => "Internal Server Error",
-                        };
-                        let hdr = format!(
-                            "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len()
-                        );
-                        let _ = stream.write_all(hdr.as_bytes());
-                        let _ = stream.write_all(&body);
+                            .unwrap_or("")
+                            .to_string();
+                        handler(&path, &mut stream, &stop_bg);
                         let _ = stream.flush();
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -865,8 +876,160 @@ mod tests {
                 }
             }
         });
+        LocalFeed {
+            base_url: format!("http://127.0.0.1:{port}"),
+            stop,
+        }
+    }
 
-        LocalFeed { base_url, stop }
+    fn respond(stream: &mut std::net::TcpStream, status: u16, ctype: &str, body: &[u8]) {
+        let reason = match status {
+            200 => "OK",
+            404 => "Not Found",
+            _ => "Internal Server Error",
+        };
+        let hdr = format!(
+            "HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = stream.write_all(hdr.as_bytes());
+        let _ = stream.write_all(body);
+    }
+
+    /// How the feed delivers the installer.
+    #[derive(Clone, Copy)]
+    enum Artifact {
+        Normal,
+        /// `chunk` bytes at a time with `delay` between chunks.
+        Slow {
+            chunk: usize,
+            delay: Duration,
+        },
+        /// Sends `after` bytes of the promised length, then goes silent.
+        Stall {
+            after: usize,
+        },
+    }
+
+    fn start_local_feed(
+        version: &str,
+        signature: &str,
+        artifact_status: u16,
+        artifact_body: Vec<u8>,
+    ) -> LocalFeed {
+        start_feed(
+            version,
+            signature,
+            artifact_status,
+            artifact_body,
+            Artifact::Normal,
+        )
+    }
+
+    fn start_feed(
+        version: &str,
+        signature: &str,
+        artifact_status: u16,
+        artifact_body: Vec<u8>,
+        artifact: Artifact,
+    ) -> LocalFeed {
+        // The port is only known after bind, so the JSON urls are filled in per request.
+        let version = version.to_string();
+        let signature = signature.to_string();
+        serve(move |path, stream, stop| {
+            let host = stream
+                .local_addr()
+                .map(|a| format!("http://{a}"))
+                .unwrap_or_default();
+            if path.starts_with("/repos/") {
+                let releases = json!([
+                    {
+                        "tag_name": "v9.9.9",
+                        "draft": false,
+                        "prerelease": false,
+                        "body": "Electron stable release (must be ignored by Tauri)",
+                        "assets": [
+                            { "name": "latest.yml", "browser_download_url": format!("{host}/electron/latest.yml") }
+                        ]
+                    },
+                    {
+                        "tag_name": format!("tauri-v{version}"),
+                        "draft": false,
+                        "prerelease": true,
+                        "body": "### Tauri Test\n- Signed local test release",
+                        "assets": [
+                            { "name": TAURI_FEED_ASSET, "browser_download_url": format!("{host}/download/{TAURI_FEED_ASSET}") }
+                        ]
+                    }
+                ]);
+                respond(
+                    stream,
+                    200,
+                    "application/json",
+                    releases.to_string().as_bytes(),
+                );
+            } else if path.ends_with(TAURI_FEED_ASSET) {
+                let platform_entry = json!({
+                    "signature": signature,
+                    "url": format!("{host}/download/installer.exe")
+                });
+                let manifest = json!({
+                    "version": version,
+                    "notes": "Manifest notes",
+                    "pub_date": "2026-12-21T00:00:00Z",
+                    "platforms": {
+                        "windows-x86_64": platform_entry,
+                        "windows-x86_64-nsis": platform_entry,
+                        "windows-aarch64": platform_entry,
+                        "windows-aarch64-nsis": platform_entry,
+                        "linux-x86_64": platform_entry,
+                        "darwin-aarch64": platform_entry,
+                        "darwin-x86_64": platform_entry
+                    }
+                });
+                respond(
+                    stream,
+                    200,
+                    "application/json",
+                    manifest.to_string().as_bytes(),
+                );
+            } else if path.ends_with("installer.exe") {
+                match artifact {
+                    Artifact::Normal => respond(
+                        stream,
+                        artifact_status,
+                        "application/octet-stream",
+                        &artifact_body,
+                    ),
+                    Artifact::Slow { chunk, delay } => {
+                        let hdr = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            artifact_body.len()
+                        );
+                        let _ = stream.write_all(hdr.as_bytes());
+                        for part in artifact_body.chunks(chunk) {
+                            let _ = stream.write_all(part);
+                            let _ = stream.flush();
+                            std::thread::sleep(delay);
+                        }
+                    }
+                    Artifact::Stall { after } => {
+                        let hdr = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            artifact_body.len()
+                        );
+                        let _ = stream.write_all(hdr.as_bytes());
+                        let _ = stream.write_all(&artifact_body[..after.min(artifact_body.len())]);
+                        let _ = stream.flush();
+                        while !stop.load(Ordering::SeqCst) {
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                    }
+                }
+            } else {
+                respond(stream, 404, "text/plain", b"not found");
+            }
+        })
     }
 
     fn mock_updater_app() -> tauri::App<tauri::test::MockRuntime> {
@@ -1032,9 +1195,11 @@ mod tests {
         assert!(!manager.prepare_quit());
         assert_eq!(installs.load(Ordering::SeqCst), 0);
 
-        // Off air: install succeeds (dry-run, no installer executed).
+        // Off air: "install" only asks the app to quit; the installer starts in finish_quit.
         manager.program_changed(&json!({ "shown": null, "kv": false }));
         assert!(manager.install());
+        assert_eq!(installs.load(Ordering::SeqCst), 0);
+        manager.finish_quit();
         assert_eq!(installs.load(Ordering::SeqCst), 1);
     }
 
@@ -1107,5 +1272,293 @@ mod tests {
         let st = manager.status();
         assert_eq!(st["kind"].as_str(), Some("idle"));
         assert_eq!(st["checkFailed"].as_bool(), Some(true));
+    }
+
+    /// Records the order of quit steps next to the engine calls.
+    struct OrderEngine {
+        log: Arc<Mutex<Vec<&'static str>>>,
+    }
+
+    impl UpdateEngine for OrderEngine {
+        fn check(&self) -> Result<Option<Found>, String> {
+            Ok(Some(("99.0.0".into(), String::new())))
+        }
+        fn download(&self, _on_progress: &dyn Fn(i64)) -> Result<(), String> {
+            Ok(())
+        }
+        fn request_quit(&self) {
+            self.log.lock().unwrap().push("request_quit");
+        }
+        fn install_now(&self) {
+            self.log.lock().unwrap().push("install_now");
+        }
+    }
+
+    fn ready_order_rig() -> (Arc<UpdateManager>, Arc<Mutex<Vec<&'static str>>>) {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let m = UpdateManager::new(
+            Arc::new(OrderEngine {
+                log: Arc::clone(&log),
+            }),
+            Deps::new(),
+            "0.1.0",
+        );
+        m.check(false);
+        wait_kind(&m, "ready");
+        (m, log)
+    }
+
+    #[test]
+    fn restart_and_install_runs_the_installer_only_after_the_quit_cleanup() {
+        let (m, log) = ready_order_rig();
+        assert!(m.install());
+        // Asking to quit must not start the installer: it would end the process uncleaned.
+        assert_eq!(*log.lock().unwrap(), ["request_quit"]);
+        log.lock().unwrap().push("cleanup");
+        m.finish_quit();
+        assert_eq!(
+            *log.lock().unwrap(),
+            ["request_quit", "cleanup", "install_now"]
+        );
+        m.finish_quit();
+        assert_eq!(log.lock().unwrap().len(), 3, "installs once");
+    }
+
+    #[test]
+    fn a_normal_quit_installs_a_ready_update_only_at_the_very_end() {
+        let (m, log) = ready_order_rig();
+        assert!(m.prepare_quit());
+        assert!(
+            log.lock().unwrap().is_empty(),
+            "prepare_quit never installs"
+        );
+        log.lock().unwrap().push("cleanup");
+        m.finish_quit();
+        assert_eq!(*log.lock().unwrap(), ["cleanup", "install_now"]);
+    }
+
+    #[test]
+    fn nothing_installs_when_the_show_goes_on_air_before_the_end_of_the_quit() {
+        let (m, log) = ready_order_rig();
+        assert!(m.prepare_quit());
+        m.program_changed(&json!({ "shown": { "deckId": "a" }, "kv": false }));
+        m.finish_quit();
+        assert!(log.lock().unwrap().is_empty());
+
+        // On air at the start of the quit: refused from the start.
+        let (m, log) = ready_order_rig();
+        m.program_changed(&json!({ "shown": { "deckId": "a" }, "kv": false }));
+        assert!(!m.install());
+        assert!(!m.prepare_quit());
+        m.finish_quit();
+        assert!(log.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn nothing_installs_without_a_ready_update_or_after_a_skip() {
+        let (m, log) = ready_order_rig();
+        m.skip();
+        assert!(!m.prepare_quit());
+        m.finish_quit();
+        assert!(log.lock().unwrap().is_empty());
+        let fresh = UpdateManager::new(
+            Arc::new(OrderEngine {
+                log: Arc::clone(&log),
+            }),
+            Deps::new(),
+            "0.1.0",
+        );
+        assert!(!fresh.prepare_quit());
+        fresh.finish_quit();
+        assert!(log.lock().unwrap().is_empty());
+    }
+
+    /// The Exit handler in lib.rs must call `finish_quit` after every cleanup step: the Windows
+    /// installer ends the process, so anything after it never runs.
+    #[test]
+    fn lib_exit_handler_finishes_the_quit_before_the_installer_starts() {
+        let whole = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs"))
+            .expect("read lib.rs");
+        let start = whole
+            .find("RunEvent::Exit = event")
+            .expect("Exit handler in lib.rs");
+        let src = &whole[start..];
+        let at = |needle: &str| {
+            let hits: Vec<_> = src.match_indices(needle).collect();
+            assert_eq!(
+                hits.len(),
+                1,
+                "`{needle}` must appear exactly once in the Exit handler"
+            );
+            hits[0].0
+        };
+        let finish = at("u.finish_quit()");
+        for step in [
+            "u.prepare_quit()",
+            "editor.dispose()",
+            " w.shutdown()",
+            "pp.engine.set_sound(None)",
+            "pp.sound.dispose()",
+            "pp.frames.release_all()",
+            "slideshow.shutdown()",
+            "clicker.shutdown()",
+            "net.shutdown()",
+            "data_lock.take()",
+        ] {
+            assert!(at(step) < finish, "`{step}` must run before finish_quit");
+        }
+        assert!(
+            !whole.contains("install_now") && !whole.contains("run_install"),
+            "lib.rs must not start the installer itself"
+        );
+    }
+
+    /// `n` plain releases (no Tauri tag) as one JSON page.
+    fn filler_page(n: usize, tag_prefix: &str) -> String {
+        let items: Vec<Value> = (0..n)
+            .map(|i| {
+                json!({
+                    "tag_name": format!("{tag_prefix}{i}"),
+                    "draft": false,
+                    "prerelease": false,
+                    "assets": []
+                })
+            })
+            .collect();
+        Value::Array(items).to_string()
+    }
+
+    fn engine_for(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        base: &str,
+    ) -> TauriUpdateEngine<tauri::test::MockRuntime> {
+        let mut engine = TauriUpdateEngine::new(app.handle().clone(), "unused".into(), base.into());
+        engine.dry_run_install = true;
+        engine
+    }
+
+    #[test]
+    fn releases_are_read_page_by_page_until_a_short_page() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_srv = Arc::clone(&hits);
+        let tauri_page = json!([{
+            "tag_name": "tauri-v0.3.0", "draft": false, "prerelease": true,
+            "assets": [{ "name": TAURI_FEED_ASSET, "browser_download_url": "http://x/f" }]
+        }])
+        .to_string();
+        let full = filler_page(RELEASES_PAGE_SIZE, "v0.0.");
+        let feed = serve(move |path, stream, _| {
+            hits_srv.fetch_add(1, Ordering::SeqCst);
+            let body = if path.contains("&page=1") {
+                &full
+            } else {
+                &tauri_page
+            };
+            respond(stream, 200, "application/json", body.as_bytes());
+        });
+        let app = mock_updater_app();
+        let all = tauri::async_runtime::block_on(engine_for(&app, &feed.base_url).fetch_releases())
+            .expect("releases");
+        assert_eq!(all.len(), RELEASES_PAGE_SIZE + 1);
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            newest_tauri_release(&all).map(|r| r.version).as_deref(),
+            Some("0.3.0"),
+            "a Tauri release beyond the first page is still found"
+        );
+    }
+
+    #[test]
+    fn paging_stops_at_the_page_cap() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_srv = Arc::clone(&hits);
+        let full = filler_page(RELEASES_PAGE_SIZE, "v0.0.");
+        let feed = serve(move |_, stream, _| {
+            hits_srv.fetch_add(1, Ordering::SeqCst);
+            respond(stream, 200, "application/json", full.as_bytes());
+        });
+        let app = mock_updater_app();
+        let all = tauri::async_runtime::block_on(engine_for(&app, &feed.base_url).fetch_releases())
+            .expect("releases");
+        assert_eq!(hits.load(Ordering::SeqCst), MAX_RELEASE_PAGES);
+        assert_eq!(all.len(), RELEASES_PAGE_SIZE * MAX_RELEASE_PAGES);
+    }
+
+    #[test]
+    fn a_failing_page_fails_the_whole_listing() {
+        let feed = serve(|_, stream, _| respond(stream, 500, "text/plain", b"boom"));
+        let app = mock_updater_app();
+        let err = tauri::async_runtime::block_on(engine_for(&app, &feed.base_url).fetch_releases())
+            .expect_err("a 500 must fail");
+        assert!(err.contains("HTTP 500"), "{err}");
+    }
+
+    fn tauri_release(i: usize) -> GithubRelease {
+        GithubRelease {
+            tag_name: format!("{TAURI_TAG_PREFIX}0.2.{i}"),
+            draft: false,
+            prerelease: true,
+            body: None,
+            assets: vec![],
+        }
+    }
+
+    /// Electron 0.6.1 reads `releases?per_page=30` and nothing else. Mirrors the shipped read:
+    /// only the 30 newest releases are visible, so too many Tauri releases hide its own.
+    #[test]
+    fn too_many_tauri_releases_are_reported_before_they_hide_the_electron_release() {
+        const ELECTRON_WINDOW: usize = 30;
+        const { assert!(TAURI_RELEASES_KEEP < ELECTRON_WINDOW) };
+        let few: Vec<_> = (0..TAURI_RELEASES_KEEP).map(tauri_release).collect();
+        assert_eq!(tauri_release_pile_warning(&few), None);
+        let many: Vec<_> = (0..=TAURI_RELEASES_KEEP).map(tauri_release).collect();
+        let warning = tauri_release_pile_warning(&many).expect("warning");
+        assert!(warning.contains("delete the old ones"), "{warning}");
+    }
+
+    #[test]
+    fn a_download_longer_than_the_check_timeout_still_completes() {
+        let signer = ThrowawaySigner::generate();
+        let payload = vec![7u8; 48];
+        let sig = signer.sign(&payload);
+        // 12 chunks x 80 ms = ~1 s, far over the 300 ms check timeout.
+        let feed = start_feed(
+            "99.0.0-test.4",
+            &sig,
+            200,
+            payload,
+            Artifact::Slow {
+                chunk: 4,
+                delay: Duration::from_millis(80),
+            },
+        );
+        let app = mock_updater_app();
+        let mut engine = engine_for(&app, &feed.base_url);
+        engine.pubkey = signer.tauri_pubkey.clone();
+        engine.check_timeout = Duration::from_millis(300);
+        let manager = UpdateManager::new_for_channel(Arc::new(engine), Deps::new(), "0.1.0", true);
+        manager.check(false);
+        wait_kind(&manager, "ready");
+    }
+
+    #[test]
+    fn a_download_that_stops_sending_fails_after_the_stall_timeout() {
+        let signer = ThrowawaySigner::generate();
+        let payload = vec![7u8; 48];
+        let sig = signer.sign(&payload);
+        let feed = start_feed(
+            "99.0.0-test.5",
+            &sig,
+            200,
+            payload,
+            Artifact::Stall { after: 10 },
+        );
+        let app = mock_updater_app();
+        let mut engine = engine_for(&app, &feed.base_url);
+        engine.pubkey = signer.tauri_pubkey.clone();
+        engine.stall_timeout = Duration::from_millis(300);
+        let manager = UpdateManager::new_for_channel(Arc::new(engine), Deps::new(), "0.1.0", true);
+        manager.check(false);
+        wait_kind(&manager, "error");
     }
 }

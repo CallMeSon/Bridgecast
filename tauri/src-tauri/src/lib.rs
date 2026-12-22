@@ -2138,8 +2138,8 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            let (net, clicker, slideshow, powerpoint) =
-                state_for_exit.lock().ok().map_or((None, None, None, None), |mut guard| {
+            let (net, clicker, slideshow, powerpoint, updater) =
+                state_for_exit.lock().ok().map_or((None, None, None, None, None), |mut guard| {
                     guard.ppt = None;
                     if let Some(editor) = &guard.editor {
                         editor.dispose();
@@ -2155,6 +2155,7 @@ pub fn run() {
                         guard.clicker.clone(),
                         guard.slideshow.clone(),
                         guard.powerpoint.clone(),
+                        guard.updater.clone(),
                     )
                 });
             if let Some(pp) = powerpoint {
@@ -2173,6 +2174,10 @@ pub fn run() {
                 net.shutdown();
             }
             let _ = data_lock.take();
+            // Last: on Windows the installer ends the process, so every cleanup above is done.
+            if let Some(u) = updater {
+                u.finish_quit();
+            }
         }
     });
 }
