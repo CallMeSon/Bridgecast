@@ -11,7 +11,7 @@ use crate::state::AppState;
 use serde_json::json;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 /// How long a freshly opened page may take to deliver its first captured frame.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
@@ -204,11 +204,8 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         (FakeEngine::new(), None)
     } else {
         let exe = find_exe()?;
-        let user_data = app
-            .path()
-            .app_data_dir()
-            .ok()
-            .map(|d| d.join("web-profile"))?;
+        // Inside the data folder, as Electron keeps it: Tauri writes nowhere else.
+        let user_data = state.lock().ok()?.data_root.join("web-profile");
         let frames = FrameHub::start().ok()?;
         frames.start_idle_reaper(IDLE_CAPTURE_RELEASE, IDLE_REAPER_POLL);
         let app_hold = app.clone();

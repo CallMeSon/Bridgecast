@@ -77,4 +77,27 @@ mod tests {
         );
         assert!(found >= 6, "found {found} window builders");
     }
+
+    /// Tauri's own folders are named after the bundle identifier, outside the data folder.
+    #[test]
+    fn nothing_is_written_to_a_folder_of_tauris_choosing() {
+        fn walk(dir: &Path) {
+            for entry in std::fs::read_dir(dir).expect("read src") {
+                let path = entry.expect("entry").path();
+                if path.is_dir() {
+                    walk(&path);
+                } else if !path.ends_with("window_setup.rs") {
+                    let source = std::fs::read_to_string(&path).expect("read source");
+                    for folder in ["data", "local_data", "config", "cache", "log"] {
+                        assert!(
+                            !source.contains(&format!(".app_{folder}_dir()")),
+                            "{} uses a Tauri app folder",
+                            path.display()
+                        );
+                    }
+                }
+            }
+        }
+        walk(Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")));
+    }
 }
