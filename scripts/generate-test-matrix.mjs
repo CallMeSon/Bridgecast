@@ -261,7 +261,7 @@ const AREA_TAURI_GAP = {
   'never-on-screen':
     'HDMI lifecycle, crash-cover, OMT crash recovery, native fallback, and web HOLD wired & passing; real web page HOLD (`e2e/web.mjs`) awaits real-run session',
   'show-control':
-    'Core `program-rs`, Preview/Live, OMT/NDI, native steps, sections, KV, zoom, and clicker passing; Next/Prev arrow key forwarding to live web pages pending',
+    'Core `program-rs`, Preview/Live, OMT/NDI, native steps, sections, KV, zoom, and clicker passing; real web page key forwarding not tried',
   output:
     'HDMI placement/guard/unplug/replug, 1:1 pixel parity (`output-pixels` 0.00 diff), OMT/NDI offscreen output & frame clock passing (65/65); real libomt/NDI runtime check pending',
   sound:
@@ -269,7 +269,7 @@ const AREA_TAURI_GAP = {
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import, native slideshow, ShowStage raise/lower, and Edit/Revert wired & passing; real PowerPoint video/sound check pending',
   'web-decks':
-    'WebHost, `web-bridge.exe` backend, supervisor, WGC capture (with 30 s idle release), page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, and `HeldAcks` merged (#145/#147/#148/#149/#150); Next/Prev key forwarding, Canvas resize of open pages, snapshot renewal, auto-name from title, stall/verification warnings, and real `e2e/web.mjs` pending',
+    'WebHost, `web-bridge.exe` backend, supervisor, WGC capture (with 30 s idle release), page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, and `HeldAcks` merged (#145/#147/#148/#149/#150); real `e2e/web.mjs` run pending',
   events:
     'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired; `e2e/new-event.mjs` flaky on 4K event renderer crash (~1 in 3 runs)',
   workspace:
@@ -305,6 +305,11 @@ function escCell(text) {
     .replace(/\r?\n/g, ' ')
     .trim()
 }
+
+/** Per-criterion evidence that no suite result shows: status and what is still missing. */
+const AC_EVIDENCE = JSON.parse(
+  fs.readFileSync(path.join(root, 'docs/migration/ac-evidence.json'), 'utf8')
+)
 
 const movedSet = new Set(MOVED_SUITES)
 const e2eFiles = fs
@@ -415,6 +420,8 @@ for (const areaFile of areaFiles) {
         tauriStatus = 'Unverified'
         missing = AREA_TAURI_GAP[area] ?? 'Not ported yet'
       }
+      const evidence = AC_EVIDENCE[ac.id]
+      if (evidence) ({ tauri: tauriStatus, missing } = evidence)
 
       rows.push({
         acId: ac.id,
@@ -638,7 +645,7 @@ out.push('')
 out.push('Remaining gaps ordered by live-event impact:')
 out.push('')
 out.push(
-  '1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Forward Next/Prev (`ArrowRight`/`ArrowLeft`) to live web pages without changing position/take (AC-031.12/13); resize open web pages on Canvas change (AC-031.8/46); renew web deck `001.png` snapshot on load and leave air (AC-031.6); auto-rename web deck from page title (AC-031.5); 8 s capture stall/slow warnings and Google `verificationWall` warning (AC-031.21).'
+  '1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Next/Prev forwarding, Canvas resize, snapshot renewal, rename from page title, capture and Google verification warnings are ported (fake-engine checks); real pages not tried. Left: the rest of the `web` suite\'s criteria.'
 )
 out.push(
   '2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.'

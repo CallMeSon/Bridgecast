@@ -142,6 +142,10 @@ pub fn sync_web(st: &mut AppState) {
         .as_str()
         .map(ToString::to_string);
     web.sync(&decks, shown.as_deref());
+    let canvas = &st.program["canvas"];
+    if let (Some(w), Some(h)) = (canvas["width"].as_i64(), canvas["height"].as_i64()) {
+        web.set_canvas(w, h);
+    }
 }
 
 /// The pages' own sound follows the program: only the page on air is unmuted on this PC, and its
@@ -1192,6 +1196,11 @@ fn web_add(
         .add_web_deck(&event_id, &name, &url, width, height, &png)?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+    if given.is_empty()
+        && let (Some(web), Some(id)) = (&guard.web, deck["id"].as_str())
+    {
+        web.name_from_title(id);
+    }
     Ok(deck)
 }
 

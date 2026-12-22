@@ -142,6 +142,12 @@ pub struct FakeEngine {
     pages: Mutex<HashMap<String, String>>,
     /// Every input event a page was sent (tests read them).
     inputs: Mutex<Vec<(String, Value)>>,
+    /// The last size each page was told.
+    #[cfg(test)]
+    pub sizes: Mutex<HashMap<String, (i64, i64)>>,
+    /// Scripted page snapshot (base64 PNG).
+    #[cfg(test)]
+    pub png: Mutex<Option<String>>,
     sink: Mutex<Option<EventSink>>,
     me: Weak<FakeEngine>,
 }
@@ -154,6 +160,10 @@ impl FakeEngine {
             kills: AtomicU64::new(0),
             pages: Mutex::new(HashMap::new()),
             inputs: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            sizes: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            png: Mutex::new(None),
             sink: Mutex::new(None),
             me: me.clone(),
         })
@@ -162,6 +172,26 @@ impl FakeEngine {
     #[cfg(test)]
     pub fn inputs(&self) -> Vec<(String, Value)> {
         self.inputs.lock().map(|i| i.clone()).unwrap_or_default()
+    }
+
+    /// Like a browser: the title is known before the load ends.
+    fn nav_of(&self, deck_id: &str) {
+        let url = self
+            .pages
+            .lock()
+            .ok()
+            .and_then(|p| p.get(deck_id).cloned())
+            .unwrap_or_default();
+        self.emit(PageEvent::Nav(NavState {
+            deck_id: deck_id.to_string(),
+            url,
+            title: "Bridge Page".into(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: true,
+            zoom: 1.0,
+            cursor: "default".into(),
+        }));
     }
 
     fn emit(&self, ev: PageEvent) {
@@ -190,6 +220,7 @@ impl FakeEngine {
                 return;
             }
             me.status(&deck, "loading");
+            me.nav_of(&deck);
             me.status(&deck, "ready");
         });
     }
@@ -258,8 +289,15 @@ impl PageEngine for FakeEngine {
         self.guard()
     }
 
-    fn resize(&self, _deck_id: &str, _width: i64, _height: i64) -> Result<(), String> {
-        self.guard()
+    fn resize(&self, deck_id: &str, width: i64, height: i64) -> Result<(), String> {
+        self.guard()?;
+        #[cfg(test)]
+        if let Ok(mut s) = self.sizes.lock() {
+            s.insert(deck_id.to_string(), (width, height));
+        }
+        #[cfg(not(test))]
+        let _ = (deck_id, width, height);
+        Ok(())
     }
 
     fn input(&self, deck_id: &str, ev: &Value) {
@@ -269,6 +307,9 @@ impl PageEngine for FakeEngine {
     }
 
     fn snapshot(&self, _deck_id: &str) -> Result<Option<String>, String> {
+        #[cfg(test)]
+        return Ok(self.png.lock().ok().and_then(|p| p.clone()));
+        #[cfg(not(test))]
         Ok(None)
     }
 

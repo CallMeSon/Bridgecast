@@ -19,6 +19,7 @@ pub mod supervisor;
 use engine::{HELPER_STOPPED, NavState, OpenOptions, PageEngine, PageEvent};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -29,6 +30,15 @@ const INTERACT_NOT_LIVE: &str =
 const NOT_OPEN: &str = "The web page is not open. Reload the deck, then try again.";
 /// Fallback wait when no output acknowledgement tracker is wired.
 const HOLD_SETTLE_MS: u64 = 300;
+const STALL_WARNING: &str = "The page is loaded but its window cannot be captured. The output shows the last snapshot.";
+const SLOW_WARNING: &str =
+    "The page is still loading. It may be blocked or unreachable; open Prepare, then Reload.";
+/// A page without a captured frame is reported after this long.
+const STALL_MS: u64 = 8000;
+/// A page that left air is captured this long after the take.
+const LEAVE_SNAPSHOT_DELAY: Duration = Duration::from_millis(1000);
+const SNAPSHOT_TRIES: u32 = 4;
+const SNAPSHOT_RETRY: Duration = Duration::from_millis(500);
 
 struct HeldWaiter {
     id: u64,
@@ -135,6 +145,10 @@ pub trait WebDeps: Send + Sync + 'static {
     fn nav_changed(&self, _s: &NavState) {}
     /// A page's window or sound pipe changed, or the page went (the capture and the sound follow).
     fn page_changed(&self, _deck_id: &str) {}
+    /// Names the deck after its loaded page.
+    fn name_deck(&self, _deck_id: &str, _name: &str) {}
+    /// Stores a PNG of the page as the deck's slide (thumbnail, poster, Up next).
+    fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -143,6 +157,8 @@ pub struct PageStatus {
     /// `loading`, `ready` or `error`.
     pub status: &'static str,
     pub message: Option<String>,
+    /// Operator warning while the page gives no captured frame.
+    pub warning: Option<&'static str>,
 }
 
 impl PageStatus {
@@ -150,6 +166,9 @@ impl PageStatus {
         let mut v = json!({ "deckId": self.deck_id, "status": self.status });
         if let Some(m) = &self.message {
             v["message"] = json!(m);
+        }
+        if let Some(w) = self.warning {
+            v["warning"] = json!(w);
         }
         v
     }
@@ -165,6 +184,11 @@ struct Page {
     failed: Option<String>,
     status: &'static str,
     nav: Option<NavState>,
+    /// The next load renames the deck after the page title (added without a name).
+    auto_name: bool,
+    warning: Option<&'static str>,
+    /// Id of the running stall watcher.
+    watcher: Option<u64>,
 }
 
 impl Page {
@@ -178,6 +202,18 @@ impl Page {
             failed: None,
             status: "loading",
             nav: None,
+            auto_name: false,
+            warning: None,
+            watcher: None,
+        }
+    }
+
+    fn event(&self, deck_id: &str) -> PageStatus {
+        PageStatus {
+            deck_id: deck_id.to_string(),
+            status: self.status,
+            message: self.failed.clone(),
+            warning: self.warning,
         }
     }
 
@@ -201,6 +237,9 @@ struct Inner {
     /// Decks whose page takes the operator's clicks and keys while on air (Interact),
     /// mapped to the window label that turned it on so closing that window drops the switch.
     interact: HashMap<String, String>,
+    /// The Canvas at the last `set_canvas`.
+    canvas: Option<(i64, i64)>,
+    watchers: u64,
     closed: bool,
 }
 
@@ -226,6 +265,8 @@ pub struct WebHost {
     engine: Arc<dyn PageEngine>,
     me: Weak<WebHost>,
     sound: Mutex<Sender<SoundMsg>>,
+    /// `STALL_MS`, shorter under unit test.
+    stall_ms: AtomicU64,
 }
 
 impl WebHost {
@@ -237,12 +278,15 @@ impl WebHost {
                 on_air: None,
                 holding: HashMap::new(),
                 interact: HashMap::new(),
+                canvas: None,
+                watchers: 0,
                 closed: false,
             }),
             deps,
             engine,
             me: me.clone(),
             sound: Mutex::new(sound_tx),
+            stall_ms: AtomicU64::new(STALL_MS),
         });
         let weak = Arc::downgrade(&host);
         // One worker keeps the helper's mute and live requests in order and off the caller's
@@ -298,11 +342,7 @@ impl WebHost {
             return None;
         }
         p.status = status;
-        Some(PageStatus {
-            deck_id: deck_id.to_string(),
-            status,
-            message: p.failed.clone(),
-        })
+        Some(p.event(deck_id))
     }
 
     /// Opens pages for the web decks that have none and closes pages of decks no longer listed,
@@ -312,12 +352,15 @@ impl WebHost {
         let mut events = Vec::new();
         let mut to_open = Vec::new();
         let mut gone = Vec::new();
+        let left;
         {
             let Ok(mut g) = self.inner.lock() else { return };
             if g.closed {
                 return;
             }
-            g.on_air = shown_deck.map(ToString::to_string);
+            // A page that left air is captured, so its slide shows what the audience saw last.
+            left = std::mem::replace(&mut g.on_air, shown_deck.map(ToString::to_string))
+                .filter(|l| Some(l.as_str()) != shown_deck && g.pages.contains_key(l));
             // Interact stays only for the page on air.
             g.interact.retain(|d, _| Some(d.as_str()) == shown_deck);
             let wanted: Vec<(&str, &str, f64, String)> = decks
@@ -355,6 +398,7 @@ impl WebHost {
                         deck_id: id.to_string(),
                         status: "loading",
                         message: None,
+                        warning: None,
                     });
                     to_open.push(id.to_string());
                 }
@@ -363,17 +407,111 @@ impl WebHost {
         // Status events only go through the broadcast, never into the app state.
         self.emit(events);
         let Some(host) = self.this() else { return };
-        for id in gone {
+        // Capture and encode are slow: not in the middle of the take.
+        if let Some(id) = left.clone().filter(|l| !gone.contains(l)) {
             let host = Arc::clone(&host);
             std::thread::spawn(move || {
+                std::thread::sleep(LEAVE_SNAPSHOT_DELAY);
+                host.snapshot_to_deck(&id);
+            });
+        }
+        for id in gone {
+            let host = Arc::clone(&host);
+            let capture = left.as_deref() == Some(id.as_str());
+            std::thread::spawn(move || {
+                if capture {
+                    host.snapshot_to_deck(&id);
+                }
+                // The event may be open again by now: that page stays.
+                if host.inner.lock().is_ok_and(|g| g.pages.contains_key(&id)) {
+                    return;
+                }
                 let _ = host.engine.close(&id);
                 host.deps.page_changed(&id);
             });
         }
         for id in to_open {
+            self.arm_stall(&id);
             let host = Arc::clone(&host);
             std::thread::spawn(move || host.open_page(&id));
         }
+    }
+
+    /// The next load of this deck's page renames the deck after the page title.
+    pub fn name_from_title(&self, deck_id: &str) {
+        if let Ok(mut g) = self.inner.lock()
+            && let Some(p) = g.pages.get_mut(deck_id)
+        {
+            p.auto_name = true;
+        }
+    }
+
+    /// The program's Canvas: open pages follow a change. Called under the app lock, so the helper
+    /// is asked on another thread.
+    pub fn set_canvas(&self, width: i64, height: i64) {
+        let changed = self.inner.lock().is_ok_and(|mut g| {
+            g.canvas
+                .replace((width, height))
+                .is_some_and(|old| old != (width, height))
+        });
+        if changed && let Some(host) = self.this() {
+            std::thread::spawn(move || host.resize(width, height));
+        }
+    }
+
+    /// Stores what the page shows as the deck's slide (several tries: no frame composited yet).
+    fn snapshot_to_deck(&self, deck_id: &str) {
+        for _ in 0..SNAPSHOT_TRIES {
+            if let Ok(Some(b64)) = self.engine.snapshot(deck_id) {
+                use base64::Engine as _;
+                if let Ok(png) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                    self.deps.save_snapshot(deck_id, &png);
+                }
+                return;
+            }
+            std::thread::sleep(SNAPSHOT_RETRY);
+        }
+    }
+
+    /// Reports a page that gives no captured frame (the output shows its snapshot), and goes on
+    /// watching until a frame arrives.
+    fn arm_stall(&self, deck_id: &str) {
+        let watcher = {
+            let Ok(mut g) = self.inner.lock() else { return };
+            g.watchers += 1;
+            let next = g.watchers;
+            match g.pages.get_mut(deck_id) {
+                Some(p) if p.watcher.is_none() => p.watcher = Some(next),
+                _ => return,
+            }
+            next
+        };
+        let (me, deck_id) = (self.me.clone(), deck_id.to_string());
+        std::thread::spawn(move || {
+            loop {
+                let Some(ms) = me.upgrade().map(|h| h.stall_ms.load(Ordering::SeqCst)) else {
+                    return;
+                };
+                std::thread::sleep(Duration::from_millis(ms));
+                let Some(host) = me.upgrade() else { return };
+                let event = {
+                    let Ok(mut g) = host.inner.lock() else { return };
+                    let Some(p) = g.pages.get_mut(&deck_id) else {
+                        return;
+                    };
+                    if p.watcher != Some(watcher) {
+                        return;
+                    }
+                    if p.frame_seen {
+                        p.watcher = None;
+                        return;
+                    }
+                    let warning = if p.loaded { STALL_WARNING } else { SLOW_WARNING };
+                    (p.warning.replace(warning) != Some(warning)).then(|| p.event(&deck_id))
+                };
+                host.emit(event.into_iter().collect());
+            }
+        });
     }
 
     /// Asks the helper for the deck's window (slow: a cold WebView2 takes seconds).
@@ -468,11 +606,34 @@ impl WebHost {
 
     fn nav(&self, s: NavState) {
         let deck_id = s.deck_id.clone();
-        if let Ok(mut g) = self.inner.lock() {
+        let wall = |url: &str| {
+            web_host_rules_rs::port::verification_wall(url.to_string())
+                .ok()
+                .flatten()
+        };
+        let (event, hold) = {
+            let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(&deck_id) else {
                 return;
             };
-            p.nav = Some(s.clone());
+            let previous = p.nav.replace(s.clone()).map(|n| n.url);
+            // Google's "unusual traffic" page loads and paints like any other: say why the result
+            // is not there, from the address, so it ends as soon as the page is somewhere else.
+            match wall(&s.url) {
+                Some(w) if p.failed.as_ref() != Some(&w) => {
+                    p.failed = Some(w);
+                    (Self::refresh(&deck_id, p), true)
+                }
+                None if p.failed.is_some() && p.failed == previous.and_then(|u| wall(&u)) => {
+                    p.failed = None;
+                    (Self::refresh(&deck_id, p), false)
+                }
+                _ => (None, false),
+            }
+        };
+        self.emit(event.into_iter().collect());
+        if hold && self.deps.live(&deck_id) {
+            self.deps.hold();
         }
         self.deps.nav_changed(&s);
     }
@@ -496,18 +657,38 @@ impl WebHost {
     }
 
     fn loaded(&self, deck_id: &str) {
-        let event = {
+        let (event, name) = {
             let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(deck_id) else {
                 return;
             };
             p.loaded = true;
+            // A failed load can still finish (the error page): it keeps the error and the old
+            // snapshot.
             if p.failed.is_some() {
                 return;
             }
-            Self::refresh(deck_id, p)
+            let name = std::mem::take(&mut p.auto_name)
+                .then(|| {
+                    let (title, url) = match &p.nav {
+                        Some(n) => (n.title.clone(), n.url.clone()),
+                        None => (String::new(), p.url.clone()),
+                    };
+                    web_host_rules_rs::port::web_deck_name(title, url).ok()
+                })
+                .flatten();
+            (Self::refresh(deck_id, p), name)
         };
+        // Before the status event: the operator reads the deck list again on it.
+        if let Some(name) = name {
+            self.deps.name_deck(deck_id, &name);
+        }
         self.emit(event.into_iter().collect());
+        self.arm_stall(deck_id);
+        if let Some(host) = self.this() {
+            let deck_id = deck_id.to_string();
+            std::thread::spawn(move || host.snapshot_to_deck(&deck_id));
+        }
     }
 
     /// The main-frame load failed: the page is in error, and HOLD when it is on air.
@@ -568,7 +749,9 @@ impl WebHost {
                 return;
             }
             p.frame_seen = true;
-            Self::refresh(deck_id, p)
+            p.watcher = None;
+            let cleared = p.warning.take().is_some();
+            Self::refresh(deck_id, p).or_else(|| cleared.then(|| p.event(deck_id)))
         };
         self.emit(event.into_iter().collect());
     }
@@ -581,11 +764,7 @@ impl WebHost {
         let mut out: Vec<PageStatus> = g
             .pages
             .iter()
-            .map(|(id, p)| PageStatus {
-                deck_id: id.clone(),
-                status: p.status,
-                message: p.failed.clone(),
-            })
+            .map(|(id, p)| p.event(id))
             .collect();
         out.sort_by(|a, b| a.deck_id.cmp(&b.deck_id));
         out
@@ -970,6 +1149,8 @@ mod tests {
         frozen: AtomicBool,
         holds: AtomicU64,
         statuses: Mutex<Vec<PageStatus>>,
+        names: Mutex<Vec<(String, String)>>,
+        snapshots: Mutex<Vec<(String, Vec<u8>)>>,
     }
 
     impl TestDeps {
@@ -980,6 +1161,8 @@ mod tests {
                 frozen: AtomicBool::new(false),
                 holds: AtomicU64::new(0),
                 statuses: Mutex::new(Vec::new()),
+                names: Mutex::new(Vec::new()),
+                snapshots: Mutex::new(Vec::new()),
             })
         }
     }
@@ -1007,6 +1190,14 @@ mod tests {
         fn status_changed(&self, s: &PageStatus) {
             self.statuses.lock().unwrap().push(s.clone());
         }
+        fn name_deck(&self, deck_id: &str, name: &str) {
+            let call = (deck_id.to_string(), name.to_string());
+            self.names.lock().unwrap().push(call);
+        }
+        fn save_snapshot(&self, deck_id: &str, png: &[u8]) {
+            let call = (deck_id.to_string(), png.to_vec());
+            self.snapshots.lock().unwrap().push(call);
+        }
     }
 
     fn deck(id: &str, url: &str) -> Value {
@@ -1021,6 +1212,89 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         panic!("timed out: {what}");
+    }
+
+    #[test]
+    fn a_deck_added_without_a_name_is_named_after_its_first_loaded_page() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.name_from_title("a");
+        wait("named", || !deps.names.lock().unwrap().is_empty());
+        host.reload("a").unwrap();
+        wait("loaded again", || host.inner.lock().unwrap().pages["a"].loaded);
+        assert_eq!(
+            *deps.names.lock().unwrap(),
+            vec![("a".to_string(), "Bridge Page".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_page_is_captured_on_load_and_after_it_left_air() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        *engine.png.lock().unwrap() = Some("AQID".into());
+        let host = WebHost::new(deps.clone(), engine);
+        let decks = [deck("a", "https://a.example/")];
+        host.sync(&decks, Some("a"));
+        wait("captured on load", || deps.snapshots.lock().unwrap().len() == 1);
+        host.sync(&decks, None);
+        std::thread::sleep(LEAVE_SNAPSHOT_DELAY);
+        wait("captured after leaving", || {
+            deps.snapshots.lock().unwrap().len() == 2
+        });
+        assert_eq!(deps.snapshots.lock().unwrap()[1], ("a".into(), vec![1, 2, 3]));
+    }
+
+    #[test]
+    fn a_canvas_change_resizes_the_open_pages() {
+        let engine = FakeEngine::new();
+        let host = WebHost::new(TestDeps::new(), engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.set_canvas(1920, 1080);
+        host.set_canvas(1920, 1080);
+        assert!(engine.sizes.lock().unwrap().is_empty(), "no change yet");
+        host.set_canvas(3840, 2160);
+        wait("resized", || {
+            engine.sizes.lock().unwrap().get("a") == Some(&(3840, 2160))
+        });
+    }
+
+    #[test]
+    fn a_page_without_a_frame_warns_until_the_frame_arrives() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps, FakeEngine::new());
+        host.stall_ms.store(100, Ordering::SeqCst);
+        host.sync(&[deck("a", "https://a.example/")], None);
+        wait("warned", || host.statuses()[0].warning == Some(STALL_WARNING));
+        host.frame_seen("a");
+        assert_eq!(host.statuses()[0].warning, None);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(host.statuses()[0].warning, None, "the watcher ended");
+    }
+
+    #[test]
+    fn googles_wall_page_is_an_error_that_holds_and_ends_on_the_next_address() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], Some("a"));
+        *deps.live.lock().unwrap() = Some("a".into());
+        wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
+        let at = |url: &str| NavState {
+            deck_id: "a".into(),
+            url: url.into(),
+            title: String::new(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: true,
+            zoom: 1.0,
+            cursor: "default".into(),
+        };
+        host.nav(at("https://www.google.com/sorry/index"));
+        assert_eq!(host.statuses()[0].status, "error");
+        assert_eq!(deps.holds.load(Ordering::SeqCst), 1);
+        host.nav(at("https://www.google.com/search?q=a"));
+        assert!(host.statuses()[0].message.is_none());
     }
 
     #[test]

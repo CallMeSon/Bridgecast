@@ -1,0 +1,22 @@
+{
+  "AC-031.5": {
+    "tauri": "Unit/fake: `web-bridge` › \"a web deck added without a name takes the page title\"; `cargo test` `a_deck_added_without_a_name_is_named_after_its_first_loaded_page`",
+    "missing": "Real page title from `web-bridge.exe` not tried"
+  },
+  "AC-031.6": {
+    "tauri": "Unit/fake: `cargo test` `a_page_is_captured_on_load_and_after_it_left_air` (scripted PNG)",
+    "missing": "Real page snapshot from `web-bridge.exe` not tried"
+  },
+  "AC-031.8": {
+    "tauri": "Unit/fake: `cargo test` `a_canvas_change_resizes_the_open_pages`",
+    "missing": "Real page window resize not tried; the helper parks off-screen, so the clamped-window warning (Electron page backend) has no counterpart"
+  },
+  "AC-031.21": {
+    "tauri": "Unit/fake: `cargo test` `a_page_without_a_frame_warns_until_the_frame_arrives`",
+    "missing": "Operator text in the UI and a real stalled page not tried"
+  },
+  "AC-031.46": {
+    "tauri": "Unit/fake: `cargo test` `a_canvas_change_resizes_the_open_pages` (no reopen)",
+    "missing": "Real capture following the new size not tried"
+  }
+}

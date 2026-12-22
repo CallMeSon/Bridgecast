@@ -105,6 +105,27 @@ impl WebDeps for RealDeps {
         })
     }
 
+    fn name_deck(&self, deck_id: &str, name: &str) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        let Some(event_id) = st.lib.event_of_deck(deck_id) else {
+            return;
+        };
+        if let Err(e) = st.lib.rename_deck(&event_id, deck_id, name) {
+            eprintln!("[web] deck could not be named after the page: {e}");
+        }
+    }
+
+    fn save_snapshot(&self, deck_id: &str, png: &[u8]) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        if let Err(e) = st.lib.update_web_snapshot(deck_id, png) {
+            eprintln!("[web] page snapshot not saved: {e}");
+        }
+    }
+
     fn status_changed(&self, s: &PageStatus) {
         let _ = self.app.emit("web:status", s.to_value());
     }

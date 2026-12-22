@@ -1664,6 +1664,24 @@ impl Library {
         res
     }
 
+    /// Replaces a web deck's picture with a snapshot of its page (`updateWebSnapshot`).
+    pub fn update_web_snapshot(&mut self, deck_id: &str, png: &[u8]) -> Result<(), String> {
+        let deck = self.get_deck(deck_id)?;
+        if deck.get("source").and_then(Value::as_str) != Some("web") {
+            return Err("This deck is not a web page. Choose a web deck from the list.".into());
+        }
+        let file = slide_name(0, "png");
+        let dir = self.deck_dir(deck_id)?;
+        let tmp = dir.join(format!("{file}.{}.tmp", Uuid::new_v4()));
+        if let Err(e) = fs::write(&tmp, png).and_then(|()| fs::rename(&tmp, dir.join(&file))) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        // The next request makes a new thumbnail.
+        let _ = fs::remove_file(dir.join("thumbs").join(thumb_file_name(&file)));
+        Ok(())
+    }
+
     /// Saves a new address of a web deck. `url` must already be cleaned.
     /// Saves a web deck's page zoom (1 is the default and is not stored).
     pub fn set_web_zoom(&mut self, deck_id: &str, zoom: f64) -> Result<Value, String> {
