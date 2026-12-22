@@ -72,6 +72,18 @@ const ORIGINS: [&str; 3] = [
 
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
+/// True when `url` is served by this app.
+#[cfg(windows)]
+pub fn is_app_origin(url: &url::Url) -> bool {
+    let origin = format!(
+        "{}://{}{}",
+        url.scheme(),
+        url.host_str().unwrap_or(""),
+        url.port().map_or(String::new(), |p| format!(":{p}"))
+    );
+    ORIGINS.contains(&origin.as_str())
+}
+
 /// True when `url` is the pop-out page of this app.
 pub fn is_popout(url: &str) -> bool {
     ORIGINS.iter().any(|o| {

@@ -31,8 +31,8 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 | Metric | Count |
 | --- | ---: |
-| Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 39 `.mjs` files) | 34 |
-| Suites moved onto `e2e/driver/` | 18 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layouts.mjs`, `layout.mjs`, `journey-show.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`, `soak.mjs`) |
+| Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 40 `.mjs` files) | 35 |
+| Suites moved onto `e2e/driver/` | 19 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `file-paths.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layouts.mjs`, `layout.mjs`, `journey-show.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`, `soak.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
 | Automated ACs (`[auto]`) | 393 (304 in moved suites, **304 passing on Tauri**) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 (114 in moved suites, **66 passing in 100%-green Tauri suites**) |
@@ -57,6 +57,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/dock.mjs` | Blocked (#17) | **Partial (67/68 ok)** | Persistence, repair, Layout dialog, drags; 1 check fails on both (View chip `aria-description`) |
 | `e2e/layouts.mjs` | Blocked (#19) | **Partial (92/100 ok)** | Presets, saved layouts, pop-outs, keyboard; the 8 tooltip checks fail on both |
 | `e2e/layout.mjs` | Blocked (#15) | **Partial (331/360 ok)** | Window-size sweep; the same 29 checks fail on both |
+| `e2e/file-paths.mjs` | Pass (8/8 ok, PowerPoint steps need PowerPoint) | **Pass (10/10 ok)** | Add files and Key visual dialogs, drag-and-drop of a video, folder, PowerPoint and Key visual, New event folder chosen and dropped, pop-out drop; the app reads every path itself |
 | `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | New event dialog, custom and 4K canvas; the earlier freeze on the 4K event was a deadlock, fixed |
 
 ### Data Isolation & Format Safety (`tauri/scripts/verify-data-safety.mjs`)
@@ -74,7 +75,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 ---
 
-## 1. All E2E Suites (34 runnable suites + 5 shared helpers)
+## 1. All E2E Suites (35 runnable suites + 5 shared helpers)
 
 | Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | `[auto-blocked]` ACs | What is missing on Tauri |
 | --- | --- | --- | --- | --- | ---: | ---: | --- |
@@ -83,6 +84,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/display-mode.mjs` | Manual / diagnostic | Electron only | Manual (Windows) | Not moved | 0 | 0 | OS display mode / Extend vs Duplicate detection & HDMI placement |
 | `e2e/dock.mjs` | Blocked (#17) | Moved | Blocked (#17): 2 checks fail (View chip tooltip, drag strip to bottom row) | Moved: 67 ok, 1 fails like on Electron (View chip tooltip) | 0 | 21 | View chip tooltip check fails on both (React Aria drops `aria-description`) |
 | `e2e/editor-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Manual (all ok on #146) | 0 | 0 | Live pending edit + leave air check in owner real-run session |
+| `e2e/file-paths.mjs` | Local | Moved | Pass (local Windows) | Pass (10/10 ok) | 0 | 0 | Real file dialog and File Explorer drag-and-drop in owner real-run session |
 | `e2e/import-lag.mjs` | Manual / perf | Electron only | Manual | Not moved | 0 | 0 | Import queue background worker & live responsiveness under import |
 | `e2e/journey-show.mjs` | Local Windows (`test:e2e:all`, real media) | Moved | Pass (local Windows) | Pass (556/556 ok with fixtures; PowerPoint export simulated, web page matrix skipped) | 0 | 5 | Real PowerPoint export, the web page on every canvas, and the owner's media |
 | `e2e/layout.mjs` | Blocked (#15) | Moved | Blocked (#15): 331 ok, 29 checks fail | Moved: 331 ok, the same 29 checks fail as on Electron | 0 | 1 | The 29 checks fail on both apps |

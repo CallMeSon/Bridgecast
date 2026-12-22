@@ -26,6 +26,7 @@ export const MOVED_SUITES = [
   'preview',
   'settings',
   'new-event',
+  'file-paths',
   'tour',
   'network',
   'clicker',

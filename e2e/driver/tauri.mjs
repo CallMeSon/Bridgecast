@@ -206,61 +206,39 @@ export async function launchTauriDriver(options = {}) {
     throw e
   }
 
-  function collectFileEntries(files) {
-    const list = Array.isArray(files) ? files : [files]
-    const out = []
-    for (const f of list) {
-      if (typeof f !== 'string') continue
-      const abs = path.resolve(f)
-      try {
-        const st = fs.statSync(abs)
-        if (st.isFile()) {
-          const base = path.basename(abs)
-          out.push([`${base}:${st.size}`, abs], [base, abs])
-        } else if (st.isDirectory()) {
-          for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
-            if (!e.isFile()) continue
-            const p = path.join(abs, e.name)
-            const s = fs.statSync(p)
-            out.push([`${e.name}:${s.size}`, p], [e.name, p])
-          }
-        }
-      } catch {
-        // Ignore missing paths; Playwright handles the error.
-      }
-    }
-    return out
-  }
-
   const emitter = new EventEmitter()
   const focusAttached = new WeakSet()
+  const diskInputs = new WeakSet()
+  // Over CDP, Playwright sends a file's contents, which makes a `File` that is not on disk. A file
+  // dialog gives disk files, so Chromium is told which files were picked, as the dialog does. The
+  // app is not told: it has to learn each path itself.
+  const pickFromDisk = (page) => {
+    if (diskInputs.has(page)) return
+    diskInputs.add(page)
+    const inMemory = page.setInputFiles.bind(page)
+    page.setInputFiles = async (selector, files, options) => {
+      const list = [files].flat()
+      if (!list.every((f) => typeof f === 'string')) return inMemory(selector, files, options)
+      await page.waitForSelector(selector, { state: 'attached', ...options })
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        const { result } = await cdp.send('Runtime.evaluate', {
+          expression: `document.querySelector(${JSON.stringify(selector)})`
+        })
+        await cdp.send('DOM.setFileInputFiles', {
+          objectId: result.objectId,
+          files: list.map((f) => path.resolve(f))
+        })
+      } finally {
+        await cdp.detach().catch(() => {})
+      }
+    }
+  }
   const wirePage = (page) => {
+    pickFromDisk(page)
     if (quiet && !focusAttached.has(page)) {
       focusAttached.add(page)
       void attachFocusEmulation(page)
-    }
-    if (!page.__tauriPathHooked) {
-      page.__tauriPathHooked = true
-      const origSetInputFiles = page.setInputFiles.bind(page)
-      page.setInputFiles = async (selector, files, opts) => {
-        const entries = collectFileEntries(files)
-        if (entries.length > 0) {
-          await page.evaluate((e) => window.__tauriRegisterFilePaths?.(e), entries).catch(() => {})
-        }
-        return origSetInputFiles(selector, files, opts)
-      }
-      page.on('filechooser', (chooser) => {
-        const origSetFiles = chooser.setFiles.bind(chooser)
-        chooser.setFiles = async (files, opts) => {
-          const entries = collectFileEntries(files)
-          if (entries.length > 0) {
-            await page
-              .evaluate((e) => window.__tauriRegisterFilePaths?.(e), entries)
-              .catch(() => {})
-          }
-          return origSetFiles(files, opts)
-        }
-      })
     }
   }
   for (const p of context.pages()) wirePage(p)

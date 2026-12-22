@@ -81,6 +81,12 @@ const SUITE_META = {
     tauri: 'Pass (51/51 ok)',
     missing: '—'
   },
+  'file-paths': {
+    group: 'Local',
+    electron: 'Pass (local Windows)',
+    tauri: 'Pass (10/10 ok)',
+    missing: 'Real file dialog and File Explorer drag-and-drop in owner real-run session'
+  },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
     electron: 'Pass (local Windows)',
@@ -282,6 +288,7 @@ const AREA_TAURI_GAP = {
 const TAURI_PASSING_SUITES = new Set([
   'smoke',
   'preview',
+  'file-paths',
   'native',
   'network',
   'web-bridge',
@@ -551,6 +558,9 @@ out.push(
     '| `e2e/dock.mjs` | Blocked (#17) | **Partial (67/68 ok)** | Persistence, repair, Layout dialog, drags; 1 check fails on both (View chip `aria-description`) |\n' +
     '| `e2e/layouts.mjs` | Blocked (#19) | **Partial (92/100 ok)** | Presets, saved layouts, pop-outs, keyboard; the 8 tooltip checks fail on both |\n' +
     '| `e2e/layout.mjs` | Blocked (#15) | **Partial (331/360 ok)** | Window-size sweep; the same 29 checks fail on both |'
+)
+out.push(
+  '| `e2e/file-paths.mjs` | Pass (8/8 ok, PowerPoint steps need PowerPoint) | **Pass (10/10 ok)** | Add files and Key visual dialogs, drag-and-drop of a video, folder, PowerPoint and Key visual, New event folder chosen and dropped, pop-out drop; the app reads every path itself |'
 )
 out.push(
   '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | New event dialog, custom and 4K canvas; the earlier freeze on the 4K event was a deadlock, fixed |'

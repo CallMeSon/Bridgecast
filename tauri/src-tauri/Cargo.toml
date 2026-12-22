@@ -51,6 +51,9 @@ libloading = "0.9"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 
 [target.'cfg(windows)'.dependencies]
+# Already built as part of tauri (wry): the path of a picked or dropped file (src/file_paths.rs).
+# MIT. A direct dependency awaiting the owner's approval.
+webview2-com = "=0.39.1"
 windows = { version = "0.62", features = [
   "Foundation",
   "Graphics_Capture",

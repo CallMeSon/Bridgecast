@@ -255,8 +255,12 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       (d) => [...d.files].map((f) => window.api.pathForFile(f)),
       dt
     )
+    // Tauri answers with a token for the path, and '' for a file that is not on disk; the imports
+    // below prove each token leads to the right file.
     check(
-      JSON.stringify(resolved) === JSON.stringify(dropList),
+      getBackend() === 'tauri'
+        ? resolved.every((p) => p.startsWith('bcpath:'))
+        : JSON.stringify(resolved) === JSON.stringify(dropList),
       `dropped files are path-backed like an Explorer drop (pathForFile: ${JSON.stringify(resolved)})`
     )
     check(
@@ -410,7 +414,9 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       t1.map((t) => t.file).join() === '002.png,001.png,003.png' &&
         t1[0].role === 'live' &&
         t1.every(
-          (t) => t.src === `${SLIDE_SCHEME}${deckId}/thumbs/${t.file.replace('.png', '.jpg')}` && t.loaded
+          (t) =>
+            t.src === `${SLIDE_SCHEME}${deckId}/thumbs/${t.file.replace('.png', '.jpg')}` &&
+            t.loaded
         ),
       `thumbnails after: ${JSON.stringify(t1.map((t) => [t.file, t.role, t.src]))}`
     )
@@ -422,7 +428,8 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     )
     const programSrc = await win.locator('.screen img').getAttribute('src')
     check(
-      programSrc === `${SLIDE_SCHEME}${deckId}/${t1[0].file}` && (await tally.textContent()) === 'LIVE',
+      programSrc === `${SLIDE_SCHEME}${deckId}/${t1[0].file}` &&
+        (await tally.textContent()) === 'LIVE',
       `Program shows the same image as the live thumbnail (${programSrc})`
     )
     // The card swaps layers: wait until its top (last) image is the expected one.

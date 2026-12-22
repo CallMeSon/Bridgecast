@@ -66,6 +66,7 @@
     "release": "node scripts/release.mjs",
     "release:win": "node scripts/release.mjs --win --publish",
     "release:linux": "node scripts/release.mjs --linux --publish",
+    "test:e2e:file-paths": "node scripts/build-helpers.mjs && electron-vite build && node e2e/file-paths.mjs",
     "test:e2e:new-event": "node scripts/build-helpers.mjs && electron-vite build && node e2e/new-event.mjs",
     "gallery:capture": "node scripts/gallery-capture.mjs",
     "test:e2e:journey": "node scripts/build-helpers.mjs && electron-vite build && node e2e/journey-show.mjs",
