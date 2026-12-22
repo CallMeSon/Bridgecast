@@ -166,19 +166,8 @@ pub fn is_media_path(p: &Path) -> bool {
 }
 
 fn find_export_pptx_script() -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("scripts").join("export-pptx.ps1"));
-        if let Some(p) = cwd.parent() {
-            candidates.push(p.join("scripts").join("export-pptx.ps1"));
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        for anc in exe.ancestors().take(6) {
-            candidates.push(anc.join("scripts").join("export-pptx.ps1"));
-        }
-    }
-    candidates.into_iter().find(|p| p.is_file())
+    let script = "scripts/export-pptx.ps1";
+    crate::ppt::bundled_file(script, script)
 }
 
 /// The operator copy for a failed `scripts/export-pptx.ps1` (its stderr is `CODE: detail`).

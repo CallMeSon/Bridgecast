@@ -18,36 +18,46 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn find_helper_exe(subdir: &str, exe_name: &str) -> Option<PathBuf> {
-    let mut roots = Vec::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        roots.push(cwd.clone());
-        if let Some(p) = cwd.parent() {
-            roots.push(p.to_path_buf());
-            if let Some(p2) = p.parent() {
-                roots.push(p2.to_path_buf());
-                if let Some(p3) = p2.parent() {
-                    roots.push(p3.to_path_buf());
-                }
-            }
-        }
-    }
-    if let Ok(dir) = std::env::var("BRIDGECAST_NATIVE_ROOT") {
-        roots.insert(0, PathBuf::from(dir));
-    }
+    bundled_file(
+        &format!("{subdir}/{exe_name}"),
+        &format!("native/{subdir}/bin/Release/net48/{exe_name}"),
+    )
+}
 
-    for root in roots {
-        let p = root
-            .join("native")
-            .join(subdir)
-            .join("bin")
-            .join("Release")
-            .join("net48")
-            .join(exe_name);
-        if p.exists() {
-            return Some(p);
-        }
-    }
-    None
+/// A file the app ships with: `installed` beside the app, `repo` in a checkout.
+pub fn bundled_file(installed: &str, repo: &str) -> Option<PathBuf> {
+    let env_root = std::env::var_os("BRIDGECAST_NATIVE_ROOT").map(PathBuf::from);
+    let exe = std::env::current_exe().ok();
+    let cwd = std::env::current_dir().ok();
+    bundled_places(
+        env_root.as_deref(),
+        exe.as_deref().and_then(Path::parent),
+        cwd.as_deref().filter(|_| cfg!(debug_assertions)),
+        installed,
+        repo,
+    )
+    .into_iter()
+    .find(|p| p.is_file())
+}
+
+/// In order: the folder the tests name, then beside the app, where the installer puts it. The
+/// checkout around the current folder is for debug builds only: an installed app must not run
+/// whatever happens to lie there.
+fn bundled_places(
+    env_root: Option<&Path>,
+    exe_dir: Option<&Path>,
+    dev_cwd: Option<&Path>,
+    installed: &str,
+    repo: &str,
+) -> Vec<PathBuf> {
+    env_root
+        .map(|root| root.join(repo))
+        .into_iter()
+        .chain(exe_dir.map(|dir| dir.join(installed)))
+        .chain(dev_cwd.into_iter().flat_map(|cwd| {
+            cwd.ancestors().take(5).map(|root| root.join(repo))
+        }))
+        .collect()
 }
 
 /// Requests take `&self`: several threads may wait on one helper at once (a 60 s `open` must not
@@ -385,5 +395,41 @@ impl PptBridge {
 
     pub fn exe_path(&self) -> &Path {
         &self.helper.exe_path
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bundled_places;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn an_installed_app_looks_only_beside_itself() {
+        let places = bundled_places(
+            None,
+            Some(Path::new("app")),
+            None,
+            "key-bridge/key-bridge.exe",
+            "native/key-bridge.exe",
+        );
+        assert_eq!(places, [Path::new("app").join("key-bridge/key-bridge.exe")]);
+    }
+
+    #[test]
+    fn a_debug_build_also_looks_in_the_checkout_after_the_app() {
+        let places = bundled_places(
+            Some(Path::new("env")),
+            Some(Path::new("app")),
+            Some(Path::new("repo/tauri")),
+            "a.exe",
+            "native/a.exe",
+        );
+        let expected: [PathBuf; 4] = [
+            Path::new("env").join("native/a.exe"),
+            Path::new("app").join("a.exe"),
+            Path::new("repo/tauri").join("native/a.exe"),
+            Path::new("repo").join("native/a.exe"),
+        ];
+        assert_eq!(places[..4], expected);
     }
 }
