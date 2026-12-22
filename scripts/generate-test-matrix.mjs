@@ -146,9 +146,8 @@ const SUITE_META = {
   'new-event': {
     group: 'Blocked (#22)',
     electron: 'Pass (local Windows; #22 on Linux CI)',
-    tauri: 'Flaky (passes in about 1 run in 3)',
-    missing:
-      'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3'
+    tauri: 'Pass (37/37 ok, 10 runs in a row)',
+    missing: '—'
   },
   mixer: {
     group: 'Blocked (#24)',
@@ -271,14 +270,14 @@ const AREA_TAURI_GAP = {
   'web-decks':
     'WebHost, `web-bridge.exe` backend, supervisor, WGC capture (with 30 s idle release), page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, and `HeldAcks` merged (#145/#147/#148/#149/#150); real `e2e/web.mjs` run pending',
   events:
-    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired; `e2e/new-event.mjs` flaky on 4K event renderer crash (~1 in 3 runs)',
+    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired and passing (`e2e/new-event.mjs`)',
   workspace:
     'Settings (39/39), tour (21/21), pop-outs (171/172, same 1 failure as Electron), and fake updater (19/19) wired; `dock.mjs` (21 ACs), `layouts.mjs` (13 ACs), `layout.mjs` (1 AC), pop-out background colour, and real `tauri-plugin-updater` pending',
   clicker:
     'Clicker settings, supervised `key-bridge.exe` hook, global-shortcut fallback, and focus gating wired & passing (`e2e/clicker.mjs` 23/23)'
 }
 
-/** Moved suites that pass 100% on Tauri (excludes flaky `new-event` and partial `popout`). */
+/** Moved suites that pass 100% on Tauri (excludes partial `popout`). */
 const TAURI_PASSING_SUITES = new Set([
   'smoke',
   'preview',
@@ -290,7 +289,8 @@ const TAURI_PASSING_SUITES = new Set([
   'tour',
   'update',
   'mixer',
-  'media-omt'
+  'media-omt',
+  'new-event'
 ])
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */

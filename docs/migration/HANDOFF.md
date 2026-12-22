@@ -15,7 +15,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 
 ## Remaining planned work (small PRs, quiet checks only)
 
-1. Investigate `new-event.mjs` renderer crash on a 4K event on Tauri (flaky, ~1 in 3 runs).
+1. The `new-event.mjs` "Target crashed" was a deadlock, fixed in `migrate/p1s4-4k-crash`: nothing that holds the state lock may ask Tauri about screens or windows (`tauri/src-tauri/src/screen.rs`).
 2. Move remaining blocked / Electron-only quiet suites onto `e2e/driver/` where applicable (`layout.mjs`, `layouts.mjs`, `dock.mjs`, `journey-show.mjs`), fixing any Tauri gaps discovered.
 3. The real update engine is skipped: the owner has to pick the feed and the signing key first.
 4. Not in scope: Linux, macOS.
