@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "resources": {
+      "../../scripts/export-pptx.ps1": "scripts/export-pptx.ps1",
+      "../../resources/omt/win/": "omt/",
+      "../../native/ppt-bridge/bin/Release/net48/ppt-bridge.exe": "ppt-bridge/ppt-bridge.exe",
+      "../../native/ppt-bridge/bin/Release/net48/ppt-bridge.exe.config": "ppt-bridge/ppt-bridge.exe.config",
+      "../../native/web-bridge/bin/Release/net48/web-bridge.exe": "web-bridge/web-bridge.exe",
+      "../../native/web-bridge/bin/Release/net48/web-bridge.exe.config": "web-bridge/web-bridge.exe.config",
+      "../../native/web-bridge/bin/Release/net48/Microsoft.Web.WebView2.Core.dll": "web-bridge/Microsoft.Web.WebView2.Core.dll",
+      "../../native/web-bridge/bin/Release/net48/WebView2Loader.dll": "web-bridge/WebView2Loader.dll",
+      "../../native/web-bridge/bin/Release/net48/runtimes/": "web-bridge/runtimes/",
+      "../../native/key-bridge/bin/Release/net48/key-bridge.exe": "key-bridge/key-bridge.exe",
+      "../../native/key-bridge/bin/Release/net48/key-bridge.exe.config": "key-bridge/key-bridge.exe.config"
+    }
+  }
+}

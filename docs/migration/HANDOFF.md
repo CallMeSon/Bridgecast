@@ -17,6 +17,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 7 | #163 | `migrate/p1s4-journey-show` | `migrate/p1s4-dock-layouts` |
 | 8 | #164 | `migrate/p1s4-soak` | `migrate/p1s4-journey-show` |
 | 9 | #165 | `migrate/p1s4-file-paths` | `migrate/p1s4-soak` |
+| 10 | #166 | `migrate/p1s4-package` | `migrate/p1s4-file-paths` |
 
 #165 adds a direct dependency (`webview2-com`, MIT, already built through wry) that awaits the owner's approval; the PR body says why and what the alternative is. Before #165 no import by dialog or drag-and-drop worked in a normal Tauri run.
 
