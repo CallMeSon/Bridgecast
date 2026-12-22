@@ -18,6 +18,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 8 | #164 | `migrate/p1s4-soak` | `migrate/p1s4-journey-show` |
 | 9 | #165 | `migrate/p1s4-file-paths` | `migrate/p1s4-soak` |
 | 10 | #166 | `migrate/p1s4-package` | `migrate/p1s4-file-paths` |
+| 11 | #167 | `migrate/p1s4-window-setup` | `migrate/p1s4-package` |
 
 #165 adds a direct dependency (`webview2-com`, MIT, already built through wry) that awaits the owner's approval; the PR body says why and what the alternative is. Before #165 no import by dialog or drag-and-drop worked in a normal Tauri run.
 
@@ -33,6 +34,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 Fake output display must sit right of all real displays. No mouse or keyboard input. Nothing else running that uses PowerPoint.
 
 - Imports with the real Windows dialog and a real drag from File Explorer: a PowerPoint, a video, a folder, the Key visual, and a drop on a popped-out Decks panel (#165)
+- Browser keys (F5, Ctrl+R, Ctrl+P) with a real keyboard, and the chosen audio devices in the output window (#167)
 - Done on the current stack (#144-#146): `node e2e/native-real-engine.mjs --backend=tauri --show-windows` (17 ok), `node e2e/web-engine-real.mjs --backend=tauri --show-windows` (11 ok), `node e2e/editor-real.mjs --backend=tauri --show-windows` (all ok; it activates PowerPoint, which takes focus).
 - Still to run for real:
   - Operator window in normal mode next to Electron: size, minimum size, centring, title bar, no flash on start (checked by code and unit tests only)
@@ -49,6 +51,8 @@ Fake output display must sit right of all real displays. No mouse or keyboard in
 ## Known flaky or failing checks
 
 - `native.mjs` on Tauri failed twice in full local runs ("returns to native on the same slide") and passes alone. The assert now prints the state.
+- `preview.mjs` on Tauri failed "Put live puts the previewed slide on air" once in a full local run and passes alone.
+- `network.mjs` fails "OMT reports an error without its library" when `resources/omt/win/libomt.dll` is in the worktree (the debug app finds it). Move it away to run the suite.
 - `native.mjs`: `ENOENT` once on CI (not reproduced locally). Re-run before digging.
 - `popout`, `dock`, `layouts` and `layout` exit 1 on both apps; the failing checks are the same on Electron and Tauri:
   - `popout`: "Dock back puts Notes at its default place".
