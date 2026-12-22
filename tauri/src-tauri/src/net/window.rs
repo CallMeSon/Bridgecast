@@ -78,6 +78,16 @@ impl TauriNetWindow {
         let hwnd = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
         make_non_activating(hwnd);
         make_square(hwnd);
+        #[cfg(windows)]
+        {
+            let events = events.clone();
+            crate::renderer_watch::watch(&win, move || {
+                let _ = events.send(Event::Window {
+                    seq,
+                    ev: WinEvent::Gone,
+                });
+            });
+        }
         let allow_close = Arc::new(AtomicBool::new(false));
         let allow = Arc::clone(&allow_close);
         win.on_window_event(move |ev| {

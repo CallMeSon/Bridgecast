@@ -626,6 +626,13 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
                     crate::capture::win::make_non_activating(h.0 as isize);
                     crate::capture::win::make_square(h.0 as isize);
                 }
+                #[cfg(windows)]
+                {
+                    let (app, label) = (app.clone(), win.label().to_string());
+                    crate::renderer_watch::watch(&win, move || {
+                        crate::hdmi_renderer_gone(&app, &label);
+                    });
+                }
                 win.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event
                         && !allow_close.load(Ordering::SeqCst)

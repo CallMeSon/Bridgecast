@@ -509,19 +509,13 @@ export async function launchTauriDriver(options = {}) {
       return out
     },
 
+    // Really kills the renderer, so the app's own ProcessFailed watch has to notice it.
     async crashWindowRenderer(title) {
-      if (title === 'Bridgecast HDMI') {
-        await ctrlJson('POST', '/e2e/hdmi-crash', {})
-        return
-      }
-      if (title === 'Bridgecast OMT') {
-        await ctrlJson('POST', '/e2e/omt-crash', {})
-        return
-      }
-      throw new TauriGapError(
-        'F-010/HDMI',
-        `forced renderer crash for "${title}" is not yet ported in the Tauri core`
-      )
+      const page = await findPage(title)
+      if (!page) throw new Error(`no window "${title}" to crash`)
+      const cdp = await page.context().newCDPSession(page)
+      // The answer never comes: the target is gone.
+      cdp.send('Page.crash').catch(() => {})
     },
 
     async getDisplays() {

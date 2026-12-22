@@ -16,7 +16,7 @@
   },
   {
     "suites": ["smoke.mjs"],
-    "pattern": "^crash: the page crashed: app://bridgecast/index\\.html#/output$",
+    "pattern": "^crash: the page crashed: (?:app://bridgecast|http://tauri\\.localhost)/index\\.html#/output$",
     "reason": "e2e/smoke.mjs deliberately crashes the HDMI renderer to check that the output window is rebuilt and shows the same slide."
   },
   {
@@ -26,7 +26,7 @@
   },
   {
     "suites": ["network.mjs"],
-    "pattern": "^crash: the page crashed: app://bridgecast/index\\.html#/output\\?role=omt$",
+    "pattern": "^crash: the page crashed: (?:app://bridgecast|http://tauri\\.localhost)/index\\.html#/output\\?role=omt$",
     "reason": "e2e/network.mjs deliberately crashes the OMT renderer to prove the sender keeps sending and the renderer recovers."
   },
   {
