@@ -32,7 +32,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Metric | Count |
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 39 `.mjs` files) | 34 |
-| Suites moved onto `e2e/driver/` | 17 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layouts.mjs`, `layout.mjs`, `journey-show.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`) |
+| Suites moved onto `e2e/driver/` | 18 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layouts.mjs`, `layout.mjs`, `journey-show.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`, `soak.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
 | Automated ACs (`[auto]`) | 393 (304 in moved suites, **304 passing on Tauri**) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 (114 in moved suites, **66 passing in 100%-green Tauri suites**) |
@@ -78,7 +78,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 | Suite | Category | Driver | Electron | Tauri | `[auto]` ACs | `[auto-blocked]` ACs | What is missing on Tauri |
 | --- | --- | --- | --- | --- | ---: | ---: | --- |
-| `e2e/app-scheme.mjs` | Blocked (#25) | Electron only | Blocked (#25) | Not moved | 0 | 0 | Electron `app://` protocol security check (on Tauri replaced by `tauri://` / `http://tauri.localhost` + `slide://` protocol tests) |
+| `e2e/app-scheme.mjs` | Blocked (#25) | Electron only | Blocked (#25) | Not moved | 0 | 0 | Electron `app://` check; Tauri counterpart is the `slide://` traversal unit test in `protocol.rs` (the app pages themselves are served by Tauri) |
 | `e2e/clicker.mjs` | Local Windows (`test:e2e:all`) | Moved | Pass (local Windows) | Pass (23/23 ok, fake key hook and recorded shortcuts; the real key-bridge.exe answers ping in a Rust test) | 0 | 12 | — |
 | `e2e/display-mode.mjs` | Manual / diagnostic | Electron only | Manual (Windows) | Not moved | 0 | 0 | OS display mode / Extend vs Duplicate detection & HDMI placement |
 | `e2e/dock.mjs` | Blocked (#17) | Moved | Blocked (#17): 2 checks fail (View chip tooltip, drag strip to bottom row) | Moved: 67 ok, 1 fails like on Electron (View chip tooltip) | 0 | 21 | View chip tooltip check fails on both (React Aria drops `aria-description`) |
@@ -102,7 +102,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Pass (51/51 ok) | 29 | 0 | — |
 | `e2e/settings.mjs` | Blocked (#18) | Moved | Pass (local Windows; #18 on Linux CI) | Pass (39/39 ok) | 0 | 12 | — |
 | `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 211 | 0 | — |
-| `e2e/soak.mjs` | Nightly soak | Electron only | Nightly CI | Not moved | 0 | 0 | Long-running slide/video/OMT/memory stability on Tauri |
+| `e2e/soak.mjs` | Nightly soak | Moved | Nightly CI | Pass (short mode: 100 video takes, DOM counters flat in all 3 windows) | 0 | 0 | Idle and timed modes; the render-cost checks (they fail on Electron today) |
 | `e2e/tour.mjs` | Blocked (#20) | Moved | Pass (local Windows; #20 on Linux CI) | Pass (21/21 ok) | 0 | 9 | — |
 | `e2e/update.mjs` | Blocked (#21) | Moved | Blocked (#21) | Pass (19/19 ok, fake engine) | 0 | 8 | Real Tauri updater engine (`tauri-plugin-updater` via GitHub test prereleases) |
 | `e2e/web-bridge-canvas-real.mjs` | Manual / real WebView2 helper (Windows) | Electron only | Manual (Windows) | Not moved | 0 | 0 | Real `web-bridge.exe` oversized canvas capture + interact coordinate mapping |

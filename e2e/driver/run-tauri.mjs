@@ -38,7 +38,8 @@ export const MOVED_SUITES = [
   'journey-show',
   'web-bridge',
   'mixer',
-  'media-omt'
+  'media-omt',
+  'soak'
 ]
 
 function main() {

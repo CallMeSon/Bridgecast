@@ -215,3 +215,34 @@ pub fn handle_slide_request(media_root: &Path, req: Request<Vec<u8>>) -> Respons
         .body(buf)
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_target;
+    use std::path::Path;
+
+    const ID: &str = "3f2b8c1a-9d4e-4f6a-b7c8-0123456789ab";
+
+    #[test]
+    fn a_slide_url_reaches_only_its_own_deck_and_listed_names() {
+        let root = Path::new("m");
+        assert_eq!(
+            resolve_target(root, &format!("/{ID}/001.png")),
+            Some(root.join("decks").join(ID).join("001.png"))
+        );
+        for bad in [
+            format!("/{ID}/deck.json"),
+            format!("/{ID}/original.pptx"),
+            format!("/{ID}/../events.json"),
+            format!("/{ID}/..%2Fevents.json"),
+            format!("/{ID}/..\\001.png"),
+            format!("/kv/{ID}/..%5C..%5Cevents.json"),
+            format!("/kv/{ID}/..\\..\\events.json"),
+            "/../001.png".to_string(),
+            "/not-a-deck/001.png".to_string(),
+            "/events.json".to_string(),
+        ] {
+            assert_eq!(resolve_target(root, &bad), None, "{bad}");
+        }
+    }
+}
