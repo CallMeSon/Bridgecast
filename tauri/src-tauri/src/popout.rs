@@ -73,7 +73,6 @@ const ORIGINS: [&str; 3] = [
 static NEXT_ID: AtomicU32 = AtomicU32::new(1);
 
 /// True when `url` is served by this app.
-#[cfg(windows)]
 pub fn is_app_origin(url: &url::Url) -> bool {
     let origin = format!(
         "{}://{}{}",
@@ -142,11 +141,11 @@ pub fn on_new_window(
             .filter(|v| is_id(v) && app.get_webview_window(&format!("popout-{v}")).is_none())
             .unwrap_or_else(|| format!("n{}", NEXT_ID.fetch_add(1, Ordering::SeqCst)));
         let label = format!("popout-{id}");
-        let mut builder = WebviewWindowBuilder::new(
+        let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
             &app,
             &label,
             WebviewUrl::External("about:blank".parse().expect("about:blank")),
-        )
+        ))
         .window_features(features)
         .title("Bridgecast")
         .min_inner_size(MIN_W, MIN_H)

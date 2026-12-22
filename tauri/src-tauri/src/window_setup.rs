@@ -1,0 +1,71 @@
+//! Every window of the app is set up alike. One WebView2 profile, inside the app's data folder: a
+//! window given none gets Tauri's default under `%LOCALAPPDATA%`, a second browser profile with its
+//! own storage. No browser keys (reload, print, find), no leaving the app's pages and no new
+//! windows: the Electron app blocks them. A window that needs more (pop-outs, Prepare) sets its own
+//! handler after `set_up`, which replaces the one here.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use tauri::webview::NewWindowResponse;
+use tauri::{Manager, Runtime, WebviewWindowBuilder};
+
+static PROFILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Call once, before the first window is built.
+pub fn set_data_root(data_root: &Path) {
+    // The tests keep the profile apart from the data folder, which they delete while the browser
+    // still holds files in it.
+    #[cfg(feature = "e2e")]
+    if let Some(dir) = std::env::var_os("BRIDGECAST_TAURI_WEBVIEW_DIR") {
+        let _ = PROFILE.set(dir.into());
+        return;
+    }
+    let _ = PROFILE.set(data_root.join("webview2"));
+}
+
+pub fn set_up<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    let builder = builder
+        .browser_accelerator_keys(false)
+        .on_navigation(|url| url.scheme() == "about" || crate::popout::is_app_origin(url))
+        .on_new_window(|_, _| NewWindowResponse::Deny);
+    match PROFILE.get() {
+        Some(dir) => builder.data_directory(dir.clone()),
+        None => builder,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    fn check(dir: &Path, found: &mut usize) {
+        for entry in std::fs::read_dir(dir).expect("read src") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                check(&path, found);
+            } else if !path.ends_with("window_setup.rs") {
+                let source = std::fs::read_to_string(&path).expect("read source");
+                for (at, _) in source.match_indices("WebviewWindowBuilder::new(") {
+                    *found += 1;
+                    assert!(
+                        source[..at].trim_end().ends_with("window_setup::set_up("),
+                        "{} builds a window without window_setup::set_up",
+                        path.display()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_window_is_set_up_here() {
+        let mut found = 0;
+        check(
+            Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")),
+            &mut found,
+        );
+        assert!(found >= 6, "found {found} window builders");
+    }
+}

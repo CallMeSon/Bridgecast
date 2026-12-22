@@ -97,6 +97,9 @@ const defaultSettings = (): Settings => ({
   updates: { skippedVersion: null }
 })
 
+/** Electron shows no menu on a right-click; WebView2 would offer Reload, Print and Save as. */
+const noBrowserMenu = (e: Event): void => e.preventDefault()
+
 /**
  * WebView2 closes a pop-out's page when the opener calls `window.close()` (dockview docking a
  * panel back) but leaves the native window open. Name each pop-out so the core can close it.
@@ -111,7 +114,8 @@ function installPopoutCloseSync(): void {
     const w = open(u.toString(), target, features)
     if (w) {
       const timer = window.setInterval(() => {
-        if (!w.closed) return
+        // Again each time: the pop-out's own document replaces the first `about:blank` one.
+        if (!w.closed) return void w.addEventListener('contextmenu', noBrowserMenu)
         window.clearInterval(timer)
         void invoke('popout_closed', { id })
       }, 150)
@@ -175,6 +179,8 @@ function installFilePaths(): void {
 
 export function installTauriApi(): void {
   installPopoutCloseSync()
+  // Not captured: the app's own right-click menus run first.
+  window.addEventListener('contextmenu', noBrowserMenu)
   installFilePaths()
   // Prepare window: WebView2's `window.close()` closes the JS page but leaves the native window,
   // and navigation/reload must drop any Interact switch owned by this Prepare window (AC-033.48).

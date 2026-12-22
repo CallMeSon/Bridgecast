@@ -602,11 +602,11 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             if app.get_webview_window(&label).is_some() {
                 return;
             }
-            let builder = WebviewWindowBuilder::new(
+            let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
                 app,
                 label,
                 WebviewUrl::App("index.html#/output".into()),
-            )
+            ))
             .title("Bridgecast HDMI")
             .inner_size(bounds.width as f64, bounds.height as f64)
             .decorations(false)

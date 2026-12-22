@@ -106,7 +106,9 @@ export async function launchTauriDriver(options = {}) {
     BRIDGECAST_TAURI_DATA: dataDir,
     BRIDGECAST_TAURI_CONTROL_PORT: '0',
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: browserArgs.join(' '),
-    WEBVIEW2_USER_DATA_FOLDER: wvUserData
+    // The app's own setting, not WebView2's override: a window that misses it has no debug port
+    // and no suite can see it.
+    BRIDGECAST_TAURI_WEBVIEW_DIR: wvUserData
   }
 
   if (quiet) await guardScreen()

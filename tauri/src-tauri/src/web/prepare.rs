@@ -224,7 +224,7 @@ pub fn open(
     };
 
     let url = WebviewUrl::App(format!("index.html#/prepare?deck={deck_id}").into());
-    let mut builder = WebviewWindowBuilder::new(app, &label, url)
+    let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(app, &label, url))
         .title("Prepare web page")
         .min_inner_size(PREPARE_MIN_W as f64, PREPARE_MIN_H as f64)
         .inner_size(placed.width as f64, placed.height as f64)
@@ -238,9 +238,6 @@ pub fn open(
 
     if !quiet {
         builder = builder.position(placed.x as f64, placed.y as f64);
-    }
-    if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
-        builder = builder.data_directory(data_root.join("webview2"));
     }
 
     let win = builder.build().map_err(|e| e.to_string())?;

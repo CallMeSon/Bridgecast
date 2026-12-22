@@ -56,11 +56,11 @@ impl TauriNetWindow {
         fps: u32,
     ) -> Result<Self, String> {
         let label = label_for(seq);
-        let win = WebviewWindowBuilder::new(
+        let win = crate::window_setup::set_up(WebviewWindowBuilder::new(
             app,
             &label,
             WebviewUrl::App("index.html#/output?role=omt".into()),
-        )
+        ))
         .title("Bridgecast OMT")
         .inner_size(f64::from(size.width), f64::from(size.height))
         .decorations(false)

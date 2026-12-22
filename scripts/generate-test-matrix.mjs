@@ -84,7 +84,7 @@ const SUITE_META = {
   'file-paths': {
     group: 'Local',
     electron: 'Pass (local Windows)',
-    tauri: 'Pass (10/10 ok)',
+    tauri: 'Pass (13/13 ok)',
     missing: 'Real file dialog and File Explorer drag-and-drop in owner real-run session'
   },
   clicker: {
@@ -560,7 +560,7 @@ out.push(
     '| `e2e/layout.mjs` | Blocked (#15) | **Partial (331/360 ok)** | Window-size sweep; the same 29 checks fail on both |'
 )
 out.push(
-  '| `e2e/file-paths.mjs` | Pass (8/8 ok, PowerPoint steps need PowerPoint) | **Pass (10/10 ok)** | Add files and Key visual dialogs, drag-and-drop of a video, folder, PowerPoint and Key visual, New event folder chosen and dropped, pop-out drop; the app reads every path itself |'
+  '| `e2e/file-paths.mjs` | Pass (8/8 ok, PowerPoint steps need PowerPoint) | **Pass (13/13 ok)** | Add files and Key visual dialogs, drag-and-drop of a video, folder, PowerPoint and Key visual, New event folder chosen and dropped, pop-out drop, no browser right-click menu or new window; the app reads every path itself |'
 )
 out.push(
   '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | New event dialog, custom and 4K canvas; the earlier freeze on the 4K event was a deadlock, fixed |'
