@@ -32,7 +32,9 @@ export const MOVED_SUITES = [
   'native',
   'update',
   'popout',
-  'web-bridge'
+  'web-bridge',
+  'mixer',
+  'media-omt'
 ]
 
 function main() {
