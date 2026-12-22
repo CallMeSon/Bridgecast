@@ -2,6 +2,11 @@
   "$schema": "https://schema.tauri.app/config/2",
   "bundle": {
     "createUpdaterArtifacts": false,
+    "windows": {
+      "nsis": {
+        "installerHooks": "windows/installer-hooks.nsh"
+      }
+    },
     "resources": {
       "../../scripts/export-pptx.ps1": "scripts/export-pptx.ps1",
       "../../resources/omt/win/": "omt/",
