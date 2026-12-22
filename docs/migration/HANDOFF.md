@@ -39,6 +39,8 @@ Fake output display must sit right of all real displays. No mouse or keyboard in
 
 - Done on the current stack (#144-#146): `node e2e/native-real-engine.mjs --backend=tauri --show-windows` (17 ok), `node e2e/web-engine-real.mjs --backend=tauri --show-windows` (11 ok), `node e2e/editor-real.mjs --backend=tauri --show-windows` (all ok; it activates PowerPoint, which takes focus).
 - Still to run for real:
+  - Operator window in normal mode next to Electron: size, minimum size, centring, title bar, no flash on start (checked by code and unit tests only)
+  - HDMI and OMT windows are never seen on the operator screen while they are created
   - `e2e/web.mjs` (89 auto ACs, needs real pages, cannot pass on the fake helper)
   - PowerPoint decks with video and sound (`docs/test-checklist.md`, "Putar PPT asli")
   - `ShowStage` Z-order raise above the HDMI output window and immediate lower on Freeze / Black / KV / Zoom (#151)
@@ -60,6 +62,8 @@ Fake output display must sit right of all real displays. No mouse or keyboard in
 
 Quiet means: fakes, off-screen windows, no real PowerPoint, no real page window. Do not run real-window suites unless the owner said so.
 
+- **Screen guard:** every quiet launch (Electron and Tauri) starts `e2e/driver/screen-guard.ps1`, which kills the app and fails the suite if any of its windows is visible on a real display. Quiet pages get no native tooltips (Chromium clamps them back onto the screen).
+- **Off-screen windows:** `tao` ignores a builder position that no monitor contains. Never build a window visible at an off-screen position: build it hidden and use `park::show_off_screen`.
 - Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib` (140 pass, 1 ignored). Lint one file: `cargo clippy --features e2e --lib --tests` and read only your file's lines (the crate has old warnings). Format only new files: `rustfmt --edition 2024 <file>`; do not run `cargo fmt` on the crate (capture.rs, manager.rs, fake.rs, library.rs, import.rs, lib.rs have old format diffs).
 - Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update.
 - Pixel parity: `npm run test:e2e:output-pixels` (off-screen Electron vs Tauri HDMI comparison; 0.00 mean diff).

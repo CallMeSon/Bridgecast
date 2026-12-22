@@ -63,18 +63,18 @@ impl TauriNetWindow {
         )
         .title("Bridgecast OMT")
         .inner_size(f64::from(size.width), f64::from(size.height))
-        .position(f64::from(PARK), f64::from(PARK))
         .decorations(false)
         .shadow(false)
         .resizable(false)
         .focused(false)
+        .focusable(false)
         .skip_taskbar(true)
-        .visible(true)
+        .visible(false)
         .build()
         .map_err(|e| format!("could not create the network window: {e}"))?;
         // Physical pixels: the picture must be exactly the Canvas size at any display scale.
         let _ = win.set_size(PhysicalSize::new(size.width, size.height));
-        let _ = win.set_position(PhysicalPosition::new(PARK, PARK));
+        crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK))?;
         let hwnd = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
         make_non_activating(hwnd);
         make_square(hwnd);

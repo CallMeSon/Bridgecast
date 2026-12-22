@@ -625,15 +625,17 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             )
             .title("Bridgecast HDMI")
             .inner_size(bounds.width as f64, bounds.height as f64)
-            .position(PARK_X, PARK_Y)
             .decorations(false)
             .shadow(false)
             .resizable(false)
             .focused(false)
+            .focusable(false)
             .skip_taskbar(true)
-            .visible(true);
+            .visible(false);
 
-            if let Ok(win) = builder.build() {
+            if let Ok(win) = builder.build()
+                && crate::park::show_off_screen(&win, LogicalPosition::new(PARK_X, PARK_Y)).is_ok()
+            {
                 #[cfg(windows)]
                 if let Ok(h) = win.hwnd() {
                     crate::capture::win::make_non_activating(h.0 as isize);
@@ -655,6 +657,9 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
         } => {
             if let Some(win) = app.get_webview_window(&label) {
                 apply_bounds(&win, bounds);
+                if !crate::park::enforce_quiet(&win) {
+                    return;
+                }
                 let _ = win.set_always_on_top(true);
                 let _ = win.show();
                 apply_bounds(&win, bounds);
@@ -667,6 +672,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
         HdmiWindowOp::SetBounds { label, bounds } => {
             if let Some(win) = app.get_webview_window(&label) {
                 apply_bounds(&win, bounds);
+                let _ = crate::park::enforce_quiet(&win);
             }
         }
         HdmiWindowOp::Hide { label, drop_cover } => {

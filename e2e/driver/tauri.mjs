@@ -10,6 +10,7 @@
 // - Never hardcodes debugging ports in tauri.conf.json: sets WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
 //   per test process only (and ppt.rs strips it before spawning child WebView2 helpers), while the
 //   localhost control server is compiled only under Cargo's opt-in `e2e` feature.
+import { guardScreen, NO_KEYBOARD_TOOLTIPS, suppressTooltips } from './screen-guard.mjs'
 import { spawn } from 'node:child_process'
 import * as crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
@@ -96,7 +97,7 @@ export async function launchTauriDriver(options = {}) {
   fs.mkdirSync(wvUserData, { recursive: true })
 
   const browserArgs = [`--remote-debugging-port=${cdpPort}`]
-  if (quiet) browserArgs.push('--mute-audio')
+  if (quiet) browserArgs.push('--mute-audio', NO_KEYBOARD_TOOLTIPS)
 
   const childEnv = {
     ...process.env,
@@ -108,6 +109,7 @@ export async function launchTauriDriver(options = {}) {
     WEBVIEW2_USER_DATA_FOLDER: wvUserData
   }
 
+  if (quiet) await guardScreen()
   const child = spawn(bin, [], {
     env: childEnv,
     stdio: ['ignore', 'pipe', 'pipe']
@@ -197,6 +199,7 @@ export async function launchTauriDriver(options = {}) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${cdpPort}`)
     context = browser.contexts()[0]
     if (!context) throw new Error('Tauri WebView2 CDP returned no BrowserContext')
+    if (quiet) await suppressTooltips(context)
   } catch (e) {
     if (browser) await browser.close().catch(() => {})
     killAndCleanup()
