@@ -9,6 +9,14 @@ use std::sync::OnceLock;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, Runtime, WebviewWindowBuilder};
 
+/// WebView2 takes one argument list per profile, so every window gets this one. It replaces wry's
+/// own list, repeated here (the first two entries), and adds what keeps a minimised or covered
+/// window's page running, as `backgroundThrottling: false` and `CalculateNativeWinOcclusion` do in
+/// the Electron app: the console draws the pop-outs, so a hidden console must not freeze them.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion \
+    --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling \
+    --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+
 static PROFILE: OnceLock<PathBuf> = OnceLock::new();
 
 /// Call once, before the first window is built.
@@ -27,6 +35,7 @@ pub fn set_up<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let builder = builder
+        .additional_browser_args(BROWSER_ARGS)
         .browser_accelerator_keys(false)
         .on_navigation(|url| url.scheme() == "about" || crate::popout::is_app_origin(url))
         .on_new_window(|_, _| NewWindowResponse::Deny);
