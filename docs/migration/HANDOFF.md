@@ -13,6 +13,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 3 | #159 | `migrate/p1s4-web-page-events` | `migrate/p1s4-web-keys` |
 | 4 | #160 | `migrate/p1s4-mixer-video` | `migrate/p1s4-web-page-events` |
 | 5 | #161 | `migrate/p1s4-4k-crash` | `migrate/p1s4-mixer-video` |
+| 6 | #162 | `migrate/p1s4-dock-layouts` | `migrate/p1s4-4k-crash` |
 
 ## Remaining planned work (small PRs, quiet checks only)
 
