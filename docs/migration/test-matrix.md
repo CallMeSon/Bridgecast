@@ -32,11 +32,11 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Metric | Count |
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 39 `.mjs` files) | 34 |
-| Suites moved onto `e2e/driver/` | 11 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `web-bridge.mjs`) |
+| Suites moved onto `e2e/driver/` | 13 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`) |
 | Total acceptance criteria (`FEATURES.md`) | 824 |
 | Automated ACs (`[auto]`) | 393 (304 in moved suites, **304 passing on Tauri**) |
-| Blocked automated ACs (`[auto-blocked]`) | 114 (62 in moved suites, **41 passing in 100%-green Tauri suites**) |
-| **Total automated ACs passing on Tauri (100%-green suites)** | **345 / 507** (304 `[auto]` + 41 `[auto-blocked]`) |
+| Blocked automated ACs (`[auto-blocked]`) | 114 (74 in moved suites, **53 passing in 100%-green Tauri suites**) |
+| **Total automated ACs passing on Tauri (100%-green suites)** | **357 / 507** (304 `[auto]` + 53 `[auto-blocked]`) |
 | Manual checklist ACs (`[manual]`) | 64 |
 | Unverified backlog ACs (`[none]`) | 253 |
 
@@ -84,8 +84,8 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/journey-show.mjs` | Local Windows (`test:e2e:all`, real media) | Electron only | Pass (local Windows) | Not moved | 0 | 5 | Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri |
 | `e2e/layout.mjs` | Blocked (#15) | Electron only | Blocked (#15) | Not moved | 0 | 1 | Move to `e2e/driver/` and run responsive window-size sweep on Tauri |
 | `e2e/layouts.mjs` | Blocked (#19) | Electron only | Blocked (#19) | Not moved | 0 | 13 | Move to `e2e/driver/` and verify presets, saved layouts, and live-show isolation on Tauri |
-| `e2e/media-omt.mjs` | Local Windows (`test:e2e:all`, real media) | Electron only | Pass (local Windows) | Not moved | 0 | 0 | Move to `e2e/driver/` and verify video playback + non-faststart MP4 + OMT audio tap |
-| `e2e/mixer.mjs` | Blocked (#24) | Electron only | Blocked (#24) | Not moved | 0 | 12 | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
+| `e2e/media-omt.mjs` | Local Windows (`test:e2e:all`, real media) | Moved | Pass (local Windows) | Pass (24/24 ok with a generated clip, 25 with the owner's video; fake OMT) | 0 | 0 | — |
+| `e2e/mixer.mjs` | Blocked (#24) | Moved | Pass (local Windows; #24 on Linux CI) | Pass (41/41 ok, needs ffmpeg) | 0 | 12 | — |
 | `e2e/native-real-engine.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Manual (17/17 ok on #144) | 0 | 0 | Re-run with video/sound and ShowStage raise/lower in owner real-run session |
 | `e2e/native-real-open.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | 0 | Production SlideShowManager + PowerPoint open-file safety |
 | `e2e/native-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Not moved | 0 | 0 | Not moved to the shared driver; `native-real-engine.mjs` covers the engine on both apps (17/17 ok on Tauri) |
@@ -407,26 +407,26 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | AC ID | Feature | Platform | Check / Tag | Suite moved? | Electron | Tauri | Missing on Tauri |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `AC-018.1` | `F-018` | All | `auto-blocked`: #18 (`settings`) | Yes (blocked on Electron) | Blocked (#18) | Pass | — |
-| `AC-018.2` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
+| `AC-018.2` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
 | `AC-018.3` | `F-018` | All | `auto`: `smoke` › "Mute audio starts off (the output plays with sound)" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.4` | `F-018` | All | `auto`: `smoke` › "deck 50 x master 50: output gain 0.25" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.5` | `F-018` | All | `auto`: `smoke` › "deck muted: output gain 0.00, still the same <video> and take" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.6` | `F-018` | All | `auto`: `smoke` › "Mute audio mutes the HDMI output's playing video at once and is saved" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.7` | `F-018` | All | `auto`: `smoke` › "Mute audio off unmutes the output video again" | Yes | Pass (CI + local) | Pass | — |
 | `AC-018.8` | `F-018` | All | `auto`: `smoke` › "volumes back to 100: output gain 1.00, same <video> and take" | Yes | Pass (CI + local) | Pass | — |
-| `AC-018.9` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-018.10` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
+| `AC-018.9` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-018.10` | `F-018` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
 | `AC-018.11` | `F-018` | All | `auto-blocked`: #14 (`journey-show`) | No (blocked) | Blocked (#14) | Not moved | Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri |
 | `AC-018.12` | `F-018` | All | `auto-blocked`: #14 (`journey-show`) | No (blocked) | Blocked (#14) | Not moved | Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri |
 | `AC-018.13` | `F-018` | All | `auto-blocked`: #14 (`journey-show`) | No (blocked) | Blocked (#14) | Not moved | Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri |
-| `AC-018.14` | `F-018` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-018.15` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-018.16` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-018.17` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-018.18` | `F-018` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
+| `AC-018.14` | `F-018` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-018.15` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-018.16` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-018.17` | `F-018` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-018.18` | `F-018` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
 | `AC-019.1` | `F-019` | All | `auto`: `smoke` › "audio device list starts with the Default option" | Yes | Pass (CI + local) | Pass | — |
-| `AC-019.2` | `F-019` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-019.3` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
+| `AC-019.2` | `F-019` | All | `manual`: test-checklist › "Kontrol suara live" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-019.3` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
 | `AC-019.4` | `F-019` | All | `auto-blocked`: #18 (`settings`) | Yes (blocked on Electron) | Blocked (#18) | Pass | — |
 | `AC-019.5` | `F-019` | All | `auto`: `smoke` › "a saved audio device that is gone shows the warning in the HDMI section" | Yes | Pass (CI + local) | Pass | — |
 | `AC-019.6` | `F-019` | All | `auto-blocked`: #18 (`settings`) | Yes (blocked on Electron) | Blocked (#18) | Pass | — |
@@ -435,32 +435,32 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-019.9` | `F-019` | All | `auto`: `network` › "HDMI off, route both: OMT local on, tap on, exactly one local window" | Yes | Pass (CI) | Pass | — |
 | `AC-019.10` | `F-019` | All | `auto`: `network` › "route OMT: nobody plays locally, the OMT window taps" | Yes | Pass (CI) | Pass | — |
 | `AC-019.11` | `F-019` | All | `auto`: `network` › "route Local: OMT window local on, tap off" | Yes | Pass (CI) | Pass | — |
-| `AC-019.12` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-019.13` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-019.14` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
+| `AC-019.12` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-019.13` | `F-019` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-019.14` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
 | `AC-019.15` | `F-019` | All | `auto`: `smoke` › "Mute audio is still on after restarting the app" | Yes | Pass (CI + local) | Pass | — |
 | `AC-019.16` | `F-019` | All | `auto`: `smoke` › "the saved audio device is still selected after restarting the app" | Yes | Pass (CI + local) | Pass | — |
 | `AC-019.17` | `F-019` | All | `auto`: `smoke` › "unplugged: the hidden output plays no sound though the saved Mute is off" | Yes | Pass (CI + local) | Pass | — |
-| `AC-019.18` | `F-019` | Windows | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-019.19` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-019.20` | `F-019` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-020.1` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.2` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.3` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.4` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.5` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.6` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.7` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.8` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.9` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.10` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-020.11` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-020.12` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-020.13` | `F-020` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-020.14` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.15` | `F-020` | All | `manual`: test-checklist › "Audio Mixer and limiter (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
-| `AC-020.16` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | No (blocked) | Blocked (#24) | Not moved | Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri |
-| `AC-020.17` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved |
+| `AC-019.18` | `F-019` | Windows | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-019.19` | `F-019` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-019.20` | `F-019` | Windows | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-020.1` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.2` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.3` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.4` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.5` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.6` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.7` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.8` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.9` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.10` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-020.11` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-020.12` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-020.13` | `F-020` | All | `manual`: test-checklist › "Program sound meter and operator Monitor (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-020.14` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.15` | `F-020` | All | `manual`: test-checklist › "Audio Mixer and limiter (Windows)" | Manual | Manual checklist | Manual (pending real-run) | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
+| `AC-020.16` | `F-020` | All | `auto-blocked`: #24 (`mixer`) | Yes (blocked on Electron) | Blocked (#24) | Pass | — |
+| `AC-020.17` | `F-020` | All | `none` (backlog) | Unverified | Unverified | Unverified | Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person |
 
 ### decks (`docs/features/decks.md`, 105 ACs)
 
@@ -997,7 +997,7 @@ Remaining gaps ordered by live-event impact:
 
 1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Next/Prev forwarding, Canvas resize, snapshot renewal, rename from page title, capture and Google verification warnings are ported (fake-engine checks); real pages not tried. Left: the rest of the `web` suite's criteria.
 2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.
-3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029 — 12 `[auto-blocked: #24]` ACs in `e2e/mixer.mjs` + `e2e/media-omt.mjs` + 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs`):** Move `mixer.mjs` and `media-omt.mjs` onto `e2e/driver/` and verify faders, Master, zone meter, CLIP, limiter, and non-faststart MP4/OMT audio on Tauri.
+3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. The 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs` are still not moved.
 4. **4K event creation stability (F-035, F-037 — 13 `[auto-blocked: #22]` ACs in `e2e/new-event.mjs`):** Fix the intermittent operator renderer crash ("Target crashed") when creating a 4K event on Tauri (~2 of 3 runs).
 5. **Operator workspace layout & presets (F-043, F-044, F-045 — 21 `[auto-blocked: #17]` ACs in `e2e/dock.mjs`, 13 `[auto-blocked: #19]` in `e2e/layouts.mjs`, 1 `[auto-blocked: #15]` in `e2e/layout.mjs`, 8 `[auto-blocked: #16]` in `e2e/popout.mjs`):** Move `dock.mjs`, `layouts.mjs`, and `layout.mjs` onto `e2e/driver/` and verify layout persistence, repair, live-show isolation, and pop-out native window background colour.
 6. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.

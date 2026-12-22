@@ -97,8 +97,8 @@ const SUITE_META = {
   'media-omt': {
     group: 'Local Windows (`test:e2e:all`, real media)',
     electron: 'Pass (local Windows)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify video playback + non-faststart MP4 + OMT audio tap'
+    tauri: 'Pass (24/24 ok with a generated clip, 25 with the owner\'s video; fake OMT)',
+    missing: '—'
   },
   settings: {
     group: 'Blocked (#18)',
@@ -152,9 +152,9 @@ const SUITE_META = {
   },
   mixer: {
     group: 'Blocked (#24)',
-    electron: 'Blocked (#24)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri'
+    electron: 'Pass (local Windows; #24 on Linux CI)',
+    tauri: 'Pass (41/41 ok, needs ffmpeg)',
+    missing: '—'
   },
   'app-scheme': {
     group: 'Blocked (#25)',
@@ -265,7 +265,7 @@ const AREA_TAURI_GAP = {
   output:
     'HDMI placement/guard/unplug/replug, 1:1 pixel parity (`output-pixels` 0.00 diff), OMT/NDI offscreen output & frame clock passing (65/65); real libomt/NDI runtime check pending',
   sound:
-    'Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved',
+    'Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person',
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import, native slideshow, ShowStage raise/lower, and Edit/Revert wired & passing; real PowerPoint video/sound check pending',
   'web-decks':
@@ -288,7 +288,9 @@ const TAURI_PASSING_SUITES = new Set([
   'clicker',
   'settings',
   'tour',
-  'update'
+  'update',
+  'mixer',
+  'media-omt'
 ])
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
@@ -651,7 +653,7 @@ out.push(
   '2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.'
 )
 out.push(
-  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029 — 12 `[auto-blocked: #24]` ACs in `e2e/mixer.mjs` + `e2e/media-omt.mjs` + 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs`):** Move `mixer.mjs` and `media-omt.mjs` onto `e2e/driver/` and verify faders, Master, zone meter, CLIP, limiter, and non-faststart MP4/OMT audio on Tauri.'
+  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. The 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs` are still not moved.',
 )
 out.push(
   '4. **4K event creation stability (F-035, F-037 — 13 `[auto-blocked: #22]` ACs in `e2e/new-event.mjs`):** Fix the intermittent operator renderer crash ("Target crashed") when creating a 4K event on Tauri (~2 of 3 runs).'

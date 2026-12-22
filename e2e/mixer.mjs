@@ -7,7 +7,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
@@ -36,7 +36,7 @@ check(r.status === 0, `ffmpeg made tone.mp4 ${r.stderr ?? ''}`)
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-mixer-'))
 const shots = process.env.MIXER_SHOTS
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-mixer-dump-')),
@@ -49,25 +49,20 @@ const app = await launchElectron({
 await installConsoleGuard(app)
 try {
   // Console warnings and errors of every window, to prove the limiter path logs nothing.
-  await app.evaluate(({ app: a }) => {
-    globalThis.__mixerLog = []
-    a.on('web-contents-created', (_e, wc) => {
-      wc.on('console-message', (_ev, level, message) => {
-        if (level >= 2) globalThis.__mixerLog.push(message)
-      })
+  const mixerLog = []
+  const watch = (page) =>
+    page.on('console', (m) => {
+      if (m.type() === 'warning' || m.type() === 'error') mixerLog.push(m.text())
     })
-  })
+  app.windows().forEach(watch)
+  app.on('window', watch)
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
 
   // --- Output on a simulated second display ---
-  const fakeDisplays = (list) => app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
-  const p = await app.evaluate(({ screen }) => {
-    const d = screen.getPrimaryDisplay()
-    return { id: d.id, label: d.label, bounds: d.bounds }
-  })
+  const p = (await app.getDisplays()).primaryDisplay
   const b = p.bounds
-  await fakeDisplays([
+  await app.setFakeDisplays([
     {
       id: p.id,
       label: p.label || 'Display 1',
@@ -175,9 +170,14 @@ try {
   await sleep(400)
   check((await savedVolume(toneId)) === 250, 'a fader at 250 saves audio.volume 250')
   const toneNum = toneStrip.getByTestId('mixer-deck-fader-num')
+  // The field selects its text again one frame after a click: type only after that frame.
+  const clickNum = async () => {
+    await toneNum.click()
+    await win.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())))
+  }
   check((await toneNum.inputValue()) === '250', 'field says 250')
   check((await toneStrip.locator('.mfader-db').innerText()).includes('+8 dB'), 'readout says +8 dB')
-  await toneNum.click()
+  await clickNum()
   check(
     await toneNum.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length),
     'clicking the fader number selects its text'
@@ -193,7 +193,7 @@ try {
     await win.evaluate(() => document.activeElement?.dataset.testid !== 'mixer-deck-fader-num'),
     'focus leaves the fader field after Enter'
   )
-  await toneNum.click()
+  await clickNum()
   await win.keyboard.type('90')
   await win.keyboard.press('Escape')
   await sleep(400)
@@ -201,7 +201,7 @@ try {
     (await savedVolume(toneId)) === 180 && (await toneNum.inputValue()) === '180',
     'Escape restores the fader level'
   )
-  await toneNum.click()
+  await clickNum()
   await win.keyboard.type('250')
   await win.keyboard.press('Enter')
   await sleep(400)
@@ -269,11 +269,7 @@ try {
   await toneStrip.getByTestId('mixer-deck-mute').click()
   await sleep(400)
   // The bar shows the Mute button inline only when it is wide enough (else it sits in a popover).
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()
-      .find((x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI'))
-      ?.setContentSize(1920, 1000)
-  })
+  await app.setWindowSize('operator', 1920, 1000)
   await sleep(800)
   const transportMute = win.getByTestId('transport-mute')
   await mixer.getByTestId('mixer-mute').click()
@@ -395,8 +391,7 @@ try {
     await mixer.screenshot({ path: path.join(shots, 'audio-narrow.png') })
   }
 
-  const log = await app.evaluate(() => globalThis.__mixerLog)
-  const bad = log.filter((m) => /audio|limiter|worklet/i.test(m))
+  const bad = mixerLog.filter((m) => /audio|limiter|worklet/i.test(m))
   check(bad.length === 0, `no audio warnings or errors logged (${bad.join(' | ')})`)
   console.log('PASS')
 } finally {
