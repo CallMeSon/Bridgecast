@@ -18,6 +18,8 @@ mod screen;
 mod popout;
 mod ppt;
 mod protocol;
+#[cfg(windows)]
+mod renderer_watch;
 mod settings;
 mod slideshow;
 mod state;
@@ -115,6 +117,22 @@ pub fn outputs_maybe_changed(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     }
     if let Some(w) = emit_warnings {
         let _ = app.emit("web:captureWarnings", w);
+    }
+}
+
+/// The HDMI output's renderer died. The dead window stays as cover while a new one is built
+/// (`scheduleRestart` in `src/main/display-output.ts`).
+fn hdmi_renderer_gone(app: &AppHandle, label: &str) {
+    let Some(st) = app.try_state::<ManagedState>() else {
+        return;
+    };
+    let ours = |s: &mut AppState| {
+        s.hdmi.active_label.as_deref() == Some(label) && s.hdmi.begin_crash_recovery()
+    };
+    if st.0.lock().is_ok_and(|mut s| ours(&mut s)) {
+        eprintln!("[hdmi] renderer stopped; recreating it");
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        run_hdmi_reconcile(app, &st.0);
     }
 }
 

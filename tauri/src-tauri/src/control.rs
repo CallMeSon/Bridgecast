@@ -453,35 +453,6 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
-        ("POST", "/e2e/hdmi-crash") => {
-            let started = state
-                .lock()
-                .map(|mut st| st.hdmi.begin_crash_recovery())
-                .unwrap_or(false);
-            if started {
-                let app_c = app.clone();
-                let st_c = Arc::clone(&state);
-                thread::spawn(move || {
-                    thread::sleep(Duration::from_millis(300));
-                    crate::run_hdmi_reconcile(&app_c, &st_c);
-                });
-            }
-            write_json(&mut stream, "200 OK", &json!({ "ok": started }));
-        }
-        ("POST", "/e2e/omt-crash") => {
-            // WebView2 has no forced renderer kill here: report the live window as gone, as the
-            // browser process does when its renderer dies.
-            let net = state.lock().ok().and_then(|st| st.net.clone());
-            let seq = net
-                .as_ref()
-                .and_then(|n| n.debug())
-                .filter(|d| d.window_exists)
-                .map(|d| d.window_seq);
-            if let (Some(n), Some(seq)) = (net, seq) {
-                n.window_event(seq, crate::net::controller::WinEvent::Gone);
-            }
-            write_json(&mut stream, "200 OK", &json!({ "ok": seq.is_some() }));
-        }
         ("GET", "/e2e/windows") => {
             let (hdmi_vis, active_lbl, cover_lbl) = state
                 .lock()
