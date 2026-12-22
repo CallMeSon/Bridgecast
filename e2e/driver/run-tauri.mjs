@@ -35,6 +35,7 @@ export const MOVED_SUITES = [
   'dock',
   'layouts',
   'layout',
+  'journey-show',
   'web-bridge',
   'mixer',
   'media-omt'
