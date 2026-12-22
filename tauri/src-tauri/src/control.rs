@@ -596,6 +596,15 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 );
             }
         }
+        ("GET", "/e2e/window/background") => {
+            let label = q_str(&query, "label").unwrap_or("");
+            let colour = crate::popout::COLOURS.lock().ok().and_then(|c| {
+                c.iter()
+                    .find(|(l, _)| l == label)
+                    .map(|(_, c)| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2))
+            });
+            write_json(&mut stream, "200 OK", &json!({ "colour": colour }));
+        }
         ("POST", "/e2e/window/bounds") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
             let label = body.get("label").and_then(Value::as_str).unwrap_or("main");

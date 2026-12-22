@@ -10,7 +10,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -46,12 +46,14 @@ function check(name, cond, detail = '') {
   }
 }
 
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layout-dump-')),
     PPT_OMT_FAKE: '1',
     PPT_NDI_FAKE: '1',
+    // A quiet Tauri run never opens a real page helper; Electron draws the page itself.
+    ...(getBackend() === 'tauri' ? { PPT_ENGINE_FAKE: '1' } : {}),
     ELECTRON_RENDERER_URL: ''
   }
 })
@@ -74,18 +76,16 @@ const api = (fn, ...a) => win.evaluate(([f, args]) => window.api[f](...args), [f
 
 /** Sizes the operator window's content area and reads the size back; a mismatch aborts the run. */
 async function setSize(w, h) {
-  await app.evaluate(
-    ({ BrowserWindow }, [cw, ch]) => {
-      const b = BrowserWindow.getAllWindows().find(
-        (x) =>
-          x.getTitle().startsWith('Bridgecast') && !x.getTitle().includes('HDMI') && x.isVisible()
-      )
-      b.setContentSize(cw, ch)
-    },
-    [w, h]
-  )
+  const read = () => win.evaluate(() => [innerWidth, innerHeight])
+  await app.setWindowSize('operator', w, h)
   await sleep(350)
-  const real = await win.evaluate(() => [innerWidth, innerHeight])
+  let real = await read()
+  if (real[0] !== w || real[1] !== h) {
+    // An off-screen Electron window on Windows can come out larger by its frame: ask that much less.
+    await app.setWindowSize('operator', 2 * w - real[0], 2 * h - real[1])
+    await sleep(350)
+    real = await read()
+  }
   if (real[0] !== w || real[1] !== h) {
     throw new FatalSize(`window is ${real[0]}x${real[1]}, asked ${w}x${h}`)
   }
@@ -402,6 +402,8 @@ try {
     const web = await api('addWebDeck', eventId, `${base}/`, 'Live Poll Page')
     webId = web.id
     await sleep(2500)
+    // The fake helper draws nothing: its page is ready once the test hands it a frame.
+    if (getBackend() === 'tauri') await app.webFrame(webId)
     let decks = await api('listDecks', eventId)
     decks = decks.decks ?? decks
     const pdf = decks.find((d) => d.slides?.length === 3 && d.source !== 'web')

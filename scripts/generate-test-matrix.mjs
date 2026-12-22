@@ -108,28 +108,29 @@ const SUITE_META = {
   },
   dock: {
     group: 'Blocked (#17)',
-    electron: 'Blocked (#17, flaky)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify dock persistence & repair across restarts on Tauri'
+    electron: 'Blocked (#17): 2 checks fail (View chip tooltip, drag strip to bottom row)',
+    tauri: 'Moved: 67 ok, 1 fails like on Electron (View chip tooltip)',
+    missing: 'View chip tooltip check fails on both (React Aria drops `aria-description`)'
   },
   popout: {
     group: 'Blocked (#16)',
     electron: 'Blocked (#16): 1 check fails (Dock back default place), same on both',
     tauri:
-      'Moved: 171 ok, 1 fails like on Electron (Dock back default place); skips window colour (gap) and the 2 relaunch sections (need --show-windows)',
-    missing: 'Native window background colour; relaunch restore not run in quiet mode'
+      'Moved: 184 ok, 1 fails like on Electron (Dock back default place); a quiet run checks relaunch reopening and size, not position',
+    missing: 'Restored position and the off-every-display case need a real window'
   },
   layout: {
     group: 'Blocked (#15)',
-    electron: 'Blocked (#15)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and run responsive window-size sweep on Tauri'
+    electron: 'Blocked (#15): 331 ok, 29 checks fail',
+    tauri: 'Moved: 331 ok, the same 29 checks fail as on Electron',
+    missing: 'The 29 checks fail on both apps'
   },
   layouts: {
     group: 'Blocked (#19)',
-    electron: 'Blocked (#19)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify presets, saved layouts, and live-show isolation on Tauri'
+    electron: 'Blocked (#19): the View chip tooltip checks fail',
+    tauri: 'Moved: 92 ok, the same 8 tooltip checks fail as on Electron',
+    missing:
+      'Tooltip checks fail on both (React Aria drops `aria-description`); off-display pop-out needs a real window'
   },
   tour: {
     group: 'Blocked (#20)',
@@ -272,7 +273,7 @@ const AREA_TAURI_GAP = {
   events:
     'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired and passing (`e2e/new-event.mjs`)',
   workspace:
-    'Settings (39/39), tour (21/21), pop-outs (171/172, same 1 failure as Electron), and fake updater (19/19) wired; `dock.mjs` (21 ACs), `layouts.mjs` (13 ACs), `layout.mjs` (1 AC), pop-out background colour, and real `tauri-plugin-updater` pending',
+    'Settings (39/39), tour (21/21) and fake updater (19/19) pass; dock, layouts, layout and pop-outs run with the same failures as Electron; real `tauri-plugin-updater` pending',
   clicker:
     'Clicker settings, supervised `key-bridge.exe` hook, global-shortcut fallback, and focus gating wired & passing (`e2e/clicker.mjs` 23/23)'
 }
@@ -295,10 +296,7 @@ const TAURI_PASSING_SUITES = new Set([
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
 const TAURI_SKIPPED_CHECKS = {
-  popout: [
-    'window colour is the main window page colour',
-    'Dock back puts Notes at its default place'
-  ]
+  popout: ['Dock back puts Notes at its default place']
 }
 
 function escCell(text) {
@@ -549,10 +547,13 @@ out.push(
   '| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on install button takes the slide, skip survives relaunch, manual check brings it back). Real `tauri-plugin-updater` engine pending |'
 )
 out.push(
-  '| `e2e/popout.mjs` | Blocked (#16): 171/172 ok | **Partial (171/172 ok)** | Same 1 failing check as Electron (`Dock back puts Notes at its default place`); skips native window colour (gap) and 2 relaunch sections (need `--show-windows`) |'
+  '| `e2e/popout.mjs` | Blocked (#16) | **Partial (184/185 ok)** | Same 1 failing check as Electron (`Dock back puts Notes at its default place`); relaunch checks reopening and size, not position; off-display section needs `--show-windows` |\n' +
+    '| `e2e/dock.mjs` | Blocked (#17) | **Partial (67/68 ok)** | Persistence, repair, Layout dialog, drags; 1 check fails on both (View chip `aria-description`) |\n' +
+    '| `e2e/layouts.mjs` | Blocked (#19) | **Partial (92/100 ok)** | Presets, saved layouts, pop-outs, keyboard; the 8 tooltip checks fail on both |\n' +
+    '| `e2e/layout.mjs` | Blocked (#15) | **Partial (331/360 ok)** | Window-size sweep; the same 29 checks fail on both |'
 )
 out.push(
-  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (~1 in 3 passes) | Operator window renderer crashes ("Target crashed") right after the 4K event is created in ~2 of 3 runs; passes all 37 checks when it survives |'
+  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | New event dialog, custom and 4K canvas; the earlier freeze on the 4K event was a deadlock, fixed |'
 )
 out.push('')
 out.push('### Data Isolation & Format Safety (`tauri/scripts/verify-data-safety.mjs`)')
@@ -656,13 +657,10 @@ out.push(
   '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. The 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs` are still not moved.',
 )
 out.push(
-  '4. **4K event creation stability (F-035, F-037 — 13 `[auto-blocked: #22]` ACs in `e2e/new-event.mjs`):** Fix the intermittent operator renderer crash ("Target crashed") when creating a 4K event on Tauri (~2 of 3 runs).'
+  '4. **Operator workspace layout (F-043, F-044, F-045):** `dock.mjs`, `layouts.mjs`, `layout.mjs` and `popout.mjs` run on Tauri; the checks that fail also fail on Electron. Restored pop-out position needs a real window.'
 )
 out.push(
-  '5. **Operator workspace layout & presets (F-043, F-044, F-045 — 21 `[auto-blocked: #17]` ACs in `e2e/dock.mjs`, 13 `[auto-blocked: #19]` in `e2e/layouts.mjs`, 1 `[auto-blocked: #15]` in `e2e/layout.mjs`, 8 `[auto-blocked: #16]` in `e2e/popout.mjs`):** Move `dock.mjs`, `layouts.mjs`, and `layout.mjs` onto `e2e/driver/` and verify layout persistence, repair, live-show isolation, and pop-out native window background colour.'
-)
-out.push(
-  '6. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.'
+  '5. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.'
 )
 out.push('')
 
