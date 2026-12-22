@@ -17,7 +17,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 ## Remaining planned work (small PRs, quiet checks only)
 
 1. The `new-event.mjs` "Target crashed" was a deadlock, fixed in `migrate/p1s4-4k-crash`: nothing that holds the state lock may ask Tauri about screens or windows (`tauri/src-tauri/src/screen.rs`).
-2. Move remaining blocked / Electron-only quiet suites onto `e2e/driver/` where applicable (`layout.mjs`, `layouts.mjs`, `dock.mjs`, `journey-show.mjs`), fixing any Tauri gaps discovered.
+2. Move the remaining Electron-only quiet suites onto `e2e/driver/` where applicable (`journey-show.mjs`), fixing any Tauri gaps discovered.
 3. The real update engine is skipped: the owner has to pick the feed and the signing key first.
 4. Not in scope: Linux, macOS.
 
@@ -41,8 +41,11 @@ Fake output display must sit right of all real displays. No mouse or keyboard in
 ## Known flaky or failing checks
 
 - `native.mjs`: `ENOENT` once on CI (not reproduced locally). Re-run before digging.
-- `new-event.mjs` on Tauri: the renderer crashes on a 4K event. Exclude it from Tauri runs.
-- `popout` on Tauri exits 1 from one pre-existing failing check.
+- `popout`, `dock`, `layouts` and `layout` exit 1 on both apps; the failing checks are the same on Electron and Tauri:
+  - `popout`: "Dock back puts Notes at its default place".
+  - `dock` and `layouts`: the View chip tooltip checks. React Aria drops `aria-description` from a button, so the app never sets it.
+  - `dock` on Electron only: "drag allowed: the strip to a full-width bottom row".
+  - `layout`: 29 checks (8 px button icon, Program column width, deck row colour and menu button, tab overflow menu).
 - `page.evaluate: Target crashed` happens now and then on the first real run right after `npm run build:tauri:e2e`. A second run passes.
 - Lint: about 115k pre-existing warnings, 0 errors is the bar.
 
@@ -53,7 +56,7 @@ Quiet means: fakes, off-screen windows, no real PowerPoint, no real page window.
 - **Screen guard:** every quiet launch (Electron and Tauri) starts `e2e/driver/screen-guard.ps1`, which kills the app and fails the suite if any of its windows is visible on a real display. Quiet pages get no native tooltips (Chromium clamps them back onto the screen).
 - **Off-screen windows:** `tao` ignores a builder position that no monitor contains. Never build a window visible at an off-screen position: build it hidden and use `park::show_off_screen`.
 - Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib` (140 pass, 1 ignored). Lint one file: `cargo clippy --features e2e --lib --tests` and read only your file's lines (the crate has old warnings). Format only new files: `rustfmt --edition 2024 <file>`; do not run `cargo fmt` on the crate (capture.rs, manager.rs, fake.rs, library.rs, import.rs, lib.rs have old format diffs).
-- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update.
+- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt.
 - Pixel parity: `npm run test:e2e:output-pixels` (off-screen Electron vs Tauri HDMI comparison; 0.00 mean diff).
 - `E2E_ECHO_STDERR=1` prints the Tauri app's stderr during a run.
 - Electron must stay green: `npm run test:e2e:ci` (fake based; this is also the CI gate).
