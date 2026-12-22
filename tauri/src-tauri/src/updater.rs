@@ -274,7 +274,8 @@ impl<R: Runtime> UpdateEngine for TauriUpdateEngine<R> {
                 return Ok(None);
             };
             // tauri-plugin-updater 2.14.1 builds `Update` with `timeout: None`, so the total
-            // limit above never reaches the download. the slow-download unit test pins that: it fails if a plugin upgrade starts applying it.
+            // limit above never reaches the download. The slow-download unit test pins that: it fails if a
+            // plugin upgrade starts applying it.
             let version = update.version.clone();
             let raw_notes = if !selected.body.trim().is_empty() {
                 selected.body
