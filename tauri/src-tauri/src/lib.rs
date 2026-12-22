@@ -22,6 +22,8 @@ mod protocol;
 mod renderer_watch;
 mod settings;
 mod slideshow;
+#[cfg(windows)]
+mod startup;
 mod state;
 mod updater;
 mod web;
@@ -1857,6 +1859,15 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Ends a start that cannot go on: the reason in a message box, never in a quiet test run.
+fn cannot_start(reason: &str, code: i32) -> ! {
+    #[cfg(windows)]
+    if std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() != Ok("1") {
+        startup::error_box(reason);
+    }
+    std::process::exit(code)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let cli = data_safety::parse_cli_args(std::env::args());
@@ -1896,7 +1907,12 @@ pub fn run() {
         Ok(lock) => Some(lock),
         Err(err) => {
             eprintln!("{err}");
-            std::process::exit(2);
+            // Another start of this app on the same folder: show that one instead.
+            #[cfg(windows)]
+            if startup::show_running(&data_root) {
+                std::process::exit(2);
+            }
+            cannot_start(&err, 2);
         }
     };
 
@@ -1911,7 +1927,10 @@ pub fn run() {
     park::set_quiet(quiet_operator);
 
     let initial_state = AppState::new(data_root.clone(), web_url, preferred_port)
-        .expect("failed to initialize Bridgecast library");
+        .unwrap_or_else(|err| {
+            eprintln!("[library] {err}");
+            cannot_start(&format!("{err}\n\nLocation: {}", data_root.display()), 1)
+        });
     let shared_state = Arc::new(Mutex::new(initial_state));
     if let Ok(mut g) = shared_state.lock() {
         g.quiet = quiet_operator;
@@ -2146,6 +2165,20 @@ pub fn run() {
                 .map_err(|e| format!("failed to build main window: {e}"))?;
             #[cfg(windows)]
             file_paths::listen(&main_win);
+            #[cfg(windows)]
+            {
+                let app = app.handle().clone();
+                startup::on_second_start(&data_root_setup, move || {
+                    if quiet_operator {
+                        return;
+                    }
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.unminimize();
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
+                });
+            }
             operator::size_like_electron(&main_win)
                 .map_err(|e| format!("failed to size main window: {e}"))?;
             let app_for_popouts = app.handle().clone();
