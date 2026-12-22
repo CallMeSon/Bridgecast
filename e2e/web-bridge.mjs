@@ -85,6 +85,14 @@ async function main() {
     await waitFor(async () => (await web())[deck.id]?.status === 'loading', 'page loading')
     await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready')
+    await waitFor(
+      async () =>
+        (await win.evaluate((e) => window.api.listDecks(e), eventId)).some(
+          (d) => d.id === deck.id && d.name === 'Bridge Page'
+        ),
+      'deck named after the page'
+    )
+    check(true, 'a web deck added without a name takes the page title')
 
     let st = await dispatch({ type: 'selectDeck', deckId: deck.id })
     check(st.shown?.web?.deckId === deck.id, 'the deck goes on air')
