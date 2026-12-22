@@ -4,27 +4,12 @@ Updated after completing the four planned PRs from the previous handoff (#148-#1
 
 ## Open PRs, in stack order
 
-Each PR is based on the one before it. Merge from the bottom up; the owner merges, nobody else.
+Owner decision, 23 December 2026: finish the Windows migration end to end, **merge nothing**. The owner reviews the result first. #144-#155 are in `main`. New work stacks: each PR is based on the previous branch, `ci.yml` is dispatched on every head, and nothing is retargeted to `main`.
 
-| PR | Branch | Base | State |
+| Order | PR | Branch | Base |
 |---|---|---|---|
-| #144 | `migrate/p1s3-ppt-engine` | `main` | ready, CI green (`check-windows` + `check`). Real PowerPoint engine over `ppt-bridge`, frame server, session sound, and `slideshow/stage.rs`. Real run: 17/17. |
-| #145 | `migrate/p1s3-web-engine` | #144 | ready, CI green (`check-windows` + `check`). Real web-bridge page backend, supervisor, window capture, page sound; first captured frame opens the ready gate; query strings ignored by the frame server. Real run (`e2e/web-engine-real.mjs`): 11/11. |
-| #146 | `migrate/p1s3-deck-editor` | #145 | ready, CI green (`check-windows` + `check`). Edit in PowerPoint, Revert, pending edits. Real run (`e2e/editor-real.mjs`): all ok. |
-| #147 | `migrate/p1s3-interact` | #146 | ready, CI green (`check-windows` + `check`). Interact and page input for the web page on air. |
-| #148 | `migrate/p1s3-web-prepare` | #147 | ready, CI dispatched. `web-host-rules-rs` (`rust-anything` gate: 2005/2005 + 647 held-out), Prepare window (`web/prepare.rs`), Sign out (`web_sign_out`), `web_outputs` + `web:outputs`, capture warnings (`web_capture_failed` / `web_capture_warnings`), `web_ended`, `HeldAcks` (`web_held`), owner-scoped Interact release on Prepare close/reload. Quiet `web-bridge`: 22/22 on both Tauri and Electron; `network`: 65/65 on Tauri. |
-| #149 | `migrate/p1s3-web-precapture` | #148 | ready, CI dispatched. No-op `TauriWebPrecapture.tsx` override in `tauri/vite.config.ts` so Tauri never attempts Electron tab capture (`AbortError: Error starting tab capture`); Electron untouched. |
-| #150 | `migrate/p1s3-web-idle-capture` | #149 | ready, CI dispatched. `FrameHub` client tracking + idle capture reaper (`release_idle` / `start_idle_reaper`) releasing unused web page WGC captures after 30 s and restarting on demand. |
-| #151 | `migrate/p1s3-show-stage-raise` | #150 | ready, CI dispatched. `placement-rs` (`rust-anything` gate: 200/200 + 45 held-out), Win32 `place_below` / `bring_topmost`, `raised_deck` + `ShowStage` raise/lower with 300 ms `RAISE_DELAY` and `output_settled` wiring. Quiet `native`: 61/61 on Tauri; `output-pixels`: 0.00 mean diff vs Electron. |
-
-If a rebase is needed, use `git rebase --onto <new base> <old base commit> <branch>` from the bottom up, then `git push --force-with-lease` only to these branches, and trigger CI with `gh workflow run ci.yml --ref <branch>`.
-
-## What each PR still needs
-
-- #144-#147: owner review and merge (CI is already green on all four heads; #146 had "WIP" removed and #146/#147 were marked ready).
-- #148-#151: wait for CI (`check-windows` + `check`) on the dispatched runs and owner review.
-- #144 note for the owner: the show window now opens at the primary display corner at the bottom of the Z order (as Electron does) instead of off-screen, because PowerPoint draws a show wrongly when it opens on no display. It never takes focus.
-- The `rust/` folder in the repo root is an untracked audit directory. Never commit it.
+| 1 | #157 | `migrate/p1s4-quiet-park` | `main` |
+| 2 | see PR list | `migrate/p1s4-web-keys` | `migrate/p1s4-quiet-park` |
 
 ## Remaining planned work (small PRs, quiet checks only)
 

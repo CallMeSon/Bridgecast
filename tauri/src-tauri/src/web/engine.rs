@@ -337,9 +337,19 @@ impl PageEngine for FakeEngine {
     }
 
     fn info(&self) -> Value {
+        let inputs: Vec<Value> = self
+            .inputs
+            .lock()
+            .map(|i| {
+                i.iter()
+                    .map(|(deck_id, ev)| json!({ "deckId": deck_id, "ev": ev }))
+                    .collect()
+            })
+            .unwrap_or_default();
         json!({
             "ready": self.running(),
-            "kills": self.kills.load(Ordering::SeqCst)
+            "kills": self.kills.load(Ordering::SeqCst),
+            "inputs": inputs
         })
     }
 }
