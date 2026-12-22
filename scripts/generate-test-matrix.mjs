@@ -161,7 +161,7 @@ const SUITE_META = {
     electron: 'Blocked (#25)',
     tauri: 'Not moved',
     missing:
-      'Electron `app://` protocol security check (on Tauri replaced by `tauri://` / `http://tauri.localhost` + `slide://` protocol tests)'
+      'Electron `app://` check; Tauri counterpart is the `slide://` traversal unit test in `protocol.rs` (the app pages themselves are served by Tauri)'
   },
   'display-mode': {
     group: 'Manual / diagnostic',
@@ -227,8 +227,8 @@ const SUITE_META = {
   soak: {
     group: 'Nightly soak',
     electron: 'Nightly CI',
-    tauri: 'Not moved',
-    missing: 'Long-running slide/video/OMT/memory stability on Tauri'
+    tauri: 'Pass (short mode: 100 video takes, DOM counters flat in all 3 windows)',
+    missing: 'Idle and timed modes; the render-cost checks (they fail on Electron today)'
   },
   'web-bridge-real': {
     group: 'Manual / real WebView2 helper (Windows)',

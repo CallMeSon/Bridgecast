@@ -15,6 +15,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 5 | #161 | `migrate/p1s4-4k-crash` | `migrate/p1s4-mixer-video` |
 | 6 | #162 | `migrate/p1s4-dock-layouts` | `migrate/p1s4-4k-crash` |
 | 7 | #163 | `migrate/p1s4-journey-show` | `migrate/p1s4-dock-layouts` |
+| 8 | #164 | `migrate/p1s4-soak` | `migrate/p1s4-journey-show` |
 
 ## Remaining planned work (small PRs, quiet checks only)
 
@@ -58,7 +59,7 @@ Quiet means: fakes, off-screen windows, no real PowerPoint, no real page window.
 - **Screen guard:** every quiet launch (Electron and Tauri) starts `e2e/driver/screen-guard.ps1`, which kills the app and fails the suite if any of its windows is visible on a real display. Quiet pages get no native tooltips (Chromium clamps them back onto the screen).
 - **Off-screen windows:** `tao` ignores a builder position that no monitor contains. Never build a window visible at an off-screen position: build it hidden and use `park::show_off_screen`.
 - Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib` (140 pass, 1 ignored). Lint one file: `cargo clippy --features e2e --lib --tests` and read only your file's lines (the crate has old warnings). Format only new files: `rustfmt --edition 2024 <file>`; do not run `cargo fmt` on the crate (capture.rs, manager.rs, fake.rs, library.rs, import.rs, lib.rs have old format diffs).
-- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt, journey-show.
+- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt, journey-show, soak (mixer and soak need ffmpeg).
 - Pixel parity: `npm run test:e2e:output-pixels` (off-screen Electron vs Tauri HDMI comparison; 0.00 mean diff).
 - `E2E_ECHO_STDERR=1` prints the Tauri app's stderr during a run.
 - Electron must stay green: `npm run test:e2e:ci` (fake based; this is also the CI gate).
