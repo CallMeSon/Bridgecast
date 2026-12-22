@@ -120,8 +120,62 @@ function installPopoutCloseSync(): void {
   }) as typeof window.open
 }
 
+/**
+ * WebView2 gives a page no file paths, so `pathForFile` posts the `File` to the core
+ * (`file_paths.rs`), which answers with its path. It must answer at once, so it hands out a token
+ * that the calls taking a path swap for the answer.
+ */
+const pathByToken = new Map<string, Promise<string>>()
+const waiting = new Map<number, (path: string) => void>()
+let asked = 0
+
+/** The path behind a `pathForFile` token; any other string is a path already. */
+const realPath = async (path: string): Promise<string> => (await pathByToken.get(path)) ?? path
+
+/** '' for a `File` that is not on disk, as Electron's `webUtils.getPathForFile` answers. */
+function pathForFile(file: File): string {
+  const view = (
+    window as unknown as {
+      chrome?: { webview?: { postMessageWithAdditionalObjects?(m: unknown, o: unknown[]): void } }
+    }
+  ).chrome?.webview
+  const id = ++asked
+  try {
+    // A JSON string: see `request_id` in `file_paths.rs`.
+    view!.postMessageWithAdditionalObjects!(JSON.stringify(`bc-file:${id}`), [file])
+  } catch {
+    return ''
+  }
+  const token = `bcpath:${id}`
+  pathByToken.set(
+    token,
+    new Promise((resolve) => {
+      waiting.set(id, resolve)
+      // No answer must not leave an import busy for ever.
+      window.setTimeout(() => resolve(''), 5000)
+    })
+  )
+  return token
+}
+
+function installFilePaths(): void {
+  ;(window as unknown as { __bcFilePath: (id: number, path: string) => void }).__bcFilePath = (
+    id,
+    path
+  ) => {
+    waiting.get(id)?.(path)
+    waiting.delete(id)
+  }
+  // Tauri's IPC also receives each request and reports that it is not a command.
+  const report = console.error.bind(console)
+  console.error = (...args: unknown[]) => {
+    if (!String(args[0]).includes('string "bc-file:')) report(...args)
+  }
+}
+
 export function installTauriApi(): void {
   installPopoutCloseSync()
+  installFilePaths()
   // Prepare window: WebView2's `window.close()` closes the JS page but leaves the native window,
   // and navigation/reload must drop any Interact switch owned by this Prepare window (AC-033.48).
   if (window.location.hash.startsWith('#/prepare')) {
@@ -141,13 +195,6 @@ export function installTauriApi(): void {
     const origEnumerate = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
     navigator.mediaDevices.enumerateDevices = async () =>
       (await origEnumerate()).filter((d) => !(d.kind === 'audiooutput' && d.deviceId === ''))
-  }
-
-  const filePathMap = new Map<string, string>()
-  ;(
-    window as unknown as { __tauriRegisterFilePaths?: (entries: [string, string][]) => void }
-  ).__tauriRegisterFilePaths = (entries) => {
-    for (const [key, fullPath] of entries) filePathMap.set(key, fullPath)
   }
 
   const api: Api = {
@@ -199,11 +246,12 @@ export function installTauriApi(): void {
 
     // Library mutations, sections, KV, rendered PDF/image import
     stagePage: (batch, png) => invoke('decks_stage_page', { batch, png: bytesToBase64(png) }),
-    addRendered: (eventId, payload) =>
+    addRendered: async (eventId, payload) =>
       invoke('decks_add_rendered', {
         eventId,
         payload: {
           ...payload,
+          sourcePath: payload.sourcePath && (await realPath(payload.sourcePath)),
           pages: payload.pages.map(bytesToBase64)
         }
       }),
@@ -225,7 +273,7 @@ export function installTauriApi(): void {
     setDefaultCanvas: (canvas) => invoke('canvas_set_default', { canvas }),
     setImportFormat: (format) => invoke('import_set_format', { format }),
     setHeaderHidden: (hidden) => invoke('header_set_hidden', { hidden }),
-    setKv: (eventId, path) => invoke('kv_set', { eventId, path }),
+    setKv: async (eventId, path) => invoke('kv_set', { eventId, path: await realPath(path) }),
     clearKv: (eventId) => invoke('kv_clear', { eventId }),
     onImportProgress: (cb) => subscribe('import:progress', cb),
 
@@ -296,15 +344,22 @@ export function installTauriApi(): void {
     onSlideshowAudioRoute: (cb) => subscribe('slideshow:audioRoute', cb),
     slideshowStatus: () => invoke('slideshow_status'),
     onSlideshowStatus: (cb) => subscribe('slideshow:status', cb),
-    importDecks: (eventId, files) => invoke('decks_import', { eventId, files }),
+    importDecks: async (eventId, files) =>
+      invoke('decks_import', {
+        eventId,
+        files: await Promise.all(
+          files.map(async (f) => ({ ...f, path: await realPath(f.path) }))
+        )
+      }),
     convertPptx: async () => {
       throw new Error('macOS convertPptx is not supported on Windows')
     },
-    addMedia: (eventId, payload) =>
+    addMedia: async (eventId, payload) =>
       invoke('decks_add_media', {
         eventId,
         payload: {
           ...payload,
+          path: await realPath(payload.path),
           poster: bytesToBase64(payload.poster)
         }
       }),
@@ -324,8 +379,7 @@ export function installTauriApi(): void {
     installUpdate: () => invoke('update_install'),
     skipUpdate: () => invoke('update_skip'),
     onUpdateStatus: (cb) => subscribe('update:status', cb),
-    pathForFile: (file) =>
-      filePathMap.get(`${file.name}:${file.size}`) ?? filePathMap.get(file.name) ?? file.name
+    pathForFile
   }
 
   ;(window as unknown as { api: Api }).api = api

@@ -197,6 +197,7 @@ dependencies = [
  "walk-rs",
  "web-host-rules-rs",
  "web-rs",
+ "webview2-com",
  "windows",
 ]
 

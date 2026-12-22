@@ -379,7 +379,7 @@ async function main() {
     // goes back to native by itself (the Resume button is for a session that was already open).
     await app.reopenEngine()
     st = await waitState(win, (s) => s.shown?.playback === 'native', 'native again', 20_000)
-    check(st.shown.index === 1, 'the slide show returns to native on the same slide')
+    check(st.shown.index === 1, `the slide show returns to native on the same slide (${JSON.stringify(st.shown)})`)
     await win.getByTestId('native-warning').waitFor({ state: 'detached' })
     check(true, 'the fallback warning is gone once the slide show is back')
     h = await waitHdmi(app, (x) => near(x.px, GREEN), 'output after the restart')

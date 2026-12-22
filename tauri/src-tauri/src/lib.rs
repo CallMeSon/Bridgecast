@@ -5,6 +5,8 @@ mod clicker;
 #[cfg(feature = "e2e")]
 mod control;
 pub mod data_safety;
+#[cfg(windows)]
+mod file_paths;
 mod hdmi;
 mod import;
 mod legacy_storage;
@@ -2125,6 +2127,8 @@ pub fn run() {
             let main_win = main_builder
                 .build()
                 .map_err(|e| format!("failed to build main window: {e}"))?;
+            #[cfg(windows)]
+            file_paths::listen(&main_win);
             operator::size_like_electron(&main_win)
                 .map_err(|e| format!("failed to size main window: {e}"))?;
             let app_for_popouts = app.handle().clone();
