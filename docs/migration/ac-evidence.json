@@ -1,22 +1,1646 @@
 {
+  "AC-000.2": {
+    "tauri": "Read both: `src/main/hdmi-plan.ts:66`; `tauri/crates/hdmi-plan-rs/src/port.rs:8`; `tauri/crates/hdmi-plan-rs/src/port.rs:9`",
+    "missing": "A real primary-display swap"
+  },
+  "AC-000.9": {
+    "tauri": "Read both: `file-paths` \"console: no new window and no leaving the app\" (runs on Tauri); `tauri/src-tauri/src/hdmi.rs:616`; `tauri/src-tauri/src/net/window.rs:70`; `tauri/src-tauri/src/window_setup.rs:32`; `src/renderer/src/styles/output.css:111`",
+    "missing": "The window rule is checked on the console; output windows share it but are not driven"
+  },
+  "AC-000.11": {
+    "tauri": "Same code: `src/renderer/src/model.ts:330`; `tauri/src-tauri/src/capture.rs:191`",
+    "missing": "—"
+  },
+  "AC-000.14": {
+    "tauri": "Same code: `src/renderer/src/components/SlideLayers.tsx:90`",
+    "missing": "—"
+  },
+  "AC-000.19": {
+    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code)",
+    "missing": "A real page"
+  },
+  "AC-000.20": {
+    "tauri": "Covered: vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code); `tauri/src-tauri/src/state.rs:404`",
+    "missing": "B twice on a failed real page"
+  },
+  "AC-000.21": {
+    "tauri": "Covered: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air`",
+    "missing": "A real page"
+  },
+  "AC-000.27": {
+    "tauri": "Same code: `src/renderer/src/styles/output.css:7`; `tauri/src-tauri/src/capture.rs:191`; `src/renderer/src/stream.ts:68`",
+    "missing": "A real mouse over a real output display"
+  },
+  "AC-000.28": {
+    "tauri": "Same code: `tauri/src-tauri/src/web/bridge.rs:2`; web-bridge.exe is the same helper",
+    "missing": "Real helper on real displays"
+  },
+  "AC-000.29": {
+    "tauri": "Same code: `src/renderer/src/components/WebPrecapture.tsx:81`; `src/renderer/src/styles/output.css:111`",
+    "missing": "—"
+  },
+  "AC-000.30": {
+    "tauri": "Read both: `tauri/src-tauri/src/web/mod.rs:386`; `tauri/crates/program-rs/src/port.rs:1702`; opening another event only reconciles the operator position; shown is kept",
+    "missing": "Switch tabs with a slide on air"
+  },
+  "AC-001.7": {
+    "tauri": "Same code: `src/renderer/src/components/TransportBar.tsx:451`; `src/renderer/src/components/CanvasToastHost.tsx:8`",
+    "missing": "—"
+  },
+  "AC-001.8": {
+    "tauri": "Same code: `src/renderer/src/components/Library.tsx:333`; transport and library take the deck kind from the shared state",
+    "missing": "—"
+  },
+  "AC-001.9": {
+    "tauri": "Same code: `src/renderer/src/components/TransportBar.tsx:183`; `src/renderer/src/components/TransportBar.tsx:208`",
+    "missing": "—"
+  },
+  "AC-002.5": {
+    "tauri": "Covered: vitest \"kvOnAir: automatic at STANDBY, forced with a slide, never with black or without a KV\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-002.10": {
+    "tauri": "Same code: `src/renderer/src/components/program-copy.ts:31`",
+    "missing": "—"
+  },
+  "AC-002.11": {
+    "tauri": "Same code: `src/renderer/src/components/TransportBar.tsx:108`; `src/renderer/src/App.tsx:391`",
+    "missing": "—"
+  },
+  "AC-003.5": {
+    "tauri": "Covered: vitest \"maps clickers that send Down/Up arrows (Down = Next, Up = Prev)\" (shared code)",
+    "missing": "—"
+  },
+  "AC-003.8": {
+    "tauri": "Covered: `cargo test` `web::tests::next_and_prev_send_one_key_down_and_one_key_up_to_the_page`; vitest \"webKey forwards one arrow only for next/prev on a live, unfrozen operator web deck\" (shared code)",
+    "missing": "A real page"
+  },
+  "AC-003.9": {
+    "tauri": "Same code: `src/renderer/src/App.tsx:530`",
+    "missing": "A real key press in a pop-out window"
+  },
+  "AC-003.10": {
+    "tauri": "Same code: `src/renderer/src/components/HeaderOutput.tsx:101`; `src/renderer/src/model.ts:181`",
+    "missing": "—"
+  },
+  "AC-003.11": {
+    "tauri": "Same code: `src/renderer/src/model.ts:181`",
+    "missing": "—"
+  },
+  "AC-004.6": {
+    "tauri": "Covered: vitest \"freeze while STANDBY is a no-op\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-004.7": {
+    "tauri": "Covered: vitest \"unfreeze with nothing on the output (stale frozen state) only clears the freeze\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-004.8": {
+    "tauri": "Covered: vitest \"unfreeze after moving to another deck returns the position to the live deck\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-004.9": {
+    "tauri": "Covered: vitest \"unfreeze while black keeps black and the same slide behind it\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-004.10": {
+    "tauri": "Read both: `src/main/state.ts:83`; `tauri/src-tauri/src/state.rs:403`; `tauri/src-tauri/src/state.rs:417`",
+    "missing": "No Rust test names this refusal; a real web page not yet ready while frozen"
+  },
+  "AC-005.6": {
+    "tauri": "Same code: `src/renderer/src/components/TransportBar.tsx:343`",
+    "missing": "—"
+  },
+  "AC-005.7": {
+    "tauri": "Same code: `src/renderer/src/model.ts:200`",
+    "missing": "—"
+  },
+  "AC-006.1": {
+    "tauri": "Covered: vitest \"toggleKv without a KV is a no-op returning the same object\" (shared code); `src/renderer/src/components/TransportBar.tsx:323`; the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-006.12": {
+    "tauri": "Same code: `src/renderer/src/components/Library.tsx:1050`",
+    "missing": "—"
+  },
+  "AC-006.13": {
+    "tauri": "Same code: `src/renderer/src/components/kv-layout.ts:14`",
+    "missing": "—"
+  },
+  "AC-007.1": {
+    "tauri": "Covered: vitest \"nextDeck works from a live web deck and skips decks without slides\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`)",
+    "missing": "—"
+  },
+  "AC-007.2": {
+    "tauri": "Covered: vitest \"nextDeck/prevDeck go to slide 0 of the neighbouring deck, across sections\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`)",
+    "missing": "—"
+  },
+  "AC-007.3": {
+    "tauri": "Same code: `src/renderer/src/model.ts:209`",
+    "missing": "—"
+  },
+  "AC-007.4": {
+    "tauri": "Covered: vitest \"webKey forwards one arrow only for next/prev on a live, unfrozen operator web deck\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-007.5": {
+    "tauri": "Covered: vitest \"nextDeck/prevDeck at the ends return the same state\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-007.6": {
+    "tauri": "Covered: vitest \"nextDeck from a pending take takes the pending deck first (not the one after it)\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-007.7": {
+    "tauri": "Covered: vitest \"frozen nextDeck previews only\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-008.10": {
+    "tauri": "Covered: vitest \"frozen: nextSection moves the position but not shown or take\" (shared code); the shared reducer tests run against the Rust core: `npm --prefix tauri run test:program-rs`, 127/127",
+    "missing": "—"
+  },
+  "AC-008.13": {
+    "tauri": "Read both: `src/shared/sections.ts:61`; `tauri/src-tauri/src/library.rs:452`; the Rust core uses `sections-rs`, a port of the same rules",
+    "missing": "—"
+  },
+  "AC-010.13": {
+    "tauri": "Same code: `src/renderer/src/components/OffAirButton.tsx:66`; the name passed in is the event on air",
+    "missing": "—"
+  },
+  "AC-011.11": {
+    "tauri": "Same code: `src/renderer/src/components/NotesPanel.tsx:20`",
+    "missing": "—"
+  },
+  "AC-011.12": {
+    "tauri": "Same code: `src/renderer/src/components/Slide.tsx:14`",
+    "missing": "—"
+  },
+  "AC-011.13": {
+    "tauri": "Same code: `src/renderer/src/components/Strip.tsx:80`",
+    "missing": "—"
+  },
+  "AC-012.5": {
+    "tauri": "Gap",
+    "missing": "A rule over every error text; not checked message by message. The known differences in core error texts are listed in REVIEW.md"
+  },
+  "AC-012.6": {
+    "tauri": "Same code: `src/renderer/src/components/ActionError.tsx:31`",
+    "missing": "—"
+  },
+  "AC-013.6": {
+    "tauri": "Read both: `src/shared/displays.ts:26`; `tauri/crates/hdmi-plan-rs/src/port.rs:9`",
+    "missing": "—"
+  },
+  "AC-014.6": {
+    "tauri": "Same code: `src/shared/canvas.ts:30`",
+    "missing": "—"
+  },
+  "AC-014.7": {
+    "tauri": "Same code: `src/shared/canvas.ts:34`",
+    "missing": "—"
+  },
+  "AC-014.8": {
+    "tauri": "Read both: `cargo test` `settings::tests::defaults_match_electron_schema`; `tauri/src-tauri/src/settings.rs:129`",
+    "missing": "—"
+  },
+  "AC-014.9": {
+    "tauri": "Same code: `src/renderer/src/canvas-toast.ts:7`",
+    "missing": "—"
+  },
+  "AC-015.1": {
+    "tauri": "Read both: vitest \"a deck without fit and audio gives the defaults\" (shared code); `src/shared/program.ts:128`; `tauri/crates/program-rs/src/port.rs:306`; reducer tests also run against the Rust core",
+    "missing": "—"
+  },
+  "AC-015.5": {
+    "tauri": "Same code: `src/renderer/src/components/SlideLayers.tsx:150`",
+    "missing": "Picture check on a 3840×1080 canvas"
+  },
+  "AC-015.6": {
+    "tauri": "Same code: `src/renderer/src/components/Strip.tsx:159`",
+    "missing": "—"
+  },
+  "AC-015.7": {
+    "tauri": "Same code: `src/renderer/src/components/Library.tsx:333`",
+    "missing": "—"
+  },
+  "AC-015.8": {
+    "tauri": "Covered: vitest \"a deck without fit and audio gives the defaults\" (shared code); run against the Rust core too",
+    "missing": "—"
+  },
+  "AC-015.9": {
+    "tauri": "Needs the owner's session",
+    "missing": "Real PowerPoint slide show on a large canvas"
+  },
+  "AC-016.16": {
+    "tauri": "Read both: `src/shared/omt.ts:14`; `tauri/src-tauri/src/settings.rs:37`; `tauri/src-tauri/src/settings.rs:49`",
+    "missing": "—"
+  },
+  "AC-016.17": {
+    "tauri": "Needs the owner's session",
+    "missing": "First OMT start on a PC that has not allowed it in the firewall"
+  },
+  "AC-016.18": {
+    "tauri": "Same code: `src/shared/omt.ts:152`",
+    "missing": "—"
+  },
+  "AC-017.9": {
+    "tauri": "Read both: `tauri/src-tauri/windows/installer-hooks.nsh:14`; `build/installer.nsh:11`; both installers run `build/install-ndi-runtime.ps1`",
+    "missing": "Run the installer on a PC without the NDI Runtime"
+  },
+  "AC-017.10": {
+    "tauri": "Needs the owner's session",
+    "missing": "A real NDI receiver on the LAN"
+  },
+  "AC-018.2": {
+    "tauri": "Read both: vitest \"sanitizeDeckAudio allows up to DECK_VOLUME_MAX\" (shared code); `src/shared/audio-levels.ts:30`; `tauri/src-tauri/src/library.rs:95`",
+    "missing": "—"
+  },
+  "AC-018.9": {
+    "tauri": "Same code: `src/renderer/src/output-audio.ts:64`",
+    "missing": "—"
+  },
+  "AC-018.10": {
+    "tauri": "Same code: `src/renderer/src/App.tsx:1400`",
+    "missing": "Listening check"
+  },
+  "AC-018.11": {
+    "tauri": "Same code: `src/renderer/src/components/LiveDeckSound.tsx:99`",
+    "missing": "—"
+  },
+  "AC-018.12": {
+    "tauri": "Covered: vitest \"is 5 per notch, up is louder\" (shared code); vitest \"is 1 per notch with Shift, read from deltaX\" (shared code); `src/renderer/src/components/useVolumeWheel.ts:35`; shared code",
+    "missing": "—"
+  },
+  "AC-018.13": {
+    "tauri": "Same code: `src/renderer/src/components/VolumeNumber.tsx:84`",
+    "missing": "—"
+  },
+  "AC-018.15": {
+    "tauri": "Same code: `src/renderer/src/output-audio.ts:282`; `src/renderer/src/output-audio.ts:153`",
+    "missing": "—"
+  },
+  "AC-018.16": {
+    "tauri": "Same code: `src/renderer/src/components/TransportBar.tsx:156`",
+    "missing": "Real PowerPoint sound"
+  },
+  "AC-018.17": {
+    "tauri": "Same code: `src/renderer/src/components/AudioMixer.tsx:33`",
+    "missing": "Real PowerPoint sound"
+  },
+  "AC-018.18": {
+    "tauri": "Covered: `cargo test` `slideshow::sound::tests::session_sound_is_deck_times_master_capped`; `cargo test` `slideshow::sound::tests::session_sound_mutes_on_deck_master_or_black`; `cargo test` `slideshow::sound::tests::slide_sound_sends_the_level_once_per_change_and_restores`; `tauri/src-tauri/src/slideshow/powerpoint.rs:147`; the helper that sets the Windows session is the same",
+    "missing": "A real PowerPoint audio session"
+  },
+  "AC-019.2": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-019.3": {
+    "tauri": "Same code: `src/renderer/src/audio.ts:116`",
+    "missing": "—"
+  },
+  "AC-019.12": {
+    "tauri": "Covered: vitest \"plays by itself only when no output owns the sound\" (shared code); `src/renderer/src/use-monitor-sound.ts:45`",
+    "missing": "—"
+  },
+  "AC-019.13": {
+    "tauri": "Covered: vitest \"Monitor plays it as well, even while an output does\" (shared code); vitest \"an unplugged Monitor device falls back to the output device\" (shared code)",
+    "missing": "Real devices"
+  },
+  "AC-019.14": {
+    "tauri": "Same code: `src/renderer/src/components/AudioMixer.tsx:149`",
+    "missing": "Listening check across outputs"
+  },
+  "AC-019.18": {
+    "tauri": "Same code: `src/renderer/src/output-audio.ts:665`",
+    "missing": "Real devices: unplug and default change"
+  },
+  "AC-019.19": {
+    "tauri": "Needs the owner's session",
+    "missing": "Real PowerPoint sound with OMT or NDI receivers"
+  },
+  "AC-019.20": {
+    "tauri": "Needs the owner's session",
+    "missing": "Real PowerPoint sound with an output on a non-default device"
+  },
+  "AC-020.10": {
+    "tauri": "Covered: vitest \"sine at +12 dB never exceeds the ceiling\" (shared code); vitest \"below the ceiling passes bit-identical\" (shared code); `src/shared/limiter.ts:11`",
+    "missing": "—"
+  },
+  "AC-020.11": {
+    "tauri": "Covered: vitest \"a limiter module that fails to load clamps the gain to 1, sets limiterFailed, and sound still reaches the destination\" (shared code); `src/renderer/src/components/AudioMixer.tsx:91`",
+    "missing": "—"
+  },
+  "AC-020.12": {
+    "tauri": "Covered: vitest \"puts a level exactly on a lower edge in the zone below it, except 0 (safety)\" (shared code); vitest \"holds for 1.5 s, then falls; a new peak renews the hold\" (shared code)",
+    "missing": "—"
+  },
+  "AC-020.13": {
+    "tauri": "Same code: `src/renderer/src/components/AudioMeter.tsx:107`",
+    "missing": "—"
+  },
+  "AC-020.15": {
+    "tauri": "Same code: `src/renderer/src/components/AudioMixer.tsx:304`",
+    "missing": "—"
+  },
+  "AC-020.17": {
+    "tauri": "Same code: `src/renderer/src/components/AudioMixer.tsx:33`; `src/renderer/src/components/TransportBar.tsx:156`",
+    "missing": "Real PowerPoint sound"
+  },
+  "AC-021.6": {
+    "tauri": "Same code: `src/shared/zoom.ts:1`; and the Rust reducer passes the shared zoom tests",
+    "missing": "—"
+  },
+  "AC-021.7": {
+    "tauri": "Covered: vitest \"zoomApplies: only a live slide is zoomed, never the KV\" (shared code); run against the Rust core too",
+    "missing": "—"
+  },
+  "AC-021.8": {
+    "tauri": "Same code: `src/shared/pan-hold.ts:1`",
+    "missing": "—"
+  },
+  "AC-021.9": {
+    "tauri": "Covered: vitest \"offAir resets zoom; freeze, black and KV keep it\" (shared code); run against the Rust core too",
+    "missing": "—"
+  },
+  "AC-021.10": {
+    "tauri": "Same code: `src/renderer/src/components/ZoomControls.tsx:14`",
+    "missing": "—"
+  },
+  "AC-022.3": {
+    "tauri": "Covered: `file-paths` \"drag and drop, PowerPoint\" (runs on Tauri); PowerPoint export simulated",
+    "missing": "Real PowerPoint export"
+  },
+  "AC-022.4": {
+    "tauri": "Same code: `src/renderer/src/model.ts:265`",
+    "missing": "Look check with a real import"
+  },
+  "AC-022.13": {
+    "tauri": "Read both: `src/renderer/src/App.tsx:901`; `tauri/src-tauri/src/import.rs:256`",
+    "missing": "No Rust test drives a failing job followed by a good one"
+  },
+  "AC-022.14": {
+    "tauri": "Same code: `src/renderer/src/import/image.ts:3`; the PowerPoint export is called with -Width 1920 on both",
+    "missing": "Real PowerPoint export"
+  },
+  "AC-022.15": {
+    "tauri": "Read both: `cargo test` `slideshow::editor::tests::revert_puts_the_imported_file_back_and_ends_the_edit_session`; `cargo test` `slideshow::editor::tests::edit_copies_source_opens_it_and_starts_watching`; `tauri/src-tauri/src/slideshow/editor.rs:26`",
+    "missing": "—"
+  },
+  "AC-022.16": {
+    "tauri": "Covered: `cargo test` `import::tests::a_process_past_its_limit_is_killed_and_a_quick_one_keeps_its_output`; `tauri/src-tauri/src/import.rs:214`; `tauri/src-tauri/src/import.rs:215`",
+    "missing": "A real PowerPoint dialog left open"
+  },
+  "AC-022.18": {
+    "tauri": "Covered: `cargo test` `import::tests::folder_deck_rejects_empty_and_missing_png`; `tauri/src-tauri/src/import.rs:116`",
+    "missing": "—"
+  },
+  "AC-022.19": {
+    "tauri": "Same code: `src/renderer/src/import/pdf.ts:38`",
+    "missing": "—"
+  },
+  "AC-023.6": {
+    "tauri": "Read both: `cargo test` `slideshow::manager::tests::is_not_ready_until_the_open_resolves_and_pre_opens_the_next_deck`; `tauri/src-tauri/src/slideshow/manager.rs:17`",
+    "missing": "—"
+  },
+  "AC-023.7": {
+    "tauri": "Read both: `cargo test` `slideshow::manager::tests::steps_forward_back_and_jumps_through_the_engine`; `cargo test` `slideshow::manager::tests::next_walks_the_clicks_of_an_open_session_and_leaves_a_resumed_take`; `tauri/src-tauri/src/slideshow/manager.rs:19`",
+    "missing": "—"
+  },
+  "AC-023.8": {
+    "tauri": "Covered: `cargo test` `slideshow::sound::tests::blocker_makes_planar_blocks_across_split_chunks`; `cargo test` `slideshow::sound::tests::fanout_posts_only_while_wanted_and_drops_dead_sinks`",
+    "missing": "Real PowerPoint sound"
+  },
+  "AC-023.9": {
+    "tauri": "Covered: `cargo test` `slideshow::manager::tests::the_engine_position_wins_over_the_state`",
+    "missing": "—"
+  },
+  "AC-023.10": {
+    "tauri": "Covered: `cargo test` `slideshow::manager::tests::nothing_opens_when_the_window_cannot_be_captured`",
+    "missing": "Real capture failure"
+  },
+  "AC-023.11": {
+    "tauri": "Read both: `cargo test` `slideshow::powerpoint::tests::shutdown_ends_the_helper_without_an_exited_event`; `tauri/src-tauri/src/slideshow/powerpoint.rs:29`; ppt-bridge.exe is the same helper and never kills PowerPoint",
+    "missing": "Real PowerPoint"
+  },
+  "AC-024.6": {
+    "tauri": "Covered: `cargo test` `slideshow::manager::tests::a_hung_engine_falls_back_after_the_hang_limit_and_restarts`; `cargo test` `slideshow::powerpoint::tests::the_heartbeat_ping_is_answered_while_an_open_is_still_running`",
+    "missing": "—"
+  },
+  "AC-024.7": {
+    "tauri": "Covered: `cargo test` `slideshow::manager::tests::resume_native_returns_a_fallen_deck_once_its_session_is_open`; the button is the shared renderer",
+    "missing": "—"
+  },
+  "AC-024.8": {
+    "tauri": "Read both: `tauri/src-tauri/src/slideshow/manager.rs:21`; `src/main/slideshow/manager.ts:19`",
+    "missing": "Real capture failure"
+  },
+  "AC-024.9": {
+    "tauri": "Read both: `src/main/slideshow/capture.ts:4`; `tauri/src/TauriStreamLayer.tsx:52`; both apps fall back to the slide PNG and only log the failure",
+    "missing": "Real capture failure"
+  },
+  "AC-025.4": {
+    "tauri": "Covered: `cargo test` `slideshow::editor::tests::apply_now_replaces_the_files_even_while_the_deck_is_live`; `src/renderer/src/model.ts:740`",
+    "missing": "—"
+  },
+  "AC-025.7": {
+    "tauri": "Covered: `cargo test` `slideshow::editor::tests::several_saves_inside_the_debounce_export_once_the_last_one`; `cargo test` `slideshow::editor::tests::a_failing_export_keeps_the_old_files_and_reports_the_copy`; `tauri/src-tauri/src/slideshow/editor.rs:23`; `tauri/src-tauri/src/slideshow/editor.rs:25`",
+    "missing": "—"
+  },
+  "AC-025.8": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-026.2": {
+    "tauri": "Same code: `src/renderer/src/model.ts:724`",
+    "missing": "—"
+  },
+  "AC-026.3": {
+    "tauri": "Same code: `src/renderer/src/model.ts:725`",
+    "missing": "—"
+  },
+  "AC-026.5": {
+    "tauri": "Same code: `src/renderer/src/components/pdf-page.ts:2`",
+    "missing": "—"
+  },
+  "AC-026.6": {
+    "tauri": "Same code: `src/renderer/src/components/PdfLayer.tsx:16`",
+    "missing": "—"
+  },
+  "AC-026.7": {
+    "tauri": "Read both: `cargo test` `library::tests::only_a_powerpoint_deck_can_be_replaced`; `tauri/src-tauri/src/library.rs:265`",
+    "missing": "No test names the PDF case on the Rust side"
+  },
+  "AC-027.1": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-027.2": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-027.3": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-027.4": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-027.5": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-027.6": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-027.7": {
+    "tauri": "Not in scope: macOS",
+    "missing": "—"
+  },
+  "AC-028.1": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-028.2": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-028.3": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-028.4": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-028.5": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-028.6": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-028.7": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-029.7": {
+    "tauri": "Read both: `src/shared/media.ts:33`; `tauri/src-tauri/src/import.rs:361`",
+    "missing": "—"
+  },
+  "AC-029.8": {
+    "tauri": "Read both: vitest \"taking a media deck starts its clock; other decks have none\" (shared code); `src/renderer/src/components/MediaBar.tsx:54`; `tauri/crates/program-rs/src/port.rs:958`; the Rust port passed the parity gate",
+    "missing": "Look with a real video on air"
+  },
+  "AC-029.9": {
+    "tauri": "Read both: vitest \"pause keeps the position, play goes on from it\" (shared code); vitest \"keys step 1 s and 10 s within bounds\" (shared code); `src/renderer/src/components/MediaBar.tsx:57`; `tauri/crates/program-rs/src/port.rs:998`; the Rust port passed the parity gate",
+    "missing": "Two outputs resume and seek together with a real video"
+  },
+  "AC-029.15": {
+    "tauri": "Same code: `src/renderer/src/components/Slide.tsx:14`",
+    "missing": "Picture check: plays once on air"
+  },
+  "AC-030.1": {
+    "tauri": "Same code: `src/renderer/src/import/image.ts:38`",
+    "missing": "—"
+  },
+  "AC-030.2": {
+    "tauri": "Same code: `src/renderer/src/import/image.ts:3`",
+    "missing": "—"
+  },
+  "AC-030.3": {
+    "tauri": "Same code: `src/renderer/src/import/image.ts:36`",
+    "missing": "—"
+  },
+  "AC-030.4": {
+    "tauri": "Same code: `src/renderer/src/import/image.ts:38`",
+    "missing": "—"
+  },
+  "AC-030.5": {
+    "tauri": "Same code: `src/renderer/src/import/image.ts:19`",
+    "missing": "—"
+  },
+  "AC-031.1": {
+    "tauri": "Read both: `web-bridge` \"web deck added\" (runs on Tauri); `tauri/src-tauri/src/lib.rs:1179`; `tauri/src-tauri/src/lib.rs:1186`",
+    "missing": "—"
+  },
+  "AC-031.2": {
+    "tauri": "Covered: vitest \"refuses other schemes and empty input\" (shared code); `tauri/src-tauri/src/lib.rs:1157`; the Rust port passed the parity gate against the shared function",
+    "missing": "—"
+  },
+  "AC-031.3": {
+    "tauri": "Read both: vitest \"adds https:// when there is no scheme\" (shared code); vitest \"accepts http with a warning\" (shared code); `src/shared/web.ts:15`; `tauri/src-tauri/src/lib.rs:1156`; the Rust port `web-rs` passed the parity gate against the shared function",
+    "missing": "—"
+  },
+  "AC-031.4": {
+    "tauri": "Read both: vitest \"searches when the text is not an address\" (shared code); `src/shared/web.ts:7`; `tauri/src-tauri/src/lib.rs:1157`; same parity gate",
+    "missing": "—"
+  },
   "AC-031.5": {
-    "tauri": "Unit/fake: `web-bridge` › \"a web deck added without a name takes the page title\"; `cargo test` `a_deck_added_without_a_name_is_named_after_its_first_loaded_page`",
-    "missing": "Real page title from `web-bridge.exe` not tried"
+    "tauri": "Covered: `cargo test` `web::tests::a_deck_added_without_a_name_is_named_after_its_first_loaded_page`; `web-bridge` \"a web deck added without a name takes the page title\" (runs on Tauri); `tauri/crates/web-host-rules-rs/src/port.rs:142`",
+    "missing": "Title of a real page"
   },
   "AC-031.6": {
-    "tauri": "Unit/fake: `cargo test` `a_page_is_captured_on_load_and_after_it_left_air` (scripted PNG)",
-    "missing": "Real page snapshot from `web-bridge.exe` not tried"
+    "tauri": "Covered: `cargo test` `web::tests::a_page_is_captured_on_load_and_after_it_left_air`",
+    "missing": "Snapshot of a real page"
+  },
+  "AC-031.7": {
+    "tauri": "Needs the owner's session: `cargo test` `web::tests::a_canvas_change_resizes_the_open_pages`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; one helper window per deck, parked beside the displays, sized to the Canvas",
+    "missing": "A real page window is never seen"
   },
   "AC-031.8": {
-    "tauri": "Unit/fake: `cargo test` `a_canvas_change_resizes_the_open_pages`",
-    "missing": "Real page window resize not tried; the helper parks off-screen, so the clamped-window warning (Electron page backend) has no counterpart"
+    "tauri": "Covered: `cargo test` `web::tests::a_canvas_change_resizes_the_open_pages`; the clamp warning belongs to the Electron page window only",
+    "missing": "Real page at a large canvas"
+  },
+  "AC-031.9": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/capture.rs:13`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the output picks the web stream like Electron and Tauri captures the helper window",
+    "missing": "Real page pixels on the HDMI display"
+  },
+  "AC-031.10": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:15`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the shared helper never resizes or shows its window for HTML full screen",
+    "missing": "Canva Present on a real page"
+  },
+  "AC-031.11": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:15`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; as AC-031.10",
+    "missing": "Leave full screen on a real page"
+  },
+  "AC-031.12": {
+    "tauri": "Covered: `cargo test` `web::tests::next_and_prev_send_one_key_down_and_one_key_up_to_the_page`; vitest \"webKey forwards one arrow only for next/prev on a live, unfrozen operator web deck\" (shared code)",
+    "missing": "A real page"
+  },
+  "AC-031.13": {
+    "tauri": "Covered: vitest \"next/prev on a live web deck return the same state, also with auto advance\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`)",
+    "missing": "—"
+  },
+  "AC-031.14": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:102`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the helper window cannot be activated",
+    "missing": "Type in the console while a real page loads"
+  },
+  "AC-031.15": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:182`; neither app overrides the user agent of the WebView2 helper",
+    "missing": "Read the user agent of a real page"
+  },
+  "AC-031.16": {
+    "tauri": "Covered: `cargo test` `web::tests::a_page_is_ready_only_after_load_and_a_frame`; `tauri/src-tauri/src/state.rs:404`",
+    "missing": "Take a real page that is still loading"
+  },
+  "AC-031.17": {
+    "tauri": "Covered: `cargo test` `web::tests::a_page_is_ready_only_after_load_and_a_frame`; `tauri/src-tauri/src/state.rs:404`; `tauri/src-tauri/src/web/mod.rs:695`",
+    "missing": "Take a real page that failed"
+  },
+  "AC-031.18": {
+    "tauri": "Covered: `cargo test` `web::tests::a_page_is_ready_only_after_load_and_a_frame`; `web-bridge` \"the deck goes on air\" (runs on Tauri); `tauri/src-tauri/src/lib.rs:1350`",
+    "missing": "—"
+  },
+  "AC-031.19": {
+    "tauri": "Same code: `src/renderer/src/model.ts:613`",
+    "missing": "—"
+  },
+  "AC-031.20": {
+    "tauri": "Read both: `tauri/src-tauri/src/lib.rs:1350`; a Prepare window is not an active output, so its frame is ignored",
+    "missing": "—"
   },
   "AC-031.21": {
-    "tauri": "Unit/fake: `cargo test` `a_page_without_a_frame_warns_until_the_frame_arrives`",
-    "missing": "Operator text in the UI and a real stalled page not tried"
+    "tauri": "Covered: `cargo test` `web::tests::a_page_without_a_frame_warns_until_the_frame_arrives`; `tauri/src-tauri/src/web/mod.rs:37`; `tauri/src-tauri/src/web/mod.rs:34`",
+    "missing": "A real stalled page"
+  },
+  "AC-031.22": {
+    "tauri": "Same code: `native/web-bridge/PageWindow.cs:194`",
+    "missing": "A popup from a real live page"
+  },
+  "AC-031.23": {
+    "tauri": "Same code: `native/web-bridge/PageWindow.cs:192`",
+    "missing": "A real sign-in popup"
+  },
+  "AC-031.24": {
+    "tauri": "Same code: `native/web-bridge/PageWindow.cs:202`; full screen and sanitized clipboard writes raise no permission request in WebView2",
+    "missing": "Permission prompts on a real page"
+  },
+  "AC-031.25": {
+    "tauri": "Same code: `native/web-bridge/PageWindow.cs:192`; `native/web-bridge/PageWindow.cs:202`; both are answered inside the helper",
+    "missing": "—"
+  },
+  "AC-031.26": {
+    "tauri": "Same code: `native/web-bridge/PageWindow.cs:203`",
+    "missing": "A real download"
+  },
+  "AC-031.27": {
+    "tauri": "Read both: `src/main/web/adblock.ts:21`; `native/web-bridge/PageWindow.cs:202`; the blocker is installed only in the Electron page window; the WebView2 helper that both apps use on Windows has none, and Tauri has no Electron page window",
+    "missing": "Known difference only where Electron falls back"
+  },
+  "AC-031.28": {
+    "tauri": "Covered: `web-bridge` \"Sign out succeeds when no web page is on air\" (runs on Tauri); `cargo test` `web::tests::sign_out_is_refused_while_a_web_page_is_on_air_and_reloads_when_off_air`; `tauri/src-tauri/src/web/mod.rs:27`; `src/renderer/src/PrepareView.tsx:106`",
+    "missing": "Real accounts are really signed out"
+  },
+  "AC-031.29": {
+    "tauri": "Same code: `native/web-bridge/PageWindow.cs:208`; `native/web-bridge/PageWindow.cs:219`",
+    "missing": "A real page that tries another scheme"
+  },
+  "AC-031.30": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:867`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; zoom is set on each deck's own helper window",
+    "missing": "Two real decks on one origin"
+  },
+  "AC-031.31": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:867`; `tauri/src-tauri/src/lib.rs:1591`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; zoom is kept per page and sent on open",
+    "missing": "Reload and navigate a zoomed real page"
+  },
+  "AC-031.32": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:180`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the helper applies the zoom as ZoomFactor",
+    "missing": "innerWidth of a real page"
+  },
+  "AC-031.33": {
+    "tauri": "Read both: `cargo test` `web::input::tests::live_input_needs_freeze_or_interact`; `tauri/src-tauri/src/lib.rs:1605`; the same sentence as Electron",
+    "missing": "—"
+  },
+  "AC-031.34": {
+    "tauri": "Read both: `tauri/src-tauri/src/lib.rs:1591`; `tauri/src-tauri/src/lib.rs:1605`; the refusal returns before the page is told",
+    "missing": "—"
+  },
+  "AC-031.35": {
+    "tauri": "Same code: `src/renderer/src/prepare-ui.ts:137`",
+    "missing": "—"
+  },
+  "AC-031.36": {
+    "tauri": "Covered: vitest \"nextDeck works from a live web deck and skips decks without slides\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`)",
+    "missing": "—"
+  },
+  "AC-031.37": {
+    "tauri": "Covered: vitest \"nextDeck/prevDeck go to slide 0 of the neighbouring deck, across sections\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`)",
+    "missing": "—"
+  },
+  "AC-031.38": {
+    "tauri": "Covered: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air`; `tauri/src-tauri/src/web/mod.rs:386`",
+    "missing": "—"
+  },
+  "AC-031.39": {
+    "tauri": "Covered: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air`",
+    "missing": "—"
+  },
+  "AC-031.40": {
+    "tauri": "Covered: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air`; `cargo test` `web::tests::a_page_is_captured_on_load_and_after_it_left_air`",
+    "missing": "—"
+  },
+  "AC-031.41": {
+    "tauri": "Covered: `new-event` \"the Outputs switches show what is on now\" (runs on Tauri); `src/renderer/src/components/EventTabs.tsx:71`; the tab rules are shared renderer code",
+    "missing": "—"
+  },
+  "AC-031.42": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:102`; the helper window is created with WS_EX_NOACTIVATE",
+    "missing": "Read document.hasFocus() on a real page"
+  },
+  "AC-031.43": {
+    "tauri": "Needs the owner's session: Tauri has no Electron page window, the only place a page window is clamped and warned",
+    "missing": "A canvas larger than the screen with a real page (`test:e2e:web-bridge:canvas`)"
+  },
+  "AC-031.44": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:972`; sound wish per page goes to the shared helper",
+    "missing": "Listen: only the page on air; Black or KV silences it"
+  },
+  "AC-031.45": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:695`; the page failure path holds the last frame and leaves other decks alone",
+    "missing": "Pull the network during a show"
   },
   "AC-031.46": {
-    "tauri": "Unit/fake: `cargo test` `a_canvas_change_resizes_the_open_pages` (no reopen)",
-    "missing": "Real capture following the new size not tried"
+    "tauri": "Covered: `cargo test` `web::tests::a_canvas_change_resizes_the_open_pages`; `tauri/src-tauri/src/web/mod.rs:451`",
+    "missing": "Capture follows on a real page"
+  },
+  "AC-031.47": {
+    "tauri": "Same code: `src/renderer/src/components/DeckSettings.tsx:39`",
+    "missing": "—"
+  },
+  "AC-032.1": {
+    "tauri": "Covered: `cargo test` `web::tests::a_killed_helper_holds_the_page_on_air_and_reopens_it`; `tauri/src-tauri/src/web/mod.rs:695`",
+    "missing": "A real failed load on air"
+  },
+  "AC-032.2": {
+    "tauri": "Covered: `web-bridge` \"helper killed while on air: HOLD\" (runs on Tauri); `src/renderer/src/components/Program.tsx:156`",
+    "missing": "—"
+  },
+  "AC-032.3": {
+    "tauri": "Needs the owner's session: `src/renderer/src/model.ts:340`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the shared layer pauses the stream element while held",
+    "missing": "Look at a held real page"
+  },
+  "AC-032.4": {
+    "tauri": "Needs the owner's session: `src/renderer/src/model.ts:340`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; as AC-032.3",
+    "missing": "Sample the output for 2 s during HOLD"
+  },
+  "AC-032.5": {
+    "tauri": "Same code: `src/renderer/src/components/HoldWarning.tsx:9`; `src/renderer/src/components/HoldWarning.tsx:20`",
+    "missing": "—"
+  },
+  "AC-032.6": {
+    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `tauri/src-tauri/src/web/mod.rs:797`",
+    "missing": "—"
+  },
+  "AC-032.7": {
+    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `tauri/src-tauri/src/web/mod.rs:813`",
+    "missing": "—"
+  },
+  "AC-032.8": {
+    "tauri": "Covered: `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `src/renderer/src/model.ts:340`",
+    "missing": "The held picture of a real page"
+  },
+  "AC-032.9": {
+    "tauri": "Read both: `web-bridge` \"helper killed while on air: HOLD\" (runs on Tauri); `tauri/src-tauri/src/state.rs:426`",
+    "missing": "—"
+  },
+  "AC-032.10": {
+    "tauri": "Covered: `web-bridge` \"Resume web ends HOLD\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-032.11": {
+    "tauri": "Read both: `tauri/src-tauri/src/state.rs:426`; `tauri/src-tauri/src/web/mod.rs:731`",
+    "missing": "—"
+  },
+  "AC-032.12": {
+    "tauri": "Covered: vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`)",
+    "missing": "—"
+  },
+  "AC-032.13": {
+    "tauri": "Read both: `tauri/src-tauri/src/state.rs:416`",
+    "missing": "—"
+  },
+  "AC-032.15": {
+    "tauri": "Covered: vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`, 127/127)",
+    "missing": "—"
+  },
+  "AC-032.16": {
+    "tauri": "Covered: vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code); the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`, 127/127)",
+    "missing": "—"
+  },
+  "AC-032.17": {
+    "tauri": "Covered: vitest \"resumeWeb without a hold returns the same state\" (shared code); vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code); `tauri/src-tauri/src/state.rs:426`; the same vitest passes against the Rust core (`npm --prefix tauri run test:program-rs`, 127/127)",
+    "missing": "—"
+  },
+  "AC-032.18": {
+    "tauri": "Covered: `cargo test` `web::tests::capture_ended_holds_only_the_page_on_air`; `cargo test` `web::tests::a_killed_helper_holds_the_page_on_air_and_reopens_it`; `cargo test` `web::supervisor::tests::a_helper_that_stops_answering_holds_the_pages_then_is_replaced`; `tauri/src-tauri/src/web/mod.rs:580`; `tauri/src-tauri/src/web/mod.rs:584`",
+    "missing": "A real page crash"
+  },
+  "AC-032.19": {
+    "tauri": "Same code: `src/renderer/src/model.ts:615`; `src/renderer/src/model.ts:618`",
+    "missing": "—"
+  },
+  "AC-032.20": {
+    "tauri": "Same code: `src/renderer/src/model.ts:673`",
+    "missing": "—"
+  },
+  "AC-032.21": {
+    "tauri": "Same code: `src/renderer/src/components/HoldWarning.tsx:38`; `src/renderer/src/components/HoldWarning.tsx:31`",
+    "missing": "—"
+  },
+  "AC-032.22": {
+    "tauri": "Same code: `src/renderer/src/model.ts:690`",
+    "missing": "—"
+  },
+  "AC-032.24": {
+    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `cargo test` `web::tests::interact_lets_the_operator_drive_the_page_on_air_and_ends_with_it`; `tauri/crates/web-host-rules-rs/src/port.rs:295`; `tauri/src-tauri/src/state.rs:415`; no HOLD while frozen is the ported rule; unfreeze waits for Ready",
+    "missing": "Frozen real page, then Reload"
+  },
+  "AC-033.1": {
+    "tauri": "Same code: `web-bridge` \"Prepare window opened for the web deck\" (runs on Tauri); `src/renderer/src/components/Library.tsx:266`",
+    "missing": "—"
+  },
+  "AC-033.2": {
+    "tauri": "Covered: `web-bridge` \"opening Prepare again reuses the existing window\" (runs on Tauri); `tauri/src-tauri/src/web/prepare.rs:206`",
+    "missing": "—"
+  },
+  "AC-033.3": {
+    "tauri": "Read both: `cargo test` `web::prepare::tests::prepare_bounds_uses_92_percent_capped_and_centred`; `tauri/src-tauri/src/web/prepare.rs:144`; `tauri/src-tauri/src/web/prepare.rs:229`",
+    "missing": "Two displays"
+  },
+  "AC-033.4": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:624`; `src/renderer/src/PrepareView.tsx:631`",
+    "missing": "—"
+  },
+  "AC-033.5": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:687`",
+    "missing": "—"
+  },
+  "AC-033.6": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:607`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the address follows the page's navigation events",
+    "missing": "Click a link in a real preview"
+  },
+  "AC-033.7": {
+    "tauri": "Needs the owner's session: `src/renderer/src/PrepareView.tsx:624`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; can-go-back comes with the same events",
+    "missing": "A real page"
+  },
+  "AC-033.8": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:827`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; Back goes to the helper",
+    "missing": "A real page"
+  },
+  "AC-033.9": {
+    "tauri": "Needs the owner's session: `tauri/src/TauriStreamLayer.tsx:17`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; Tauri draws the preview from its own window capture",
+    "missing": "The preview of a real page"
+  },
+  "AC-033.10": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/mod.rs:1018`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the Tauri capture follows the helper window, which is Canvas sized",
+    "missing": "Size and rate of the preview on a real page"
+  },
+  "AC-033.11": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:447`; the 1:1 mapping is in the shared prepare view",
+    "missing": "Measure on a second-DPI screen"
+  },
+  "AC-033.12": {
+    "tauri": "Same code: `src/renderer/src/prepare-view.ts:80`",
+    "missing": "—"
+  },
+  "AC-033.13": {
+    "tauri": "Needs the owner's session: `cargo test` `web::input::tests::positions_go_through_canvas_pixels_and_stay_inside`; `cargo test` `web::input::tests::keys_keep_dom_names_and_chars_stay_literal`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; clicks and keys map to canvas pixels and go to the helper",
+    "missing": "Type into a field of a real page"
+  },
+  "AC-033.14": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:327`",
+    "missing": "—"
+  },
+  "AC-033.15": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:795`",
+    "missing": "—"
+  },
+  "AC-033.16": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:327`; drawn size is the same shared maths",
+    "missing": "On a real page"
+  },
+  "AC-033.17": {
+    "tauri": "Same code: `src/renderer/src/prepare-view.ts:80`",
+    "missing": "—"
+  },
+  "AC-033.18": {
+    "tauri": "Needs the owner's session: `cargo test` `web::input::tests::positions_go_through_canvas_pixels_and_stay_inside`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; as AC-033.13",
+    "missing": "Type at 200% on a real page"
+  },
+  "AC-033.19": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:365`",
+    "missing": "—"
+  },
+  "AC-033.20": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:354`",
+    "missing": "—"
+  },
+  "AC-033.21": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:366`",
+    "missing": "—"
+  },
+  "AC-033.22": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:780`; preview zoom is a CSS matter of this window",
+    "missing": "—"
+  },
+  "AC-033.23": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:275`",
+    "missing": "—"
+  },
+  "AC-033.24": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:441`",
+    "missing": "—"
+  },
+  "AC-033.25": {
+    "tauri": "Covered: `web-bridge` \"Interact off: input is refused while the page is on air\" (runs on Tauri); `cargo test` `web::input::tests::live_input_needs_freeze_or_interact`",
+    "missing": "—"
+  },
+  "AC-033.26": {
+    "tauri": "Needs the owner's session: `native/web-bridge/PageWindow.cs:228`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the helper reports the page cursor, the stage shows it",
+    "missing": "Hover a button of a real page"
+  },
+  "AC-033.27": {
+    "tauri": "Covered: `web-bridge` \"Interact off: input is refused while the page is on air\" (runs on Tauri); `cargo test` `web::input::tests::live_input_needs_freeze_or_interact`",
+    "missing": "—"
+  },
+  "AC-033.28": {
+    "tauri": "Covered: `web-bridge` \"Interact on: input reaches the page on air\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.29": {
+    "tauri": "Covered: `web-bridge` \"Interact off again: input is refused\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.30": {
+    "tauri": "Covered: `cargo test` `web::input::tests::live_input_needs_freeze_or_interact`",
+    "missing": "—"
+  },
+  "AC-033.31": {
+    "tauri": "Covered: `cargo test` `web::input::tests::live_input_needs_freeze_or_interact`",
+    "missing": "Key arrives in a real frozen page"
+  },
+  "AC-033.32": {
+    "tauri": "Covered: `cargo test` `web::tests::interact_lets_the_operator_drive_the_page_on_air_and_ends_with_it`",
+    "missing": "—"
+  },
+  "AC-033.33": {
+    "tauri": "Covered: `cargo test` `web::tests::interact_lets_the_operator_drive_the_page_on_air_and_ends_with_it`; `tauri/src-tauri/src/web/mod.rs:365`",
+    "missing": "—"
+  },
+  "AC-033.34": {
+    "tauri": "Covered: `cargo test` `web::input::tests::interact_turns_on_only_for_a_page_on_air`; `tauri/src-tauri/src/web/mod.rs:28`",
+    "missing": "—"
+  },
+  "AC-033.35": {
+    "tauri": "Needs the owner's session: `cargo test` `web::input::tests::keys_keep_dom_names_and_chars_stay_literal`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; Esc is sent to the page like every key",
+    "missing": "A real page dialog"
+  },
+  "AC-033.36": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:540`; `src/renderer/src/PrepareView.tsx:765`",
+    "missing": "—"
+  },
+  "AC-033.37": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:512`",
+    "missing": "—"
+  },
+  "AC-033.38": {
+    "tauri": "Read both: `tauri/src-tauri/src/lib.rs:1605`",
+    "missing": "—"
+  },
+  "AC-033.39": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:441`; the button has no on-air disable",
+    "missing": "—"
+  },
+  "AC-033.40": {
+    "tauri": "Covered: `web-bridge` \"Interact off: input is refused while the page is on air\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.41": {
+    "tauri": "Covered: `web-bridge` \"Interact on: input reaches the page on air\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.42": {
+    "tauri": "Covered: `web-bridge` \"Interact on: input reaches the page on air\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.43": {
+    "tauri": "Covered: `cargo test` `web::tests::interact_lets_the_operator_drive_the_page_on_air_and_ends_with_it`; `web-bridge` \"Interact off again: input is refused\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.44": {
+    "tauri": "Covered: `web-bridge` \"Interact off again: input is refused\" (runs on Tauri)",
+    "missing": "—"
+  },
+  "AC-033.45": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/prepare.rs:14`; `tauri/src-tauri/src/web/mod.rs:451`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the page window is sized by the Canvas, not by the Prepare window",
+    "missing": "Resize Prepare with a real page"
+  },
+  "AC-033.46": {
+    "tauri": "Covered: `cargo test` `web::prepare::tests::clamp_saved_bounds_matches_electron_rules`; `tauri/src-tauri/src/web/prepare.rs:173`",
+    "missing": "—"
+  },
+  "AC-033.47": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:611`",
+    "missing": "—"
+  },
+  "AC-033.48": {
+    "tauri": "Covered: `web-bridge` \"closing Prepare drops Interact\" (runs on Tauri); `tauri/src-tauri/src/web/prepare.rs:260`",
+    "missing": "—"
+  },
+  "AC-033.49": {
+    "tauri": "Same code: `src/renderer/src/model.ts:506`",
+    "missing": "—"
+  },
+  "AC-033.50": {
+    "tauri": "Needs the owner's session: known limit of the shared helper and capture",
+    "missing": "Open a select list in a real page"
+  },
+  "AC-033.51": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:498`",
+    "missing": "—"
+  },
+  "AC-033.52": {
+    "tauri": "Same code: `src/renderer/src/PrepareView.tsx:447`",
+    "missing": "—"
+  },
+  "AC-034.2": {
+    "tauri": "Gap: `tauri/src-tauri/src/web/output.rs:199`; Tauri has no Electron page window",
+    "missing": "PPT_WEB_BACKEND=electron leaves web decks without pages (never black, never on air)"
+  },
+  "AC-034.3": {
+    "tauri": "Not in scope: the Tauri app itself needs the WebView2 runtime, so this state cannot occur",
+    "missing": "—"
+  },
+  "AC-034.4": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/capture.rs:13`; `tauri/src-tauri/src/web/mod.rs:1023`; Tauri captures the helper window with Windows Graphics Capture, not desktopCapturer; sound comes through the same helper PCM pipe",
+    "missing": "Picture and sound of a real page"
+  },
+  "AC-034.5": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/web/output.rs:135`; the helper window is parked beside the displays",
+    "missing": "Move the mouse during a show with a real page on air"
+  },
+  "AC-034.8": {
+    "tauri": "Covered: `cargo test` `web::supervisor::tests::a_helper_that_stops_answering_holds_the_pages_then_is_replaced`; `cargo test` `web::supervisor::tests::a_helper_that_dies_is_replaced_and_every_page_reopens_at_its_last_address`; `tauri/src-tauri/src/web/bridge.rs:23`; `tauri/src-tauri/src/web/output.rs:227`",
+    "missing": "—"
+  },
+  "AC-034.9": {
+    "tauri": "Gap: `cargo test` `web::supervisor::tests::after_three_restarts_it_gives_up_and_pages_stay_closed`; `tauri/src-tauri/src/web/output.rs:226`; Tauri gives up after the same three restarts and, like Electron, only logs the sentence",
+    "missing": "No Electron page window to move to: web pages show their last snapshot until restart"
+  },
+  "AC-034.10": {
+    "tauri": "Read both: `src/main/web/webview2-backend.ts:250`; `tauri/src-tauri/src/web/mod.rs:33`; both only log the backend sentence and show the slide image; neither captures the screen",
+    "missing": "A real capture failure"
+  },
+  "AC-034.12": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.13": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.14": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.15": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.16": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.17": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.18": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-034.19": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-035.2": {
+    "tauri": "Covered: vitest \"over the cap drops the oldest not in keep\" (shared code); `src/renderer/src/open-tabs.ts:4`",
+    "missing": "—"
+  },
+  "AC-035.4": {
+    "tauri": "Same code: `src/renderer/src/components/EventTabs.tsx:199`",
+    "missing": "—"
+  },
+  "AC-035.8": {
+    "tauri": "Covered: vitest \"keepAirTab adds the air event back\" (shared code); vitest \"keepAirTab respects MAX_TABS and keeps the air tab\" (shared code); `src/renderer/src/App.tsx:221`",
+    "missing": "—"
+  },
+  "AC-035.9": {
+    "tauri": "Covered: `new-event` \"the Outputs switches show what is on now\" (runs on Tauri); `src/renderer/src/components/EventTabs.tsx:71`; the tab and Delete rules are shared renderer code",
+    "missing": "—"
+  },
+  "AC-035.11": {
+    "tauri": "Covered: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air`",
+    "missing": "—"
+  },
+  "AC-035.12": {
+    "tauri": "Read both: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air`; `tauri/src-tauri/src/web/mod.rs:362`",
+    "missing": "—"
+  },
+  "AC-035.17": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:386`",
+    "missing": "—"
+  },
+  "AC-035.20": {
+    "tauri": "Same code: `src/renderer/src/components/EventTabs.tsx:116`",
+    "missing": "—"
+  },
+  "AC-035.21": {
+    "tauri": "Same code: `src/renderer/src/components/EventTabs.tsx:172`",
+    "missing": "Look check at 1180 px"
+  },
+  "AC-035.22": {
+    "tauri": "Same code: `src/renderer/src/components/EventTabs.tsx:171`",
+    "missing": "—"
+  },
+  "AC-035.24": {
+    "tauri": "Same code: `src/renderer/src/App.tsx:533`",
+    "missing": "Picture check on the outputs while switching tabs with a native slide show or web page on air"
+  },
+  "AC-035.25": {
+    "tauri": "Same code: `src/renderer/src/components/EventTabs.tsx:172`",
+    "missing": "—"
+  },
+  "AC-035.27": {
+    "tauri": "Same code: `src/renderer/src/components/EventTabs.tsx:135`",
+    "missing": "—"
+  },
+  "AC-035.28": {
+    "tauri": "Read both: `src/renderer/src/components/HeaderButtonsMenu.tsx:39`; `tauri/src-tauri/src/lib.rs:817`",
+    "missing": "—"
+  },
+  "AC-035.29": {
+    "tauri": "Same code: `src/renderer/src/components/HeaderOutput.tsx:43`",
+    "missing": "—"
+  },
+  "AC-036.4": {
+    "tauri": "Same code: `src/renderer/src/tutorial.ts:70`; `src/renderer/src/components/Home.tsx:481`",
+    "missing": "—"
+  },
+  "AC-036.5": {
+    "tauri": "Same code: `src/renderer/src/tutorial.ts:70`; `src/renderer/src/components/Home.tsx:481`",
+    "missing": "—"
+  },
+  "AC-036.6": {
+    "tauri": "Covered: vitest \"recent hides archived, sorts by lastOpened, then file order\" (shared code); vitest \"recent is capped at 12\" (shared code); vitest \"air event first when on air\" (shared code); `src/renderer/src/home.ts:5`",
+    "missing": "—"
+  },
+  "AC-036.7": {
+    "tauri": "Covered: vitest \"all includes archived; archive only archived\" (shared code); `src/renderer/src/home.ts:22`",
+    "missing": "—"
+  },
+  "AC-036.8": {
+    "tauri": "Covered: vitest \"search matches name and deck names, trimmed, case-insensitive\" (shared code); `src/renderer/src/components/Home.tsx:493`",
+    "missing": "—"
+  },
+  "AC-036.9": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:71`",
+    "missing": "—"
+  },
+  "AC-036.10": {
+    "tauri": "Covered: vitest \"keeps valid values\" (shared code); vitest \"falls back on missing, garbage and wrong values\" (shared code); `src/renderer/src/home.ts:116`",
+    "missing": "—"
+  },
+  "AC-036.11": {
+    "tauri": "Covered: vitest \"counts decks\" (shared code); vitest \"opened wordings\" (shared code); vitest \"created, archived, none\" (shared code); `src/renderer/src/home.ts:62`",
+    "missing": "—"
+  },
+  "AC-036.12": {
+    "tauri": "Read both: `src/main/index.ts:550`; `tauri/src-tauri/src/lib.rs:319`; `src/renderer/src/components/Home.tsx:215`; same gate and same sentence",
+    "missing": "—"
+  },
+  "AC-036.13": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:174`",
+    "missing": "—"
+  },
+  "AC-036.15": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:51`",
+    "missing": "—"
+  },
+  "AC-036.16": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:386`",
+    "missing": "—"
+  },
+  "AC-036.23": {
+    "tauri": "Same code: `src/renderer/src/App.tsx:503`; `src/renderer/src/components/Home.tsx:145`",
+    "missing": "—"
+  },
+  "AC-036.24": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:189`",
+    "missing": "—"
+  },
+  "AC-036.25": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:526`",
+    "missing": "—"
+  },
+  "AC-036.26": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:170`",
+    "missing": "—"
+  },
+  "AC-036.27": {
+    "tauri": "Read both: `src/renderer/src/components/DeleteEventDialog.tsx:36`; `src/main/state.ts:268`; `tauri/src-tauri/src/library.rs:585`",
+    "missing": "—"
+  },
+  "AC-036.28": {
+    "tauri": "Same code: `src/renderer/src/components/Home.tsx:215`",
+    "missing": "—"
+  },
+  "AC-036.29": {
+    "tauri": "Same code: `src/renderer/src/components/AppHeader.tsx:56`",
+    "missing": "—"
+  },
+  "AC-037.1": {
+    "tauri": "Covered: vitest \"refuses empty and blank\" (shared code); vitest \"refuses too long, accepts the limit\" (shared code); vitest \"refuses a duplicate, ignoring case and spaces\" (shared code); `src/renderer/src/new-event.ts:19`",
+    "missing": "—"
+  },
+  "AC-037.2": {
+    "tauri": "Covered: vitest \"lists the default with its size, the presets, the display and Custom\" (shared code); vitest \"disables Match HDMI display without a display\" (shared code); `src/renderer/src/new-event.ts:89`",
+    "missing": "—"
+  },
+  "AC-037.3": {
+    "tauri": "Covered: vitest \"rounds a custom size down to even sides and refuses an invalid one\" (shared code); `src/shared/canvas.ts:29`",
+    "missing": "—"
+  },
+  "AC-037.6": {
+    "tauri": "Read both: `new-event` \"the Outputs switches show what is on now\" (runs on Tauri); `src/renderer/src/components/NewEventDialog.tsx:106`; `tauri/src-tauri/src/library.rs:523`",
+    "missing": "—"
+  },
+  "AC-037.9": {
+    "tauri": "Same code: `src/renderer/src/components/NewEventDialog.tsx:184`",
+    "missing": "—"
+  },
+  "AC-037.10": {
+    "tauri": "Covered: vitest \"keeps only PPTX, PPT, PDF, image and video files and counts the rest\" (shared code); `src/renderer/src/components/NewEventDialog.tsx:37`",
+    "missing": "Real dialog and Explorer drop (#165)"
+  },
+  "AC-037.16": {
+    "tauri": "Read both: vitest \"gives null for the default, and the size of a preset or the display\" (shared code); `src/renderer/src/new-event.ts:82`; `tauri/src-tauri/src/library.rs:523`",
+    "missing": "—"
+  },
+  "AC-037.21": {
+    "tauri": "Gap: `tauri/src-tauri/src/library.rs:1194`",
+    "missing": "Saved wish kept when HDMI cannot turn on: not exercised on either path here; needs a PC without a second display at the time of New event"
+  },
+  "AC-037.22": {
+    "tauri": "Read both: `src/main/library.ts:18`; `tauri/src-tauri/src/library.rs:81`",
+    "missing": "—"
+  },
+  "AC-037.25": {
+    "tauri": "Same code: `src/renderer/src/components/NewEventDialog.tsx:150`",
+    "missing": "—"
+  },
+  "AC-038.5": {
+    "tauri": "Same code: `src/renderer/src/components/Library.tsx:1040`",
+    "missing": "—"
+  },
+  "AC-038.12": {
+    "tauri": "Read both: `src/main/library.ts:758`; `tauri/src-tauri/src/library.rs:1105`; `tauri/src-tauri/src/library.rs:1101`",
+    "missing": "—"
+  },
+  "AC-039.2": {
+    "tauri": "Same code: `src/renderer/src/components/SettingsDialog.tsx:67`; the Linux rows never show on Windows",
+    "missing": "—"
+  },
+  "AC-039.4": {
+    "tauri": "Needs the owner's session: vitest \"resolves system against the OS\" (shared code); `src/renderer/src/components/AppearanceSection.tsx:178`; same renderer on WebView2",
+    "missing": "Switch the Windows theme while the app runs"
+  },
+  "AC-039.9": {
+    "tauri": "Covered: vitest \"lists six accents in order\" (shared code); `src/renderer/src/components/AppearanceSection.tsx:51`",
+    "missing": "—"
+  },
+  "AC-039.12": {
+    "tauri": "Covered: vitest \"passes AA\" (shared code); `src/renderer/src/appearance.ts:308`",
+    "missing": "—"
+  },
+  "AC-039.13": {
+    "tauri": "Same code: `src/renderer/src/components/AppearanceSection.tsx:210`; `src/renderer/src/components/AppearanceSection.tsx:208`",
+    "missing": "—"
+  },
+  "AC-039.16": {
+    "tauri": "Covered: `cargo test` `settings::tests::defaults_match_electron_schema`; `tauri/src-tauri/src/settings.rs:195`",
+    "missing": "—"
+  },
+  "AC-039.21": {
+    "tauri": "Needs the owner's session: same renderer and tokens",
+    "missing": "Look at both themes and Windows high contrast"
+  },
+  "AC-039.22": {
+    "tauri": "Read both: `src/renderer/index.html:2`; `tauri/src-tauri/src/web/mod.rs:27`; the screens are the Electron renderer; the messages written in Rust are English",
+    "missing": "—"
+  },
+  "AC-040.1": {
+    "tauri": "Read both: vitest \"lists ten keys; arrows and page keys are on by default\" (shared code); `src/shared/clicker.ts:41`; `tauri/src-tauri/src/settings.rs:83`",
+    "missing": "—"
+  },
+  "AC-040.7": {
+    "tauri": "Covered: vitest \"B toggles Black; no keys means nothing is claimed\" (shared code); `tauri/src-tauri/src/clicker/mod.rs:47`; the key table of the Rust core",
+    "missing": "—"
+  },
+  "AC-040.8": {
+    "tauri": "Covered: `cargo test` `clicker::tests::keys_another_app_keeps_are_reported_by_label`",
+    "missing": "—"
+  },
+  "AC-040.9": {
+    "tauri": "Same code: vitest \"names the keys that could not be claimed\" (shared code); `src/shared/clicker.ts:102`",
+    "missing": "A key another app really holds is for the owner's session"
+  },
+  "AC-040.10": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-040.11": {
+    "tauri": "Read both: vitest \"claims exactly the configured keys and follows a change while claimed\" (shared code); `src/main/clicker.ts:41`; `tauri/src-tauri/src/clicker/mod.rs:428`",
+    "missing": "—"
+  },
+  "AC-040.12": {
+    "tauri": "Read both: vitest \"B toggles Black; no keys means nothing is claimed\" (shared code); `src/main/clicker.ts:52`; `tauri/src-tauri/src/clicker/mod.rs:327`",
+    "missing": "—"
+  },
+  "AC-040.13": {
+    "tauri": "Read both: vitest \"a throwing register counts as failed and never throws\" (shared code); `src/main/clicker.ts:119`; `tauri/src-tauri/src/clicker/mod.rs:428`; the Rust claim counts a failed registration the same way",
+    "missing": "—"
+  },
+  "AC-040.14": {
+    "tauri": "Read both: vitest \"dispose releases every key\" (shared code); `src/main/clicker.ts:86`; `tauri/src-tauri/src/clicker/mod.rs:399`",
+    "missing": "—"
+  },
+  "AC-040.15": {
+    "tauri": "Same code: `src/renderer/src/components/ClickerSection.tsx:34`; `src/renderer/src/components/ClickerSection.tsx:63`; FEATURES.md names the switch \"Clicker works when…\" with pressed buttons; both apps show \"Works when Bridgecast is in the background\" and checkboxes",
+    "missing": "—"
+  },
+  "AC-040.16": {
+    "tauri": "Same code: vitest \"adds each line only under its condition\" (shared code); `src/renderer/src/components/clicker-view.ts:30`; `src/renderer/src/components/clicker-view.ts:32`",
+    "missing": "—"
+  },
+  "AC-040.17": {
+    "tauri": "Read both: vitest \"keeps known ids once, in table order; an empty list stays empty\" (shared code); `src/shared/clicker.ts:51`; `tauri/src-tauri/src/settings.rs:83`",
+    "missing": "—"
+  },
+  "AC-040.18": {
+    "tauri": "Gap: `src/main/index.ts:1141`; `tauri/src-tauri/src/lib.rs:925`",
+    "missing": "A switch value that is not true or false is refused by Tauri with its own argument error, not this sentence. Only a fault in the app can send one"
+  },
+  "AC-040.19": {
+    "tauri": "Read both: vitest \"a shortcut pressed after Off air or focus, before the next sync, dispatches nothing\" (shared code); `src/main/clicker.ts:92`; `tauri/src-tauri/src/clicker/mod.rs:173`",
+    "missing": "—"
+  },
+  "AC-041.4": {
+    "tauri": "Same code: `native/key-bridge/Policy.cs:43`; key-bridge.exe",
+    "missing": "A held key on a real keyboard"
+  },
+  "AC-041.5": {
+    "tauri": "Same code: `native/key-bridge/Hook.cs:62`; only the helper's own tag passes",
+    "missing": "Vendor clicker software not tried"
+  },
+  "AC-041.6": {
+    "tauri": "Same code: `native/key-bridge/Hook.cs:15`; covered by `key-bridge.exe --selftest`",
+    "missing": "—"
+  },
+  "AC-041.7": {
+    "tauri": "Same code: `native/key-bridge/Hook.cs:127`",
+    "missing": "A real keyboard"
+  },
+  "AC-041.8": {
+    "tauri": "Same code: `native/key-bridge/Policy.cs:40`",
+    "missing": "A real keyboard"
+  },
+  "AC-041.10": {
+    "tauri": "Covered: `cargo test` `clicker::tests::a_missing_helper_falls_back_to_shortcuts_after_three_restarts`; `tauri/src-tauri/src/clicker/mod.rs:21`",
+    "missing": "—"
+  },
+  "AC-041.11": {
+    "tauri": "Same code: `src/renderer/src/components/clicker-view.ts:33`",
+    "missing": "An elevated app in front"
+  },
+  "AC-041.12": {
+    "tauri": "Read both: `cargo test` `clicker::tests::a_missing_helper_falls_back_to_shortcuts_after_three_restarts`; vitest \"gives up after three restarts\" (shared code); `src/main/key-hook.ts:149`; `tauri/src-tauri/src/clicker/mod.rs:18`; `tauri/src-tauri/src/clicker/mod.rs:19`; `tauri/src-tauri/src/clicker/mod.rs:20`",
+    "missing": "—"
+  },
+  "AC-041.13": {
+    "tauri": "Read both: vitest \"is ready after start and sends the remembered keys\" (shared code); `src/main/key-hook.ts:211`; `tauri/src-tauri/src/clicker/mod.rs:496`",
+    "missing": "—"
+  },
+  "AC-041.14": {
+    "tauri": "Read both: vitest \"runs the helper only while enabled with the operator window open, on air or not\" (shared code); `src/main/clicker.ts:18`; `tauri/src-tauri/src/clicker/mod.rs:370`",
+    "missing": "—"
+  },
+  "AC-041.15": {
+    "tauri": "Read both: `cargo test` `an_installed_app_looks_only_beside_itself`; `src/main/key-hook.ts:27`; `tauri/src-tauri/src/ppt.rs:20`; Tauri keeps it at `key-bridge/key-bridge.exe` beside the app (#166)",
+    "missing": "An installed package was never run"
+  },
+  "AC-041.16": {
+    "tauri": "Same code: `native/key-bridge/Hook.cs:20`",
+    "missing": "—"
+  },
+  "AC-041.17": {
+    "tauri": "Needs the owner's session",
+    "missing": "A real clicker with another app in front"
+  },
+  "AC-042.6": {
+    "tauri": "Same code: vitest \"says off, free, ready or taken, with the exact titles\" (shared code); `src/renderer/src/components/clicker-view.ts:12`",
+    "missing": "—"
+  },
+  "AC-042.7": {
+    "tauri": "Same code: vitest \"says off, free, ready or taken, with the exact titles\" (shared code); `src/renderer/src/components/clicker-view.ts:18`",
+    "missing": "—"
+  },
+  "AC-042.9": {
+    "tauri": "Same code: `src/renderer/src/components/ClickerChip.tsx:50`",
+    "missing": "—"
+  },
+  "AC-042.10": {
+    "tauri": "Same code: `src/renderer/src/components/ClickerChip.tsx:32`",
+    "missing": "—"
+  },
+  "AC-042.11": {
+    "tauri": "Needs the owner's session",
+    "missing": "A physical clicker with another app focused"
+  },
+  "AC-042.12": {
+    "tauri": "Same code: `src/renderer/src/components/ClickerChip.tsx:46`",
+    "missing": "—"
+  },
+  "AC-042.13": {
+    "tauri": "Same code: `src/renderer/src/components/ClickerChip.tsx:11`",
+    "missing": "—"
+  },
+  "AC-043.3": {
+    "tauri": "Covered: vitest \"never leaves Program hidden, behind a tab or under a maximized group\" (shared code); vitest \"refuses a layout without Program or with Program popped out\" (shared code); shared dock code",
+    "missing": "—"
+  },
+  "AC-043.4": {
+    "tauri": "Same code: `src/renderer/src/components/ViewMenu.tsx:97`",
+    "missing": "—"
+  },
+  "AC-043.9": {
+    "tauri": "Covered: vitest \"audio puts Audio in the same row as Program\" (shared code); `src/renderer/src/dock/panels.ts:133`; shared dock code",
+    "missing": "—"
+  },
+  "AC-043.19": {
+    "tauri": "Covered: vitest \"other cells keep 120 px\" (shared code); `src/renderer/src/dock/templates.ts:52`; replaced by the minimums of AC-043.28",
+    "missing": "—"
+  },
+  "AC-043.21": {
+    "tauri": "Covered: vitest \"is a template and stays as it is\" (shared code); see AC-043.23 (four templates replaced five)",
+    "missing": "—"
+  },
+  "AC-043.22": {
+    "tauri": "Covered: vitest \"takes one side only, left or right, with or without a bottom row\" (shared code); shared dock code",
+    "missing": "—"
+  },
+  "AC-043.23": {
+    "tauri": "Covered: vitest \"is a template and stays as it is\" (shared code); vitest \"loads the old three equal columns as T4\" (shared code); vitest \"takes one side only, left or right, with or without a bottom row\" (shared code); shared dock code",
+    "missing": "—"
+  },
+  "AC-043.26": {
+    "tauri": "Covered: vitest \"moves the timeline between under the Program and the bottom row\" (shared code); vitest \"switches the bottom row by the edge it is dropped on\" (shared code); shared dock code",
+    "missing": "—"
+  },
+  "AC-043.27": {
+    "tauri": "Covered: vitest \"reopens a panel in its own cell while that cell is there\" (shared code); vitest \"splits the side again at its last size when its cell went\" (shared code); shared dock code",
+    "missing": "—"
+  },
+  "AC-043.28": {
+    "tauri": "Covered: vitest \"a cell with the Slide strip keeps the strip minimum, alone or as a tab\" (shared code); vitest \"other cells keep 120 px\" (shared code); `src/renderer/src/dock/templates.ts:52`; shared dock code",
+    "missing": "—"
+  },
+  "AC-043.29": {
+    "tauri": "Covered: vitest \"merges the right column into the left one row by row\" (shared code); vitest \"restores the merged panels once the window is wide again\" (shared code); `tauri/src-tauri/src/operator.rs:25`",
+    "missing": "—"
+  },
+  "AC-044.2": {
+    "tauri": "Covered: vitest \"refuses empty and blank\" (shared code); vitest \"refuses taken names and preset names, ignoring case\" (shared code); `src/renderer/src/dock/saved-layouts.ts:40`; shared dock code",
+    "missing": "—"
+  },
+  "AC-044.11": {
+    "tauri": "Needs the owner's session: `popout` \"Notes pop-out reopens without a gesture\" (runs on Tauri); same store code; pop-outs reopen without a click on Tauri in `popout`",
+    "missing": "Restart with pop-outs open"
+  },
+  "AC-044.20": {
+    "tauri": "Covered: vitest \"refused shapes become the closest template\" (shared code); shared dock code",
+    "missing": "—"
+  },
+  "AC-045.3": {
+    "tauri": "Read both: `cargo test` `popout::tests::only_the_popout_page_is_allowed`; `tauri/src-tauri/src/popout.rs:132`; `tauri/src-tauri/src/popout.rs:232`; Electron opens a refused http(s) address in the browser, Tauri drops it; the renderer never asks for one",
+    "missing": "—"
+  },
+  "AC-045.8": {
+    "tauri": "Needs the owner's session: `file-paths` \"pop-out: no browser right-click menu\" (runs on Tauri); `tauri/src-tauri/src/file_paths.rs:15`; the pop-out is drawn by the main window, so its drop goes through the same path lookup",
+    "missing": "Drag real files from Explorer onto a popped-out Decks panel"
+  },
+  "AC-045.9": {
+    "tauri": "Needs the owner's session: `popout` \"...and the Program did not step\" (runs on Tauri); same key handling in the renderer",
+    "missing": "Clicker while a dialog is open"
+  },
+  "AC-045.11": {
+    "tauri": "Read both: `tauri/src-tauri/src/lib.rs:2136`",
+    "missing": "—"
+  },
+  "AC-045.12": {
+    "tauri": "Same code: `src/renderer/src/dock/DockArea.tsx:631`",
+    "missing": "—"
+  },
+  "AC-045.13": {
+    "tauri": "Gap: `tauri/src-tauri/src/window_setup.rs:32`; `tauri/src-tauri/src/window_setup.rs:31`; new windows and navigation are refused",
+    "missing": "Tauri has no permission-deny handler on the pop-out; its page runs no code of its own"
+  },
+  "AC-045.14": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/hdmi.rs:648`; the HDMI window is always on top",
+    "missing": "A pop-out on the second display while HDMI is on"
+  },
+  "AC-045.15": {
+    "tauri": "Needs the owner's session: `tauri/src-tauri/src/popout.rs:105`; saved positions are clamped into the displays",
+    "missing": "Restart, then unplug a monitor"
+  },
+  "AC-045.16": {
+    "tauri": "Same code: `src/renderer/src/dock/popout-window.ts:78`",
+    "missing": "—"
+  },
+  "AC-046.7": {
+    "tauri": "Covered: vitest \"opens on first run only: no events, not done, not suppressed\" (shared code); `src/renderer/src/App.tsx:347`; shared code",
+    "missing": "—"
+  },
+  "AC-046.10": {
+    "tauri": "Same code: `src/renderer/src/components/AppTour.tsx:127`",
+    "missing": "—"
+  },
+  "AC-046.11": {
+    "tauri": "Same code: `src/renderer/src/components/AppTour.tsx:107`",
+    "missing": "—"
+  },
+  "AC-046.12": {
+    "tauri": "Same code: `src/renderer/src/components/AppTour.tsx:77`",
+    "missing": "—"
+  },
+  "AC-046.13": {
+    "tauri": "Covered: vitest \"is not done until marked, and survives a store that throws\" (shared code); shared code",
+    "missing": "—"
+  },
+  "AC-047.1": {
+    "tauri": "Read both: `cargo test` `updater::tests::unconfigured_pubkey_disables_updates`; `tauri/src-tauri/src/updater.rs:685`; dev build and BRIDGECAST_NO_UPDATE_CHECK=1 check nothing; updates also stay off until the owner sets the updater public key",
+    "missing": "—"
+  },
+  "AC-047.3": {
+    "tauri": "Read both: `cargo test` `updater::tests::tauri_release_selector_ignores_electron_releases_and_picks_newest_tauri_prerelease`; `tauri/src-tauri/src/updater.rs:98`; by design Tauri test builds are prereleases tagged tauri-v; only a newer one is announced",
+    "missing": "—"
+  },
+  "AC-047.8": {
+    "tauri": "Covered: `cargo test` `updater::tests::local_feed_broken_download_reports_error`; `tauri/src-tauri/src/updater.rs:22`",
+    "missing": "—"
+  },
+  "AC-047.10": {
+    "tauri": "Needs the owner's session: `cargo test` `updater::tests::a_normal_quit_installs_a_ready_update_only_at_the_very_end`; `cargo test` `updater::tests::nothing_installs_when_the_show_goes_on_air_before_the_end_of_the_quit`; tested with the fake engine",
+    "missing": "A real install on quit"
+  },
+  "AC-047.12": {
+    "tauri": "Not in scope: Linux only; no Linux work on Tauri (owner decision)",
+    "missing": "—"
+  },
+  "AC-047.14": {
+    "tauri": "Same code: `src/renderer/src/components/UpdateBanner.tsx:79`",
+    "missing": "—"
+  },
+  "AC-047.15": {
+    "tauri": "Needs the owner's session: `cargo test` `updater::tests::local_feed_good_update_verifies_signature_and_blocks_install_on_air`; `cargo test` `updater::tests::local_feed_bad_signature_is_refused`; the download and signature check run against a local feed only",
+    "missing": "A real GitHub release, download and NSIS install"
+  },
+  "AC-047.16": {
+    "tauri": "Same code: `src/renderer/src/components/SettingsDialog.tsx:50`; `src/renderer/src/components/SettingsDialog.tsx:58`",
+    "missing": "—"
+  },
+  "AC-047.17": {
+    "tauri": "Covered: vitest \"turns the HTML notes GitHub serves into headings and bullets\" (shared code); vitest \"leaves markdown notes alone\" (shared code); `tauri/src-tauri/src/updater.rs:285`; the Rust port passed the parity gate against the shared function",
+    "missing": "—"
+  },
+  "AC-047.18": {
+    "tauri": "Covered: vitest \"compares semantic versions and rejects invalid candidates\" (shared code); `tauri/src-tauri/src/updater.rs:86`; the Rust port passed the parity gate against the shared function",
+    "missing": "—"
+  },
+  "AC-047.19": {
+    "tauri": "Read both: `cargo test` `updater::tests::releases_are_read_page_by_page_until_a_short_page`; `tauri/src-tauri/src/updater.rs:95`; Tauri reads only its own tauri-v releases with latest-tauri.json, so neither app picks up the other",
+    "missing": "—"
+  },
+  "AC-048.1": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-048.2": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-048.3": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-048.4": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-048.5": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
+  },
+  "AC-048.6": {
+    "tauri": "Read both: `tauri/src-tauri/src/lib.rs:10`; Tauri is Windows-only and has no desktop guard",
+    "missing": "—"
+  },
+  "AC-048.7": {
+    "tauri": "Not in scope: Linux",
+    "missing": "—"
   }
 }
