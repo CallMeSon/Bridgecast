@@ -417,8 +417,12 @@ export async function launchTauriDriver(options = {}) {
       if (w) await ctrlJson('POST', '/e2e/window/bounds', { label: w.label, ...b })
     },
 
-    async getBackgroundColorOf() {
-      throw new TauriGapError('F-025/popout', 'a window background colour is not readable yet')
+    // The colour the app last gave a pop-out (Windows cannot be asked for it).
+    async getBackgroundColorOf(urlPrefix) {
+      const w = (await this.nativeWindows(urlPrefix))[0]
+      if (!w) return null
+      const q = `label=${encodeURIComponent(w.label)}`
+      return (await ctrlJson('GET', `/e2e/window/background?${q}`)).colour
     },
 
     /** state: 'minimize' | 'restore' */

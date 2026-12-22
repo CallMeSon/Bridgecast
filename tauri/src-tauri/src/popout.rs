@@ -9,13 +9,60 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
-use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::webview::{Color, NewWindowFeatures, NewWindowResponse};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const MIN_W: f64 = 240.0;
 const MIN_H: f64 = 160.0;
 const DEFAULT_W: f64 = 640.0;
 const DEFAULT_H: f64 = 480.0;
+/// The window colour before the operator's is known (`popoutWindowOptions` in Electron).
+const FIRST_PAINT: Color = Color(0x13, 0x14, 0x1b, 0xff);
+
+/// The colour each pop-out window was last given: Windows has no getter, the e2e control reads it.
+#[cfg(feature = "e2e")]
+pub static COLOURS: std::sync::Mutex<Vec<(String, Color)>> = std::sync::Mutex::new(Vec::new());
+
+fn paint(window: &tauri::WebviewWindow, colour: Color) {
+    #[cfg(feature = "e2e")]
+    if let Ok(mut c) = COLOURS.lock() {
+        c.retain(|(label, _)| label != window.label());
+        c.push((window.label().to_string(), colour));
+    }
+    let _ = window.set_background_color(Some(colour));
+}
+
+/// An opaque CSS `rgb()` or `rgba()` colour as the webview returns it (a quoted JSON string).
+fn css_colour(reported: &str) -> Option<Color> {
+    let inner = reported.trim_matches('"').strip_prefix("rgb")?;
+    let mut parts = inner
+        .trim_start_matches('a')
+        .strip_prefix('(')?
+        .strip_suffix(')')?
+        .split(',')
+        .map(str::trim);
+    let mut channel = || parts.next()?.parse::<u8>().ok();
+    let (r, g, b) = (channel()?, channel()?, channel()?);
+    let see_through = parts.next().is_some_and(|a| a.parse::<f64>() == Ok(0.0));
+    (!see_through).then_some(Color(r, g, b, 0xff))
+}
+
+/// First paint in the operator's theme: only the operator window knows it.
+fn follow_operator_colour(app: &AppHandle, window: &tauri::WebviewWindow) {
+    paint(window, FIRST_PAINT);
+    let Some(main) = app.get_webview_window("main") else {
+        return;
+    };
+    let window = window.clone();
+    let _ = main.eval_with_callback(
+        "getComputedStyle(document.body).backgroundColor",
+        move |reported| {
+            if let Some(colour) = css_colour(&reported) {
+                paint(&window, colour);
+            }
+        },
+    );
+}
 /// Origins the operator page is served from: packaged WebView2, other platforms, `vite dev`.
 const ORIGINS: [&str; 3] = [
     "http://tauri.localhost",
@@ -109,6 +156,7 @@ pub fn on_new_window(
                     return NewWindowResponse::Deny;
                 }
                 close_through_page(&window);
+                follow_operator_colour(&app, &window);
                 #[cfg(windows)]
                 if quiet && let Ok(h) = window.hwnd() {
                     crate::capture::win::make_non_activating(h.0 as isize);

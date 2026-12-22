@@ -1332,8 +1332,8 @@ try {
     await sleep(300)
     const mainBg = await win.evaluate(() => getComputedStyle(document.body).backgroundColor)
     const pop = await popOut('notes')
-    // TAURI_GAP [F-025/popout]: a window's native background colour is not readable or set yet.
-    const native = TAURI ? null : await app.getBackgroundColorOf(POPOUT_URL)
+    await sleep(300)
+    const native = await app.getBackgroundColorOf(POPOUT_URL)
     const hex = (c) =>
       '#' +
       c
@@ -1341,16 +1341,12 @@ try {
         .slice(0, 3)
         .map((n) => Number(n).toString(16).padStart(2, '0'))
         .join('')
-    if (native === null) {
-      console.log('skip - window colour is the main window page colour (TAURI_GAP [F-025/popout])')
-    } else {
-      check(
-        'window colour is the main window page colour',
-        native.toLowerCase().replace(/^#ff/, '#') === hex(mainBg) ||
-          native.toLowerCase() === hex(mainBg),
-        `${native} vs ${mainBg}`
-      )
-    }
+    check(
+      'window colour is the main window page colour',
+      native?.toLowerCase().replace(/^#ff/, '#') === hex(mainBg) ||
+        native?.toLowerCase() === hex(mainBg),
+      `${native} vs ${mainBg}`
+    )
     check(
       'the pop-out document is light',
       (await pop.evaluate(() => document.documentElement.dataset.theme)) === 'light'
@@ -1499,7 +1495,10 @@ try {
   })
 
   await section('quit with a pop-out, relaunch x3, position kept', async () => {
-    if (isQuietMode()) {
+    // Electron reopens a pop-out at its on-screen place. A quiet Tauri run parks every pop-out off
+    // screen, so it can check the reopening and the size, not the position.
+    const quiet = isQuietMode()
+    if (quiet && !TAURI) {
       console.log(
         'skip - quit with a pop-out, relaunch x3, position kept (places pop-out at on-screen coordinates; re-run with --show-windows)'
       )
@@ -1509,7 +1508,7 @@ try {
     await win.evaluate(() => window.__dock.preset('default'))
     await sleep(500)
     await popOut('notes')
-    await app.setBoundsOf(POPOUT_URL, { x: 210, y: 140, width: 520, height: 420 })
+    if (!quiet) await app.setBoundsOf(POPOUT_URL, { x: 210, y: 140, width: 520, height: 420 })
     await sleep(1200)
     let want = await bounds()
     await quit()
@@ -1526,10 +1525,9 @@ try {
       const got = await bounds()
       const near = (a, b) => Math.abs(a - b) <= 2
       check(
-        `cycle ${cycle}: size and position kept (±2px)`,
+        `cycle ${cycle}: ${quiet ? 'size' : 'size and position'} kept (±2px)`,
         !!got &&
-          near(got.x, want.x) &&
-          near(got.y, want.y) &&
+          (quiet || (near(got.x, want.x) && near(got.y, want.y))) &&
           near(got.width, want.width) &&
           near(got.height, want.height),
         `${JSON.stringify(want)} vs ${JSON.stringify(got)}`
