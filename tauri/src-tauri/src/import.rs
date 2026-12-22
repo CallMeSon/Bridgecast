@@ -9,10 +9,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
@@ -209,6 +210,47 @@ fn order_exported_files(mut names: Vec<String>) -> Vec<String> {
 
 type PptxExport = (String, i64, i64, Vec<DeckSlideInput>, Option<PathBuf>, bool, Option<String>);
 
+/// As in `src/main/import/pptx.ts`: a dialog left open in PowerPoint must not stall the queue.
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const EXPORT_TOO_LONG: &str =
+    "The import took too long (over 5 minutes). Close any dialog open in PowerPoint, then try again.";
+
+/// `Command::output` with a limit: a process that runs past it is killed (`Ok(None)`).
+fn output_within(cmd: &mut Command, limit: Duration) -> std::io::Result<Option<Output>> {
+    fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    }
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // Read while it runs: a full pipe would stop the script.
+    let (stdout, stderr) = (drain(child.stdout.take()), drain(child.stderr.take()));
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(Output {
+                status,
+                stdout: stdout.join().unwrap_or_default(),
+                stderr: stderr.join().unwrap_or_default(),
+            }));
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// PowerPoint import (Windows): `scripts/export-pptx.ps1` through PowerPoint COM, the same call and
 /// the same one-line JSON manifest as `src/main/import/pptx.ts`.
 fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String> {
@@ -236,9 +278,9 @@ fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let output = cmd
-        .output()
-        .map_err(|_| "PowerShell was not found. PowerPoint import is supported on Windows only.".to_string())?;
+    let output = output_within(&mut cmd, EXPORT_TIMEOUT)
+        .map_err(|_| "PowerShell was not found. PowerPoint import is supported on Windows only.".to_string())?
+        .ok_or_else(|| EXPORT_TOO_LONG.to_string())?;
     if !output.status.success() {
         return Err(friendly_pptx_error(&String::from_utf8_lossy(&output.stderr)));
     }
@@ -584,6 +626,21 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn a_process_past_its_limit_is_killed_and_a_quick_one_keeps_its_output() {
+        let limit = Duration::from_millis(500);
+        let slow = output_within(Command::new("ping").args(["-n", "30", "127.0.0.1"]), limit);
+        assert!(slow.expect("ping starts").is_none());
+        let quick = output_within(
+            Command::new("cmd").args(["/C", "echo done"]),
+            Duration::from_secs(20),
+        );
+        let quick = quick.expect("cmd starts").expect("in time");
+        assert!(quick.status.success());
+        assert_eq!(String::from_utf8_lossy(&quick.stdout).trim(), "done");
+    }
+
     use super::*;
 
     #[test]
