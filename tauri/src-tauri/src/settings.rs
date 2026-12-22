@@ -182,6 +182,9 @@ pub fn write_json_atomic(path: &Path, data: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Electron's sentence; the file system's own words go to the log.
+const SAVE_FAILED: &str = "Could not save settings. Check free disk space, then try again.";
+
 pub struct SettingsStore {
     file: PathBuf,
     current: Value,
@@ -221,7 +224,10 @@ impl SettingsStore {
         if let Some(obj) = next.as_object_mut() {
             obj.insert(key.to_string(), value);
         }
-        write_json_atomic(&self.file, &next)?;
+        write_json_atomic(&self.file, &next).map_err(|e| {
+            eprintln!("[settings] could not be saved: {e}");
+            SAVE_FAILED.to_string()
+        })?;
         self.current = next;
         Ok(self.current.clone())
     }
@@ -299,6 +305,19 @@ impl SettingsStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_save_that_fails_says_what_to_do_and_keeps_the_old_value() {
+        // A file where the data folder should be: nothing can be written under it.
+        let blocker = std::env::temp_dir().join(format!("bc-settings-test-{}", Uuid::new_v4()));
+        std::fs::write(&blocker, "x").expect("blocker");
+        let mut store = SettingsStore::new(&blocker);
+        let before = store.get();
+        let error = store.save_auto_advance(true).expect_err("cannot save");
+        assert_eq!(error, SAVE_FAILED);
+        assert_eq!(store.get(), before);
+        let _ = std::fs::remove_file(&blocker);
+    }
 
     #[test]
     fn defaults_match_electron_schema() {
