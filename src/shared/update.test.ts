@@ -138,4 +138,31 @@ describe('newestReleaseFor', () => {
   it('returns null when no release carries this OS', () => {
     expect(newestReleaseFor([rel('v0.5.0', linux)], 'win')).toBeNull()
   })
+
+  it('only sees its own release if fewer than 30 newer Tauri releases exist (Electron 0.6.1 reads per_page=30)', () => {
+    const tauriAssets = ['latest-tauri.json']
+    const tauri = (n: number): ReleaseSummary[] =>
+      Array.from({ length: n }, (_, i) =>
+        rel(`tauri-v0.2.${i}`, tauriAssets, { prerelease: true })
+      )
+    const electron = rel('v0.6.1', win)
+    const firstPage = (releases: ReleaseSummary[]): ReleaseSummary[] => releases.slice(0, 30)
+    // Tauri releases are newer than v0.6.1, so GitHub lists them first.
+    expect(newestReleaseFor(firstPage([...tauri(29), electron]), 'win')?.tag).toBe('v0.6.1')
+    expect(newestReleaseFor(firstPage([...tauri(30), electron]), 'win')).toBeNull()
+  })
+
+  it('ignores Tauri test prereleases even if they carry higher versions or mis-flagged fields', () => {
+    const tauriAssets = ['Bridgecast-Tauri_0.9.0_x64-setup.exe', 'latest-tauri.json']
+    const releases = [
+      rel('v0.6.1', win),
+      rel('tauri-v0.9.0-test.1', tauriAssets, { prerelease: true }),
+      rel('tauri-v0.9.0', tauriAssets, { prerelease: true }),
+      rel('tauri-v9.0.0', win, { prerelease: false })
+    ]
+    expect(newestReleaseFor(releases, 'win')?.tag).toBe('v0.6.1')
+    expect(
+      newestReleaseFor([rel('tauri-v0.9.0-test.1', tauriAssets, { prerelease: true })], 'win')
+    ).toBeNull()
+  })
 })

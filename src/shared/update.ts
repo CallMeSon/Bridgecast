@@ -8,8 +8,8 @@ export type UpdateStatus =
   | { kind: 'downloading'; version: string; percent: number; notes?: string }
   | { kind: 'ready'; version: string; notes?: string }
   | { kind: 'error'; version: string; message: string; notes?: string }
-  /** This build cannot self-update (dev build, macOS): no update UI is shown. */
-  | { kind: 'unsupported' }
+  /** This build cannot self-update (dev build, macOS, or no signing key configured). */
+  | { kind: 'unsupported'; reason?: string }
 
 /** Shared status for builds without an update engine, so callers cannot drift. */
 export const UNSUPPORTED_UPDATE_STATUS: UpdateStatus = Object.freeze({ kind: 'unsupported' })

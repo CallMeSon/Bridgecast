@@ -94,6 +94,8 @@ pub struct AppState {
     pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
+    /// Clear reason shown when updates are turned off (e.g. no signing public key configured).
+    pub updater_disabled_reason: Option<String>,
     pub ppt: Option<PptBridge>,
     pub ppt_status: Value,
     pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
@@ -141,6 +143,7 @@ impl AppState {
             last_web_outputs: None,
             editor: None,
             updater: None,
+            updater_disabled_reason: None,
             ppt: None,
             ppt_status: json!({
                 "decks": {},

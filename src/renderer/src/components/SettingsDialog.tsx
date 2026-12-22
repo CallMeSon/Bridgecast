@@ -59,7 +59,7 @@ function updateStatusLine(status: UpdateStatus, checkedIdle: boolean): string {
     case 'error':
       return status.message
     case 'unsupported':
-      return ''
+      return status.reason ?? ''
   }
 }
 
@@ -105,7 +105,8 @@ function AboutSection({
             </p>
             <p className="m-0 text-sm text-tertiary">
               From slide to screen, live.{' '}
-              {isUpdateSupported(update) && (
+              {(isUpdateSupported(update) ||
+                (update.kind === 'unsupported' && Boolean(update.reason))) && (
                 <span className="about-update-status" role="status" aria-live="polite">
                   {updateStatusLine(update, checkedIdle)}
                 </span>
