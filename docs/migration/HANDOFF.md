@@ -18,7 +18,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 ## Remaining planned work (small PRs, quiet checks only)
 
 1. The `new-event.mjs` "Target crashed" was a deadlock, fixed in `migrate/p1s4-4k-crash`: nothing that holds the state lock may ask Tauri about screens or windows (`tauri/src-tauri/src/screen.rs`).
-2. Move the remaining Electron-only quiet suites onto `e2e/driver/` where applicable (`journey-show.mjs`), fixing any Tauri gaps discovered.
+2. `journey-show.mjs` runs on Tauri (`node e2e/driver/run-tauri.mjs journey-show`) with a simulated PowerPoint export; its web page matrix needs a real page.
 3. The real update engine is skipped: the owner has to pick the feed and the signing key first.
 4. Not in scope: Linux, macOS.
 
@@ -57,7 +57,7 @@ Quiet means: fakes, off-screen windows, no real PowerPoint, no real page window.
 - **Screen guard:** every quiet launch (Electron and Tauri) starts `e2e/driver/screen-guard.ps1`, which kills the app and fails the suite if any of its windows is visible on a real display. Quiet pages get no native tooltips (Chromium clamps them back onto the screen).
 - **Off-screen windows:** `tao` ignores a builder position that no monitor contains. Never build a window visible at an off-screen position: build it hidden and use `park::show_off_screen`.
 - Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib` (140 pass, 1 ignored). Lint one file: `cargo clippy --features e2e --lib --tests` and read only your file's lines (the crate has old warnings). Format only new files: `rustfmt --edition 2024 <file>`; do not run `cargo fmt` on the crate (capture.rs, manager.rs, fake.rs, library.rs, import.rs, lib.rs have old format diffs).
-- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt.
+- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt, journey-show.
 - Pixel parity: `npm run test:e2e:output-pixels` (off-screen Electron vs Tauri HDMI comparison; 0.00 mean diff).
 - `E2E_ECHO_STDERR=1` prints the Tauri app's stderr during a run.
 - Electron must stay green: `npm run test:e2e:ci` (fake based; this is also the CI gate).

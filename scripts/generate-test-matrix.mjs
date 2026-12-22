@@ -91,8 +91,8 @@ const SUITE_META = {
   'journey-show': {
     group: 'Local Windows (`test:e2e:all`, real media)',
     electron: 'Pass (local Windows)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri'
+    tauri: 'Pass (556/556 ok with fixtures; PowerPoint export simulated, web page matrix skipped)',
+    missing: 'Real PowerPoint export, the web page on every canvas, and the owner\'s media'
   },
   'media-omt': {
     group: 'Local Windows (`test:e2e:all`, real media)',
@@ -654,7 +654,7 @@ out.push(
   '2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.'
 )
 out.push(
-  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. The 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs` are still not moved.',
+  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. `journey-show.mjs` passes on Tauri but never touches the MediaBar or a level, so its 5 `[auto-blocked: #14]` ACs are not proven by it.',
 )
 out.push(
   '4. **Operator workspace layout (F-043, F-044, F-045):** `dock.mjs`, `layouts.mjs`, `layout.mjs` and `popout.mjs` run on Tauri; the checks that fail also fail on Electron. Restored pop-out position needs a real window.'

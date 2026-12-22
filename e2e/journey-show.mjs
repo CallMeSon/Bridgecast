@@ -11,12 +11,15 @@
 // PowerPoint deck plays as still images, set before it is taken. The real engine stays
 // in place because the PPT import path needs it (LibreOffice on Linux, PowerPoint COM
 // on Windows); it is never asked to open a slide show.
+//
+// On Tauri (`node e2e/driver/run-tauri.mjs journey-show`) the PowerPoint export is simulated,
+// so no PowerPoint runs, and the web page matrix is skipped: it needs a real page.
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { check, frameTools, grid, isBlack, notBlack, recorderSrc, sleep } from './frames.mjs'
 import { selectOption, waitForOption } from './select.mjs'
@@ -26,6 +29,9 @@ const REAL_DIR =
   process.env.BRIDGECAST_TEST_MEDIA ??
   (process.argv.includes('--real-media') ? 'C:/bridgecast-test-media' : null)
 const real = REAL_DIR !== null
+const TAURI = getBackend() === 'tauri'
+// Where an output's deck files come from: Tauri serves the `slide` scheme over http.
+const SLIDE = TAURI ? 'http://slide.localhost/' : 'slide://'
 const fixtureDir = path.join(root, 'fixtures/journey')
 const media = {
   ppt: real ? path.join(REAL_DIR, 'PPT test.pptx') : path.join(root, 'fixtures/sample-12.pptx'),
@@ -59,7 +65,7 @@ const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-journey-'))
 const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-journey-frames-'))
 const started = Date.now()
 
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: frameDir,
@@ -77,6 +83,12 @@ let failed = true
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
+  if (TAURI) {
+    await app.setFakePptxImport({
+      png: path.join(fixtureDir, 'kv.jpg'),
+      msg: 'journey: simulated PowerPoint export'
+    })
+  }
 
   const HDMI = frameTools({ app, title: HDMI_TITLE })
   const OMT = frameTools({ app, title: OMT_TITLE })
@@ -98,12 +110,9 @@ try {
     await pop.waitFor()
     return pop
   }
-  const primary = await app.evaluate(({ screen }) => {
-    const d = screen.getPrimaryDisplay()
-    return { id: d.id, label: d.label, bounds: d.bounds }
-  })
+  const primary = (await app.getDisplays()).primaryDisplay
   const b = primary.bounds
-  await app.evaluate((_e, list) => globalThis.__pptHdmiFakeDisplays(list), [
+  await app.setFakeDisplays([
     {
       id: primary.id,
       label: primary.label || 'Display 1',
@@ -208,29 +217,11 @@ try {
     }
   }
 
-  /** pageState() of the window titled `title`, in main. */
-  const windowState = (title) =>
-    app.evaluate(
-      async ({ BrowserWindow }, [t, src]) => {
-        const w = BrowserWindow.getAllWindows().find(
-          (x) => !x.isDestroyed() && x.getTitle() === t
-        )
-        return w ? w.webContents.executeJavaScript(src) : null
-      },
-      [title, `(${pageState.toString()})()`]
-    )
+  /** pageState() of the window titled `title`. */
+  const windowState = (title) => app.evalInWindow(title, `(${pageState.toString()})()`)
 
   /** Runs `src` in a window titled `title`. */
-  const windowJs = (title, src) =>
-    app.evaluate(
-      async ({ BrowserWindow }, [t, s]) => {
-        const w = BrowserWindow.getAllWindows().find(
-          (x) => !x.isDestroyed() && x.getTitle() === t
-        )
-        return w ? w.webContents.executeJavaScript(s) : null
-      },
-      [title, src]
-    )
+  const windowJs = (title, src) => app.evalInWindow(title, src)
 
   const sameShown = (a, b) =>
     a?.deckId === b?.deckId && a?.index === b?.index && a?.file === b?.file
@@ -316,18 +307,18 @@ try {
       const right = (st) => {
         if (!st) return false
         if (s.black || (s.shown === null && !kvOnAir)) return true
-        if (kvOnAir) return !!st.top?.src?.startsWith('slide://kv/')
+        if (kvOnAir) return !!st.top?.src?.startsWith(`${SLIDE}kv/`)
         // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
         if (vector)
           return (
-            st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`slide://${s.shown?.deckId}/`)
+            st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
           )
-        return !!st.top?.src?.startsWith(`slide://${s.shown?.deckId}/`)
+        return !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
       }
       const sameTop = (h, o) => h.top?.kind === o.top?.kind && h.top?.src === o.top?.src
       // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
       const pdfTop = (st) =>
-        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`slide://${s.shown?.deckId}/`)
+        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
       for (;;) {
         ;[hdmi, omt] = await Promise.all([windowState(HDMI_TITLE), windowState(OMT_TITLE)])
         // Both show the expected layer, and the same one (their renderers may lag differently).
@@ -372,7 +363,7 @@ try {
           [hdmi, omt].every(
             (st) =>
               st.top?.kind === 'canvas' ||
-              !!st.top?.src?.startsWith(`slide://${s.shown?.deckId}/`)
+              !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
           )),
       `${name}: HDMI and OMT show the same layer (${JSON.stringify(hdmi.top)} = ${JSON.stringify(omt.top)})`
     )
@@ -394,7 +385,7 @@ try {
     }
     if (kvOnAir) {
       check(
-        hdmi.top?.src?.startsWith('slide://kv/'),
+        hdmi.top?.src?.startsWith(`${SLIDE}kv/`),
         `${name}: the KV layer is on the output (${hdmi.top?.src})`
       )
     } else if (vector) {
@@ -406,7 +397,7 @@ try {
       )
     } else {
       check(
-        hdmi.top?.src?.startsWith(`slide://${s.shown?.deckId}/`),
+        hdmi.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`),
         `${name}: the top layer is the shown slide (${hdmi.top?.src})`
       )
     }
@@ -586,6 +577,11 @@ try {
   await verifyStep('journey: K again returns to the slide', { kv: false, tally: 'LIVE' })
 
   // --- Jump decks with D: PDF, video, image ---
+  // A one-slide PowerPoint deck made Next and Prev run on the PDF deck: D counts from the PPT.
+  if (nav !== ppt) {
+    await win.locator(`.deck[data-deck-id="${ppt.id}"]`).click()
+    await verifyStep('journey: back to the PPT deck', { deckId: ppt.id, index: 0, tally: 'LIVE' })
+  }
   await key('d')
   await verifyStep('journey: D jumps to the PDF deck', {
     deckId: pdf.id,
@@ -700,9 +696,7 @@ try {
     const end = Date.now() + FRAME_TIMEOUT
     let last = null
     while (Date.now() < end) {
-      last = await app.evaluate(
-        () => globalThis.__pptOmt?.frames?.targets?.find((t) => t.id === 'omt')?.last ?? null
-      )
+      last = (await app.getOmtDebug())?.frames?.targets?.find((t) => t.id === 'omt')?.last ?? null
       if (last && last.width === c.width && last.height === c.height) return
       await sleep(150)
     }
@@ -764,7 +758,7 @@ try {
       img.src = src
       await img.decode()
       return img.naturalWidth / img.naturalHeight
-    }, `slide://${deck.id}/${deck.slides[0].file}`)
+    }, `${SLIDE}${deck.id}/${deck.slides[0].file}`)
 
   /**
    * Waits until both outputs show `deckId` with the fit applied, and returns their states.
@@ -948,161 +942,165 @@ try {
     }
   }
 
-  // Web page on every canvas: its viewport is the canvas, the captured frame has the
-  // canvas size on both outputs, and the media query layout follows the width.
-  await setCanvas(ALL_CANVASES[0])
-  const server = http.createServer((req, res) => {
-    const file = req.url === '/canvas.html' ? 'canvas.html' : 'index.html'
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' })
-    res.end(fs.readFileSync(path.join(root, 'fixtures/web', file)))
-  })
-  await new Promise((r) => server.listen(0, '127.0.0.1', r))
-  const webUrl = `http://127.0.0.1:${server.address().port}/canvas.html`
-  const webDecks = () => app.evaluate(() => globalThis.__pptWeb)
-  const pageEval = (part, js) =>
-    app.evaluate(
-      async ({ BrowserWindow }, [p, code]) => {
-        const w = BrowserWindow.getAllWindows().find(
-          (x) => !x.isDestroyed() && x.webContents.getURL().includes(p)
-        )
-        return w ? w.webContents.executeJavaScript(code) : null
-      },
-      [part, js]
-    )
-  try {
-    let webDeck = null
-    for (const c of canvases) {
-      await setCanvas(c)
-      const want = `${c.width}x${c.height}`
-      // A fresh page per canvas: a page capture keeps the format it was opened with while
-      // it lives, so the previous deck (its page and every capture of it) is removed first.
-      if (webDeck) {
-        await win.evaluate(([e, id]) => window.api.removeDeck(e, id), [eventId, webDeck.id])
-        const end = Date.now() + FRAME_TIMEOUT
-        while ((await webDecks())[webDeck.id]) {
-          if (Date.now() > end) throw new Error('ASSERT: matrix: the old web page did not close')
-          await sleep(100)
-        }
-      }
-      webDeck = await win.evaluate(
-        ([e, u]) => window.api.addWebDeck(e, u, 'Canvas page'),
-        [eventId, webUrl]
-      )
-      // The page window follows the canvas: wait for it before capturing.
-      const waitContentSize = async () => {
-        const end = Date.now() + FRAME_TIMEOUT
-        let size = null
-        while (Date.now() < end) {
-          size = (await webDecks())[webDeck.id]?.contentSize ?? null
-          if (size && size[0] === c.width && size[1] === c.height) return size
-          await sleep(150)
-        }
-        throw new Error(
-          `ASSERT: matrix: web page window is ${JSON.stringify(size)}, wanted ${want}`
-        )
-      }
-      const cs = await waitContentSize()
-      check(true, `matrix: ${want} web page window is the canvas (${cs})`)
-      const layout = c.width >= 2000 ? 'B' : 'A'
-      const waitInner = async () => {
-        const end = Date.now() + FRAME_TIMEOUT
-        let got = null
-        while (Date.now() < end) {
-          got = await pageEval(
-            'canvas.html',
-            `[innerWidth, innerHeight, getComputedStyle(document.querySelector('.a')).display !== 'none' ? 'A' : 'B']`
+  if (TAURI) {
+    console.log('skip - web page on every canvas (needs a real page; not on quiet Tauri)')
+  } else {
+    // Web page on every canvas: its viewport is the canvas, the captured frame has the
+    // canvas size on both outputs, and the media query layout follows the width.
+    await setCanvas(ALL_CANVASES[0])
+    const server = http.createServer((req, res) => {
+      const file = req.url === '/canvas.html' ? 'canvas.html' : 'index.html'
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' })
+      res.end(fs.readFileSync(path.join(root, 'fixtures/web', file)))
+    })
+    await new Promise((r) => server.listen(0, '127.0.0.1', r))
+    const webUrl = `http://127.0.0.1:${server.address().port}/canvas.html`
+    const webDecks = () => app.getWebDebug()
+    const pageEval = (part, js) =>
+      app.raw.evaluate(
+        async ({ BrowserWindow }, [p, code]) => {
+          const w = BrowserWindow.getAllWindows().find(
+            (x) => !x.isDestroyed() && x.webContents.getURL().includes(p)
           )
-          if (got && got[0] === c.width && got[1] === c.height) return got
-          await sleep(150)
+          return w ? w.webContents.executeJavaScript(code) : null
+        },
+        [part, js]
+      )
+    try {
+      let webDeck = null
+      for (const c of canvases) {
+        await setCanvas(c)
+        const want = `${c.width}x${c.height}`
+        // A fresh page per canvas: a page capture keeps the format it was opened with while
+        // it lives, so the previous deck (its page and every capture of it) is removed first.
+        if (webDeck) {
+          await win.evaluate(([e, id]) => window.api.removeDeck(e, id), [eventId, webDeck.id])
+          const end = Date.now() + FRAME_TIMEOUT
+          while ((await webDecks())[webDeck.id]) {
+            if (Date.now() > end) throw new Error('ASSERT: matrix: the old web page did not close')
+            await sleep(100)
+          }
         }
-        throw new Error(
-          `ASSERT: matrix: page reports ${JSON.stringify(got?.slice(0, 2))}, wanted ${want}`
+        webDeck = await win.evaluate(
+          ([e, u]) => window.api.addWebDeck(e, u, 'Canvas page'),
+          [eventId, webUrl]
+        )
+        // The page window follows the canvas: wait for it before capturing.
+        const waitContentSize = async () => {
+          const end = Date.now() + FRAME_TIMEOUT
+          let size = null
+          while (Date.now() < end) {
+            size = (await webDecks())[webDeck.id]?.contentSize ?? null
+            if (size && size[0] === c.width && size[1] === c.height) return size
+            await sleep(150)
+          }
+          throw new Error(
+            `ASSERT: matrix: web page window is ${JSON.stringify(size)}, wanted ${want}`
+          )
+        }
+        const cs = await waitContentSize()
+        check(true, `matrix: ${want} web page window is the canvas (${cs})`)
+        const layout = c.width >= 2000 ? 'B' : 'A'
+        const waitInner = async () => {
+          const end = Date.now() + FRAME_TIMEOUT
+          let got = null
+          while (Date.now() < end) {
+            got = await pageEval(
+              'canvas.html',
+              `[innerWidth, innerHeight, getComputedStyle(document.querySelector('.a')).display !== 'none' ? 'A' : 'B']`
+            )
+            if (got && got[0] === c.width && got[1] === c.height) return got
+            await sleep(150)
+          }
+          throw new Error(
+            `ASSERT: matrix: page reports ${JSON.stringify(got?.slice(0, 2))}, wanted ${want}`
+          )
+        }
+        const inner = await waitInner()
+        check(
+          true,
+          `matrix: ${want} web page reports innerWidth x innerHeight = the canvas (${JSON.stringify(
+            inner.slice(0, 2)
+          )})`
+        )
+        check(inner[2] === layout, `matrix: ${want} media query layout is ${layout} (${inner[2]})`)
+        {
+          // The ready gate: the outputs must have captured the new page once.
+          const end = Date.now() + 30_000
+          let st = null
+          while (Date.now() < end) {
+            st = (await webDecks())[webDeck.id]
+            if (st?.status === 'ready') break
+            await sleep(150)
+          }
+          check(st?.status === 'ready', `matrix: ${want} the web page is ready (${st?.status})`)
+        }
+        await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), webDeck.id)
+        await win.waitForFunction(
+          (id) =>
+            window.api.getSession().then((s) => s.state.shown?.deckId === id && !s.state.webHold),
+          webDeck.id
+        )
+        const streamSize = async (title) =>
+          windowJs(
+            title,
+            `(() => {
+              const v = [...document.querySelectorAll('.stream-layer video')].pop()
+              if (v && v.videoWidth) return [v.videoWidth, v.videoHeight]
+              const c = [...document.querySelectorAll('.stream-layer canvas.stream-still')].pop()
+              return c && c.width ? [c.width, c.height] : null
+            })()`
+          )
+        const waitStreamSize = async (title, cv) => {
+          const end = Date.now() + (real ? 60_000 : 20_000)
+          let got = null
+          while (Date.now() < end) {
+            got = await streamSize(title)
+            if (got && got[0] === cv.width && got[1] === cv.height) return got
+            await sleep(150)
+          }
+          throw new Error(
+            `ASSERT: matrix: ${title} stream is ${JSON.stringify(got)}, wanted ${cv.width}x${cv.height}`
+          )
+        }
+        const hs = await waitStreamSize(HDMI_TITLE, c)
+        const os = await waitStreamSize(OMT_TITLE, c)
+        check(
+          true,
+          `matrix: ${want} captured frame is the canvas on HDMI and OMT (${JSON.stringify(
+            hs
+          )} / ${JSON.stringify(os)})`
+        )
+        const h = await windowState(HDMI_TITLE)
+        const o = await windowState(OMT_TITLE)
+        // The page's red half (layout A) or blue half (layout B) at a quarter and three quarters.
+        const g = h.geom
+        const framePts = [0.25, 0.75].map((f) => [
+          ((g.stage.x + g.stage.w * f) * 1920) / h.window.w,
+          ((g.stage.y + g.stage.h / 2) * 1080) / h.window.h
+        ])
+        const isA = (p) => p[0] > p[1] + 60 && p[0] > p[2] + 60
+        const isB = (p) => p[2] > p[0] + 60 && p[2] > p[1] + 60
+        const f = await HDMI.waitFrame(
+          framePts,
+          (px) => px.every((p) => (layout === 'A' ? isA(p) : isB(p))),
+          `matrix: ${want} web page shows layout ${layout}`,
+          FRAME_TIMEOUT
+        )
+        check(true, `matrix: ${want} web page shows layout ${layout} (${JSON.stringify(f.px)})`)
+        const hp = cleanProblem(h)
+        const op = cleanProblem(o)
+        check(
+          hp === null && op === null,
+          `matrix: ${want} web outputs are clean, no cursor, controls or UI${
+            hp ? ` (HDMI: ${hp})` : ''
+          }${op ? ` (OMT: ${op})` : ''}`
         )
       }
-      const inner = await waitInner()
-      check(
-        true,
-        `matrix: ${want} web page reports innerWidth x innerHeight = the canvas (${JSON.stringify(
-          inner.slice(0, 2)
-        )})`
-      )
-      check(inner[2] === layout, `matrix: ${want} media query layout is ${layout} (${inner[2]})`)
-      {
-        // The ready gate: the outputs must have captured the new page once.
-        const end = Date.now() + 30_000
-        let st = null
-        while (Date.now() < end) {
-          st = (await webDecks())[webDeck.id]
-          if (st?.status === 'ready') break
-          await sleep(150)
-        }
-        check(st?.status === 'ready', `matrix: ${want} the web page is ready (${st?.status})`)
-      }
-      await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), webDeck.id)
-      await win.waitForFunction(
-        (id) =>
-          window.api.getSession().then((s) => s.state.shown?.deckId === id && !s.state.webHold),
-        webDeck.id
-      )
-      const streamSize = async (title) =>
-        windowJs(
-          title,
-          `(() => {
-            const v = [...document.querySelectorAll('.stream-layer video')].pop()
-            if (v && v.videoWidth) return [v.videoWidth, v.videoHeight]
-            const c = [...document.querySelectorAll('.stream-layer canvas.stream-still')].pop()
-            return c && c.width ? [c.width, c.height] : null
-          })()`
-        )
-      const waitStreamSize = async (title, cv) => {
-        const end = Date.now() + (real ? 60_000 : 20_000)
-        let got = null
-        while (Date.now() < end) {
-          got = await streamSize(title)
-          if (got && got[0] === cv.width && got[1] === cv.height) return got
-          await sleep(150)
-        }
-        throw new Error(
-          `ASSERT: matrix: ${title} stream is ${JSON.stringify(got)}, wanted ${cv.width}x${cv.height}`
-        )
-      }
-      const hs = await waitStreamSize(HDMI_TITLE, c)
-      const os = await waitStreamSize(OMT_TITLE, c)
-      check(
-        true,
-        `matrix: ${want} captured frame is the canvas on HDMI and OMT (${JSON.stringify(
-          hs
-        )} / ${JSON.stringify(os)})`
-      )
-      const h = await windowState(HDMI_TITLE)
-      const o = await windowState(OMT_TITLE)
-      // The page's red half (layout A) or blue half (layout B) at a quarter and three quarters.
-      const g = h.geom
-      const framePts = [0.25, 0.75].map((f) => [
-        ((g.stage.x + g.stage.w * f) * 1920) / h.window.w,
-        ((g.stage.y + g.stage.h / 2) * 1080) / h.window.h
-      ])
-      const isA = (p) => p[0] > p[1] + 60 && p[0] > p[2] + 60
-      const isB = (p) => p[2] > p[0] + 60 && p[2] > p[1] + 60
-      const f = await HDMI.waitFrame(
-        framePts,
-        (px) => px.every((p) => (layout === 'A' ? isA(p) : isB(p))),
-        `matrix: ${want} web page shows layout ${layout}`,
-        FRAME_TIMEOUT
-      )
-      check(true, `matrix: ${want} web page shows layout ${layout} (${JSON.stringify(f.px)})`)
-      const hp = cleanProblem(h)
-      const op = cleanProblem(o)
-      check(
-        hp === null && op === null,
-        `matrix: ${want} web outputs are clean, no cursor, controls or UI${
-          hp ? ` (HDMI: ${hp})` : ''
-        }${op ? ` (OMT: ${op})` : ''}`
-      )
+    } finally {
+      server.close()
+      server.closeAllConnections?.()
     }
-  } finally {
-    server.close()
-    server.closeAllConnections?.()
   }
 
   // --- Off air ---
