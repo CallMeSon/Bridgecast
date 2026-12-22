@@ -72,13 +72,9 @@ pub fn quiet_rect(rect: Rect, displays: &[Rect]) -> Rect {
 
 /// Enumerates connected OS displays into `ScreenDisplay` objects (`id`, `label`, `width`, `height`,
 /// `primary`, `bounds`, `place`) using `displays-rs` and `hdmi-plan-rs`.
-pub fn real_screen_displays(app: &AppHandle) -> Vec<Value> {
-    let primary_mon = app.primary_monitor().ok().flatten();
-    let primary_key = primary_mon
-        .as_ref()
-        .map(|m| (m.position().x, m.position().y, m.size().width, m.size().height));
-
-    let monitors = app.available_monitors().unwrap_or_default();
+/// No `AppHandle` question: this runs under the state lock (see `screen.rs`).
+pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
+    let monitors = crate::screen::monitors();
     if monitors.is_empty() {
         let fallback_bounds = json!({ "x": 0, "y": 0, "width": 1920, "height": 1080 });
         return vec![json!({
@@ -96,19 +92,16 @@ pub fn real_screen_displays(app: &AppHandle) -> Vec<Value> {
     let mut raw_list = Vec::with_capacity(monitors.len());
     for (i, m) in monitors.iter().enumerate() {
         let id = (i + 1) as i64;
-        let sf = m.scale_factor();
+        let sf = m.scale;
         let sf_safe = if sf.is_finite() && sf > 0.0 { sf } else { 1.0 };
-        let key = (m.position().x, m.position().y, m.size().width, m.size().height);
-        if primary_key == Some(key) {
+        if m.primary {
             primary_id = id;
         }
-        let dip_x = (m.position().x as f64 / sf_safe).round() as i64;
-        let dip_y = (m.position().y as f64 / sf_safe).round() as i64;
-        let dip_w = (m.size().width as f64 / sf_safe).round().max(1.0) as i64;
-        let dip_h = (m.size().height as f64 / sf_safe).round().max(1.0) as i64;
-        let label = m
-            .name()
-            .cloned()
+        let dip_x = (f64::from(m.x) / sf_safe).round() as i64;
+        let dip_y = (f64::from(m.y) / sf_safe).round() as i64;
+        let dip_w = (f64::from(m.width) / sf_safe).round().max(1.0) as i64;
+        let dip_h = (f64::from(m.height) / sf_safe).round().max(1.0) as i64;
+        let label = Some(m.name.clone())
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| format!("Display {}", i + 1));
         raw_list.push((
@@ -288,18 +281,11 @@ impl HdmiManager {
         if self.quiet {
             return primary_id;
         }
-        let Some(win) = app.get_webview_window("main") else {
+        let Some(win) = crate::screen::window("main") else {
             return primary_id;
         };
-        let scale = win.scale_factor().unwrap_or(1.0);
-        let Ok(pos) = win.outer_position() else {
-            return primary_id;
-        };
-        let Ok(size) = win.inner_size() else {
-            return primary_id;
-        };
-        let cx = ((pos.x as f64 + size.width as f64 / 2.0) / scale).round() as i64;
-        let cy = ((pos.y as f64 + size.height as f64 / 2.0) / scale).round() as i64;
+        let cx = ((f64::from(win.x) + f64::from(win.inner.0) / 2.0) / win.scale).round() as i64;
+        let cy = ((f64::from(win.y) + f64::from(win.inner.1) / 2.0) / win.scale).round() as i64;
         displays
             .iter()
             .find(|d| {
@@ -347,14 +333,12 @@ impl HdmiManager {
     }
 
     pub fn window_bounds(win: &WebviewWindow) -> Option<Rect> {
-        let pos = win.outer_position().ok()?;
-        let size = win.inner_size().ok()?;
-        let scale = win.scale_factor().unwrap_or(1.0);
+        let at = crate::screen::window(win.label())?;
         Some(Rect {
-            x: (pos.x as f64 / scale).round() as i64,
-            y: (pos.y as f64 / scale).round() as i64,
-            width: (size.width as f64 / scale).round() as i64,
-            height: (size.height as f64 / scale).round() as i64,
+            x: (f64::from(at.x) / at.scale).round() as i64,
+            y: (f64::from(at.y) / at.scale).round() as i64,
+            width: (f64::from(at.inner.0) / at.scale).round() as i64,
+            height: (f64::from(at.inner.1) / at.scale).round() as i64,
         })
     }
 
@@ -638,6 +622,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             {
                 #[cfg(windows)]
                 if let Ok(h) = win.hwnd() {
+                    crate::screen::remember(win.label(), h.0 as isize);
                     crate::capture::win::make_non_activating(h.0 as isize);
                     crate::capture::win::make_square(h.0 as isize);
                 }

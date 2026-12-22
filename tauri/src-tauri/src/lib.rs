@@ -12,6 +12,7 @@ mod library;
 mod net;
 mod operator;
 mod park;
+mod screen;
 mod popout;
 mod ppt;
 mod protocol;
@@ -1828,6 +1829,7 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
 
     #[cfg(windows)]
     if let Ok(h) = out_win.hwnd() {
+        screen::remember(out_win.label(), h.0 as isize);
         capture::win::make_non_activating(h.0 as isize);
         capture::win::make_square(h.0 as isize);
     }
@@ -2132,6 +2134,9 @@ pub fn run() {
                     web::prepare::close_all(&app_for_popouts);
                 }
             });
+            if let Ok(h) = main_win.hwnd() {
+                screen::remember(main_win.label(), h.0 as isize);
+            }
             if quiet_operator {
                 let shift = hdmi::quiet_shift_x(&park::monitor_rects(&main_win), 4096);
                 park::show_off_screen(&main_win, tauri::PhysicalPosition::new(shift as i32, 0))?;
