@@ -156,6 +156,33 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
         let _ = app.emit("hdmi:status", &status);
         outputs_maybe_changed(app, state);
     }
+    // A native show moves with the output window.
+    slideshow::stage::update();
+}
+
+/// The `screen` events of Electron's `HdmiOutput`. Tauri passes on no display change, so the
+/// displays, and the one the operator window is on, are read several times a second. The first
+/// reading places the output at startup.
+fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
+    std::thread::spawn(move || {
+        let mut seen = None;
+        loop {
+            let now = state.lock().ok().map(|st| {
+                (
+                    st.hdmi.displays_for_renderer(&app),
+                    st.hdmi.operator_display_id(&app),
+                )
+            });
+            if let Some(now) = now
+                && seen.as_ref() != Some(&now)
+            {
+                let _ = app.emit("displays:changed", &now.0);
+                run_hdmi_reconcile(&app, &state);
+                seen = Some(now);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
 }
 
 /// Keeps one page per web deck of the open event (and the page on air) open.
@@ -2205,11 +2232,7 @@ pub fn run() {
                     .show()
                     .map_err(|e| format!("failed to show main window: {e}"))?;
             }
-            let app_for_hdmi = app.handle().clone();
-            let state_for_hdmi = Arc::clone(&state_for_setup);
-            std::thread::spawn(move || {
-                run_hdmi_reconcile(&app_for_hdmi, &state_for_hdmi);
-            });
+            watch_displays(app.handle().clone(), Arc::clone(&state_for_setup));
 
             Ok(())
         })

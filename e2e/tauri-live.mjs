@@ -23,37 +23,66 @@ const launch = async () => {
   return app
 }
 
-/** A simulated second display (a corner of the real screen) with HDMI switched on. */
-const startOutput = async (app, page) => {
+/** The real primary screen, and a simulated second display in one of its corners. */
+const fakeDisplays = async (app) => {
   const p = (await app.getDisplays()).primaryDisplay
   const b = p.bounds
-  await app.setFakeDisplays([
-    {
-      id: p.id,
-      label: p.label || 'Display 1',
-      width: b.width,
-      height: b.height,
-      primary: true,
-      bounds: b
-    },
-    {
-      id: OUTPUT_ID,
-      label: 'E2E OUTPUT',
-      width: 1920,
-      height: 1080,
-      primary: false,
-      bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
-    }
-  ])
-  await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
-  await page.waitForFunction(async () => (await window.api.getHdmiStatus()).state === 'showing')
+  const primary = {
+    id: p.id,
+    label: p.label || 'Display 1',
+    width: b.width,
+    height: b.height,
+    primary: true,
+    bounds: b
+  }
+  const second = {
+    id: OUTPUT_ID,
+    label: 'E2E OUTPUT',
+    width: 1920,
+    height: 1080,
+    primary: false,
+    bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+  }
+  return { primary, second }
 }
+
+/** Waits for `what()` to turn true. (`waitForFunction` does not wait for an async predicate.) */
+const until = async (what) => {
+  for (let i = 0; i < 50; i++) {
+    if (await what()) return true
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return false
+}
+
+const waitHdmi = (page, state) =>
+  until(() => page.evaluate(async (s) => (await window.api.getHdmiStatus()).state === s, state))
+
+const outputWindow = async (app) => (await app.listWindowsByTitle('Bridgecast HDMI'))[0]
 
 let app = await launch()
 try {
   const page = await app.firstWindow()
   await page.waitForSelector('header')
-  await startOutput(app, page)
+  const { primary, second } = await fakeDisplays(app)
+  await app.setFakeDisplays([primary, second])
+  await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
+  check(await waitHdmi(page, 'showing'), 'the output shows on the second display')
+
+  await app.setFakeDisplays([primary])
+  check(await waitHdmi(page, 'hidden'), 'unplugging the display hides the output')
+  check(
+    await until(async () => (await outputWindow(app))?.visible === false),
+    'the hidden output is not on any screen'
+  )
+
+  await app.setFakeDisplays([primary, second])
+  check(await waitHdmi(page, 'showing'), 'plugging the display back shows the output again')
+  check(
+    await until(async () => (await outputWindow(app))?.visible === true),
+    'the output window is visible again'
+  )
+
   const closed = await app.closeMainWindowAndWait()
   check(closed.exited, 'closing the main window with the output on ends the app')
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).hdmi
