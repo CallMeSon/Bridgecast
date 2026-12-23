@@ -6,6 +6,7 @@
 //      node e2e/compare-memory.mjs --fixtures   the small files in fixtures/ (checks the tool itself)
 //      --backend=electron|tauri  --out=<dir>  --canvas=1920x1080,3840x2160
 //      --passes=11  --opens=10  --rest=120 (s)  --dwell=700 (ms per slide)
+//      --data=<dir>  keep the imported decks there, so a run split in blocks imports once
 // Tauri: point BRIDGECAST_TAURI_BIN at a release build made with `--features e2e`; a debug build
 // uses more memory and says nothing about the shipped app.
 import * as fs from 'node:fs'
@@ -236,9 +237,15 @@ async function measure(backend, data, [width, height]) {
 const runs = []
 let failed = false
 for (const backend of backends()) {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-memory-data-'))
+  const kept = arg('data')
+  const data = kept
+    ? path.join(kept, backend)
+    : fs.mkdtempSync(path.join(os.tmpdir(), 'compare-memory-data-'))
   try {
-    await prepare(backend, data)
+    if (!fs.existsSync(path.join(data, 'events.json'))) {
+      fs.mkdirSync(data, { recursive: true })
+      await prepare(backend, data)
+    }
     for (const canvas of CANVASES) {
       runs.push({
         backend,
@@ -250,7 +257,7 @@ for (const backend of backends()) {
     failed = true
     console.log(`${backend} stopped: ${String(e.message ?? e).split('\n')[0]}`)
   } finally {
-    fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 })
+    if (!kept) fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 })
   }
 }
 
