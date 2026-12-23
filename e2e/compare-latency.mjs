@@ -60,7 +60,16 @@ async function run(backend) {
     for (const [n, file] of FILES.entries()) {
       await input.setInputFiles([file])
       for (let i = 0; (await decks()).filter((d) => d.slides.length).length <= n; i++) {
-        if (i > 600) throw new Error(`import of ${path.basename(file)} did not finish`)
+        if (i > (real ? 600 : 120)) {
+          const why = await win.$$eval('[data-testid=import-error]', (els) =>
+            els.map((e) => e.textContent)
+          )
+          const have = (await decks()).map((d) => `${d.name}:${d.slides.length}`)
+          throw new Error(
+            `import of ${path.basename(file)} did not finish; decks ${have.join(', ')}; ` +
+              `screen says: ${why.join(' | ') || 'nothing'}`
+          )
+        }
         await sleep(1000)
       }
     }

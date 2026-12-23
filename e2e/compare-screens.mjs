@@ -223,8 +223,14 @@ async function capture(backend, popouts) {
           await id('layout-dialog').waitFor()
         })
         await scene('deck-menu', async () => {
-          await win.locator('.deck').first().hover()
-          await id('deck-more').first().click()
+          // Sent to the row itself: Playwright's own hover and right click time out on it.
+          const row = win.locator('.deck').first()
+          const b = await row.boundingBox()
+          await row.dispatchEvent('contextmenu', {
+            button: 2,
+            clientX: b.x + b.width / 2,
+            clientY: b.y + b.height / 2
+          })
           await id('deck-menu').waitFor()
         })
         const settings = async () => {
