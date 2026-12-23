@@ -309,6 +309,7 @@ function DeckMenu({
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>(`.decks [data-deck-id="${CSS.escape(at.deckId)}"]`)
       }
+      wide
     >
       <MenuList aria-label="Deck menu" data-testid="deck-menu" onClose={onClose}>
         {web && (

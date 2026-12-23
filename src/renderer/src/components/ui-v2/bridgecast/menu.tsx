@@ -33,6 +33,8 @@ export interface MenuShellProps {
   returnTo?: (doc: Document) => HTMLElement | null
   /** Set while the box asks a question: it is then an `alertdialog` with its own name and id. */
   question?: { 'aria-label': string; 'data-testid': string }
+  /** For a menu with rows of side-by-side choices beside a label. */
+  wide?: boolean
   children: ReactNode
 }
 
@@ -66,6 +68,7 @@ export function MenuShell({
   onClose,
   returnTo,
   question,
+  wide,
   children
 }: MenuShellProps): ReactElement {
   const container = usePortalContainer()
@@ -139,7 +142,7 @@ export function MenuShell({
       placement={at ? 'bottom start' : 'bottom end'}
       dismiss
       onClose={onClose}
-      className="w-62 rounded-lg"
+      className={cn(wide ? 'w-68' : 'w-62', 'rounded-lg')}
     >
       <div
         ref={box}
@@ -297,7 +300,9 @@ export function MenuChoices({
 }
 
 const ROW = 'flex items-center px-4 py-1'
-const ROW_LABEL = 'block min-h-0 min-w-0 flex-1 truncate text-sm font-semibold text-secondary'
+/** The `border-0 bg-transparent p-0` undo the console's global `header` bar styles. */
+const ROW_LABEL =
+  'block min-h-0 min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-semibold text-secondary'
 /** One piece of the segmented track: the items are siblings, so each draws its part of it. */
 const PIECE =
   'cursor-pointer border-y border-border-secondary bg-bg-tertiary py-0.5 pr-0.5 outline-hidden first-of-type:rounded-l-md first-of-type:border-l first-of-type:pl-0.5 last-of-type:rounded-r-md last-of-type:border-r dark:bg-bg-primary'

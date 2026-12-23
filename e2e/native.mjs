@@ -635,7 +635,15 @@ async function deckMenuChecks(app, win, ids) {
   )
   check(true, 'the Still images switch works both ways')
 
-  // A PowerPoint deck: three modes in one row.
+  // A PowerPoint deck: three modes in one row, the widest rows of the menu.
+  await open(ids.native2)
+  const cut = await menu
+    .locator('header')
+    .evaluateAll((all) =>
+      all.filter((h) => h.scrollWidth > h.clientWidth).map((h) => h.textContent)
+    )
+  check(cut.length === 0, `no row label of the menu is cut off ${JSON.stringify(cut)}`)
+  await escape()
   for (const [name, mode] of [
     ['Vector', 'vector'],
     ['Still images', 'images'],
