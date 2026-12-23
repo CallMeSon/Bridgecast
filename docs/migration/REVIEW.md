@@ -114,3 +114,5 @@ Install, then, with the second display connected and nothing else using PowerPoi
     the output keeps its picture, the deck reads Error with a message; Reload brings the page back.
 11. Run `--copy-from-electron` into an empty folder (`--data-dir`): the running box appears, closes
     by itself, and the result box follows.
+12. With two or three displays, choose the second one for the output, then reboot, re-dock or swap
+    the cables' order: the output comes back on the same monitor, listed by its own name.

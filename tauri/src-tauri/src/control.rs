@@ -178,6 +178,12 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 }
             }
         }
+        ("GET", "/e2e/audio-sinks") => {
+            let sinks = app
+                .try_state::<Arc<crate::slideshow::sound::PcmFanout>>()
+                .map(|f| f.len());
+            write_json(&mut stream, "200 OK", &json!({ "sinks": sinks }));
+        }
         ("GET", "/e2e/omt") => {
             let net = state.lock().ok().and_then(|st| st.net.clone());
             let body = net

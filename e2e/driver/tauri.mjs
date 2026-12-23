@@ -613,6 +613,11 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/stream', { deckId, url })
     },
 
+    /** How many windows take PowerPoint's sound. */
+    async getAudioSinks() {
+      return (await ctrlJson('GET', '/e2e/audio-sinks')).sinks
+    },
+
     async holdStateLock(ms) {
       return (await ctrlJson('POST', '/e2e/hold-lock', { ms })).blocks
     },
