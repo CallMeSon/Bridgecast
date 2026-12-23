@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{Manager, WebviewWindow};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_REASON,
     ICoreWebView2ProcessFailedEventArgs2,
 };
@@ -37,9 +37,6 @@ pub fn watch(window: &WebviewWindow, gone: impl FnOnce() + Send + 'static) {
                         more.ExitCode(&mut exit)?;
                     }
                     crate::crash::process_failed(&app, kind.0, reason.0, exit);
-                    if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
-                        crate::crash::browser_died(&app);
-                    }
                     if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                         && !fired.swap(true, Ordering::SeqCst)
                         && let Some(gone) = gone.take()

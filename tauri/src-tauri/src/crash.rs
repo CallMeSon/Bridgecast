@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(windows)]
 use tauri::{AppHandle, Manager};
+#[cfg(windows)]
+use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
 
 use crate::data_safety::DataDirLock;
 use crate::library::now_ms;
@@ -70,6 +72,9 @@ pub fn freeze_clock(program: &mut Value, now: i64) {
 
 /// One line in the app's own log of process failures. Only times, kinds and numbers go in.
 pub fn log(data_root: &Path, line: &str) {
+    // Read, add, write: two threads at once would lose a line.
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _writing = WRITING.lock();
     let path = data_root.join(LOG_NAME);
     let mut text = std::fs::read_to_string(&path).unwrap_or_default();
     text.push_str(&format!("{} {line}\n", utc_now()));
@@ -84,6 +89,22 @@ pub fn log(data_root: &Path, line: &str) {
     if let Err(e) = std::fs::write(&path, text) {
         eprintln!("[crash] cannot write {}: {e}", path.display());
     }
+}
+
+/// Writes one log line and then runs `then`, on a thread of its own: finding the data folder may
+/// have to wait for the app state.
+#[cfg(any(windows, test))]
+fn report(
+    data_root: impl FnOnce() -> Option<std::path::PathBuf> + Send + 'static,
+    line: String,
+    then: impl FnOnce() + Send + 'static,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        if let Some(root) = data_root() {
+            log(&root, &line);
+        }
+        then();
+    })
 }
 
 fn utc_now() -> String {
@@ -147,14 +168,16 @@ pub fn resume(state: &mut AppState, handoff: &Handoff) {
     state.resume(handoff);
 }
 
-/// Logs one WebView2 process failure. Every window reports the shared processes, so the same
-/// failure within a moment is one line.
+/// Logs one WebView2 process failure and, when it was the browser process, starts the recovery.
+/// Every window reports the shared processes, so the same failure within a moment counts once.
+/// Called on the UI thread, which must stay free for the cover window: nothing here waits.
 #[cfg(windows)]
 pub fn process_failed(app: &AppHandle, kind: i32, reason: i32, exit: i32) {
     static LAST: Mutex<Option<(i32, i32, i32, Instant)>> = Mutex::new(None);
     let Some(state) = app.try_state::<crate::ManagedState>() else {
         return;
     };
+    let state = std::sync::Arc::clone(&state.0);
     let again = LAST.lock().is_ok_and(|mut last| {
         let again = last.is_some_and(|(k, r, e, at)| {
             (k, r, e) == (kind, reason, exit) && at.elapsed() < Duration::from_secs(2)
@@ -162,46 +185,48 @@ pub fn process_failed(app: &AppHandle, kind: i32, reason: i32, exit: i32) {
         *last = Some((kind, reason, exit, Instant::now()));
         again
     });
-    if !again && let Ok(data_root) = state.0.lock().map(|st| st.data_root.clone()) {
-        let kind = [
-            "browser process exited",
-            "render process exited",
-            "render process unresponsive",
-            "frame render process exited",
-            "utility process exited",
-            "sandbox helper process exited",
-            "GPU process exited",
-            "plugin process exited",
-            "plugin broker process exited",
-        ]
-        .get(kind as usize)
-        .copied()
-        .unwrap_or("unknown process exited");
-        let reason = [
-            "unexpected",
-            "unresponsive",
-            "terminated",
-            "crashed",
-            "launch-failed",
-            "out-of-memory",
-            "profile-deleted",
-        ]
-        .get(reason as usize)
-        .copied()
-        .unwrap_or("unknown");
-        log(&data_root, &format!("{kind} reason={reason} exit={exit}"));
+    if again {
+        return;
     }
-}
-
-/// The browser process is gone and every window with it. Starts the app again with what is on
-/// air, unless it has done so too often.
-#[cfg(windows)]
-pub fn browser_died(app: &AppHandle) {
-    if !CRASHING.swap(true, Ordering::SeqCst) {
-        let app = app.clone();
-        // The event arrives on the UI thread, which must stay free for the cover window.
-        std::thread::spawn(move || recover(&app));
-    }
+    // Set before the thread starts: no window is built and nothing is saved from now on.
+    let died = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED.0
+        && !CRASHING.swap(true, Ordering::SeqCst);
+    let name = [
+        "browser process exited",
+        "render process exited",
+        "render process unresponsive",
+        "frame render process exited",
+        "utility process exited",
+        "sandbox helper process exited",
+        "GPU process exited",
+        "plugin process exited",
+        "plugin broker process exited",
+    ]
+    .get(kind as usize)
+    .copied()
+    .unwrap_or("unknown process exited");
+    let why = [
+        "unexpected",
+        "unresponsive",
+        "terminated",
+        "crashed",
+        "launch-failed",
+        "out-of-memory",
+        "profile-deleted",
+    ]
+    .get(reason as usize)
+    .copied()
+    .unwrap_or("unknown");
+    let app = app.clone();
+    report(
+        move || state.lock().ok().map(|st| st.data_root.clone()),
+        format!("{name} reason={why} exit={exit}"),
+        move || {
+            if died {
+                recover(&app);
+            }
+        },
+    );
 }
 
 #[cfg(windows)]
@@ -387,6 +412,29 @@ mod tests {
         TEST_CRASHING.set(false);
         assert!(saved.is_err());
         assert_eq!(std::fs::read_to_string(&path).expect("events"), "[]");
+    }
+
+    /// The event arrives on the UI thread, which paints the cover: a held state lock (a large
+    /// file being copied) must not stop it.
+    #[test]
+    fn reporting_a_failure_does_not_wait_for_the_app_state() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let state = std::sync::Arc::new(Mutex::new(dir.path().to_path_buf()));
+        let held = state.lock().expect("lock");
+        let (returned, back) = std::sync::mpsc::channel();
+        let theirs = std::sync::Arc::clone(&state);
+        let caller = std::thread::spawn(move || {
+            let root = move || theirs.lock().ok().map(|r| r.clone());
+            let job = report(root, "gone".into(), || ());
+            returned.send(()).expect("send");
+            job
+        });
+        let free = back.recv_timeout(std::time::Duration::from_secs(2)).is_ok();
+        drop(held);
+        caller.join().expect("caller").join().expect("report");
+        assert!(free, "the caller waited for the state lock");
+        let text = std::fs::read_to_string(dir.path().join(LOG_NAME)).expect("log");
+        assert!(text.ends_with(" gone\n"), "{text}");
     }
 
     #[test]
