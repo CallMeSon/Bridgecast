@@ -171,8 +171,10 @@ try {
     await until(async () => restarted() !== ''),
     'the app starts again after the WebView2 browser process died'
   )
+  // The data folder's lock goes with the process, not with the request to end it.
   const next = restarted()
-  if (next) powershell(`Stop-Process -Id ${next} -Force`)
+  if (next)
+    powershell(`Stop-Process -Id ${next} -Force; Wait-Process -Id ${next} -ErrorAction Ignore`)
 } finally {
   await app.close()
   fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
