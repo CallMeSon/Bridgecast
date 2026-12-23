@@ -237,8 +237,22 @@ export async function launchTauriDriver(options = {}) {
       }
     }
   }
+  const targetIds = new WeakMap()
+  async function targetIdOf(ctx, page) {
+    if (targetIds.has(page)) return targetIds.get(page)
+    try {
+      const session = await ctx.newCDPSession(page)
+      const info = await session.send('Target.getTargetInfo')
+      await session.detach().catch(() => {})
+      targetIds.set(page, info.targetInfo.targetId)
+      return info.targetInfo.targetId
+    } catch {
+      return null
+    }
+  }
   const wirePage = (page) => {
     pickFromDisk(page)
+    if (page.context() === context) void targetIdOf(context, page)
     if (quiet && !focusAttached.has(page)) {
       focusAttached.add(page)
       void attachFocusEmulation(page)
@@ -261,19 +275,6 @@ export async function launchTauriDriver(options = {}) {
   // already connected: it is in /json/list, but Playwright's context never gets it. A fresh
   // connection does list it, so the watcher adopts such pages from a new connection.
   const adopted = new Map() // targetId -> { page, browser }
-  const targetIds = new WeakMap()
-  async function targetIdOf(ctx, page) {
-    if (targetIds.has(page)) return targetIds.get(page)
-    try {
-      const session = await ctx.newCDPSession(page)
-      const info = await session.send('Target.getTargetInfo')
-      await session.detach().catch(() => {})
-      targetIds.set(page, info.targetInfo.targetId)
-      return info.targetInfo.targetId
-    } catch {
-      return null
-    }
-  }
   let watching = false
   async function adoptMissingPages() {
     if (watching || closing || quitting) return
@@ -309,7 +310,13 @@ export async function launchTauriDriver(options = {}) {
   }
   const watcher = setInterval(() => void adoptMissingPages(), 300)
   watcher.unref()
-  const allPages = () => [...context.pages(), ...[...adopted.values()].map((a) => a.page)]
+  // A window the watcher adopted can reach the first connection late: it is listed once.
+  const allPages = () => {
+    const own = context.pages()
+    const ids = new Set(own.map((p) => targetIds.get(p)))
+    const extra = [...adopted].filter(([id]) => !ids.has(id)).map(([, a]) => a.page)
+    return [...own, ...extra]
+  }
 
   const ctrlBase = `http://127.0.0.1:${ctrlPort}`
   async function ctrlJson(method, route, body) {
