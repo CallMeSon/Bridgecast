@@ -23,6 +23,8 @@ interface Props {
   /** The slide's PNG: on screen until the page is drawn, and instead of a page that cannot be. */
   poster: string
   fit: DeckFit
+  /** Extra attributes for the PNG (the output's paint mark). */
+  imgAttrs?: Record<string, string>
   /** Active zoom on this surface (absent or 1x on unzoomed outputs like OMT/NDI). */
   zoom?: Zoom
   /** The poster has decoded (or the page is drawn): the layer can go on screen. */
@@ -49,7 +51,8 @@ export function PdfLayer({
   fit,
   zoom,
   onReady,
-  onError
+  onError,
+  imgAttrs
 }: Props): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -218,6 +221,7 @@ export function PdfLayer({
           ref={posterRef}
           src={poster}
           alt=""
+          {...imgAttrs}
           draggable={false}
           // Over the canvases, which stay mounted for a late draw.
           style={{ position: 'absolute', inset: 0, opacity: posterReady ? undefined : 0 }}

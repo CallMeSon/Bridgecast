@@ -510,6 +510,7 @@ export function SlideLayers({
               poster={l.spec.poster ?? l.spec.url}
               fit={l.spec.fit}
               zoom={zoom}
+              imgAttrs={imgAttrs?.(l.key, l.spec.poster ?? l.spec.url)}
               onReady={() => apply({ type: 'ready', key: l.key, now: Date.now() })}
               onError={(e) => failLoad(l.key, e)}
             />

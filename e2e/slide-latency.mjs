@@ -180,6 +180,18 @@ try {
   )
   check(await has(monitor, '/005.png'), 'and so does the Program monitor', await monitor())
   check((await label()) === 'Audience sees slide 5', 'and the label names it', await label())
+  // Without the mark the output waits 1.5 s before it reports ready. pdf.js keeps the page busy,
+  // so wait for the entry rather than a fixed time.
+  const painted = await app.evalInWindow(
+    'Bridgecast HDMI',
+    `new Promise((res) => {
+      new PerformanceObserver((l) => {
+        if (l.getEntries().some((e) => e.url.endsWith('/005.png'))) res(true)
+      }).observe({ type: 'element', buffered: true })
+      setTimeout(() => res(false), 10000)
+    })`
+  )
+  check(painted, 'the PDF slide picture reports its paint')
 } finally {
   await app.close().catch(() => undefined)
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true })
