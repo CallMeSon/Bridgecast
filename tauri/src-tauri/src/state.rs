@@ -730,7 +730,14 @@ impl AppState {
             if program["media"]["playing"] == true {
                 program["media"]["since"] = json!(now_ms());
             }
-            self.program = self.normalize(program);
+            let frozen = program["frozen"] == true;
+            let mut program = self.normalize(program);
+            // `normalize` checks the operator position without `shown`, and so lets go of a
+            // freeze. Here the held slide is what has to come back.
+            if frozen && !program["shown"].is_null() && !program["deckId"].is_null() {
+                program["frozen"] = json!(true);
+            }
+            self.program = program;
             self.output_owner = self
                 .program
                 .get("airEvent")
@@ -746,5 +753,40 @@ impl AppState {
             "eventId": self.active_event,
             "state": self.program
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crash_restart_keeps_the_picture_frozen() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let event = "44444444-4444-4444-8444-444444444444";
+        let deck = "11111111-1111-4111-8111-111111111111";
+        let folder = dir.path().join("decks").join(deck);
+        std::fs::create_dir_all(&folder).expect("deck folder");
+        let meta = json!({ "id": deck, "name": "D", "source": "folder", "width": 960,
+            "height": 540, "slides": [{ "file": "001.png" }, { "file": "002.png" }] });
+        std::fs::write(folder.join("deck.json"), meta.to_string()).expect("deck");
+        let events = json!([{ "id": event, "name": "E", "deckIds": [deck] }]);
+        std::fs::write(dir.path().join("events.json"), events.to_string()).expect("events");
+        let start = || AppState::new(dir.path().to_path_buf(), String::new(), 0).expect("state");
+
+        let mut before = start();
+        for action in [
+            json!({ "type": "take", "deckId": deck, "file": "001.png" }),
+            json!({ "type": "toggleFreeze" }),
+            json!({ "type": "next" }),
+        ] {
+            before.dispatch(action).expect("dispatch");
+        }
+        let mut after = start();
+        after.resume(&before.handoff());
+
+        assert_eq!(after.program["frozen"], json!(true));
+        assert_eq!(after.program["shown"]["file"], json!("001.png"));
+        assert_eq!(after.program["index"], json!(1));
     }
 }
