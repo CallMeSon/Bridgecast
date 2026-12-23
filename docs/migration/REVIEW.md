@@ -94,8 +94,11 @@ Install, then, with the second display connected and nothing else using PowerPoi
 2. Show it on the second display. Next, Prev, Freeze, Black, KV, Zoom. Watch for the desktop, black
    frames and a mouse pointer. Listen for sound from one place only.
 3. Add a web page, sign in to Google, take it, click in Prepare with Interact, pull the network and
-   press Reload (HOLD), then Sign out of all websites.
-4. Turn on OMT, then NDI, and check picture and sound on a receiver.
+   press Reload (HOLD), then Sign out of all websites. On a heavy live page, press Next and use
+   Interact while it loads: Black and Freeze answer at once.
+4. Turn on OMT, then NDI, and check picture and sound on a receiver. With sound on air, add a
+   large video from a USB stick: Black, Next and the clicker answer during the copy, and the sound
+   at the receiver has no gaps.
 5. Clicker with another app in front.
 6. Edit a live PowerPoint deck in PowerPoint; take it off air and see the change.
 7. Unplug and replug the second display. Unplugged, the console says so and nothing of the output

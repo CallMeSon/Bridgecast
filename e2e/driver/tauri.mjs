@@ -613,6 +613,10 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/stream', { deckId, url })
     },
 
+    async holdStateLock(ms) {
+      return (await ctrlJson('POST', '/e2e/hold-lock', { ms })).blocks
+    },
+
     async setFakePptxImport(config) {
       await ctrlJson('POST', '/e2e/fake-pptx-import', config ?? {})
     },
