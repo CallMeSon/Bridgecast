@@ -1918,23 +1918,38 @@ pub fn run() {
                 std::process::exit(1);
             }
         };
-        match data_safety::copy_from_electron(&src, &data_root) {
-            Ok(report) => {
-                println!(
+        let running = format!(
+            "Copying your events from \"{}\". A large library takes a few minutes; leave both apps closed until the next message.",
+            src.display()
+        );
+        #[cfg(windows)]
+        let copied = startup::while_running(&running, || {
+            data_safety::copy_from_electron(&src, &data_root)
+        });
+        #[cfg(not(windows))]
+        let copied = data_safety::copy_from_electron(&src, &data_root);
+        let (text, code) = match copied {
+            Ok(report) => (
+                format!(
                     "Copied {} files ({} bytes, {} UI storage keys) from \"{}\" into \"{}\".",
                     report.copied_files,
                     report.copied_bytes,
                     report.imported_storage_keys,
                     report.source,
                     report.destination
-                );
-                std::process::exit(0);
-            }
-            Err(err) => {
-                eprintln!("{err}");
-                std::process::exit(1);
-            }
+                ),
+                0,
+            ),
+            Err(err) => (err, 1),
+        };
+        if code == 0 {
+            println!("{text}");
+        } else {
+            eprintln!("{text}");
         }
+        #[cfg(windows)]
+        startup::notice(&text, code == 0);
+        std::process::exit(code);
     }
 
     let mut data_lock = match data_safety::DataDirLock::acquire(&data_root) {

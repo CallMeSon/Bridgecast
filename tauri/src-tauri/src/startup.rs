@@ -9,9 +9,10 @@ use windows::Win32::System::Threading::{
     CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    ASFW_ANY, AllowSetForegroundWindow, MB_ICONERROR, MB_OK, MessageBoxW,
+    ASFW_ANY, AllowSetForegroundWindow, FindWindowW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
+    MESSAGEBOX_STYLE, MessageBoxW, PostMessageW, WM_CLOSE,
 };
-use windows::core::HSTRING;
+use windows::core::{HSTRING, w};
 
 /// One event per data folder: two folders are two apps.
 fn event_name(data_root: &Path) -> HSTRING {
@@ -52,15 +53,57 @@ pub fn show_running(data_root: &Path) -> bool {
 }
 
 pub fn error_box(text: &str) {
+    message_box(text, w!("Bridgecast"), MB_ICONERROR);
+}
+
+fn message_box(text: &str, title: windows::core::PCWSTR, icon: MESSAGEBOX_STYLE) {
     // SAFETY: both strings outlive the call.
     unsafe {
-        MessageBoxW(
-            None,
-            &HSTRING::from(text),
-            &HSTRING::from("Bridgecast"),
-            MB_OK | MB_ICONERROR,
-        );
+        MessageBoxW(None, &HSTRING::from(text), title, MB_OK | icon);
     }
+}
+
+/// A quiet test run shows no box. The e2e build writes what it would say to a file instead.
+fn quiet(text: &str) -> bool {
+    #[cfg(feature = "e2e")]
+    if let Ok(log) = std::env::var("BRIDGECAST_E2E_NOTICE_LOG") {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(log) {
+            let _ = writeln!(file, "{text}");
+        }
+    }
+    let _ = text;
+    std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1")
+}
+
+/// Says how a command-line job ended. A release build has no console, so this is a message box.
+pub fn notice(text: &str, ok: bool) {
+    if !quiet(text) {
+        let icon = if ok { MB_ICONINFORMATION } else { MB_ICONERROR };
+        message_box(text, w!("Bridgecast"), icon);
+    }
+}
+
+/// Runs `work` with a box on screen that says so. The box closes when the work ends.
+pub fn while_running<T>(text: &str, work: impl FnOnce() -> T) -> T {
+    if quiet(text) {
+        return work();
+    }
+    // A title of its own, so that it is this box that gets closed.
+    const TITLE: windows::core::PCWSTR = w!("Bridgecast is working");
+    let text = text.to_string();
+    let shown = std::thread::spawn(move || message_box(&text, TITLE, MB_ICONINFORMATION));
+    let result = work();
+    while !shown.is_finished() {
+        // SAFETY: a plain lookup and a posted message; a window that is gone is an error.
+        unsafe {
+            if let Ok(window) = FindWindowW(w!("#32770"), TITLE) {
+                let _ = PostMessageW(Some(window), WM_CLOSE, Default::default(), Default::default());
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    result
 }
 
 #[cfg(test)]
