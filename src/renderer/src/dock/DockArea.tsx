@@ -375,6 +375,9 @@ export const DockArea = memo(function DockArea({
       if (!apiRef.current) return
       const before = state.openPanels
       await applyTo(apiRef.current, layout)
+      // Layout changes are not followed during an apply: without this a panel closed or popped out
+      // later returns to where it sat before the switch (AC-043.27).
+      rememberPlaces(apiRef.current, state.rules.merged && state.rules.merged.rows.flat())
       state.sourceId = to
       rebaseline()
       announce()
