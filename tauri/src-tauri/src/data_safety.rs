@@ -255,25 +255,12 @@ fn same_directory(a: &Path, b: &Path) -> bool {
 }
 
 /// Events only: a copy writes `events.json` last, so deck folders without it are one that stopped.
+/// A list that cannot be read is data too: it can often be repaired by hand.
 fn dir_has_bridgecast_data(dir: &Path) -> bool {
-    if !dir.is_dir() {
-        return false;
+    match fs::read_to_string(dir.join("events.json")) {
+        Ok(text) => !serde_json::from_str::<Vec<Value>>(&text).is_ok_and(|a| a.is_empty()),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
-    if let Ok(text) = fs::read_to_string(dir.join("events.json"))
-        && let Ok(val) = serde_json::from_str::<Value>(&text)
-    {
-        if val.as_array().is_some_and(|arr| !arr.is_empty()) {
-            return true;
-        }
-        if val
-            .get("events")
-            .and_then(Value::as_array)
-            .is_some_and(|arr| !arr.is_empty())
-        {
-            return true;
-        }
-    }
-    false
 }
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(usize, u64), String> {
@@ -341,8 +328,8 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
 
     if dir_has_bridgecast_data(dst) {
         return Err(format!(
-            "Destination folder \"{}\" already contains Bridgecast events or decks. \
-             One-time import only runs into an empty Tauri folder so existing data is never overwritten.",
+            "Destination folder \"{}\" already contains Bridgecast events or decks, or an \
+             events.json that cannot be read. One-time import only runs into an empty Tauri folder so existing data is never overwritten.",
             dst.display()
         ));
     }
@@ -508,6 +495,31 @@ mod tests {
         assert_eq!(fs::read(dst.join("decks").join("d1").join("001.png")).unwrap(), b"png");
         let _ = fs::remove_dir_all(&src);
         let _ = fs::remove_dir_all(&dst);
+    }
+
+    /// A list the app cannot read can often be repaired by hand: the copy must not replace it.
+    #[test]
+    fn copy_never_replaces_an_event_list_it_cannot_read() {
+        let src = tmp_dir("bc-damaged-src");
+        fs::write(src.join("events.json"), r#"[{"id":"e1","name":"Electron"}]"#).unwrap();
+        for text in [r#"[{"id":"mine","name":"Cut off"#, "", "{}", r#"{"events":[]}"#] {
+            let dst = tmp_dir("bc-damaged-dst");
+            fs::write(dst.join("events.json"), text).unwrap();
+            assert!(copy_from_electron(&src, &dst).is_err(), "{text:?}");
+            assert_eq!(fs::read_to_string(dst.join("events.json")).unwrap(), text);
+            let _ = fs::remove_dir_all(&dst);
+        }
+        // a folder by that name cannot be read either
+        let dst = tmp_dir("bc-damaged-dir");
+        fs::create_dir_all(dst.join("events.json")).unwrap();
+        assert!(copy_from_electron(&src, &dst).unwrap_err().contains("cannot be read"));
+        let _ = fs::remove_dir_all(&dst);
+        // an empty list is an empty folder
+        let dst = tmp_dir("bc-empty-dst");
+        fs::write(dst.join("events.json"), "[]").unwrap();
+        copy_from_electron(&src, &dst).expect("copy into an empty list");
+        let _ = fs::remove_dir_all(&dst);
+        let _ = fs::remove_dir_all(&src);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 # Decks
 
 ### F-022 Import and library
+
 - Status: active
 - Area: decks / import
 - Acceptance:
@@ -53,6 +54,7 @@
   - 2026-12-23 (owner): Remove deck asks in a modal instead of replacing the deck row
 
 ### F-023 Native PowerPoint slide show
+
 - Status: windows-only
 - Area: decks / playback
 - Acceptance:
@@ -67,6 +69,7 @@
   - AC-023.9 Given the engine reports a position after the operator moved, the app takes the engine's position: it wins over the reducer's own count once the engine settles. [none]
   - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
@@ -82,8 +85,8 @@
   - 2026-12-05 cursor-free capture through a mirror window (plan 2026-12-05-ppt-mirror-capture.md)
   - 2026-12-11 Bridgecast's own copy of the slide show sound and its controls limited (F-018, F-019)
 
-
 ### F-024 PowerPoint fallback (never black, never desktop)
+
 - Status: windows-only
 - Area: decks / playback
 - Acceptance:
@@ -106,6 +109,7 @@
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 
 ### F-025 Edit in PowerPoint and Revert
+
 - Status: windows-only
 - Area: decks / deck menu
 - Acceptance:
@@ -128,6 +132,7 @@
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 
 ### F-026 Vector and still playback
+
 - Status: active
 - Area: decks / playback
 - Acceptance:
@@ -135,12 +140,14 @@
   - AC-026.2 Given a deck with no saved playback value, it plays as Still images (its PNGs). [none]
   - AC-026.3 The deck row chip reads "Vector", "Still images", or for a native deck "Native · Opening…", "Native · Ready" or "Native · Fallback". [none]
   - AC-026.4 Given a vector page that cannot be drawn (a broken source.pdf), the layer shows that slide's PNG poster instead, never black; the other pages stay vector. [auto: native › "a broken source.pdf shows the slide PNG (not black)"]
-  - AC-026.5 Given a page that takes more than 3000 ms to draw (PDF_PENDING_MS), the poster shows while it draws and the vector page replaces it. A zoom redraw has no time limit: the soft picture stays until the sharp one arrives or the zoom changes. [none]
-  - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache, and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
+  - AC-026.5 Given a vector page is taken, the slide's PNG is on screen at once and the drawn page replaces it in the same place and size (Fit, Fill, Stretch). Drawing starts 120 ms after the take (VECTOR_DELAY_MS), so a page passed by quickly is never drawn, and has no time limit. A zoom redraw has no time limit either: the soft picture stays until the sharp one arrives or the zoom changes. [none]
+  - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache (given up when another page is asked for), and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
   - AC-026.7 Given a PDF or any other non-PowerPoint deck, Native is never offered: only pptx decks can play native, and PDF is never Native. [none]
   - AC-026.8 Given a vector PDF page that cannot be drawn, the previous picture stays until the fallback PNG has decoded; if that PNG also fails, the previous picture stays and the operator is alerted. [auto: native › "broken PDF page with broken poster keeps the previous picture (no black frame)"]
-- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/shared/playback.ts
+  - AC-026.9 Given any still deck, each window showing Program keeps decoded ahead the slide on air, three in the direction of travel, one behind and the first slide of the next and previous deck (at most 32 megapixels, about 128 MB per window). [none]
+- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
 - Tests:
+  - src/renderer/src/warm.test.ts
   - src/shared/playback.test.ts
   - src/renderer/src/pdf-render.test.ts
   - src/renderer/src/components/pdf-page.test.ts
@@ -152,8 +159,10 @@
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 - Changed:
   - 2026-12-23: a slow page no longer stays on its poster, and a slow zoom redraw is no longer dropped (owner feedback: soft PDF when zoomed).
+  - 2026-12-23: a take shows the slide's PNG at once and the vector page replaces it; neighbour slides are decoded ahead (owner: the picture came late after Next).
 
 ### F-027 PowerPoint on macOS
+
 - Status: active
 - Area: decks / macOS
 - Acceptance:
@@ -175,6 +184,7 @@
   - 2026-11-26 PowerPoint export and Native playback on macOS added
 
 ### F-028 PowerPoint decks on Linux (LibreOffice)
+
 - Status: active
 - Area: decks / Linux
 - Acceptance:
@@ -194,6 +204,7 @@
 - Spec: docs/superpowers/specs/2026-10-27-libreoffice-linux-design.md
 
 ### F-029 Video slides and video files
+
 - Status: active
 - Area: decks / video
 - Acceptance:
@@ -207,7 +218,7 @@
   - AC-029.8 Given a media deck is on air, the operator shows the MediaBar (play/pause, restart, time, seek, loop) and the output <video> has no controls; another video deck keeps it, a non-media deck or Off air removes it. [auto-blocked: #14]
   - AC-029.9 Given the MediaBar, Play resumes every output, a seek moves them to the same position, ArrowRight on the seek slider moves 1 s, and Loop keeps the video looping. [auto-blocked: #14]
   - AC-029.10 Given a video slide on air, changing the deck or master volume changes the output gain (deck 50 × master 50 gives 0.25) without replaying the video: the same <video> and take stay. [auto: smoke › "deck 50 x master 50: output gain 0.25"]
-  - AC-029.11 Given a video that is not ready, it is never shown: after 3000 ms the poster shows and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
+  - AC-029.11 Given a taken video that has no frame after 150 ms, its still (the poster) is on screen until the video plays over it; after 3000 ms without a frame the video is given up, the poster stays and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
   - AC-029.12 Given rapid Next over a video slide, it is never shown (the superseded video is paused and removed). [auto: smoke › "rapid Next over a video slide never shows it ("]
   - AC-029.13 Given a Fade from one video slide to another, no black frame appears. [auto: smoke › "fade video to video never shows black ("]
   - AC-029.14 Given a video slide whose MP4 is missing, its poster shows. [auto: smoke › "missing MP4 shows the poster ("]
@@ -225,8 +236,10 @@
 - Spec: docs/superpowers/specs/2026-10-09-video-slides-design.md
 - Changed:
   - 2026-11-17 direct video file import (spec 2026-11-17-video-file-import-design.md)
+  - 2026-12-23 a slow video shows its still at once instead of keeping the previous slide (AC-029.11; owner: every take shows the right slide at once).
 
 ### F-030 Image slides
+
 - Status: active
 - Area: decks / import
 - Acceptance:
@@ -244,6 +257,7 @@
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 
 ### F-038 Deck menu, rename and order
+
 - Status: active
 - Area: operator / Decks panel
 - Acceptance:

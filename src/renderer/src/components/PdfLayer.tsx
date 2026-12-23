@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeckFit } from '../../../shared/canvas'
 import type { Zoom } from '../../../shared/zoom'
-import { decodeLayerImage, showPdfPage, showPdfZoomTile } from './pdf-page'
+import { decodeLayerImage, showPdfPage, showPdfZoomTile, VECTOR_DELAY_MS } from './pdf-page'
 import {
   acquirePdf,
   dropPdfPage,
   freePdfCanvas,
+  pdfPageDrawn,
   releasePdf,
   renderPdfPage,
   renderPdfZoomTile,
@@ -19,12 +20,14 @@ interface Props {
   url: string
   /** 1-based page of the document. */
   page: number
-  /** The slide's PNG, shown instead when pdf.js cannot draw the page. */
+  /** The slide's PNG: on screen until the page is drawn, and instead of a page that cannot be. */
   poster: string
   fit: DeckFit
+  /** Extra attributes for the PNG (the output's paint mark). */
+  imgAttrs?: Record<string, string>
   /** Active zoom on this surface (absent or 1x on unzoomed outputs like OMT/NDI). */
   zoom?: Zoom
-  /** The page is drawn (or the poster has decoded): the layer can go on screen. */
+  /** The poster has decoded (or the page is drawn): the layer can go on screen. */
   onReady: () => void
   /** Both the PDF draw and its poster fallback failed: keep the previous picture. */
   onError?: (why: unknown) => void
@@ -32,13 +35,14 @@ interface Props {
 
 /**
  * One page of a deck's source.pdf, vector-drawn into a canvas sized for this layer's box
- * at the device pixel ratio. The document is loaded once per deck and shared by the
- * layers (and released with the last one). After drawing, the next page is rendered
- * ahead into the document's cache, so the next layer is ready at once. While zoomed, a
- * second tile canvas overlays only the visible region at native stage resolution once
- * movement settles; the 1x base canvas stays underneath so a slow or failed redraw never
- * flashes or goes black. A page that cannot be drawn shows the PNG poster and logs the
- * error; the other pages stay vector. A page that is only slow shows the poster until drawn.
+ * at the device pixel ratio. The slide's PNG covers the canvas until the page is drawn, so
+ * a take never waits for pdf.js; both are placed by the same object-fit, so the swap does
+ * not move the picture. The document is loaded once per deck and shared by the layers (and
+ * released with the last one). After drawing, the next page is rendered ahead into the
+ * document's cache. While zoomed, a second tile canvas overlays only the visible region at
+ * native stage resolution once movement settles; the 1x base canvas stays underneath so a
+ * slow or failed redraw never flashes or goes black. A page that cannot be drawn keeps the
+ * PNG and logs the error; the other pages stay vector.
  */
 export function PdfLayer({
   url,
@@ -47,18 +51,18 @@ export function PdfLayer({
   fit,
   zoom,
   onReady,
-  onError
+  onError,
+  imgAttrs
 }: Props): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tileCanvas = useRef<HTMLCanvasElement>(null)
   const posterRef = useRef<HTMLImageElement>(null)
-  const drawn = useRef(false)
+  const [drawn, setDrawn] = useState(false)
   const [failed, setFailed] = useState(false)
-  // Still drawing after PDF_PENDING_MS: the poster stands in until the page arrives.
-  const [slow, setSlow] = useState(false)
-  const showPoster = failed || slow
+  const showPoster = failed || !drawn
   const [posterReady, setPosterReady] = useState(false)
+  const [posterError, setPosterError] = useState<{ why: unknown } | null>(null)
   const ready = useRef(onReady)
   const errorCb = useRef(onError)
   useEffect(() => {
@@ -106,31 +110,28 @@ export function PdfLayer({
     return showPdfPage(
       {
         render: () => renderPdfPage(entry, page, size, fit, dpr),
-        redraw: drawn.current,
+        // A drawn page (render ahead, resize) goes up at once.
+        delayMs: pdfPageDrawn(entry, page, size, fit, dpr) ? 0 : VECTOR_DELAY_MS,
         onDrawn: (src) => {
           const dst = canvas.current
           if (!dst) return
           dst.width = src.width
           dst.height = src.height
           dst.getContext('2d')?.drawImage(src, 0, 0)
-          drawn.current = true
+          setDrawn(true)
           setFailed(false)
-          setSlow(false)
-          setPosterReady(false)
           // Next page ahead, off screen; a failure there surfaces when that page is shown.
           renderPdfPage(entry, page + 1, size, fit, dpr, true).catch(() => undefined)
         },
         cancel: () => dropPdfPage(entry, page, size, fit, dpr),
         onFailed: () => setFailed(true),
-        onSlow: () => setSlow(true),
         onReady: () => ready.current()
       },
       `${url} page ${page}`
     )
   }, [url, page, fit, size, failed])
 
-  // Wait for the fallback poster image to decode before showing it; if it also fails,
-  // keep any already-drawn canvas or report the error so SlideLayers keeps the last good picture.
+  // The PNG puts the layer on screen as soon as it has decoded.
   useEffect(() => {
     if (!showPoster) return
     const img = posterRef.current
@@ -143,10 +144,15 @@ export function PdfLayer({
       },
       (e) => {
         console.warn(`[pdf] ${url} page ${page} poster ${poster} could not be loaded:`, e)
-        errorCb.current?.(e)
+        setPosterError({ why: e })
       }
     )
   }, [showPoster, poster, url, page])
+
+  // Neither the page nor its PNG: keep the last good picture.
+  useEffect(() => {
+    if (failed && posterError) errorCb.current?.(posterError.why)
+  }, [failed, posterError])
 
   const clearTile = (): void => {
     const dst = tileCanvas.current
@@ -203,7 +209,7 @@ export function PdfLayer({
   }, [url, page, fit, size, showPoster, zoomScale, zoomCx, zoomCy])
 
   return (
-    <div ref={box} className="pdf-box">
+    <div ref={box} className="pdf-box" data-slide={poster}>
       {(!failed || !posterReady) && (
         <>
           <canvas ref={canvas} aria-hidden="true" />
@@ -215,6 +221,7 @@ export function PdfLayer({
           ref={posterRef}
           src={poster}
           alt=""
+          {...imgAttrs}
           draggable={false}
           // Over the canvases, which stay mounted for a late draw.
           style={{ position: 'absolute', inset: 0, opacity: posterReady ? undefined : 0 }}

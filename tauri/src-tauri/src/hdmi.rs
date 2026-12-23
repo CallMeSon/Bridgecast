@@ -290,7 +290,10 @@ impl HdmiManager {
     }
 
     pub fn operator_display_id(&self, app: &AppHandle) -> Option<i64> {
-        let displays = self.screen_displays(app);
+        self.operator_id_in(&self.screen_displays(app))
+    }
+
+    fn operator_id_in(&self, displays: &[Value]) -> Option<i64> {
         let primary_id = displays
             .iter()
             .find(|d| d.get("primary").and_then(Value::as_bool) == Some(true))
@@ -317,9 +320,13 @@ impl HdmiManager {
     }
 
     pub fn displays_for_renderer(&self, app: &AppHandle) -> Vec<Value> {
-        let ds = self.screen_displays(app);
-        let op_id = self.operator_display_id(app);
-        display_infos(&ds, op_id)
+        self.renderer_displays(|| self.screen_displays(app))
+    }
+
+    /// The display watcher calls this every 100 ms under the state lock.
+    fn renderer_displays(&self, read: impl Fn() -> Vec<Value>) -> Vec<Value> {
+        let ds = read();
+        display_infos(&ds, self.operator_id_in(&ds))
     }
 
     pub fn validate_and_resolve(&self, app: &AppHandle, input: &Value) -> Result<Value, String> {
@@ -366,7 +373,7 @@ impl HdmiManager {
     /// immediately after dropping the lock.
     pub fn plan_reconcile(&mut self, app: &AppHandle) -> ReconcileOutcome {
         let displays = self.screen_displays(app);
-        let op_id = self.operator_display_id(app);
+        let op_id = self.operator_id_in(&displays);
         let win = self.active_window(app);
         let exists = win.is_some();
         if !exists {
@@ -709,6 +716,17 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_watchers_display_list_reads_the_displays_once() {
+        let out = HdmiManager::new(json!({}), false);
+        let reads = std::cell::Cell::new(0);
+        let list = out.renderer_displays(|| {
+            reads.set(reads.get() + 1);
+            vec![json!({ "id": 7, "primary": true })]
+        });
+        assert_eq!((reads.get(), list.len()), (1, 1));
+    }
 
     #[test]
     fn quiet_rect_shifts_completely_left_of_displays() {

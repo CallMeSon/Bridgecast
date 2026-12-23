@@ -447,7 +447,8 @@ async function main() {
     )
     if (await soundTrigger.isVisible()) await win.keyboard.press('Escape')
     check(st.shown?.playback === 'vector', 'the PDF deck goes live as vector')
-    h = await waitHdmi(app, (x) => top(x).canvas === true, 'a canvas layer', 15_000)
+    // The PNG is up first; the canvas takes over once the page is drawn.
+    h = await waitHdmi(app, (x) => top(x).canvas && !top(x).poster, 'a canvas layer', 15_000)
     check(top(h).canvas && !top(h).poster, 'a vector deck renders a <canvas> layer on the output')
 
     // ---- a broken source.pdf falls back to that slide's PNG without a black frame

@@ -23,8 +23,11 @@ struct Inner {
     crashed: bool,
     ready_delay_ms: u64,
     move_delay_ms: u64,
+    slow_move_ms: u64,
     shutdown_hangs: bool,
     clicks_override: HashMap<String, Vec<i64>>,
+    /// Slides with an animation that starts by itself; true: Back never leaves them.
+    automatic: HashMap<String, (Vec<i64>, bool)>,
     live: HashSet<String>,
     max_open: usize,
     opens: Vec<(String, String, Size)>,
@@ -96,6 +99,19 @@ impl FakeEngine {
             .with(|i| i.clicks_override.insert(deck_id.to_string(), clicks));
     }
 
+    /// These slides start an animation by themselves. Like PowerPoint, Back at step 0 there
+    /// only rewinds it: step -1, same slide, until the next call. Back while at -1 leaves.
+    /// `stuck`: it never leaves.
+    pub fn set_automatic(&self, deck_id: &str, indexes: Vec<i64>, stuck: bool) {
+        self.shared
+            .with(|i| i.automatic.insert(deck_id.to_string(), (indexes, stuck)));
+    }
+
+    /// The show moves by itself (auto advance, After Previous, a click in the window).
+    pub fn report(&self, deck_id: &str, index: i64, step: i64) {
+        self.shared.emit(position(deck_id, index, step, 0));
+    }
+
     pub fn emit_error(&self, deck_id: Option<String>, message: &str) {
         self.shared.emit(EngineEvent::Error {
             deck_id,
@@ -117,6 +133,11 @@ impl FakeEngine {
     /// thread after the reply, like the helper's reader thread delivers it.
     pub fn delay_moves(&self, ms: u64) {
         self.shared.with(|i| i.move_delay_ms = ms);
+    }
+
+    /// A move takes this long; its report still precedes the reply, like `ppt-bridge`.
+    pub fn slow_moves(&self, ms: u64) {
+        self.shared.with(|i| i.slow_move_ms = ms);
     }
 
     /// `(deckId, file, width, height)` of every open so far.
@@ -141,11 +162,22 @@ impl FakeEngine {
     }
 }
 
+fn position(deck_id: &str, index: i64, step: i64, clicks: i64) -> EngineEvent {
+    EngineEvent::Position(EnginePosition {
+        deck_id: deck_id.to_string(),
+        index,
+        step,
+        clicks,
+    })
+}
+
 struct FakeSession {
     deck_id: String,
     window_id: String,
     shared: Arc<Shared>,
     pos: Mutex<(i64, i64)>,
+    /// Like the helper: only a changed position is reported.
+    last: Mutex<Option<(i64, i64, i64)>>,
 }
 
 impl FakeSession {
@@ -188,15 +220,18 @@ impl FakeSession {
         if ok { Ok(()) } else { Err("session closed".into()) }
     }
 
+    fn changed(&self, at: (i64, i64, i64)) -> bool {
+        let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        last.replace(at) != Some(at)
+    }
+
     fn emit(&self, slides: &[Value]) {
         let (index, step) = *self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let clicks = self.clicks(slides, index);
-        let ev = EngineEvent::Position(EnginePosition {
-            deck_id: self.deck_id.clone(),
-            index,
-            step,
-            clicks,
-        });
+        if !self.changed((index, step, clicks)) {
+            return;
+        }
+        let ev = position(&self.deck_id, index, step, clicks);
         if self.shared.with(|i| i.move_delay_ms) > 0 {
             let shared = self.shared.clone();
             std::thread::spawn(move || {
@@ -208,8 +243,29 @@ impl FakeSession {
         }
     }
 
+    /// Back on a slide with an automatic animation: true when it only rewound it. The helper
+    /// writes that report before its reply, so it is delivered on this thread.
+    fn rewind(&self) -> bool {
+        let auto = self.shared.with(|i| i.automatic.get(&self.deck_id).cloned());
+        let Some((indexes, stuck)) = auto else {
+            return false;
+        };
+        let at = {
+            let mut p = self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !indexes.contains(&p.0) || !(p.1 == 0 || (stuck && p.1 == -1)) {
+                return false;
+            }
+            p.1 = -1;
+            p.0
+        };
+        if self.changed((at, -1, 0)) {
+            self.shared.emit(position(&self.deck_id, at, -1, 0));
+        }
+        true
+    }
+
     fn move_wait(&self) {
-        let ms = self.shared.with(|i| i.move_delay_ms);
+        let ms = self.shared.with(|i| i.move_delay_ms.max(i.slow_move_ms));
         if ms > 0 {
             std::thread::sleep(Duration::from_millis(ms));
         }
@@ -251,6 +307,9 @@ impl EngineSession for FakeSession {
     fn prev(&self) -> Result<(), String> {
         self.guard(format!("prev:{}", self.deck_id))?;
         self.move_wait();
+        if self.rewind() {
+            return Ok(());
+        }
         let slides = self.slides();
         {
             let mut p = self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -329,6 +388,7 @@ impl SlideShowEngine for FakeEngine {
             window_id: fake_window_id(deck_id),
             shared: self.shared.clone(),
             pos: Mutex::new((0, 0)),
+            last: Mutex::new(None),
         }))
     }
 

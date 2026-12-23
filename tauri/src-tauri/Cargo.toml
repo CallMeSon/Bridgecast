@@ -1,6 +1,6 @@
 [package]
 name = "bridgecast-tauri"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 publish = false
 description = "Bridgecast on Tauri 2 with a Rust core (migration in progress; Electron stays the product)"

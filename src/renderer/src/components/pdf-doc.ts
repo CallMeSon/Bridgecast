@@ -101,6 +101,8 @@ export function renderPdfPage(
   ahead = false
 ): Promise<HTMLCanvasElement> {
   const key = pageKey(page, stage, fit, dpr)
+  // Someone wants this page now: a render ahead of any other page is in its way.
+  if (!ahead) dropAhead(e, key)
   const hit = e.pages.get(key)
   if (hit) {
     if (!ahead) hit.users++
@@ -166,6 +168,27 @@ export function renderPdfPage(
     void old?.canvas.then(freePdfCanvas, () => undefined)
   }
   return made
+}
+
+/** True when the page is drawn and can go on screen at once. */
+export function pdfPageDrawn(
+  e: PdfEntry,
+  page: number,
+  stage: { width: number; height: number },
+  fit: DeckFit,
+  dpr: number
+): boolean {
+  return e.pages.get(pageKey(page, stage, fit, dpr))?.done === true
+}
+
+/** Cancels unfinished renders nobody is waiting on, except `keep`. */
+function dropAhead(e: PdfEntry, keep: string): void {
+  for (const [key, job] of e.pages) {
+    if (key === keep || job.done || job.users > 0) continue
+    job.dropped = true
+    job.render?.cancel()
+    e.pages.delete(key)
+  }
 }
 
 /**

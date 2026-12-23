@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
-import { audienceNote, standbyCard } from './program-copy'
+import { audienceNote, standbyCard, takenPictures } from './program-copy'
 
 const deck = (n: number): DeckMeta =>
   ({ source: 'pptx', slides: Array.from({ length: n }, () => ({})) }) as unknown as DeckMeta
@@ -28,12 +28,33 @@ describe('standbyCard', () => {
     }))
 })
 
+describe('takenPictures', () => {
+  it('a video counts as on screen as its video or, once played, its poster', () =>
+    expect(takenPictures({ kind: 'video', url: 'v', poster: 'p', take: 1, fit: 'fit' })).toEqual([
+      'v',
+      'p'
+    ]))
+  it('a PDF page is its PNG; black is nothing', () => {
+    expect(takenPictures({ kind: 'pdf', url: 'd', page: 2, poster: 'p', fit: 'fit' })).toEqual([
+      'p'
+    ])
+    expect(takenPictures(null)).toEqual([])
+  })
+})
+
 describe('audienceNote', () => {
   it('web live', () => expect(audienceNote(s, 'live', true)).toBe('Audience sees the web page'))
   it('web frozen', () =>
     expect(audienceNote(s, 'frozen', true)).toBe('Audience sees the web page, held'))
   it('slide live is unchanged', () =>
     expect(audienceNote(s, 'live', false)).toBe('Audience sees slide 3'))
+  it('a take whose picture is not up yet names the slide still on screen', () => {
+    expect(audienceNote(s, 'live', false, { index: 1, late: false })).toBe('Audience sees slide 2')
+    expect(audienceNote(s, 'live', false, { index: 1, late: true })).toBe(
+      'Audience sees slide 2; slide 3 is loading'
+    )
+    expect(audienceNote(s, 'live', false, { index: null, late: false })).toBe('Slide 3 is loading')
+  })
   it('black ignores isWeb', () =>
     expect(audienceNote(s, 'black', true)).toBe('Audience sees black'))
 })

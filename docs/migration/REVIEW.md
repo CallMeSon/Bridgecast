@@ -1,21 +1,35 @@
-# Tauri on Windows: for the owner's review (23 December 2026)
+# Tauri on Windows: for the owner's review (24 December 2026)
 
 Nothing is merged. #157 to the PR that adds this file are open and stacked (order in `HANDOFF.md`).
 The Electron app is unchanged and stays the shipping product.
 
 ## The build to try
 
-- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.2_x64-setup.exe`
-- Size: 9,537,004 bytes
-- SHA-256: `8c3e7ff79d0e30a84b2399c869f1134cb7eea25be111c66c2fd5b7ca814a5301`
-- Built from `40b829b9` on `chore/tauri-0.1.2` (later commits change documents only). It was **not
+- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.3_x64-setup.exe`
+- Size: 9,536,488 bytes
+- SHA-256: `000bd6e084fd65e3b98c692c4bba23474a174d33a0603418c3435e99862918de`
+- Built from `f7b31108` on `chore/tauri-0.1.3` (later commits change documents only). It was **not
   installed or started**.
-- It has everything: the first round of your feedback (#178, #179) and the fixes for the findings of
-  the independent review (#180 to #184: close and unplug, Freeze and HOLD, imports, web input, sound
-  to the network, the web helper, the copy from Electron, display identity).
-- The earlier installers, 0.1.0 and 0.1.1, are still next to it.
+- New since 0.1.2:
+  - A take shows the right slide at once on a heavy deck, and "Audience sees slide N" waits for
+    that picture (#193).
+  - PowerPoint: Back works when the show cannot leave a slide, and a press while PowerPoint is
+    still moving is not undone (#188, #194).
+  - A damaged event list is never overwritten by the copy from Electron, one failed display query
+    keeps the output where it is, and one web page that cannot reopen no longer stops the others
+    (#194).
+- The compact deck menu is not in it.
+- The earlier installers, 0.1.0 to 0.1.2, are still next to it.
 - Unsigned. It installs next to Electron Bridgecast and uses its own folder, `%APPDATA%\bridgecast-tauri`.
 - It contains `libomt.dll` and `libvmx.dll` copied from the installed Electron app.
+
+### Known problems
+
+- **The app can stop answering** under heavy load (#196). The windows keep the last picture, and
+  only a restart helps. It was seen in automated tests only, and 0.1.2 does it too.
+- A deck of very large pictures (4K, 25 MB each, made for the test) is still late in this app when
+  you click quickly: up to 2.6 s behind after ten quick presses. The 140 MB PDF is not (at most
+  0.3 s).
 
 To bring your events over once: close both apps, then start `bridgecast-tauri.exe
 --copy-from-electron` from the install folder. A message box says the copy is running; leave both

@@ -151,6 +151,32 @@ describe('pdf-doc', () => {
     releasePdf(e)
   })
 
+  it('asking for a page gives up a render ahead of any other page', async () => {
+    const cancel = vi.fn()
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 20,
+        getPage: () =>
+          Promise.resolve({
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: () => ({ promise: new Promise<void>(() => undefined), cancel }),
+            cleanup: vi.fn()
+          })
+      })
+    }))
+    const e = acquirePdf('slide://g/source.pdf')
+    void renderPdfPage(e, 2, stage, 'fit', 1, true)
+    await flushPromises()
+    void renderPdfPage(e, 7, stage, 'fit', 1)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(e.pages.size).toBe(1)
+    releasePdf(e)
+  })
+
   it('renderPdfZoomTile draws only the visible tile, preserves 1x page cache, and cancels cleanly', async () => {
     const renderSpy = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }))
     const fillRect = vi.fn()
