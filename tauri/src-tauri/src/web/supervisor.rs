@@ -38,6 +38,8 @@ struct OpenPage {
     options: OpenOptions,
     /// Last address asked for (a navigate updates it, so a restart reopens there).
     url: String,
+    /// A new helper refused to open it, so it does not have the page.
+    missing: bool,
 }
 
 struct Live {
@@ -280,13 +282,44 @@ impl Inner {
             })
             .unwrap_or_default();
         for (id, o) in pages {
-            if engine.open(&id, &o).is_err() {
+            let opened = engine.open(&id, &o).is_ok();
+            if !opened && (!engine.running() || engine.ping().is_err()) {
                 // The new helper did not come up: Reload tries again.
                 self.give_up();
                 break;
             }
-            self.emit(PageEvent::Reopened(id));
+            self.set_missing(&id, !opened);
+            // A helper that still answers refused this page only; the others go on.
+            self.emit(if opened {
+                PageEvent::Reopened(id)
+            } else {
+                PageEvent::Crashed(id)
+            });
         }
+    }
+
+    fn set_missing(&self, deck_id: &str, missing: bool) {
+        if let Ok(mut p) = self.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.missing = missing;
+        }
+    }
+
+    /// Reload or a new address for a page the helper does not have: open it.
+    fn open_missing(self: &Arc<Self>, deck_id: &str) -> Option<Result<(), String>> {
+        let o = {
+            let pages = self.pages.lock().ok()?;
+            let page = pages.get(deck_id).filter(|p| p.missing)?;
+            OpenOptions {
+                url: page.url.clone(),
+                ..page.options.clone()
+            }
+        };
+        Some(self.engine().and_then(|e| e.open(deck_id, &o)).map(|_| {
+            self.set_missing(deck_id, false);
+            self.emit(PageEvent::Reopened(deck_id.to_string()));
+        }))
     }
 
     /// Stop trying and tell the app.
@@ -318,6 +351,7 @@ impl PageEngine for Supervisor {
                 OpenPage {
                     options: o.clone(),
                     url: o.url.clone(),
+                    missing: false,
                 },
             );
         }
@@ -346,6 +380,9 @@ impl PageEngine for Supervisor {
             return Ok(());
         }
         self.inner.wait_restart();
+        if let Some(done) = self.inner.open_missing(deck_id) {
+            return done;
+        }
         self.inner.engine()?.navigate(deck_id, url)
     }
 
@@ -354,6 +391,9 @@ impl PageEngine for Supervisor {
             return Ok(());
         }
         self.inner.wait_restart();
+        if let Some(done) = self.inner.open_missing(deck_id) {
+            return done;
+        }
         self.inner.engine()?.reload(deck_id)
     }
 
@@ -520,10 +560,13 @@ mod tests {
             !self.down.load(Ordering::SeqCst)
         }
         fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
-            self.opens
-                .lock()
-                .unwrap()
-                .push((deck_id.to_string(), o.url.clone()));
+            let mut opens = self.opens.lock().unwrap();
+            let first = !opens.iter().any(|(d, _)| d == deck_id);
+            opens.push((deck_id.to_string(), o.url.clone()));
+            // the second helper refuses this page once; it keeps answering
+            if deck_id == "broken" && self.id == 1 && first {
+                return Err("The web page helper refused the command.".into());
+            }
             Ok(Opened {
                 window_id: format!("{}{}", 100 + self.id, deck_id.len()),
                 audio_pipe: Some(format!("pipe-{}-{deck_id}", self.id)),
@@ -689,6 +732,31 @@ mod tests {
                 == 2
         });
         assert!(r.events.lock().unwrap().contains(&PageEvent::Exited));
+    }
+
+    #[test]
+    fn a_page_that_cannot_reopen_does_not_take_the_others_down() {
+        let r = rig(3);
+        for id in ["a", "broken", "c"] {
+            r.sup.open(id, &opts("https://a.example/")).unwrap();
+        }
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        let told = |want: PageEvent| r.events.lock().unwrap().contains(&want);
+        wait("settled", || {
+            r.sup.gave_up()
+                || ["a", "c"]
+                    .iter()
+                    .all(|d| told(PageEvent::Reopened((*d).into())))
+                    && told(PageEvent::Crashed("broken".into()))
+        });
+        assert!(!r.sup.gave_up() && r.fallbacks.load(Ordering::SeqCst) == 0);
+        // the helper does not have that page: Reload opens it instead
+        r.sup.reload("broken").unwrap();
+        assert!(told(PageEvent::Reopened("broken".into())));
+        let second = r.made.lock().unwrap()[1].clone();
+        let tries = second.opens.lock().unwrap();
+        assert_eq!(tries.iter().filter(|(d, _)| d == "broken").count(), 2);
     }
 
     #[test]
