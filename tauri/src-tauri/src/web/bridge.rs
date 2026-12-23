@@ -105,6 +105,16 @@ impl BridgeEngine {
             .ok_or_else(|| HELPER_STOPPED.to_string())
     }
 
+    /// Not waited for: a stuck page must not hold the operator's click, key or Stop.
+    fn post(&self, cmd: &str, deck_id: &str, mut args: Value) {
+        args["deckId"] = json!(deck_id);
+        if let Ok(live) = self.live()
+            && let Some(helper) = live.helper.get()
+        {
+            let _ = helper.post(cmd, args);
+        }
+    }
+
     fn call(&self, cmd: &str, deck_id: &str, mut args: Value) -> Result<(), String> {
         args["deckId"] = json!(deck_id);
         self.live()?.request(cmd, args, MOVE_TIMEOUT).map(|_| ())
@@ -356,7 +366,7 @@ impl PageEngine for BridgeEngine {
     }
 
     fn stop(&self, deck_id: &str) {
-        let _ = self.call("stop", deck_id, json!({}));
+        self.post("stop", deck_id, json!({}));
     }
 
     fn set_zoom(&self, deck_id: &str, zoom: f64) -> Result<(), String> {
@@ -372,8 +382,7 @@ impl PageEngine for BridgeEngine {
     }
 
     fn input(&self, deck_id: &str, ev: &Value) {
-        // No reply is needed (and a stuck page must not block the operator's click).
-        let _ = self.call("input", deck_id, json!({ "ev": ev }));
+        self.post("input", deck_id, json!({ "ev": ev }));
     }
 
     fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String> {
@@ -496,6 +505,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     'ping' { Send @{ id = $r.id; ok = $true; busy = $false } }
     'back' { Send @{ id = $r.id; ok = $false; code = 'nav'; message = 'There is nothing to go back to.' } }
     'crash' { Send @{ id = $r.id; ok = $true }; Send @{ event = 'crashed'; deckId = $r.deckId } }
+    'input' { Start-Sleep -Seconds 5; Send @{ id = $r.id; ok = $true } }
     default { Send @{ id = $r.id; ok = $true } }
   }
 }
@@ -623,6 +633,22 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         // A later open starts a new helper.
         assert!(r.engine.open("d1", &opts()).is_ok());
         r.engine.shutdown();
+    }
+
+    /// A busy page answers late and a hung helper stops reading: neither may hold the operator.
+    #[test]
+    fn input_waits_neither_for_an_answer_nor_for_the_helper_to_read() {
+        let r = rig("input");
+        r.engine.open("d1", &opts()).unwrap();
+        // Enough to fill the pipe of a helper that is not reading.
+        let ev = json!({ "type": "keyDown", "text": "x".repeat(16 * 1024) });
+        let start = std::time::Instant::now();
+        for _ in 0..32 {
+            r.engine.input("d1", &ev);
+        }
+        let took = start.elapsed();
+        assert!(took < Duration::from_secs(1), "input took {took:?}");
+        r.engine.kill();
     }
 
     #[test]
