@@ -52,6 +52,7 @@ import { orderItems, type OrderItem } from '../../../shared/sections'
 import { shortImportWarning } from '../../../shared/fonts'
 import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
 import { DeckSound } from './DeckSound'
+import { RemoveDeckDialog } from './RemoveDeckDialog'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
 import { webRowParts, type DeckRowTag } from './deck-row'
@@ -603,51 +604,6 @@ function RenameRow({
   )
 }
 
-/** Inline confirmation in place of the deck row (no modal). */
-function ConfirmRemove({
-  deck,
-  onConfirm,
-  onCancel
-}: {
-  deck: DeckMeta
-  onConfirm(): void
-  onCancel(): void
-}): React.JSX.Element {
-  return (
-    <div
-      className="deck confirm"
-      role="group"
-      aria-label={`Remove ${deck.name}`}
-      data-no-shortcuts
-      data-testid="confirm-remove"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          onCancel()
-        }
-      }}
-    >
-      <Tile>
-        <Trash01 size={20} aria-hidden="true" />
-      </Tile>
-      <span className="name" title={deck.name}>
-        Remove this deck?
-      </span>
-      <span className="msg">
-        {deck.name} · {countOf(deck.slides.length, 'slide')}. This cannot be undone.
-      </span>
-      <span className="actions">
-        <Button size="sm" color="primary-destructive" onClick={onConfirm}>
-          Remove
-        </Button>
-        <Button autoFocus size="sm" color="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-      </span>
-    </div>
-  )
-}
-
 /** Inline warning in place of the deck row before Edit in LibreOffice (no modal). */
 function ConfirmEdit({
   deck,
@@ -833,13 +789,16 @@ function KvBlock({
 const rowKey = (item: OrderItem): string =>
   'deck' in item ? `deck:${item.deck}` : `section:${item.section}`
 
-function focusRow(root: HTMLElement | null, key: string): void {
+function rowElement(root: HTMLElement | null, key: string): HTMLElement | null {
   const sep = key.indexOf(':')
   const attr = key.slice(0, sep) === 'deck' ? 'deckId' : 'sectionId'
   const id = key.slice(sep + 1)
-  ;[...(root?.querySelectorAll<HTMLElement>('[data-deck-id], [data-section-id]') ?? [])]
-    .find((el) => el.dataset[attr] === id)
-    ?.focus()
+  const rows = [...(root?.querySelectorAll<HTMLElement>('[data-deck-id], [data-section-id]') ?? [])]
+  return rows.find((el) => el.dataset[attr] === id) ?? null
+}
+
+function focusRow(root: HTMLElement | null, key: string): void {
+  rowElement(root, key)?.focus()
 }
 
 const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
@@ -876,6 +835,8 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [sectionMenu, setSectionMenu] = useState<SectionMenuAt | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
+  // Row (see `rowKey`) that takes focus when the Remove deck dialog closes.
+  const afterRemove = useRef('')
   const [confirmRevert, setConfirmRevert] = useState<string | null>(null)
   const [confirmEdit, setConfirmEdit] = useState<string | null>(null)
   // Whether a deck differs from its imported file, read when its menu opens.
@@ -1257,19 +1218,6 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               />
             )
           }
-          if (confirm === d.id) {
-            return (
-              <ConfirmRemove
-                key={d.id}
-                deck={d}
-                onConfirm={() => {
-                  setConfirm(null)
-                  p.onRemoveDeck(d.id)
-                }}
-                onCancel={() => setConfirm(null)}
-              />
-            )
-          }
           const chip =
             d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
           const end = d.source === 'web' ? webRowParts(tag, chip ?? 'loading') : null
@@ -1507,10 +1455,24 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           }}
           onRemove={() => {
             setConfirm(menu.deckId)
+            afterRemove.current = `deck:${menu.deckId}`
             setMenu(null)
           }}
         />
       )}
+      <RemoveDeckDialog
+        deck={(confirm !== null && deckById.get(confirm)) || null}
+        finalFocus={() => rowElement(decksRef.current, afterRemove.current)}
+        onCancel={() => setConfirm(null)}
+        onConfirm={(id) => {
+          // The row is about to go: the next one (else the previous) takes the focus.
+          const at = itemIndexOf(`deck:${id}`)
+          const near = items[at + 1] ?? items[at - 1]
+          afterRemove.current = near ? rowKey(near) : ''
+          setConfirm(null)
+          p.onRemoveDeck(id)
+        }}
+      />
       {sound && deckById.get(sound.deckId) && (
         <DeckSound
           key={sound.deckId}

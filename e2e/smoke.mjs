@@ -368,6 +368,8 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     await win.getByTestId('deck-menu').getByRole('menuitem', { name: 'Remove deck…' }).click()
     await win.getByTestId('confirm-remove').getByRole('button', { name: 'Remove' }).click()
     await folderDeck.waitFor({ state: 'detached' })
+    await win.waitForFunction(() => !!document.activeElement?.closest('[data-deck-id]'))
+    check(true, 'after Remove the focus moves to a neighbouring deck row')
     check(
       !fs.existsSync(path.join(userData, 'decks', folderDeckId)),
       'removing the folder deck deletes its PNGs and MP4s'
@@ -520,18 +522,23 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       'reordering decks does not change the output or position'
     )
 
-    // Delete the live deck: right-click → "Remove deck…" → inline confirmation.
+    // Delete the live deck: right-click → "Remove deck…" → modal question.
     await sample.click({ button: 'right' })
     await win.getByTestId('deck-menu').getByRole('menuitem', { name: 'Remove deck…' }).click()
     const confirm = win.getByTestId('confirm-remove')
     await confirm.waitFor()
     check(
-      (await confirm.textContent()).includes('Remove this deck?'),
-      'inline confirmation "Remove this deck?" (no modal)'
+      (await confirm.textContent()).includes('Remove this deck?') &&
+        (await confirm.getAttribute('role')) === 'alertdialog',
+      'Remove deck asks in a modal "Remove this deck?"'
     )
+    const onCancel = () => win.evaluate(() => document.activeElement?.textContent === 'Cancel')
+    check(await onCancel(), 'the modal starts on Cancel')
     await confirm.screenshot({ path: path.join(path.dirname(shot), 'task-9-confirm.png') })
-    await confirm.getByRole('button', { name: 'Cancel' }).click()
-    await sample.waitFor()
+    await win.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached' })
+    await win.waitForFunction(() => !!document.activeElement?.closest('[data-deck-id]'))
+    check(true, 'Escape closes the modal and the focus returns to the deck row')
     check((await tally.textContent()) === 'LIVE', 'Cancel keeps the deck and the output')
     await sample.click({ button: 'right' })
     await win.getByRole('menuitem', { name: 'Remove deck…' }).click()
@@ -2831,26 +2838,48 @@ async function canvasAndLevelsChecks(win, tally) {
     await canvasToast.innerText()
   )
   await waitOut(OUT_CANVAS, '3840x2160', 'the picked size reaches the output without a take')
-  // Custom: missing width or height keeps the hint; valid width and height apply at once.
+  // Custom: empty fields, then a pop-up asks; nothing is applied without Change canvas or Enter.
   await win.getByTestId('canvas-opt-default').click()
   await waitOut(OUT_CANVAS, '1920x1080', 'Use default returns to the machine canvas')
   await win.getByTestId('canvas-opt-custom').click()
   await win.getByTestId('canvas-custom-hint').waitFor({ timeout: 4000 })
-  await win.getByTestId('canvas-width').fill('2000')
-  await win.getByTestId('canvas-opt-custom').click()
+  const width = win.getByTestId('canvas-width')
+  const height = win.getByTestId('canvas-height')
+  const ask = win.getByTestId('canvas-custom-confirm')
+  check(
+    (await width.inputValue()) === '' &&
+      (await height.inputValue()) === '' &&
+      (await width.evaluate((e) => e === document.activeElement)),
+    'Custom size starts with empty fields and the focus in Width'
+  )
+  await width.fill('2000')
   check(
     (await win.getByTestId('canvas-custom-hint').innerText()).includes(
       'Fill in both width and height.'
-    ),
+    ) && (await ask.count()) === 0,
     'Custom keeps the hint until both width and height are filled'
   )
-  await win.getByTestId('canvas-height').fill('1000')
-  await win.getByTestId('canvas-opt-custom').click()
-  await waitOut(
-    OUT_CANVAS,
-    '2000x1000',
-    'Custom applies at once when both fields hold a valid size'
+  await height.fill('1000')
+  await ask.waitFor({ timeout: 4000 })
+  check(
+    (await ask.innerText()).includes('Change canvas to 2000×1000?') &&
+      (await height.evaluate((e) => e === document.activeElement)),
+    'a valid custom size asks in a pop-up and leaves the focus in the field'
   )
+  await win.keyboard.press('Escape')
+  await ask.waitFor({ state: 'detached' })
+  check(
+    (await width.inputValue()) === '' &&
+      (await win.getByTestId('event-canvas-dialog').count()) === 1 &&
+      (await win.evaluate(() => window.api.getSession())).state.canvas.width === 1920,
+    'Escape drops the custom size and keeps the canvas in force'
+  )
+  await win.getByTestId('canvas-opt-custom').click()
+  await width.fill('2000')
+  await height.fill('1000')
+  await ask.waitFor({ timeout: 4000 })
+  await win.getByTestId('canvas-custom-yes').click()
+  await waitOut(OUT_CANVAS, '2000x1000', 'Change canvas applies the custom size')
   await win.waitForFunction(
     () =>
       document
@@ -2859,7 +2888,22 @@ async function canvasAndLevelsChecks(win, tally) {
     null,
     { timeout: 4000 }
   )
-  check(true, 'Custom applies at once and shows the toast with the real size')
+  check(true, 'Change canvas applies the custom size and shows the toast with the real size')
+  await win.getByTestId('canvas-opt-custom').click()
+  check(
+    (await width.inputValue()) === '2000' && (await height.inputValue()) === '1000',
+    'Custom size keeps the values of the custom size in force'
+  )
+  await width.fill('1601')
+  await ask.waitFor({ timeout: 4000 })
+  check(
+    (await ask.innerText()).includes('Change canvas to 1600×1000?') &&
+      (await ask.innerText()).includes('rounded down to even numbers'),
+    'an odd custom size says how it is rounded before the confirm'
+  )
+  await width.press('Enter')
+  await waitOut(OUT_CANVAS, '1600x1000', 'Enter applies the custom size')
+  check((await width.inputValue()) === '1600', 'Enter does the same as Change canvas')
   await win.keyboard.press('Escape')
   await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
   // Header Canvas chip on a new 1920x1080 event at STANDBY: picking 4K updates Program and

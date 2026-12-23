@@ -105,11 +105,17 @@ There is no solid LIVE pill in the console or the Components page; LIVE is the b
 - Selected and active states always use the accent colour. One exception: in the Decks panel the
   accent marks the deck on air; the previewed deck row or card is neutral (`bg-tertiary`, neutral
   bar or ring) with the PREVIEW chip.
+- Second exception (owner, 2026-12-23): the segmented switch (`Segmented`: Live / Preview,
+  Transition, Fit) is neutral, the "raised key": a sunken track (`bg-tertiary` light, `bg-primary`
+  dark) and the chosen segment on `bg-primary` / `bg-quaternary` with a 1 px soft edge
+  (`neutral-400` light, `neutral-600` dark; `neutral-500` under the pointer), `shadow-xs` and
+  semibold text. Hover never has the edge: hover and on must never look the same.
+  Disabled has no key at all.
 - A different meaning is shown by a chip (a status badge), never by recolouring a control.
 - Persistent alerts reuse the one shared alert, `ui-v2/patterns/alert.tsx`. Do not add another.
 - Picture outlines have one meaning each. Solid accent: the audience sees this now. Dashed blue
   (`utility-blue-500`, as Next): not on air, including the previewed slide. A previewed slide that
-  is also on air takes the solid accent. Buttons, switches and tabs keep the accent.
+  is also on air takes the solid accent. Buttons, switches and tabs keep the accent (the segmented switch above excepted).
 
 ## Density
 
