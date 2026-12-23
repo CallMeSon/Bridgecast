@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Zoom } from '../../../shared/zoom'
 import type { OutputMedia } from '../model'
 import type { OutputAudio } from '../output-audio'
-import { layerFor, type LayerSpec } from './layers'
+import { layerFor, stillOf, type LayerSpec } from './layers'
 import {
   FADE_MS,
   hasReadyLayer,
@@ -89,6 +89,9 @@ const streamCb =
  */
 export const PENDING_VIDEO_MS = 3000
 
+/** A video with no frame after this long shows its still until it has one. */
+const STANDIN_VIDEO_MS = 150
+
 /** Longest wait for a revealed video's first frame on screen before the layers under it go. */
 const FIRST_FRAME_MS = 500
 
@@ -124,6 +127,7 @@ function stop(v: HTMLVideoElement): void {
   v.onerror = null
   v.pause()
   v.removeAttribute('src')
+  v.style.position = ''
   v.load()
 }
 
@@ -174,10 +178,14 @@ export function SlideLayers({
   })
   /** Pending-timeout of each video layer that is not yet revealed. */
   const pendingTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  const standinTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  /** Stills under videos that have not presented a frame yet. */
+  const stills = useRef(new Map<number, HTMLImageElement>())
   const clearPending = useCallback((key: number) => {
-    const t = pendingTimers.current.get(key)
-    if (t !== undefined) clearTimeout(t)
-    pendingTimers.current.delete(key)
+    for (const timers of [pendingTimers.current, standinTimers.current]) {
+      clearTimeout(timers.get(key))
+      timers.delete(key)
+    }
   }, [])
   /** Takes this window has put on screen as video. */
   const played = useRef(new Set<number>())
@@ -198,6 +206,7 @@ export function SlideLayers({
     alive.current = true
     const vids = videos.current
     const loading = pendingTimers.current
+    const standins = standinTimers.current
     const cancels = decodeCancels.current
     return () => {
       alive.current = false
@@ -207,6 +216,8 @@ export function SlideLayers({
       }
       loading.forEach(clearTimeout)
       loading.clear()
+      standins.forEach(clearTimeout)
+      standins.clear()
       cancels.forEach((cancel) => cancel())
       cancels.clear()
       vids.forEach((v) => release(v, audioRef.current))
@@ -238,6 +249,7 @@ export function SlideLayers({
           decodeCancels.current.delete(key)
         }
         syncStates.current.delete(key)
+        stills.current.delete(key)
         clearPending(key)
       }
     },
@@ -314,6 +326,9 @@ export function SlideLayers({
           // A video layer is see-through (CSS) until its first frame is on screen,
           // so the slide underneath stays visible until then, never a black frame.
           void framePresented(v).then(() => {
+            // The video covers it now; a letterbox must not show the still around it.
+            stills.current.get(layer.key)?.remove()
+            stills.current.delete(layer.key)
             if (alive.current)
               applyRef.current({ type: 'presented', key: layer.key, now: Date.now() })
           })
@@ -372,7 +387,33 @@ export function SlideLayers({
     videos.current.forEach((v) => route(v, sink))
   }, [sink, route])
 
-  /** Starts the pending timeout of a video layer that is not revealed yet (once). */
+  /**
+   * Puts the video's still under it and reveals the layer: an <img> already decoded, so it paints
+   * with the reveal (the element's own `poster` may come later than the old slide goes).
+   */
+  const standIn = (key: number, spec: LayerSpec, now: number): void => {
+    const src = stillOf(spec, now)
+    if (!src) return
+    const img = document.createElement('img') // main-window-only: adopted by the layer's document
+    img.src = src
+    img.style.position = 'absolute'
+    img.style.inset = '0'
+    void img.decode().then(
+      () => {
+        const v = videos.current.get(key)
+        const l = revealState.current.layers.find((x) => x.key === key)
+        if (!alive.current || !v?.parentElement || !l || l.ready || l.failed) return
+        // Positioned after the still, so the video paints over it.
+        v.style.position = 'relative'
+        v.parentElement.insertBefore(img, v)
+        stills.current.set(key, img)
+        applyRef.current({ type: 'standin', key, now: Date.now() })
+      },
+      () => undefined
+    )
+  }
+
+  /** Starts the pending timeouts of a video layer that is not revealed yet (once). */
   const armPending = (key: number): void => {
     const l = revealState.current.layers.find((x) => x.key === key)
     if (!l || l.ready || l.failed || pendingTimers.current.has(key)) return
@@ -383,6 +424,12 @@ export function SlideLayers({
         failVideo(key, `no first frame within ${PENDING_VIDEO_MS} ms`)
       }, PENDING_VIDEO_MS)
     )
+    const spec = l.spec
+    if (spec)
+      standinTimers.current.set(
+        key,
+        setTimeout(() => standIn(key, spec, Date.now()), STANDIN_VIDEO_MS)
+      )
   }
 
   /**
@@ -463,6 +510,7 @@ export function SlideLayers({
               poster={l.spec.poster ?? l.spec.url}
               fit={l.spec.fit}
               zoom={zoom}
+              imgAttrs={imgAttrs?.(l.key, l.spec.poster ?? l.spec.url)}
               onReady={() => apply({ type: 'ready', key: l.key, now: Date.now() })}
               onError={(e) => failLoad(l.key, e)}
             />

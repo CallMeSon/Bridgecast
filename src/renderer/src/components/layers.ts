@@ -1,5 +1,5 @@
 import type { DeckFit } from '../../../shared/canvas'
-import type { MediaClock } from '../../../shared/media'
+import { mediaPosition, type MediaClock } from '../../../shared/media'
 import type { OutputMedia } from '../model'
 import type { StreamSourceKind } from '../stream'
 
@@ -20,6 +20,15 @@ export interface LayerSpec {
   clock?: MediaClock
   /** How the media fills the stage; changing it never makes a new layer (not part of `id`). */
   fit: DeckFit
+}
+
+/**
+ * The picture that may stand in while a video layer loads: its poster, a frame near the start, so
+ * only for a video that starts there (the same second `syncMedia` does not seek).
+ */
+export function stillOf(spec: LayerSpec, now: number): string | null {
+  if (spec.clock && mediaPosition(spec.clock, now) >= 1) return null
+  return spec.poster ?? null
 }
 
 /**

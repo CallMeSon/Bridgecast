@@ -2016,8 +2016,12 @@ pub fn run() {
                 _ => {}
             }
         })
-        .register_uri_scheme_protocol("slide", move |_ctx, request| {
-            protocol::handle_slide_request(&media_root_slide, request)
+        // Off the main thread: a video or a large PDF read there holds up every window.
+        .register_asynchronous_uri_scheme_protocol("slide", move |_ctx, request, responder| {
+            let root = media_root_slide.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(protocol::handle_slide_request(&root, request));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             popout_closed,
@@ -2147,7 +2151,11 @@ pub fn run() {
             app.manage(net_handle.clone());
             net_handle.start();
 
-            let clicker_handle = clicker::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            let clicker_handle = clicker::output::spawn(
+                app.handle(),
+                &state_for_setup,
+                debug_dump || std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1"),
+            );
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.clicker = Some(clicker_handle.clone());
             }

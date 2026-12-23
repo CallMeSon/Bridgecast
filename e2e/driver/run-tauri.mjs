@@ -24,6 +24,7 @@ const root = path.resolve(__dirname, '../..')
 export const MOVED_SUITES = [
   'smoke',
   'preview',
+  'slide-latency',
   'settings',
   'new-event',
   'file-paths',

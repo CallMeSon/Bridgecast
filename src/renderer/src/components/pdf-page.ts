@@ -1,5 +1,8 @@
-/** Longest a page may take to draw before the layer shows its poster while it waits. */
-export const PDF_PENDING_MS = 3000
+/**
+ * A page not yet drawn waits this long before pdf.js starts: the PNG is already on screen, and
+ * quick clicking then never starts drawings nobody will see.
+ */
+export const VECTOR_DELAY_MS = 120
 
 /**
  * Zoom redraw waits this long after the last zoom/pan step so movement stays smooth: longer than
@@ -11,17 +14,12 @@ export interface PdfPageHooks {
   /** Draws the page (and renders the next one ahead). */
   render: () => Promise<HTMLCanvasElement>
   onDrawn: (src: HTMLCanvasElement) => void
-  /** The page cannot be drawn: caller loads the poster before calling onReady. */
+  /** The page cannot be drawn: the caller keeps the PNG. */
   onFailed: (why: unknown) => void
-  /** The draw is slow: show the poster meanwhile. `onDrawn` still follows. */
-  onSlow: () => void
   /** Fires once, when the page is drawn. */
   onReady: () => void
-  /**
-   * True when this page is already drawn on screen (resize or fit change): keep that picture
-   * while the redraw runs, never show the poster for slowness, and only fail on error.
-   */
-  redraw?: boolean
+  /** Wait before drawing; a cancel in that time starts nothing. */
+  delayMs?: number
   /** The draw is no longer wanted before it finished (the layer went away or resized). */
   cancel?: () => void
   log?: (msg: string, why?: unknown) => void
@@ -54,36 +52,30 @@ export function decodeLayerImage(
 export function showPdfPage(h: PdfPageHooks, label: string): () => void {
   const log = h.log ?? ((m, w) => console.error(m, w))
   let live = true
-  let settled = false
-  let done = false
-  const slow = h.redraw
-    ? undefined
-    : setTimeout(() => {
-        if (!live || done) return
-        log(`[pdf] ${label} took over ${PDF_PENDING_MS} ms, showing its poster while it draws`)
-        h.onSlow()
-      }, PDF_PENDING_MS)
-  h.render()
-    .then((src) => {
-      if (!live || done) return
-      done = true
-      h.onDrawn(src)
-      h.onReady()
-    })
-    .catch((e: unknown) => {
-      if (!live || done) return
-      done = true
-      log(`[pdf] ${label} could not be drawn, showing its poster:`, e)
-      h.onFailed(e)
-    })
-    .finally(() => {
-      settled = true
-      clearTimeout(slow)
-    })
+  let drawing = false
+  const draw = (): void => {
+    drawing = true
+    h.render()
+      .then((src) => {
+        if (!live) return
+        h.onDrawn(src)
+        h.onReady()
+      })
+      .catch((e: unknown) => {
+        if (!live) return
+        log(`[pdf] ${label} could not be drawn, showing its poster:`, e)
+        h.onFailed(e)
+      })
+      .finally(() => {
+        drawing = false
+      })
+  }
+  const wait = h.delayMs ? setTimeout(draw, h.delayMs) : undefined
+  if (wait === undefined) draw()
   return () => {
-    if (live && !settled) h.cancel?.()
+    clearTimeout(wait)
+    if (live && drawing) h.cancel?.()
     live = false
-    clearTimeout(slow)
   }
 }
 

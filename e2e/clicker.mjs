@@ -84,6 +84,12 @@ try {
     st.enabled && (st.active || st.failed.length > 0),
     `blurred: keys are claimed or reported as failed (${JSON.stringify(st)})`
   )
+  if (app.raw?.evaluate) {
+    const real = await app.raw.evaluate(({ globalShortcut }) =>
+      globalShortcut.isRegistered('PageDown')
+    )
+    check(real === false, 'a test run claims no real system key')
+  }
   if (st.active) {
     const before = await index()
     check(await press('PageDown'), 'blurred: PageDown handler exists')

@@ -2352,18 +2352,24 @@ async function videoChecks(win, tally) {
   await waitPos('03 / 05')
   await win.waitForTimeout(400)
   const held3 = await hdmiJs(
-    `[...document.querySelectorAll('.output-layer')].map((l) => [l.dataset.state, l.querySelector('video,img')?.getAttribute('src')])`
+    `[...document.querySelectorAll('.output-layer')].map((l) => {
+      const v = l.querySelector('video')
+      const i = l.querySelector('img')
+      return [l.dataset.state, v?.getAttribute('src') ?? '', i?.complete && i.naturalWidth > 0 ? i.getAttribute('src') : '', !!v?.paused]
+    })`
   )
-  const stillBlue = await dumpFrame([[960, 540]])
   check(
-    held3.some(([st, src]) => st === 'pending' && src?.endsWith('/003.mp4')) &&
-      near(stillBlue.px[0], BLUE),
-    `slide 3's video is held pending, slide 2 stays on the output (${JSON.stringify(held3)})`
+    held3.some(
+      ([st, video, still, paused]) =>
+        st !== 'pending' && video.endsWith('/003.mp4') && still.includes('/003.png') && paused
+    ),
+    `slide 3's video is still loading: the output shows its still, nothing plays (${JSON.stringify(held3)})`
   )
   await win.keyboard.press('ArrowRight')
   await waitPos('04 / 05')
   await waitFrame(V_SWEEP, (px) => px.some(isMagenta), 'slide 4 (magenta) after the pending one')
-  await win.waitForTimeout(200)
+  // Slide 3's still stays underneath until slide 4's video has presented its first frame.
+  await win.waitForTimeout(800)
   const hold = await hdmiJs(`(() => {
     const h = window.__hold
     h.on = false
@@ -2373,7 +2379,6 @@ async function videoChecks(win, tally) {
   })()`)
   check(
     hold.created === 1 &&
-      hold.shown === 0 &&
       hold.playing === 0 &&
       hold.removed.length === 1 &&
       (hold.removed[0].src === null

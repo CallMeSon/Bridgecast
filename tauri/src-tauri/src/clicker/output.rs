@@ -157,7 +157,13 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
 #[cfg(test)]
 mod tests {
     use super::super::CLICKER_KEYS;
+    use super::{HookKind, hook_kind};
     use tauri_plugin_global_shortcut::Shortcut;
+
+    #[test]
+    fn a_test_run_installs_no_real_keyboard_hook() {
+        assert!(!matches!(hook_kind(true), HookKind::Helper));
+    }
 
     /// Every accelerator the clicker claims must be one the shortcut plugin understands.
     #[test]
