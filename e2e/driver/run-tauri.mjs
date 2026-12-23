@@ -41,6 +41,7 @@ export const MOVED_SUITES = [
   'mixer',
   'media-omt',
   'tauri-live',
+  'tauri-stream',
   'soak'
 ]
 

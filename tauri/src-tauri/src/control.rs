@@ -427,6 +427,17 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 .unwrap_or_else(|_| json!({}));
             write_json(&mut stream, "200 OK", &payload);
         }
+        ("POST", "/e2e/stream") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+            if let (Ok(mut st), Some(id), Some(url)) = (
+                state.lock(),
+                body["deckId"].as_str(),
+                body["url"].as_str(),
+            ) {
+                st.fake_streams.insert(id.to_string(), url.to_string());
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("POST", "/e2e/fake-pptx-import") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
             if let Ok(mut st) = state.lock() {

@@ -608,6 +608,11 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/dispatch-error', { message: message ?? null })
     },
 
+    /** `web_stream` answers with this URL of MJPEG frames for the deck. */
+    async setStreamUrl(deckId, url) {
+      await ctrlJson('POST', '/e2e/stream', { deckId, url })
+    },
+
     async setFakePptxImport(config) {
       await ctrlJson('POST', '/e2e/fake-pptx-import', config ?? {})
     },

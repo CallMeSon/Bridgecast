@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { StreamLayerProps } from '../../src/renderer/src/components/StreamLayer'
@@ -13,6 +13,9 @@ import type { StreamLayerProps } from '../../src/renderer/src/components/StreamL
  * - For native PowerPoint (`source === 'desktop'`): shows the live MJPEG frame
  *   stream produced by the Rust WGC capture of `ppt-bridge.exe`'s DWM mirror
  *   window, falling back to `poster` if capture is unavailable (never black).
+ *
+ * As in Electron's StreamLayer, the layer goes on screen with its first frame, and Freeze and
+ * HOLD cover the stream with a still of the last one.
  */
 export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
   const { source, id, poster, paused, label, onReady, onFrame, onFailed } = props
@@ -20,9 +23,53 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
   const [mode, setMode] = useState<'frames' | 'page'>('page')
   const [again, setAgain] = useState(0)
   const [failed, setFailed] = useState(false)
+  /** The stream element has a picture; until then the poster is underneath. */
+  const [live, setLive] = useState(false)
+  const [still, setStill] = useState(false)
+  const stream = useRef<HTMLImageElement | null>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  /** The page asked for a new stream during a pause: it is asked for afterwards. */
+  const stale = useRef(false)
   const readyRef = useRef(false)
   const latest = useRef(props)
   latest.current = props
+
+  const ready = useCallback((): void => {
+    if (!readyRef.current) {
+      readyRef.current = true
+      latest.current.onReady()
+    }
+  }, [])
+
+  const askAgain = useCallback((): void => {
+    if (latest.current.paused) stale.current = true
+    else setAgain((n) => n + 1)
+  }, [])
+
+  const hold = (): void => {
+    const from = stream.current
+    const to = canvas.current
+    if (!from?.naturalWidth || !to) return
+    to.width = from.naturalWidth
+    to.height = from.naturalHeight
+    to.getContext('2d')?.drawImage(from, 0, 0)
+    setStill(true)
+  }
+
+  const bindStream = useCallback((el: HTMLImageElement | null): void => {
+    // Without `src` the request ends; a left one holds one of WebView2's six per host.
+    if (!el) {
+      stream.current?.removeAttribute('src')
+      setLive(false)
+    }
+    stream.current = el
+  }, [])
+
+  // A stream that gives nothing does not hold back the take for ever: its poster goes on air.
+  useEffect(() => {
+    const late = setTimeout(ready, 3000)
+    return () => clearTimeout(late)
+  }, [ready])
 
   useEffect(() => {
     readyRef.current = false
@@ -39,13 +86,10 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
         .catch(() => {
           if (!cancelled) {
             // No frame of the page yet (still opening): the poster stays, and we ask again.
-            retry = setTimeout(() => setAgain((n) => n + 1), 3000)
+            retry = setTimeout(askAgain, 3000)
             setFailed(true)
             latest.current.onFailed?.(true)
-            if (!readyRef.current) {
-              readyRef.current = true
-              latest.current.onReady()
-            }
+            ready()
           }
         })
     } else {
@@ -57,10 +101,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
           if (!cancelled) {
             setFailed(true)
             latest.current.onFailed?.(true)
-            if (!readyRef.current) {
-              readyRef.current = true
-              latest.current.onReady()
-            }
+            ready()
           }
         })
     }
@@ -68,7 +109,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
       cancelled = true
       if (retry) clearTimeout(retry)
     }
-  }, [source, id, again])
+  }, [source, id, again, ready, askAgain])
 
   // A page that became ready again (Reload, a restarted helper) has a new window: ask again.
   useEffect(() => {
@@ -76,7 +117,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     let off: (() => void) | null = null
     let alive = true
     void listen<{ deckId: string; status: string }>('web:status', (e) => {
-      if (e.payload.deckId === id && e.payload.status === 'ready') setAgain((n) => n + 1)
+      if (e.payload.deckId === id && e.payload.status === 'ready') askAgain()
     }).then((fn) => {
       if (alive) off = fn
       else fn()
@@ -85,18 +126,25 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
       alive = false
       off?.()
     }
-  }, [source, id])
+  }, [source, id, askAgain])
 
-  // Acknowledge HOLD once paused so main can proceed with Reload / Back / Forward / Navigate.
-  useEffect(() => {
-    if (paused) latest.current.onPaused?.()
+  // Acknowledge HOLD once the still covers the stream, so main can proceed with Reload / Back /
+  // Forward / Navigate. After the pause a still stays until a new stream has its picture.
+  useLayoutEffect(() => {
+    if (paused) {
+      hold()
+      latest.current.onPaused?.()
+    } else if (stale.current) {
+      stale.current = false
+      setAgain((n) => n + 1)
+    } else setStill(false)
   }, [paused])
 
-  const markReady = (): void => {
-    if (!readyRef.current) {
-      readyRef.current = true
-      onReady()
-    }
+  const onPicture = (): void => {
+    setLive(true)
+    if (!paused) setStill(false)
+    else if (!still) hold()
+    ready()
     onFrame?.()
     onFailed?.(false)
   }
@@ -106,55 +154,41 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
       className="stream-layer"
       data-source={source}
       data-paused={String(paused)}
-      data-poster={failed || !url ? 'true' : undefined}
+      data-poster={failed || !live ? 'true' : undefined}
+      data-still={still ? 'true' : undefined}
       {...(label ? { role: 'img', 'aria-label': label } : {})}
-      style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}
     >
+      {(failed || !live) && <img src={poster} alt="" draggable={false} />}
       {!failed && url && source === 'tab' && mode === 'page' && (
         <iframe
           src={url}
           title={label ?? 'Web deck'}
-          onLoad={markReady}
+          onLoad={onPicture}
           style={{
+            position: 'absolute',
+            inset: 0,
             border: 'none',
             width: '100%',
             height: '100%',
-            display: 'block',
             pointerEvents: 'none'
           }}
         />
       )}
       {!failed && url && (source === 'desktop' || (source === 'tab' && mode === 'frames')) && (
         <img
+          ref={bindStream}
           src={url}
           alt=""
           draggable={false}
-          onLoad={markReady}
+          onLoad={onPicture}
           onError={() => {
             setFailed(true)
             onFailed?.(true)
-            if (!readyRef.current) {
-              readyRef.current = true
-              onReady()
-            }
+            ready()
           }}
-          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
         />
       )}
-      {(failed || !url) && (
-        <img
-          src={poster}
-          alt=""
-          draggable={false}
-          onLoad={() => {
-            if (!readyRef.current) {
-              readyRef.current = true
-              onReady()
-            }
-          }}
-          style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-        />
-      )}
+      <canvas ref={canvas} className="stream-still" data-shown={still ? '' : undefined} />
     </div>
   )
 }
