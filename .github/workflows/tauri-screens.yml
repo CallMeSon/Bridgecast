@@ -93,8 +93,44 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: node e2e/compare-restart.mjs --out=compare-out/restart
+      # A short walk with the small fixtures: it checks the tool, not the apps' memory.
+      - name: Memory tool, short (debug Tauri build)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node e2e/compare-memory.mjs --fixtures --canvas=1920x1080 --passes=4 --opens=3 --rest=5 --out=compare-out/memory
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: compare
           path: compare-out
+
+  # A release build the test driver can attach to, for memory numbers on a real PC. Never shipped:
+  # the e2e feature adds a local control server.
+  release-e2e-binary:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-release
+          key: tauri-release-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: npm run build
+        working-directory: tauri
+      - run: cargo build --release --features e2e
+        working-directory: tauri/src-tauri
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-release-e2e
+          path: target-release/release/bridgecast-tauri.exe

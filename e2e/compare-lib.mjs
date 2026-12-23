@@ -75,6 +75,29 @@ export function slopePerHour(samples) {
   return (samples.reduce((s, p) => s + (p.seconds - mx) * (p.value - my), 0) / den) * 3600
 }
 
+/** What a process of the app is for, read from its command line. */
+export function processRole(p, rootPid) {
+  if (p.pid === rootPid) return 'app process'
+  const type = /--type=([\w-]+)/.exec(p.command ?? '')?.[1]
+  const sub = /--utility-sub-type=[\w]+\.mojom\.(\w+)/.exec(p.command ?? '')?.[1]
+  if (sub) return `utility ${sub}`
+  if (type) return type
+  return /msedgewebview2/i.test(p.name ?? '') ? 'WebView2 browser' : (p.name ?? 'unknown')
+}
+
+/**
+ * Whether a series of readings still grows at its end: the last third against the middle third, so
+ * an early climb that levels off counts as settled.
+ */
+export function trend(values) {
+  if (values.length < 3) return 'too few readings'
+  const n = Math.floor(values.length / 3)
+  const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]
+  const middle = median(values.slice(-2 * n, -n))
+  const last = median(values.slice(-n))
+  return last - middle > Math.max(15, middle * 0.03) ? 'RISING' : 'settles'
+}
+
 /** Every process on the PC with its counters (read only). Windows. */
 export function processes() {
   const query =
@@ -136,5 +159,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     ]),
     20
   )
+  assert.equal(trend([100, 300, 400, 405, 398, 402, 401, 399, 404]), 'settles')
+  assert.equal(trend([100, 130, 160, 190, 220, 250, 280, 310, 340]), 'RISING')
+  assert.equal(processRole({ pid: 1 }, 1), 'app process')
+  assert.equal(processRole({ pid: 2, command: 'x --type=gpu-process' }, 1), 'gpu-process')
+  assert.equal(
+    processRole(
+      { pid: 2, command: '--type=utility --utility-sub-type=audio.mojom.AudioService' },
+      1
+    ),
+    'utility AudioService'
+  )
+  assert.equal(processRole({ pid: 2, name: 'msedgewebview2.exe' }, 1), 'WebView2 browser')
   console.log('ok - compare-lib self-check')
 }
