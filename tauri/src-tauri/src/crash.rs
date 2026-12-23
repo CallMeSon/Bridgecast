@@ -250,24 +250,39 @@ fn recover(app: &AppHandle) {
             .env(ENV, serde_json::to_string(&handoff)?)
             .spawn()
     });
+    // The cover stays for as long as the new process needs, and through every restart after it:
+    // each process of the chain lives until the one it started is on screen or has ended.
     match started {
-        Ok(_) if waiter.wait(Duration::from_secs(30)) => {}
-        Ok(_) => log(
-            &data_root,
-            "the new process did not show its output in 30 s",
-        ),
+        Ok(child) => {
+            if !waiter.wait_or_exit(&child) {
+                log(
+                    &data_root,
+                    "the new process ended before it showed its output",
+                );
+            }
+        }
         Err(e) => log(&data_root, &format!("restart failed: {:?}", e.kind())),
     }
     // Not `app.exit`: the clean-up is done, and the windows go with the process.
     std::process::exit(0);
 }
 
+/// False only while the output window is still coming. A display that is gone or unusable also
+/// leaves the output `hidden`, and then the cover has to go: Windows moves it to another display.
+fn nothing_left_to_cover(hdmi: &Value) -> bool {
+    hdmi["state"] != "hidden"
+        || !hdmi["message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Preparing"))
+}
+
 /// In the new process: tells the old one that the output is on screen (or that there is none to
 /// show), so it takes its cover away.
-pub fn output_is_up(data_root: &Path, hdmi_status: &str) {
-    if hdmi_status == "hidden" {
+pub fn output_is_up(data_root: &Path, hdmi: &Value) {
+    if !nothing_left_to_cover(hdmi) {
         return;
     }
+    let hdmi_status = hdmi["state"].as_str().unwrap_or("off");
     let Some(ready) = READY.lock().ok().and_then(|mut r| r.take()) else {
         return;
     };
@@ -303,6 +318,21 @@ mod tests {
             allow_restart(&[870_000, 990_000, 995_000], 1_000_000),
             Some(vec![990_000, 995_000, 1_000_000])
         );
+    }
+
+    #[test]
+    fn the_cover_waits_only_for_an_output_that_is_still_coming() {
+        let preparing = json!({ "state": "hidden", "message": "Preparing HDMI output\u{2026}" });
+        assert!(!nothing_left_to_cover(&preparing));
+        for state in [
+            json!({ "state": "showing" }),
+            json!({ "state": "off" }),
+            // The chosen display is gone or unusable: no output is coming.
+            json!({ "state": "hidden" }),
+            json!({ "state": "hidden", "message": "The selected HDMI display is now the Windows main display" }),
+        ] {
+            assert!(nothing_left_to_cover(&state), "{state}");
+        }
     }
 
     #[test]

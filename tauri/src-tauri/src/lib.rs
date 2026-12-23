@@ -175,10 +175,10 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     }
     // A native show moves with the output window.
     slideshow::stage::update();
-    if let Ok((data_root, hdmi)) = state.lock().map(|st| {
-        let status = st.hdmi.status["state"].as_str().unwrap_or("off");
-        (st.data_root.clone(), status.to_string())
-    }) {
+    if let Ok((data_root, hdmi)) = state
+        .lock()
+        .map(|st| (st.data_root.clone(), st.hdmi.status.clone()))
+    {
         crash::output_is_up(&data_root, &hdmi);
     }
 }

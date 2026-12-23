@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{
-    CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForSingleObject,
+    CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, FindWindowW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
@@ -61,12 +61,14 @@ impl ReadyEvent {
         Self(unsafe { CreateEventW(None, false, false, &HSTRING::from(name)) }.ok())
     }
 
-    /// False when nothing set it in time.
-    pub fn wait(&self, limit: std::time::Duration) -> bool {
-        let millis = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
-        // SAFETY: the handle is open until this value is dropped.
-        self.0
-            .is_some_and(|event| unsafe { WaitForSingleObject(event, millis) } == WAIT_OBJECT_0)
+    /// Waits, with no time limit, until the event is set (true) or `process` has ended without
+    /// setting it (false): the caller's cover must not go while the other one is still starting.
+    pub fn wait_or_exit(&self, process: &std::process::Child) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        let Some(event) = self.0 else { return false };
+        let handles = [event, HANDLE(process.as_raw_handle())];
+        // SAFETY: both handles are open for the length of the call.
+        unsafe { WaitForMultipleObjects(&handles, false, INFINITE) == WAIT_OBJECT_0 }
     }
 }
 
@@ -145,7 +147,7 @@ pub fn while_running<T>(text: &str, work: impl FnOnce() -> T) -> T {
 
 #[cfg(test)]
 mod tests {
-    use super::{on_second_start, show_running};
+    use super::{ReadyEvent, on_second_start, set_ready, show_running};
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
@@ -161,5 +163,28 @@ mod tests {
         assert!(show_running(&folder));
         rx.recv_timeout(Duration::from_secs(5))
             .expect("asked to show");
+    }
+
+    fn quiet(program: &str, args: &[&str]) -> std::process::Child {
+        std::process::Command::new(program)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect(program)
+    }
+
+    /// The crashed process keeps its cover for as long as the new one is still starting.
+    #[test]
+    fn the_wait_ends_with_the_other_process_or_with_its_signal() {
+        let name = format!("Local\\BridgecastTauri-test-exit-{}", std::process::id());
+        let ready = ReadyEvent::new(&name);
+        let gone = quiet("cmd", &["/C", "exit"]);
+        let asked = std::time::Instant::now();
+        assert!(!ready.wait_or_exit(&gone));
+        assert!(asked.elapsed() < Duration::from_secs(10));
+        let mut running = quiet("ping", &["-n", "60", "127.0.0.1"]);
+        set_ready(&name);
+        assert!(ready.wait_or_exit(&running));
+        running.kill().expect("end ping");
     }
 }
