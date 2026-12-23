@@ -49,10 +49,9 @@ const names = Object.keys(runs)
 const rows = []
 if (names.length === 2) {
   const [e, t] = names.map((n) => runs[n].steps)
-  const seen = new Map()
   // Step names repeat (Next, then Next again): pair them by name and order.
   const keyed = (steps) => {
-    seen.clear()
+    const seen = new Map()
     return new Map(
       steps.map((s) => {
         const n = (seen.get(s.step) ?? 0) + 1
