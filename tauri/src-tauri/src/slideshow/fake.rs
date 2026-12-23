@@ -26,8 +26,8 @@ struct Inner {
     slow_move_ms: u64,
     shutdown_hangs: bool,
     clicks_override: HashMap<String, Vec<i64>>,
-    /// Slides with an animation that starts by itself, and how long a rewound one reads step -1.
-    automatic: HashMap<String, (Vec<i64>, u64)>,
+    /// Slides with an animation that starts by itself; true: Back never leaves them.
+    automatic: HashMap<String, (Vec<i64>, bool)>,
     live: HashSet<String>,
     max_open: usize,
     opens: Vec<(String, String, Size)>,
@@ -100,11 +100,11 @@ impl FakeEngine {
     }
 
     /// These slides start an animation by themselves. Like PowerPoint, Back at step 0 there
-    /// only rewinds it: step -1, same slide, and 0 again once it restarted. Back while at -1
-    /// leaves. `restart_ms` 0: it restarts before the next call, so Back never leaves.
-    pub fn set_automatic(&self, deck_id: &str, indexes: Vec<i64>, restart_ms: u64) {
+    /// only rewinds it: step -1, same slide, until the next call. Back while at -1 leaves.
+    /// `stuck`: it never leaves.
+    pub fn set_automatic(&self, deck_id: &str, indexes: Vec<i64>, stuck: bool) {
         self.shared
-            .with(|i| i.automatic.insert(deck_id.to_string(), (indexes, restart_ms)));
+            .with(|i| i.automatic.insert(deck_id.to_string(), (indexes, stuck)));
     }
 
     /// The show moves by itself (auto advance, After Previous, a click in the window).
@@ -175,7 +175,7 @@ struct FakeSession {
     deck_id: String,
     window_id: String,
     shared: Arc<Shared>,
-    pos: Arc<Mutex<(i64, i64)>>,
+    pos: Mutex<(i64, i64)>,
 }
 
 impl FakeSession {
@@ -237,37 +237,18 @@ impl FakeSession {
     /// writes that report before its reply, so it is delivered on this thread.
     fn rewind(&self) -> bool {
         let auto = self.shared.with(|i| i.automatic.get(&self.deck_id).cloned());
-        let Some((indexes, restart_ms)) = auto else {
+        let Some((indexes, stuck)) = auto else {
             return false;
         };
         let at = {
             let mut p = self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if p.1 != 0 || !indexes.contains(&p.0) {
+            if !indexes.contains(&p.0) || !(p.1 == 0 || (stuck && p.1 == -1)) {
                 return false;
             }
             p.1 = -1;
             p.0
         };
         self.shared.emit(position(&self.deck_id, at, -1, 0));
-        let (pos, shared, deck_id) = (self.pos.clone(), self.shared.clone(), self.deck_id.clone());
-        let restart = move || {
-            {
-                let mut p = pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                if *p != (at, -1) {
-                    return;
-                }
-                p.1 = 0;
-            }
-            shared.emit(position(&deck_id, at, 0, 0));
-        };
-        if restart_ms == 0 {
-            restart();
-        } else {
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(restart_ms));
-                restart();
-            });
-        }
         true
     }
 
@@ -394,7 +375,7 @@ impl SlideShowEngine for FakeEngine {
             deck_id: deck_id.to_string(),
             window_id: fake_window_id(deck_id),
             shared: self.shared.clone(),
-            pos: Arc::new(Mutex::new((0, 0))),
+            pos: Mutex::new((0, 0)),
         }))
     }
 

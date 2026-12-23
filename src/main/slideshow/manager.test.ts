@@ -499,7 +499,7 @@ describe('SlideShowManager', () => {
 
     it('goes back to the slide the show stayed on when Back cannot leave it', async () => {
       await liveAt(1, [0, 0], [])
-      engine.setAutomatic('a', [1], 0)
+      engine.setAutomatic('a', [1], true)
       await back()
       expect(label()).toBe('1:0')
       expect(prevs()).toBe(2)

@@ -53,6 +53,8 @@ switch the mode; `deck:setPlayback` refuses a mode the deck cannot use.
 - Back on a slide with an automatic animation only rewinds it in PowerPoint (step -1, same
   slide). The manager then sends `prev` once more; if the show still stays, its position wins.
   Step -1 counts as step 0 everywhere else.
+- After a jump, Back can land on a previous slide that was never shown in this show: PowerPoint
+  leaves it unbuilt (step 0), and the label follows. Building it would replay its clicks.
 - **Resume** brings the native show back once the engine is healthy again.
 - Next/Prev first step through a slide's click animations; Prev lands fully built.
 

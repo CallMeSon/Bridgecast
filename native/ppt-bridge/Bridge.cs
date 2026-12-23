@@ -636,13 +636,7 @@ namespace PptBridge
                 if (st0 >= c0 && !AnyShownAfter(s, i0 + 1)) return null;
                 v.Next();
             }
-            else if (how == "prev")
-            {
-                v.Previous();
-                // On a slide with an automatic animation this only rewinds it (click index -1). The
-                // animation restarts at once, so report before waiting: the app then asks again.
-                Emit(s);
-            }
+            else if (how == "prev") v.Previous();
             else
             {
                 if (target < 0 || target >= s.Slides) throw new BridgeException("range", "That slide does not exist in this deck.");

@@ -1172,7 +1172,7 @@ fn handle(core: &Arc<Core>, msg: Msg) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::fake::FakeEngine;
     use super::*;
     use std::sync::OnceLock;
@@ -1189,27 +1189,36 @@ mod tests {
     }
 
     /// A tiny app: the Program reducer with the engine gate, like `AppState.dispatch`.
-    struct TestApp {
+    pub(in crate::slideshow) struct TestApp {
         program: Mutex<Value>,
-        decks: Vec<Value>,
-        handle: OnceLock<SlideShowHandle>,
+        pub(in crate::slideshow) decks: Vec<Value>,
+        pub(in crate::slideshow) handle: OnceLock<SlideShowHandle>,
         dispatched: Mutex<Vec<String>>,
         /// Every label Program showed, without repeats.
-        seen: Mutex<Vec<String>>,
+        pub(in crate::slideshow) seen: Mutex<Vec<String>>,
     }
 
     impl TestApp {
-        fn go(&self, action: Value) {
+        pub(in crate::slideshow) fn new(decks: Vec<Value>) -> Self {
+            Self {
+                program: Mutex::new(crate::state::initial_program_state(false)),
+                decks,
+                handle: OnceLock::new(),
+                dispatched: Mutex::new(Vec::new()),
+                seen: Mutex::new(Vec::new()),
+            }
+        }
+        pub(in crate::slideshow) fn go(&self, action: Value) {
             self.dispatch(action);
         }
         fn program(&self) -> Value {
             lock(&self.program).clone()
         }
-        fn shown(&self) -> Value {
+        pub(in crate::slideshow) fn shown(&self) -> Value {
             self.program()["shown"].clone()
         }
         /// `index:step` on Program.
-        fn label(&self) -> String {
+        pub(in crate::slideshow) fn label(&self) -> String {
             let s = self.shown();
             format!("{}:{}", s["index"], s["step"].as_i64().unwrap_or(0))
         }
@@ -1307,13 +1316,7 @@ mod tests {
     fn rig_with(decks: Vec<Value>) -> Rig {
         let d2 = decks.clone();
         let engine = FakeEngine::new(Arc::new(move || d2.clone()));
-        let app = Arc::new(TestApp {
-            program: Mutex::new(crate::state::initial_program_state(false)),
-            decks,
-            handle: OnceLock::new(),
-            dispatched: Mutex::new(Vec::new()),
-            seen: Mutex::new(Vec::new()),
-        });
+        let app = Arc::new(TestApp::new(decks));
         let handle =
             SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), true, timing());
         let _ = app.handle.set(handle.clone());
@@ -1495,23 +1498,17 @@ mod tests {
             d["slides"][*i]["hidden"] = json!(true);
         }
         let r = rig_with(vec![d]);
-        r.engine.set_automatic("a", auto.to_vec(), 100);
+        r.engine.set_automatic("a", auto.to_vec(), false);
         go_live(&r, "a");
         r.app.go(json!({ "type": "goto", "index": index }));
-        rest(&r);
+        settle(&r);
         lock(&r.app.seen).clear();
         r
     }
 
-    /// Settled, and a rewound animation has restarted and been reported.
-    fn rest(r: &Rig) {
-        settle(r);
-        std::thread::sleep(Duration::from_millis(200));
-    }
-
     fn back(r: &Rig) {
         r.app.go(json!({ "type": "prev" }));
-        rest(r);
+        settle(r);
     }
 
     fn prevs(r: &Rig) -> usize {
@@ -1542,7 +1539,7 @@ mod tests {
     fn a_slide_with_clicks_and_an_automatic_one_goes_back_one_click_then_leaves() {
         let r = live_at(1, &[0, 1], &[1], &[]);
         r.app.go(json!({ "type": "next" }));
-        rest(&r);
+        settle(&r);
         let n = prevs(&r);
         back(&r);
         assert_eq!(r.app.label(), "1:0");
@@ -1577,7 +1574,7 @@ mod tests {
             r.app.go(json!({ "type": "prev" }));
             std::thread::sleep(Duration::from_millis(10));
         }
-        rest(&r);
+        settle(&r);
         assert_eq!(r.app.label(), "0:0", "engine {:?}", r.engine.calls());
         assert_eq!(*lock(&r.app.seen), ["2:0", "1:0", "0:0"]);
     }
@@ -1589,7 +1586,7 @@ mod tests {
         r.engine.report("a", 1, -1);
         std::thread::sleep(Duration::from_millis(50));
         r.handle.sync();
-        rest(&r);
+        settle(&r);
         assert_eq!(r.engine.calls().len(), n, "engine {:?}", r.engine.calls());
         assert_eq!(r.app.label(), "1:0");
     }
@@ -1597,7 +1594,7 @@ mod tests {
     #[test]
     fn a_back_the_show_cannot_follow_returns_the_label() {
         let r = live_at(1, &[0, 0], &[], &[]);
-        r.engine.set_automatic("a", vec![1], 0);
+        r.engine.set_automatic("a", vec![1], true);
         let n = prevs(&r);
         back(&r);
         assert_eq!(r.app.label(), "1:0", "engine {:?}", r.engine.calls());
@@ -1626,13 +1623,7 @@ mod tests {
         let decks = vec![deck("a", "native", &[1])];
         let d2 = decks.clone();
         let engine = FakeEngine::new(Arc::new(move || d2.clone()));
-        let app = Arc::new(TestApp {
-            program: Mutex::new(crate::state::initial_program_state(false)),
-            decks,
-            handle: OnceLock::new(),
-            dispatched: Mutex::new(Vec::new()),
-            seen: Mutex::new(Vec::new()),
-        });
+        let app = Arc::new(TestApp::new(decks));
         let handle = SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), false, timing());
         let _ = app.handle.set(handle.clone());
         app.go(json!({ "type": "selectDeck", "deckId": "a" }));
