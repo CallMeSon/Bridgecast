@@ -8,7 +8,7 @@ The Electron app is unchanged and stays the shipping product.
 - File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.1_x64-setup.exe`
 - Size: 9,500,856 bytes
 - SHA-256: `c08f62bacc78177cd3e62e9042637c7b86af911fc530e1fb0aa3a909bb184d49`
-- Built from `4aa7871e` (later commits change documents only). It was **not installed or started**.
+- Built from `4aa7871e` (later commits change documents and one e2e check only). It was **not installed or started**.
 - It has the first round of your feedback: #178 (spacing, Remove deck modal, custom canvas, the Live/Preview
   switch) and #179 (PDF sharpness while zooming). It does not have the later stability fixes.
 - The previous installer, `Bridgecast Tauri_0.1.0_x64-setup.exe`, is still next to it.
