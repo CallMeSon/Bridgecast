@@ -347,11 +347,14 @@
     [none]
   - AC-034.19 (Linux) Given a saved setting that differs from this session's backend, then the status says a restart is needed, unless the PC has no usable Chrome (nothing to announce then).
     [none]
+  - AC-034.20 (Windows) Given a web page on air changes several times quickly and then stops, then every output of the Rust app ends on its last picture, as for PowerPoint (AC-023.12).
+    [none]
 - Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
   - src/main/web/backend-choice.test.ts
   - src/main/web/webview2-runtime.test.ts
+  - tauri/src-tauri/src/slideshow/frames.rs
   - e2e/web-bridge.mjs › "helper killed while on air: HOLD"
   - e2e/web-bridge.mjs › "the supervisor restarted the helper"
 - Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)"

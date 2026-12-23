@@ -116,6 +116,7 @@
   - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
   - AC-016.19 Given "Send content only" is on and a 16:9 PowerPoint deck plays on a 3840×1080 canvas, then OMT and NDI send the 1920×1080 slide rectangle without black bars; when off, they send the whole 3840×1080 canvas. [auto: network › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"]
   - AC-016.20 (Windows) Given Windows does not let the Rust app capture the OMT picture for 3 seconds, then OMT is an error, "OMT could not start: Windows refused to capture the output. Turn OMT off and on." ("OMT stopped: …" once a picture was sent), never running; the last good picture is still sent, HDMI is untouched, and the error clears when the picture comes back. [none]
+  - AC-016.21 (Windows) Given Program changes several times quickly and then stops, then the Rust app sends the last picture on OMT and NDI and keeps it. [none]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
   - src/main/omt/sender.test.ts
