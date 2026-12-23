@@ -70,9 +70,12 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
 - A crash of the WebView2 browser process takes every window with it. The app starts itself again
   with the same event, deck, slide, click step, KV, Black, Freeze, zoom and video position, and says
   so on the console. While it starts, a still of the slide (or KV, or black) stays on the second
-  display, without zoom; a video shows its poster and a web page its last snapshot. A frozen web
-  frame cannot be rebuilt: the page loads again. Three restarts in two minutes are the limit: on the
-  next crash the app says what to do and ends. Each process failure is one line (time, kind, reason,
+  display, without zoom; a video shows its poster and a web page its last snapshot. That still stays
+  until the new output is up, however long the start takes. A web deck comes back on HOLD with that
+  snapshot on the output, at the address it was on; the operator presses Resume web when the page is
+  right. A held or frozen web frame cannot be rebuilt: the output shows the page's last saved
+  picture. Three restarts in two minutes are the limit: on the next crash the app says what to do
+  and ends. Each process failure is one line (time, kind, reason,
   exit code) in `crash.log` in the data folder, at most 64 KB. A normal start is off air. In
   Electron the browser process is the app itself, so there is nothing to compare.
 - Data: its own folder; web sign-ins are not shared with Electron; theme, layouts and tour state are
