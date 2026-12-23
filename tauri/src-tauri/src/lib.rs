@@ -2016,8 +2016,12 @@ pub fn run() {
                 _ => {}
             }
         })
-        .register_uri_scheme_protocol("slide", move |_ctx, request| {
-            protocol::handle_slide_request(&media_root_slide, request)
+        // Off the main thread: a video or a large PDF read there holds up every window.
+        .register_asynchronous_uri_scheme_protocol("slide", move |_ctx, request, responder| {
+            let root = media_root_slide.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(protocol::handle_slide_request(&root, request));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             popout_closed,
