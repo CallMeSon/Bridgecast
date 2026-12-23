@@ -120,6 +120,7 @@
   - src/main/omt/sender.test.ts
   - src/main/omt/frame-clock.test.ts
   - src/shared/omt.test.ts
+  - tauri/src-tauri/src/capture.rs
   - e2e/network.mjs › "OMT frames reach the sender and turn non-black after output:ready"
   - e2e/network.mjs › "after the renderer crash the sender keeps sending"
   - e2e/network.mjs › "OMT reports an error without its library"
