@@ -4,15 +4,15 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>Bridgecast — The show run sheet</title>
+    <title>Bridgecast: One console for every slide in the show</title>
     <meta
       name="description"
-      content="Bridgecast runs every deck of a live event from one operator console onto HDMI, NDI, and OMT."
+      content="Bridgecast runs PowerPoint, PDF, images, video, and web pages from one operator console onto HDMI, NDI, and OMT."
     />
     <link rel="canonical" href="https://bridgecast.gersons.my.id/" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://bridgecast.gersons.my.id/" />
-    <meta property="og:title" content="Bridgecast — From slide to screen, live" />
+    <meta property="og:title" content="Bridgecast: One console for every slide in the show" />
     <meta
       property="og:description"
       content="One operator console for PowerPoint, PDF, images, video, and web pages onto HDMI, NDI, and OMT."
@@ -50,14 +50,14 @@
     </header>
 
     <main id="main">
-      <!-- Masthead -->
+      <!-- Clear newcomer masthead -->
       <section class="masthead">
         <div class="sheet-wrap masthead-grid">
-          <h1 class="masthead-title">Bridgecast.<br />Show run sheet.</h1>
+          <h1 class="masthead-title">One console for every slide in the show.</h1>
           <div class="masthead-right">
             <p class="masthead-desc">
-              One Windows console (with Linux support and macOS Beta) that puts every event deck on
-              HDMI, NDI, and OMT — without switching between PowerPoint windows.
+              Put PowerPoint, PDF, images, video, and web pages on HDMI, NDI, and OMT from one
+              window, without switching between PowerPoint windows.
             </p>
             <div class="masthead-actions">
               <a class="btn btn-ink btn-lg" href="download.html">Download 0.6.1</a>
@@ -84,20 +84,20 @@
             <span>WHAT THE ROOM SEES</span>
           </div>
 
-          <!-- 08:45 Load in -->
+          <!-- 08:45 Load in (with first-screen real Decks close-up!) -->
           <article class="cue-row is-live-cue" data-cue-row>
             <div class="cue-time-col">
               <button type="button" class="cue-time-btn" data-cue-trigger>08:45</button>
               <span class="live-pill" data-cue-live><span class="live-dot" aria-hidden="true"></span>LIVE</span>
             </div>
             <div class="cue-action-col">
-              <h2>Bring in your files</h2>
+              <h2>Bring in every speaker’s files</h2>
               <p>
-                Drop PowerPoint files, PDFs, images, or video folders onto Decks, or add a web page.
-                Every deck enters one event library and builds still-slide fallbacks in the queue.
+                Drop PowerPoint, PDF, images, or video folders onto Decks, or add a web page. Every
+                deck stays in one event list while air stays untouched.
               </p>
               <ul class="cue-tags" aria-label="Accepted formats">
-                <li>PowerPoint (.pptx, .ppt)</li>
+                <li>PowerPoint</li>
                 <li>PDF</li>
                 <li>Images</li>
                 <li>Video</li>
@@ -105,15 +105,30 @@
               </ul>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Standby or Key visual stays untouched.</p>
-              <p>
-                Importing files never flashes the second display and never interrupts a deck
-                already on air.
-              </p>
+              <div class="pic-frame">
+                <img
+                  class="only-light"
+                  src="../assets/app/crop-decks-light-1600.webp"
+                  srcset="../assets/app/crop-decks-light-800.webp 800w, ../assets/app/crop-decks-light-1600.webp 1600w"
+                  sizes="(max-width: 960px) 100vw, 42vw"
+                  width="1600"
+                  height="900"
+                  alt="Close-up of Bridgecast light theme showing event tabs, the Decks list with five decks for Fernlight Summit, and the live opening slide."
+                />
+                <img
+                  class="only-dark"
+                  src="../assets/app/crop-decks-dark-1600.webp"
+                  srcset="../assets/app/crop-decks-dark-800.webp 800w, ../assets/app/crop-decks-dark-1600.webp 1600w"
+                  sizes="(max-width: 960px) 100vw, 42vw"
+                  width="1600"
+                  height="900"
+                  alt="Close-up of Bridgecast dark theme showing event tabs, the Decks list with five decks for Fernlight Summit, and the live opening slide."
+                />
+              </div>
             </div>
           </article>
 
-          <!-- 09:00 Doors (Sparse Pause Cue #1) -->
+          <!-- 09:00 Doors (Sparse pause cue #1) -->
           <article class="cue-row is-sparse" data-cue-row>
             <div class="cue-time-col">
               <button type="button" class="cue-time-btn" data-cue-trigger>09:00</button>
@@ -123,23 +138,28 @@
               <p class="cue-big-line">Doors open. Press K.</p>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Key visual holds the big screen.</p>
-              <p>No desktop. No PowerPoint taskbar. No black flash.</p>
+              <p class="cue-room-title">Key visual holds the room.</p>
+              <p>No desktop. No black flash.</p>
             </div>
           </article>
         </div>
 
-        <!-- Breakout Picture #1 -->
+        <!-- Breakout Picture #1: Key Visual -->
         <figure class="sheet-breakout">
-          <div class="real-media is-fullbleed" data-media-slot="sheet-console-overview">
-            <div class="slot-note">
-              <span class="slot-note-main">Real Bridgecast console — Decks, Program monitor, Info, and Key visual (16:9)</span>
-              <span class="slot-note-sub">Breaks full width across the run sheet showing the live event lined up</span>
-            </div>
+          <div class="pic-fullbleed">
+            <img
+              src="../assets/app/keyvisual-audience-1600.webp"
+              srcset="../assets/app/keyvisual-audience-800.webp 800w, ../assets/app/keyvisual-audience-1600.webp 1600w, ../assets/app/keyvisual-audience-2400.webp 2400w"
+              sizes="100vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Full-width Fernlight Summit key visual shown on the audience screen before the first speaker starts."
+            />
           </div>
           <figcaption class="sheet-wrap breakout-cap">
-            <strong>09:00 · Console and audience screen in sync.</strong>
-            <span>One Program bus drives HDMI, NDI, and OMT together.</span>
+            <strong>09:00 · Key visual on air.</strong>
+            <span>Press K between speakers; the Key visual always renders as Fit.</span>
           </figcaption>
         </figure>
 
@@ -151,18 +171,18 @@
               <span class="live-pill" data-cue-live hidden><span class="live-dot" aria-hidden="true"></span>LIVE</span>
             </div>
             <div class="cue-action-col">
-              <h2>Line up the event and set canvas size</h2>
+              <h2>Line up decks and canvas size</h2>
               <p>
-                Reorder decks by dragging or with Alt+Up/Down and group sections. Set each event to
-                Full HD (1920×1080), 2K QHD (2560×1440), 4K UHD (3840×2160), Match HDMI display, or
-                Custom up to 3840×2160 total pixels.
+                Reorder speakers by drag or Alt+Up/Down and group sections. Set Full HD (1920×1080),
+                2K QHD (2560×1440), 4K UHD (3840×2160), Match HDMI display, or a custom LED wall
+                size.
               </p>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Fitted to the projector or LED wall.</p>
+              <p class="cue-room-title">Fitted cleanly to the wall.</p>
               <p>
                 Fit, Fill, or Stretch updates live per deck. Send content only strips black bars on
-                OMT and NDI when a 16:9 PowerPoint plays on a wider canvas.
+                OMT and NDI.
               </p>
             </div>
           </article>
@@ -176,20 +196,48 @@
             <div class="cue-action-col">
               <h2>Check the next speaker in Preview</h2>
               <p>
-                Flip Decks from Live to Preview and step through another speaker’s deck privately.
-                Info shows the running show with its own Prev and Next, and Put live takes the
-                previewed slide straight to air.
+                Flip Decks to Preview and browse the next talk while the room stays on slide 1.
+                Press Put live when the speaker takes the mic.
               </p>
             </div>
             <div class="cue-room-col">
               <p class="cue-room-title">Audience output does not move.</p>
-              <p>
-                Preview shows still pictures only so videos, web pages, and PowerPoint animations
-                never fire early.
-              </p>
+              <p>Preview shows still pictures only so video and animations never trigger early.</p>
             </div>
           </article>
+        </div>
 
+        <!-- Breakout Picture #2: Preview mode close-up (omits hex filename) -->
+        <figure class="sheet-breakout">
+          <div class="pic-fullbleed">
+            <img
+              class="only-light"
+              src="../assets/app/crop-preview-light-1600.webp"
+              srcset="../assets/app/crop-preview-light-800.webp 800w, ../assets/app/crop-preview-light-1600.webp 1600w"
+              sizes="100vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Bridgecast light console in Preview mode browsing Small lights, long streets while Info shows Opening slide 1 still live on the audience screen."
+            />
+            <img
+              class="only-dark"
+              src="../assets/app/crop-preview-dark-1600.webp"
+              srcset="../assets/app/crop-preview-dark-800.webp 800w, ../assets/app/crop-preview-dark-1600.webp 1600w"
+              sizes="100vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Bridgecast dark console in Preview mode browsing Small lights, long streets while Info shows Opening slide 1 still live on the audience screen."
+            />
+          </div>
+          <figcaption class="sheet-wrap breakout-cap">
+            <strong>09:28 · Previewing Keynote while Opening stays live.</strong>
+            <span>PageDown, PageUp, clicker, Black, KV, and Freeze keep driving the live show.</span>
+          </figcaption>
+        </figure>
+
+        <div class="sheet-wrap">
           <!-- 09:30 Take -->
           <article class="cue-row" data-cue-row>
             <div class="cue-time-col">
@@ -199,60 +247,70 @@
             <div class="cue-action-col">
               <h2>Take it live: Space</h2>
               <p>
-                On Windows with PowerPoint installed, Bridgecast plays the real PowerPoint slide
-                show through a cursor-free hidden mirror — animations step one click at a time and
-                embedded video plays normally. Edit in PowerPoint works on a copy.
+                On Windows, PowerPoint plays as a real slide show through a cursor-free mirror so
+                animations and video keep working. If PowerPoint stalls, still slides take over
+                automatically.
               </p>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Keynote slide 1 cuts or fades to air.</p>
-              <p>
-                If PowerPoint stops responding, Program falls back to the slide’s still image
-                automatically and returns when PowerPoint is ready.
-              </p>
+              <p class="cue-room-title">Slide 1 cuts or fades to air.</p>
+              <p>Edit in PowerPoint works on a copy while keeping the imported file untouched.</p>
             </div>
           </article>
         </div>
 
-        <!-- Breakout Picture #2 -->
+        <!-- Breakout Picture #3: Full live console -->
         <figure class="sheet-breakout">
-          <div class="real-media is-fullbleed" data-media-slot="sheet-take-clip">
-            <div class="slot-note">
-              <span class="slot-note-main">Real clip — 09:30 Take: Space key moving slide live from console to big screen (16:9)</span>
-              <span class="slot-note-sub">Console monitor and synchronized audience screen during PowerPoint animation and Preview</span>
-            </div>
+          <div class="pic-fullbleed">
+            <img
+              class="only-light"
+              src="../assets/app/live-light-1920.webp"
+              srcset="../assets/app/live-light-960.webp 960w, ../assets/app/live-light-1920.webp 1920w"
+              sizes="100vw"
+              width="1920"
+              height="1080"
+              loading="lazy"
+              alt="Full Bridgecast light console live on Fernlight Summit with Decks, Program monitor, Slide strip, Info, and Deck settings."
+            />
+            <img
+              class="only-dark"
+              src="../assets/app/live-dark-1920.webp"
+              srcset="../assets/app/live-dark-960.webp 960w, ../assets/app/live-dark-1920.webp 1920w"
+              sizes="100vw"
+              width="1920"
+              height="1080"
+              loading="lazy"
+              alt="Full Bridgecast dark console live on Fernlight Summit with Decks, Program monitor, Slide strip, Info, and Deck settings."
+            />
           </div>
           <figcaption class="sheet-wrap breakout-cap">
-            <strong>09:30 · One press takes the next slide or animation step live.</strong>
+            <strong>09:30 · One operator window owns Program.</strong>
             <span>Zoomed PDF and static PowerPoint slides redraw sharp on HDMI.</span>
           </figcaption>
         </figure>
 
         <div class="sheet-wrap">
-          <!-- 09:42 Hold the room & Sound control -->
+          <!-- 09:42 Hold and Sound -->
           <article class="cue-row" data-cue-row>
             <div class="cue-time-col">
               <button type="button" class="cue-time-btn" data-cue-trigger>09:42</button>
               <span class="live-pill" data-cue-live hidden><span class="live-dot" aria-hidden="true"></span>LIVE</span>
             </div>
             <div class="cue-action-col">
-              <h2>Hold the room and mix sound</h2>
+              <h2>Hold the room and control sound</h2>
               <p>
-                Press F to Freeze while you jump elsewhere, K for Key visual, or B for Black (with
-                4-second Undo). Balance video and web decks up to 400% in the Audio Mixer with a
-                Master peak meter, CLIP latch, -1 dBFS limiter, and separate headphone Monitor.
+                Press F to Freeze, K for Key visual, or B for Black (with 4-second Undo). Mix video
+                and web decks up to 400% with an always-on -1 dBFS limiter and separate headphone
+                Monitor.
               </p>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Clean holds and clipped-free audio.</p>
-              <p>
-                Route sound to Local device, Network (OMT/NDI), or Both; exactly one local window
-                plays sound on the PC.
-              </p>
+              <p class="cue-room-title">Clean holds and balanced audio.</p>
+              <p>Route sound to Local device, Network (OMT/NDI), or Both.</p>
             </div>
           </article>
 
-          <!-- 10:15 Clicker in the background (Sparse Pause Cue #2) -->
+          <!-- 10:15 Clicker (Sparse pause cue #2) -->
           <article class="cue-row is-sparse" data-cue-row>
             <div class="cue-time-col">
               <button type="button" class="cue-time-btn" data-cue-trigger>10:15</button>
@@ -262,11 +320,8 @@
               <p class="cue-big-line">Speaker takes the clicker.</p>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Works even while Bridgecast is in the background.</p>
-              <p>
-                On Windows, an exclusive keyboard hook intercepts clicker keys so they never type
-                into other apps, and releases them when off air.
-              </p>
+              <p class="cue-room-title">Works even in the background.</p>
+              <p>On Windows, an exclusive hook keeps clicker keys out of other open apps.</p>
             </div>
           </article>
 
@@ -279,54 +334,58 @@
             <div class="cue-action-col">
               <h2>Send it out: HDMI, NDI, and OMT</h2>
               <p>
-                Drive a projector or LED processor fullscreen over HDMI while sending Program across
-                the LAN into vMix or OBS via NDI (Windows) and OMT at 30 or 60 fps.
+                Drive a projector or LED processor borderless fullscreen over HDMI, and feed vMix or
+                OBS over NDI (Windows) and OMT at 30 or 60 fps.
               </p>
             </div>
             <div class="cue-room-col">
-              <p class="cue-room-title">Every screen and switcher gets the same frame.</p>
-              <p>
-                HDMI refuses the operator display, never steals focus, hides in place if unplugged,
-                and restores on reconnect.
-              </p>
+              <div class="pic-frame">
+                <img
+                  class="only-light"
+                  src="../assets/app/crop-outputs-light-1600.webp"
+                  srcset="../assets/app/crop-outputs-light-800.webp 800w, ../assets/app/crop-outputs-light-1600.webp 1600w"
+                  sizes="(max-width: 960px) 100vw, 42vw"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  alt="Close-up of Bridgecast light header showing HDMI, OMT, NDI, Sound, 1920x1080 canvas, and Off air controls beside the Info panel."
+                />
+                <img
+                  class="only-dark"
+                  src="../assets/app/crop-outputs-dark-1600.webp"
+                  srcset="../assets/app/crop-outputs-dark-800.webp 800w, ../assets/app/crop-outputs-dark-1600.webp 1600w"
+                  sizes="(max-width: 960px) 100vw, 42vw"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  alt="Close-up of Bridgecast dark header showing HDMI, OMT, NDI, Sound, 1920x1080 canvas, and Off air controls beside the Info panel."
+                />
+              </div>
             </div>
           </article>
-        </div>
 
-        <!-- Breakout Picture #3 -->
-        <figure class="sheet-breakout">
-          <div class="real-media is-fullbleed" data-media-slot="sheet-outputs-mixer">
-            <div class="slot-note">
-              <span class="slot-note-main">Real console — HDMI, NDI, OMT, Canvas, and Audio Mixer controls (16:9)</span>
-              <span class="slot-note-sub">Full-width capture of output routing and sound mixer</span>
-            </div>
-          </div>
-        </figure>
-
-        <div class="sheet-wrap">
-          <!-- 11:00 Who runs the sheet + System needs -->
+          <!-- 11:00 Who + System needs -->
           <article class="cue-row" data-cue-row>
             <div class="cue-time-col">
               <button type="button" class="cue-time-btn" data-cue-trigger>11:00</button>
               <span class="live-pill" data-cue-live hidden><span class="live-dot" aria-hidden="true"></span>LIVE</span>
             </div>
             <div class="cue-action-col">
-              <h2>Who runs the sheet</h2>
+              <h2>Who runs Bridgecast</h2>
               <p>
-                <strong>AV technicians and event vendors:</strong> keyboard-driven control,
-                dockable layouts, pop-out panels (Windows), and HDMI, NDI, and OMT into vMix or OBS.
+                <strong>AV technicians and event vendors:</strong> keyboard control, dockable
+                layouts, and HDMI, NDI, and OMT into vMix or OBS.
               </p>
               <p>
                 <strong>Client staff and committee members:</strong> clear tallies and guard rails
-                for internal events in a dark room with a speaker holding a clicker.
+                for internal events in a dark room.
               </p>
             </div>
             <div class="cue-room-col">
               <p class="cue-room-title">System requirements</p>
               <p>
-                Windows 10/11 64-bit (main platform; PowerPoint for native slide shows), Linux
-                64-bit x86-64 (X11/Xwayland; LibreOffice Impress), or macOS 13+ (beta, not signed
-                yet). Offline by default; only web decks need network access.
+                Windows 10/11 64-bit (main), Linux 64-bit x86-64 (X11 or Xwayland), or macOS 13+
+                (beta, not signed). Offline by default; only web decks need network access.
               </p>
               <div style="margin-top: 16px">
                 <a class="btn btn-ink" href="download.html">Go to downloads</a>
@@ -342,16 +401,16 @@
             </div>
             <div class="cue-action-col">
               <h2>What is new on GitHub</h2>
-              <p>Latest releases shipped for Bridgecast.</p>
+              <p>Latest Bridgecast releases.</p>
               <div style="margin-top: 16px">
                 <a class="btn btn-outline btn-sm" href="download.html#release-notes">Full release notes</a>
               </div>
             </div>
             <div class="cue-room-col">
               <ul class="rel-sublist">
-                <li><strong>0.6.1 (December 18, 2026):</strong> Failed slide images or PDF pages never turn Program, HDMI, or OMT/NDI black; enabling HDMI during a failed slide never exposes the Windows desktop; slow PDF redraws keep OMT/NDI synced.</li>
-                <li><strong>0.6.0 (December 16, 2026):</strong> Live / Preview switch with Put live, 2K QHD (2560×1440) canvas, Info panel rename, icon-only Freeze button, sharp PDF/static zoom redraws, and responsive panels.</li>
-                <li><strong>0.5.1 (December 11, 2026):</strong> Narrow Program panels collapse sound controls into the Sound popover cleanly and centre the monitor above transport.</li>
+                <li><strong>0.6.1 (December 18, 2026):</strong> Failed slides never turn Program, HDMI, or OMT/NDI black; enabling HDMI never exposes the Windows desktop.</li>
+                <li><strong>0.6.0 (December 16, 2026):</strong> Live / Preview switch with Put live, 2K QHD canvas, Info rename, and sharp PDF/static zoom redraws.</li>
+                <li><strong>0.5.1 (December 11, 2026):</strong> Narrow Program panels collapse sound into the Sound popover cleanly.</li>
               </ul>
             </div>
           </article>

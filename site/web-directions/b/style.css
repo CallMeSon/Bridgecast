@@ -1,12 +1,11 @@
 /* Direction B: "The run sheet"
-   Light by default (printed stage-manager running order). Zero cards.
-   Narrow left time column with huge tabular Inter numerals + LIVE mark walking down on scroll.
-   Mostly typography and hairline rules; few large real pictures breaking out across the full sheet.
-   Orange ONCE per screen (the LIVE cue marker). Download buttons are stark black (light) / white (dark). */
+   Light by default (printed stage-manager running order). Zero cards, zero grey boxes, zero em dashes.
+   Clear newcomer hero, giant tabular times with walking LIVE mark, 16-18px body, max 2 short sentences,
+   first-screen real picture on both 1440 and 390, and bold full-width breakout plates. */
 
 .sheet-wrap {
   width: 100%;
-  max-width: 1360px;
+  max-width: 1320px;
   margin-inline: auto;
   padding-inline: clamp(16px, 3vw, 44px);
 }
@@ -25,7 +24,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 54px;
+  min-height: 52px;
 }
 
 .site-nav {
@@ -55,22 +54,22 @@
 
 /* Printed Sheet Masthead */
 .masthead {
-  padding-top: clamp(28px, 4.5vw, 56px);
-  padding-bottom: clamp(24px, 3.5vw, 44px);
+  padding-top: clamp(22px, 3.6vw, 44px);
+  padding-bottom: clamp(20px, 3vw, 34px);
   border-bottom: 2px solid var(--bc-text-primary);
 }
 
 .masthead-grid {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 24px 48px;
+  gap: 18px 44px;
   align-items: end;
 }
 
 .masthead-title {
-  font-size: clamp(40px, 6.2vw, 88px);
+  font-size: clamp(34px, 5.2vw, 72px);
   font-weight: 600;
-  line-height: 0.96;
+  line-height: 0.98;
   letter-spacing: -0.04em;
   color: var(--bc-text-primary);
 }
@@ -78,26 +77,14 @@
 .masthead-right {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .masthead-desc {
-  font-size: 16px;
-  line-height: 24px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
-  max-width: 48ch;
-}
-
-.masthead-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 24px;
-  padding-top: 12px;
-  border-top: 1px solid var(--bc-border-secondary);
-  font-size: 13px;
-  color: var(--bc-text-tertiary);
+  max-width: 44ch;
 }
 
 .masthead-actions {
@@ -106,10 +93,22 @@
   gap: 10px;
 }
 
+.masthead-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding-top: 10px;
+  border-top: 1px solid var(--bc-border-secondary);
+  font-size: 13px;
+  color: var(--bc-text-tertiary);
+}
+
 /* Column guide line */
 .sheet-columns-head {
   display: grid;
-  grid-template-columns: 240px minmax(0, 5fr) minmax(0, 5fr);
+  grid-template-columns: 220px minmax(0, 5fr) minmax(0, 5fr);
   border-bottom: 1px solid var(--bc-border-primary);
   font-size: 12px;
   font-weight: 600;
@@ -118,7 +117,7 @@
 }
 
 .sheet-columns-head span {
-  padding: 12px 20px 12px 0;
+  padding: 10px 20px 10px 0;
   border-right: 1px solid var(--bc-border-secondary);
 }
 
@@ -131,21 +130,20 @@
   border-right: 0;
 }
 
-/* Cue Rows — NO CARDS, pure hairline typography */
+/* Cue Rows (zero cards) */
 .cue-row {
   display: grid;
-  grid-template-columns: 240px minmax(0, 5fr) minmax(0, 5fr);
+  grid-template-columns: 220px minmax(0, 5fr) minmax(0, 5fr);
   border-bottom: 1px solid var(--bc-border-secondary);
-  transition: background-color var(--dur-fast) var(--ease);
 }
 
 .cue-row.is-sparse {
-  padding-top: clamp(28px, 4vw, 56px);
-  padding-bottom: clamp(28px, 4vw, 56px);
+  padding-top: clamp(24px, 3.8vw, 52px);
+  padding-bottom: clamp(24px, 3.8vw, 52px);
 }
 
 .cue-time-col {
-  padding: 28px 20px 28px 0;
+  padding: 24px 20px 24px 0;
   border-right: 1px solid var(--bc-border-secondary);
   display: flex;
   flex-direction: column;
@@ -158,7 +156,7 @@
   border: 0;
   background: transparent;
   text-align: left;
-  font-size: clamp(38px, 5vw, 72px);
+  font-size: clamp(36px, 4.8vw, 68px);
   font-weight: 600;
   line-height: 0.92;
   letter-spacing: -0.04em;
@@ -170,12 +168,12 @@
 }
 
 .cue-action-col {
-  padding: 28px 24px;
+  padding: 24px 24px;
   border-right: 1px solid var(--bc-border-secondary);
 }
 
 .cue-room-col {
-  padding: 28px 0 28px 24px;
+  padding: 24px 0 24px 24px;
 }
 
 .cue-action-col h2 {
@@ -187,51 +185,50 @@
 
 .cue-action-col p,
 .cue-room-col p {
-  margin-top: 10px;
-  font-size: 15px;
-  line-height: 23px;
+  margin-top: 8px;
+  font-size: 16px;
+  line-height: 25px;
   color: var(--bc-text-secondary);
-  max-width: 50ch;
+  max-width: 44ch;
 }
 
 .cue-room-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 24px;
   color: var(--bc-text-primary);
 }
 
 .cue-tags {
-  margin-top: 14px;
+  margin-top: 12px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 6px 16px;
   list-style: none;
   padding: 0;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--bc-text-primary);
 }
 
 .cue-big-line {
-  font-size: clamp(26px, 3.2vw, 44px);
+  font-size: clamp(24px, 3vw, 42px);
   font-weight: 600;
   line-height: 1.08;
   letter-spacing: -0.03em;
   color: var(--bc-text-primary);
 }
 
-/* Large pictures BREAKING OUT of the run sheet across all columns */
+/* Large real pictures breaking out across all sheet columns */
 .sheet-breakout {
   width: 100%;
   border-bottom: 1px solid var(--bc-border-secondary);
   background: var(--bc-strip);
 }
 
-.sheet-breakout .real-media {
-  height: min(64vh, 620px);
-  min-height: 280px;
-  aspect-ratio: auto;
+.sheet-breakout .pic-fullbleed {
+  max-width: 1440px;
+  margin-inline: auto;
 }
 
 .breakout-cap {
@@ -241,7 +238,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px 24px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--bc-text-tertiary);
 }
 
@@ -254,26 +251,24 @@
 .rel-sublist {
   list-style: none;
   padding: 0;
-  margin-top: 10px;
+  margin-top: 6px;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
 .rel-sublist li {
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
-  max-width: 56ch;
+  max-width: 48ch;
 }
 
 .rel-sublist strong {
   color: var(--bc-text-primary);
 }
 
-/* =========================================================
-   DOWNLOAD PAGE (Direction B: Printed Dispatch Sheet — NO CARDS)
-   ========================================================= */
+/* Download page */
 .dl-os-pick-bar {
   display: flex;
   flex-wrap: wrap;
@@ -304,10 +299,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 15px;
+  line-height: 23px;
   color: var(--bc-text-secondary);
-  max-width: 54ch;
+  max-width: 48ch;
 }
 
 .dl-inline-links {
@@ -372,7 +367,7 @@
   }
 
   .cue-time-col {
-    padding: 24px 0 8px;
+    padding: 20px 0 8px;
     border-right: 0;
     flex-direction: row;
     align-items: center;
@@ -380,12 +375,12 @@
   }
 
   .cue-action-col {
-    padding: 8px 0 16px;
+    padding: 8px 0 14px;
     border-right: 0;
   }
 
   .cue-room-col {
-    padding: 0 0 24px;
+    padding: 0 0 22px;
   }
 }
 
