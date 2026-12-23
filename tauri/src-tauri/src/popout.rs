@@ -17,7 +17,7 @@ const MIN_H: f64 = 160.0;
 const DEFAULT_W: f64 = 640.0;
 const DEFAULT_H: f64 = 480.0;
 /// The window colour before the operator's is known (`popoutWindowOptions` in Electron).
-const FIRST_PAINT: Color = Color(0x13, 0x14, 0x1b, 0xff);
+const FIRST_PAINT: Color = Color(0x0a, 0x0a, 0x0a, 0xff);
 
 /// The colour each pop-out window was last given: Windows has no getter, the e2e control reads it.
 #[cfg(feature = "e2e")]
