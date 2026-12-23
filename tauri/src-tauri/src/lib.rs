@@ -36,6 +36,7 @@ use crate::net::controller::WinEvent;
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -129,16 +130,25 @@ fn hdmi_renderer_gone(app: &AppHandle, label: &str) {
         return;
     };
     let ours = |s: &mut AppState| {
-        s.hdmi.active_label.as_deref() == Some(label) && s.hdmi.begin_crash_recovery()
+        (s.hdmi.active_label.as_deref() == Some(label) && s.hdmi.begin_crash_recovery())
+            .then(|| s.hdmi.cover_label.as_deref() == Some(label))
     };
-    if st.0.lock().is_ok_and(|mut s| ours(&mut s)) {
+    if let Some(covering) = st.0.lock().ok().and_then(|mut s| ours(&mut s)) {
         eprintln!("[hdmi] renderer stopped; recreating it");
+        // A window that was not on screen covers nothing, and nothing else would destroy it.
+        if !covering && let Some(dead) = app.get_webview_window(label) {
+            let _ = dead.destroy();
+        }
         std::thread::sleep(std::time::Duration::from_millis(1000));
         run_hdmi_reconcile(app, &st.0);
     }
 }
 
 pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
+    // A plan and its window work are one step, or a plan made later could be run first. Never
+    // taken on the main thread (window creation waits for it) or under the state lock.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock();
     let outcome = {
         let Ok(mut st) = state.lock() else { return };
         let out = st.hdmi.plan_reconcile(app);
@@ -179,6 +189,8 @@ fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
                 let _ = app.emit("displays:changed", &now.0);
                 run_hdmi_reconcile(&app, &state);
                 seen = Some(now);
+            } else if RECONCILE_WANTED.swap(false, Ordering::SeqCst) {
+                run_hdmi_reconcile(&app, &state);
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -215,17 +227,20 @@ pub fn sync_web_sound(st: &mut AppState) {
     }
 }
 
+/// The open event changed what the HDMI output should do (`watch_displays` acts on it).
+static RECONCILE_WANTED: AtomicBool = AtomicBool::new(false);
+
 pub fn emit_state_and_outputs(
     app: &AppHandle,
     st: &mut AppState,
     prog: &Value,
     changed: bool,
     new_owner: Option<String>,
-) -> Option<hdmi::ReconcileOutcome> {
+) {
     sync_web(st);
     sync_web_sound(st);
     if !changed {
-        return None;
+        return;
     }
     let _ = app.emit("program:state", prog);
     // The Canvas may differ (event override, machine default), and what is on air decides the
@@ -277,33 +292,11 @@ pub fn emit_state_and_outputs(
             }
         }
         if changed {
-            let out = st.hdmi.plan_reconcile(app);
-            if let Some(tid) = out.retarget_id {
-                let mut h = st.settings.get()["hdmi"].clone();
-                if let Some(o) = h.as_object_mut() {
-                    o.insert("displayId".into(), json!(tid));
-                }
-                let _ = st.settings.save_hdmi(h);
-            }
+            // The caller holds the state lock: the display thread does the window work.
+            RECONCILE_WANTED.store(true, Ordering::SeqCst);
             sync_network(st);
             let _ = app.emit("output:settings", &st.settings.get());
-            return Some(out);
         }
-    }
-    None
-}
-
-pub fn finish_reconcile(app: &AppHandle, outcome: Option<hdmi::ReconcileOutcome>) {
-    if let Some(out) = outcome {
-        hdmi::execute_window_op(app, out.op, out.allow_close);
-        if let Some(status) = out.status_changed {
-            let _ = app.emit("hdmi:status", &status);
-            if let Some(st) = app.try_state::<ManagedState>() {
-                outputs_maybe_changed(app, &st.0);
-            }
-        }
-        // The output window may have come, moved or gone.
-        slideshow::stage::update();
     }
 }
 
@@ -329,14 +322,13 @@ async fn events_select(
     st: State<'_, ManagedState>,
     event_id: String,
 ) -> Result<Value, String> {
-    let (prog, out) = {
+    let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.set_event(&event_id)?;
         let _ = guard.lib.touch_event(&event_id, now_ms());
-        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-        (prog, out)
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        prog
     };
-    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -376,13 +368,12 @@ async fn events_delete(
     st: State<'_, ManagedState>,
     event_id: String,
 ) -> Result<Value, String> {
-    let (prog, out) = {
+    let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.remove_event(&event_id)?;
-        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-        (prog, out)
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        prog
     };
-    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -922,13 +913,12 @@ async fn program_dispatch(
         }
         return Ok(prog);
     }
-    let (prog, out) = {
+    let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.dispatch(action)?;
-        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-        (prog, out)
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        prog
     };
-    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -1099,6 +1089,9 @@ async fn output_ready(
     }
     {
         let mut guard = lock_state(&st)?;
+        if guard.hdmi.active_label.as_deref() != Some(window.label()) {
+            return Ok(());
+        }
         guard.hdmi.ready = true;
     }
     run_hdmi_reconcile(&app, &st.0);
@@ -2192,6 +2185,9 @@ pub fn run() {
                 .map_err(|e| format!("failed to build main window: {e}"))?;
             #[cfg(windows)]
             file_paths::listen(&main_win);
+            // For the browser process: its death reaches every webview, this one is always there.
+            #[cfg(windows)]
+            renderer_watch::watch(&main_win, || {});
             #[cfg(windows)]
             {
                 let app = app.handle().clone();

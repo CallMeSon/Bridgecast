@@ -159,16 +159,14 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 };
                 match st.dispatch(action) {
                     Ok((prog, changed, new_owner)) => {
-                        let out =
-                            crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
-                        Ok((prog, out))
+                        crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
+                        Ok(prog)
                     }
                     Err(e) => Err(e),
                 }
             };
             match res {
-                Ok((prog, out)) => {
-                    crate::finish_reconcile(&app, out);
+                Ok(prog) => {
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "state": prog }));
                 }
                 Err(e) => {

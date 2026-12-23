@@ -70,7 +70,7 @@ impl ManagerDeps for RealDeps {
     }
 
     fn dispatch(&self, action: Value) {
-        let out = {
+        {
             let Ok(mut st) = self.state.lock() else {
                 return;
             };
@@ -79,7 +79,6 @@ impl ManagerDeps for RealDeps {
             };
             crate::emit_state_and_outputs(&self.app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(&self.app, out);
     }
 
     fn file_of(&self, deck_id: &str) -> String {

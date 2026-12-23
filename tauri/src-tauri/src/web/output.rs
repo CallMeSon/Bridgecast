@@ -36,7 +36,7 @@ impl RealDeps {
     }
 
     fn hold_deck(app: &AppHandle, state: &Arc<Mutex<AppState>>, deck_id: &str) {
-        let out = {
+        {
             let Ok(mut st) = state.lock() else {
                 return;
             };
@@ -46,7 +46,6 @@ impl RealDeps {
             let (prog, changed, new_owner) = st.set_web_hold(true);
             crate::emit_state_and_outputs(app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(app, out);
     }
 }
 
@@ -76,14 +75,13 @@ impl WebDeps for RealDeps {
     }
 
     fn hold(&self) {
-        let out = {
+        {
             let Ok(mut st) = self.state.lock() else {
                 return;
             };
             let (prog, changed, new_owner) = st.set_web_hold(true);
             crate::emit_state_and_outputs(&self.app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(&self.app, out);
     }
 
     fn wait_held(&self, deck_id: &str) {
