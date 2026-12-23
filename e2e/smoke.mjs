@@ -842,7 +842,8 @@ async function behaviourChecks(win, tally, pos) {
       win.evaluate(() => {
         window.__sawRowMove = false
         window.__sawThumbMove = false
-        let n = 0
+        // Watches until the next sample: a fixed count of frames can end before a slow click.
+        const run = (window.__sampleRun = (window.__sampleRun ?? 0) + 1)
         const tick = () => {
           for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
             const t = getComputedStyle(r).transform
@@ -857,7 +858,7 @@ async function behaviourChecks(win, tally, pos) {
             Math.abs(thumb.getBoundingClientRect().left - on.getBoundingClientRect().left) > 1
           )
             window.__sawThumbMove = true
-          if (++n < 60) requestAnimationFrame(tick)
+          if (run === window.__sampleRun) requestAnimationFrame(tick)
         }
         requestAnimationFrame(tick)
       })
