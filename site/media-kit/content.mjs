@@ -396,6 +396,17 @@ async function open(name, html, width, height) {
   return win
 }
 
+// A window cannot be taller than the runner's screen, so the page is sized through DevTools.
+async function snapshot(win, width, height) {
+  const tools = win.webContents.debugger
+  tools.attach()
+  const metrics = { width, height, deviceScaleFactor: 1, mobile: false }
+  await tools.sendCommand('Emulation.setDeviceMetricsOverride', metrics)
+  await new Promise((r) => setTimeout(r, 800))
+  const { data } = await tools.sendCommand('Page.captureScreenshot', { format: 'png' })
+  return Buffer.from(data, 'base64')
+}
+
 async function pdf(file, html) {
   const win = await open(path.basename(file, '.pdf'), html, 1280, 720)
   const data = await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true })
@@ -406,11 +417,7 @@ async function pdf(file, html) {
 async function png(file, html, width, height) {
   const win = await open(path.basename(file, '.png'), html, width, height)
   await new Promise((r) => setTimeout(r, 800))
-  const img = await win.webContents.capturePage()
-  const size = img.getSize()
-  if (size.width !== width || size.height !== height)
-    throw new Error(`${file} is ${size.width}x${size.height}, wanted ${width}x${height}`)
-  fs.writeFileSync(path.join(out, file), img.toPNG())
+  fs.writeFileSync(path.join(out, file), await snapshot(win, width, height))
   win.destroy()
 }
 

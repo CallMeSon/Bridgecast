@@ -11,6 +11,17 @@ const out = path.resolve(process.argv.at(-1))
 const COLUMNS = 6
 const CELL = { width: 420, height: 290 }
 
+// A window cannot be taller than the runner's screen, so the page is sized through DevTools.
+async function snapshot(win, width, height) {
+  const tools = win.webContents.debugger
+  tools.attach()
+  const metrics = { width, height, deviceScaleFactor: 1, mobile: false }
+  await tools.sendCommand('Emulation.setDeviceMetricsOverride', metrics)
+  await new Promise((r) => setTimeout(r, 800))
+  const { data } = await tools.sendCommand('Page.captureScreenshot', { format: 'png' })
+  return Buffer.from(data, 'base64')
+}
+
 app.commandLine.appendSwitch('force-device-scale-factor', '1')
 app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
@@ -64,7 +75,7 @@ app.whenReady().then(async () => {
       'Promise.all([...document.images].map((i) => i.decode()))'
     )
     await new Promise((r) => setTimeout(r, 1500))
-    fs.writeFileSync(path.join(out, 'contact.png'), (await win.webContents.capturePage()).toPNG())
+    fs.writeFileSync(path.join(out, 'contact.png'), await snapshot(win, width, height))
     for (const n of fs.readdirSync(out).filter((n) => n.startsWith('.')))
       fs.rmSync(path.join(out, n))
     app.exit(0)
