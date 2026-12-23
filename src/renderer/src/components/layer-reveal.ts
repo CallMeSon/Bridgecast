@@ -21,7 +21,7 @@ export interface Layer {
   ready: boolean
   /** A video that failed to load or play: the layer shows its poster instead. */
   failed?: boolean
-  /** A slow video on screen with its still (the element's poster) while it loads. */
+  /** A slow video on screen with its still under it while it loads. */
   standin?: boolean
 }
 
