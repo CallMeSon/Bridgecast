@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
-import { audienceNote, standbyCard } from './program-copy'
+import { audienceNote, standbyCard, takenPictures } from './program-copy'
 
 const deck = (n: number): DeckMeta =>
   ({ source: 'pptx', slides: Array.from({ length: n }, () => ({})) }) as unknown as DeckMeta
@@ -26,6 +26,20 @@ describe('standbyCard', () => {
       title: 'Standby',
       sub: 'Press Space to put this page on air.'
     }))
+})
+
+describe('takenPictures', () => {
+  it('a video counts as on screen as its video or, once played, its poster', () =>
+    expect(takenPictures({ kind: 'video', url: 'v', poster: 'p', take: 1, fit: 'fit' })).toEqual([
+      'v',
+      'p'
+    ]))
+  it('a PDF page is its PNG; black is nothing', () => {
+    expect(takenPictures({ kind: 'pdf', url: 'd', page: 2, poster: 'p', fit: 'fit' })).toEqual([
+      'p'
+    ])
+    expect(takenPictures(null)).toEqual([])
+  })
 })
 
 describe('audienceNote', () => {

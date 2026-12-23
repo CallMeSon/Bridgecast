@@ -1,6 +1,6 @@
 import type { ProgramState } from '../../../shared/program'
 import type { DeckMeta } from '../../../shared/types'
-import type { tally } from '../model'
+import type { OutputMedia, tally } from '../model'
 
 /** The card on the monitor while nothing is on air: what is missing, or what Next does. */
 export function standbyCard(
@@ -15,6 +15,16 @@ export function standbyCard(
     return { title: 'Standby', sub: 'Press Space to put this page on air.' }
   }
   return { title: 'Standby', sub: `Press Space to put slide ${index + 1} on air.` }
+}
+
+/**
+ * The URLs that count as the taken still picture on screen (none for a stream or black). A video
+ * already played comes back as its poster.
+ */
+export function takenPictures(media: OutputMedia | null): string[] {
+  if (!media || media.kind === 'stream') return []
+  if (media.kind === 'pdf') return [media.poster]
+  return media.kind === 'video' ? [media.url, media.poster] : [media.url]
 }
 
 /** A picture still not on screen after this long is said to be loading. */

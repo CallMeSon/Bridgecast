@@ -15,7 +15,7 @@ import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-
 import { AlertTriangle, CursorClick01 } from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { MediaBar } from './MediaBar'
-import { audienceNote, PICTURE_LATE_MS, standbyCard } from './program-copy'
+import { audienceNote, PICTURE_LATE_MS, standbyCard, takenPictures } from './program-copy'
 import { EndCard } from './Slide'
 import { SlideLayers, type StreamOptions } from './SlideLayers'
 import { TransportBar } from './TransportBar'
@@ -112,20 +112,16 @@ export function Program({
   const media = outputSource(state, posterVersion)
   useWarmSlides(state, (id) => (id === shown?.deckId ? posterVersion : 0))
   // The label follows the picture: which still is on this monitor, against the one taken.
-  const wanted =
-    media?.kind === 'pdf'
-      ? media.poster
-      : media?.kind === 'image' || media?.kind === 'video'
-        ? media.url
-        : null
+  const wanted = takenPictures(media)
+  const wantedKey = wanted[0] ?? null
   const [seen, setSeen] = useState<{ url: string; index: number } | null>(null)
-  const pending = t === 'live' && wanted !== null && seen?.url !== wanted
+  const pending = t === 'live' && wantedKey !== null && !wanted.includes(seen?.url ?? '')
   const [late, setLate] = useState<string | null>(null)
   useEffect(() => {
     if (!pending) return
-    const timer = setTimeout(() => setLate(wanted), PICTURE_LATE_MS)
+    const timer = setTimeout(() => setLate(wantedKey), PICTURE_LATE_MS)
     return () => clearTimeout(timer)
-  }, [pending, wanted])
+  }, [pending, wantedKey])
   const liveWeb = shown?.web?.deckId ?? null
   // Only the live slide zooms; the KV and STANDBY stay whole (and the controls rest).
   const zoomOn = zoomApplies(state)
@@ -289,7 +285,8 @@ export function Program({
                       zoom={zoomOn ? state.zoom : undefined}
                       onLoadError={setSlideError}
                       onShown={(_key, m) => {
-                        if (m && m.url === wanted) setSeen({ url: m.url, index: shown?.index ?? 0 })
+                        if (m && wanted.includes(m.url))
+                          setSeen({ url: m.url, index: shown?.index ?? 0 })
                       }}
                       fallback={<EndCard title={standby.title} sub={standby.sub} />}
                       imgAttrs={(_key, url) => ({
@@ -405,7 +402,7 @@ export function Program({
               state,
               t,
               deck?.source === 'web',
-              pending ? { index: seen?.index ?? null, late: late === wanted } : undefined
+              pending ? { index: seen?.index ?? null, late: late === wantedKey } : undefined
             )}
           </span>
           {stepLabel && (
