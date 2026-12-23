@@ -9,6 +9,7 @@
  *   npm run test:e2e:tauri                  # build if needed, run all moved suites
  *   npm run test:e2e:tauri -- smoke         # run a single moved suite
  *   npm run test:e2e:tauri -- --no-build    # reuse the existing Tauri e2e binary
+ *   npm run test:e2e:tauri -- --shard=2     # run one of the workflow's parallel groups
  */
 import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
@@ -20,41 +21,48 @@ const here = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(here)
 const root = path.resolve(__dirname, '../..')
 
-/** Suites migrated to e2e/driver/index.mjs, in run order. */
-export const MOVED_SUITES = [
-  'smoke',
-  'preview',
-  'slide-latency',
-  'settings',
-  'new-event',
-  'file-paths',
-  'tour',
-  'network',
-  'clicker',
-  'native',
-  'update',
-  'popout',
-  'dock',
-  'layouts',
-  'layout',
-  'journey-show',
-  'web-bridge',
-  'mixer',
-  'media-omt',
-  'tauri-live',
-  'tauri-stream',
-  'tauri-busy',
-  'tauri-copy',
-  'tauri-capture-error',
-  'soak'
+/** The parallel jobs of .github/workflows/tauri.yml (`--shard=N`), balanced by run time. */
+export const SHARDS = [
+  ['smoke', 'soak'],
+  ['popout', 'dock'],
+  ['layouts', 'layout'],
+  [
+    'preview',
+    'slide-latency',
+    'settings',
+    'new-event',
+    'file-paths',
+    'tour',
+    'network',
+    'clicker',
+    'native',
+    'update',
+    'journey-show',
+    'web-bridge',
+    'mixer',
+    'media-omt',
+    'tauri-live',
+    'tauri-stream',
+    'tauri-busy',
+    'tauri-capture-error',
+    'tauri-copy'
+  ]
 ]
+
+/** Suites migrated to e2e/driver/index.mjs, in run order. */
+export const MOVED_SUITES = SHARDS.flat()
 
 function main() {
   const rawArgs = process.argv.slice(2)
   const noBuild = rawArgs.includes('--no-build')
   const showWindows = rawArgs.includes('--show-windows')
   const selected = rawArgs.filter((a) => !a.startsWith('-'))
-  const suites = selected.length > 0 ? selected : MOVED_SUITES
+  const shard = rawArgs.find((a) => a.startsWith('--shard='))?.slice('--shard='.length)
+  if (shard && !SHARDS[shard - 1]) {
+    console.error(`Unknown shard: ${shard} (1 to ${SHARDS.length})`)
+    process.exit(1)
+  }
+  const suites = selected.length > 0 ? selected : shard ? SHARDS[shard - 1] : MOVED_SUITES
 
   if (process.platform !== 'win32') {
     console.error('test:e2e:tauri is Windows-only during phase 1.')
