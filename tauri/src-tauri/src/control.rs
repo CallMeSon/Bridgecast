@@ -191,6 +191,15 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 .map(|d| crate::net::debug_json(&d));
             write_json(&mut stream, "200 OK", &body.unwrap_or(Value::Null));
         }
+        ("POST", "/e2e/refuse-capture") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            #[cfg(windows)]
+            crate::net::window::REFUSE_CAPTURE.store(
+                body["refuse"] == json!(true),
+                std::sync::atomic::Ordering::SeqCst,
+            );
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("GET", "/e2e/net") => {
             let net = state.lock().ok().and_then(|st| st.net.clone());
             let body = net

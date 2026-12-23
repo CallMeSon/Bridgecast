@@ -260,7 +260,11 @@ pub mod win {
         pub fn next_frame(&mut self, timeout: Duration) -> Result<Option<(usize, usize, Vec<u8>, f64)>, String> {
             // Drain any queued notification or wait for one.
             if self.rx.try_recv().is_err() && self.rx.recv_timeout(timeout).is_err() {
-                return Ok(None);
+                // A reset graphics driver ends the capture without another word.
+                // SAFETY: Valid D3D11 device.
+                return unsafe { self.device.GetDeviceRemovedReason() }
+                    .map(|()| None)
+                    .map_err(|e| format!("the graphics device is gone: {e}"));
             }
             while self.rx.try_recv().is_ok() {}
             let t0 = Instant::now();

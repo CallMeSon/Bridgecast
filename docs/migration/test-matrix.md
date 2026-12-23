@@ -49,6 +49,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/tauri-stream.mjs` | Tauri only | **Pass (9/9 ok)** | Captured-page layer with frames from the test: no blank on a take, Freeze and HOLD keep the last frame, no connection left behind |
 | `e2e/tauri-busy.mjs` | Tauri only | **Pass (9/9 ok)** | Black answers while a video, PDF or PowerPoint deck is copied (copies slowed by the e2e build), a failed copy leaves no folder, fake OMT keeps taking sound while the state is locked |
 | `e2e/tauri-copy.mjs` | Tauri only | **Pass (3/3 ok)** | `--copy-from-electron` says that it runs, what it copied, or why it cannot (the text of its message boxes, written to a file by the e2e build) |
+| `e2e/tauri-capture-error.mjs` | Tauri only | **Pass (19/19 ok)** | OMT and NDI are an error when Windows refuses to capture their picture (the e2e build refuses it), at start and in the show: last picture still sent, HDMI unchanged; a short refusal and Black are no error |
 | `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events |
 | `e2e/native.mjs` | Pass (61/61 ok) | **Pass (61/61 ok, 0 unallowed errors)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides, Edit in PowerPoint pending save, and Revert |
 | `e2e/web-bridge.mjs` | Pass (22/22 ok) | **Pass (22/22 ok)** | Fake page helper: take, Interact off/on, Prepare window open/reuse/ready-gate refusal/per-deck input/Interact drop on close, Sign out refused on air & accepted off air, `webOutputs`, `webCaptureWarnings`, helper killed -> HOLD -> restart -> reopen -> Resume web |
@@ -384,6 +385,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-016.17` | `F-016` | All | `manual`: test-checklist › "Output OMT (network)" | Manual | Manual checklist | Needs the owner's session | First OMT start on a PC that has not allowed it in the firewall |
 | `AC-016.18` | `F-016` | All | `none` (backlog) | Unverified | Unverified | Same code: `src/shared/omt.ts:152` | — |
 | `AC-016.19` | `F-016` | All | `auto`: `network` › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars" | Yes | Pass (CI) | Pass | — |
+| `AC-016.20` | `F-016` | Windows | `none` | No | Not automated | Covered: `tauri-capture-error` "a capture refused at start is an error on OMT and NDI" | — |
 | `AC-017.1` | `F-017` | All | `auto`: `network` › "NDI frames carry the same content as OMT" | Yes | Pass (CI) | Pass | — |
 | `AC-017.2` | `F-017` | All | `auto`: `network` › "OMT and NDI on, HDMI off: exactly one offscreen window" | Yes | Pass (CI) | Pass | — |
 | `AC-017.3` | `F-017` | All | `auto`: `network` › "frame rate 60 keeps the same offscreen window (no extra window)" | Yes | Pass (CI) | Pass | — |
@@ -394,6 +396,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-017.8` | `F-017` | All | `auto`: `network` › "NDI missing: OMT stays running" | Yes | Pass (CI) | Pass | — |
 | `AC-017.9` | `F-017` | Windows | `manual`: test-checklist › "Installer Windows: NDI Runtime" | Manual | Manual checklist | Read both: `tauri/src-tauri/windows/installer-hooks.nsh:14`; `build/installer.nsh:11`; both installers run `build/install-ndi-runtime.ps1` | Run the installer on a PC without the NDI Runtime |
 | `AC-017.10` | `F-017` | Windows | `manual`: test-checklist › "Output NDI (network)" | Manual | Manual checklist | Needs the owner's session | A real NDI receiver on the LAN |
+| `AC-017.11` | `F-017` | Windows | `none` | No | Not automated | Covered: `tauri-capture-error` "a capture that ends in the show is an error" | — |
 | `AC-021.1` | `F-021` | All | `auto`: `smoke` › "HDMI window zoomed:" | Yes | Pass (CI + local) | Pass | — |
 | `AC-021.2` | `F-021` | All | `auto`: `smoke` › "a drag keeps the zoom at" | Yes | Pass (CI + local) | Pass | — |
 | `AC-021.3` | `F-021` | All | `auto`: `smoke` › "pan arrows and minimap are hidden at 1x" | Yes | Pass (CI + local) | Pass | — |
