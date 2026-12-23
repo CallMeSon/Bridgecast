@@ -12,6 +12,7 @@ export class FakeEngine implements SlideShowEngine {
   private hung = false
   private crashed = false
   private readyDelay = 0
+  private moveDelay = 0
   private shutdownHangs = false
   private clicksOverride = new Map<string, number[]>()
   private live = new Set<string>()
@@ -58,6 +59,11 @@ export class FakeEngine implements SlideShowEngine {
   /** Opens resolve only after this many ms. */
   delayReady(ms: number): void {
     this.readyDelay = ms
+  }
+
+  /** A move takes this long; its report still precedes the reply, like `ppt-bridge`. */
+  slowMoves(ms: number): void {
+    this.moveDelay = ms
   }
 
   private mirrorFailedCbs: ((deckId: string) => void)[] = []
@@ -117,6 +123,7 @@ export class FakeEngine implements SlideShowEngine {
       this.calls.push(label)
       if (this.hung) return never()
       if (this.crashed || !this.live.has(deckId)) throw new Error('session closed')
+      if (this.moveDelay > 0) await new Promise((r) => setTimeout(r, this.moveDelay))
     }
     return {
       deckId,

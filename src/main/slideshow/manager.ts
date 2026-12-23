@@ -548,15 +548,25 @@ export class SlideShowManager {
       if (jump) return this.driveNow(deckId, gen, true)
       return
     }
-    await call(session.goto(to.index))
-    // Build the slide up to the wanted step; the engine position still wins afterwards.
-    for (let i = 0; i < to.step && i < clicks(to.index); i++) {
-      if (gen !== this.gen) return
-      await call(session.next())
+    // Hold the reports while moving: this move's own name its target and would replace a press
+    // made meanwhile.
+    const held = e.settling
+    e.settling = true
+    try {
+      await call(session.goto(to.index))
+      // Build the slide up to the wanted step; the engine position still wins afterwards.
+      for (let i = 0; i < to.step && i < clicks(to.index); i++) {
+        if (gen !== this.gen) return
+        await call(session.next())
+      }
+    } catch (err) {
+      e.settling = held
+      throw err
     }
-    if (e.settling) {
-      e.settling = false
-      if (e.pos) this.onPosition(deckId, e.pos.index, e.pos.step) // the engine position wins once settled
-    }
+    e.settling = false
+    // A newer target has its own drive queued, which moves on from here.
+    const now = this.state.state.shown
+    if (now?.deckId === deckId && (now.index !== to.index || (now.step ?? 0) !== to.step)) return
+    if (e.pos) this.onPosition(deckId, e.pos.index, e.pos.step) // the engine position wins once settled
   }
 }
