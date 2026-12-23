@@ -480,4 +480,48 @@ mod tests {
         assert!(hub.captures("deck-1"));
         hub.release("deck-1");
     }
+
+    /// PowerPoint and web pages both reach the output windows as this stream.
+    #[cfg(windows)]
+    #[test]
+    fn the_stream_ends_on_the_newest_picture() {
+        use crate::capture::test_window::TestWindow;
+        for (name, window) in [
+            ("PowerPoint mirror", TestWindow::powerpoint_mirror()),
+            ("web page", TestWindow::web_page()),
+        ] {
+            let hub = FrameHub::start().unwrap();
+            hub.ensure("deck-1", window.hwnd);
+            let mut stream = get(&hub.url("deck-1"));
+            let seen = Arc::new(Mutex::new(None));
+            let sink = Arc::clone(&seen);
+            let reader = thread::spawn(move || {
+                let mut got = Vec::new();
+                let mut buf = [0u8; 8192];
+                while let Ok(n @ 1..) = stream.read(&mut buf) {
+                    got.extend_from_slice(&buf[..n]);
+                    // A browser shows a part once it has the header of the next one.
+                    while let Some(end) = find(&got, b"\r\n--frame\r\n")
+                        && find(&got[end + 2..], b"\r\n\r\n").is_some()
+                    {
+                        // The first boundary has no picture before it.
+                        if let Some(start) = find(&got[..end], &[0xff, 0xd8]) {
+                            let jpg = image::load_from_memory(&got[start..end]).unwrap().to_rgb8();
+                            let centre = jpg.get_pixel(jpg.width() / 2, jpg.height() / 2).0[0];
+                            *sink.lock().unwrap() = Some(centre);
+                        }
+                        got.drain(..end + 2);
+                    }
+                }
+            });
+            window.assert_newest_picture_wins(name, || *seen.lock().unwrap());
+            hub.release("deck-1");
+            reader.join().unwrap();
+        }
+    }
+
+    #[cfg(windows)]
+    fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+        haystack.windows(needle.len()).position(|w| w == needle)
+    }
 }
