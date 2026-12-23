@@ -73,12 +73,12 @@ jobs:
           Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters' Hostname $name
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Demo events
-        run: app\node_modules\electron\dist\electron.exe site\media-kit\content.mjs "$env:RUNNER_TEMP\demo" "$env:RUNNER_TEMP\fonts\node_modules" | Out-Default
+        run: .\app\node_modules\electron\dist\electron.exe site\media-kit\content.mjs "$env:RUNNER_TEMP\demo" "$env:RUNNER_TEMP\fonts\node_modules" | Out-Default
       - name: Pictures and clips
         run: node site/media-kit/capture.mjs --app app --content "$env:RUNNER_TEMP\demo" --out media
       - name: Contact sheet
         if: always()
-        run: app\node_modules\electron\dist\electron.exe site\media-kit\contact.mjs media | Out-Default
+        run: .\app\node_modules\electron\dist\electron.exe site\media-kit\contact.mjs media | Out-Default
       - uses: actions/upload-artifact@v4
         if: always()
         with:
