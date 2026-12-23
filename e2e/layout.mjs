@@ -196,7 +196,8 @@ const measure = () => {
       .filter((e) => e.scrollWidth > e.clientWidth)
       .map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`),
     badIcons: [...document.querySelectorAll('button svg')]
-      .filter(visible)
+      // The 8 px status dot of a live tab is a mark, not a button icon.
+      .filter((e) => visible(e) && e.getAttribute('viewBox') !== '0 0 8 8')
       .map((e) => ({
         r: e.getBoundingClientRect(),
         t:
@@ -460,9 +461,11 @@ try {
       await win.mouse.up()
       await sleep(250)
       const got = Math.round(await stageWidth())
-      if (Math.abs(got - target) > 3) {
+      // The dividers stop at a Program group of 480 px (AC-043.28), a column of 472 px.
+      const want = Math.max(target, 472)
+      if (Math.abs(got - want) > 3) {
         failed++
-        console.log(`FAIL - Program column reached ${target}px (got ${got}px)`)
+        console.log(`FAIL - Program column reached ${want}px for ${target}px (got ${got}px)`)
         continue
       }
       const m = await win.evaluate(measure)
@@ -840,11 +843,17 @@ try {
         const tag = row.querySelector('.stag')
         const more = row.parentElement.querySelector('.deck-more')
         const b = tag?.getBoundingClientRect()
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--color-text-tertiary)'
+        document.body.append(probe)
+        const tertiary = getComputedStyle(probe).color
+        probe.remove()
         const at = b ? document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) : null
         return {
           tag: !!tag && getComputedStyle(tag).visibility !== 'hidden' && b.width > 0,
           uncovered: !!at && (at === tag || tag.contains(at)),
-          more: parseFloat(getComputedStyle(more).opacity)
+          more: parseFloat(getComputedStyle(more).opacity),
+          resting: getComputedStyle(more).color === tertiary
         }
       }, id)
     await win
@@ -854,8 +863,8 @@ try {
       .hover()
     const rest = await rowState(pdfId)
     check(
-      'deck row: the menu button is faintly visible at rest (opacity between 0.3 and 0.8)',
-      rest.more >= 0.3 && rest.more <= 0.8,
+      'deck row: the menu button is visible at rest, in tertiary text',
+      rest.more === 1 && rest.resting,
       JSON.stringify(rest)
     )
     await win.locator(`.deck[data-deck-id="${pdfId}"]`).hover()
@@ -1440,7 +1449,7 @@ try {
     const geometry = async (where) => {
       const g = await win.evaluate((sel) => {
         const t = document.querySelector('[data-testid=tab-overflow]')?.getBoundingClientRect()
-        const m = document.querySelector('.tab-menu')?.getBoundingClientRect()
+        const m = document.querySelector('[data-testid=tab-menu]')?.getBoundingClientRect()
         const items = [...document.querySelectorAll(sel)]
         const covered = items.filter((it) => {
           const r = it.getBoundingClientRect()
@@ -1491,7 +1500,7 @@ try {
         await sleep(300)
         check(
           'resize closes the tab menu without a page error',
-          pageErrors.length === errs && (await win.locator('.tab-menu').count()) === 0,
+          pageErrors.length === errs && (await win.locator('[data-testid=tab-menu]').count()) === 0,
           `${pageErrors.length - errs} new error(s)`
         )
         await setSize(1280, 720)
