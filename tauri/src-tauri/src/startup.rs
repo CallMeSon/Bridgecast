@@ -57,8 +57,9 @@ pub struct ReadyEvent(Option<HANDLE>);
 
 impl ReadyEvent {
     pub fn new(name: &str) -> Self {
-        // SAFETY: an auto-reset named event, closed with this value.
-        Self(unsafe { CreateEventW(None, false, false, &HSTRING::from(name)) }.ok())
+        // SAFETY: a named event, closed with this value. Manual reset: every process that waits on
+        // the name is woken, not one of them.
+        Self(unsafe { CreateEventW(None, true, false, &HSTRING::from(name)) }.ok())
     }
 
     /// Waits, with no time limit, until the event is set (true) or `process` has ended without
@@ -185,6 +186,19 @@ mod tests {
         let mut running = quiet("ping", &["-n", "60", "127.0.0.1"]);
         set_ready(&name);
         assert!(ready.wait_or_exit(&running));
+        running.kill().expect("end ping");
+    }
+
+    /// Every crashed process of a chain waits on the same name, and each has to be told.
+    #[test]
+    fn one_signal_reaches_every_waiting_process() {
+        let name = format!("Local\\BridgecastTauri-test-all-{}", std::process::id());
+        let waiting = [ReadyEvent::new(&name), ReadyEvent::new(&name)];
+        let mut running = quiet("ping", &["-n", "8", "127.0.0.1"]);
+        set_ready(&name);
+        for ready in &waiting {
+            assert!(ready.wait_or_exit(&running));
+        }
         running.kill().expect("end ping");
     }
 }
