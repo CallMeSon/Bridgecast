@@ -14,7 +14,7 @@
   - AC-022.6 Given an unsupported file (for example .txt), an error row shows its name, the meta "Unsupported" and the message "Only PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV files can be imported."; no deck is created. [auto: smoke › "unsupported file shows an error row"]
   - AC-022.7 Given an error row, clicking it removes the row. [auto: smoke › "clicking the error row removes it"]
   - AC-022.8 Given files from outside are dragged over the console, only the zone under them is highlighted: the deck area of the Decks panel (a drop adds decks) or the Key visual block (a drop sets the Key visual and imports no deck); anywhere else nothing is highlighted and a drop does nothing. There is no whole-window overlay (Home keeps its own). A drag that carries no files (a deck or slide reorder) never shows a zone. [auto: smoke › "a drop on Key visual does not import a deck"]
-  - AC-022.9 Given the deck menu of a deck, Remove deck… shows an inline confirmation (no modal) headed "Remove this deck?" with "<name> · <n> slides. This cannot be undone." and the buttons Remove and Cancel. [auto: smoke › "inline confirmation "Remove this deck?" (no modal)"]
+  - AC-022.9 Given the deck menu of a deck, Remove deck… opens a modal (alert dialog) headed "Remove this deck?" with "<name> · <n> slides. This cannot be undone." and the buttons Cancel and Remove; focus starts on Cancel, Escape cancels, and focus returns to the deck row, or after Remove to the next row. [auto: smoke › "Remove deck asks in a modal "Remove this deck?""]
   - AC-022.10 Given that confirmation, Cancel closes it and keeps the deck and the output unchanged. [auto: smoke › "Cancel keeps the deck and the output"]
   - AC-022.11 Given the live deck, removing it leaves the tally STANDBY and the Program shows the standby card ("Standby") with no image; it never shows another slide. [auto: smoke › "Program shows the standby card, no image"]
   - AC-022.12 Given a removed deck, its folder is deleted from disk. [auto: smoke › "deleted deck folder is removed from disk"]
@@ -43,13 +43,14 @@
   - e2e/smoke.mjs › "the deck grid card keeps the inline warning notice after switching views"
   - e2e/smoke.mjs › "closing the warning removes it without taking the deck live and focuses the deck row"
   - e2e/smoke.mjs › "import warnings do not return after an app restart, even when never closed"
-  - e2e/smoke.mjs › "inline confirmation "Remove this deck?" (no modal)"
+  - e2e/smoke.mjs › "Remove deck asks in a modal "Remove this deck?""
   - e2e/smoke.mjs › "rename from the deck menu saves the new name, slides untouched"
 - Manual: docs/test-checklist.md › "Impor"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-16 (owner): show the import warning once as a quiet inline notice under the deck row or card (no pill, badge or popover, not saved to deck.json, gone after restart); failed imports keep their own error row (issue #99)
   - 2026-12-17 (owner): no whole-window drop zone in the console; files drop on the Decks panel's deck area or on the Key visual block, and nowhere else
+  - 2026-12-23 (owner): Remove deck asks in a modal instead of replacing the deck row
 
 ### F-023 Native PowerPoint slide show
 - Status: windows-only

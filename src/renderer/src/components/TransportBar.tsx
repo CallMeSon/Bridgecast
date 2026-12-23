@@ -39,7 +39,7 @@ const TOAST_MS = 4000
  * Natural width (px) of the inline sound group: separator, meter, deck mute, slider, number,
  * Monitor, Mute (about 297 px with sm buttons, less with xs).
  */
-const SOUND_GROUP_W = 300
+const SOUND_GROUP_W = 320
 /** Narrowest the PowerPoint note may be beside the controls (its words wrap inside this). */
 const SOUND_NOTE_W = 256
 /** Minimum transport bar width (px) to show F / K / B shortcut chips on hold buttons. */
@@ -416,8 +416,9 @@ export function TransportBar({
         <>
           <div
             className={cx(
-              'tsound ml-auto flex flex-none items-center',
-              tight ? 'gap-1' : 'gap-1.5'
+              // The last control is a ghost icon: pulled out so its glyph lines up with the zoom group.
+              'tsound -mr-2.5 ml-auto flex flex-none items-center',
+              tight ? 'gap-1' : 'gap-2'
             )}
           >
             <span

@@ -52,7 +52,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 
 [target.'cfg(windows)'.dependencies]
 # Already built as part of tauri (wry): the path of a picked or dropped file (src/file_paths.rs).
-# MIT. A direct dependency awaiting the owner's approval.
+# MIT. Approved by the owner as a direct dependency (2026-12-23).
 webview2-com = "=0.39.1"
 windows = { version = "0.62", features = [
   "Foundation",

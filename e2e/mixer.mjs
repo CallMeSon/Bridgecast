@@ -165,6 +165,25 @@ try {
     check(now === onAir, `${what} leaves the Program unchanged (${onAir} -> ${now})`)
   }
 
+  // --- The thumb and its 4px focus ring stay clear of the number field at both ends ---
+  const clearance = () =>
+    win.evaluate(() =>
+      [...document.querySelectorAll('.mfader')].map((row) => {
+        const input = row.querySelector('input[type=range]')
+        // React Aria: the input sits in a hidden box inside the thumb.
+        const t = input.parentElement.parentElement.getBoundingClientRect()
+        const n = row.querySelector('.level-num').getBoundingClientRect()
+        const gap = Math.max(n.left - t.right, t.left - n.right, n.top - t.bottom, t.top - n.bottom)
+        return Math.floor(gap) - 4
+      })
+    )
+  for (const v of ['0', '400']) {
+    await toneFader.fill(v)
+    await sleep(300)
+    const gaps = await clearance()
+    check(Math.min(...gaps) >= 0, `fader thumb and ring stay clear of the field at ${v} (${gaps})`)
+  }
+
   // --- A deck fader to 250 saves after the debounce; the field; the gear popover follows ---
   await toneFader.fill('250')
   await sleep(400)

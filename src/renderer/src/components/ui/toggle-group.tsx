@@ -8,12 +8,16 @@ import { SEGMENT, Toggle } from './toggle'
 import * as m from 'motion/react-m'
 import { useReducedMotion } from './motion-look'
 
-/** The raised track the segments sit on. `fill` stretches it over the row. */
+/** The sunken well the segments sit in. `fill` stretches it over the row. */
 const TRACK =
-  'group/seg seg inline-flex gap-0.5 rounded-[var(--r)] border border-border-secondary bg-bg-secondary p-[3px]'
+  'group/seg seg inline-flex gap-0.5 rounded-[var(--r)] border border-border-secondary bg-bg-tertiary p-[3px] dark:bg-bg-primary'
 const FILL = 'seg fill flex w-full'
 /** `bare`: no track, spaced segments (Light / Dark in the header). `tight`: a 1 px track. */
-const LOOKS = { track: '', bare: 'gap-1 border-0 bg-transparent p-0', tight: 'gap-0 p-px' }
+const LOOKS = {
+  track: '',
+  bare: 'gap-1 border-0 bg-transparent p-0 dark:bg-transparent',
+  tight: 'gap-0 p-px'
+}
 
 interface Look {
   fill?: boolean
@@ -117,7 +121,7 @@ function RadioToggleItem({ className, ...props }: RadioPrimitive.Root.Props): Re
 }
 
 /**
- * The chosen segment's fill and ring: one element that glides to `x` / `w` (px, measured by
+ * The chosen segment's key (fill, edge and shadow): one element that glides to `x` / `w` (px, measured by
  * the caller). It sits first in the track, under the segments. Motion, so reduced motion stops it.
  */
 function SegmentThumb({ x, w }: { x: number; w: number }): React.JSX.Element {
@@ -130,7 +134,7 @@ function SegmentThumb({ x, w }: { x: number; w: number }): React.JSX.Element {
       initial={false}
       animate={off ? undefined : { x, width: w }}
       style={off ? { x, width: w } : undefined}
-      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[var(--r-sm)] bg-bg-primary shadow-xs dark:bg-bg-tertiary"
+      className="pointer-events-none absolute top-[3px] bottom-[3px] left-0 rounded-[var(--r-sm)] border border-neutral-400 bg-bg-primary shadow-xs group-has-[[data-checked]:hover]/seg:border-neutral-500 dark:border-neutral-600 dark:bg-bg-quaternary dark:group-has-[[data-checked]:hover]/seg:border-neutral-500"
     />
   )
 }

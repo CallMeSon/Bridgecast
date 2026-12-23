@@ -374,6 +374,8 @@ export function Program({
         className={cx(
           'pgm-meta flex flex-none items-center gap-3 text-xs whitespace-nowrap text-tertiary tabular-nums',
           compact ? 'px-3 pt-2' : 'px-4 pt-3',
+          // The video player has its own line on top: the zoom group keeps the same space below.
+          state.media && (compact ? 'pb-2' : 'pb-3'),
           preview && 'hidden'
         )}
       >
