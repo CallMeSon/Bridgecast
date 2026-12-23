@@ -285,6 +285,10 @@ async function newEvent(name) {
   await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
   return (await session()).eventId
 }
+const closeTabs = async (...names) => {
+  for (const name of names)
+    await win.getByRole('button', { name: `Close ${name}`, exact: true }).click()
+}
 const decksOf = (id) => win.evaluate((e) => window.api.listDecks(e), id)
 async function waitDecks(id, count) {
   const end = Date.now() + 60_000
@@ -448,6 +452,8 @@ await step(
       items.push({ section }, ...members.map((d) => ({ deck: d.id })))
     }
     await win.evaluate(([e, list]) => window.api.reorderDecks(e, list), [ids.fern, items])
+    // With four events open, the header tabs draw over each other at 1440 wide.
+    await closeTabs('Saltmarsh Film Weekend', 'Quarry Lane Town Hall', 'Copperleaf Awards Night')
     await sleep(1000)
   },
   180_000
@@ -799,6 +805,7 @@ await step('bring in files', async () => {
       target.dispatchEvent(new DragEvent(type, { bubbles: true, dataTransfer: window.__demoDrag }))
   })
   await win.locator('[role=tab]', { hasText: 'Fernlight Summit 2027' }).click()
+  await closeTabs('Fernlight Evening Session')
 })
 
 await step(
@@ -821,10 +828,11 @@ await step(
 await step(
   'wide LED wall',
   async () => {
-    await win.locator('[role=tab]', { hasText: 'Fernlight Summit 2027' }).waitFor()
-    await win.locator('[role=tab]', { hasText: 'Copperleaf Awards Night' }).click()
+    await win.getByTestId('home-btn').click()
+    await win.getByTestId('home-card').filter({ hasText: 'Copperleaf Awards Night' }).click()
     await deckRow(decks.awards).waitFor()
     await take(decks.awards, 3)
+    await closeTabs('Fernlight Summit 2027')
     await connectDisplay()
     await outputsOn()
     await toastsGone()
