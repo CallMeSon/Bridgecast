@@ -61,7 +61,18 @@ await installConsoleGuard(app)
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
+  // The drags below are CDP's and go straight into the page. A drag from Explorer, or a panel or
+  // deck dragged by hand, comes through Windows.
+  const takesDrops = async (where) => {
+    const windows = await app.getExternalDrop()
+    check(
+      Object.keys(windows).some((l) => l.startsWith(where)) && Object.values(windows).every(Boolean),
+      `Windows drags reach the ${where} window`,
+      JSON.stringify(windows)
+    )
+  }
   if (TAURI) {
+    await takesDrops('main')
     await app.setFakePptxImport({
       png: path.join(root, 'fixtures/journey/kv.jpg'),
       msg: 'file-paths: simulated PowerPoint export'
@@ -197,6 +208,7 @@ try {
   ])
   await pop.locator('.deck').first().waitFor()
   await sleep(600) // the console notices a new pop-out within 150 ms
+  if (TAURI) await takesDrops('popout')
   await drop(pop, '.deck', [clip('by-popout-drop.mp4')])
   await imported('pop-out drag and drop, video', ['by-popout-drop'])
   if (TAURI) check(await noBrowserMenu(pop), 'pop-out: no browser right-click menu')

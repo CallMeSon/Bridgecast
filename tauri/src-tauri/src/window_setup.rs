@@ -37,6 +37,9 @@ pub fn set_up<'a, R: Runtime, M: Manager<R>>(
     let builder = builder
         .additional_browser_args(BROWSER_ARGS)
         .browser_accelerator_keys(false)
+        // Tauri's own drop handler replaces WebView2's: with it no HTML5 drag works and no file
+        // can be dropped.
+        .disable_drag_drop_handler()
         .on_navigation(|url| url.scheme() == "about" || crate::popout::is_app_origin(url))
         .on_new_window(|_, _| NewWindowResponse::Deny);
     match PROFILE.get() {

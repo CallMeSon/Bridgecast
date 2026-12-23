@@ -107,6 +107,8 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
 Install, then, with the second display connected and nothing else using PowerPoint:
 
 1. Import a PowerPoint with video, sound and animations; a PDF; a video; an image folder; a KV.
+   Drag one of them from Explorer onto Decks, drag a deck and a section to a new place, and drag a
+   dock panel to another edge (no test can drive Windows' own drag).
    Use the dialog for some and drag from File Explorer for others, once onto a popped-out Decks panel.
 2. Show it on the second display. Next, Prev, Freeze, Black, KV, Zoom. Watch for the desktop, black
    frames and a mouse pointer. Listen for sound from one place only.

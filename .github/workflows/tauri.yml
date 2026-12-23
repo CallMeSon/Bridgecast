@@ -44,11 +44,12 @@ jobs:
       - run: npm ci
         working-directory: tauri
       - run: npm run build:tauri:e2e
-      - name: Rust unit tests
-        working-directory: tauri/src-tauri
-        run: cargo test --features e2e --lib
       - name: Crash restart
         run: node e2e/driver/run-tauri.mjs --no-build tauri-crash
+      - name: Rust unit tests
+        if: ${{ !cancelled() }}
+        working-directory: tauri/src-tauri
+        run: cargo test --features e2e --lib
 
   suites:
     runs-on: windows-latest

@@ -600,6 +600,11 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/fake-displays', { displays: list ?? null })
     },
 
+    /** Per window label: does WebView2 take what Windows drags over it. */
+    async getExternalDrop() {
+      return ctrlJson('GET', '/e2e/external-drop')
+    },
+
     async getQuietInfo() {
       return ctrlJson('GET', '/e2e/quiet')
     },
