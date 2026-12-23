@@ -67,6 +67,14 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
   `desktopCapturer`. Picture, mouse pointer and native pop-up lists need a real look.
 - After an output renderer crash Electron keeps the last frame on screen until the new window is
   ready. WebView2 may show a blank page for about a second.
+- A crash of the WebView2 browser process takes every window with it. The app starts itself again
+  with the same event, deck, slide, click step, KV, Black, Freeze, zoom and video position, and says
+  so on the console. While it starts, a still of the slide (or KV, or black) stays on the second
+  display, without zoom; a video shows its poster and a web page its last snapshot. A frozen web
+  frame cannot be rebuilt: the page loads again. Three restarts in two minutes are the limit: on the
+  next crash the app says what to do and ends. Each process failure is one line (time, kind, reason,
+  exit code) in `crash.log` in the data folder, at most 64 KB. A normal start is off air. In
+  Electron the browser process is the app itself, so there is nothing to compare.
 - Data: its own folder; web sign-ins are not shared with Electron; theme, layouts and tour state are
   copied only by `--copy-from-electron`.
 - Error texts: the "... is not valid. Reload the app" family (section name, slide order, deck name,
@@ -91,7 +99,8 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
 - Real web pages (`e2e/web.mjs` needs Electron's page window), Google sign-in, Prepare.
 - The message box for a start that fails, and focus on a second start.
 - `tauri/src` (the bridge between page and core) is not type-checked by any `tsconfig`.
-- CI does not run the Tauri e2e suites; they ran on this PC only.
+- The crash restart on a real second display. On GitHub it runs with made-up displays and
+  off-screen windows (`.github/workflows/tauri.yml`).
 
 ## One real session (about an hour)
 

@@ -52,6 +52,43 @@ pub fn show_running(data_root: &Path) -> bool {
     }
 }
 
+/// The event a restarted app sets for the crashed one that waits to hand over the display.
+pub struct ReadyEvent(Option<HANDLE>);
+
+impl ReadyEvent {
+    pub fn new(name: &str) -> Self {
+        // SAFETY: an auto-reset named event, closed with this value.
+        Self(unsafe { CreateEventW(None, false, false, &HSTRING::from(name)) }.ok())
+    }
+
+    /// False when nothing set it in time.
+    pub fn wait(&self, limit: std::time::Duration) -> bool {
+        let millis = u32::try_from(limit.as_millis()).unwrap_or(u32::MAX);
+        // SAFETY: the handle is open until this value is dropped.
+        self.0
+            .is_some_and(|event| unsafe { WaitForSingleObject(event, millis) } == WAIT_OBJECT_0)
+    }
+}
+
+impl Drop for ReadyEvent {
+    fn drop(&mut self) {
+        if let Some(event) = self.0 {
+            // SAFETY: opened in `new`, closed once.
+            let _ = unsafe { CloseHandle(event) };
+        }
+    }
+}
+
+pub fn set_ready(name: &str) {
+    // SAFETY: plain calls on a handle this function opens and closes.
+    unsafe {
+        if let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(name)) {
+            let _ = SetEvent(event);
+            let _ = CloseHandle(event);
+        }
+    }
+}
+
 pub fn error_box(text: &str) {
     message_box(text, w!("Bridgecast"), MB_ICONERROR);
 }

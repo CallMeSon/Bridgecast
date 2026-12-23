@@ -7,6 +7,7 @@ use crate::import::FakePptxImport;
 use crate::import::ImportJob;
 use crate::library::{Library, PageStaging, now_ms};
 use crate::clicker::ClickerHandle;
+use crate::crash::Handoff;
 use crate::net::controller::NetHandle;
 use crate::slideshow::{SlideShowHandle, fake::FakeEngine};
 use crate::ppt::PptBridge;
@@ -102,6 +103,8 @@ pub struct AppState {
     pub ppt: Option<PptBridge>,
     pub ppt_status: Value,
     pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
+    /// Said once on the console after a crash restart.
+    pub recovery_notice: Option<String>,
 }
 
 impl AppState {
@@ -158,6 +161,7 @@ impl AppState {
                 "engine": "powerpoint"
             }),
             ppt_latest_jpeg: Arc::new(Mutex::new(None)),
+            recovery_notice: None,
         };
         st.program = st.normalize(st.program.clone());
         st.output_owner = st
@@ -687,6 +691,57 @@ impl AppState {
             }
         }
         changed.then(|| self.settings.get())
+    }
+
+    /// What a restart needs to put the same thing on air (`crash.rs` fills in the rest). Outputs,
+    /// sound and canvas are settings, which are on disk already.
+    pub fn handoff(&self) -> Handoff {
+        Handoff {
+            event: self.active_event.clone(),
+            positions: self
+                .positions
+                .iter()
+                .map(|(event, p)| (event.clone(), p.deck_id.clone(), p.index))
+                .collect(),
+            program: self.program.clone(),
+            ..Handoff::default()
+        }
+    }
+
+    /// Takes over what a crashed process had on air. Whatever no longer exists (an event, a deck,
+    /// a key visual) is left out and the rest comes back.
+    pub fn resume(&mut self, handoff: &Handoff) {
+        if let Some(event) = &handoff.event
+            && self.lib.find_event(event).is_some()
+        {
+            self.active_event = Some(event.clone());
+        }
+        self.positions = handoff
+            .positions
+            .iter()
+            .map(|(event, deck_id, index)| {
+                let position = Position {
+                    deck_id: deck_id.clone(),
+                    index: *index,
+                };
+                (event.clone(), position)
+            })
+            .collect();
+        if handoff.program.is_object() {
+            let mut program = handoff.program.clone();
+            // The clock runs on from where the crash left it.
+            if program["media"]["playing"] == true {
+                program["media"]["since"] = json!(now_ms());
+            }
+            self.program = self.normalize(program);
+            self.output_owner = self
+                .program
+                .get("airEvent")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+        }
+        self.recovery_notice =
+            Some("Bridgecast recovered from a crash. Check the output and the sound.".into());
     }
 
     pub fn session_payload(&self) -> Value {

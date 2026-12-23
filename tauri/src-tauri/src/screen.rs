@@ -340,6 +340,8 @@ mod tests {
         ("park.rs", ".outer_position(", 1),
         ("park.rs", ".outer_size(", 1),
         ("park.rs", "run_on_main_thread(", 1),
+        // The crash cover, from a thread that holds no lock, with a time limit on the answer.
+        ("crash/cover.rs", "run_on_main_thread(", 1),
     ];
 
     #[test]

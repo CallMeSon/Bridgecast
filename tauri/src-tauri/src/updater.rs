@@ -1375,25 +1375,26 @@ mod tests {
     }
 
     /// The Exit handler in lib.rs must call `finish_quit` after every cleanup step: the Windows
-    /// installer ends the process, so anything after it never runs.
+    /// installer ends the process, so anything after it never runs. The steps are in
+    /// `stop_services`, which a crash restart shares.
     #[test]
     fn lib_exit_handler_finishes_the_quit_before_the_installer_starts() {
         let whole = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs"))
-            .expect("read lib.rs");
-        let start = whole
-            .find("RunEvent::Exit = event")
-            .expect("Exit handler in lib.rs");
-        let src = &whole[start..];
-        let at = |needle: &str| {
+            .expect("read lib.rs")
+            .replace("\r\n", "\n");
+        let once = |src: &str, needle: &str| {
             let hits: Vec<_> = src.match_indices(needle).collect();
-            assert_eq!(
-                hits.len(),
-                1,
-                "`{needle}` must appear exactly once in the Exit handler"
-            );
+            assert_eq!(hits.len(), 1, "`{needle}` must appear exactly once");
             hits[0].0
         };
-        let finish = at("u.finish_quit()");
+        let start = once(&whole, "RunEvent::Exit = event");
+        let exit = &whole[start..];
+        let finish = once(exit, "u.finish_quit()");
+        for step in ["stop_services(", "release_data_lock()"] {
+            assert!(once(exit, step) < finish, "`{step}` must run before finish_quit");
+        }
+        let services = &whole[once(&whole, "fn stop_services(")..];
+        let services = &services[..services.find("\n}\n").expect("end of stop_services")];
         for step in [
             "u.prepare_quit()",
             "editor.dispose()",
@@ -1404,9 +1405,8 @@ mod tests {
             "slideshow.shutdown()",
             "clicker.shutdown()",
             "net.shutdown()",
-            "data_lock.take()",
         ] {
-            assert!(at(step) < finish, "`{step}` must run before finish_quit");
+            once(services, step);
         }
         assert!(
             !whole.contains("install_now") && !whole.contains("run_install"),

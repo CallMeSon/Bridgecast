@@ -167,6 +167,8 @@ pub fn on_new_window(
                     return NewWindowResponse::Deny;
                 }
                 close_through_page(&window);
+                #[cfg(windows)]
+                crate::renderer_watch::watch(&window, || {});
                 follow_operator_colour(&app, &window);
                 #[cfg(windows)]
                 if quiet && let Ok(h) = window.hwnd() {

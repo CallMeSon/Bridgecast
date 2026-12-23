@@ -4,6 +4,7 @@ mod capture;
 mod clicker;
 #[cfg(feature = "e2e")]
 mod control;
+mod crash;
 pub mod data_safety;
 #[cfg(windows)]
 mod file_paths;
@@ -145,6 +146,10 @@ fn hdmi_renderer_gone(app: &AppHandle, label: &str) {
 }
 
 pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
+    // The windows are dead: none is built, shown or moved again in this process.
+    if crash::crashing() {
+        return;
+    }
     // A plan and its window work are one step, or a plan made later could be run first. Never
     // taken on the main thread (window creation waits for it) or under the state lock.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -168,6 +173,12 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     }
     // A native show moves with the output window.
     slideshow::stage::update();
+    if let Ok((data_root, hdmi)) = state.lock().map(|st| {
+        let status = st.hdmi.status["state"].as_str().unwrap_or("off");
+        (st.data_root.clone(), status.to_string())
+    }) {
+        crash::output_is_up(&data_root, &hdmi);
+    }
 }
 
 /// The `screen` events of Electron's `HdmiOutput`. Tauri passes on no display change, so the
@@ -978,6 +989,16 @@ async fn clicker_set_keys(
         let _ = guard.settings.save_clicker_keys(keys)?;
     }
     Ok(clicker.sync_wait())
+}
+
+/// The notice of a crash restart, for the console's notice area (`onDeckEditError`).
+#[tauri::command]
+fn recovery_notice(st: State<'_, ManagedState>) -> Result<Option<Value>, String> {
+    let guard = lock_state(&st)?;
+    Ok(guard
+        .recovery_notice
+        .as_ref()
+        .map(|message| json!({ "deckId": "", "message": message })))
 }
 
 #[tauri::command]
@@ -1890,6 +1911,49 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Stops what holds a port, a key hook, a web page or a PowerPoint show, before this process
+/// ends or hands over to a new one. Returns the updater, which a quit finishes last.
+pub(crate) fn stop_services(
+    state: &Arc<Mutex<AppState>>,
+) -> Option<Arc<updater::UpdateManager>> {
+    let (net, clicker, slideshow, powerpoint, updater) =
+        state.lock().ok().map_or((None, None, None, None, None), |mut guard| {
+            guard.ppt = None;
+            if let Some(editor) = &guard.editor {
+                editor.dispose();
+            }
+            if let Some(u) = &guard.updater {
+                u.prepare_quit();
+            }
+            if let Some(w) = &guard.web {
+                w.shutdown();
+            }
+            (
+                guard.net.clone(),
+                guard.clicker.clone(),
+                guard.slideshow.clone(),
+                guard.powerpoint.clone(),
+                guard.updater.clone(),
+            )
+        });
+    if let Some(pp) = powerpoint {
+        // PowerPoint's own volume goes back to what it was before the helper ends.
+        let _ = pp.engine.set_sound(None);
+        pp.sound.dispose();
+        pp.frames.release_all();
+    }
+    if let Some(slideshow) = slideshow {
+        slideshow.shutdown();
+    }
+    if let Some(clicker) = clicker {
+        clicker.shutdown();
+    }
+    if let Some(net) = net {
+        net.shutdown();
+    }
+    updater
+}
+
 /// Ends a start that cannot go on: the reason in a message box, never in a quiet test run.
 fn cannot_start(reason: &str, code: i32) -> ! {
     #[cfg(windows)]
@@ -1901,6 +1965,8 @@ fn cannot_start(reason: &str, code: i32) -> ! {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First: it changes the environment, which no other thread may be reading.
+    let resume = crash::take_handoff();
     let cli = data_safety::parse_cli_args(std::env::args());
     let data_root = data_safety::resolve_data_root(&cli);
 
@@ -1949,8 +2015,8 @@ pub fn run() {
         std::process::exit(code);
     }
 
-    let mut data_lock = match data_safety::DataDirLock::acquire(&data_root) {
-        Ok(lock) => Some(lock),
+    let data_lock = match data_safety::DataDirLock::acquire(&data_root) {
+        Ok(lock) => lock,
         Err(err) => {
             eprintln!("{err}");
             // Another start of this app on the same folder: show that one instead.
@@ -1961,6 +2027,9 @@ pub fn run() {
             cannot_start(&err, 2);
         }
     };
+    if let Ok(mut held) = crash::DATA_LOCK.lock() {
+        *held = Some(data_lock);
+    }
 
     let media_root_slide = data_root.clone();
     let web_url =
@@ -1978,7 +2047,18 @@ pub fn run() {
             cannot_start(&format!("{err}\n\nLocation: {}", data_root.display()), 1)
         });
     let mut initial_state = initial_state;
+    // The tests' made-up displays, so that a restarted app has them from its first moment.
+    #[cfg(feature = "e2e")]
+    if let Ok(list) = std::env::var("BRIDGECAST_E2E_DISPLAYS")
+        && let Ok(Value::Array(displays)) = serde_json::from_str(&list)
+    {
+        initial_state.hdmi.fake_displays = Some(hdmi::normalize_fake_displays(displays));
+    }
     hdmi::migrate_display_id(&mut initial_state.settings, &screen::monitors());
+    let resumed = resume.is_some();
+    if let Some(handoff) = &resume {
+        crash::resume(&mut initial_state, handoff);
+    }
     let shared_state = Arc::new(Mutex::new(initial_state));
     if let Ok(mut g) = shared_state.lock() {
         g.quiet = quiet_operator;
@@ -2061,6 +2141,7 @@ pub fn run() {
             clicker_status,
             clicker_set,
             clicker_set_keys,
+            recovery_notice,
             app_version,
             displays_list,
             hdmi_get_status,
@@ -2191,8 +2272,16 @@ pub fn run() {
                 sync_web(&mut guard);
             }
 
-            let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
-            let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
+            // What is on air again decides the sound, the clicker keys and the slide shows.
+            if resumed && let Ok(mut guard) = state_for_setup.lock() {
+                let program = guard.program.clone();
+                emit_state_and_outputs(app.handle(), &mut guard, &program, true, None);
+            }
+
+            // A restart after a crash goes back to the console, not to Home.
+            let skip_home = resumed || std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
+            let skip_tour = resumed
+                || std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
                 || std::env::var("PPT_OUTPUT_DUMP").is_ok_and(|v| !v.is_empty());
             let mut query_parts = Vec::new();
             if skip_home {
@@ -2281,42 +2370,8 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            let (net, clicker, slideshow, powerpoint, updater) =
-                state_for_exit.lock().ok().map_or((None, None, None, None, None), |mut guard| {
-                    guard.ppt = None;
-                    if let Some(editor) = &guard.editor {
-                        editor.dispose();
-                    }
-                    if let Some(u) = &guard.updater {
-                        u.prepare_quit();
-                    }
-                    if let Some(w) = &guard.web {
-                        w.shutdown();
-                    }
-                    (
-                        guard.net.clone(),
-                        guard.clicker.clone(),
-                        guard.slideshow.clone(),
-                        guard.powerpoint.clone(),
-                        guard.updater.clone(),
-                    )
-                });
-            if let Some(pp) = powerpoint {
-                // PowerPoint's own volume goes back to what it was before the helper ends.
-                let _ = pp.engine.set_sound(None);
-                pp.sound.dispose();
-                pp.frames.release_all();
-            }
-            if let Some(slideshow) = slideshow {
-                slideshow.shutdown();
-            }
-            if let Some(clicker) = clicker {
-                clicker.shutdown();
-            }
-            if let Some(net) = net {
-                net.shutdown();
-            }
-            let _ = data_lock.take();
+            let updater = stop_services(&state_for_exit);
+            crash::release_data_lock();
             // Last: on Windows the installer ends the process, so every cleanup above is done.
             if let Some(u) = updater {
                 u.finish_quit();

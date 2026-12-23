@@ -1,0 +1,333 @@
+//! The WebView2 browser process takes every window of the app with it when it dies. The app then
+//! starts itself again and puts the same thing back on air. Until the new process has its output on
+//! screen, this one keeps a picture of the slide on the second display.
+//!
+//! What was on air goes to the new process in an environment variable, not in a file: it can only
+//! come from this crash and it is used once. A start by the operator has none, so it is off air.
+
+#[cfg(windows)]
+mod cover;
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+#[cfg(windows)]
+use tauri::{AppHandle, Manager};
+
+use crate::data_safety::DataDirLock;
+use crate::library::now_ms;
+use crate::state::AppState;
+
+const ENV: &str = "BRIDGECAST_RESUME";
+const LOOP_WINDOW_MS: i64 = 120_000;
+const LOOP_LIMIT: usize = 3;
+const LOG_NAME: &str = "crash.log";
+const LOG_LIMIT: usize = 64 * 1024;
+
+/// What a crashed process hands to the one it starts.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Handoff {
+    /// When each crash restart of the last two minutes happened (ms since epoch), this one last.
+    pub crashes: Vec<i64>,
+    pub event: Option<String>,
+    /// Operator position of every event visited: event, deck, slide.
+    pub positions: Vec<(String, Option<String>, i64)>,
+    pub program: Value,
+    /// Named Windows event the new process sets once its output is on screen.
+    pub ready: String,
+}
+
+/// The crash times to hand on, or `None` when the app has restarted too often to try again.
+pub fn allow_restart(previous: &[i64], now: i64) -> Option<Vec<i64>> {
+    let mut recent: Vec<i64> = previous
+        .iter()
+        .copied()
+        .filter(|at| now.saturating_sub(*at) < LOOP_WINDOW_MS)
+        .collect();
+    if recent.len() >= LOOP_LIMIT {
+        return None;
+    }
+    recent.push(now);
+    Some(recent)
+}
+
+/// Stops a playing video clock at where it is `now`, so the restart does not count as play time.
+pub fn freeze_clock(program: &mut Value, now: i64) {
+    let Some(media) = program.get_mut("media").filter(|m| m["playing"] == true) else {
+        return;
+    };
+    let played = (now as f64 - media["since"].as_f64().unwrap_or(now as f64)).max(0.0) / 1000.0;
+    media["at"] = (media["at"].as_f64().unwrap_or(0.0) + played).into();
+    media["since"] = now.into();
+}
+
+/// One line in the app's own log of process failures. Only times, kinds and numbers go in.
+pub fn log(data_root: &Path, line: &str) {
+    let path = data_root.join(LOG_NAME);
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    text.push_str(&format!("{} {line}\n", utc_now()));
+    if text.len() > LOG_LIMIT {
+        let cut = text.len() - LOG_LIMIT / 2;
+        let from = text.as_bytes()[cut..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(text.len(), |i| cut + i + 1);
+        text.drain(..from);
+    }
+    if let Err(e) = std::fs::write(&path, text) {
+        eprintln!("[crash] cannot write {}: {e}", path.display());
+    }
+}
+
+fn utc_now() -> String {
+    #[cfg(windows)]
+    {
+        // SAFETY: a plain call that returns a value.
+        let t = unsafe { windows::Win32::System::SystemInformation::GetSystemTime() };
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        now_ms().to_string()
+    }
+}
+
+/// What the crashed process left for this one. Call first in `main`, before any thread starts.
+pub fn take_handoff() -> Option<Handoff> {
+    let text = std::env::var(ENV).ok()?;
+    // SAFETY: no other thread exists yet. Removed so that nothing this app starts later resumes.
+    unsafe { std::env::remove_var(ENV) };
+    serde_json::from_str(&text).ok()
+}
+
+static CRASHING: AtomicBool = AtomicBool::new(false);
+
+/// True from the moment the browser process died: no window is built or moved after it.
+pub fn crashing() -> bool {
+    CRASHING.load(Ordering::SeqCst)
+}
+
+/// The crash restarts that led to this process.
+static HISTORY: Mutex<Vec<i64>> = Mutex::new(Vec::new());
+/// The event the process that started this one waits on, until this one's output is on screen.
+static READY: Mutex<Option<String>> = Mutex::new(None);
+/// Held for as long as this process owns the data folder.
+pub static DATA_LOCK: Mutex<Option<DataDirLock>> = Mutex::new(None);
+
+pub fn release_data_lock() {
+    let _ = DATA_LOCK.lock().map(|mut lock| lock.take());
+}
+
+/// Puts back what was on air. Call once, before the first window is built.
+pub fn resume(state: &mut AppState, handoff: &Handoff) {
+    if let Ok(mut history) = HISTORY.lock() {
+        history.clone_from(&handoff.crashes);
+    }
+    if let Ok(mut ready) = READY.lock() {
+        *ready = Some(handoff.ready.clone());
+    }
+    state.resume(handoff);
+}
+
+/// Logs one WebView2 process failure. Every window reports the shared processes, so the same
+/// failure within a moment is one line.
+#[cfg(windows)]
+pub fn process_failed(app: &AppHandle, kind: i32, reason: i32, exit: i32) {
+    static LAST: Mutex<Option<(i32, i32, i32, Instant)>> = Mutex::new(None);
+    let Some(state) = app.try_state::<crate::ManagedState>() else {
+        return;
+    };
+    let again = LAST.lock().is_ok_and(|mut last| {
+        let again = last.is_some_and(|(k, r, e, at)| {
+            (k, r, e) == (kind, reason, exit) && at.elapsed() < Duration::from_secs(2)
+        });
+        *last = Some((kind, reason, exit, Instant::now()));
+        again
+    });
+    if !again && let Ok(data_root) = state.0.lock().map(|st| st.data_root.clone()) {
+        let kind = [
+            "browser process exited",
+            "render process exited",
+            "render process unresponsive",
+            "frame render process exited",
+            "utility process exited",
+            "sandbox helper process exited",
+            "GPU process exited",
+            "plugin process exited",
+            "plugin broker process exited",
+        ]
+        .get(kind as usize)
+        .copied()
+        .unwrap_or("unknown process exited");
+        let reason = [
+            "unexpected",
+            "unresponsive",
+            "terminated",
+            "crashed",
+            "launch-failed",
+            "out-of-memory",
+            "profile-deleted",
+        ]
+        .get(reason as usize)
+        .copied()
+        .unwrap_or("unknown");
+        log(&data_root, &format!("{kind} reason={reason} exit={exit}"));
+    }
+}
+
+/// The browser process is gone and every window with it. Starts the app again with what is on
+/// air, unless it has done so too often.
+#[cfg(windows)]
+pub fn browser_died(app: &AppHandle) {
+    if !CRASHING.swap(true, Ordering::SeqCst) {
+        let app = app.clone();
+        // The event arrives on the UI thread, which must stay free for the cover window.
+        std::thread::spawn(move || recover(&app));
+    }
+}
+
+#[cfg(windows)]
+fn recover(app: &AppHandle) {
+    let Some(state) = app.try_state::<crate::ManagedState>() else {
+        return app.exit(1);
+    };
+    let state = std::sync::Arc::clone(&state.0);
+    let now = now_ms();
+    let previous = HISTORY.lock().map(|h| h.clone()).unwrap_or_default();
+    // A crash before this process was on screen leaves the first cover in charge.
+    let ready = READY
+        .lock()
+        .ok()
+        .and_then(|r| r.clone())
+        .unwrap_or_else(|| format!("Local\\BridgecastTauri-ready-{}-{now}", std::process::id()));
+    let (data_root, mut handoff, output) = {
+        let st = state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut handoff = st.handoff();
+        freeze_clock(&mut handoff.program, now);
+        (st.data_root.clone(), handoff, cover::of(&st))
+    };
+    if let Some(output) = output {
+        cover::show(app, output);
+    }
+    for window in app.webview_windows().values() {
+        let _ = window.hide();
+    }
+    let Some(crashes) = allow_restart(&previous, now) else {
+        log(&data_root, "no restart: too many crashes in two minutes");
+        // The cover keeps the slide on the second display until this box is answered.
+        crate::startup::notice(
+            &format!(
+                "Bridgecast's display engine (Microsoft Edge WebView2) stopped {} times in two \
+                 minutes, so Bridgecast will not start again by itself. Restart this computer, \
+                 then open Bridgecast. If it happens again, repair \"Microsoft Edge WebView2 \
+                 Runtime\" in Windows Settings, Apps.\n\nDetails: {}",
+                previous.len() + 1,
+                data_root.join(LOG_NAME).display()
+            ),
+            false,
+        );
+        return app.exit(1);
+    };
+    handoff.crashes = crashes;
+    handoff.ready.clone_from(&ready);
+    // The new process takes the data folder, the network names, the clicker keys and PowerPoint.
+    crate::stop_services(&state);
+    release_data_lock();
+    let waiter = crate::startup::ReadyEvent::new(&ready);
+    let started = std::env::current_exe().and_then(|exe| {
+        std::process::Command::new(exe)
+            .args(std::env::args_os().skip(1))
+            .env(ENV, serde_json::to_string(&handoff)?)
+            .spawn()
+    });
+    match started {
+        Ok(_) if waiter.wait(Duration::from_secs(30)) => {}
+        Ok(_) => log(
+            &data_root,
+            "the new process did not show its output in 30 s",
+        ),
+        Err(e) => log(&data_root, &format!("restart failed: {:?}", e.kind())),
+    }
+    // Not `app.exit`: the clean-up is done, and the windows go with the process.
+    std::process::exit(0);
+}
+
+/// In the new process: tells the old one that the output is on screen (or that there is none to
+/// show), so it takes its cover away.
+pub fn output_is_up(data_root: &Path, hdmi_status: &str) {
+    if hdmi_status == "hidden" {
+        return;
+    }
+    let Some(ready) = READY.lock().ok().and_then(|mut r| r.take()) else {
+        return;
+    };
+    #[cfg(windows)]
+    crate::startup::set_ready(&ready);
+    let crashed = HISTORY.lock().ok().and_then(|h| h.last().copied());
+    if let Some(at) = crashed {
+        log(
+            data_root,
+            &format!(
+                "back after {} ms, output {hdmi_status}",
+                now_ms().saturating_sub(at)
+            ),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn restarts_stop_after_three_in_two_minutes() {
+        assert_eq!(allow_restart(&[], 1_000_000), Some(vec![1_000_000]));
+        assert_eq!(
+            allow_restart(&[990_000, 995_000], 1_000_000),
+            Some(vec![990_000, 995_000, 1_000_000])
+        );
+        assert_eq!(allow_restart(&[980_000, 990_000, 995_000], 1_000_000), None);
+        // The first one is more than two minutes old.
+        assert_eq!(
+            allow_restart(&[870_000, 990_000, 995_000], 1_000_000),
+            Some(vec![990_000, 995_000, 1_000_000])
+        );
+    }
+
+    #[test]
+    fn a_playing_video_is_held_where_it_was() {
+        let mut p = json!({ "media": { "playing": true, "at": 2.0, "since": 1000 } });
+        freeze_clock(&mut p, 4000);
+        assert_eq!(p["media"]["at"], json!(5.0));
+        assert_eq!(p["media"]["since"], json!(4000));
+        let mut paused = json!({ "media": { "playing": false, "at": 2.0, "since": 1000 } });
+        freeze_clock(&mut paused, 9000);
+        assert_eq!(paused["media"]["at"], json!(2.0));
+        let mut none = json!({ "shown": null });
+        freeze_clock(&mut none, 9000);
+        assert_eq!(none, json!({ "shown": null }));
+    }
+
+    #[test]
+    fn the_log_keeps_its_newest_lines_within_its_limit() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for i in 0..3000 {
+            log(dir.path(), &format!("line {i}"));
+        }
+        let text = std::fs::read_to_string(dir.path().join(LOG_NAME)).expect("log");
+        assert!(text.len() <= LOG_LIMIT, "{} bytes", text.len());
+        assert!(text.ends_with("line 2999\n"));
+        assert!(text.starts_with("20"), "starts with a whole line");
+    }
+}

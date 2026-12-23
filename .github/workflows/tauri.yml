@@ -1,0 +1,75 @@
+# The Rust (Tauri) app on GitHub: its unit tests, the crash restart test (it kills processes, so it
+# runs only here) and the screen suites of e2e/driver/run-tauri.mjs. Fakes stand in for PowerPoint,
+# OMT, NDI, the web helper and the displays. ci.yml covers the Electron app.
+name: Tauri
+
+on:
+  push:
+    branches: ['fix/tauri-**']
+    paths:
+      - .github/workflows/tauri.yml
+      - e2e/**
+      - tauri/**
+      - src/**
+  workflow_dispatch:
+
+concurrency:
+  group: tauri-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  crash:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - name: ffmpeg
+        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: npm run build:tauri:e2e
+      - name: Rust unit tests
+        working-directory: tauri/src-tauri
+        run: cargo test --features e2e --lib
+      - name: Crash restart
+        run: node e2e/driver/run-tauri.mjs --no-build tauri-crash
+
+  suites:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - name: ffmpeg
+        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: npm run test:e2e:tauri

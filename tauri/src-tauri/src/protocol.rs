@@ -49,7 +49,7 @@ fn is_allowed_thumb_file(file: &str) -> Option<String> {
     is_digits_3_to_6(stem).then(|| format!("{stem}.png"))
 }
 
-fn resolve_target(media_root: &Path, path_str: &str) -> Option<PathBuf> {
+pub(crate) fn resolve_target(media_root: &Path, path_str: &str) -> Option<PathBuf> {
     let trimmed = path_str.trim_start_matches('/');
     let parts: Vec<&str> = trimmed.split('/').collect();
 

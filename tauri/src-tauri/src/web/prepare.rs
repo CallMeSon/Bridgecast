@@ -241,6 +241,8 @@ pub fn open(
     }
 
     let win = builder.build().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    crate::renderer_watch::watch(&win, || {});
     if quiet {
         let at = tauri::LogicalPosition::new(placed.x as f64, placed.y as f64);
         crate::park::show_off_screen(&win, at)?;
