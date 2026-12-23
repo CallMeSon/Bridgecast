@@ -51,6 +51,9 @@ Events (no `id`):
   `step` = `View.GetClickIndex()`, `clicks` = `View.GetClickCount()`. Emitted when it changes after a
   command and by a poll every 50 ms (After Previous, triggers, auto-advance; late-bound COM cannot hook
   `SlideShowNextSlide`/`SlideShowNextClick`, so the position is polled and verified after every command).
+  `step` -1 means "before the slide's automatic animations". `prev` on such a slide at step 0 only rewinds them
+  (same `index`, `step` -1); the helper reports that before it replies, and the app sends `prev` once more to leave
+  the slide. Everywhere else the app reads -1 as step 0.
 - `{"event":"error","deckId","message"}`: the show of that deck closed or broke.
 - `{"event":"mirrorClosed","deckId"}`: the mirror window for that deck was closed by its WinEvent hook; `captureId` is now invalid.
 - `{"event":"app","pid","owned"}`: the PowerPoint process the bridge uses; `owned` is true only when the

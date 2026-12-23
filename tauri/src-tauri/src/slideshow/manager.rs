@@ -174,6 +174,10 @@ struct Core {
     timing: Timing,
     inner: Mutex<Inner>,
     published: Mutex<Published>,
+    /// Deck to the slide its engine last reported at step -1: PowerPoint answered Back on a
+    /// slide with an automatic animation by only rewinding it. Written on the engine's thread,
+    /// before the move's reply, so the drive thread sees it as soon as the call returns.
+    rewound: Arc<Mutex<HashMap<String, i64>>>,
     tx: Sender<Msg>,
     drive_tx: Sender<DriveJob>,
 }
@@ -785,7 +789,8 @@ impl Core {
         };
         // The reducer clamps steps to the slide's clicks; an engine that runs more animations
         // than the deck knows about must not be pulled back to the clamp.
-        let cur = (pos.0, pos.1.min(clicks(pos.0)));
+        // Step -1 (automatic animations not started yet) is step 0 to the operator.
+        let cur = (pos.0, pos.1.min(clicks(pos.0)).max(0));
         let to = (s_index, s_step);
         if cur == to {
             self.set_settling(deck_id, eid, false);
@@ -813,7 +818,7 @@ impl Core {
             // operator's newer target); the engine position is reported once the walk ends.
             self.set_settling(deck_id, eid, true);
             let mut at: Option<(i64, i64)> = Some(cur);
-            let key = |p: (i64, i64)| format!("{}:{}", p.0, p.1.min(clicks(p.0)));
+            let key = |p: (i64, i64)| format!("{}:{}", p.0, p.1.min(clicks(p.0)).max(0));
             // Positions our own moves have left.
             let mut passed: HashSet<String> = HashSet::new();
             let walk = (|| -> Result<bool, String> {
@@ -845,14 +850,26 @@ impl Core {
                     }
                     let dir = if n > 0 { 1 } else { -1 };
                     let s = session.clone();
+                    lock(&self.rewound).remove(deck_id);
                     self.call(move || if dir > 0 { s.next() } else { s.prev() })?;
+                    let rewound = || lock(&self.rewound).remove(deck_id) == Some(here.0);
+                    if dir < 0 && here.1 == 0 && rewound() {
+                        // Only rewound: the same Back once more leaves the slide.
+                        let s = session.clone();
+                        self.call(move || s.prev())?;
+                        if rewound() {
+                            at = None; // still there: the engine position wins
+                            break;
+                        }
+                    }
                     passed.insert(key(here));
                     at = walk_rs::port::step_once(
                         walk_slides.clone(),
                         json!({ "index": here.0, "step": here.1 }),
                         json!(dir),
                     )?
-                    .and_then(|v| Some((v["index"].as_i64()?, v["step"].as_i64()?)));
+                    // The port answers in JS numbers (floats), which `as_i64` rejects.
+                    .and_then(|v| Some((v["index"].as_f64()? as i64, v["step"].as_f64()? as i64)));
                 }
                 Ok(false)
             })();
@@ -945,11 +962,18 @@ impl SlideShowHandle {
                 ..Inner::default()
             }),
             published: Mutex::new(Published::default()),
+            rewound: Arc::default(),
             tx: tx.clone(),
             drive_tx,
         });
         let sink_tx = Mutex::new(tx);
+        let rewound = core.rewound.clone();
         engine.subscribe(Box::new(move |ev| {
+            if let EngineEvent::Position(p) = &ev
+                && p.step < 0
+            {
+                lock(&rewound).insert(p.deck_id.clone(), p.index);
+            }
             let _ = lock(&sink_tx).send(Msg::Engine(ev));
         }));
         let c = core.clone();
@@ -1170,6 +1194,8 @@ mod tests {
         decks: Vec<Value>,
         handle: OnceLock<SlideShowHandle>,
         dispatched: Mutex<Vec<String>>,
+        /// Every label Program showed, without repeats.
+        seen: Mutex<Vec<String>>,
     }
 
     impl TestApp {
@@ -1181,6 +1207,11 @@ mod tests {
         }
         fn shown(&self) -> Value {
             self.program()["shown"].clone()
+        }
+        /// `index:step` on Program.
+        fn label(&self) -> String {
+            let s = self.shown();
+            format!("{}:{}", s["index"], s["step"].as_i64().unwrap_or(0))
         }
     }
 
@@ -1228,6 +1259,12 @@ mod tests {
                 next["shown"] = shown;
             }
             *lock(&self.program) = next;
+            let label = self.label();
+            let mut seen = lock(&self.seen);
+            if seen.last() != Some(&label) {
+                seen.push(label);
+            }
+            drop(seen);
             if let Some(h) = self.handle.get() {
                 h.sync();
             }
@@ -1259,12 +1296,15 @@ mod tests {
     }
 
     fn rig() -> Rig {
-        let decks = vec![
+        rig_with(vec![
             deck("a", "native", &[2, 0, 1]),
             deck("b", "native", &[0, 0]),
             deck("img", "images", &[0]),
             deck("c", "native", &[0]),
-        ];
+        ])
+    }
+
+    fn rig_with(decks: Vec<Value>) -> Rig {
         let d2 = decks.clone();
         let engine = FakeEngine::new(Arc::new(move || d2.clone()));
         let app = Arc::new(TestApp {
@@ -1272,6 +1312,7 @@ mod tests {
             decks,
             handle: OnceLock::new(),
             dispatched: Mutex::new(Vec::new()),
+            seen: Mutex::new(Vec::new()),
         });
         let handle =
             SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), true, timing());
@@ -1439,10 +1480,135 @@ mod tests {
     fn the_engine_position_wins_over_the_state() {
         let r = rig();
         go_live(&r, "a");
-        // The engine counts one click on slide 1; the deck says two.
-        r.engine.set_engine_clicks("a", vec![1, 0, 1]);
+        // The engine counts no click on slide 1; the deck says two.
+        r.engine.set_engine_clicks("a", vec![0, 0, 0]);
         r.app.go(json!({ "type": "next" }));
         wait("slide 2 from the engine", || r.app.shown()["index"] == 1);
+    }
+
+    // Back on a slide with an automatic animation: PowerPoint rewinds it first.
+
+    /// The deck on air at `index`, step 0, with the slide show following.
+    fn live_at(index: i64, clicks: &[i64], auto: &[i64], hidden: &[usize]) -> Rig {
+        let mut d = deck("a", "native", clicks);
+        for i in hidden {
+            d["slides"][*i]["hidden"] = json!(true);
+        }
+        let r = rig_with(vec![d]);
+        r.engine.set_automatic("a", auto.to_vec(), 100);
+        go_live(&r, "a");
+        r.app.go(json!({ "type": "goto", "index": index }));
+        rest(&r);
+        lock(&r.app.seen).clear();
+        r
+    }
+
+    /// Settled, and a rewound animation has restarted and been reported.
+    fn rest(r: &Rig) {
+        settle(r);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+
+    fn back(r: &Rig) {
+        r.app.go(json!({ "type": "prev" }));
+        rest(r);
+    }
+
+    fn prevs(r: &Rig) -> usize {
+        r.engine.calls().iter().filter(|c| c.starts_with("prev:")).count()
+    }
+
+    #[test]
+    fn one_back_leaves_an_automatic_slide_and_stays_there() {
+        let r = live_at(2, &[0, 1, 0], &[2], &[]);
+        back(&r);
+        assert_eq!(r.app.label(), "1:1", "engine {:?}", r.engine.calls());
+        assert_eq!(*lock(&r.app.seen), ["1:1"]);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0");
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+    }
+
+    #[test]
+    fn back_from_an_automatic_slide_skips_a_hidden_one() {
+        let r = live_at(2, &[0, 0, 0], &[2], &[1]);
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+        assert_eq!(*lock(&r.app.seen), ["0:0"]);
+    }
+
+    #[test]
+    fn a_slide_with_clicks_and_an_automatic_one_goes_back_one_click_then_leaves() {
+        let r = live_at(1, &[0, 1], &[1], &[]);
+        r.app.go(json!({ "type": "next" }));
+        rest(&r);
+        let n = prevs(&r);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0");
+        assert_eq!(prevs(&r), n + 1);
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+    }
+
+    #[test]
+    fn a_slide_without_an_automatic_animation_takes_a_single_prev() {
+        let r = live_at(2, &[0, 0, 0], &[], &[]);
+        let n = prevs(&r);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0");
+        assert_eq!(prevs(&r), n + 1);
+    }
+
+    #[test]
+    fn back_on_the_first_slide_does_not_touch_the_show() {
+        let r = live_at(0, &[0, 0], &[0], &[]);
+        let n = r.engine.calls().len();
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+        assert_eq!(r.engine.calls().len(), n);
+    }
+
+    #[test]
+    fn quick_backs_move_once_each_and_the_label_never_goes_forward() {
+        let r = live_at(3, &[0, 0, 0, 0], &[0, 1, 2, 3], &[]);
+        r.engine.slow_moves(30);
+        for _ in 0..3 {
+            r.app.go(json!({ "type": "prev" }));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        rest(&r);
+        assert_eq!(r.app.label(), "0:0", "engine {:?}", r.engine.calls());
+        assert_eq!(*lock(&r.app.seen), ["2:0", "1:0", "0:0"]);
+    }
+
+    #[test]
+    fn a_rewound_step_does_not_restart_the_slide_on_the_next_state_change() {
+        let r = live_at(1, &[0, 0], &[1], &[]);
+        let n = r.engine.calls().len();
+        r.engine.report("a", 1, -1);
+        std::thread::sleep(Duration::from_millis(50));
+        r.handle.sync();
+        rest(&r);
+        assert_eq!(r.engine.calls().len(), n, "engine {:?}", r.engine.calls());
+        assert_eq!(r.app.label(), "1:0");
+    }
+
+    #[test]
+    fn a_back_the_show_cannot_follow_returns_the_label() {
+        let r = live_at(1, &[0, 0], &[], &[]);
+        r.engine.set_automatic("a", vec![1], 0);
+        let n = prevs(&r);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0", "engine {:?}", r.engine.calls());
+        assert_eq!(prevs(&r), n + 2);
+    }
+
+    #[test]
+    fn a_slide_change_the_show_makes_by_itself_is_still_followed() {
+        let r = live_at(1, &[0, 0, 0], &[1], &[]);
+        r.engine.report("a", 2, 0);
+        wait("follows", || r.app.label() == "2:0");
     }
 
     #[test]
@@ -1465,6 +1631,7 @@ mod tests {
             decks,
             handle: OnceLock::new(),
             dispatched: Mutex::new(Vec::new()),
+            seen: Mutex::new(Vec::new()),
         });
         let handle = SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), false, timing());
         let _ = app.handle.set(handle.clone());

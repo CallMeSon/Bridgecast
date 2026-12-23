@@ -14,6 +14,7 @@ export class FakeEngine implements SlideShowEngine {
   private readyDelay = 0
   private shutdownHangs = false
   private clicksOverride = new Map<string, number[]>()
+  private automatic = new Map<string, { indexes: number[]; restartMs: number }>()
   private live = new Set<string>()
   /** Highest number of sessions open at the same time. */
   maxOpen = 0
@@ -46,6 +47,18 @@ export class FakeEngine implements SlideShowEngine {
   /** The engine counts other clicks for a deck than SlideMeta.clicks (trigger / After Previous). */
   setEngineClicks(deckId: string, clicks: number[]): void {
     this.clicksOverride.set(deckId, clicks)
+  }
+  /**
+   * These slides start an animation by themselves. Like PowerPoint, Back at step 0 there only
+   * rewinds it: step -1, same slide, and 0 again once it restarted. Back while at -1 leaves.
+   * `restartMs` 0: it restarts before the next call, so Back never leaves.
+   */
+  setAutomatic(deckId: string, indexes: number[], restartMs = 100): void {
+    this.automatic.set(deckId, { indexes, restartMs })
+  }
+  /** The show moves by itself (auto advance, After Previous, a click in the window). */
+  report(deckId: string, index: number, step: number): void {
+    for (const cb of this.posCbs) cb({ deckId, index, step, clicks: 0 })
   }
   /** The engine reports an error. */
   emitError(deckId: string | undefined, message: string): void {
@@ -136,7 +149,22 @@ export class FakeEngine implements SlideShowEngine {
       },
       prev: async () => {
         await guard(`prev:${deckId}`)
-        if (step > 0) step--
+        const auto = this.automatic.get(deckId)
+        if (step === 0 && auto?.indexes.includes(index)) {
+          step = -1
+          const at = index
+          const restart = (): void => {
+            if (index !== at || step !== -1) return
+            step = 0
+            emit()
+          }
+          if (auto.restartMs > 0) setTimeout(restart, auto.restartMs)
+          else {
+            emit()
+            restart()
+            return
+          }
+        } else if (step > 0) step--
         else {
           let i = index - 1
           while (i >= 0 && !shown(i)) i--

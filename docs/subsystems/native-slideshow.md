@@ -50,6 +50,9 @@ switch the mode; `deck:setPlayback` refuses a mode the deck cannot use.
   `nativeFallback` (the output shows the slide PNG) and a background restart.
 - After navigation, the real show position is dispatched as `enginePosition`, which wins
   over the reducer's guess (after-previous, triggers, clicks in the window).
+- Back on a slide with an automatic animation only rewinds it in PowerPoint (step -1, same
+  slide). The manager then sends `prev` once more; if the show still stays, its position wins.
+  Step -1 counts as step 0 everywhere else.
 - **Resume** brings the native show back once the engine is healthy again.
 - Next/Prev first step through a slide's click animations; Prev lands fully built.
 

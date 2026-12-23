@@ -43,6 +43,11 @@ interface Entry {
   /** Where the engine is in this deck (after open: the first slide). */
   pos: { index: number; step: number } | null
   /**
+   * Slide the engine last reported at step -1: PowerPoint answered Back on a slide with an
+   * automatic animation by only rewinding it.
+   */
+  rewound: number | null
+  /**
    * A fresh session starts on its first slide. Until the first drive has brought it to the wanted
    * position its engine positions are only recorded, not dispatched, so the output never flashes slide 1.
    */
@@ -292,6 +297,7 @@ export class SlideShowManager {
       session: null,
       closing: false,
       pos: null,
+      rewound: null,
       settling: true
     }
     this.entries.set(deckId, e)
@@ -456,6 +462,7 @@ export class SlideShowManager {
     if (this.disposed) return
     const e = this.entries.get(deckId)
     if (e) e.pos = { index, step }
+    if (e && step < 0) e.rewound = index
     const shown = this.state.state.shown
     if (e?.settling) return
     if (shown?.deckId === deckId && shown.playback === 'native') {
@@ -481,7 +488,11 @@ export class SlideShowManager {
     const clicks = (i: number): number => slides[i]?.clicks ?? 0
     // The reducer clamps steps to SlideMeta clicks; an engine that runs more animations than the
     // deck knows about (a deck imported without click counts) must not be pulled back to the clamp.
-    const cur = { index: e.pos.index, step: Math.min(e.pos.step, clicks(e.pos.index)) }
+    // Step -1 (automatic animations not started yet) is step 0 to the operator.
+    const cur = {
+      index: e.pos.index,
+      step: Math.max(0, Math.min(e.pos.step, clicks(e.pos.index)))
+    }
     const to = { index: shown.index, step: shown.step ?? 0 }
     if (cur.index === to.index && cur.step === to.step) {
       e.settling = false
@@ -514,7 +525,7 @@ export class SlideShowManager {
       // never makes us move twice.
       let at: { index: number; step: number } | null = { index: cur.index, step: cur.step }
       const key = (p: { index: number; step: number }): string =>
-        `${p.index}:${Math.min(p.step, clicks(p.index))}`
+        `${p.index}:${Math.max(0, Math.min(p.step, clicks(p.index)))}`
       /** Positions our own moves have left. */
       const passed = new Set<string>()
       try {
@@ -530,7 +541,17 @@ export class SlideShowManager {
           }
           if (n === 0) return
           const dir = n > 0 ? 1 : -1
+          e.rewound = null
           await call(dir > 0 ? e.session.next() : e.session.prev())
+          if (dir < 0 && at.step === 0 && e.rewound === at.index) {
+            // Only rewound: the same Back once more leaves the slide.
+            e.rewound = null
+            await call(e.session.prev())
+            if (e.rewound === at.index) {
+              at = null // still there: the engine position wins
+              break
+            }
+          }
           passed.add(key(at))
           at = stepOnce(walkSlides, at, dir)
         }
