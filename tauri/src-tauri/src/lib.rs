@@ -138,11 +138,13 @@ fn hdmi_renderer_gone(app: &AppHandle, label: &str) {
     };
     if let Some(covering) = st.0.lock().ok().and_then(|mut s| ours(&mut s)) {
         eprintln!("[hdmi] renderer stopped; recreating it");
+        std::thread::sleep(std::time::Duration::from_millis(1000));
         // A window that was not on screen covers nothing, and nothing else would destroy it.
+        // Not before the wait: destroyed right after its renderer died, it can take the WebView2
+        // browser process, and so every window, down with it.
         if !covering && let Some(dead) = app.get_webview_window(label) {
             let _ = dead.destroy();
         }
-        std::thread::sleep(std::time::Duration::from_millis(1000));
         run_hdmi_reconcile(app, &st.0);
     }
 }
