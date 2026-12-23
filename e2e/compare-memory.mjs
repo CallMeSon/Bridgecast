@@ -86,15 +86,20 @@ async function prepare(backend, data) {
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: EVENT }).waitFor()
     await win.setInputFiles('[data-testid=file-input]', FILES)
-    await win.waitForFunction(
-      async (name) => {
+    // Polled from here: an async predicate in waitForFunction passes before the import is done.
+    const decks = () =>
+      win.evaluate(async (name) => {
         const event = (await window.api.listEvents()).find((e) => e.name === name)
-        const decks = await window.api.listDecks(event.id)
-        return decks.length === 3 && decks.every((d) => d.slides.length)
-      },
-      EVENT,
-      { timeout: 900_000, polling: 1000 }
-    )
+        return (await window.api.listDecks(event.id)).map((d) => d.slides.length)
+      }, EVENT)
+    const end = Date.now() + 900_000
+    let slides = await decks()
+    while (slides.length < 3 || slides.includes(0)) {
+      if (Date.now() > end) throw new Error(`the import did not finish: slides ${slides}`)
+      await sleep(1000)
+      slides = await decks()
+    }
+    console.log(`[${backend}] imported, slides per deck: ${slides.join(', ')}`)
   } finally {
     await close(app)
   }
@@ -185,6 +190,8 @@ async function measure(backend, data, [width, height]) {
         slides: d.slides.length
       }))
     }, EVENT)
+    // A walk over nothing would read as memory that never grows.
+    if (decks.length !== 3) throw new Error(`expected 3 decks, the event has ${decks.length}`)
     const take = (id) => win.locator(`.deck[data-deck-id="${id}"]`).click()
     const next = async () => {
       await win.evaluate(() => document.activeElement?.blur())
