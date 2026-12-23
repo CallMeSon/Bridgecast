@@ -319,6 +319,32 @@ describe('SlideShowManager', () => {
     expect(engine.calls.filter((c) => /^(next|prev|goto):/.test(c))).toEqual(['goto:a:2', 'next:a'])
   })
 
+  describe('a press while the engine is still moving is not undone', () => {
+    const at = (): string => `${app.state.shown?.index}:${app.state.shown?.step}`
+    const done = (): Promise<unknown> => vi.advanceTimersByTimeAsync(1000)
+
+    it('a jump while a resumed take is being built up', async () => {
+      engine.slowMoves(100)
+      app.dispatch({ type: 'selectDeck', deckId: 'a' })
+      await flush()
+      expect(at()).toBe('0:2')
+      app.dispatch({ type: 'goto', index: 2 })
+      await done()
+      expect(at()).toBe('2:0')
+    })
+
+    it('Next while a jump is on its way', async () => {
+      await goLive('a')
+      engine.slowMoves(100)
+      app.dispatch({ type: 'goto', index: 2 })
+      await flush()
+      app.dispatch({ type: 'next' })
+      await done()
+      expect(at()).toBe('2:1')
+      expect(engine.calls).toEqual(['goto:a:2', 'next:a'])
+    })
+  })
+
   it('gives the crop the aspect of the deck slides', async () => {
     const open = engine.open.bind(engine)
     const rect = { x: 0, y: 0.1, width: 1, height: 0.9 }

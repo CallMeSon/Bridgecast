@@ -913,6 +913,9 @@ impl Core {
             }
             return Ok(());
         }
+        // Hold the reports while moving: this move's own name its target and would replace a
+        // press made meanwhile.
+        self.set_settling(deck_id, eid, true);
         let s = session.clone();
         self.move_call(move || s.goto(to.0))?;
         // Build the slide up to the wanted step; the engine position still wins afterwards.
@@ -925,16 +928,15 @@ impl Core {
             self.move_call(move || s.next())?;
             i += 1;
         }
-        let settled = self.mutate(|inner| {
+        // A newer target has its own drive job queued, which moves on from here.
+        let newer = shown_of(&self.deps.snapshot().program)
+            .is_some_and(|(id, index, step, _)| id == deck_id && (index, step) != to);
+        let pos = self.mutate(|inner| {
             let e = inner.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
-            if e.settling {
-                e.settling = false;
-                Some(e.pos)
-            } else {
-                None
-            }
+            e.settling = false;
+            e.pos
         });
-        if let Some(Some((i, s))) = settled {
+        if !newer && let Some((i, s)) = pos {
             self.on_position(deck_id, i, s);
         }
         Ok(())
@@ -986,9 +988,16 @@ impl SlideShowHandle {
         let c = core.clone();
         std::thread::spawn(move || {
             for job in drive_rx {
-                if job.epoch == c.epoch() {
-                    // A failed move is retried by the next state change.
-                    let _ = c.drive_now(&job.deck_id, job.epoch, false);
+                if job.epoch == c.epoch()
+                    && c.drive_now(&job.deck_id, job.epoch, false).is_err()
+                {
+                    // A failed move is retried by the next state change; until then the
+                    // engine's reports count again.
+                    c.mutate(|i| {
+                        if let Some(e) = i.entries.get_mut(&job.deck_id) {
+                            e.settling = false;
+                        }
+                    });
                 }
             }
         });
@@ -1485,6 +1494,33 @@ pub(super) mod tests {
         wait("fallback", || r.app.shown()["playback"] == "images");
         wait("native again", || r.app.shown()["playback"] == "native");
         assert!(r.engine.opens().iter().filter(|o| o.0 == "a").count() >= 2);
+    }
+
+    fn label(r: &Rig) -> (Value, Value) {
+        let s = r.app.shown();
+        (s["index"].clone(), s["step"].clone())
+    }
+
+    /// The report of the move under way names the target before the press: it must not undo it.
+    #[test]
+    fn a_press_while_the_engine_is_still_moving_is_not_undone() {
+        let r = rig();
+        r.engine.slow_moves(60);
+        r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        // the resumed take is being built up (goto, next, next)
+        wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
+        r.app.go(json!({ "type": "goto", "index": 2 }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(2), json!(0)), "jump during the build-up");
+
+        r.app.go(json!({ "type": "goto", "index": 0 }));
+        settle(&r);
+        r.app.go(json!({ "type": "goto", "index": 2 }));
+        wait("jumping", || r.engine.calls().last().is_some_and(|c| c == "goto:a:2"));
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(2), json!(1)), "Next during a jump");
+        assert_eq!(r.engine.calls().last().map(String::as_str), Some("next:a"));
     }
 
     #[test]
