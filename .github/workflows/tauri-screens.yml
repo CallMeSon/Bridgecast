@@ -47,6 +47,8 @@ jobs:
       - run: npm ci
         working-directory: tauri
       - name: Tauri screen tests
+        # About 20 minutes when nothing hangs; a hung suite must not take the steps below with it.
+        timeout-minutes: 40
         run: npm run test:e2e:tauri
       # The side-by-side tools: Electron and Tauri pictures and numbers from the same
       # commit, kept as an artifact. They report differences; they do not fail the job.
