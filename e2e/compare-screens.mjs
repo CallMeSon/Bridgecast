@@ -14,8 +14,9 @@ import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import { launchApp } from './driver/index.mjs'
 import { decodePng, encodePng } from './driver/png.mjs'
-import { backends, diffImages, outDir, table } from './compare-lib.mjs'
+import { backends, diffImages, guardMemory, outDir, strayApps, table } from './compare-lib.mjs'
 
+guardMemory()
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const short = process.argv.includes('--short')
 const out = outDir('compare-screens-')
@@ -294,6 +295,8 @@ async function capture(backend) {
     }
   } finally {
     await app.close().catch(() => undefined)
+    await sleep(3000)
+    if (strayApps().length) failed.push([backend, '-', 'the app had restarted itself'])
   }
   return failed
 }

@@ -8,12 +8,13 @@
 //      --backend=electron|tauri  one app only   --out=<dir>  where the results go
 //      --real-ppt  export the PPTX with real PowerPoint (default: simulated on both)
 // Tauri needs `npm run build:tauri:e2e` first. Quiet: windows off-screen, sound muted.
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { backends, outDir, table } from './compare-lib.mjs'
+import { backends, guardMemory, outDir, strayApps, table } from './compare-lib.mjs'
 
+guardMemory()
 const here = path.dirname(fileURLToPath(import.meta.url))
 const out = outDir('compare-show-')
 const fixtures = process.argv.includes('--fixtures')
@@ -30,13 +31,17 @@ for (const backend of backends()) {
   if (!fixtures) env.BRIDGECAST_TEST_MEDIA = media
   else delete env.BRIDGECAST_TEST_MEDIA
   if (!process.argv.includes('--real-ppt')) env.JOURNEY_FAKE_PPT = '1'
-  const r = spawnSync(
-    process.execPath,
-    [path.join(here, 'journey-show.mjs'), `--backend=${backend}`],
-    { env, stdio: 'inherit' }
+  // Not spawnSync: the memory guard has to keep running.
+  const status = await new Promise((done) =>
+    spawn(process.execPath, [path.join(here, 'journey-show.mjs'), `--backend=${backend}`], {
+      env,
+      stdio: 'inherit'
+    }).on('exit', done)
   )
+  await new Promise((done) => setTimeout(done, 3000))
+  if (strayApps().length) console.log(`${new Date().toISOString()} ${backend} restarted itself`)
   runs[backend] = {
-    finished: r.status === 0,
+    finished: status === 0,
     steps: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
   }
 }

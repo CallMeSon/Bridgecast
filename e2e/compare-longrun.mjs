@@ -8,16 +8,26 @@
 // The video is BRIDGECAST_TEST_MEDIA/Video Test.mp4 (default C:/bridgecast-test-media), else the
 // small clip in fixtures/. Tauri needs `npm run build:tauri:e2e` first; its numbers come from a
 // debug build, so compare growth per hour rather than absolute memory until a release build runs.
-import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
-import { arg, backends, outDir, processTree, slopePerHour, table } from './compare-lib.mjs'
+import {
+  arg,
+  backends,
+  guardMemory,
+  outDir,
+  processes,
+  processTree,
+  slopePerHour,
+  strayApps,
+  table
+} from './compare-lib.mjs'
 
 if (process.platform !== 'win32') throw new Error('compare-longrun reads Windows process counters')
 
+guardMemory()
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const minutes = Number(arg('minutes', 1))
 const out = outDir('compare-longrun-')
@@ -32,20 +42,6 @@ const video =
 const SAMPLE_S = Math.min(60, Math.max(2, Math.round(minutes * 2)))
 const TAKE_S = 10
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-
-/** Every process on the PC with its counters (read only). */
-function processes() {
-  const query =
-    'Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; parent=$_.ParentProcessId; ' +
-    'created=$(if($_.CreationDate){$_.CreationDate.ToFileTime()}else{0}); working=$_.WorkingSetSize; private=$_.PrivatePageCount; ' +
-    'handles=$_.HandleCount; cpu=$_.KernelModeTime+$_.UserModeTime } } | ConvertTo-Json -Compress'
-  const r = spawnSync('powershell', ['-NoProfile', '-Command', query], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024
-  })
-  if (r.status !== 0) throw new Error(`process list: ${r.stderr}`)
-  return JSON.parse(r.stdout)
-}
 
 async function run(backend) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-longrun-data-'))
@@ -110,7 +106,14 @@ async function run(backend) {
     let takes = 0
     let dropped = 0
     let lastDropped = 0
+    const exited = () => (backend === 'tauri' ? app.raw.child : app.raw.process()).exitCode
     while (Date.now() - started < minutes * 60_000) {
+      if (exited() !== null) {
+        const restarted = strayApps().length ? 'and started itself again' : 'and stayed closed'
+        throw new Error(
+          `the app ended on its own at ${new Date().toISOString()} (exit ${exited()}) ${restarted}, after ${samples.length} samples`
+        )
+      }
       if (Date.now() >= nextTake) {
         // Next slide; every third take jumps to the next deck.
         await press(++takes % 3 === 0 ? 'd' : 'ArrowRight')
@@ -145,6 +148,7 @@ async function run(backend) {
     }
   } finally {
     await app.close().catch(() => undefined)
+    strayApps()
     fs.rmSync(data, { recursive: true, force: true, maxRetries: 5 })
   }
   return samples

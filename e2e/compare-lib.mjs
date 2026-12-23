@@ -1,6 +1,7 @@
 // Shared by the compare-*.mjs tools (Electron against Tauri).
 // Self-check: node e2e/compare-lib.mjs
 import * as assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -72,6 +73,46 @@ export function slopePerHour(samples) {
   const den = samples.reduce((s, p) => s + (p.seconds - mx) ** 2, 0)
   if (!den) return 0
   return (samples.reduce((s, p) => s + (p.seconds - mx) * (p.value - my), 0) / den) * 3600
+}
+
+/** Every process on the PC with its counters (read only). Windows. */
+export function processes() {
+  const query =
+    'Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; parent=$_.ParentProcessId; ' +
+    'name=$_.Name; exe=$_.ExecutablePath; command=$_.CommandLine; ' +
+    'created=$(if($_.CreationDate){$_.CreationDate.ToFileTime()}else{0}); working=$_.WorkingSetSize; private=$_.PrivatePageCount; ' +
+    'handles=$_.HandleCount; cpu=$_.KernelModeTime+$_.UserModeTime } } | ConvertTo-Json -Compress'
+  const r = spawnSync('powershell', ['-NoProfile', '-Command', query], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
+  if (r.status !== 0) throw new Error(`process list: ${r.stderr}`)
+  return JSON.parse(r.stdout)
+}
+
+/**
+ * Pids of apps running from BRIDGECAST_TAURI_BIN, a copy only this tool uses: after a run they are
+ * restarts the driver does not own. Ends them unless `kill` is false. Without the variable: none.
+ */
+export function strayApps({ kill = true } = {}) {
+  const bin = process.env.BRIDGECAST_TAURI_BIN
+  if (!bin || process.platform !== 'win32') return []
+  const same = (p) => p && path.resolve(p).toLowerCase() === path.resolve(bin).toLowerCase()
+  const pids = processes()
+    .filter((p) => same(p.exe))
+    .map((p) => p.pid)
+  if (kill) for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'])
+  return pids
+}
+
+/** The owner works on this PC: under 3 GB free, end this run with everything it started. */
+export function guardMemory() {
+  setInterval(() => {
+    if (os.freemem() >= 3 * 2 ** 30) return
+    console.log(`STOPPED ${new Date().toISOString()}: less than 3 GB of memory free`)
+    strayApps()
+    spawnSync('taskkill', ['/PID', String(process.pid), '/T', '/F'])
+  }, 3000).unref()
 }
 
 export const table = (head, rows) =>
