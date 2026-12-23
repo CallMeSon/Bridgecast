@@ -112,6 +112,8 @@ Install, then, with the second display connected and nothing else using PowerPoi
    Use the dialog for some and drag from File Explorer for others, once onto a popped-out Decks panel.
 2. Show it on the second display. Next, Prev, Freeze, Black, KV, Zoom. Watch for the desktop, black
    frames and a mouse pointer. Listen for sound from one place only.
+   Pick each sound device by name and listen on it. After a copy from Electron, pick the saved
+   device once more: WebView2 gives the same device another id.
 3. Add a web page, sign in to Google, take it, click in Prepare with Interact, pull the network and
    press Reload (HOLD), then Sign out of all websites. On a heavy live page, press Next and use
    Interact while it loads: Black and Freeze answer at once.

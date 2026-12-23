@@ -15,6 +15,8 @@ mod library;
 mod net;
 mod operator;
 mod park;
+#[cfg(windows)]
+mod permissions;
 mod screen;
 mod popout;
 mod ppt;
@@ -2318,6 +2320,8 @@ pub fn run() {
                 .map_err(|e| format!("failed to build main window: {e}"))?;
             #[cfg(windows)]
             file_paths::listen(&main_win);
+            #[cfg(windows)]
+            permissions::grant_sound_devices(&main_win);
             // For the browser process: its death reaches every webview, this one is always there.
             #[cfg(windows)]
             renderer_watch::watch(&main_win, || {});
