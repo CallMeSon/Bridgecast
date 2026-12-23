@@ -1,7 +1,8 @@
 //! Keeps the web-bridge helper alive (port of `web-engine-supervisor.ts`): pings it, and when it
 //! hangs or dies it holds the pages on air, starts a new helper in the background and reopens
-//! every page at its last address. After `max_failures` restarts it gives up: the pages stay
-//! closed, never black, never desktop.
+//! every page at its last address. After `max_failures` restarts in a short time it gives up: the
+//! pages show an error and keep their last picture, never black, never desktop, until Reload or a
+//! new address starts it again.
 //!
 //! It is itself the `PageEngine` the host uses, so the host keeps one stable reference while the
 //! helper process behind it is replaced.
@@ -12,10 +13,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Copy for the operator when the helper has been restarted too many times.
-pub const WEB_ENGINE_FALLBACK: &str = "The web page helper keeps stopping. Web pages show their last snapshot until the app is restarted.";
+pub const WEB_ENGINE_FALLBACK: &str = "The web page helper keeps stopping, so this page is showing its last picture. Press Reload to try again.";
 
 pub struct SupervisorOptions {
     /// Starts a fresh helper (a new `BridgeEngine`).
@@ -27,6 +28,8 @@ pub struct SupervisorOptions {
     pub ping: Duration,
     /// Give up after this many helper restarts.
     pub max_failures: u32,
+    /// The count starts again once the helper has answered pings for this long.
+    pub healthy_after: Duration,
     /// The text of a start failure (`BridgeEngine`'s), which gives up at once.
     pub start_failure: &'static str,
 }
@@ -47,6 +50,9 @@ struct Inner {
     pages: Mutex<HashMap<String, OpenPage>>,
     sink: Mutex<Option<EventSink>>,
     failures: AtomicU32,
+    /// When the helper last died or hung.
+    last_trouble: Mutex<Instant>,
+    gave_up: AtomicBool,
     generation: AtomicU64,
     stopped: AtomicBool,
     restarting: Mutex<bool>,
@@ -67,6 +73,8 @@ impl Supervisor {
                 pages: Mutex::new(HashMap::new()),
                 sink: Mutex::new(None),
                 failures: AtomicU32::new(0),
+                last_trouble: Mutex::new(Instant::now()),
+                gave_up: AtomicBool::new(false),
                 generation: AtomicU64::new(0),
                 stopped: AtomicBool::new(false),
                 restarting: Mutex::new(false),
@@ -78,7 +86,7 @@ impl Supervisor {
 
     /// True once the supervisor gave up.
     pub fn gave_up(&self) -> bool {
-        self.inner.stopped.load(Ordering::SeqCst)
+        self.inner.gave_up.load(Ordering::SeqCst)
     }
 }
 
@@ -99,7 +107,7 @@ impl Inner {
 
     /// The running helper, started on demand.
     fn engine(self: &Arc<Self>) -> Result<Arc<dyn PageEngine>, String> {
-        if self.stopped.load(Ordering::SeqCst) {
+        if self.stopped.load(Ordering::SeqCst) || self.gave_up.load(Ordering::SeqCst) {
             return Err(WEB_ENGINE_FALLBACK.into());
         }
         if let Some(e) = self.current() {
@@ -156,6 +164,12 @@ impl Inner {
         let Some(engine) = self.current() else { return };
         if engine.ping().is_err() {
             self.restart(true);
+        } else if self
+            .last_trouble
+            .lock()
+            .is_ok_and(|t| t.elapsed() >= self.opts.healthy_after)
+        {
+            self.failures.store(0, Ordering::SeqCst);
         }
     }
 
@@ -170,24 +184,32 @@ impl Inner {
         }
     }
 
+    /// True when this caller now does the restart; others wait in `wait_restart`.
+    fn begin_restart(&self) -> bool {
+        let Ok(mut r) = self.restarting.lock() else {
+            return false;
+        };
+        !std::mem::replace(&mut *r, true)
+    }
+
+    fn end_restart(&self) {
+        if let Ok(mut r) = self.restarting.lock() {
+            *r = false;
+        }
+        self.restarted.notify_all();
+    }
+
     /// The helper hung or died: hold what is on air, replace it, reopen the pages.
     fn restart(self: &Arc<Self>, hung: bool) {
-        if self.stopped.load(Ordering::SeqCst) {
+        if self.stopped.load(Ordering::SeqCst)
+            || self.gave_up.load(Ordering::SeqCst)
+            || !self.begin_restart()
+        {
             return;
         }
-        {
-            let Ok(mut r) = self.restarting.lock() else { return };
-            if *r {
-                return;
-            }
-            *r = true;
+        if let Ok(mut t) = self.last_trouble.lock() {
+            *t = Instant::now();
         }
-        let done = || {
-            if let Ok(mut r) = self.restarting.lock() {
-                *r = false;
-            }
-            self.restarted.notify_all();
-        };
         if hung {
             let decks: Vec<String> = self
                 .pages
@@ -198,22 +220,47 @@ impl Inner {
                 (self.opts.on_hold)(id);
             }
         }
+        self.drop_helper();
+        if !self.stopped.load(Ordering::SeqCst) {
+            if self.failures.fetch_add(1, Ordering::SeqCst) + 1 > self.opts.max_failures {
+                self.give_up();
+            } else {
+                self.reopen_pages();
+            }
+        }
+        self.end_restart();
+    }
+
+    /// Reload or a new address after giving up: count from zero and start a new helper. True when
+    /// it did, so the pages are already loading their latest address.
+    fn revive(self: &Arc<Self>) -> bool {
+        if !self.gave_up.load(Ordering::SeqCst)
+            || self.stopped.load(Ordering::SeqCst)
+            || !self.begin_restart()
+        {
+            return false;
+        }
+        self.failures.store(0, Ordering::SeqCst);
+        if let Ok(mut t) = self.last_trouble.lock() {
+            *t = Instant::now();
+        }
+        self.gave_up.store(false, Ordering::SeqCst);
+        self.reopen_pages();
+        self.end_restart();
+        true
+    }
+
+    fn drop_helper(&self) {
         let old = self.live.lock().ok().and_then(|mut l| l.take());
         if let Some(old) = old {
             // Events of the old helper stop counting before it is shut down.
             self.generation.fetch_add(1, Ordering::SeqCst);
             old.engine.shutdown();
         }
-        if self.stopped.load(Ordering::SeqCst) {
-            done();
-            return;
-        }
-        let failures = self.failures.fetch_add(1, Ordering::SeqCst) + 1;
-        if failures > self.opts.max_failures {
-            self.give_up();
-            done();
-            return;
-        }
+    }
+
+    /// Starts a helper and opens every page at its last address.
+    fn reopen_pages(self: &Arc<Self>) {
         let engine = self.start();
         let pages: Vec<(String, OpenOptions)> = self
             .pages
@@ -234,20 +281,21 @@ impl Inner {
             .unwrap_or_default();
         for (id, o) in pages {
             if engine.open(&id, &o).is_err() {
-                // The new helper did not come up: the failure counter above limits the retries.
+                // The new helper did not come up: Reload tries again.
                 self.give_up();
                 break;
             }
             self.emit(PageEvent::Reopened(id));
         }
-        done();
     }
 
     /// Stop trying and tell the app.
     fn give_up(&self) {
-        if self.stopped.swap(true, Ordering::SeqCst) {
+        if self.gave_up.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.drop_helper();
+        self.emit(PageEvent::GaveUp(WEB_ENGINE_FALLBACK));
         (self.opts.on_fallback)(WEB_ENGINE_FALLBACK);
     }
 }
@@ -294,11 +342,17 @@ impl PageEngine for Supervisor {
         {
             page.url = url.to_string();
         }
+        if self.inner.revive() {
+            return Ok(());
+        }
         self.inner.wait_restart();
         self.inner.engine()?.navigate(deck_id, url)
     }
 
     fn reload(&self, deck_id: &str) -> Result<(), String> {
+        if self.inner.revive() {
+            return Ok(());
+        }
         self.inner.wait_restart();
         self.inner.engine()?.reload(deck_id)
     }
@@ -535,6 +589,10 @@ mod tests {
     }
 
     fn rig(max_failures: u32) -> Rig {
+        rig_healthy(max_failures, Duration::from_secs(300))
+    }
+
+    fn rig_healthy(max_failures: u32, healthy_after: Duration) -> Rig {
         let made: Arc<Mutex<Vec<Arc<Stub>>>> = Arc::new(Mutex::new(Vec::new()));
         let held = Arc::new(Mutex::new(Vec::new()));
         let fallbacks = Arc::new(AtomicUsize::new(0));
@@ -558,6 +616,7 @@ mod tests {
             }),
             ping: Duration::from_millis(30),
             max_failures,
+            healthy_after,
             start_failure: "start failed",
         });
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -670,6 +729,92 @@ mod tests {
         assert!(!r.sup.running());
     }
 
+    /// Lets the newest helper die and waits for what the supervisor does about it.
+    fn die(r: &Rig) {
+        let n = r.made.lock().unwrap().len();
+        wait("page open", || {
+            !r.made.lock().unwrap()[n - 1].opens.lock().unwrap().is_empty()
+        });
+        let h = r.made.lock().unwrap()[n - 1].clone();
+        h.emit(PageEvent::Exited);
+        wait("replaced or given up", || {
+            r.sup.gave_up() || r.made.lock().unwrap().len() == n + 1
+        });
+    }
+
+    #[test]
+    fn failures_hours_apart_do_not_add_up() {
+        let r = rig_healthy(3, Duration::from_millis(200));
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        for _ in 0..6 {
+            die(&r);
+            thread::sleep(Duration::from_millis(400));
+        }
+        assert!(!r.sup.gave_up());
+    }
+
+    #[test]
+    fn reload_or_a_new_address_brings_back_a_helper_that_was_given_up() {
+        for edit_url in [false, true] {
+            let r = rig(1);
+            r.sup.open("a", &opts("https://a.example/")).unwrap();
+            die(&r);
+            die(&r);
+            wait("gave up", || r.sup.gave_up());
+            let expected = if edit_url {
+                r.sup.navigate("a", "https://a.example/new").unwrap();
+                "https://a.example/new"
+            } else {
+                r.sup.reload("a").unwrap();
+                "https://a.example/"
+            };
+            assert!(!r.sup.gave_up());
+            assert!(r.sup.running());
+            let last = r.made.lock().unwrap().last().unwrap().clone();
+            assert_eq!(
+                *last.opens.lock().unwrap(),
+                vec![("a".to_string(), expected.to_string())]
+            );
+            // The count started again: one more death is replaced.
+            die(&r);
+            assert!(!r.sup.gave_up());
+        }
+    }
+
+    #[test]
+    fn a_given_up_page_shows_the_error_and_is_not_ready() {
+        let r = rig(1);
+        let deps = crate::web::tests::TestDeps::new();
+        let host = crate::web::WebHost::new(deps, r.sup.clone());
+        host.sync(
+            &[json!({ "id": "a", "source": "web", "web": { "url": "https://a.example/" } })],
+            None,
+        );
+        wait("first helper", || r.made.lock().unwrap().len() == 1);
+        die(&r);
+        // A hang on the last count: the helper is shut down with no page event of its own.
+        wait("reopened", || {
+            !r.made.lock().unwrap()[1].opens.lock().unwrap().is_empty()
+        });
+        let h = r.made.lock().unwrap()[1].clone();
+        for status in ["loading", "ready"] {
+            h.emit(PageEvent::Status {
+                deck_id: "a".into(),
+                status,
+                message: None,
+            });
+        }
+        host.frame_seen("a");
+        assert!(host.ready("a"));
+        h.hung.store(true, Ordering::SeqCst);
+        wait("gave up", || r.sup.gave_up());
+        wait("page in error", || !host.ready("a"));
+        let status = &host.statuses()[0];
+        assert_eq!(status.status, "error");
+        assert_eq!(status.message.as_deref(), Some(WEB_ENGINE_FALLBACK));
+        assert_eq!(status.warning, Some(WEB_ENGINE_FALLBACK));
+    }
+
     #[test]
     fn a_helper_that_cannot_start_gives_up_at_once() {
         let made = Arc::new(AtomicUsize::new(0));
@@ -713,6 +858,7 @@ mod tests {
             }),
             ping: Duration::from_millis(30),
             max_failures: 3,
+            healthy_after: Duration::from_secs(300),
             start_failure: "start failed",
         });
         assert!(sup.open("a", &opts("https://a.example/")).is_err());

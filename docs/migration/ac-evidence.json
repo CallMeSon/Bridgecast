@@ -1068,8 +1068,8 @@
     "missing": "—"
   },
   "AC-034.9": {
-    "tauri": "Gap: `cargo test` `web::supervisor::tests::after_three_restarts_it_gives_up_and_pages_stay_closed`; `tauri/src-tauri/src/web/output.rs:226`; Tauri gives up after the same three restarts and, like Electron, only logs the sentence",
-    "missing": "No Electron page window to move to: web pages show their last snapshot until restart"
+    "tauri": "Gap: `cargo test` `web::supervisor::tests::a_given_up_page_shows_the_error_and_is_not_ready`; `cargo test` `web::supervisor::tests::reload_or_a_new_address_brings_back_a_helper_that_was_given_up`; Tauri shows the error on every page and keeps its last picture until Reload; it counts only failures less than five minutes apart",
+    "missing": "No Electron page window to move the pages to"
   },
   "AC-034.10": {
     "tauri": "Read both: `src/main/web/webview2-backend.ts:250`; `tauri/src-tauri/src/web/mod.rs:33`; both only log the backend sentence and show the slide image; neither captures the screen",

@@ -12,8 +12,10 @@ The Electron app is unchanged and stays the shipping product.
 - Unsigned. It installs next to Electron Bridgecast and uses its own folder, `%APPDATA%\bridgecast-tauri`.
 - It contains `libomt.dll` and `libvmx.dll` copied from the installed Electron app.
 
-To bring your events over once: start `bridgecast-tauri.exe --copy-from-electron` from the install
-folder while neither app is open. The Electron folder is only read.
+To bring your events over once: close both apps, then start `bridgecast-tauri.exe
+--copy-from-electron` from the install folder. A message box says the copy is running; leave both
+apps closed until a second box says how many files were copied, or why it could not. A copy that
+stopped half way can be run again. The Electron folder is only read.
 
 ## Dependency
 
@@ -42,8 +44,9 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
 
 **Not there on Tauri**
 
-- No second web backend. If the web helper fails four times, web decks show their last picture until
-  restart; Electron moves them to its built-in browser. `PPT_WEB_BACKEND=electron` leaves web decks
+- No second web backend. If the web helper fails a fourth time without five quiet minutes between,
+  web decks show an error and keep their last picture until Reload or Edit URL starts the helper
+  again; Electron moves them to its built-in browser. `PPT_WEB_BACKEND=electron` leaves web decks
   without pages. No clamped-window warning and no ad blocker fallback (neither app blocks ads in the
   WebView2 helper).
 - No in-app update until you set the updater public key and publish a test release.
@@ -107,3 +110,7 @@ Install, then, with the second display connected and nothing else using PowerPoi
 8. Start the app a second time; close and reopen it and check layouts and pop-outs.
 9. Close the console while the output is on and a PowerPoint deck is live: the app ends, PowerPoint
    keeps its own volume and the clicker keys work in other apps again.
+10. With a web deck on air, end `web-bridge.exe` in Task Manager four times, a few seconds apart:
+    the output keeps its picture, the deck reads Error with a message; Reload brings the page back.
+11. Run `--copy-from-electron` into an empty folder (`--data-dir`): the running box appears, closes
+    by itself, and the result box follows.

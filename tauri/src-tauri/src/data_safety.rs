@@ -254,6 +254,7 @@ fn same_directory(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Events only: a copy writes `events.json` last, so deck folders without it are one that stopped.
 fn dir_has_bridgecast_data(dir: &Path) -> bool {
     if !dir.is_dir() {
         return false;
@@ -271,11 +272,6 @@ fn dir_has_bridgecast_data(dir: &Path) -> bool {
         {
             return true;
         }
-    }
-    if let Ok(mut entries) = fs::read_dir(dir.join("decks"))
-        && entries.next().is_some()
-    {
-        return true;
     }
     false
 }
@@ -357,17 +353,6 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
     let mut copied_files = 0usize;
     let mut copied_bytes = 0u64;
 
-    for file_name in ["events.json", "settings.json"] {
-        let from = src.join(file_name);
-        if from.is_file() {
-            let to = dst.join(file_name);
-            let n = fs::copy(&from, &to)
-                .map_err(|e| format!("failed to copy {file_name}: {e}"))?;
-            copied_files += 1;
-            copied_bytes += n;
-        }
-    }
-
     for dir_name in ["decks", "kv"] {
         let from = src.join(dir_name);
         if from.is_dir() {
@@ -387,6 +372,20 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
             .map_err(|e| format!("failed to serialize imported storage: {e}"))?;
         fs::write(&out_path, text)
             .map_err(|e| format!("failed to write {}: {e}", IMPORTED_STORAGE_FILE))?;
+    }
+
+    // The events come last and in one step: until then the folder has no events, so a copy that
+    // stopped half way (full disk, killed process) leaves nothing broken and can be run again.
+    for file_name in ["settings.json", "events.json"] {
+        let from = src.join(file_name);
+        if from.is_file() {
+            let part = dst.join(format!("{file_name}.part"));
+            let n = fs::copy(&from, &part)
+                .and_then(|n| fs::rename(&part, dst.join(file_name)).map(|()| n))
+                .map_err(|e| format!("failed to copy {file_name}: {e}"))?;
+            copied_files += 1;
+            copied_bytes += n;
+        }
     }
 
     Ok(ElectronCopyReport {
@@ -485,6 +484,30 @@ mod tests {
         let lock2 = DataDirLock::acquire(&dir).expect("re-acquire succeeds after release");
         drop(lock2);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A copy that stopped half way (a full disk, a killed process) can simply be run again.
+    #[cfg(windows)]
+    #[test]
+    fn a_copy_that_stopped_half_way_leaves_no_events_and_can_be_run_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let src = tmp_dir("bc-half-src");
+        let dst = tmp_dir("bc-half-dst");
+        let events = r#"[{"id":"e1","name":"Show","deckIds":["d1"]}]"#;
+        fs::write(src.join("events.json"), events).unwrap();
+        fs::create_dir_all(src.join("decks").join("d1")).unwrap();
+        let slide = src.join("decks").join("d1").join("001.png");
+        fs::write(&slide, b"png").unwrap();
+        // nothing else may read the slide, so the copy stops there
+        let held = OpenOptions::new().read(true).share_mode(0).open(&slide).unwrap();
+        assert!(copy_from_electron(&src, &dst).is_err());
+        assert!(!dst.join("events.json").exists(), "no event without its decks");
+        drop(held);
+        copy_from_electron(&src, &dst).expect("the copy runs again");
+        assert_eq!(fs::read_to_string(dst.join("events.json")).unwrap(), events);
+        assert_eq!(fs::read(dst.join("decks").join("d1").join("001.png")).unwrap(), b"png");
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
     }
 
     #[test]

@@ -43,6 +43,7 @@ export const MOVED_SUITES = [
   'tauri-live',
   'tauri-stream',
   'tauri-busy',
+  'tauri-copy',
   'soak'
 ]
 
