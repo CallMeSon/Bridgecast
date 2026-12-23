@@ -5,13 +5,15 @@ The Electron app is unchanged and stays the shipping product.
 
 ## The build to try
 
-- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.1_x64-setup.exe`
-- Size: 9,500,856 bytes
-- SHA-256: `c08f62bacc78177cd3e62e9042637c7b86af911fc530e1fb0aa3a909bb184d49`
-- Built from `4aa7871e` (later commits change documents and one e2e check only). It was **not installed or started**.
-- It has the first round of your feedback: #178 (spacing, Remove deck modal, custom canvas, the Live/Preview
-  switch) and #179 (PDF sharpness while zooming). It does not have the later stability fixes.
-- The previous installer, `Bridgecast Tauri_0.1.0_x64-setup.exe`, is still next to it.
+- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.2_x64-setup.exe`
+- Size: 9,537,004 bytes
+- SHA-256: `8c3e7ff79d0e30a84b2399c869f1134cb7eea25be111c66c2fd5b7ca814a5301`
+- Built from `40b829b9` on `chore/tauri-0.1.2` (later commits change documents only). It was **not
+  installed or started**.
+- It has everything: the first round of your feedback (#178, #179) and the fixes for the findings of
+  the independent review (#180 to #184: close and unplug, Freeze and HOLD, imports, web input, sound
+  to the network, the web helper, the copy from Electron, display identity).
+- The earlier installers, 0.1.0 and 0.1.1, are still next to it.
 - Unsigned. It installs next to Electron Bridgecast and uses its own folder, `%APPDATA%\bridgecast-tauri`.
 - It contains `libomt.dll` and `libvmx.dll` copied from the installed Electron app.
 
