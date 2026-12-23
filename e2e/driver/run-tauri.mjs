@@ -42,6 +42,7 @@ export const MOVED_SUITES = [
   'media-omt',
   'tauri-live',
   'tauri-stream',
+  'tauri-busy',
   'soak'
 ]
 

@@ -438,6 +438,19 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        // Holds the state lock and answers how many sound blocks the network sender took meanwhile.
+        ("POST", "/e2e/hold-lock") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+            let ms = body["ms"].as_u64().unwrap_or(0).min(10_000);
+            let blocks = state.lock().ok().and_then(|st| {
+                let net = st.net.clone()?;
+                let count = || net.debug().map(|d| crate::net::debug_json(&d));
+                let before = count()?["frames"]["audioBlocks"].as_u64()?;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                Some(count()?["frames"]["audioBlocks"].as_u64()? - before)
+            });
+            write_json(&mut stream, "200 OK", &json!({ "blocks": blocks }));
+        }
         ("POST", "/e2e/fake-pptx-import") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
             if let Ok(mut st) = state.lock() {

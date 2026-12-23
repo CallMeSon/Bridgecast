@@ -437,7 +437,8 @@ fn decks_import(
     Ok(())
 }
 
-#[tauri::command]
+/// `async`: the video is copied on a worker thread, with no lock held.
+#[tauri::command(async)]
 fn decks_add_media(
     app: AppHandle,
     st: State<'_, ManagedState>,
@@ -504,13 +505,22 @@ fn decks_add_media(
                 .to_string()
         });
 
+    let root = library_root(&st, &event_id)?;
+    let staged = library::stage_media_deck(
+        &root, &event_id, &name, width, height, &poster, &path, duration,
+    )?;
     let mut guard = lock_state(&st)?;
-    let deck = guard
-        .lib
-        .add_media_deck(&event_id, &name, width, height, &poster, &path, duration)?;
+    let deck = guard.lib.register(staged)?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
+}
+
+/// The library folder, to copy a new deck into with no lock held. Fails for an unknown event.
+fn library_root(st: &State<'_, ManagedState>, event_id: &str) -> Result<PathBuf, String> {
+    let mut guard = lock_state(st)?;
+    let _ = guard.lib.get_decks(event_id)?;
+    Ok(guard.lib.root().to_path_buf())
 }
 
 #[tauri::command]
@@ -524,7 +534,8 @@ fn decks_stage_page(
     guard.staging.add(batch, &bytes)
 }
 
-#[tauri::command]
+/// `async`: the pages and the PDF are copied on a worker thread, with no lock held.
+#[tauri::command(async)]
 fn decks_add_rendered(
     app: AppHandle,
     st: State<'_, ManagedState>,
@@ -566,9 +577,9 @@ fn decks_add_rendered(
         .and_then(Value::as_str)
         .map(ToString::to_string);
 
-    let mut guard = lock_state(&st)?;
+    let root = library_root(&st, &event_id)?;
     let (staged_dir, staged_files, pages) = if let Some(batch_id) = staged_batch {
-        let (dir, files) = guard.staging.take(&batch_id)?;
+        let (dir, files) = lock_state(&st)?.staging.take(&batch_id)?;
         (Some(dir), Some(files), Vec::new())
     } else {
         let raw_pages = payload
@@ -591,7 +602,8 @@ fn decks_add_rendered(
         (None, None, decoded)
     };
 
-    let res = guard.lib.add_rendered_deck(
+    let staged = library::stage_rendered_deck(
+        &root,
         &event_id,
         &name,
         source,
@@ -605,7 +617,8 @@ fn decks_add_rendered(
     if let Some(dir) = staged_dir {
         let _ = std::fs::remove_dir_all(dir);
     }
-    let deck = res?;
+    let mut guard = lock_state(&st)?;
+    let deck = guard.lib.register(staged?)?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
@@ -1029,7 +1042,7 @@ fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Res
 #[tauri::command]
 fn omt_audio(
     window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
+    net: State<'_, net::controller::NetHandle>,
     request: tauri::ipc::Request<'_>,
 ) -> Result<(), String> {
     let Some(seq) = net::window::seq_of_label(window.label()) else {
@@ -1048,10 +1061,8 @@ fn omt_audio(
         .chunks_exact(4)
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
-    let net = lock_state(&st)?.net.clone();
-    if let Some(net) = net {
-        net.window_event(seq, WinEvent::Audio { data, samples });
-    }
+    // No application lock: the sound must not wait while the app is busy.
+    net.window_event(seq, WinEvent::Audio { data, samples });
     Ok(())
 }
 
@@ -2113,6 +2124,7 @@ pub fn run() {
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.net = Some(net_handle.clone());
             }
+            app.manage(net_handle.clone());
             net_handle.start();
 
             let clicker_handle = clicker::output::spawn(app.handle(), &state_for_setup, debug_dump);
