@@ -253,6 +253,8 @@ export async function launchTauriDriver(options = {}) {
   const wirePage = (page) => {
     pickFromDisk(page)
     if (page.context() === context) void targetIdOf(context, page)
+    // As Playwright does for the Electron app: the runner's own setting can ask for less motion.
+    page.emulateMedia({ reducedMotion: 'no-preference' }).catch(() => {})
     if (quiet && !focusAttached.has(page)) {
       focusAttached.add(page)
       void attachFocusEmulation(page)
@@ -435,13 +437,23 @@ export async function launchTauriDriver(options = {}) {
       if (closing) return
       closing = true
       clearInterval(watcher)
-      try {
-        await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
-        await browser.close().catch(() => {})
-        const deadline = Date.now() + 3000
+      const gone = async () => {
+        const deadline = Date.now() + 5000
         while (child.exitCode === null && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 100))
         }
+        return child.exitCode !== null
+      }
+      try {
+        // Close the console as the operator does: only then do its pages get `beforeunload`,
+        // which saves what was changed a moment ago. `/quit` is for an app without that window.
+        const closed = await ctrlJson('POST', '/e2e/window/close', { label: 'main' }).then(
+          () => gone(),
+          () => false
+        )
+        if (!closed) await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
+        await browser.close().catch(() => {})
+        await gone()
       } finally {
         killAndCleanup()
       }
