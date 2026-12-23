@@ -45,6 +45,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Moved suite | Electron (local Windows) | Tauri (Windows quiet) | Exact first Tauri gap / result |
 | --- | --- | --- | --- |
 | `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |
+| `e2e/tauri-live.mjs` | Tauri only | **Pass (10/10 ok)** | Closing the console with the output on, display unplug and replug, a dead hidden output window, restart after the WebView2 browser process died |
 | `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events |
 | `e2e/native.mjs` | Pass (61/61 ok) | **Pass (61/61 ok, 0 unallowed errors)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides, Edit in PowerPoint pending save, and Revert |
 | `e2e/web-bridge.mjs` | Pass (22/22 ok) | **Pass (22/22 ok)** | Fake page helper: take, Interact off/on, Prepare window open/reuse/ready-gate refusal/per-deck input/Interact drop on close, Sign out refused on air & accepted off air, `webOutputs`, `webCaptureWarnings`, helper killed -> HOLD -> restart -> reopen -> Resume web |
@@ -123,14 +124,16 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts/generate-test-matrix.mjs`.
 
+Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stack. On the #178 base it stops at "Enter does the same as Change canvas" (224 ok), before the display checks, with and without the fixes of the review; with that block skipped locally it passes 329 ok.
+
 ### never-on-screen (`docs/features/never-on-screen.md`, 34 ACs)
 
 | AC ID | Feature | Platform | Check / Tag | Suite moved? | Electron | Tauri | Missing on Tauri |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `AC-000.1` | `F-000` | All | `auto`: `smoke` › "main refuses the primary display" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.2` | `F-000` | All | `none` (backlog) | Unverified | Unverified | Read both: `src/main/hdmi-plan.ts:66`; `tauri/crates/hdmi-plan-rs/src/port.rs:8`; `tauri/crates/hdmi-plan-rs/src/port.rs:9` | A real primary-display swap |
-| `AC-000.3` | `F-000` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | — |
-| `AC-000.4` | `F-000` | All | `auto`: `smoke` › "re-plugged with a new id: shown again on its bounds" | Yes | Pass (CI + local) | Pass | — |
+| `AC-000.3` | `F-000` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
+| `AC-000.4` | `F-000` | All | `auto`: `smoke` › "re-plugged with a new id: shown again on its bounds" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
 | `AC-000.5` | `F-000` | All | `auto`: `smoke` › "shown only after output:ready" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.6` | `F-000` | All | `auto`: `smoke` › "HDMI window is not focusable and never focused" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.7` | `F-000` | All | `auto`: `smoke` › "HDMI window covers the display bounds" | Yes | Pass (CI + local) | Pass | — |
@@ -327,8 +330,8 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-013.4` | `F-013` | All | `auto`: `smoke` › "toggling HDMI with one display keeps it off, shows the message, creates no window" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.5` | `F-013` | All | `auto`: `smoke` › "main refuses the primary display" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.6` | `F-013` | All | `manual`: test-checklist › "Output HDMI" | Manual | Manual checklist | Read both: `src/shared/displays.ts:26`; `tauri/crates/hdmi-plan-rs/src/port.rs:9` | — |
-| `AC-013.7` | `F-013` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | — |
-| `AC-013.8` | `F-013` | All | `auto`: `smoke` › "one HDMI window through unplug, re-plug and resize (never rebuilt)" | Yes | Pass (CI + local) | Pass | — |
+| `AC-013.7` | `F-013` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
+| `AC-013.8` | `F-013` | All | `auto`: `smoke` › "one HDMI window through unplug, re-plug and resize (never rebuilt)" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
 | `AC-013.9` | `F-013` | All | `auto`: `smoke` › "resolution change: bounds follow" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.10` | `F-013` | All | `auto`: `smoke` › "HDMI window cannot be closed" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.11` | `F-013` | All | `auto`: `smoke` › "turning HDMI off destroys the window and saves enabled=false" | Yes | Pass (CI + local) | Pass | — |

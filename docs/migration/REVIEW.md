@@ -98,5 +98,9 @@ Install, then, with the second display connected and nothing else using PowerPoi
 4. Turn on OMT, then NDI, and check picture and sound on a receiver.
 5. Clicker with another app in front.
 6. Edit a live PowerPoint deck in PowerPoint; take it off air and see the change.
-7. Unplug and replug the second display. Minimise the console with a pop-out open.
+7. Unplug and replug the second display. Unplugged, the console says so and nothing of the output
+   appears on the operator screen, also not for a moment; replugged, the picture is back by itself.
+   Minimise the console with a pop-out open.
 8. Start the app a second time; close and reopen it and check layouts and pop-outs.
+9. Close the console while the output is on and a PowerPoint deck is live: the app ends, PowerPoint
+   keeps its own volume and the clicker keys work in other apps again.

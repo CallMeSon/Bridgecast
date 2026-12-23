@@ -177,16 +177,15 @@ fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
     std::thread::spawn(move || {
         let mut seen = None;
         loop {
-            let now = state.lock().ok().map(|st| {
-                (
-                    st.hdmi.displays_for_renderer(&app),
-                    st.hdmi.operator_display_id(&app),
-                )
-            });
+            // The list marks the operator's display, so a moved window is a change too.
+            let now = state
+                .lock()
+                .ok()
+                .map(|st| st.hdmi.displays_for_renderer(&app));
             if let Some(now) = now
                 && seen.as_ref() != Some(&now)
             {
-                let _ = app.emit("displays:changed", &now.0);
+                let _ = app.emit("displays:changed", &now);
                 run_hdmi_reconcile(&app, &state);
                 seen = Some(now);
             } else if RECONCILE_WANTED.swap(false, Ordering::SeqCst) {
