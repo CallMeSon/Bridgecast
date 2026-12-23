@@ -301,3 +301,132 @@ pub mod win {
         Some(buf.into_inner())
     }
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::win::WgcSession;
+    use std::time::{Duration, Instant};
+    use windows::Win32::Foundation::{HMODULE, HWND};
+    use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+    use windows::Win32::Graphics::Direct3D11::{
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Texture2D,
+    };
+    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+    use windows::Win32::Graphics::Dxgi::{
+        DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+        DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISwapChain1,
+    };
+    use windows::Win32::System::Com::{
+        CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    };
+    use windows::Win32::UI::Shell::{ITaskbarList, TaskbarList};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WINDOW_EX_STYLE,
+        WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    };
+    use windows::core::{Interface, w};
+
+    /// A white window off every display, drawn through a swap chain as WebView2 draws.
+    fn white_window(style: WINDOW_EX_STYLE) -> (HWND, IDXGISwapChain1) {
+        // SAFETY: Plain window, device and swap chain creation; every object outlives its use.
+        unsafe {
+            let hwnd = CreateWindowExW(
+                style,
+                w!("STATIC"),
+                w!("Bridgecast capture test"),
+                WS_POPUP,
+                -32000,
+                -32000,
+                320,
+                180,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let (mut device, mut context) = (None, None);
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )
+            .unwrap();
+            let (device, context) = (device.unwrap(), context.unwrap());
+            let dxgi: IDXGIDevice = device.cast().unwrap();
+            let factory: IDXGIFactory2 = dxgi.GetAdapter().unwrap().GetParent().unwrap();
+            let desc = DXGI_SWAP_CHAIN_DESC1 {
+                Width: 320,
+                Height: 180,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount: 2,
+                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                ..Default::default()
+            };
+            let chain = factory
+                .CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
+                .unwrap();
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let picture: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
+            let mut view = None;
+            device
+                .CreateRenderTargetView(&picture, None, Some(&mut view))
+                .unwrap();
+            context.ClearRenderTargetView(view.as_ref().unwrap(), &[1.0; 4]);
+            chain.Present(0, DXGI_PRESENT(0)).unwrap();
+            (hwnd, chain)
+        }
+    }
+
+    fn remove_taskbar_button(hwnd: HWND) {
+        // SAFETY: COM is initialized on this thread first; valid window HWND.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let list: ITaskbarList = CoCreateInstance(&TaskbarList, None, CLSCTX_ALL).unwrap();
+            list.HrInit().unwrap();
+            list.DeleteTab(hwnd).unwrap();
+        }
+    }
+
+    /// The windows we capture, off every display and without focus. Windows builds 20348 and
+    /// 26100 refused all three, and the network output stayed black.
+    #[test]
+    fn a_hidden_output_window_gives_its_picture() {
+        let hidden = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        for (name, style, taskbar_button_removed) in [
+            ("network output", hidden | WS_EX_APPWINDOW, true),
+            ("web page", WS_EX_NOACTIVATE, true),
+            ("PowerPoint mirror", hidden, false),
+        ] {
+            let (hwnd, _chain) = white_window(style);
+            if taskbar_button_removed {
+                remove_taskbar_button(hwnd);
+            }
+            let mut session = WgcSession::start(hwnd.0 as isize)
+                .unwrap_or_else(|e| panic!("{name}: the capture does not start: {e}"));
+            let begin = Instant::now();
+            let mut seen = None;
+            while begin.elapsed() < Duration::from_secs(5) && seen != Some((320, 180, 255)) {
+                if let Some((w, h, bgra, _)) =
+                    session.next_frame(Duration::from_millis(100)).unwrap()
+                {
+                    seen = Some((w, h, bgra[(h / 2 * w + w / 2) * 4]));
+                }
+            }
+            // SAFETY: The window belongs to this thread.
+            unsafe { DestroyWindow(hwnd).unwrap() };
+            assert_eq!(seen, Some((320, 180, 255)), "{name}");
+        }
+    }
+}
