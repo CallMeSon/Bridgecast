@@ -48,15 +48,21 @@ jobs:
         working-directory: tauri
       - name: Tauri screen tests
         run: npm run test:e2e:tauri
-      # The side-by-side tools in short mode: Electron and Tauri pictures and numbers from the same
+      # The side-by-side tools: Electron and Tauri pictures and numbers from the same
       # commit, kept as an artifact. They report differences; they do not fail the job.
       - name: Build the Electron app
         if: ${{ !cancelled() }}
         run: npm run build
-      - name: Compare screens (short)
+      # A copy no other run uses, so an app that restarts itself is told apart and ended.
+      - name: Copy the Tauri e2e binary
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item "$env:CARGO_TARGET_DIR\debug\bridgecast-tauri.exe" "$env:RUNNER_TEMP\bridgecast-tauri.exe"
+          "BRIDGECAST_TAURI_BIN=$env:RUNNER_TEMP\bridgecast-tauri.exe" >> $env:GITHUB_ENV
+      - name: Compare screens
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: node e2e/compare-screens.mjs --short --out=compare-out/screens
+        run: node e2e/compare-screens.mjs --out=compare-out/screens
       - name: Compare the same show (fixtures)
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -65,6 +71,14 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: node e2e/compare-longrun.mjs --out=compare-out/long
+      - name: Compare key to picture and label to picture (fixtures)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node e2e/compare-latency.mjs --fixtures --out=compare-out/latency
+      - name: Kill the browser process under a live slide
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node e2e/compare-restart.mjs --out=compare-out/restart
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
