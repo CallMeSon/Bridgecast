@@ -83,7 +83,7 @@ pub fn on_new_window(
             .filter(|v| is_id(v) && app.get_webview_window(&format!("popout-{v}")).is_none())
             .unwrap_or_else(|| format!("n{}", NEXT_ID.fetch_add(1, Ordering::SeqCst)));
         let label = format!("popout-{id}");
-        let built = WebviewWindowBuilder::new(
+        let mut builder = WebviewWindowBuilder::new(
             &app,
             &label,
             WebviewUrl::External("about:blank".parse().expect("about:blank")),
@@ -92,12 +92,22 @@ pub fn on_new_window(
         .title("Bridgecast")
         .min_inner_size(MIN_W, MIN_H)
         .inner_size(w, h)
-        .position(x, y)
         .focused(!quiet)
-        .skip_taskbar(quiet)
-        .build();
-        match built {
+        .skip_taskbar(quiet);
+        // Always set: it replaces the position of the `window.open` features, which `tao` cannot
+        // take. A quiet run shows the window only once it is off every display (`park`).
+        builder = builder.position(x, y);
+        if quiet {
+            builder = builder.focusable(false).visible(false);
+        }
+        match builder.build() {
             Ok(window) => {
+                if quiet
+                    && crate::park::show_off_screen(&window, tauri::LogicalPosition::new(x, y))
+                        .is_err()
+                {
+                    return NewWindowResponse::Deny;
+                }
                 close_through_page(&window);
                 #[cfg(windows)]
                 if quiet && let Ok(h) = window.hwnd() {

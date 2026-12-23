@@ -604,6 +604,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 (Some(win), Some(x), Some(y), Some(w), Some(h)) => {
                     let _ = win.set_size(tauri::LogicalSize::new(w, h));
                     let _ = win.set_position(tauri::LogicalPosition::new(x, y));
+                    let _ = crate::park::enforce_quiet(&win);
                     write_json(&mut stream, "200 OK", &json!({ "ok": true }));
                 }
                 _ => write_json(

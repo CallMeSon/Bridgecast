@@ -10,6 +10,8 @@ mod import;
 mod legacy_storage;
 mod library;
 mod net;
+mod operator;
+mod park;
 mod popout;
 mod ppt;
 mod protocol;
@@ -1804,15 +1806,16 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
         WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
             .title("Bridgecast HDMI")
             .inner_size(1920.0, 1080.0)
-            .position(-2400.0, 0.0)
             .decorations(false)
             .shadow(false)
             .resizable(false)
             .focused(false)
+            .focusable(false)
             .skip_taskbar(true)
-            .visible(true)
+            .visible(false)
             .build()
             .map_err(|e| format!("failed to build output window: {e}"))?;
+    park::show_off_screen(&out_win, tauri::LogicalPosition::new(-2400.0, 0.0))?;
 
     #[cfg(windows)]
     if let Ok(h) = out_win.hwnd() {
@@ -1873,6 +1876,7 @@ pub fn run() {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     let quiet_operator = std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1");
+    park::set_quiet(quiet_operator);
 
     let initial_state = AppState::new(data_root.clone(), web_url, preferred_port)
         .expect("failed to initialize Bridgecast library");
@@ -2092,11 +2096,14 @@ pub fn run() {
             let mut main_builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App(main_url.into()))
                     .title("Bridgecast")
-                    .inner_size(1280.0, 800.0)
                     .resizable(true)
+                    .background_color(operator::BACKGROUND)
                     .focused(!quiet_operator)
+                    .focusable(!quiet_operator)
                     .skip_taskbar(quiet_operator)
-                    .visible(true)
+                    // Shown once it has Electron's size and place, or, in a quiet run, once it
+                    // is off every display (`park`).
+                    .visible(false)
                     .on_new_window(popout::on_new_window(app.handle().clone(), quiet_operator));
             if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
                 main_builder = main_builder.data_directory(data_root_setup.join("webview2"));
@@ -2104,14 +2111,11 @@ pub fn run() {
             if let Some(script) = legacy_storage::migration_init_script(&data_root_setup) {
                 main_builder = main_builder.initialization_script(&script);
             }
-            if quiet_operator {
-                let real = hdmi::HdmiManager::real_display_rects(app.handle());
-                let shift = hdmi::quiet_shift_x(&real, 4096);
-                main_builder = main_builder.position(shift as f64, 0.0);
-            }
             let main_win = main_builder
                 .build()
                 .map_err(|e| format!("failed to build main window: {e}"))?;
+            operator::size_like_electron(&main_win)
+                .map_err(|e| format!("failed to size main window: {e}"))?;
             let app_for_popouts = app.handle().clone();
             main_win.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
@@ -2120,10 +2124,16 @@ pub fn run() {
                 }
             });
             if quiet_operator {
+                let shift = hdmi::quiet_shift_x(&park::monitor_rects(&main_win), 4096);
+                park::show_off_screen(&main_win, tauri::PhysicalPosition::new(shift as i32, 0))?;
                 #[cfg(windows)]
                 if let Ok(h) = main_win.hwnd() {
                     capture::win::make_non_activating(h.0 as isize);
                 }
+            } else {
+                main_win
+                    .show()
+                    .map_err(|e| format!("failed to show main window: {e}"))?;
             }
             let app_for_hdmi = app.handle().clone();
             let state_for_hdmi = Arc::clone(&state_for_setup);
