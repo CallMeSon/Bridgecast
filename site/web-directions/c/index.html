@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Bridgecast — Operator console for live event screens</title>
+    <meta
+      name="description"
+      content="Bridgecast runs every presentation deck of a live event from one operator console onto HDMI, NDI, and OMT."
+    />
+    <link rel="canonical" href="https://bridgecast.gersons.my.id/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://bridgecast.gersons.my.id/" />
+    <meta property="og:title" content="Bridgecast — Operator console for live event screens" />
+    <meta
+      property="og:description"
+      content="Put PowerPoint decks, PDFs, images, video, and web pages on the big screen without ever exposing the desktop."
+    />
+    <link rel="icon" href="../assets/brand/bridgecast-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../shared/tokens.css" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand-lockup" href="index.html" aria-label="Bridgecast home">
+          <img class="only-light" src="../assets/brand/bridgecast-mark.svg" width="26" height="26" alt="" />
+          <img class="only-dark" src="../assets/brand/bridgecast-mark-reverse.svg" width="26" height="26" alt="" />
+          <span>Bridgecast</span>
+        </a>
+
+        <nav class="site-nav" aria-label="Primary">
+          <a class="nav-link nav-hide-sm" href="#sequence">The show</a>
+          <a class="nav-link nav-hide-sm" href="#features">Features</a>
+          <a class="nav-link nav-hide-sm" href="#whats-new">What is new</a>
+          <a class="nav-link nav-hide-sm" href="download.html">Download</a>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme" aria-pressed="false">
+            <svg class="icon only-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon only-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <a class="btn btn-primary btn-sm" href="download.html">Download</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- 1. Opening: Editorial stage -->
+      <section class="stage-opening">
+        <div class="wrap">
+          <h1 class="stage-headline">Put the right slide on screen. Keep the rest off it.</h1>
+
+          <div class="stage-subbar">
+            <p class="stage-lead">
+              Bridgecast is an operator console that runs PowerPoint decks, PDFs, images, video,
+              and web pages onto your projector, LED wall, NDI, or OMT from a single window.
+            </p>
+            <div class="stage-cta-col">
+              <div class="stage-actions">
+                <a class="btn btn-primary btn-lg" href="download.html">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  <span>Download 0.6.1</span>
+                </a>
+                <a class="btn btn-secondary btn-lg" href="#whats-new">See what is new</a>
+              </div>
+              <span class="stage-version">Release 0.6.1 · December 18, 2026 · Windows, Linux, macOS (Beta)</span>
+            </div>
+          </div>
+
+          <figure class="stage-plate">
+            <div class="media-frame is-program" data-media-slot="opening-console">
+              <div class="media-placeholder">
+                <span class="media-placeholder-title">Bridgecast console on air in a dark room (16:9)</span>
+                <span class="media-placeholder-meta">Real app capture: full demo event in dark and light mode</span>
+              </div>
+            </div>
+            <figcaption class="plate-caption">
+              <span>One operator window owns Program while HDMI, NDI, and OMT receive the live picture.</span>
+              <span>Offline by default · No accounts</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- 2. What it is + What goes in -->
+      <section class="chapter chapter-quiet" id="what-it-is">
+        <div class="wrap">
+          <h2 class="statement-pull">
+            One Windows console (with Linux support and macOS Beta) that keeps every deck of an
+            event in one place, so you never switch between PowerPoint windows in front of a room.
+          </h2>
+
+          <div class="formats-row" aria-label="Inputs supported by Bridgecast">
+            <div class="format-item">
+              <h3>PowerPoint</h3>
+              <p>Plays .pptx and .ppt as real slide shows on Windows with animations and video, plus still-slide fallback.</p>
+            </div>
+            <div class="format-item">
+              <h3>PDF</h3>
+              <p>Vector rendering at any canvas size, redrawing sharp whenever you zoom on Program and HDMI.</p>
+            </div>
+            <div class="format-item">
+              <h3>Images</h3>
+              <p>Import PNG, JPG, WebP, GIF, BMP, or AVIF slides, or set one dedicated Key visual backdrop.</p>
+            </div>
+            <div class="format-item">
+              <h3>Video</h3>
+              <p>Play MP4, M4V, WebM, MOV, or MKV files with per-deck volume up to 400% and a -1 dBFS limiter.</p>
+            </div>
+            <div class="format-item">
+              <h3>Web pages</h3>
+              <p>Canva, YouTube, or any HTTPS page. Checked Ready before air and held on its last frame if it stalls.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. The show in steps + Interactive Key-to-Screen Moment -->
+      <section class="chapter" id="sequence">
+        <div class="wrap">
+          <h2 class="chapter-title">Press one key. Watch the room move.</h2>
+          <p class="chapter-lead">
+            Try the four show controls below, then follow all six steps of a live event from import
+            to output.
+          </p>
+
+          <div class="live-moment" data-key-demo>
+            <div class="moment-top">
+              <div class="moment-keys" role="group" aria-label="Live control keys">
+                <button type="button" class="moment-btn is-primary" data-demo-act="next">
+                  <span>Next slide</span>
+                  <kbd class="kbd">Space</kbd>
+                </button>
+                <button type="button" class="moment-btn" data-demo-act="freeze" aria-pressed="false">
+                  <span>Freeze</span>
+                  <kbd class="kbd">F</kbd>
+                </button>
+                <button type="button" class="moment-btn" data-demo-act="kv" aria-pressed="false">
+                  <span>Key visual</span>
+                  <kbd class="kbd">K</kbd>
+                </button>
+                <button type="button" class="moment-btn" data-demo-act="black" aria-pressed="false">
+                  <span>Black</span>
+                  <kbd class="kbd">B</kbd>
+                </button>
+              </div>
+              <span class="status-badge is-live" data-demo-badge>
+                <span class="status-dot" aria-hidden="true"></span>LIVE
+              </span>
+            </div>
+
+            <div class="moment-screens">
+              <div>
+                <div class="moment-label">
+                  <span>Operator console</span>
+                  <span data-demo-op>Opening Keynote · Slide 1 of 12</span>
+                </div>
+                <div class="media-frame" data-media-slot="moment-console">
+                  <div class="media-placeholder">
+                    <span class="media-placeholder-title">Console view: Clip 1, key press moving slide live (16:9)</span>
+                    <span class="media-placeholder-meta">Real app capture, dark and light</span>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <div class="moment-label">
+                  <span>Audience screen (HDMI / NDI / OMT)</span>
+                  <span data-demo-air>Opening Keynote · Slide 1 of 12</span>
+                </div>
+                <div class="media-frame is-program" data-demo-frame data-media-slot="moment-audience">
+                  <div class="media-placeholder">
+                    <span class="media-placeholder-title">Synchronized audience output frame (16:9)</span>
+                    <span class="media-placeholder-meta">Never black, never desktop</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <p class="moment-note" data-demo-note>
+              Audience sees Slide 1. Next press takes the next slide straight to HDMI, NDI, and OMT.
+            </p>
+          </div>
+
+          <div class="sequence-list">
+            <article class="seq-item">
+              <div>
+                <h3>Bring in your files</h3>
+                <p>Drop PowerPoint, PDF, image, or video files onto Decks, or add a web page. Imports run in a queue without interrupting what is on air.</p>
+              </div>
+              <div class="media-frame" data-media-slot="step-import">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Step: Bring in your files. Decks drop zone and import row (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="seq-item">
+              <div>
+                <h3>Line up the event</h3>
+                <p>Order speakers by dragging or with Alt+Up and Alt+Down, group decks into sections, and drop one Key visual backdrop for transitions between talks.</p>
+              </div>
+              <div class="media-frame" data-media-slot="step-lineup">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Step: Line up the event. Ordered Decks panel with Key visual (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="seq-item">
+              <div>
+                <h3>Check the next slide</h3>
+                <p>Info always shows what Next will send to air. Flip Decks to Preview to inspect any other speaker’s slides without touching the room’s screen.</p>
+              </div>
+              <div class="media-frame" data-media-slot="step-check">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Step: Check the next slide. Info panel and Preview mode (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="seq-item">
+              <div>
+                <h3>Take it live</h3>
+                <p>Press Space, Right, Down, or PageDown to cut or fade to the next slide. PowerPoint animations step one click at a time without rebuilding slides.</p>
+              </div>
+              <div class="media-frame is-program" data-media-slot="step-take">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Step: Take it live. Program monitor live with Slide strip (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="seq-item">
+              <div>
+                <h3>Hold the room</h3>
+                <p>Freeze (F) holds the current picture while you browse ahead. Key visual (K) covers stage changes. Black (B or period) darkens the output with a 4-second Undo.</p>
+              </div>
+              <div class="media-frame is-frozen" data-media-slot="step-hold">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Step: Hold the room. Frozen, Key visual, and Black states (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="seq-item">
+              <div>
+                <h3>Send it out</h3>
+                <p>Drive HDMI fullscreen on the second screen and feed vMix or OBS over NDI and OMT at 30 or 60 fps. Unplugging HDMI hides the window in place until the display returns.</p>
+              </div>
+              <div class="media-frame" data-media-slot="step-output">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Step: Send it out. HDMI, NDI, and OMT header popovers (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Five Deeper Features — Editorial Monograph Plates -->
+      <section class="chapter chapter-quiet" id="features">
+        <div class="wrap">
+          <h2 class="chapter-title">Quietly engineered for what happens mid-show.</h2>
+
+          <div class="monograph-list">
+            <article class="monograph-item">
+              <div class="monograph-head">
+                <h3>Real PowerPoint slide shows with animation</h3>
+                <div>
+                  <p>
+                    On Windows with PowerPoint installed, Bridgecast drives the real slide show
+                    through a hidden cursor-free mirror window so builds, transitions, and embedded
+                    video play smoothly while the next native deck opens ahead of time.
+                  </p>
+                  <ul class="monograph-points">
+                    <li>If PowerPoint hangs or crashes, Program switches automatically to the slide’s still PNG and returns when ready.</li>
+                    <li>Edit in PowerPoint works on a copy and never modifies the imported original file.</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="media-frame" data-media-slot="feature-ppt">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Native PowerPoint slide show live with step counter (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture, dark and light</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="monograph-item">
+              <div class="monograph-head">
+                <h3>Sound control and per-deck mixing</h3>
+                <div>
+                  <p>
+                    Balance quiet video clips up to 400% in the Audio Mixer or directly from the
+                    transport bar, guarded by an always-on -1 dBFS limiter, a dBFS zone meter with
+                    CLIP latch, and a separate Monitor headphone output.
+                  </p>
+                  <ul class="monograph-points">
+                    <li>Route sound to Local device, Network (OMT/NDI), or Both. Exactly one local window plays sound on the PC.</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="media-frame" data-media-slot="feature-sound">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Audio Mixer and Sound routing popover (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture, dark and light</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="monograph-item">
+              <div class="monograph-head">
+                <h3>Canvas sizes for projectors and LED walls</h3>
+                <div>
+                  <p>
+                    Pick Full HD (1920×1080), 2K QHD (2560×1440), 4K UHD (3840×2160), HD, Match
+                    HDMI display, or a custom size up to 3840×2160 total pixels per event.
+                  </p>
+                  <ul class="monograph-points">
+                    <li>Fit, Fill, or Stretch per deck updates live without restarting video playback.</li>
+                    <li>Send content only removes black bars on OMT and NDI for 16:9 PowerPoint decks on wide LED canvases.</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="media-frame" data-media-slot="feature-canvas">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Canvas picker popover with presets and custom width/height (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture, dark and light</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="monograph-item">
+              <div class="monograph-head">
+                <h3>Preview while live</h3>
+                <div>
+                  <p>
+                    Switch Decks from Live to Preview to check another deck’s slides privately
+                    while the audience stays on air. Press Put live to take the previewed slide
+                    directly to Program.
+                  </p>
+                  <ul class="monograph-points">
+                    <li>PageDown, PageUp, the background clicker, Black, KV, and Freeze keep controlling the running show.</li>
+                    <li>Preview displays still pictures only so no video or sound triggers unexpectedly.</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="media-frame" data-media-slot="feature-preview">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Live / Preview switch in Decks with Put live button (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture / clip, dark and light</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="monograph-item">
+              <div class="monograph-head">
+                <h3>Clicker control in the background</h3>
+                <div>
+                  <p>
+                    Speakers advance their slides from a standard clicker even when another window
+                    has focus on the operator PC. On Windows, an exclusive keyboard hook prevents
+                    clicker presses from reaching other apps.
+                  </p>
+                  <ul class="monograph-points">
+                    <li>Keys are claimed only while a deck is on air and no Bridgecast window is focused.</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="media-frame" data-media-slot="feature-clicker">
+                <div class="media-placeholder">
+                  <span class="media-placeholder-title">Clicker header chip and background key settings (16:9)</span>
+                  <span class="media-placeholder-meta">Real app capture, dark and light</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5, 6, 7: Works with your setup + Who it is for + System needs -->
+      <section class="chapter" id="setup">
+        <div class="wrap">
+          <h2 class="chapter-title">Fits straight into your room’s signal chain.</h2>
+
+          <div class="setup-columns">
+            <div class="setup-rows">
+              <div class="setup-row">
+                <h3>HDMI to projector or LED processor</h3>
+                <p>Borderless fullscreen on the second display. Refuses the operator display, never steals focus, hides in place if unplugged, and returns on reconnect.</p>
+              </div>
+              <div class="setup-row">
+                <h3>NDI into vMix or OBS (Windows)</h3>
+                <p>Sends Program video and audio over the LAN using the PC’s installed NDI runtime at 30 or 60 fps.</p>
+              </div>
+              <div class="setup-row">
+                <h3>OMT into vMix or OBS (Windows &amp; Linux)</h3>
+                <p>Bundled Open Media Transport feed sharing the same canvas size and frame clock, with Send content only to strip black bars.</p>
+              </div>
+            </div>
+            <div class="media-frame" data-media-slot="setup-outputs">
+              <div class="media-placeholder">
+                <span class="media-placeholder-title">HDMI, NDI, and OMT output controls open in the header (16:9)</span>
+                <span class="media-placeholder-meta">Real app capture, dark and light</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="who-grid" style="margin-top: clamp(48px, 6vw, 72px)">
+            <div class="who-col">
+              <h3>For AV technicians and event vendors</h3>
+              <p>
+                Built for speed across multi-speaker events and clients: keyboard-first control,
+                dockable and saved layouts, pop-out panels on Windows, and simultaneous HDMI, NDI,
+                and OMT outputs.
+              </p>
+            </div>
+            <div class="who-col">
+              <h3>For client staff and committee members</h3>
+              <p>
+                Built for safety in a dark room under pressure with a speaker holding a clicker:
+                unmistakable tallies and guard rails so the wrong slide or desktop never hits the
+                screen.
+              </p>
+            </div>
+          </div>
+
+          <div class="sys-line">
+            <p>
+              <strong>System needs:</strong> Windows 10 or 11 (64-bit, main platform), Linux 64-bit
+              x86-64 (X11/Xwayland, supported), or macOS 13+ (beta, not signed yet). Microsoft
+              PowerPoint (Windows) or LibreOffice Impress (Linux) is needed only for PowerPoint
+              files.
+            </p>
+            <a class="btn btn-primary btn-lg" href="download.html">Download Bridgecast</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. What is new -->
+      <section class="chapter chapter-quiet" id="whats-new">
+        <div class="wrap">
+          <h2 class="chapter-title">What is new</h2>
+
+          <div class="ed-releases">
+            <article class="ed-release">
+              <div>
+                <div class="ed-ver">0.6.1</div>
+                <div class="ed-date">December 18, 2026</div>
+              </div>
+              <ul class="ed-notes">
+                <li>A slide image or PDF page that cannot be shown never turns Program, HDMI, or OMT/NDI black; the last good picture stays on air and the console warns the operator.</li>
+                <li>Turning HDMI on while such a slide is live no longer leaves the Windows desktop on the second screen.</li>
+                <li>Slow PDF redraws after a canvas or fit change no longer leave OMT/NDI at the previous size.</li>
+              </ul>
+            </article>
+
+            <article class="ed-release">
+              <div>
+                <div class="ed-ver">0.6.0</div>
+                <div class="ed-date">December 16, 2026</div>
+              </div>
+              <ul class="ed-notes">
+                <li>Added Live / Preview switch at the top of Decks with Put live so you can inspect upcoming decks without disturbing air.</li>
+                <li>Added 2K QHD (2560×1440) canvas size, immediate canvas apply with confirmation toast, and sharp redraws when zoomed on PDF and static PowerPoint slides.</li>
+                <li>Renamed Up next to Info, scoped file drops to Decks and Key visual, and adapted panels to work cleanly at any size.</li>
+              </ul>
+            </article>
+
+            <article class="ed-release">
+              <div>
+                <div class="ed-ver">0.5.1</div>
+                <div class="ed-date">December 11, 2026</div>
+              </div>
+              <ul class="ed-notes">
+                <li>Narrow Program panels move sound controls cleanly into the Sound popover instead of wrapping to a second row.</li>
+                <li>Program monitor centres in the spare height above the transport bar with no blank gap beneath it.</li>
+              </ul>
+            </article>
+          </div>
+
+          <div style="margin-top: 28px">
+            <a class="btn btn-secondary" href="download.html#release-notes">Full release notes by area</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <div class="footer-row">
+          <a class="brand-lockup" href="index.html" aria-label="Bridgecast home">
+            <img class="only-light" src="../assets/brand/bridgecast-mark.svg" width="26" height="26" alt="" />
+            <img class="only-dark" src="../assets/brand/bridgecast-mark-reverse.svg" width="26" height="26" alt="" />
+            <span>Bridgecast</span>
+          </a>
+
+          <nav class="footer-nav" aria-label="Footer">
+            <a href="download.html">Download</a>
+            <a href="#whats-new">What is new</a>
+            <a href="https://github.com/CallMeSon/Bridgecast" rel="noopener noreferrer">GitHub</a>
+          </nav>
+
+          <span class="powered-by">
+            <span>Powered by</span>
+            <img class="powered-by-logo only-light" src="../assets/brand/digioh-logo.svg" height="18" alt="DigiOH" />
+            <img class="powered-by-logo only-dark" src="../assets/brand/digioh-logo-white.svg" height="18" alt="DigiOH" />
+          </span>
+        </div>
+
+        <p class="footer-legal">
+          NDI is a registered trademark of Vizrt NDI AB. PowerPoint is a trademark of Microsoft.
+        </p>
+      </div>
+    </footer>
+
+    <script src="../shared/site.js" defer></script>
+  </body>
+</html>
