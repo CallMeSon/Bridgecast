@@ -38,7 +38,7 @@ interface Props {
  * second tile canvas overlays only the visible region at native stage resolution once
  * movement settles; the 1x base canvas stays underneath so a slow or failed redraw never
  * flashes or goes black. A page that cannot be drawn shows the PNG poster and logs the
- * error; the other pages stay vector.
+ * error; the other pages stay vector. A page that is only slow shows the poster until drawn.
  */
 export function PdfLayer({
   url,
@@ -55,6 +55,9 @@ export function PdfLayer({
   const posterRef = useRef<HTMLImageElement>(null)
   const drawn = useRef(false)
   const [failed, setFailed] = useState(false)
+  // Still drawing after PDF_PENDING_MS: the poster stands in until the page arrives.
+  const [slow, setSlow] = useState(false)
+  const showPoster = failed || slow
   const [posterReady, setPosterReady] = useState(false)
   const ready = useRef(onReady)
   const errorCb = useRef(onError)
@@ -112,11 +115,14 @@ export function PdfLayer({
           dst.getContext('2d')?.drawImage(src, 0, 0)
           drawn.current = true
           setFailed(false)
+          setSlow(false)
+          setPosterReady(false)
           // Next page ahead, off screen; a failure there surfaces when that page is shown.
           renderPdfPage(entry, page + 1, size, fit, dpr, true).catch(() => undefined)
         },
         cancel: () => dropPdfPage(entry, page, size, fit, dpr),
         onFailed: () => setFailed(true),
+        onSlow: () => setSlow(true),
         onReady: () => ready.current()
       },
       `${url} page ${page}`
@@ -126,7 +132,7 @@ export function PdfLayer({
   // Wait for the fallback poster image to decode before showing it; if it also fails,
   // keep any already-drawn canvas or report the error so SlideLayers keeps the last good picture.
   useEffect(() => {
-    if (!failed) return
+    if (!showPoster) return
     const img = posterRef.current
     if (!img) return
     return decodeLayerImage(
@@ -140,7 +146,7 @@ export function PdfLayer({
         errorCb.current?.(e)
       }
     )
-  }, [failed, poster, url, page])
+  }, [showPoster, poster, url, page])
 
   const clearTile = (): void => {
     const dst = tileCanvas.current
@@ -163,7 +169,7 @@ export function PdfLayer({
   const zoomCy = zoom?.cy ?? 0.5
   useEffect(() => {
     const entry = held.current
-    if (failed || !size || !entry || zoomScale <= 1) {
+    if (showPoster || !size || !entry || zoomScale <= 1) {
       clearTile()
       return
     }
@@ -194,7 +200,7 @@ export function PdfLayer({
       },
       `${url} page ${page}`
     )
-  }, [url, page, fit, size, failed, zoomScale, zoomCx, zoomCy])
+  }, [url, page, fit, size, showPoster, zoomScale, zoomCx, zoomCy])
 
   return (
     <div ref={box} className="pdf-box">
@@ -204,13 +210,14 @@ export function PdfLayer({
           <canvas ref={tileCanvas} className="pdf-tile" aria-hidden="true" />
         </>
       )}
-      {failed && (
+      {showPoster && (
         <img
           ref={posterRef}
           src={poster}
           alt=""
           draggable={false}
-          style={posterReady ? undefined : { position: 'absolute', inset: 0, opacity: 0 }}
+          // Over the canvases, which stay mounted for a late draw.
+          style={{ position: 'absolute', inset: 0, opacity: posterReady ? undefined : 0 }}
         />
       )}
     </div>
