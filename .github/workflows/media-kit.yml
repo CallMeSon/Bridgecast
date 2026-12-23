@@ -1,0 +1,87 @@
+# Website pictures and clips of a released Bridgecast. Started by hand only; see
+# site/media-kit/README.md. The results are the run's artifact, never committed.
+name: Media kit
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Git ref of the app to photograph (a release tag)
+        default: v0.6.1
+        required: true
+  push:
+    branches: [site/app-pictures]
+    paths: [site/media-kit/**, .github/workflows/media-kit.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: media-kit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.version || 'v0.6.1' }}
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the app
+        working-directory: app
+        run: |
+          npm ci
+          npx electron-vite build
+      - name: Lint the kit
+        run: |
+          Copy-Item site\media-kit app\site\media-kit -Recurse
+          cd app
+          npx eslint site/media-kit
+          Remove-Item site\media-kit -Recurse
+      - name: ffmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Fonts for the demo decks (all OFL)
+        run: >
+          npm install --prefix "$env:RUNNER_TEMP\fonts" --no-save
+          @fontsource/bricolage-grotesque@5 @fontsource/space-grotesk@5
+          @fontsource/instrument-serif@5 @fontsource/dm-sans@5 @fontsource/fraunces@5
+      - name: OMT libraries (official release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo openmediatransport/libomtnet --pattern '*.zip' --output "$env:RUNNER_TEMP\omt.zip"
+          Expand-Archive "$env:RUNNER_TEMP\omt.zip" "$env:RUNNER_TEMP\omt-zip"
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\omt" | Out-Null
+          foreach ($name in 'libomt.dll', 'libvmx.dll') {
+            $dll = Get-ChildItem "$env:RUNNER_TEMP\omt-zip" -Recurse -Filter $name |
+              Where-Object FullName -notmatch 'arm|linux|mac' | Select-Object -First 1
+            Copy-Item $dll.FullName "$env:RUNNER_TEMP\omt"
+          }
+          "PPT_LIBOMT_DIR=$env:RUNNER_TEMP\omt" >> $env:GITHUB_ENV
+      - name: NDI Runtime (the app's own installer script)
+        run: powershell -ExecutionPolicy Bypass -File app\build\install-ndi-runtime.ps1
+      - name: A show PC name and a Full HD screen
+        run: |
+          $name = 'SHOW-PC'
+          Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' ComputerName $name
+          Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters' Hostname $name
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: Demo events
+        run: app\node_modules\electron\dist\electron.exe site\media-kit\content.mjs "$env:RUNNER_TEMP\demo" "$env:RUNNER_TEMP\fonts\node_modules" | Out-Default
+      - name: Pictures and clips
+        run: node site/media-kit/capture.mjs --app app --content "$env:RUNNER_TEMP\demo" --out media
+      - name: Contact sheet
+        if: always()
+        run: app\node_modules\electron\dist\electron.exe site\media-kit\contact.mjs media | Out-Default
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bridgecast-media
+          path: media
+          retention-days: 14
