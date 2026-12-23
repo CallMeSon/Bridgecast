@@ -159,16 +159,14 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 };
                 match st.dispatch(action) {
                     Ok((prog, changed, new_owner)) => {
-                        let out =
-                            crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
-                        Ok((prog, out))
+                        crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
+                        Ok(prog)
                     }
                     Err(e) => Err(e),
                 }
             };
             match res {
-                Ok((prog, out)) => {
-                    crate::finish_reconcile(&app, out);
+                Ok(prog) => {
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "state": prog }));
                 }
                 Err(e) => {
@@ -413,20 +411,13 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         ("POST", "/e2e/fake-displays") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
             let list = body.get("displays").cloned().unwrap_or(Value::Null);
-            let infos = {
-                let mut st = match state.lock() {
-                    Ok(g) => g,
-                    Err(_) => return,
-                };
-                if let Some(arr) = list.as_array() {
-                    st.hdmi.fake_displays = Some(hdmi::normalize_fake_displays(arr.clone()));
-                } else {
-                    st.hdmi.fake_displays = None;
-                }
-                st.hdmi.displays_for_renderer(&app)
-            };
-            let _ = app.emit("displays:changed", &infos);
-            crate::run_hdmi_reconcile(&app, &state);
+            // Only what Windows would report changes: the app has to notice it by itself.
+            {
+                let Ok(mut st) = state.lock() else { return };
+                st.hdmi.fake_displays = list
+                    .as_array()
+                    .map(|arr| hdmi::normalize_fake_displays(arr.clone()));
+            }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
         ("GET", "/e2e/hdmi-debug") => {

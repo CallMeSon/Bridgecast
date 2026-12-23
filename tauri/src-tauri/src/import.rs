@@ -441,7 +441,7 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                 if job.path.is_dir() {
                     let folder = read_folder_deck(&job.path)?;
                     emit_progress(90, "busy", None, None);
-                    let (deck_id, out) = {
+                    let deck_id = {
                         let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
                         let deck = guard.lib.add_deck(
                             &job.event_id,
@@ -457,10 +457,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                         )?;
                         let deck_id = deck["id"].as_str().unwrap_or("").to_string();
                         let (prog, changed, new_owner) = guard.refresh();
-                        let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                        (deck_id, out)
+                        crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+                        deck_id
                     };
-                    crate::finish_reconcile(&app, out);
                     return Ok((deck_id, None));
                 }
                 if is_media_path(&job.path) {
@@ -476,7 +475,7 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             .and_then(|n| n.to_str())
                             .unwrap_or("Video")
                             .to_string();
-                        let (deck_id, out) = {
+                        let deck_id = {
                             let mut guard =
                                 state.lock().map_err(|_| "state lock poisoned".to_string())?;
                             let deck = if duration > 0.0 {
@@ -513,11 +512,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             };
                             let deck_id = deck["id"].as_str().unwrap_or("").to_string();
                             let (prog, changed, new_owner) = guard.refresh();
-                            let out =
-                                crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                            (deck_id, out)
+                            crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+                            deck_id
                         };
-                        crate::finish_reconcile(&app, out);
                         Ok((deck_id, None))
                     })();
                     let _ = fs::remove_dir_all(&out_dir);
@@ -554,7 +551,7 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             clicks: None,
                             hidden: false,
                         }];
-                        let (deck_id, out) = {
+                        let deck_id = {
                             let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
                             let deck = guard.lib.add_deck(
                                 &job.event_id,
@@ -570,10 +567,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             )?;
                             let deck_id = deck["id"].as_str().unwrap_or("").to_string();
                             let (prog, changed, new_owner) = guard.refresh();
-                            let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                            (deck_id, out)
+                            crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+                            deck_id
                         };
-                        crate::finish_reconcile(&app, out);
                         return Ok((deck_id, Some(fake.msg)));
                     }
 
@@ -585,7 +581,7 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                     } else {
                         "native"
                     };
-                    let (deck_id, out) = {
+                    let deck_id = {
                         let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
                         let deck = guard.lib.add_deck(
                             &job.event_id,
@@ -601,10 +597,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                         )?;
                         let deck_id = deck["id"].as_str().unwrap_or("").to_string();
                         let (prog, changed, new_owner) = guard.refresh();
-                        let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                        (deck_id, out)
+                        crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+                        deck_id
                     };
-                    crate::finish_reconcile(&app, out);
                     Ok((deck_id, warning))
                 })();
                 let _ = fs::remove_dir_all(&out_dir);

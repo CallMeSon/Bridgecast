@@ -76,7 +76,7 @@ impl ClickerDeps for RealDeps {
     }
 
     fn dispatch(&mut self, action: &str) -> Result<(), String> {
-        let out = {
+        {
             let mut st = self
                 .state
                 .lock()
@@ -84,7 +84,6 @@ impl ClickerDeps for RealDeps {
             let (prog, changed, new_owner) = st.dispatch(json!({ "type": action }))?;
             crate::emit_state_and_outputs(&self.app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(&self.app, out);
         Ok(())
     }
 

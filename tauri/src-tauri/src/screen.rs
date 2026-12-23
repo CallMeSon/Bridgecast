@@ -159,23 +159,126 @@ mod tests {
         assert_eq!(window("nobody"), None);
     }
 
-    /// These files run under the state lock; a Tauri monitor or window question there deadlocks.
+    /// Split so that the `window_setup` source check does not read this file as a window builder.
+    const BUILDS: &str = concat!("WebviewWindow", "Builder::new(");
+
+    /// Calls that wait for the main thread. A helper two calls away from a locked section
+    /// deadlocks just as well, so the whole crate is searched and every use is listed below.
+    const WAITS_FOR_MAIN: &[&str] = &[
+        ".available_monitors(",
+        ".primary_monitor(",
+        ".current_monitor(",
+        ".monitor_from_point(",
+        ".cursor_position(",
+        ".outer_position(",
+        ".inner_position(",
+        ".outer_size(",
+        ".inner_size()",
+        ".scale_factor()",
+        ".is_visible()",
+        ".is_focused()",
+        ".is_minimized()",
+        ".is_maximized()",
+        ".is_fullscreen()",
+        ".hwnd()",
+        ".url()",
+        ".title()",
+        ".sync_wait()",
+        ".global_shortcut()",
+        "run_on_main_thread(",
+        BUILDS,
+    ];
+
+    /// `(file, call, count)`. Add to a count only after checking that no caller holds the state
+    /// lock. Anything about monitors belongs in this module instead.
+    const ALLOWED: &[(&str, &str, usize)] = &[
+        // The e2e control server: its own thread, and it asks with the lock free.
+        ("control.rs", ".outer_position(", 1),
+        ("control.rs", ".inner_size()", 2),
+        ("control.rs", ".scale_factor()", 2),
+        ("control.rs", ".is_visible()", 1),
+        ("control.rs", ".is_minimized()", 1),
+        ("control.rs", ".is_focused()", 1),
+        ("control.rs", ".url()", 1),
+        ("control.rs", ".title()", 1),
+        ("control.rs", ".sync_wait()", 2),
+        // The clicker's own thread; it holds no lock while it registers.
+        ("clicker/output.rs", ".global_shortcut()", 2),
+        // Window creation and its handle, always after the lock is dropped.
+        ("hdmi.rs", BUILDS, 1),
+        ("hdmi.rs", ".hwnd()", 1),
+        ("lib.rs", BUILDS, 2),
+        ("lib.rs", ".hwnd()", 3),
+        // Async commands only.
+        ("lib.rs", ".sync_wait()", 3),
+        ("net/window.rs", BUILDS, 1),
+        ("net/window.rs", ".hwnd()", 1),
+        ("popout.rs", BUILDS, 1),
+        ("popout.rs", ".hwnd()", 1),
+        ("web/prepare.rs", BUILDS, 1),
+        ("web/prepare.rs", ".hwnd()", 1),
+        // The Prepare window: an async command or its own window events. Work areas have no
+        // Win32 counterpart in this module.
+        ("web/prepare.rs", ".available_monitors(", 1),
+        ("web/prepare.rs", ".scale_factor()", 1),
+        ("web/prepare.rs", ".is_minimized()", 2),
+        ("web/prepare.rs", ".is_fullscreen()", 1),
+        // Setup, on the main thread.
+        ("operator.rs", ".scale_factor()", 1),
+        ("operator.rs", ".outer_size(", 1),
+        ("operator.rs", ".inner_size()", 1),
+        // Parking a new window: setup or a thread that holds no lock.
+        ("park.rs", ".outer_position(", 1),
+        ("park.rs", ".outer_size(", 1),
+        ("park.rs", "run_on_main_thread(", 1),
+    ];
+
     #[test]
-    fn code_under_the_state_lock_never_asks_tauri_about_screens_or_windows() {
-        for (file, source) in [
-            ("hdmi.rs", include_str!("hdmi.rs")),
-            ("slideshow/stage.rs", include_str!("slideshow/stage.rs")),
-        ] {
-            for call in [
-                ".primary_monitor()",
-                ".available_monitors()",
-                ".outer_position()",
-                ".outer_size()",
-                ".inner_size()",
-                ".scale_factor()",
-            ] {
-                assert!(!source.contains(call), "{file} calls {call}");
+    fn nothing_new_waits_for_the_main_thread() {
+        fn walk(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).expect("read src") {
+                let path = entry.expect("entry").path();
+                if path.is_dir() {
+                    walk(root, &path, found);
+                    continue;
+                }
+                let file = path.strip_prefix(root).expect("under src");
+                let file = file.to_string_lossy().replace('\\', "/");
+                if file == "screen.rs" {
+                    continue;
+                }
+                let source = std::fs::read_to_string(&path)
+                    .expect("read source")
+                    .replace("\r\n", "\n");
+                // Tests are at the end of a file and drive no window.
+                let source = source.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+                for call in WAITS_FOR_MAIN {
+                    let count = source.matches(call).count();
+                    let allowed = ALLOWED
+                        .iter()
+                        .find(|a| a.0 == file && a.1 == *call)
+                        .map_or(0, |a| a.2);
+                    if count != allowed {
+                        found.push(format!("{file}: {call} {count} (allowed {allowed})"));
+                    }
+                }
+                // On the main thread this wait can never be answered in time.
+                for (at, _) in source.match_indices(".sync_wait()") {
+                    let before = &source[..at];
+                    let is_command = before.rfind("#[tauri::command]").is_some();
+                    let signature = before.rfind("\nfn ").max(before.rfind("\nasync fn "));
+                    if is_command
+                        && file == "lib.rs"
+                        && signature == before.rfind("\nfn ")
+                    {
+                        found.push(format!("{file}: .sync_wait() in a command that is not async"));
+                    }
+                }
             }
         }
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
+        let mut found = Vec::new();
+        walk(root, root, &mut found);
+        assert!(found.is_empty(), "{}", found.join("\n"));
     }
 }
