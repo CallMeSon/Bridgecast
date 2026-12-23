@@ -44,7 +44,7 @@ public static class ScreenGuard {
   }
 
   // Each descendant of root, mapped to its ancestor that is a direct child of root. A process
-  // older than root is not a descendant: its recorded parent id was reused.
+  // older than root or than that ancestor is not a descendant: a recorded parent id was reused.
   static Dictionary<uint, uint> Descendants(uint root, uint self) {
     var parents = new Dictionary<uint, uint>();
     IntPtr snap = CreateToolhelp32Snapshot(2, 0);
@@ -58,7 +58,7 @@ public static class ScreenGuard {
       for (int depth = 0; depth < 32; depth++) {
         uint up;
         if (at == self || !parents.TryGetValue(at, out up)) break;
-        if (up == root) { if (Started(at) >= since) found[pid] = at; break; }
+        if (up == root) { var from = Started(at); if (from >= since && Started(pid) >= from) found[pid] = at; break; }
         if (up == at) break;
         at = up;
       }
