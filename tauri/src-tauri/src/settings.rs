@@ -156,6 +156,11 @@ pub fn sanitize_settings(raw: &Value) -> Value {
 }
 
 pub fn write_json_atomic(path: &Path, data: &Value) -> Result<(), String> {
+    // After a WebView2 crash the data folder belongs to the process that was started: a late save
+    // here (an import that was running) would put an old event list over its changes.
+    if crate::crash::crashing() {
+        return Err("Bridgecast is restarting. Nothing was saved.".into());
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("failed to create directory: {e}"))?;
     }

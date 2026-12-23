@@ -112,8 +112,16 @@ pub fn take_handoff() -> Option<Handoff> {
 
 static CRASHING: AtomicBool = AtomicBool::new(false);
 
+// One test can act as a crashed process without stopping the saves of the tests beside it.
+#[cfg(test)]
+thread_local!(static TEST_CRASHING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
 /// True from the moment the browser process died: no window is built or moved after it.
 pub fn crashing() -> bool {
+    #[cfg(test)]
+    if TEST_CRASHING.get() {
+        return true;
+    }
     CRASHING.load(Ordering::SeqCst)
 }
 
@@ -366,6 +374,19 @@ mod tests {
         ] {
             assert!(nothing_left_to_cover(&state), "{state}");
         }
+    }
+
+    /// An import that ends while the app restarts must not put the old event list back.
+    #[test]
+    fn a_crashed_process_saves_nothing_more() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("events.json");
+        std::fs::write(&path, "[]").expect("events");
+        TEST_CRASHING.set(true);
+        let saved = crate::settings::write_json_atomic(&path, &json!([{ "id": "old" }]));
+        TEST_CRASHING.set(false);
+        assert!(saved.is_err());
+        assert_eq!(std::fs::read_to_string(&path).expect("events"), "[]");
     }
 
     #[test]
