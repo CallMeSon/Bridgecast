@@ -67,6 +67,7 @@
   - AC-023.9 Given the engine reports a position after the operator moved, the app takes the engine's position: it wins over the reducer's own count once the engine settles. [none]
   - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts

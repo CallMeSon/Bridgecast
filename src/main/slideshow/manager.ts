@@ -481,7 +481,11 @@ export class SlideShowManager {
     const clicks = (i: number): number => slides[i]?.clicks ?? 0
     // The reducer clamps steps to SlideMeta clicks; an engine that runs more animations than the
     // deck knows about (a deck imported without click counts) must not be pulled back to the clamp.
-    const cur = { index: e.pos.index, step: Math.min(e.pos.step, clicks(e.pos.index)) }
+    // Step -1 (automatic animations not started yet) is step 0 to the operator.
+    const cur = {
+      index: e.pos.index,
+      step: Math.max(0, Math.min(e.pos.step, clicks(e.pos.index)))
+    }
     const to = { index: shown.index, step: shown.step ?? 0 }
     if (cur.index === to.index && cur.step === to.step) {
       e.settling = false
@@ -514,7 +518,7 @@ export class SlideShowManager {
       // never makes us move twice.
       let at: { index: number; step: number } | null = { index: cur.index, step: cur.step }
       const key = (p: { index: number; step: number }): string =>
-        `${p.index}:${Math.min(p.step, clicks(p.index))}`
+        `${p.index}:${Math.max(0, Math.min(p.step, clicks(p.index)))}`
       /** Positions our own moves have left. */
       const passed = new Set<string>()
       try {
@@ -531,6 +535,16 @@ export class SlideShowManager {
           if (n === 0) return
           const dir = n > 0 ? 1 : -1
           await call(dir > 0 ? e.session.next() : e.session.prev())
+          // Step -1 on the same slide: PowerPoint only rewound its automatic animation.
+          if (dir < 0 && at.step === 0 && e.pos?.index === at.index && e.pos.step < 0) {
+            // The same Back once more leaves the slide.
+            await call(e.session.prev())
+            // Only a change is reported: without one of another slide the show stayed.
+            if (e.pos?.index === at.index) {
+              at = null // still there: the engine position wins
+              break
+            }
+          }
           passed.add(key(at))
           at = stepOnce(walkSlides, at, dir)
         }
