@@ -21,7 +21,13 @@ const powershell = (command) =>
 const launch = async ({ guard = true } = {}) => {
   const app = await launchApp({
     backend: 'tauri',
-    env: { PPT_SHARE_USER_DATA: userData, PPT_SKIP_TOUR: '1', PPT_SKIP_HOME: '1' }
+    env: {
+      PPT_SHARE_USER_DATA: userData,
+      PPT_SKIP_TOUR: '1',
+      PPT_SKIP_HOME: '1',
+      PPT_ENGINE_FAKE: '1',
+      PPT_OMT_FAKE: '1'
+    }
   })
   if (guard) await installConsoleGuard(app)
   return app
@@ -64,10 +70,25 @@ const waitHdmi = (page, state) =>
 
 const outputWindow = async (app) => (await app.listWindowsByTitle('Bridgecast HDMI'))[0]
 
+// Saved by a build that numbered the displays by their place in Windows' list.
+fs.writeFileSync(
+  path.join(userData, 'settings.json'),
+  JSON.stringify({ hdmi: { enabled: false, displayId: 1 } })
+)
+
 let app = await launch()
 try {
   const page = await app.firstWindow()
   await page.waitForSelector('header')
+  const real = await page.evaluate(async () => ({
+    ids: (await window.api.listDisplays()).map((d) => d.id),
+    saved: (await window.api.getSettings()).hdmi.displayId
+  }))
+  check(
+    real.ids.every((id) => id > 0xffffffff) && new Set(real.ids).size === real.ids.length,
+    `a display id comes from the monitor, not from its place in the list (${real.ids})`
+  )
+  check(real.saved === real.ids[0], `a saved place in the list becomes that monitor (${real.saved})`)
   const { primary, second } = await fakeDisplays(app)
   await app.setFakeDisplays([primary, second])
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
@@ -98,6 +119,27 @@ try {
     await until(async () => (await app.listWindowsByTitle('Bridgecast HDMI')).length === 1),
     'the dead hidden output window is not left behind'
   )
+
+  // Every closed network window leaves the list of windows that take PowerPoint's sound.
+  const setOmt = (enabled) =>
+    page.evaluate((e) => window.api.setOmt({ enabled: e, name: 'Live', fps: 30 }), enabled)
+  const windows = async () => (await app.listWindowsByTitle('Bridgecast OMT')).length
+  // Each window asks for the sound shortly after it loads.
+  const settled = () => new Promise((r) => setTimeout(r, 1500))
+  await setOmt(true)
+  await until(async () => (await windows()) === 1)
+  await settled()
+  const before = await app.getAudioSinks()
+  for (let i = 0; i < 3; i++) {
+    await setOmt(false)
+    await until(async () => (await windows()) === 0)
+    await setOmt(true)
+    await until(async () => (await windows()) === 1)
+    await settled()
+  }
+  const after = await app.getAudioSinks()
+  check(before >= 2 && after === before, `no dead sound sink is left (${before}, then ${after})`)
+  await setOmt(false)
 
   const closed = await app.closeMainWindowAndWait()
   check(closed.exited, 'closing the main window with the output on ends the app')

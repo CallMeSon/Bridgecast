@@ -70,6 +70,25 @@ pub fn quiet_rect(rect: Rect, displays: &[Rect]) -> Rect {
     }
 }
 
+/// Earlier builds saved a display's place in Windows' list (1, 2, ...) as its id. Turns such a
+/// setting into the id of the monitor now at that place.
+pub fn migrate_display_id(
+    settings: &mut crate::settings::SettingsStore,
+    monitors: &[crate::screen::Monitor],
+) {
+    let mut hdmi = settings.get()["hdmi"].clone();
+    let Some(id) = hdmi["displayId"]
+        .as_i64()
+        .and_then(|n| usize::try_from(n.checked_sub(1)?).ok())
+        .and_then(|i| monitors.get(i))
+        .map(|m| m.id)
+    else {
+        return;
+    };
+    hdmi["displayId"] = json!(id);
+    let _ = settings.save_hdmi(hdmi);
+}
+
 /// Enumerates connected OS displays into `ScreenDisplay` objects (`id`, `label`, `width`, `height`,
 /// `primary`, `bounds`, `place`) using `displays-rs` and `hdmi-plan-rs`.
 /// No `AppHandle` question: this runs under the state lock (see `screen.rs`).
@@ -91,7 +110,7 @@ pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
     let mut primary_id = 1i64;
     let mut raw_list = Vec::with_capacity(monitors.len());
     for (i, m) in monitors.iter().enumerate() {
-        let id = (i + 1) as i64;
+        let id = m.id;
         let sf = m.scale;
         let sf_safe = if sf.is_finite() && sf > 0.0 { sf } else { 1.0 };
         if m.primary {
@@ -101,7 +120,7 @@ pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
         let dip_y = (f64::from(m.y) / sf_safe).round() as i64;
         let dip_w = (f64::from(m.width) / sf_safe).round().max(1.0) as i64;
         let dip_h = (f64::from(m.height) / sf_safe).round().max(1.0) as i64;
-        let label = Some(m.name.clone())
+        let label = Some(m.label.clone())
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| format!("Display {}", i + 1));
         raw_list.push((

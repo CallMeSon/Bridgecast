@@ -45,7 +45,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Moved suite | Electron (local Windows) | Tauri (Windows quiet) | Exact first Tauri gap / result |
 | --- | --- | --- | --- |
 | `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |
-| `e2e/tauri-live.mjs` | Tauri only | **Pass (10/10 ok)** | Closing the console with the output on, display unplug and replug, a dead hidden output window, restart after the WebView2 browser process died |
+| `e2e/tauri-live.mjs` | Tauri only | **Pass (13/13 ok)** | Closing the console with the output on, display unplug and replug, a dead hidden output window, restart after the WebView2 browser process died, display ids that stay with the monitor, no sound sink left for a closed window |
 | `e2e/tauri-stream.mjs` | Tauri only | **Pass (9/9 ok)** | Captured-page layer with frames from the test: no blank on a take, Freeze and HOLD keep the last frame, no connection left behind |
 | `e2e/tauri-busy.mjs` | Tauri only | **Pass (9/9 ok)** | Black answers while a video, PDF or PowerPoint deck is copied (copies slowed by the e2e build), a failed copy leaves no folder, fake OMT keeps taking sound while the state is locked |
 | `e2e/tauri-copy.mjs` | Tauri only | **Pass (3/3 ok)** | `--copy-from-electron` says that it runs, what it copied, or why it cannot (the text of its message boxes, written to a file by the e2e build) |

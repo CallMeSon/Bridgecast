@@ -1754,13 +1754,10 @@ fn slideshow_audio_route(st: State<'_, ManagedState>) -> Result<String, String> 
 #[tauri::command]
 fn slideshow_audio_subscribe(
     window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
+    fanout: State<'_, Arc<slideshow::sound::PcmFanout>>,
     on_block: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
 ) -> Result<(), String> {
-    let Some(pp) = lock_state(&st)?.powerpoint.clone() else {
-        return Ok(());
-    };
-    pp.sound.fanout().add(
+    fanout.add(
         window.label(),
         Box::new(move |block| {
             on_block
@@ -1980,6 +1977,8 @@ pub fn run() {
             eprintln!("[library] {err}");
             cannot_start(&format!("{err}\n\nLocation: {}", data_root.display()), 1)
         });
+    let mut initial_state = initial_state;
+    hdmi::migrate_display_id(&mut initial_state.settings, &screen::monitors());
     let shared_state = Arc::new(Mutex::new(initial_state));
     if let Ok(mut g) = shared_state.lock() {
         g.quiet = quiet_operator;
@@ -1995,6 +1994,12 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ManagedState(shared_state))
         .on_window_event(|window, event| {
+            // A closed window takes no more sound: a send to its channel would still succeed.
+            if matches!(event, tauri::WindowEvent::Destroyed)
+                && let Some(fanout) = window.try_state::<Arc<slideshow::sound::PcmFanout>>()
+            {
+                fanout.remove(window.label());
+            }
             // The clicker keys are claimed only while no Bridgecast window has focus.
             let Some(clicker) = window.try_state::<clicker::ClickerHandle>() else {
                 return;
@@ -2155,7 +2160,16 @@ pub fn run() {
                 guard.updater_disabled_reason = updater_disabled_reason;
             }
 
-            if let Some(spawned) = slideshow::output::spawn(app.handle(), &state_for_setup, debug_dump) {
+            let spawned = slideshow::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            // The windows that take PowerPoint's sound. Its own state: a closing window is
+            // dropped from it without the application lock.
+            app.manage(
+                spawned
+                    .as_ref()
+                    .and_then(|s| s.powerpoint.as_ref())
+                    .map_or_else(Default::default, |p| Arc::clone(p.sound.fanout())),
+            );
+            if let Some(spawned) = spawned {
                 if let Ok(mut guard) = state_for_setup.lock() {
                     guard.slideshow = Some(spawned.handle.clone());
                     guard.engine_fake = spawned.fake;
