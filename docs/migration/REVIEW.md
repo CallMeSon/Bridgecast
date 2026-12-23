@@ -5,10 +5,15 @@ The Electron app is unchanged and stays the shipping product.
 
 ## The build to try
 
-- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.0_x64-setup.exe`
-- Size: 9,489,874 bytes
-- SHA-256: `593aacdfd31ff81a0e7b6fc03c35e3794f7ddb8b5deffcefbf5aa2d1bd375b19`
-- Built from `1e9d3e54` (later commits change documents only). It was **not installed or started**.
+- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.2_x64-setup.exe`
+- Size: 9,537,004 bytes
+- SHA-256: `8c3e7ff79d0e30a84b2399c869f1134cb7eea25be111c66c2fd5b7ca814a5301`
+- Built from `40b829b9` on `chore/tauri-0.1.2` (later commits change documents only). It was **not
+  installed or started**.
+- It has everything: the first round of your feedback (#178, #179) and the fixes for the findings of
+  the independent review (#180 to #184: close and unplug, Freeze and HOLD, imports, web input, sound
+  to the network, the web helper, the copy from Electron, display identity).
+- The earlier installers, 0.1.0 and 0.1.1, are still next to it.
 - Unsigned. It installs next to Electron Bridgecast and uses its own folder, `%APPDATA%\bridgecast-tauri`.
 - It contains `libomt.dll` and `libvmx.dll` copied from the installed Electron app.
 

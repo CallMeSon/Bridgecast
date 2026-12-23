@@ -34,8 +34,8 @@
     [manual: test-checklist › "Kontrol suara live"]
   - AC-018.11 Given the transport level is above 100, then its tooltip reads
     "Above 100% boosts the sound and can distort loud parts." [auto-blocked: #14]
-  - AC-018.12 Given the mouse wheel over a level, then one notch changes it by 5 (1 with
-    Shift), up is louder, and Ctrl+wheel changes nothing. [auto-blocked: #14]
+  - AC-018.12 Given the mouse wheel over a level, then one notch changes it by 1, with or
+    without Shift and whatever the Windows lines-per-scroll setting, up is louder, and Ctrl+wheel changes nothing. [auto-blocked: #14]
   - AC-018.13 Given the level number, when the operator types a percentage, then Enter or
     leaving applies it rounded and clamped (0 to 400 for a deck, 0 to 100 for master), Escape or
     invalid text restores the old value, and Enter or Escape leaves the field.
@@ -80,6 +80,7 @@
   - 2026-12-11 the transport bar drops its sound controls for a PowerPoint deck and shows one note (owner request)
   - 2026-12-11 sound controls that do not fit on the transport row collapse into the Sound popover (#89, owner request)
   - 2026-12-18 (Windows) PowerPoint deck and master volume (0 to 100) and Mute control PowerPoint's Windows audio session, with restore on off air and quit; controls re-enabled on Windows (approved by owner, Orca item 28)
+  - 2026-12-23 one wheel notch changes a level by 1 (was 5, 1 with Shift), approved by owner
 
 
 ### F-019 Sound devices and routes
@@ -177,8 +178,7 @@
   - AC-020.5 Given a fader number with a typed value, then Escape restores the saved level.
     [auto-blocked: #24]
   - AC-020.6 Given a focused fader, then PageUp and PageDown step 10 and the arrows step 1
-    without stepping the Program; the wheel steps it like every volume control (5 per notch,
-    1 with Shift). [auto-blocked: #24]
+    without stepping the Program; the wheel steps it like every volume control (1 per notch). [auto-blocked: #24]
   - AC-020.7 Given a deck fader, then a double-click resets it to 100. [auto-blocked: #24]
   - AC-020.8 Given the Master fader, then it tops at 100 and saves masterVolume.
     [auto-blocked: #24]
