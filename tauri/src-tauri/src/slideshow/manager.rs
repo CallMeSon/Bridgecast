@@ -137,6 +137,8 @@ struct Published {
 enum Msg {
     Sync,
     Engine(EngineEvent),
+    /// Answered once every message before it is handled.
+    Drain(Sender<()>),
     OpenDone {
         deck_id: String,
         entry: u64,
@@ -174,10 +176,6 @@ struct Core {
     timing: Timing,
     inner: Mutex<Inner>,
     published: Mutex<Published>,
-    /// Deck to the slide its engine last reported at step -1: PowerPoint answered Back on a
-    /// slide with an automatic animation by only rewinding it. Written on the engine's thread,
-    /// before the move's reply, so the drive thread sees it as soon as the call returns.
-    rewound: Arc<Mutex<HashMap<String, i64>>>,
     tx: Sender<Msg>,
     drive_tx: Sender<DriveJob>,
 }
@@ -319,6 +317,19 @@ impl Core {
         });
         rx.recv_timeout(self.timing.hang)
             .unwrap_or_else(|_| Err("engine call timed out".into()))
+    }
+
+    /// An engine move from the drive thread. Its reports are sent before its reply but queue for
+    /// the manager thread, so they are waited for: the position read next is the current one.
+    fn move_call(
+        &self,
+        f: impl FnOnce() -> Result<(), String> + Send + 'static,
+    ) -> Result<(), String> {
+        self.call(f)?;
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.send(Msg::Drain(tx));
+        let _ = rx.recv_timeout(self.timing.hang);
+        Ok(())
     }
 
     fn notify_status(&self) {
@@ -850,14 +861,15 @@ impl Core {
                     }
                     let dir = if n > 0 { 1 } else { -1 };
                     let s = session.clone();
-                    lock(&self.rewound).remove(deck_id);
-                    self.call(move || if dir > 0 { s.next() } else { s.prev() })?;
-                    let rewound = || lock(&self.rewound).remove(deck_id) == Some(here.0);
-                    if dir < 0 && here.1 == 0 && rewound() {
+                    self.move_call(move || if dir > 0 { s.next() } else { s.prev() })?;
+                    let pos = || self.read(|i| i.entries.get(deck_id).and_then(|e| e.pos));
+                    // Step -1 on the same slide: PowerPoint only rewound its automatic animation.
+                    if dir < 0 && here.1 == 0 && pos().is_some_and(|(i, s)| i == here.0 && s < 0) {
                         // Only rewound: the same Back once more leaves the slide.
                         let s = session.clone();
-                        self.call(move || s.prev())?;
-                        if rewound() {
+                        self.move_call(move || s.prev())?;
+                        // Only a change is reported: without one of another slide the show stayed.
+                        if pos().is_some_and(|(i, _)| i == here.0) {
                             at = None; // still there: the engine position wins
                             break;
                         }
@@ -902,7 +914,7 @@ impl Core {
             return Ok(());
         }
         let s = session.clone();
-        self.call(move || s.goto(to.0))?;
+        self.move_call(move || s.goto(to.0))?;
         // Build the slide up to the wanted step; the engine position still wins afterwards.
         let mut i = 0;
         while i < to.1 && i < clicks(to.0) {
@@ -910,7 +922,7 @@ impl Core {
                 return Ok(());
             }
             let s = session.clone();
-            self.call(move || s.next())?;
+            self.move_call(move || s.next())?;
             i += 1;
         }
         let settled = self.mutate(|inner| {
@@ -962,18 +974,11 @@ impl SlideShowHandle {
                 ..Inner::default()
             }),
             published: Mutex::new(Published::default()),
-            rewound: Arc::default(),
             tx: tx.clone(),
             drive_tx,
         });
         let sink_tx = Mutex::new(tx);
-        let rewound = core.rewound.clone();
         engine.subscribe(Box::new(move |ev| {
-            if let EngineEvent::Position(p) = &ev
-                && p.step < 0
-            {
-                lock(&rewound).insert(p.deck_id.clone(), p.index);
-            }
             let _ = lock(&sink_tx).send(Msg::Engine(ev));
         }));
         let c = core.clone();
@@ -1152,6 +1157,9 @@ fn handle(core: &Arc<Core>, msg: Msg) {
     match msg {
         Msg::Sync => core.sync(),
         Msg::Engine(ev) => core.on_engine_event(ev),
+        Msg::Drain(done) => {
+            let _ = done.send(());
+        }
         Msg::OpenDone {
             deck_id,
             entry,

@@ -43,11 +43,6 @@ interface Entry {
   /** Where the engine is in this deck (after open: the first slide). */
   pos: { index: number; step: number } | null
   /**
-   * Slide the engine last reported at step -1: PowerPoint answered Back on a slide with an
-   * automatic animation by only rewinding it.
-   */
-  rewound: number | null
-  /**
    * A fresh session starts on its first slide. Until the first drive has brought it to the wanted
    * position its engine positions are only recorded, not dispatched, so the output never flashes slide 1.
    */
@@ -297,7 +292,6 @@ export class SlideShowManager {
       session: null,
       closing: false,
       pos: null,
-      rewound: null,
       settling: true
     }
     this.entries.set(deckId, e)
@@ -462,7 +456,6 @@ export class SlideShowManager {
     if (this.disposed) return
     const e = this.entries.get(deckId)
     if (e) e.pos = { index, step }
-    if (e && step < 0) e.rewound = index
     const shown = this.state.state.shown
     if (e?.settling) return
     if (shown?.deckId === deckId && shown.playback === 'native') {
@@ -541,13 +534,13 @@ export class SlideShowManager {
           }
           if (n === 0) return
           const dir = n > 0 ? 1 : -1
-          e.rewound = null
           await call(dir > 0 ? e.session.next() : e.session.prev())
-          if (dir < 0 && at.step === 0 && e.rewound === at.index) {
-            // Only rewound: the same Back once more leaves the slide.
-            e.rewound = null
+          // Step -1 on the same slide: PowerPoint only rewound its automatic animation.
+          if (dir < 0 && at.step === 0 && e.pos?.index === at.index && e.pos.step < 0) {
+            // The same Back once more leaves the slide.
             await call(e.session.prev())
-            if (e.rewound === at.index) {
+            // Only a change is reported: without one of another slide the show stayed.
+            if (e.pos?.index === at.index) {
               at = null // still there: the engine position wins
               break
             }

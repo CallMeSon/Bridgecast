@@ -176,6 +176,8 @@ struct FakeSession {
     window_id: String,
     shared: Arc<Shared>,
     pos: Mutex<(i64, i64)>,
+    /// Like the helper: only a changed position is reported.
+    last: Mutex<Option<(i64, i64, i64)>>,
 }
 
 impl FakeSession {
@@ -218,9 +220,17 @@ impl FakeSession {
         if ok { Ok(()) } else { Err("session closed".into()) }
     }
 
+    fn changed(&self, at: (i64, i64, i64)) -> bool {
+        let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        last.replace(at) != Some(at)
+    }
+
     fn emit(&self, slides: &[Value]) {
         let (index, step) = *self.pos.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let clicks = self.clicks(slides, index);
+        if !self.changed((index, step, clicks)) {
+            return;
+        }
         let ev = position(&self.deck_id, index, step, clicks);
         if self.shared.with(|i| i.move_delay_ms) > 0 {
             let shared = self.shared.clone();
@@ -248,7 +258,9 @@ impl FakeSession {
             p.1 = -1;
             p.0
         };
-        self.shared.emit(position(&self.deck_id, at, -1, 0));
+        if self.changed((at, -1, 0)) {
+            self.shared.emit(position(&self.deck_id, at, -1, 0));
+        }
         true
     }
 
@@ -376,6 +388,7 @@ impl SlideShowEngine for FakeEngine {
             window_id: fake_window_id(deck_id),
             shared: self.shared.clone(),
             pos: Mutex::new((0, 0)),
+            last: Mutex::new(None),
         }))
     }
 

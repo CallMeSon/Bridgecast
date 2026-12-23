@@ -122,8 +122,13 @@ export class FakeEngine implements SlideShowEngine {
     const shown = (i: number): boolean => !slides()[i]?.hidden
     let index = 0
     let step = 0
+    /** Like the helper: only a changed position is reported. */
+    let last = ''
     const emit = (): void => {
       const p = { deckId, index, step, clicks: clicks(index) }
+      const key = `${p.index}:${p.step}:${p.clicks}`
+      if (key === last) return
+      last = key
       for (const cb of this.posCbs) cb(p)
     }
     const guard = async (label: string): Promise<void> => {
