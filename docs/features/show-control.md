@@ -61,7 +61,7 @@
     transition stays Fade. [auto: smoke › "ArrowRight after a click on Fade takes the next slide and the transition stays Fade"]
   - AC-002.10 Given each tally, the audience note says what the audience sees: "Audience sees
     slide n", "Audience sees the web page", "Audience sees black", "Audience sees the key visual"
-    or "Audience sees the standby card"; until a taken still picture is on the monitor it names the
+    or "Audience sees the standby card"; until a taken still picture is on the monitor and every output it names the
     slide still there, adding "; slide n is loading" after 500 ms; while frozen it says ", held" after the slide or web
     page. [none]
   - AC-002.11 Given the operator window in Live, Next and Prev act on Program directly; Preview

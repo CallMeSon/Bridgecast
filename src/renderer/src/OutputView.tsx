@@ -19,6 +19,7 @@ import { WebPrecapture } from './components/WebPrecapture'
 import { useWebOutputs, useWebPages } from './web-pages'
 import { useDeckVersions } from './slideshow'
 import { useWarmSlides } from './warm'
+import { useReportOnScreen } from './on-screen'
 import { zoomTransform } from '../../shared/zoom'
 import { useInstantZoom } from './use-instant-zoom'
 import { capturesForGate, precaptureIds, streamFps } from './stream'
@@ -262,12 +263,15 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       !program.kv
   )
 
+  const reportOnScreen = useReportOnScreen()
+
   // Tell main once the first layer for a known state is on screen, so the HDMI
   // window is shown without ever flashing a placeholder. An image is decoded
   // by then and Element Timing confirms it was painted; a video's first frame
   // has been presented (SlideLayers reports it only then). Then two animation
   // frames let that frame reach the screen.
   const onShown = (key: number, media: ShownMedia): void => {
+    if (media) reportOnScreen(media.url)
     if (readySent.current) return
     readySent.current = true
     const painted = media?.kind === 'image' ? imagePainted(timingId(key)) : Promise.resolve()

@@ -20,6 +20,7 @@ import { EndCard } from './Slide'
 import { SlideLayers, type StreamOptions } from './SlideLayers'
 import { TransportBar } from './TransportBar'
 import { useWarmSlides } from '../warm'
+import { useOutputsBehind } from '../on-screen'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
@@ -114,8 +115,14 @@ export function Program({
   // The label follows the picture: which still is on this monitor, against the one taken.
   const wanted = takenPictures(media)
   const wantedKey = wanted[0] ?? null
-  const [seen, setSeen] = useState<{ url: string; index: number } | null>(null)
-  const pending = t === 'live' && wantedKey !== null && !wanted.includes(seen?.url ?? '')
+  const [seen, setSeen] = useState<string | null>(null)
+  const outputsLate = useOutputsBehind(wanted)
+  const pending =
+    t === 'live' && wantedKey !== null && (!wanted.includes(seen ?? '') || outputsLate)
+  // The slide the audience was last known to see (null: a stream, or nothing yet).
+  const [aired, setAired] = useState<number | null>(null)
+  const onAir = wantedKey === null ? null : (shown?.index ?? 0)
+  if (t === 'live' && !pending && aired !== onAir) setAired(onAir)
   const [late, setLate] = useState<string | null>(null)
   useEffect(() => {
     if (!pending) return
@@ -285,8 +292,7 @@ export function Program({
                       zoom={zoomOn ? state.zoom : undefined}
                       onLoadError={setSlideError}
                       onShown={(_key, m) => {
-                        if (m && wanted.includes(m.url))
-                          setSeen({ url: m.url, index: shown?.index ?? 0 })
+                        if (m && wanted.includes(m.url)) setSeen(m.url)
                       }}
                       fallback={<EndCard title={standby.title} sub={standby.sub} />}
                       imgAttrs={(_key, url) => ({
@@ -402,7 +408,7 @@ export function Program({
               state,
               t,
               deck?.source === 'web',
-              pending ? { index: seen?.index ?? null, late: late === wantedKey } : undefined
+              pending ? { index: aired, late: late === wantedKey } : undefined
             )}
           </span>
           {stepLabel && (
