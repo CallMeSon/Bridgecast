@@ -28,6 +28,8 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 18 | #174 | `migrate/p1s4-web-profile` | `migrate/p1s4-no-throttle` |
 | 19 | #175 | `migrate/p1s4-settings-error` | `migrate/p1s4-web-profile` |
 | 20 | #176 | `migrate/p1s4-review` | `migrate/p1s4-settings-error` |
+| 21 | #178 | `fix/owner-feedback-ui` | `migrate/p1s4-review` |
+| 22 | #179 | `fix/owner-feedback-pdf` | `fix/owner-feedback-ui` |
 
 #165 adds a direct dependency (`webview2-com`, MIT, already built through wry), approved by the owner on 2026-12-23; the PR body says why and what the alternative was. Before #165 no import by dialog or drag-and-drop worked in a normal Tauri run.
 
