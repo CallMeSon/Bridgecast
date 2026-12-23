@@ -161,7 +161,8 @@ async function pageReady(run, id) {
     const debug = await fetch(`${base()}/e2e/web`).then((r) => r.json())
     return debug?.[id]?.status
   }
-  await until('the web page to open', async () => (await status()) === 'loading')
+  // A restarted app's output asks for the page's picture by itself, so it may be ready already.
+  await until('the web page to open', async () => ['loading', 'ready'].includes(await status()))
   await fetch(`${base()}/e2e/web-frame`, { method: 'POST', body: JSON.stringify({ deckId: id }) })
   await until('the web page to be ready', async () => (await status()) === 'ready')
 }
