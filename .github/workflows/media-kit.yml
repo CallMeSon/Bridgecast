@@ -75,6 +75,7 @@ jobs:
       - name: Demo events
         run: node app\node_modules\electron\cli.js site\media-kit\content.mjs "$env:RUNNER_TEMP\demo" "$env:RUNNER_TEMP\fonts\node_modules"
       - name: Pictures and clips
+        timeout-minutes: 20
         run: node site/media-kit/capture.mjs --app app --content "$env:RUNNER_TEMP\demo" --out media
       - name: Contact sheet
         if: always()

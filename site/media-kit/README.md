@@ -21,12 +21,13 @@ sheet) and `list.md` (what each file shows, size, theme and website section).
 
 ## Files
 
-| File | What it does |
-| --- | --- |
-| `content.mjs` | Draws the demo decks, key visuals and video loop from HTML, canvas and ffmpeg |
-| `capture.mjs` | Drives the built app through the show and saves pictures and clips |
-| `contact.mjs` | Builds `contact.png` |
-| `../../.github/workflows/media-kit.yml` | Windows runner that does all of the above |
+| File                                    | What it does                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------- |
+| `content.mjs`                           | Draws the demo decks, key visuals and video loop from HTML, canvas and ffmpeg |
+| `capture.mjs`                           | Drives the built app through the show and saves pictures and clips            |
+| `receive.mjs`                           | OMT or NDI receiver, so the senders show a connection                         |
+| `contact.mjs`                           | Builds `contact.png`                                                          |
+| `../../.github/workflows/media-kit.yml` | Windows runner that does all of the above                                     |
 
 Fonts, all SIL Open Font License, fetched from `@fontsource` at run time: Bricolage Grotesque,
 Space Grotesk, Instrument Serif, DM Sans, Fraunces.
@@ -38,6 +39,6 @@ Space Grotesk, Instrument Serif, DM Sans, Fraunces.
 - The runner has one screen. The second display ("Display 2") comes from the app's own test hook;
   the HDMI window and its picture are real.
 - The clicker's keyboard hook is the app's fake one. No remote was pressed.
-- OMT and NDI senders are real (official libomt, NDI Runtime from the app's installer script),
-  but no receiver is connected.
+- OMT and NDI senders and receivers are real (official libomt, NDI Runtime from the app's installer
+  script), but both ends are on the runner, so nothing crossed a network.
 - `capture.mjs` sets `PPT_ENGINE_FAKE=1` so the app does not warn about the missing PowerPoint.
