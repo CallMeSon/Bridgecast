@@ -139,12 +139,16 @@ function processes() {
   const query =
     'Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; ' +
     'parent=$_.ParentProcessId; name=$_.Name; exe=$_.ExecutablePath } } | ConvertTo-Json -Compress'
-  const r = spawnSync('powershell', ['-NoProfile', '-Command', query], {
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024
-  })
-  if (r.status !== 0) throw new Error(`process list: ${r.stderr}`)
-  return JSON.parse(r.stdout)
+  // The query fails now and then on a busy runner, so it is asked again.
+  let r
+  for (let n = 0; n < 3; n++) {
+    r = spawnSync('powershell', ['-NoProfile', '-Command', query], {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024
+    })
+    if (r.status === 0) return JSON.parse(r.stdout)
+  }
+  throw new Error(`process list: exit ${r.status} ${r.error?.message ?? r.stderr}`)
 }
 const apps = () =>
   processes()
