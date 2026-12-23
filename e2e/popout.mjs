@@ -1505,6 +1505,11 @@ try {
       await quit()
       return
     }
+    if (quiet) {
+      console.log(
+        'skip - pop-out position kept after relaunch (a quiet run parks it off screen; re-run with --show-windows)'
+      )
+    }
     await win.evaluate(() => window.__dock.preset('default'))
     await sleep(500)
     await popOut('notes')

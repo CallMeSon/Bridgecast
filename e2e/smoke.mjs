@@ -1294,6 +1294,7 @@ async function hdmiChecks(win) {
 
   if (real.all.length === 1) {
     console.log('  HDMI branch: single display (no second screen connected)')
+    console.log('skip - real second-display HDMI checks (needs a second display connected)')
     check((await msg.textContent()) === NO_SECOND, `one display: "${await msg.textContent()}"`)
     // aria-disabled (not disabled): a real click still lands, so force it like a user would.
     await sw.click({ force: true })
