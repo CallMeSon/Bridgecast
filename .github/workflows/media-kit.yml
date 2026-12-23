@@ -9,9 +9,6 @@ on:
         description: Git ref of the app to photograph (a release tag)
         default: v0.6.1
         required: true
-  push:
-    branches: [site/app-pictures]
-    paths: [site/media-kit/**, .github/workflows/media-kit.yml]
 
 permissions:
   contents: read

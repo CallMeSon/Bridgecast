@@ -518,6 +518,10 @@ async function layout(id) {
   await win.getByTestId('view-chip').click()
   await win.locator('[data-testid=layout-select] button').click()
   await win.locator(`[role=option][data-layout="${id}"]`).click()
+  await sleep(600)
+  // A resized panel counts as a change, so the app asks before it leaves the layout.
+  const discard = win.getByRole('button', { name: 'Discard', exact: true })
+  if (await discard.isVisible()) await discard.click()
   await win.getByTestId('layout-done').click()
   await sleep(800)
 }
@@ -609,11 +613,11 @@ async function record(name, what, section, actions) {
   await themed('dark')
   for (const [who, page] of Object.entries(pages)) {
     await viewport(page, BIG, 1)
-    const session = await cdp(page)
-    session.removeAllListeners('Page.screencastFrame')
-    session.on('Page.screencastFrame', (f) => {
+    const tools = await cdp(page)
+    tools.removeAllListeners('Page.screencastFrame')
+    tools.on('Page.screencastFrame', (f) => {
       frames[who].push({ t: f.metadata.timestamp, data: f.data })
-      void session.send('Page.screencastFrameAck', { sessionId: f.sessionId })
+      void tools.send('Page.screencastFrameAck', { sessionId: f.sessionId })
     })
   }
   await rest()
@@ -836,7 +840,6 @@ await step(
       await key('k')
       await sleep(1800)
     })
-    await win.evaluate(() => window.api.dispatch({ type: 'setTransition', transition: 'cut' }))
   },
   300000
 )
