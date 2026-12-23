@@ -1,80 +1,56 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-default-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bridgecast website — Three design directions</title>
+    <title>Bridgecast website — Three design directions (Round 2)</title>
     <link rel="stylesheet" href="shared/tokens.css" />
     <style>
-      .hub {
-        max-width: 900px;
-        margin: 0 auto;
-        padding: 48px 24px;
-      }
-      .hub h1 {
-        font-size: 32px;
-        font-weight: 600;
-        letter-spacing: -0.025em;
-      }
-      .hub p {
-        margin-top: 8px;
-        color: var(--bc-text-secondary);
-      }
-      .hub-list {
-        margin-top: 32px;
-        border-top: 1px solid var(--bc-border-secondary);
-      }
-      .hub-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        padding: 20px 0;
-        border-bottom: 1px solid var(--bc-border-secondary);
-      }
-      .hub-links {
-        display: flex;
-        gap: 10px;
-      }
+      .hub { max-width: 960px; margin: 0 auto; padding: 56px 24px; }
+      .hub h1 { font-size: 40px; font-weight: 600; letter-spacing: -0.035em; line-height: 1.05; }
+      .hub p { margin-top: 8px; color: var(--bc-text-secondary); }
+      .hub-list { margin-top: 36px; border-top: 1px solid var(--bc-border-secondary); }
+      .hub-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 0; border-bottom: 1px solid var(--bc-border-secondary); }
+      .hub-links { display: flex; gap: 10px; }
     </style>
   </head>
   <body>
     <main class="hub">
-      <h1>Bridgecast website — three design directions</h1>
-      <p>Built strictly on DESIGN.md (Inter only, Tailwind neutral grey, Untitled orange accent).</p>
+      <h1>Bridgecast — Three directions</h1>
+      <p>Inter only, Tailwind neutral grey, orange once per screen for LIVE. Zero cards, zero fake consoles.</p>
       <div class="hub-list">
         <div class="hub-row">
           <div>
-            <strong>Direction A — One live picture</strong>
-            <p>Program-monitor showcase, interactive 6-step dual console-to-audience stage, alternating feature plates.</p>
+            <strong>A — The big screen</strong>
+            <p>Full-bleed audience slide first, step back on scroll to the desk, big screen returning edge-to-edge between chapters.</p>
           </div>
           <div class="hub-links">
-            <a class="btn btn-primary btn-sm" href="a/index.html">Landing</a>
-            <a class="btn btn-secondary btn-sm" href="a/download.html">Download</a>
+            <a class="btn btn-ink btn-sm" href="a/index.html">Landing</a>
+            <a class="btn btn-outline btn-sm" href="a/download.html">Download</a>
           </div>
         </div>
         <div class="hub-row">
           <div>
-            <strong>Direction B — The control table</strong>
-            <p>45/55 split desk opening, input-to-output patch strip, vertical 6-row cue sheet, release manifest and platform matrix.</p>
+            <strong>B — The run sheet (Light default)</strong>
+            <p>Printed stage-manager running order with giant tabular times, walking LIVE mark, hairline rules, and breakout plates.</p>
           </div>
           <div class="hub-links">
-            <a class="btn btn-primary btn-sm" href="b/index.html">Landing</a>
-            <a class="btn btn-secondary btn-sm" href="b/download.html">Download</a>
+            <a class="btn btn-ink btn-sm" href="b/index.html">Landing</a>
+            <a class="btn btn-outline btn-sm" href="b/download.html">Download</a>
           </div>
         </div>
         <div class="hub-row">
           <div>
-            <strong>Direction C — The dark room</strong>
-            <p>Editorial Inter scale contrast, interactive key-to-screen moment, visible 6-step scroll sequence, calm single-column download.</p>
+            <strong>C — Four keys (Space, F, K, B)</strong>
+            <p>Four full-screen giant Inter keys that really work on the page by keyboard, click, or touch, including full-page Black.</p>
           </div>
           <div class="hub-links">
-            <a class="btn btn-primary btn-sm" href="c/index.html">Landing</a>
-            <a class="btn btn-secondary btn-sm" href="c/download.html">Download</a>
+            <a class="btn btn-ink btn-sm" href="c/index.html">Landing</a>
+            <a class="btn btn-outline btn-sm" href="c/download.html">Download</a>
           </div>
         </div>
       </div>
     </main>
+    <script src="shared/site.js" defer></script>
   </body>
 </html>

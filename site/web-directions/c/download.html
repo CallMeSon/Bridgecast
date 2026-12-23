@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-dir="c" data-default-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Download Bridgecast — Version 0.6.1</title>
+    <meta name="color-scheme" content="dark light" />
+    <title>Download Bridgecast — 0.6.1</title>
     <meta
       name="description"
-      content="Download Bridgecast for Windows, Linux, or macOS (Beta). Newest release 0.6.1, installer contents, honest limits, and release notes by product area."
+      content="Download Bridgecast 0.6.1 for Windows, Linux (0.5.1), or macOS (Beta). Installer contents, honest limits, and release notes grouped by area."
     />
     <link rel="canonical" href="https://bridgecast.gersons.my.id/download" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://bridgecast.gersons.my.id/download" />
-    <meta property="og:title" content="Download Bridgecast — Version 0.6.1" />
+    <meta property="og:title" content="Download Bridgecast — 0.6.1" />
     <meta
       property="og:description"
-      content="Download Bridgecast 0.6.1 for Windows or macOS Beta, or 0.5.1 for Linux."
+      content="Installers, system requirements, honest limits, and grouped release notes for Bridgecast."
     />
     <link rel="icon" href="../assets/brand/bridgecast-mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="../shared/tokens.css" />
@@ -33,14 +33,10 @@
         </a>
 
         <nav class="site-nav" aria-label="Primary">
-          <a class="nav-link" href="index.html">Overview</a>
-          <a class="nav-link nav-hide-sm" href="#all-systems">All systems</a>
+          <a class="nav-link" href="index.html">Four keys</a>
+          <a class="nav-link nav-hide-sm" href="#systems">All systems</a>
           <a class="nav-link nav-hide-sm" href="#release-notes">Release notes</a>
-          <a class="nav-link nav-hide-sm" href="download.html" aria-current="page">Download</a>
-        </nav>
-
-        <div class="header-actions">
-          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme" aria-pressed="false">
+          <button type="button" class="theme-toggle" data-theme-toggle aria-label="Switch theme" aria-pressed="true">
             <svg class="icon only-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="4"></circle>
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
@@ -49,150 +45,134 @@
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
           </button>
-        </div>
+        </nav>
       </div>
     </header>
 
-    <main id="main">
-      <!-- Editorial Detected OS Hero -->
-      <section class="ed-dl-hero" data-download-hero>
-        <div class="wrap-narrow">
-          <div class="ed-os-bar" role="group" aria-label="Select your system">
-            <button type="button" class="ed-os-btn is-active" data-os-pick="windows" aria-pressed="true">Windows</button>
-            <button type="button" class="ed-os-btn" data-os-pick="linux" aria-pressed="false">Linux</button>
-            <button type="button" class="ed-os-btn" data-os-pick="macos" aria-pressed="false">macOS (Beta)</button>
+    <main id="main" data-download-hero>
+      <!-- Monumental OS Key Download Opener -->
+      <section class="fk-dl-hero">
+        <div class="wrap">
+          <div class="fk-os-keys" role="group" aria-label="Choose your system">
+            <button type="button" class="fk-os-key is-active" data-os-pick="windows" aria-pressed="true">Windows</button>
+            <button type="button" class="fk-os-key" data-os-pick="linux" aria-pressed="false">Linux</button>
+            <button type="button" class="fk-os-key" data-os-pick="macos" aria-pressed="false">macOS (Beta)</button>
           </div>
 
-          <div class="ed-dl-head">
-            <h1 class="ed-dl-title">Download for <span data-dl-os>Windows</span></h1>
-            <span class="status-badge is-green" data-dl-badge>Main platform</span>
-          </div>
+          <div class="fk-dl-grid">
+            <h1 class="fk-dl-giant" data-dl-os>Windows</h1>
 
-          <p class="ed-dl-sub">
-            <span data-dl-version>Version 0.6.1 · December 18, 2026</span> · <span data-dl-req>Windows 10 or 11 (64-bit)</span>
-          </p>
-
-          <div class="ed-dl-actions">
-            <a
-              class="btn btn-primary btn-lg"
-              data-dl-primary
-              href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-setup.exe"
-            >
-              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                <polyline points="7 10 12 15 17 10"></polyline>
-                <line x1="12" y1="15" x2="12" y2="3"></line>
-              </svg>
-              <span data-dl-primary-label>Download for Windows (.exe)</span>
-              <span data-dl-primary-meta>0.6.1 · 124 MB</span>
-            </a>
-
-            <a class="btn btn-secondary btn-lg" data-dl-secondary hidden href="#">
-              <span data-dl-secondary-label>Secondary installer</span>
-              <span data-dl-secondary-meta></span>
-            </a>
-          </div>
-
-          <div class="ed-dl-cols">
-            <div>
-              <h2>What the installer includes</h2>
-              <ul data-dl-includes>
-                <li>Bridgecast operator console and borderless HDMI output window</li>
-                <li>PowerPoint slide show bridge (native COM playback with animations and cursor-free mirror capture)</li>
-                <li>WebView2 web deck bridge for Canva, YouTube, and HTTPS pages</li>
-                <li>OMT network output libraries (NDI uses the PC’s installed NDI runtime)</li>
-                <li>Exclusive clicker keyboard hook helper for background control</li>
-              </ul>
-            </div>
-            <div>
-              <h2>System needs and honest limits</h2>
-              <ul data-dl-limits>
-                <li>Updates itself automatically when a new release is out.</li>
-                <li>PowerPoint files require Microsoft PowerPoint installed; PowerPoint deck volume is capped at 100% through Windows’ audio session.</li>
-              </ul>
+            <div class="fk-dl-meta">
+              <div>
+                <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+                  <span class="live-pill" data-dl-badge><span class="live-dot" aria-hidden="true"></span>Main platform</span>
+                  <span style="font-size: 15px; font-weight: 600">
+                    <span data-dl-ver>0.6.1</span> · <span data-dl-date>December 18, 2026</span>
+                  </span>
+                </div>
+                <p class="space-lead" style="margin-top: 8px" data-dl-req>Windows 10 or 11 (64-bit)</p>
+              </div>
+              <div class="space-actions">
+                <a
+                  class="btn btn-ink btn-lg"
+                  data-dl-primary
+                  href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-setup.exe"
+                >
+                  <span data-dl-primary-label>Download for Windows (.exe)</span>
+                  <span data-dl-primary-meta>0.6.1 · 124 MB</span>
+                </a>
+                <a class="btn btn-outline btn-lg" data-dl-secondary hidden href="#">
+                  <span data-dl-secondary-label>Secondary</span>
+                  <span data-dl-secondary-meta></span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- All other systems as quiet editorial rows -->
-      <section class="chapter chapter-quiet" id="all-systems">
-        <div class="wrap-narrow">
-          <h2 class="chapter-title">Every platform, honestly described.</h2>
+      <!-- What the installer includes + Limits -->
+      <section class="facts-band key-screen-alt">
+        <div class="wrap fk-dl-lists">
+          <div>
+            <h2>What the installer includes</h2>
+            <ul data-dl-includes>
+              <li>Bridgecast operator console and borderless HDMI output window</li>
+              <li>PowerPoint slide show bridge (native playback with animations and cursor-free mirror capture)</li>
+              <li>WebView2 web deck bridge for Canva, YouTube, and HTTPS pages</li>
+              <li>OMT network output libraries (NDI uses the PC’s installed NDI runtime)</li>
+              <li>Exclusive clicker keyboard hook helper for background control</li>
+            </ul>
+          </div>
+          <div>
+            <h2>System needs and honest limits</h2>
+            <ul data-dl-limits>
+              <li>Updates itself when a new release is out.</li>
+              <li>PowerPoint files need Microsoft PowerPoint installed; PowerPoint deck volume is capped at 100% through Windows’ audio session.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
 
-          <div class="ed-platforms">
-            <article class="ed-plat-row">
+      <!-- All other systems -->
+      <section class="facts-band" id="systems">
+        <div class="wrap">
+          <h2 class="facts-title">All platforms</h2>
+          <div class="rel-rows">
+            <article class="rel-row">
               <div>
-                <div class="ed-plat-name">
-                  <span>Windows</span>
-                  <span class="status-badge is-green">Main · 0.6.1</span>
-                </div>
-                <p class="ed-plat-req">Windows 10 or 11 (64-bit) · December 18, 2026</p>
+                <div class="rel-ver">Windows</div>
+                <div class="rel-date">0.6.1 · December 18, 2026</div>
+                <div style="margin-top: 8px"><span class="state-pill">Main</span></div>
               </div>
               <div>
-                <div class="ed-plat-btns">
-                  <a class="btn btn-secondary" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-setup.exe">
-                    Installer (.exe) · 124 MB
-                  </a>
+                <div class="space-actions" style="margin-bottom: 12px">
+                  <a class="btn btn-outline btn-sm" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-setup.exe">Installer (.exe) · 124 MB</a>
                 </div>
-                <p class="ed-plat-note">
-                  Field-checked every release. Updates itself automatically. PowerPoint decks need
-                  Microsoft PowerPoint installed and play as a real slide show; NDI uses the PC’s
-                  installed NDI runtime. PowerPoint deck audio is capped at 100% via Windows’ audio
-                  session.
+                <p class="rel-body">
+                  Windows 10 or 11 (64-bit). Auto-updates. PowerPoint required for native slide
+                  shows; NDI runtime required for NDI. PowerPoint deck audio follows Windows’
+                  session volume (capped at 100%, no separate Monitor copy).
                 </p>
               </div>
             </article>
 
-            <article class="ed-plat-row">
+            <article class="rel-row">
               <div>
-                <div class="ed-plat-name">
-                  <span>Linux</span>
-                  <span class="status-badge is-blue">Supported · 0.5.1</span>
-                </div>
-                <p class="ed-plat-req">64-bit x86-64 (X11 or Xwayland) · December 11, 2026</p>
+                <div class="rel-ver">Linux</div>
+                <div class="rel-date">0.5.1 · December 11, 2026</div>
+                <div style="margin-top: 8px"><span class="state-pill is-blue">Supported</span></div>
               </div>
               <div>
-                <div class="ed-plat-btns">
-                  <a class="btn btn-secondary" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.5.1/bridgecast-0.5.1.AppImage">
-                    AppImage · 134 MB
-                  </a>
-                  <a class="btn btn-secondary" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.5.1/bridgecast_0.5.1_amd64.deb">
-                    Debian / Ubuntu (.deb) · 104 MB
-                  </a>
+                <div class="space-actions" style="margin-bottom: 12px">
+                  <a class="btn btn-outline btn-sm" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.5.1/bridgecast-0.5.1.AppImage">AppImage · 134 MB</a>
+                  <a class="btn btn-outline btn-sm" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.5.1/bridgecast_0.5.1_amd64.deb">.deb · 104 MB</a>
                 </div>
-                <p class="ed-plat-note">
-                  Currently on version 0.5.1. AppImage updates itself; .deb is updated manually.
-                  PowerPoint decks require LibreOffice Impress and python3-uno (videos inside
-                  slides are not captured). Includes GNOME HDMI desktop guard and OMT output; no
-                  NDI output.
+                <p class="rel-body">
+                  64-bit x86-64 (X11 or Xwayland). Currently on 0.5.1. AppImage updates itself;
+                  .deb does not. PowerPoint files require LibreOffice Impress and python3-uno
+                  (videos inside slides are not captured). Includes GNOME HDMI desktop guard and
+                  OMT; no NDI.
                 </p>
               </div>
             </article>
 
-            <article class="ed-plat-row">
+            <article class="rel-row">
               <div>
-                <div class="ed-plat-name">
-                  <span>macOS</span>
-                  <span class="status-badge is-yellow">Beta · Not signed · 0.6.1</span>
-                </div>
-                <p class="ed-plat-req">macOS 13 or later · December 18, 2026</p>
+                <div class="rel-ver">macOS</div>
+                <div class="rel-date">0.6.1 · December 18, 2026</div>
+                <div style="margin-top: 8px"><span class="state-pill is-yellow">Beta · Not signed</span></div>
               </div>
               <div>
-                <div class="ed-plat-btns">
-                  <a class="btn btn-secondary" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-arm64.dmg">
-                    Apple silicon (.dmg) · 124 MB
-                  </a>
-                  <a class="btn btn-secondary" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-x64.dmg">
-                    Intel (.dmg) · 131 MB
-                  </a>
+                <div class="space-actions" style="margin-bottom: 12px">
+                  <a class="btn btn-outline btn-sm" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-arm64.dmg">Apple silicon (.dmg) · 124 MB</a>
+                  <a class="btn btn-outline btn-sm" href="https://github.com/CallMeSon/Bridgecast/releases/download/v0.6.1/bridgecast-0.6.1-x64.dmg">Intel (.dmg) · 131 MB</a>
                 </div>
-                <p class="ed-plat-note">
-                  Beta and not signed with an Apple certificate yet: on first launch, right-click
-                  Bridgecast in Applications and choose Open (or run
-                  xattr -cr /Applications/Bridgecast.app in Terminal). Not field-checked yet. Does
-                  not update itself, has no OMT or NDI output, and keeps Bridgecast sound controls
-                  off for PowerPoint decks.
+                <p class="rel-body">
+                  macOS 13 or later. Beta, not field-checked, not signed: first launch requires
+                  right-click Bridgecast in Applications and Open (or run xattr -cr
+                  /Applications/Bridgecast.app). No auto-update, no OMT or NDI, and PowerPoint
+                  sound controls stay off.
                 </p>
               </div>
             </article>
@@ -200,72 +180,35 @@
         </div>
       </section>
 
-      <!-- Release notes grouped by part of the product -->
-      <section class="chapter" id="release-notes">
-        <div class="wrap-narrow">
-          <h2 class="chapter-title">Release notes by part of the product.</h2>
-          <p class="chapter-lead">
-            Changes from releases 0.5.0 through 0.6.1, read from GitHub Releases and grouped by
-            area.
-          </p>
-
-          <div class="ed-area-list">
-            <section class="ed-area">
-              <h3>Show control and Preview</h3>
-              <ul>
-                <li><strong>0.6.1:</strong> Failed slide images or PDF pages never turn Program, HDMI, or OMT/NDI black; the last good picture stays on air and the console warns the operator.</li>
-                <li><strong>0.6.0:</strong> Added Live / Preview switch at the top of Decks and Put live; background clicker, PageDown/PageUp, Black, KV, and Freeze keep controlling the live show.</li>
-                <li><strong>0.6.0:</strong> Renamed Up next to Info and refined Freeze into an icon-only button.</li>
-                <li><strong>0.5.0:</strong> Background clicker ignores keys while off air; enabling the clicker asks for confirmation.</li>
-              </ul>
+      <!-- Release notes grouped by area -->
+      <section class="facts-band key-screen-alt" id="release-notes">
+        <div class="wrap">
+          <h2 class="facts-title">Release notes by area</h2>
+          <div class="rel-rows">
+            <section class="rel-row">
+              <h3 class="rel-ver" style="font-size: 18px">Show control and Preview</h3>
+              <p class="rel-body">
+                <strong>0.6.1:</strong> Broken slide images or PDF pages never turn Program, HDMI, or OMT/NDI black; the last good picture stays with an operator warning.<br />
+                <strong>0.6.0:</strong> Added Live / Preview switch in Decks with Put live; renamed Up next to Info; made Freeze icon-only.<br />
+                <strong>0.5.0:</strong> Background clicker ignores keys while off air; enabling the clicker asks for confirmation.
+              </p>
             </section>
-
-            <section class="ed-area">
-              <h3>Output, HDMI, and Canvas</h3>
-              <ul>
-                <li><strong>0.6.1:</strong> Turning HDMI on while a broken slide is on air no longer exposes the Windows desktop on the second screen.</li>
-                <li><strong>0.6.1:</strong> Slow PDF redraws after canvas or fit changes no longer leave OMT/NDI stuck at the old size.</li>
-                <li><strong>0.6.0:</strong> Added 2K QHD (2560×1440) canvas, instant canvas apply with toast confirmation, and sharp redraws when zooming PDF and static PowerPoint slides.</li>
-                <li><strong>0.5.0:</strong> Fit, Fill, and Stretch apply to native Windows PowerPoint; HDMI survives renderer crashes without showing the desktop.</li>
-              </ul>
+            <section class="rel-row">
+              <h3 class="rel-ver" style="font-size: 18px">Output, HDMI, and Canvas</h3>
+              <p class="rel-body">
+                <strong>0.6.1:</strong> Turning HDMI on during a broken slide never exposes the Windows desktop; slow PDF redraws keep OMT/NDI at the new size.<br />
+                <strong>0.6.0:</strong> Added 2K QHD (2560×1440), instant canvas apply with toast, and sharp redraws when zooming PDF and static PowerPoint slides.<br />
+                <strong>0.5.0:</strong> Fit, Fill, and Stretch apply to native Windows PowerPoint; HDMI survives renderer crashes without showing the desktop.
+              </p>
             </section>
-
-            <section class="ed-area">
-              <h3>Decks, media, and sound</h3>
-              <ul>
-                <li><strong>0.6.0:</strong> File drops target only Decks (to import) and Key visual (to set hold backdrop). Linux missing-font warnings appear once inline on the deck.</li>
-                <li><strong>0.5.1:</strong> Narrow Program panels collapse sound controls into the Sound popover cleanly.</li>
-                <li><strong>0.5.0:</strong> Fixed duplicate PowerPoint audio playback and large Windows web deck snapshots.</li>
-              </ul>
+            <section class="rel-row">
+              <h3 class="rel-ver" style="font-size: 18px">Decks, sound, and workspace</h3>
+              <p class="rel-body">
+                <strong>0.6.0:</strong> File drops target Decks and Key visual only; Linux missing-font warnings show once inline; panels adapt to any size.<br />
+                <strong>0.5.1:</strong> Narrow Program panels collapse sound controls into the Sound popover and centre the monitor cleanly.<br />
+                <strong>0.5.0:</strong> Redesigned Home, header, panels, and pop-outs; fixed double PowerPoint audio playback and large Windows web deck snapshots.
+              </p>
             </section>
-
-            <section class="ed-area">
-              <h3>Workspace and Home</h3>
-              <ul>
-                <li><strong>0.6.0:</strong> Responsive panel layouts keep Decks, Slide strip, Info, and Audio usable at any docked or popped-out size.</li>
-                <li><strong>0.5.1:</strong> Centred the Program monitor cleanly in the spare height above the transport bar.</li>
-                <li><strong>0.5.0:</strong> Redesigned Home, header, panels, dialogs, and pop-outs with event search, event delete, and 800 px minimum width.</li>
-              </ul>
-            </section>
-          </div>
-
-          <div class="ed-faq" style="margin-top: 48px">
-            <details>
-              <summary>Which file do I download?</summary>
-              <p>On Windows, download the .exe installer. On a Mac, pick Apple silicon for M1 and newer or Intel for older Macs. On Linux, the AppImage runs on most distributions and updates itself; the .deb is for Debian and Ubuntu.</p>
-            </details>
-            <details>
-              <summary>How do I update?</summary>
-              <p>Windows and the Linux AppImage check for updates and install them automatically. On macOS and Linux .deb, install the newer file over the old app; your events and decks stay intact.</p>
-            </details>
-            <details>
-              <summary>macOS says the app cannot be opened. What now?</summary>
-              <p>The macOS build is not signed with an Apple certificate yet. Right-click Bridgecast in Applications and choose Open, then Open again. If macOS still refuses, run xattr -cr /Applications/Bridgecast.app in Terminal.</p>
-            </details>
-            <details>
-              <summary>Does Bridgecast need PowerPoint?</summary>
-              <p>Only for PowerPoint files. Windows uses Microsoft PowerPoint for real slide shows; Linux uses LibreOffice Impress with python3-uno; macOS converts with PowerPoint for Mac, Keynote, or LibreOffice. PDF, image, video, and web decks need no office suite.</p>
-            </details>
           </div>
         </div>
       </section>
@@ -273,7 +216,7 @@
 
     <footer class="site-footer">
       <div class="wrap">
-        <div class="footer-row">
+        <div class="footer-top">
           <a class="brand-lockup" href="index.html" aria-label="Bridgecast home">
             <img class="only-light" src="../assets/brand/bridgecast-mark.svg" width="26" height="26" alt="" />
             <img class="only-dark" src="../assets/brand/bridgecast-mark-reverse.svg" width="26" height="26" alt="" />
