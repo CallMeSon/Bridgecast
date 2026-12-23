@@ -5,16 +5,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{Manager, WebviewWindow};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
-    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND,
+    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_REASON,
+    ICoreWebView2ProcessFailedEventArgs2,
 };
 use webview2_com::ProcessFailedEventHandler;
+use windows::core::Interface;
 
 /// Calls `gone` once, on its own thread, when the window's renderer process dies. A separate thread
 /// because the event arrives on the UI thread, where nothing may wait for the app state.
 ///
-/// When the browser process dies every window is dead and none can be rebuilt on it: the app
-/// starts again, with its usual cleanup first.
+/// Every failure is logged. When the browser process dies every window is dead and none can be
+/// rebuilt on it: the app starts again with what is on air (`crash.rs`).
 pub fn watch(window: &WebviewWindow, gone: impl FnOnce() + Send + 'static) {
     let label = window.label().to_string();
     let app = window.app_handle().clone();
@@ -28,9 +30,13 @@ pub fn watch(window: &WebviewWindow, gone: impl FnOnce() + Send + 'static) {
                     let Some(args) = args else { return Ok(()) };
                     let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
                     args.ProcessFailedKind(&mut kind)?;
-                    if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
-                        app.request_restart();
+                    let (mut reason, mut exit) = (COREWEBVIEW2_PROCESS_FAILED_REASON(-1), 0);
+                    // Older runtimes have no reason or exit code.
+                    if let Ok(more) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                        more.Reason(&mut reason)?;
+                        more.ExitCode(&mut exit)?;
                     }
+                    crate::crash::process_failed(&app, kind.0, reason.0, exit);
                     if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
                         && !fired.swap(true, Ordering::SeqCst)
                         && let Some(gone) = gone.take()

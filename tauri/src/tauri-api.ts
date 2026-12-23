@@ -1,6 +1,6 @@
 import { Channel, invoke as rawInvoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { Api, BroadcastMap } from '../../src/shared/ipc'
+import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
@@ -376,7 +376,13 @@ export function installTauriApi(): void {
     revertDeck: (deckId) => invoke('deck_revert', { deckId }),
     isDeckEdited: (deckId) => invoke('deck_is_edited', { deckId }),
     onDeckPending: (cb) => subscribe('deck:pending', cb),
-    onDeckEditError: (cb) => subscribe('deck:editError', cb),
+    // Also says that the app has just recovered from a crash, in the same notice area.
+    onDeckEditError: (cb) => {
+      void invoke<DeckEditErrorEvent | null>('recovery_notice')
+        .then((notice) => notice && cb(notice))
+        .catch(noop)
+      return subscribe('deck:editError', cb)
+    },
 
     // Updater
     getUpdateStatus: () => invoke('update_status'),

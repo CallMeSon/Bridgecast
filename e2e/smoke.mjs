@@ -2121,6 +2121,25 @@ async function videoChecks(win, tally) {
   console.log(
     `  audio outputs: ${realDevs.length} real device(s); labels ${unnamed.length === 0 ? 'readable' : `EMPTY for ${unnamed.length}`}: ${JSON.stringify(realDevs)}`
   )
+  // An empty list is right only on a PC without a sound device. WebView2 gives devices no id and
+  // no name until the page may use them, so ask Windows what it has.
+  if (getBackend() === 'tauri') {
+    const granted = await win.evaluate(() =>
+      navigator.permissions.query({ name: 'microphone' }).then((p) => p.state)
+    )
+    check(granted === 'granted', `the app's pages may name and use sound devices (${granted})`)
+    const present = Number(
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "@(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object InstanceId -like '*{0.0.0.*').Count"
+      ]).toString()
+    )
+    check(
+      present === 0 || (realDevs.length > 0 && unnamed.length === 0),
+      `every sound device can be chosen by name (Windows has ${present}, listed ${realDevs.length})`
+    )
+  }
   // Closing the device list with Escape can close the popover too on a slow machine: reopen it.
   await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')

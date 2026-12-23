@@ -164,6 +164,36 @@ try {
   await dispatch({ type: 'resumeWeb' })
   check(await shows(BLUE), 'the page is back after Resume web')
 
+  // An output that starts on Freeze or HOLD (as after a crash) has no held frame. The first one
+  // of its new stream may be a loading page, so the page's picture stays until the operator goes on.
+  await dispatch({ type: 'toggleFreeze' })
+  const hdmi = (enabled) =>
+    page.evaluate(
+      ([e, id]) => window.api.setHdmi({ enabled: e, displayId: id }),
+      [enabled, OUTPUT_ID]
+    )
+  await hdmi(false)
+  send(RED)
+  await hdmi(true)
+  check(
+    await until(async () => clients.size > 0 && !!(await output())),
+    'the new output asks again'
+  )
+  await sleep(2000)
+  const held = await output()
+  // The new output page shows the page's stored picture (black here), not the stream.
+  const posters = app.raw.context
+    .pages()
+    .filter((p) => p.url().includes('#/output') && !p.url().includes('role=omt'))
+    .map((p) => p.locator('.stream-layer[data-poster=true] > img[src*="001.png"]').count())
+  check((await Promise.all(posters)).includes(1), 'the frozen layer shows the stored picture')
+  check(
+    !is(held, RED),
+    `a layer that starts frozen keeps the page's picture (${JSON.stringify(held)})`
+  )
+  await dispatch({ type: 'toggleFreeze' })
+  check(await shows(RED), 'the page is live after unfreeze')
+
   await dispatch({ type: 'selectDeck', deckId: image.id })
   await shows(WHITE)
   check(
