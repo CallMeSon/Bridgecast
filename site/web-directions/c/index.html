@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
-    <title>Bridgecast — Space, F, K, B</title>
+    <title>Bridgecast: Space, F, K, B</title>
     <meta
       name="description"
       content="Bridgecast is four keys for live events: Space, F, K, and B. Run PowerPoint, PDF, images, video, and web pages on HDMI, NDI, and OMT."
@@ -12,7 +12,7 @@
     <link rel="canonical" href="https://bridgecast.gersons.my.id/" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://bridgecast.gersons.my.id/" />
-    <meta property="og:title" content="Bridgecast — Space, F, K, B" />
+    <meta property="og:title" content="Bridgecast: Space, F, K, B" />
     <meta
       property="og:description"
       content="One operator console controlled by four keys: Space to take live, F to freeze, K for key visual, B for black."
@@ -25,7 +25,7 @@
     <a class="skip-link" href="#main">Skip to content</a>
     <div id="fk-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
-    <!-- Real Full-Page Black Overlay (triggered by pressing B or tapping Black; Esc / B / tap exits) -->
+    <!-- Full-page Black overlay: B, Escape, or tap exits safely -->
     <div id="fk-black-overlay" class="black-overlay" role="dialog" aria-modal="true" aria-label="Black screen active" hidden>
       <div class="black-exit-bar">
         <span>Black on air. The audience sees black. Press B or Escape to return.</span>
@@ -61,21 +61,21 @@
     </header>
 
     <main id="main">
-      <!-- KEY 1: SPACE (Full screen opening) -->
+      <!-- KEY 1: SPACE (First screen: name + download + real audience picture visible on 1440 & 390) -->
       <section class="key-screen" id="key-space">
         <div class="wrap">
           <div class="space-top">
             <h1 class="giant-key">Space</h1>
             <div class="space-meta-col">
               <p class="space-lead">
-                Bridgecast puts every PowerPoint, PDF, image, video, and web page of an event on
-                HDMI, NDI, and OMT from one console. Press Space to take the next slide.
+                Bridgecast puts PowerPoint, PDF, images, video, and web pages on HDMI, NDI, and OMT
+                from one console. Press Space to take the next slide.
               </p>
               <div class="space-actions">
                 <a class="btn btn-ink btn-lg" href="download.html">Download 0.6.1</a>
                 <a class="btn btn-outline btn-lg" href="#whats-new">See what is new</a>
               </div>
-              <span class="space-ver">Version 0.6.1 · December 18, 2026 · Press Space, F, K, or B right on this page.</span>
+              <span class="space-ver">Version 0.6.1 · December 18, 2026 · Space, F, K, and B work on this page.</span>
             </div>
           </div>
 
@@ -83,30 +83,34 @@
             <div class="key-trigger-left">
               <button type="button" class="key-action-btn" data-fk-action="space">Take next slide (Space)</button>
               <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>LIVE</span>
-              <span class="slide-counter" data-fk-slide-num>01 / 06</span>
+              <span class="slide-counter" data-fk-slide-num>01 / 03</span>
             </div>
-            <span class="slide-caption" data-fk-slide-title>01 · Opening Keynote — Welcome</span>
+            <span class="slide-caption" data-fk-slide-title>01 · Opening: Fernlight Summit</span>
           </div>
 
-          <div class="real-media is-framed" data-media-slot="fk-space-console">
-            <div class="slot-note">
-              <span class="slot-note-main" data-fk-slide-slot>Real slide 1 on Program &amp; audience output (16:9)</span>
-              <span class="slot-note-sub" data-fk-slide-deck>Opening Keynote (PowerPoint · Native)</span>
-            </div>
+          <div class="stage-pic-cap">
+            <img
+              data-fk-space-img
+              src="../assets/app/live-audience-1600.webp"
+              srcset="../assets/app/live-audience-800.webp 800w, ../assets/app/live-audience-1600.webp 1600w, ../assets/app/live-audience-2400.webp 2400w"
+              sizes="100vw"
+              width="1600"
+              height="900"
+              alt="Fernlight Summit opening slide: 14 May 2027, Lanternhouse Hall, Ideas for brighter towns, over a warm sunset backdrop."
+            />
           </div>
         </div>
       </section>
 
-      <!-- KEY 2: F (Full screen Freeze + Preview while live) -->
+      <!-- KEY 2: F (Freeze + Preview while live with real Preview close-up) -->
       <section class="key-screen key-screen-alt" id="key-f">
         <div class="wrap letter-split">
           <div class="letter-col">
             <h2 class="giant-letter">F</h2>
-            <h3 class="letter-heading">Freeze the room while the console keeps moving.</h3>
+            <h3 class="letter-heading">Freeze the room while the console moves ahead.</h3>
             <p class="letter-copy">
-              Press F to hold the audience picture on the current slide while you jump to another
-              slide or deck. Or flip Decks to Preview to check the next speaker and press Put live
-              when ready.
+              Press F to hold the audience picture while you jump to another slide or deck. Switch
+              Decks to Preview to inspect the next talk privately and press Put live when ready.
             </p>
             <div>
               <button type="button" class="key-action-btn" data-fk-action="freeze" aria-pressed="false">
@@ -117,7 +121,7 @@
 
           <div class="freeze-monitor">
             <div class="freeze-head">
-              <span data-fk-f-audience>Live on 01 · Opening Keynote — Welcome</span>
+              <span data-fk-f-audience>Live on 01 · Opening: Fernlight Summit</span>
               <span class="live-pill" data-fk-f-badge><span class="live-dot" aria-hidden="true"></span>LIVE</span>
             </div>
 
@@ -125,68 +129,83 @@
               <span class="step-seg is-air"></span>
               <span class="step-seg"></span>
               <span class="step-seg"></span>
-              <span class="step-seg"></span>
-              <span class="step-seg"></span>
-              <span class="step-seg"></span>
             </div>
 
-            <div class="real-media is-framed" data-media-slot="fk-freeze-preview">
-              <div class="slot-note">
-                <span class="slot-note-main">Real console — Frozen &amp; Preview while live (16:9)</span>
-                <span class="slot-note-sub">Press F to freeze the motion above while the console cursor advances below</span>
-              </div>
+            <div class="pic-frame">
+              <img
+                class="only-dark"
+                src="../assets/app/crop-preview-dark-1600.webp"
+                srcset="../assets/app/crop-preview-dark-800.webp 800w, ../assets/app/crop-preview-dark-1600.webp 1600w"
+                sizes="(max-width: 960px) 100vw, 62vw"
+                width="1600"
+                height="900"
+                loading="lazy"
+                alt="Bridgecast dark console in Preview mode browsing Small lights, long streets while Info shows Opening slide 1 still live."
+              />
+              <img
+                class="only-light"
+                src="../assets/app/crop-preview-light-1600.webp"
+                srcset="../assets/app/crop-preview-light-800.webp 800w, ../assets/app/crop-preview-light-1600.webp 1600w"
+                sizes="(max-width: 960px) 100vw, 62vw"
+                width="1600"
+                height="900"
+                loading="lazy"
+                alt="Bridgecast light console in Preview mode browsing Small lights, long streets while Info shows Opening slide 1 still live."
+              />
             </div>
 
-            <p class="freeze-console-line" data-fk-f-console>Console cursor: 01 · Opening Keynote — Welcome</p>
+            <p class="freeze-console-line" data-fk-f-console>Console cursor: 01 · Opening: Fernlight Summit</p>
           </div>
         </div>
       </section>
 
-      <!-- KEY 3: K (Full screen Key visual + PowerPoint & Canvas) -->
+      <!-- KEY 3: K (Key visual: real image swap between live-audience and keyvisual-audience) -->
       <section class="key-screen" id="key-k">
-        <div class="wrap">
-          <div class="letter-split">
-            <div class="letter-col">
-              <h2 class="giant-letter">K</h2>
-              <h3 class="letter-heading">Bring up the event Key visual in one press.</h3>
-              <p class="letter-copy">
-                Drop one backdrop onto Key visual for between speakers. While Key visual covers the
-                room, line up the next PowerPoint slide show, PDF, video, or web deck without
-                exposing the desktop.
-              </p>
-              <div>
-                <button type="button" class="key-action-btn" data-fk-action="kv" aria-pressed="false">
-                  Toggle Key visual (K)
-                </button>
-              </div>
+        <div class="wrap letter-split">
+          <div class="letter-col">
+            <h2 class="giant-letter">K</h2>
+            <h3 class="letter-heading">Bring up the Key visual in one press.</h3>
+            <p class="letter-copy">
+              Drop one backdrop onto Key visual for between speakers. Line up the next PowerPoint,
+              PDF, video, or web deck while the Key visual covers the room.
+            </p>
+            <div>
+              <button type="button" class="key-action-btn" data-fk-action="kv" aria-pressed="false">
+                Toggle Key visual (K)
+              </button>
             </div>
+          </div>
 
-            <div class="kv-stage-wrap" data-fk-k-stage>
-              <div class="freeze-head" style="margin-bottom: 12px">
-                <span data-fk-k-label>Press K or tap to switch the room to your Key visual</span>
-                <span class="state-pill" data-fk-k-badge>KV READY</span>
-              </div>
-              <div class="real-media is-framed" data-media-slot="fk-kv-stage">
-                <div class="slot-note">
-                  <span class="slot-note-main">Real console &amp; audience screen — Event Key visual on air (16:9)</span>
-                  <span class="slot-note-sub">Always renders as Fit regardless of the active deck’s display mode</span>
-                </div>
-              </div>
+          <div class="kv-stage-wrap" data-fk-k-stage>
+            <div class="freeze-head">
+              <span data-fk-k-label>Press K or tap below to cover the room with the Key visual.</span>
+              <span class="state-pill" data-fk-k-badge>KV READY</span>
+            </div>
+            <div class="pic-frame">
+              <img
+                data-fk-kv-img
+                src="../assets/app/live-audience-1600.webp"
+                srcset="../assets/app/live-audience-800.webp 800w, ../assets/app/live-audience-1600.webp 1600w, ../assets/app/live-audience-2400.webp 2400w"
+                sizes="(max-width: 960px) 100vw, 62vw"
+                width="1600"
+                height="900"
+                loading="lazy"
+                alt="Fernlight Summit opening slide ready to switch to the event Key visual."
+              />
             </div>
           </div>
         </div>
       </section>
 
-      <!-- KEY 4: B (Sparse Full Screen — truly turns the whole page black!) -->
+      <!-- KEY 4: B (Sparse Full Screen: turns the whole page black) -->
       <section class="black-screen-section key-screen-alt" id="key-b">
         <div class="wrap black-grid">
           <h2 class="giant-letter">B</h2>
           <div class="black-text">
             <h3 class="letter-heading">Turn the room black. Return in one press.</h3>
             <p class="letter-copy">
-              Press B (or period on a clicker) to cut HDMI, NDI, and OMT to black — with a 4-second
-              Undo in the console. Try it right here: B turns this whole page black; press B,
-              Escape, or tap to come back.
+              Press B (or period on a clicker) to cut HDMI, NDI, and OMT to black, with a 4-second
+              Undo. Press B right here to turn this page black; press B, Escape, or tap to return.
             </p>
             <div>
               <button type="button" class="key-action-btn" data-fk-action="black" aria-pressed="false">
@@ -197,19 +216,19 @@
         </div>
       </section>
 
-      <!-- What goes in + Deep capabilities (Sound, Canvas, PowerPoint, Clicker, Setup) -->
+      <!-- Behind the four keys (pure type + single crisp output close-up, zero grey boxes) -->
       <section class="facts-band" id="capabilities">
         <div class="wrap">
-          <h2 class="facts-title">Everything behind those four keys.</h2>
+          <h2 class="facts-title">No black flash. No desktop.</h2>
 
           <div class="formats-strip" aria-label="Supported input formats">
             <div>
               <h3>PowerPoint</h3>
-              <p>Real slide shows on Windows with animations, cursor-free mirror capture, still fallback, and Edit on a copy.</p>
+              <p>Real slide shows on Windows with animations, cursor-free mirror capture, and still fallback.</p>
             </div>
             <div>
               <h3>PDF</h3>
-              <p>Sharp vector rendering at any canvas size, redrawing crisp whenever you zoom on Program and HDMI.</p>
+              <p>Vector rendering at any canvas size, redrawing sharp whenever you zoom on HDMI.</p>
             </div>
             <div>
               <h3>Images</h3>
@@ -217,60 +236,63 @@
             </div>
             <div>
               <h3>Video</h3>
-              <p>MP4, M4V, WebM, MOV, and MKV files with live Fit, Fill, or Stretch changes without restarting playback.</p>
+              <p>MP4, M4V, WebM, MOV, and MKV clips with live Fit, Fill, or Stretch changes.</p>
             </div>
             <div>
               <h3>Web pages</h3>
-              <p>Canva, YouTube, or HTTPS pages with a Ready check before air and HOLD on reload or stall.</p>
+              <p>Canva, YouTube, or HTTPS pages with a Ready check before air and HOLD on stall.</p>
             </div>
           </div>
 
-          <div class="cap-ledger">
-            <article class="cap-row">
+          <div class="cap-type-grid">
+            <div>
               <h3>Sound control and Audio Mixer</h3>
               <p>
-                Set deck volume up to 400% in the Audio Mixer or transport bar with an always-on
-                -1 dBFS limiter, dBFS peak meter, CLIP latch, and a separate Monitor headphone
-                output. Route sound to Local device, Network (OMT/NDI), or Both.
+                Mix deck volume up to 400% with an always-on -1 dBFS limiter, peak meter, and
+                separate headphone Monitor. Route audio to Local device, Network (OMT/NDI), or Both.
               </p>
-              <div class="real-media is-framed" data-media-slot="fk-sound">
-                <div class="slot-note">
-                  <span class="slot-note-main">Real Audio Mixer panel (16:9)</span>
-                  <span class="slot-note-sub">Master fader, per-deck strips, Sound routing</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="cap-row">
+            </div>
+            <div>
               <h3>Canvas sizes for LED walls</h3>
               <p>
-                Choose Full HD (1920×1080), 2K QHD (2560×1440), 4K UHD (3840×2160), HD, Match HDMI
-                display, or Custom sizes up to 3840×2160 total pixels per event. Send content only
-                strips black bars on OMT and NDI for 16:9 PowerPoint decks.
+                Set Full HD (1920×1080), 2K QHD (2560×1440), 4K UHD (3840×2160), Match HDMI
+                display, or Custom up to 3840×2160 total pixels. Send content only strips black bars
+                on OMT and NDI.
               </p>
-              <div class="real-media is-framed" data-media-slot="fk-canvas">
-                <div class="slot-note">
-                  <span class="slot-note-main">Real Canvas picker popover (16:9)</span>
-                  <span class="slot-note-sub">Presets and custom LED dimensions</span>
-                </div>
-              </div>
-            </article>
+            </div>
+          </div>
 
-            <article class="cap-row">
+          <div class="outputs-split">
+            <div>
               <h3>HDMI, NDI, OMT, and background clicker</h3>
               <p>
-                Drive a projector or LED processor borderless fullscreen over HDMI (refuses the
-                operator display, hides on unplug, returns on reconnect) and feed vMix or OBS over
-                NDI (Windows) and OMT at 30 or 60 fps. Clicker keys work in the background via
-                Windows’ exclusive keyboard hook.
+                Send HDMI borderless fullscreen to a projector or LED processor, and feed vMix or
+                OBS over NDI (Windows) and OMT at 30 or 60 fps. Clicker keys work even in the
+                background via Windows’ exclusive keyboard hook.
               </p>
-              <div class="real-media is-framed" data-media-slot="fk-outputs-clicker">
-                <div class="slot-note">
-                  <span class="slot-note-main">Real HDMI / NDI / OMT &amp; Clicker controls (16:9)</span>
-                  <span class="slot-note-sub">Header output popovers and background clicker status</span>
-                </div>
-              </div>
-            </article>
+            </div>
+            <div class="pic-frame">
+              <img
+                class="only-dark"
+                src="../assets/app/crop-outputs-dark-1600.webp"
+                srcset="../assets/app/crop-outputs-dark-800.webp 800w, ../assets/app/crop-outputs-dark-1600.webp 1600w"
+                sizes="(max-width: 960px) 100vw, 56vw"
+                width="1600"
+                height="900"
+                loading="lazy"
+                alt="Close-up of Bridgecast dark header showing HDMI, OMT, NDI, Sound, 1920x1080 canvas, and Off air controls beside the Info panel."
+              />
+              <img
+                class="only-light"
+                src="../assets/app/crop-outputs-light-1600.webp"
+                srcset="../assets/app/crop-outputs-light-800.webp 800w, ../assets/app/crop-outputs-light-1600.webp 1600w"
+                sizes="(max-width: 960px) 100vw, 56vw"
+                width="1600"
+                height="900"
+                loading="lazy"
+                alt="Close-up of Bridgecast light header showing HDMI, OMT, NDI, Sound, 1920x1080 canvas, and Off air controls beside the Info panel."
+              />
+            </div>
           </div>
         </div>
       </section>
@@ -278,31 +300,29 @@
       <!-- Sparse pause #2: Who + System needs -->
       <section class="pause-who key-screen-alt">
         <div class="wrap">
-          <h2 class="facts-title">Built for two operators.</h2>
+          <h2 class="facts-title">Who runs Bridgecast</h2>
           <div class="who-two">
             <div>
               <h3>AV technicians and event vendors</h3>
               <p>
-                Keyboard-driven speed across multiple events and clients, dockable and saved
-                layouts, pop-out panels on Windows, and simultaneous HDMI, NDI, and OMT into vMix
-                or OBS.
+                Keyboard speed across multiple events, dockable and pop-out panels (Windows), and
+                HDMI, NDI, and OMT into vMix or OBS.
               </p>
             </div>
             <div>
               <h3>Client staff and committee members</h3>
               <p>
-                Clear tallies and guard rails for internal events run in a dark room with a speaker
-                holding a clicker — so the wrong deck or desktop never reaches the screen.
+                Clear tallies and guard rails for internal events in a dark room with a speaker
+                holding a clicker.
               </p>
             </div>
           </div>
 
           <div class="sys-strip">
             <p>
-              <strong>System needs:</strong> Windows 10 or 11 (64-bit, main platform; PowerPoint
-              for native slide shows), Linux 64-bit x86-64 (X11/Xwayland; LibreOffice Impress), or
-              macOS 13+ (beta, not signed yet). Runs offline by default; only web decks need
-              network access.
+              <strong>System needs:</strong> Windows 10 or 11 (64-bit, main), Linux 64-bit x86-64
+              (X11 or Xwayland), or macOS 13+ (beta, not signed). Runs offline by default; only web
+              decks need network access.
             </p>
             <a class="btn btn-ink btn-lg" href="download.html">Download Bridgecast</a>
           </div>
@@ -320,9 +340,9 @@
                 <div class="rel-date">December 18, 2026</div>
               </div>
               <p class="rel-body">
-                Failed slide images or PDF pages never turn Program, HDMI, or OMT/NDI black;
-                enabling HDMI during a failed slide never exposes the Windows desktop; slow PDF
-                redraws keep OMT/NDI at the new canvas or fit size.
+                Failed slide images or PDF pages never turn Program, HDMI, or OMT/NDI black.
+                Enabling HDMI during a failed slide never exposes the Windows desktop, and slow PDF
+                redraws stay synced.
               </p>
             </article>
             <article class="rel-row">
@@ -331,9 +351,8 @@
                 <div class="rel-date">December 16, 2026</div>
               </div>
               <p class="rel-body">
-                Live / Preview switch in Decks with Put live, 2K QHD (2560×1440) canvas, Info panel
-                rename, icon-only Freeze button, sharp zoom redraws on PDF and static PowerPoint
-                slides, and responsive panels.
+                Added Live / Preview switch in Decks with Put live and 2K QHD (2560×1440) canvas.
+                Renamed Up next to Info, made Freeze icon-only, and added sharp zoom redraws.
               </p>
             </article>
             <article class="rel-row">

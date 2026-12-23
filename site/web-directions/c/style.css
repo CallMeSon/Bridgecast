@@ -1,17 +1,15 @@
 /* Direction C: "Four keys"
-   The product is four keys, so the page is four keys: Space, F, K, B — set gigantic in Inter
-   (up to ~20vw). Each key owns a full screen and REALLY works by keyboard, click, or touch,
-   with a clear exit, no trap, screen-reader live region, and a still version for reduced motion.
-   Orange ONCE per screen (LIVE). Download buttons are stark white (dark) / black (light). */
+   Space, F, K, B set gigantic in Inter. Each key owns a screen and really works with real
+   Fernlight Summit pictures (keyboard, click, or touch) with strict safe key boundaries.
+   Zero grey boxes, zero em dashes, 16-18px body copy, max 2 short sentences per block. */
 
 .wrap {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1280px;
   margin-inline: auto;
   padding-inline: clamp(16px, 3vw, 44px);
 }
 
-/* Header */
 .site-header {
   position: sticky;
   top: 0;
@@ -25,7 +23,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 54px;
+  min-height: 52px;
 }
 
 .site-nav {
@@ -53,7 +51,6 @@
   font-weight: 600;
 }
 
-/* Screen-reader live region */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -70,29 +67,28 @@
    FULL-SCREEN KEY CHAPTERS (Space, F, K, B)
    ========================================================= */
 .key-screen {
-  min-height: 88vh;
-  padding-top: clamp(32px, 5vw, 68px);
-  padding-bottom: clamp(44px, 6vw, 84px);
+  min-height: 86vh;
+  padding-top: clamp(24px, 4vw, 56px);
+  padding-bottom: clamp(36px, 5vw, 72px);
   border-bottom: 1px solid var(--bc-border-secondary);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
 }
 
 .key-screen-alt {
   background: var(--bc-card);
 }
 
-/* Key 1: Space (Opening) */
 .space-top {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  gap: 24px 48px;
+  gap: 20px 44px;
   align-items: end;
 }
 
 .giant-key {
-  font-size: clamp(68px, 16vw, 224px);
+  font-size: clamp(60px, 15vw, 208px);
   font-weight: 600;
   line-height: 0.86;
   letter-spacing: -0.055em;
@@ -100,7 +96,7 @@
 }
 
 .giant-letter {
-  font-size: clamp(104px, 21vw, 288px);
+  font-size: clamp(96px, 20vw, 268px);
   font-weight: 600;
   line-height: 0.82;
   letter-spacing: -0.06em;
@@ -110,8 +106,8 @@
 .space-meta-col {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-bottom: 8px;
+  gap: 14px;
+  padding-bottom: 6px;
 }
 
 .space-lead {
@@ -133,17 +129,16 @@
   color: var(--bc-text-tertiary);
 }
 
-/* Interactive Key Trigger Bar */
 .key-trigger-bar {
-  margin-top: clamp(28px, 4vw, 44px);
-  padding-top: 18px;
-  padding-bottom: 18px;
+  margin-top: clamp(20px, 3vw, 32px);
+  padding-top: 14px;
+  padding-bottom: 14px;
   border-top: 1px solid var(--bc-border-secondary);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px 24px;
+  gap: 10px 20px;
 }
 
 .key-trigger-left {
@@ -185,22 +180,35 @@
 }
 
 .slide-caption {
-  font-size: 14px;
+  font-size: 15px;
   color: var(--bc-text-secondary);
 }
 
-/* Key 2: F — Freeze live motion while console advances */
+.stage-pic-cap {
+  max-height: 54vh;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--bc-border-secondary);
+}
+
+.stage-pic-cap img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+/* Key 2: F */
 .letter-split {
   display: grid;
   grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  gap: clamp(24px, 5vw, 64px);
+  gap: clamp(24px, 5vw, 56px);
   align-items: start;
 }
 
 .letter-col {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
 .letter-heading {
@@ -211,13 +219,12 @@
 }
 
 .letter-copy {
-  font-size: 16px;
-  line-height: 25px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
-  max-width: 44ch;
+  max-width: 40ch;
 }
 
-/* Stepped live slide progress rail — freezes cleanly on F, zero marquee, zero overflow */
 .freeze-monitor {
   display: flex;
   flex-direction: column;
@@ -231,14 +238,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .step-rail {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .step-seg {
@@ -265,24 +272,22 @@
   color: var(--bc-text-tertiary);
 }
 
-/* Key 3: K — Key visual full-width switch */
+/* Key 3: K */
 .kv-stage-wrap {
-  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.kv-stage-wrap .real-media {
-  transition: border-color var(--dur-fast) var(--ease);
-}
-
-.kv-stage-wrap.is-kv-on .real-media {
+.kv-stage-wrap.is-kv-on .pic-frame {
   border: 2px solid var(--live-dot);
 }
 
-/* Key 4: B — Sparse Black screen chapter (almost nothing on it!) */
+/* Key 4: B (Sparse screen) */
 .black-screen-section {
-  min-height: 82vh;
-  padding-top: clamp(64px, 10vw, 128px);
-  padding-bottom: clamp(64px, 10vw, 128px);
+  min-height: 78vh;
+  padding-top: clamp(64px, 10vw, 124px);
+  padding-bottom: clamp(64px, 10vw, 124px);
   border-bottom: 1px solid var(--bc-border-secondary);
   display: flex;
   align-items: center;
@@ -291,18 +296,18 @@
 .black-grid {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: clamp(24px, 6vw, 88px);
+  gap: clamp(24px, 6vw, 84px);
   align-items: end;
 }
 
 .black-text {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding-bottom: 12px;
+  gap: 16px;
+  padding-bottom: 10px;
 }
 
-/* Full-page Black overlay — truly turns the whole page black, safe accessible exit */
+/* Full-page Black overlay */
 .black-overlay {
   position: fixed;
   inset: 0;
@@ -327,10 +332,10 @@
   border: 1px solid #404040;
   background: #171717;
   color: #fafafa;
-  font-size: 14px;
+  font-size: 15px;
 }
 
-/* Compact facts & capabilities below the 4 keys — varied structure, zero repeated blocks */
+/* Behind the four keys (pure type + single clean output close-up) */
 .facts-band {
   padding-top: clamp(56px, 7vw, 96px);
   padding-bottom: clamp(56px, 7vw, 96px);
@@ -346,8 +351,8 @@
 
 .formats-strip {
   margin-top: 28px;
-  padding-top: 20px;
-  padding-bottom: 20px;
+  padding-top: 22px;
+  padding-bottom: 22px;
   border-top: 1px solid var(--bc-border-secondary);
   border-bottom: 1px solid var(--bc-border-secondary);
   display: grid;
@@ -356,44 +361,60 @@
 }
 
 .formats-strip h3 {
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 600;
 }
 
 .formats-strip p {
-  margin-top: 4px;
-  font-size: 13px;
-  line-height: 19px;
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 22px;
   color: var(--bc-text-secondary);
 }
 
-/* Deep capabilities ruled ledger (sound, canvas, HDMI/NDI/OMT, clicker) */
-.cap-ledger {
-  margin-top: 32px;
-  border-top: 1px solid var(--bc-border-secondary);
-}
-
-.cap-row {
+.cap-type-grid {
+  margin-top: 40px;
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 4fr) minmax(0, 4fr);
-  gap: 20px 32px;
-  padding-top: 28px;
-  padding-bottom: 28px;
-  border-bottom: 1px solid var(--bc-border-secondary);
-  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 56px;
 }
 
-.cap-row h3 {
-  font-size: 20px;
+.cap-type-grid h3 {
+  font-size: 22px;
   font-weight: 600;
   line-height: 28px;
 }
 
-.cap-row p {
-  font-size: 15px;
-  line-height: 23px;
+.cap-type-grid p {
+  margin-top: 8px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
   max-width: 46ch;
+}
+
+.outputs-split {
+  margin-top: 48px;
+  padding-top: 40px;
+  border-top: 1px solid var(--bc-border-secondary);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 24px 48px;
+  align-items: center;
+}
+
+.outputs-split h3 {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.outputs-split p {
+  margin-top: 10px;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--bc-text-secondary);
+  max-width: 44ch;
 }
 
 /* Sparse pause #2: Who + System needs */
@@ -404,23 +425,23 @@
 }
 
 .who-two {
-  margin-top: 32px;
+  margin-top: 28px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 28px 56px;
 }
 
 .who-two h3 {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 600;
 }
 
 .who-two p {
   margin-top: 8px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
-  max-width: 48ch;
+  max-width: 44ch;
 }
 
 .sys-strip {
@@ -435,10 +456,10 @@
 }
 
 .sys-strip p {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
-  max-width: 66ch;
+  max-width: 58ch;
 }
 
 .sys-strip strong {
@@ -467,20 +488,18 @@
 
 .rel-date {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--bc-text-tertiary);
 }
 
 .rel-body {
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
   max-width: 54ch;
 }
 
-/* =========================================================
-   DOWNLOAD PAGE (Direction C: Monumental Key OS Picker)
-   ========================================================= */
+/* Download page */
 .fk-dl-hero {
   padding-top: clamp(44px, 7vw, 96px);
   padding-bottom: clamp(44px, 6vw, 72px);
@@ -553,10 +572,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
-  max-width: 58ch;
+  max-width: 54ch;
 }
 
 /* Footer */
@@ -607,10 +626,10 @@
   .space-top,
   .letter-split,
   .black-grid,
-  .cap-row,
+  .cap-type-grid,
+  .outputs-split,
   .who-two,
   .rel-row,
-  .fk-dl-grid,
   .fk-dl-lists {
     grid-template-columns: 1fr;
   }
