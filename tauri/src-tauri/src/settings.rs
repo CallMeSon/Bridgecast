@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-pub const HEADER_BUTTONS: [&str; 5] = ["notes", "audio", "kv", "black", "freeze"];
+/// The same list, in the same order, as Electron's (`src/shared/settings.ts`).
+pub const HEADER_BUTTONS: [&str; 6] = ["clicker", "hdmi", "omt", "ndi", "sound", "canvas"];
 
 pub const CLICKER_KEY_IDS: [&str; 10] = [
     "pagedown", "right", "down", "pageup", "left", "up", "b", "period", "f5", "escape",
@@ -22,16 +23,11 @@ pub fn sanitize_header_hidden(raw: &Value) -> Value {
     let Some(arr) = raw.as_array() else {
         return json!([]);
     };
-    let mut seen = Vec::new();
-    for v in arr {
-        if let Some(s) = v.as_str()
-            && HEADER_BUTTONS.contains(&s)
-            && !seen.iter().any(|x| x == s)
-        {
-            seen.push(s.to_string());
-        }
-    }
-    json!(seen)
+    let hidden: Vec<_> = HEADER_BUTTONS
+        .iter()
+        .filter(|id| arr.iter().any(|v| v.as_str() == Some(id)))
+        .collect();
+    json!(hidden)
 }
 
 fn clean_net_name(raw: Option<&Value>, fallback: &str) -> String {
@@ -339,7 +335,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("bc-settings-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&dir).unwrap();
         let raw = json!({
-            "headerHidden": ["notes"],
+            // every button Electron lets the operator hide (src/shared/settings.ts)
+            "headerHidden": ["clicker", "hdmi", "omt", "ndi", "sound", "canvas"],
             "hdmi": { "enabled": false, "displayId": null },
             "autoAdvance": false,
             "audio": { "deviceId": null, "monitorDeviceId": null, "muted": false, "masterVolume": 100, "route": "local", "monitor": false },
