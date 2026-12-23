@@ -67,6 +67,7 @@ fn monitor_id(path: &str) -> i64 {
 mod win {
     use super::{Monitor, WindowRect, monitor_id};
     use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex, PoisonError};
     use windows::Win32::Devices::Display::{
         DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
         DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
@@ -123,7 +124,10 @@ mod win {
         let _ = unsafe {
             EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut out as isize))
         };
-        let targets = targets();
+        let targets = targets_or_last(
+            query_targets,
+            &mut LAST_TARGETS.lock().unwrap_or_else(PoisonError::into_inner),
+        );
         for m in &mut out {
             if let Some((path, label)) = targets.get(&m.name) {
                 m.id = monitor_id(path);
@@ -138,8 +142,26 @@ mod win {
         String::from_utf16_lossy(&wide[..end])
     }
 
+    pub type Targets = HashMap<String, (String, String)>;
+
+    static LAST_TARGETS: LazyLock<Mutex<Targets>> = LazyLock::new(Mutex::default);
+
+    /// Windows' query fails while the layout changes (the path count can change between its two
+    /// calls). A failure must not rename every monitor: a chosen output would be hidden.
+    /// shortcut: a GDI name that moves to another monitor while the query keeps failing gets the
+    /// old id; keep the whole last list if that shows up.
+    pub fn targets_or_last(
+        mut query: impl FnMut() -> Option<Targets>,
+        last: &mut Targets,
+    ) -> Targets {
+        if let Some(now) = (0..3).find_map(|_| query()) {
+            *last = now;
+        }
+        last.clone()
+    }
+
     /// Each active display's GDI name, with the device path and the own name of its monitor.
-    fn targets() -> HashMap<String, (String, String)> {
+    fn query_targets() -> Option<Targets> {
         let mut out = HashMap::new();
         let (mut path_count, mut mode_count) = (0, 0);
         // SAFETY: the buffers have the sizes the first call asks for, and each request carries its
@@ -149,7 +171,7 @@ mod win {
                 .0
                 != 0
             {
-                return out;
+                return None;
             }
             let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
             let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
@@ -163,7 +185,7 @@ mod win {
             )
             .0 != 0
             {
-                return out;
+                return None;
             }
             for path in paths.iter().take(path_count as usize) {
                 let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
@@ -194,7 +216,7 @@ mod win {
                 }
             }
         }
-        out
+        Some(out)
     }
 
     pub fn rect(hwnd: isize) -> Option<WindowRect> {
@@ -255,6 +277,25 @@ mod tests {
         let all = monitors();
         println!("monitors(): {:?}", start.elapsed());
         assert!(all.iter().all(|m| m.id != monitor_id(&m.name)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_display_query_keeps_the_monitors_names() {
+        let tv = HashMap::from([(
+            r"\\.\DISPLAY2".to_string(),
+            ("path".to_string(), "TV".to_string()),
+        )]);
+        // the path count changed between Windows' two calls: the next try answers
+        let mut tries = 0;
+        let changing = || {
+            tries += 1;
+            (tries > 1).then(|| tv.clone())
+        };
+        let mut last = HashMap::new();
+        assert_eq!(win::targets_or_last(changing, &mut last), tv);
+        // it keeps failing: the chosen monitor keeps its id and label, so the output stays
+        assert_eq!(win::targets_or_last(|| None, &mut last), tv);
     }
 
     #[test]

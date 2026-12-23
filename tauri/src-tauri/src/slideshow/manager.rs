@@ -137,6 +137,8 @@ struct Published {
 enum Msg {
     Sync,
     Engine(EngineEvent),
+    /// Answered once every message before it is handled.
+    Drain(Sender<()>),
     OpenDone {
         deck_id: String,
         entry: u64,
@@ -315,6 +317,19 @@ impl Core {
         });
         rx.recv_timeout(self.timing.hang)
             .unwrap_or_else(|_| Err("engine call timed out".into()))
+    }
+
+    /// An engine move from the drive thread. Its reports are sent before its reply but queue for
+    /// the manager thread, so they are waited for: the position read next is the current one.
+    fn move_call(
+        &self,
+        f: impl FnOnce() -> Result<(), String> + Send + 'static,
+    ) -> Result<(), String> {
+        self.call(f)?;
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.send(Msg::Drain(tx));
+        let _ = rx.recv_timeout(self.timing.hang);
+        Ok(())
     }
 
     fn notify_status(&self) {
@@ -785,7 +800,8 @@ impl Core {
         };
         // The reducer clamps steps to the slide's clicks; an engine that runs more animations
         // than the deck knows about must not be pulled back to the clamp.
-        let cur = (pos.0, pos.1.min(clicks(pos.0)));
+        // Step -1 (automatic animations not started yet) is step 0 to the operator.
+        let cur = (pos.0, pos.1.min(clicks(pos.0)).max(0));
         let to = (s_index, s_step);
         if cur == to {
             self.set_settling(deck_id, eid, false);
@@ -813,7 +829,7 @@ impl Core {
             // operator's newer target); the engine position is reported once the walk ends.
             self.set_settling(deck_id, eid, true);
             let mut at: Option<(i64, i64)> = Some(cur);
-            let key = |p: (i64, i64)| format!("{}:{}", p.0, p.1.min(clicks(p.0)));
+            let key = |p: (i64, i64)| format!("{}:{}", p.0, p.1.min(clicks(p.0)).max(0));
             // Positions our own moves have left.
             let mut passed: HashSet<String> = HashSet::new();
             let walk = (|| -> Result<bool, String> {
@@ -845,14 +861,27 @@ impl Core {
                     }
                     let dir = if n > 0 { 1 } else { -1 };
                     let s = session.clone();
-                    self.call(move || if dir > 0 { s.next() } else { s.prev() })?;
+                    self.move_call(move || if dir > 0 { s.next() } else { s.prev() })?;
+                    let pos = || self.read(|i| i.entries.get(deck_id).and_then(|e| e.pos));
+                    // Step -1 on the same slide: PowerPoint only rewound its automatic animation.
+                    if dir < 0 && here.1 == 0 && pos().is_some_and(|(i, s)| i == here.0 && s < 0) {
+                        // Only rewound: the same Back once more leaves the slide.
+                        let s = session.clone();
+                        self.move_call(move || s.prev())?;
+                        // Only a change is reported: without one of another slide the show stayed.
+                        if pos().is_some_and(|(i, _)| i == here.0) {
+                            at = None; // still there: the engine position wins
+                            break;
+                        }
+                    }
                     passed.insert(key(here));
                     at = walk_rs::port::step_once(
                         walk_slides.clone(),
                         json!({ "index": here.0, "step": here.1 }),
                         json!(dir),
                     )?
-                    .and_then(|v| Some((v["index"].as_i64()?, v["step"].as_i64()?)));
+                    // The port answers in JS numbers (floats), which `as_i64` rejects.
+                    .and_then(|v| Some((v["index"].as_f64()? as i64, v["step"].as_f64()? as i64)));
                 }
                 Ok(false)
             })();
@@ -884,8 +913,11 @@ impl Core {
             }
             return Ok(());
         }
+        // Hold the reports while moving: this move's own name its target and would replace a
+        // press made meanwhile.
+        self.set_settling(deck_id, eid, true);
         let s = session.clone();
-        self.call(move || s.goto(to.0))?;
+        self.move_call(move || s.goto(to.0))?;
         // Build the slide up to the wanted step; the engine position still wins afterwards.
         let mut i = 0;
         while i < to.1 && i < clicks(to.0) {
@@ -893,19 +925,18 @@ impl Core {
                 return Ok(());
             }
             let s = session.clone();
-            self.call(move || s.next())?;
+            self.move_call(move || s.next())?;
             i += 1;
         }
-        let settled = self.mutate(|inner| {
+        // A newer target has its own drive job queued, which moves on from here.
+        let newer = shown_of(&self.deps.snapshot().program)
+            .is_some_and(|(id, index, step, _)| id == deck_id && (index, step) != to);
+        let pos = self.mutate(|inner| {
             let e = inner.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
-            if e.settling {
-                e.settling = false;
-                Some(e.pos)
-            } else {
-                None
-            }
+            e.settling = false;
+            e.pos
         });
-        if let Some(Some((i, s))) = settled {
+        if !newer && let Some((i, s)) = pos {
             self.on_position(deck_id, i, s);
         }
         Ok(())
@@ -957,9 +988,16 @@ impl SlideShowHandle {
         let c = core.clone();
         std::thread::spawn(move || {
             for job in drive_rx {
-                if job.epoch == c.epoch() {
-                    // A failed move is retried by the next state change.
-                    let _ = c.drive_now(&job.deck_id, job.epoch, false);
+                if job.epoch == c.epoch()
+                    && c.drive_now(&job.deck_id, job.epoch, false).is_err()
+                {
+                    // A failed move is retried by the next state change; until then the
+                    // engine's reports count again.
+                    c.mutate(|i| {
+                        if let Some(e) = i.entries.get_mut(&job.deck_id) {
+                            e.settling = false;
+                        }
+                    });
                 }
             }
         });
@@ -1128,6 +1166,9 @@ fn handle(core: &Arc<Core>, msg: Msg) {
     match msg {
         Msg::Sync => core.sync(),
         Msg::Engine(ev) => core.on_engine_event(ev),
+        Msg::Drain(done) => {
+            let _ = done.send(());
+        }
         Msg::OpenDone {
             deck_id,
             entry,
@@ -1148,7 +1189,7 @@ fn handle(core: &Arc<Core>, msg: Msg) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::super::fake::FakeEngine;
     use super::*;
     use std::sync::OnceLock;
@@ -1165,22 +1206,38 @@ mod tests {
     }
 
     /// A tiny app: the Program reducer with the engine gate, like `AppState.dispatch`.
-    struct TestApp {
+    pub(in crate::slideshow) struct TestApp {
         program: Mutex<Value>,
-        decks: Vec<Value>,
-        handle: OnceLock<SlideShowHandle>,
+        pub(in crate::slideshow) decks: Vec<Value>,
+        pub(in crate::slideshow) handle: OnceLock<SlideShowHandle>,
         dispatched: Mutex<Vec<String>>,
+        /// Every label Program showed, without repeats.
+        pub(in crate::slideshow) seen: Mutex<Vec<String>>,
     }
 
     impl TestApp {
-        fn go(&self, action: Value) {
+        pub(in crate::slideshow) fn new(decks: Vec<Value>) -> Self {
+            Self {
+                program: Mutex::new(crate::state::initial_program_state(false)),
+                decks,
+                handle: OnceLock::new(),
+                dispatched: Mutex::new(Vec::new()),
+                seen: Mutex::new(Vec::new()),
+            }
+        }
+        pub(in crate::slideshow) fn go(&self, action: Value) {
             self.dispatch(action);
         }
         fn program(&self) -> Value {
             lock(&self.program).clone()
         }
-        fn shown(&self) -> Value {
+        pub(in crate::slideshow) fn shown(&self) -> Value {
             self.program()["shown"].clone()
+        }
+        /// `index:step` on Program.
+        pub(in crate::slideshow) fn label(&self) -> String {
+            let s = self.shown();
+            format!("{}:{}", s["index"], s["step"].as_i64().unwrap_or(0))
         }
     }
 
@@ -1228,6 +1285,12 @@ mod tests {
                 next["shown"] = shown;
             }
             *lock(&self.program) = next;
+            let label = self.label();
+            let mut seen = lock(&self.seen);
+            if seen.last() != Some(&label) {
+                seen.push(label);
+            }
+            drop(seen);
             if let Some(h) = self.handle.get() {
                 h.sync();
             }
@@ -1259,20 +1322,18 @@ mod tests {
     }
 
     fn rig() -> Rig {
-        let decks = vec![
+        rig_with(vec![
             deck("a", "native", &[2, 0, 1]),
             deck("b", "native", &[0, 0]),
             deck("img", "images", &[0]),
             deck("c", "native", &[0]),
-        ];
+        ])
+    }
+
+    fn rig_with(decks: Vec<Value>) -> Rig {
         let d2 = decks.clone();
         let engine = FakeEngine::new(Arc::new(move || d2.clone()));
-        let app = Arc::new(TestApp {
-            program: Mutex::new(crate::state::initial_program_state(false)),
-            decks,
-            handle: OnceLock::new(),
-            dispatched: Mutex::new(Vec::new()),
-        });
+        let app = Arc::new(TestApp::new(decks));
         let handle =
             SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), true, timing());
         let _ = app.handle.set(handle.clone());
@@ -1435,14 +1496,160 @@ mod tests {
         assert!(r.engine.opens().iter().filter(|o| o.0 == "a").count() >= 2);
     }
 
+    fn label(r: &Rig) -> (Value, Value) {
+        let s = r.app.shown();
+        (s["index"].clone(), s["step"].clone())
+    }
+
+    /// The report of the move under way names the target before the press: it must not undo it.
+    #[test]
+    fn a_press_while_the_engine_is_still_moving_is_not_undone() {
+        let r = rig();
+        r.engine.slow_moves(60);
+        r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        // the resumed take is being built up (goto, next, next)
+        wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
+        r.app.go(json!({ "type": "goto", "index": 2 }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(2), json!(0)), "jump during the build-up");
+
+        r.app.go(json!({ "type": "goto", "index": 0 }));
+        settle(&r);
+        r.app.go(json!({ "type": "goto", "index": 2 }));
+        wait("jumping", || r.engine.calls().last().is_some_and(|c| c == "goto:a:2"));
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(2), json!(1)), "Next during a jump");
+        assert_eq!(r.engine.calls().last().map(String::as_str), Some("next:a"));
+    }
+
     #[test]
     fn the_engine_position_wins_over_the_state() {
         let r = rig();
         go_live(&r, "a");
-        // The engine counts one click on slide 1; the deck says two.
-        r.engine.set_engine_clicks("a", vec![1, 0, 1]);
+        // The engine counts no click on slide 1; the deck says two.
+        r.engine.set_engine_clicks("a", vec![0, 0, 0]);
         r.app.go(json!({ "type": "next" }));
         wait("slide 2 from the engine", || r.app.shown()["index"] == 1);
+    }
+
+    // Back on a slide with an automatic animation: PowerPoint rewinds it first.
+
+    /// The deck on air at `index`, step 0, with the slide show following.
+    fn live_at(index: i64, clicks: &[i64], auto: &[i64], hidden: &[usize]) -> Rig {
+        let mut d = deck("a", "native", clicks);
+        for i in hidden {
+            d["slides"][*i]["hidden"] = json!(true);
+        }
+        let r = rig_with(vec![d]);
+        r.engine.set_automatic("a", auto.to_vec(), false);
+        go_live(&r, "a");
+        r.app.go(json!({ "type": "goto", "index": index }));
+        settle(&r);
+        lock(&r.app.seen).clear();
+        r
+    }
+
+    fn back(r: &Rig) {
+        r.app.go(json!({ "type": "prev" }));
+        settle(r);
+    }
+
+    fn prevs(r: &Rig) -> usize {
+        r.engine.calls().iter().filter(|c| c.starts_with("prev:")).count()
+    }
+
+    #[test]
+    fn one_back_leaves_an_automatic_slide_and_stays_there() {
+        let r = live_at(2, &[0, 1, 0], &[2], &[]);
+        back(&r);
+        assert_eq!(r.app.label(), "1:1", "engine {:?}", r.engine.calls());
+        assert_eq!(*lock(&r.app.seen), ["1:1"]);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0");
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+    }
+
+    #[test]
+    fn back_from_an_automatic_slide_skips_a_hidden_one() {
+        let r = live_at(2, &[0, 0, 0], &[2], &[1]);
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+        assert_eq!(*lock(&r.app.seen), ["0:0"]);
+    }
+
+    #[test]
+    fn a_slide_with_clicks_and_an_automatic_one_goes_back_one_click_then_leaves() {
+        let r = live_at(1, &[0, 1], &[1], &[]);
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        let n = prevs(&r);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0");
+        assert_eq!(prevs(&r), n + 1);
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+    }
+
+    #[test]
+    fn a_slide_without_an_automatic_animation_takes_a_single_prev() {
+        let r = live_at(2, &[0, 0, 0], &[], &[]);
+        let n = prevs(&r);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0");
+        assert_eq!(prevs(&r), n + 1);
+    }
+
+    #[test]
+    fn back_on_the_first_slide_does_not_touch_the_show() {
+        let r = live_at(0, &[0, 0], &[0], &[]);
+        let n = r.engine.calls().len();
+        back(&r);
+        assert_eq!(r.app.label(), "0:0");
+        assert_eq!(r.engine.calls().len(), n);
+    }
+
+    #[test]
+    fn quick_backs_move_once_each_and_the_label_never_goes_forward() {
+        let r = live_at(3, &[0, 0, 0, 0], &[0, 1, 2, 3], &[]);
+        r.engine.slow_moves(30);
+        for _ in 0..3 {
+            r.app.go(json!({ "type": "prev" }));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        settle(&r);
+        assert_eq!(r.app.label(), "0:0", "engine {:?}", r.engine.calls());
+        assert_eq!(*lock(&r.app.seen), ["2:0", "1:0", "0:0"]);
+    }
+
+    #[test]
+    fn a_rewound_step_does_not_restart_the_slide_on_the_next_state_change() {
+        let r = live_at(1, &[0, 0], &[1], &[]);
+        let n = r.engine.calls().len();
+        r.engine.report("a", 1, -1);
+        std::thread::sleep(Duration::from_millis(50));
+        r.handle.sync();
+        settle(&r);
+        assert_eq!(r.engine.calls().len(), n, "engine {:?}", r.engine.calls());
+        assert_eq!(r.app.label(), "1:0");
+    }
+
+    #[test]
+    fn a_back_the_show_cannot_follow_returns_the_label() {
+        let r = live_at(1, &[0, 0], &[], &[]);
+        r.engine.set_automatic("a", vec![1], true);
+        let n = prevs(&r);
+        back(&r);
+        assert_eq!(r.app.label(), "1:0", "engine {:?}", r.engine.calls());
+        assert_eq!(prevs(&r), n + 2);
+    }
+
+    #[test]
+    fn a_slide_change_the_show_makes_by_itself_is_still_followed() {
+        let r = live_at(1, &[0, 0, 0], &[1], &[]);
+        r.engine.report("a", 2, 0);
+        wait("follows", || r.app.label() == "2:0");
     }
 
     #[test]
@@ -1460,12 +1667,7 @@ mod tests {
         let decks = vec![deck("a", "native", &[1])];
         let d2 = decks.clone();
         let engine = FakeEngine::new(Arc::new(move || d2.clone()));
-        let app = Arc::new(TestApp {
-            program: Mutex::new(crate::state::initial_program_state(false)),
-            decks,
-            handle: OnceLock::new(),
-            dispatched: Mutex::new(Vec::new()),
-        });
+        let app = Arc::new(TestApp::new(decks));
         let handle = SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), false, timing());
         let _ = app.handle.set(handle.clone());
         app.go(json!({ "type": "selectDeck", "deckId": "a" }));

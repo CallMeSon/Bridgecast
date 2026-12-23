@@ -12,8 +12,10 @@ export class FakeEngine implements SlideShowEngine {
   private hung = false
   private crashed = false
   private readyDelay = 0
+  private moveDelay = 0
   private shutdownHangs = false
   private clicksOverride = new Map<string, number[]>()
+  private automatic = new Map<string, { indexes: number[]; stuck: boolean }>()
   private live = new Set<string>()
   /** Highest number of sessions open at the same time. */
   maxOpen = 0
@@ -47,6 +49,18 @@ export class FakeEngine implements SlideShowEngine {
   setEngineClicks(deckId: string, clicks: number[]): void {
     this.clicksOverride.set(deckId, clicks)
   }
+  /**
+   * These slides start an animation by themselves. Like PowerPoint, Back at step 0 there only
+   * rewinds it: step -1, same slide, until the next call. Back while at -1 leaves.
+   * `stuck`: it never leaves.
+   */
+  setAutomatic(deckId: string, indexes: number[], stuck = false): void {
+    this.automatic.set(deckId, { indexes, stuck })
+  }
+  /** The show moves by itself (auto advance, After Previous, a click in the window). */
+  report(deckId: string, index: number, step: number): void {
+    for (const cb of this.posCbs) cb({ deckId, index, step, clicks: 0 })
+  }
   /** The engine reports an error. */
   emitError(deckId: string | undefined, message: string): void {
     for (const cb of this.errCbs) cb({ deckId, message })
@@ -58,6 +72,11 @@ export class FakeEngine implements SlideShowEngine {
   /** Opens resolve only after this many ms. */
   delayReady(ms: number): void {
     this.readyDelay = ms
+  }
+
+  /** A move takes this long; its report still precedes the reply, like `ppt-bridge`. */
+  slowMoves(ms: number): void {
+    this.moveDelay = ms
   }
 
   private mirrorFailedCbs: ((deckId: string) => void)[] = []
@@ -109,14 +128,20 @@ export class FakeEngine implements SlideShowEngine {
     const shown = (i: number): boolean => !slides()[i]?.hidden
     let index = 0
     let step = 0
+    /** Like the helper: only a changed position is reported. */
+    let last = ''
     const emit = (): void => {
       const p = { deckId, index, step, clicks: clicks(index) }
+      const key = `${p.index}:${p.step}:${p.clicks}`
+      if (key === last) return
+      last = key
       for (const cb of this.posCbs) cb(p)
     }
     const guard = async (label: string): Promise<void> => {
       this.calls.push(label)
       if (this.hung) return never()
       if (this.crashed || !this.live.has(deckId)) throw new Error('session closed')
+      if (this.moveDelay > 0) await new Promise((r) => setTimeout(r, this.moveDelay))
     }
     return {
       deckId,
@@ -136,7 +161,10 @@ export class FakeEngine implements SlideShowEngine {
       },
       prev: async () => {
         await guard(`prev:${deckId}`)
-        if (step > 0) step--
+        const auto = this.automatic.get(deckId)
+        if (auto?.indexes.includes(index) && (step === 0 || (auto.stuck && step === -1))) {
+          step = -1
+        } else if (step > 0) step--
         else {
           let i = index - 1
           while (i >= 0 && !shown(i)) i--
