@@ -22,7 +22,7 @@ Before editing any screen, read its [`FEATURES.md`](FEATURES.md) entries and che
 
 ## 3. Tokens, taste, and mandatory patterns
 
-- Use `DESIGN.md` tokens only (`tokens.css`); never alter dark palette Tuning B without owner approval. Follow `DESIGN.md` `## Do not` (no arbitrary `-[Npx]`/`-[Nrem]` values, no `bg-gradient`/`linear-gradient`, no `shadow-[...]` outside tokens, no cards inside panels, no extra helper paragraphs, no icons on every label; guarded by `ui-taste.test.ts`).
+- Use `DESIGN.md` tokens only (`tokens.css`); greys are the Untitled neutrals (never slightly blue); do not retune the palette without owner approval. Follow `DESIGN.md` `## Do not` (no arbitrary `-[Npx]`/`-[Nrem]` values, no `bg-gradient`/`linear-gradient`, no `shadow-[...]` outside tokens, no cards inside panels, no extra helper paragraphs, no icons on every label; guarded by `ui-taste.test.ts`).
 - **Saving:** settings and per-item options autosave with visible `"Saved"` feedback; creation dialogs have a primary action + Cancel.
 - **States:** every screen/control handles loading, empty, error (problem + recovery), and disabled-when-on-air where relevant.
 - **Accessibility:** full keyboard operation, visible focus, state never by color alone.

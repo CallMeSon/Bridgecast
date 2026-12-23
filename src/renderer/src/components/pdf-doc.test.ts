@@ -62,6 +62,37 @@ describe('pdf-doc', () => {
     expect(getDocument).toHaveBeenCalledTimes(2)
   })
 
+  it('loads with hardware canvases and cleans up only pages older than the last two', async () => {
+    const pages = new Map<number, { cleanup: ReturnType<typeof vi.fn> }>()
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 20,
+        getPage: (n: number) => {
+          const p = pages.get(n) ?? {
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+            cleanup: vi.fn()
+          }
+          pages.set(n, p)
+          return Promise.resolve(p)
+        }
+      })
+    }))
+    const e = acquirePdf('slide://f/source.pdf')
+    expect(getDocument).toHaveBeenCalledWith({ url: 'slide://f/source.pdf', enableHWA: true })
+    await renderPdfPage(e, 1, stage, 'fit', 1)
+    await renderPdfPage(e, 2, stage, 'fit', 1)
+    expect(pages.get(1)!.cleanup).not.toHaveBeenCalled()
+    await renderPdfPage(e, 3, stage, 'fit', 1)
+    expect(pages.get(1)!.cleanup).toHaveBeenCalledTimes(1)
+    expect(pages.get(2)!.cleanup).not.toHaveBeenCalled()
+    releasePdf(e)
+  })
+
   it('keeps at most 4 rendered pages, freeing the oldest', async () => {
     const e = acquirePdf('slide://e/source.pdf')
     const pages: HTMLCanvasElement[] = []
