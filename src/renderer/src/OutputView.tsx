@@ -18,6 +18,7 @@ import type { LayerSpec } from './components/layers'
 import { WebPrecapture } from './components/WebPrecapture'
 import { useWebOutputs, useWebPages } from './web-pages'
 import { useDeckVersions } from './slideshow'
+import { useWarmSlides } from './warm'
 import { zoomTransform } from '../../shared/zoom'
 import { useInstantZoom } from './use-instant-zoom'
 import { capturesForGate, precaptureIds, streamFps } from './stream'
@@ -293,10 +294,10 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   const pages = useWebPages()
   const webOutputs = useWebOutputs()
   const deckVersions = useDeckVersions()
+  const versionOf = (id: string): number => (pages.versions[id] ?? 0) + (deckVersions[id] ?? 0)
+  useWarmSlides(program, versionOf)
   const shownId = program?.shown?.deckId ?? ''
-  const media = program
-    ? outputSource(program, (pages.versions[shownId] ?? 0) + (deckVersions[shownId] ?? 0))
-    : null
+  const media = program ? outputSource(program, versionOf(shownId)) : null
   const streaming = media?.kind === 'stream' ? media.deckId : null
   const precapture = capturesForGate(role, webOutputs)
     ? precaptureIds(pages.statuses, streaming)

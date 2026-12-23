@@ -15,10 +15,11 @@ import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-
 import { AlertTriangle, CursorClick01 } from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { MediaBar } from './MediaBar'
-import { audienceNote, standbyCard } from './program-copy'
+import { audienceNote, PICTURE_LATE_MS, standbyCard } from './program-copy'
 import { EndCard } from './Slide'
 import { SlideLayers, type StreamOptions } from './SlideLayers'
 import { TransportBar } from './TransportBar'
+import { useWarmSlides } from '../warm'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
@@ -109,6 +110,22 @@ export function Program({
   const t = tally(state)
   const shown = state.shown
   const media = outputSource(state, posterVersion)
+  useWarmSlides(state, (id) => (id === shown?.deckId ? posterVersion : 0))
+  // The label follows the picture: which still is on this monitor, against the one taken.
+  const wanted =
+    media?.kind === 'pdf'
+      ? media.poster
+      : media?.kind === 'image' || media?.kind === 'video'
+        ? media.url
+        : null
+  const [seen, setSeen] = useState<{ url: string; index: number } | null>(null)
+  const pending = t === 'live' && wanted !== null && seen?.url !== wanted
+  const [late, setLate] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setLate(wanted), PICTURE_LATE_MS)
+    return () => clearTimeout(timer)
+  }, [pending, wanted])
   const liveWeb = shown?.web?.deckId ?? null
   // Only the live slide zooms; the KV and STANDBY stay whole (and the controls rest).
   const zoomOn = zoomApplies(state)
@@ -271,6 +288,9 @@ export function Program({
                       stream={stream}
                       zoom={zoomOn ? state.zoom : undefined}
                       onLoadError={setSlideError}
+                      onShown={(_key, m) => {
+                        if (m && m.url === wanted) setSeen({ url: m.url, index: shown?.index ?? 0 })
+                      }}
                       fallback={<EndCard title={standby.title} sub={standby.sub} />}
                       imgAttrs={(_key, url) => ({
                         alt:
@@ -380,7 +400,14 @@ export function Program({
         )}
       >
         <div className="pgm-status flex h-5 min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
-          <span className="note">{audienceNote(state, t, deck?.source === 'web')}</span>
+          <span className="note">
+            {audienceNote(
+              state,
+              t,
+              deck?.source === 'web',
+              pending ? { index: seen?.index ?? null, late: late === wanted } : undefined
+            )}
+          </span>
           {stepLabel && (
             <span className="stp" data-testid="step-label">
               {stepLabel}

@@ -34,6 +34,13 @@ describe('audienceNote', () => {
     expect(audienceNote(s, 'frozen', true)).toBe('Audience sees the web page, held'))
   it('slide live is unchanged', () =>
     expect(audienceNote(s, 'live', false)).toBe('Audience sees slide 3'))
+  it('a take whose picture is not up yet names the slide still on screen', () => {
+    expect(audienceNote(s, 'live', false, { index: 1, late: false })).toBe('Audience sees slide 2')
+    expect(audienceNote(s, 'live', false, { index: 1, late: true })).toBe(
+      'Audience sees slide 2; slide 3 is loading'
+    )
+    expect(audienceNote(s, 'live', false, { index: null, late: false })).toBe('Slide 3 is loading')
+  })
   it('black ignores isWeb', () =>
     expect(audienceNote(s, 'black', true)).toBe('Audience sees black'))
 })

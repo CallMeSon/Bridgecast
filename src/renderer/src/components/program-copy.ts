@@ -17,13 +17,23 @@ export function standbyCard(
   return { title: 'Standby', sub: `Press Space to put slide ${index + 1} on air.` }
 }
 
+/** A picture still not on screen after this long is said to be loading. */
+export const PICTURE_LATE_MS = 500
+
 /** One sentence: what the audience sees right now. */
 export function audienceNote(
   state: ProgramState,
   t: ReturnType<typeof tally>,
-  isWeb: boolean
+  isWeb: boolean,
+  /** The taken slide is not on screen yet: the one that still is (null = none), and if it is late. */
+  pending?: { index: number | null; late: boolean }
 ): string {
   const n = (state.shown?.index ?? 0) + 1
+  if (pending && t === 'live' && !isWeb) {
+    const loading = `slide ${n} is loading`
+    if (pending.index === null) return `S${loading.slice(1)}`
+    return `Audience sees slide ${pending.index + 1}` + (pending.late ? `; ${loading}` : '')
+  }
   switch (t) {
     case 'live':
       return isWeb ? 'Audience sees the web page' : `Audience sees slide ${n}`
