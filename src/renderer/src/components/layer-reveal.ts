@@ -21,6 +21,8 @@ export interface Layer {
   ready: boolean
   /** A video that failed to load or play: the layer shows its poster instead. */
   failed?: boolean
+  /** A slow video on screen with its still (the element's poster) while it loads. */
+  standin?: boolean
 }
 
 /** What a layer actually puts on screen (a failed video shows its poster image). */
@@ -55,6 +57,7 @@ export interface LayerRevealState {
 export type LayerRevealEvent =
   | { type: 'add'; spec: LayerSpec | null; fade: boolean; now: number }
   | { type: 'ready'; key: number; now: number }
+  | { type: 'standin'; key: number; now: number }
   | { type: 'presented'; key: number; now: number }
   | { type: 'videoFailed'; key: number }
   | { type: 'failed'; key: number }
@@ -121,7 +124,7 @@ function revealLayer(state: LayerRevealState, key: number, now: number): LayerRe
   const dropped = ls.filter((l) => !keep.has(l.key)).map((l) => l.key)
   const settles = state.settles.filter((s) => keep.has(s.key))
 
-  if (layer.spec?.kind === 'video' && !layer.failed) {
+  if (layer.spec?.kind === 'video' && !layer.failed && !layer.standin) {
     return {
       state: { ...state, layers, warning: null, settles },
       dropped,
@@ -224,8 +227,29 @@ export function stepLayerReveal(state: LayerRevealState, event: LayerRevealEvent
       }
     }
 
-    case 'ready':
-      return revealLayer(state, event.key, event.now)
+    case 'ready': {
+      const l = state.layers.find((x) => x.key === event.key)
+      if (!l?.standin || l.failed) return revealLayer(state, event.key, event.now)
+      // A newer slide is coming: a superseded video never starts (and never sounds).
+      if (state.layers.at(-1) !== l) return noop(state)
+      // Already on screen with its still: only the video is left to start.
+      const video: Layer = { ...l, standin: false }
+      return {
+        state: { ...state, layers: state.layers.map((x) => (x === l ? video : x)) },
+        dropped: [],
+        changed: true,
+        shown: [],
+        settled: [],
+        startVideo: video
+      }
+    }
+
+    case 'standin': {
+      const l = state.layers.find((x) => x.key === event.key)
+      if (!l || l.ready || l.failed || l.spec?.kind !== 'video') return noop(state)
+      const layers = state.layers.map((x) => (x === l ? { ...l, standin: true } : x))
+      return revealLayer({ ...state, layers }, event.key, event.now)
+    }
 
     case 'presented': {
       const layer = state.layers.find((l) => l.key === event.key)

@@ -217,7 +217,7 @@
   - AC-029.8 Given a media deck is on air, the operator shows the MediaBar (play/pause, restart, time, seek, loop) and the output <video> has no controls; another video deck keeps it, a non-media deck or Off air removes it. [auto-blocked: #14]
   - AC-029.9 Given the MediaBar, Play resumes every output, a seek moves them to the same position, ArrowRight on the seek slider moves 1 s, and Loop keeps the video looping. [auto-blocked: #14]
   - AC-029.10 Given a video slide on air, changing the deck or master volume changes the output gain (deck 50 × master 50 gives 0.25) without replaying the video: the same <video> and take stay. [auto: smoke › "deck 50 x master 50: output gain 0.25"]
-  - AC-029.11 Given a video that is not ready, it is never shown: after 3000 ms the poster shows and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
+  - AC-029.11 Given a taken video that has no frame after 150 ms, its still (the poster) is on screen until the video plays over it; after 3000 ms without a frame the video is given up, the poster stays and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
   - AC-029.12 Given rapid Next over a video slide, it is never shown (the superseded video is paused and removed). [auto: smoke › "rapid Next over a video slide never shows it ("]
   - AC-029.13 Given a Fade from one video slide to another, no black frame appears. [auto: smoke › "fade video to video never shows black ("]
   - AC-029.14 Given a video slide whose MP4 is missing, its poster shows. [auto: smoke › "missing MP4 shows the poster ("]
@@ -235,6 +235,7 @@
 - Spec: docs/superpowers/specs/2026-10-09-video-slides-design.md
 - Changed:
   - 2026-11-17 direct video file import (spec 2026-11-17-video-file-import-design.md)
+  - 2026-12-23 a slow video shows its still at once instead of keeping the previous slide (AC-029.11; owner: every take shows the right slide at once).
 
 ### F-030 Image slides
 
