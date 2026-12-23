@@ -206,7 +206,7 @@ export function PdfLayer({
   }, [url, page, fit, size, showPoster, zoomScale, zoomCx, zoomCy])
 
   return (
-    <div ref={box} className="pdf-box">
+    <div ref={box} className="pdf-box" data-slide={poster}>
       {(!failed || !posterReady) && (
         <>
           <canvas ref={canvas} aria-hidden="true" />
