@@ -2147,7 +2147,11 @@ pub fn run() {
             app.manage(net_handle.clone());
             net_handle.start();
 
-            let clicker_handle = clicker::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            let clicker_handle = clicker::output::spawn(
+                app.handle(),
+                &state_for_setup,
+                debug_dump || std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1"),
+            );
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.clicker = Some(clicker_handle.clone());
             }

@@ -29,6 +29,14 @@ export interface ClickerDeps {
   warn(message: string): void
 }
 
+/** A test run only records its keys (press() still runs them): the PC's own keys stay the user's. */
+export function systemShortcuts(
+  testRun: boolean,
+  real: Pick<ClickerDeps, 'register' | 'unregister'>
+): Pick<ClickerDeps, 'register' | 'unregister'> {
+  return testRun ? { register: () => true, unregister: () => undefined } : real
+}
+
 /**
  * Claims the clicker keys system-wide while something is on air and Bridgecast is in the
  * background, so a presentation clicker works from another app. With a ready keyboard hook the
