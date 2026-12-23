@@ -754,6 +754,11 @@ impl AppState {
             Some("Bridgecast recovered from a crash. Check the output and the sound.".into());
     }
 
+    /// The notice of a crash restart, once: a reloaded console does not say it again.
+    pub fn take_recovery_notice(&mut self) -> Option<String> {
+        self.recovery_notice.take()
+    }
+
     pub fn session_payload(&self) -> Value {
         json!({
             "eventId": self.active_event,
@@ -800,6 +805,17 @@ mod tests {
 
         assert_eq!(after.program["shown"]["file"], json!("001.png"));
         assert_eq!(after.program["webHold"], json!(true));
+    }
+
+    #[test]
+    fn the_recovery_notice_is_said_once() {
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
+            "slides": [{ "file": "001.png" }] }));
+        let mut after = start(&dir);
+        after.resume(&start(&dir).handoff());
+
+        assert!(after.take_recovery_notice().is_some());
+        assert_eq!(after.take_recovery_notice(), None, "a reloaded console repeats it");
     }
 
     #[test]

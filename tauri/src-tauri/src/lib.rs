@@ -996,10 +996,8 @@ async fn clicker_set_keys(
 /// The notice of a crash restart, for the console's notice area (`onDeckEditError`).
 #[tauri::command]
 fn recovery_notice(st: State<'_, ManagedState>) -> Result<Option<Value>, String> {
-    let guard = lock_state(&st)?;
-    Ok(guard
-        .recovery_notice
-        .as_ref()
+    Ok(lock_state(&st)?
+        .take_recovery_notice()
         .map(|message| json!({ "deckId": "", "message": message })))
 }
 
