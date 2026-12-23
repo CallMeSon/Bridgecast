@@ -16,8 +16,7 @@ use std::time::{Duration, Instant};
 /// Frames per second at most: a static slide sends nothing, an animation is smooth enough.
 const MIN_FRAME_GAP: Duration = Duration::from_millis(33);
 
-/// A still slide sends its frame again this often: a browser shows a multipart image only while
-/// parts keep coming.
+/// A still slide sends its frame again this often: writing is how a closed stream is noticed.
 const KEEP_ALIVE: Duration = Duration::from_millis(250);
 
 #[derive(Default)]
@@ -282,9 +281,10 @@ impl FrameHub {
         }
         let _client = ClientGuard::acquire(clients, last_active);
         let hdr = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-cache\r\n\r\n";
-        // The boundary follows each part at once (a browser shows a part only when the next boundary
-        // arrives, and a still slide sends no further frame).
-        if stream.write_all(hdr.as_bytes()).is_err() || stream.write_all(b"--frame\r\n").is_err() {
+        // The header of the next part follows each picture at once: a browser shows a picture only
+        // when that header arrives.
+        let next_part = b"\r\n--frame\r\nContent-Type: image/jpeg\r\n\r\n";
+        if stream.write_all(hdr.as_bytes()).is_err() || stream.write_all(next_part).is_err() {
             return;
         }
         let mut sent = 0;
@@ -298,13 +298,8 @@ impl FrameHub {
             if let Some((seq, Some(jpg))) = next {
                 sent = seq;
                 last_write = Instant::now();
-                let part = format!(
-                    "Content-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                    jpg.len()
-                );
-                if stream.write_all(part.as_bytes()).is_err()
-                    || stream.write_all(&jpg).is_err()
-                    || stream.write_all(b"\r\n--frame\r\n").is_err()
+                if stream.write_all(&jpg).is_err()
+                    || stream.write_all(next_part).is_err()
                     || stream.flush().is_err()
                 {
                     return;
@@ -411,7 +406,6 @@ mod tests {
         let text = String::from_utf8_lossy(&got);
         assert!(text.starts_with("HTTP/1.1 200 OK"));
         assert!(text.contains("multipart/x-mixed-replace"));
-        assert!(text.contains("Content-Length: 5"));
         assert!(got.windows(5).any(|w| w == [0xff, 0xd8, 1, 2, 3]));
         hub.release("deck-1");
         assert!(!hub.has_frame("deck-1"));
