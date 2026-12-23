@@ -701,6 +701,7 @@ impl AppState {
                 .map(|(event, p)| (event.clone(), p.deck_id.clone(), p.index))
                 .collect(),
             program: self.program.clone(),
+            pages: self.web.as_ref().map(|w| w.addresses()).unwrap_or_default(),
             ..Handoff::default()
         }
     }
@@ -737,6 +738,11 @@ impl AppState {
             if frozen && !program["shown"].is_null() && !program["deckId"].is_null() {
                 program["frozen"] = json!(true);
             }
+            // A page that is loading again is not for the audience: it waits on HOLD, with the
+            // picture taken at the crash, until the operator presses Resume web.
+            if !program["shown"]["web"].is_null() {
+                program["webHold"] = json!(true);
+            }
             self.program = program;
             self.output_owner = self
                 .program
@@ -760,29 +766,56 @@ impl AppState {
 mod tests {
     use super::*;
 
+    const EVENT: &str = "44444444-4444-4444-8444-444444444444";
+    const DECK: &str = "11111111-1111-4111-8111-111111111111";
+
+    /// A data folder with one event holding one deck of this shape.
+    fn one_deck(mut meta: Value) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let folder = dir.path().join("decks").join(DECK);
+        std::fs::create_dir_all(&folder).expect("deck folder");
+        meta["id"] = json!(DECK);
+        std::fs::write(folder.join("deck.json"), meta.to_string()).expect("deck");
+        let events = json!([{ "id": EVENT, "name": "E", "deckIds": [DECK] }]);
+        std::fs::write(dir.path().join("events.json"), events.to_string()).expect("events");
+        dir
+    }
+
+    fn start(dir: &tempfile::TempDir) -> AppState {
+        AppState::new(dir.path().to_path_buf(), String::new(), 0).expect("state")
+    }
+
+    #[test]
+    fn a_crash_restart_brings_a_web_page_back_on_hold() {
+        let dir = one_deck(json!({ "name": "W", "source": "web", "width": 960, "height": 540,
+            "web": { "url": "https://a.example/" }, "slides": [{ "file": "001.png" }] }));
+        // A take needs a page that is ready, so the handoff of a page on air is written here.
+        let mut on_air = start(&dir).handoff();
+        on_air.program["shown"] = json!({ "deckId": DECK, "index": 0, "file": "001.png",
+            "web": { "deckId": DECK } });
+        on_air.program["airEvent"] = json!(EVENT);
+
+        let mut after = start(&dir);
+        after.resume(&on_air);
+
+        assert_eq!(after.program["shown"]["file"], json!("001.png"));
+        assert_eq!(after.program["webHold"], json!(true));
+    }
+
     #[test]
     fn a_crash_restart_keeps_the_picture_frozen() {
-        let dir = tempfile::tempdir().expect("temp dir");
-        let event = "44444444-4444-4444-8444-444444444444";
-        let deck = "11111111-1111-4111-8111-111111111111";
-        let folder = dir.path().join("decks").join(deck);
-        std::fs::create_dir_all(&folder).expect("deck folder");
-        let meta = json!({ "id": deck, "name": "D", "source": "folder", "width": 960,
-            "height": 540, "slides": [{ "file": "001.png" }, { "file": "002.png" }] });
-        std::fs::write(folder.join("deck.json"), meta.to_string()).expect("deck");
-        let events = json!([{ "id": event, "name": "E", "deckIds": [deck] }]);
-        std::fs::write(dir.path().join("events.json"), events.to_string()).expect("events");
-        let start = || AppState::new(dir.path().to_path_buf(), String::new(), 0).expect("state");
-
-        let mut before = start();
+        let slides = json!([{ "file": "001.png" }, { "file": "002.png" }]);
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
+            "slides": slides }));
+        let mut before = start(&dir);
         for action in [
-            json!({ "type": "take", "deckId": deck, "file": "001.png" }),
+            json!({ "type": "take", "deckId": DECK, "file": "001.png" }),
             json!({ "type": "toggleFreeze" }),
             json!({ "type": "next" }),
         ] {
             before.dispatch(action).expect("dispatch");
         }
-        let mut after = start();
+        let mut after = start(&dir);
         after.resume(&before.handoff());
 
         assert_eq!(after.program["frozen"], json!(true));

@@ -38,6 +38,8 @@ pub struct Handoff {
     /// Operator position of every event visited: event, deck, slide.
     pub positions: Vec<(String, Option<String>, i64)>,
     pub program: Value,
+    /// Every open web page and the address it showed: deck, address. Never written to a file.
+    pub pages: Vec<(String, String)>,
     /// Named Windows event the new process sets once its output is on screen.
     pub ready: String,
 }
@@ -208,6 +210,7 @@ fn recover(app: &AppHandle) {
         .ok()
         .and_then(|r| r.clone())
         .unwrap_or_else(|| format!("Local\\BridgecastTauri-ready-{}-{now}", std::process::id()));
+    hold_web_picture(&state);
     let (data_root, mut handoff, output) = {
         let st = state
             .lock()
@@ -274,6 +277,36 @@ fn nothing_left_to_cover(hdmi: &Value) -> bool {
         || !hdmi["message"]
             .as_str()
             .is_some_and(|m| m.starts_with("Preparing"))
+}
+
+/// The web helper has its own browser, which is still running: what the page on air shows now
+/// becomes the deck's picture, the one that is held until the operator lets the page go on again.
+/// Not for a page already on HOLD or Freeze, whose audience has not seen what it shows now.
+#[cfg(windows)]
+fn hold_web_picture(state: &Mutex<AppState>) {
+    let Some((web, deck_id)) = state.lock().ok().and_then(|st| {
+        if st.program["webHold"] == true || st.program["frozen"] == true {
+            return None;
+        }
+        let deck_id = st.program["shown"]["web"]["deckId"].as_str()?.to_string();
+        Some((st.web.clone()?, deck_id))
+    }) else {
+        return;
+    };
+    let (done, taken) = std::sync::mpsc::channel();
+    let id = deck_id.clone();
+    // A helper that does not answer must not hold up the cover.
+    std::thread::spawn(move || done.send(web.snapshot(&id)));
+    let Ok(Ok(Some(b64))) = taken.recv_timeout(Duration::from_secs(2)) else {
+        return;
+    };
+    use base64::Engine as _;
+    if let Ok(png) = base64::engine::general_purpose::STANDARD.decode(b64)
+        && let Ok(mut st) = state.lock()
+        && let Err(e) = st.lib.update_web_snapshot(&deck_id, &png)
+    {
+        eprintln!("[crash] page picture not saved: {e}");
+    }
 }
 
 /// In the new process: tells the old one that the output is on screen (or that there is none to

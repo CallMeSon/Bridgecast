@@ -2055,6 +2055,7 @@ pub fn run() {
     }
     hdmi::migrate_display_id(&mut initial_state.settings, &screen::monitors());
     let resumed = resume.is_some();
+    let pages = resume.as_ref().map(|h| h.pages.clone()).unwrap_or_default();
     if let Some(handoff) = &resume {
         crash::resume(&mut initial_state, handoff);
     }
@@ -2268,6 +2269,7 @@ pub fn run() {
             if let Some(spawned) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
                 && let Ok(mut guard) = state_for_setup.lock()
             {
+                spawned.host.reopen_at(pages);
                 guard.web = Some(spawned.host);
                 guard.web_frames = spawned.frames;
                 sync_web(&mut guard);

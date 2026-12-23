@@ -232,6 +232,8 @@ struct Inner {
     pages: HashMap<String, Page>,
     /// The deck on air at the last `sync`.
     on_air: Option<String>,
+    /// Where the pages of a crashed app were: each opens there instead of at its deck's address.
+    reopen_at: HashMap<String, String>,
     /// Decks whose HOLD before navigating still waits for the outputs to pause.
     holding: HashMap<String, ()>,
     /// Decks whose page takes the operator's clicks and keys while on air (Interact),
@@ -276,6 +278,7 @@ impl WebHost {
             inner: Mutex::new(Inner {
                 pages: HashMap::new(),
                 on_air: None,
+                reopen_at: HashMap::new(),
                 holding: HashMap::new(),
                 interact: HashMap::new(),
                 canvas: None,
@@ -392,8 +395,9 @@ impl WebHost {
             }
             for (id, url, zoom, profile) in wanted {
                 if !g.pages.contains_key(id) {
+                    let url = g.reopen_at.remove(id).unwrap_or_else(|| url.to_string());
                     g.pages
-                        .insert(id.to_string(), Page::new(url.to_string(), zoom, profile));
+                        .insert(id.to_string(), Page::new(url, zoom, profile));
                     events.push(PageStatus {
                         deck_id: id.to_string(),
                         status: "loading",
@@ -797,6 +801,28 @@ impl WebHost {
         let mut out: Vec<NavState> = g.pages.values().filter_map(|p| p.nav.clone()).collect();
         out.sort_by(|a, b| a.deck_id.cmp(&b.deck_id));
         out
+    }
+
+    /// Each open page and the address it shows.
+    pub fn addresses(&self) -> Vec<(String, String)> {
+        let Ok(g) = self.inner.lock() else {
+            return Vec::new();
+        };
+        g.pages
+            .iter()
+            .map(|(id, p)| {
+                let shows = p.nav.as_ref().map(|n| n.url.as_str());
+                let url = shows.filter(|u| u.starts_with("http")).unwrap_or(&p.url);
+                (id.clone(), url.to_string())
+            })
+            .collect()
+    }
+
+    /// Opens these decks' pages at these addresses when `sync` opens them. Call before it.
+    pub fn reopen_at(&self, addresses: Vec<(String, String)>) {
+        if let Ok(mut g) = self.inner.lock() {
+            g.reopen_at.extend(addresses);
+        }
     }
 
     fn page_url(&self, deck_id: &str) -> Result<String, String> {
@@ -1314,6 +1340,38 @@ pub(super) mod tests {
         assert_eq!(deps.holds.load(Ordering::SeqCst), 1);
         host.nav(at("https://www.google.com/search?q=a"));
         assert!(host.statuses()[0].message.is_none());
+    }
+
+    #[test]
+    fn a_restart_after_a_crash_opens_each_page_where_it_was() {
+        let decks = [deck("a", "https://a.example/"), deck("b", "https://b.example/")];
+        let before = WebHost::new(TestDeps::new(), FakeEngine::new());
+        before.sync(&decks, Some("a"));
+        wait("loaded", || before.inner.lock().unwrap().pages["a"].loaded);
+        before.nav(NavState {
+            deck_id: "a".into(),
+            url: "https://a.example/page-2".into(),
+            title: String::new(),
+            can_go_back: true,
+            can_go_forward: false,
+            loading: false,
+            zoom: 1.0,
+            cursor: "default".into(),
+        });
+        let mut addresses = before.addresses();
+        addresses.sort();
+        let was = |id: &str, url: &str| (id.to_string(), url.to_string());
+        assert_eq!(
+            addresses,
+            [
+                was("a", "https://a.example/page-2"),
+                was("b", "https://b.example/")
+            ]
+        );
+        let after = WebHost::new(TestDeps::new(), FakeEngine::new());
+        after.reopen_at(addresses);
+        after.sync(&decks, Some("a"));
+        assert_eq!(after.page_url("a").unwrap(), "https://a.example/page-2");
     }
 
     #[test]
