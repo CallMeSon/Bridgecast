@@ -1051,7 +1051,7 @@ try {
     } while (master1 !== 60 && Date.now() - t0 < 4000)
     console.log(`  (master saved after ${Date.now() - t0} ms)`)
     check('the fader works from the pop-out', master1 === 60, `${master0} -> ${master1}`)
-    // The wheel over a fader works in the pop-out's own window: +5 a notch, and no scroll.
+    // The wheel over a fader works in the pop-out's own window: +1 a notch, and no scroll.
     const fb = await fader.locator('xpath=ancestor::*[@class="mfader"]').boundingBox()
     await pop.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2)
     await pop.mouse.wheel(0, 100)
@@ -1060,10 +1060,10 @@ try {
     do {
       await sleep(100)
       master3 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
-    } while (master3 !== 55 && Date.now() - t1 < 4000)
+    } while (master3 !== 59 && Date.now() - t1 < 4000)
     check(
-      'the wheel over the fader lowers the level by 5 in the pop-out',
-      master3 === 55,
+      'the wheel over the fader lowers the level by 1 in the pop-out',
+      master3 === 59,
       `${master3}`
     )
     await fader.fill('60')

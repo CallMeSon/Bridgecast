@@ -6,8 +6,8 @@ use tauri::{LogicalSize, WebviewWindow};
 
 const SIZE: (f64, f64) = (1440.0, 900.0);
 const MIN_SIZE: (f64, f64) = (800.0, 640.0);
-/// Electron's `backgroundColor: '#0c0e12'`.
-pub const BACKGROUND: tauri::window::Color = tauri::window::Color(0x0c, 0x0e, 0x12, 0xff);
+/// Electron's `backgroundColor: '#0a0a0a'`.
+pub const BACKGROUND: tauri::window::Color = tauri::window::Color(0x0a, 0x0a, 0x0a, 0xff);
 
 /// Client size of a window whose outer size is `outer`, given the frame around the client area.
 fn client(outer: (f64, f64), frame: (f64, f64)) -> (f64, f64) {

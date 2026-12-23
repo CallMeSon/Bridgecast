@@ -33,10 +33,10 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 40 `.mjs` files) | 35 |
 | Suites moved onto `e2e/driver/` | 19 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `file-paths.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layouts.mjs`, `layout.mjs`, `journey-show.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`, `soak.mjs`) |
-| Total acceptance criteria (`FEATURES.md`) | 824 |
-| Automated ACs (`[auto]`) | 393 (304 in moved suites, **304 passing on Tauri**) |
+| Total acceptance criteria (`FEATURES.md`) | 826 |
+| Automated ACs (`[auto]`) | 395 (306 in moved suites, **306 passing on Tauri**) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 (114 in moved suites, **66 passing in 100%-green Tauri suites**) |
-| **Total automated ACs passing on Tauri (100%-green suites)** | **370 / 507** (304 `[auto]` + 66 `[auto-blocked]`) |
+| **Total automated ACs passing on Tauri (100%-green suites)** | **372 / 509** (306 `[auto]` + 66 `[auto-blocked]`) |
 | Manual checklist ACs (`[manual]`) | 64 |
 | Unverified backlog ACs (`[none]`) | 253 |
 
@@ -107,7 +107,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/popout.mjs` | Blocked (#16) | Moved | Blocked (#16): 1 check fails (Dock back default place), same on both | Moved: 184 ok, 1 fails like on Electron (Dock back default place); a quiet run checks relaunch reopening and size, not position | 0 | 8 | Restored position and the off-every-display case need a real window |
 | `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Pass (51/51 ok) | 29 | 0 | — |
 | `e2e/settings.mjs` | Blocked (#18) | Moved | Pass (local Windows; #18 on Linux CI) | Pass (39/39 ok) | 0 | 12 | — |
-| `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 211 | 0 | — |
+| `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 213 | 0 | — |
 | `e2e/soak.mjs` | Nightly soak | Moved | Nightly CI | Pass (short mode: 100 video takes, DOM counters flat in all 3 windows) | 0 | 0 | Idle and timed modes; the render-cost checks (they fail on Electron today) |
 | `e2e/tour.mjs` | Blocked (#20) | Moved | Pass (local Windows; #20 on Linux CI) | Pass (21/21 ok) | 0 | 9 | — |
 | `e2e/update.mjs` | Blocked (#21) | Moved | Blocked (#21) | Pass (19/19 ok, fake engine) | 0 | 8 | Real Tauri updater engine (`tauri-plugin-updater` via GitHub test prereleases) |
@@ -123,7 +123,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 ---
 
-## 2. All Acceptance Criteria (824 ACs across 9 areas)
+## 2. All Acceptance Criteria (826 ACs across 9 areas)
 
 Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts/generate-test-matrix.mjs`.
 
@@ -323,7 +323,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-049.25` | `F-049` | All | `auto`: `preview` › "a previewed slide that is not on air has the dashed outline, in the panel and the strip" | Yes | Pass (CI + local) | Pass | — |
 | `AC-049.26` | `F-049` | All | `auto`: `preview` › "the previewed deck row is neutral and the live deck row keeps the accent" | Yes | Pass (CI + local) | Pass | — |
 
-### output (`docs/features/output.md`, 85 ACs)
+### output (`docs/features/output.md`, 87 ACs)
 
 | AC ID | Feature | Platform | Check / Tag | Suite moved? | Electron | Tauri | Missing on Tauri |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -354,6 +354,8 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-014.9` | `F-014` | All | `none` (backlog) | Unverified | Unverified | Same code: `src/renderer/src/canvas-toast.ts:7` | — |
 | `AC-014.10` | `F-014` | All | `auto`: `smoke` › "STANDBY: the canvas picked for the viewed event reaches the output without a take" | Yes | Pass (CI + local) | Pass | — |
 | `AC-014.11` | `F-014` | All | `auto`: `smoke` › "the canvas change shows a toast with the real size" | Yes | Pass (CI + local) | Pass | — |
+| `AC-014.12` | `F-014` | All | `auto`: `smoke` › "Custom size starts with empty fields and the focus in Width" | Yes | Pass (CI + local) | Pass | — |
+| `AC-014.13` | `F-014` | All | `auto`: `smoke` › "a valid custom size asks in a pop-up and leaves the focus in the field" | Yes | Pass (CI + local) | Pass | — |
 | `AC-015.1` | `F-015` | All | `none` (backlog) | Unverified | Unverified | Read both: vitest "a deck without fit and audio gives the defaults" (shared code); `src/shared/program.ts:128`; `tauri/crates/program-rs/src/port.rs:306`; reducer tests also run against the Rust core | — |
 | `AC-015.2` | `F-015` | All | `auto`: `smoke` › "live image slide: Fit -> Fill -> Stretch updates the layer data-fit" | Yes | Pass (CI + local) | Pass | — |
 | `AC-015.3` | `F-015` | All | `auto`: `smoke` › "live video slide: Fill sets data-fit="fill" on the video layer, same <video> and take" | Yes | Pass (CI + local) | Pass | — |
@@ -485,7 +487,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-022.6` | `F-022` | All | `auto`: `smoke` › "unsupported file shows an error row" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.7` | `F-022` | All | `auto`: `smoke` › "clicking the error row removes it" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.8` | `F-022` | All | `auto`: `smoke` › "a drop on Key visual does not import a deck" | Yes | Pass (CI + local) | Pass | — |
-| `AC-022.9` | `F-022` | All | `auto`: `smoke` › "inline confirmation "Remove this deck?" (no modal)" | Yes | Pass (CI + local) | Pass | — |
+| `AC-022.9` | `F-022` | All | `auto`: `smoke` › "Remove deck asks in a modal "Remove this deck?"" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.10` | `F-022` | All | `auto`: `smoke` › "Cancel keeps the deck and the output" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.11` | `F-022` | All | `auto`: `smoke` › "Program shows the standby card, no image" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.12` | `F-022` | All | `auto`: `smoke` › "deleted deck folder is removed from disk" | Yes | Pass (CI + local) | Pass | — |
