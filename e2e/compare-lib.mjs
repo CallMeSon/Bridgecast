@@ -1,0 +1,99 @@
+// Shared by the compare-*.mjs tools (Electron against Tauri).
+// Self-check: node e2e/compare-lib.mjs
+import * as assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+/** `--name=value` from the command line. */
+export const arg = (name, fallback = null) =>
+  process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback
+
+export const backends = () => (arg('backend') ? [arg('backend')] : ['electron', 'tauri'])
+
+/** `--out=<dir>`, or a new temporary folder. */
+export function outDir(prefix) {
+  const dir = arg('out') ?? fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+
+/**
+ * Compares two decoded pictures (RGBA). `share` is the part of pixels with a channel more than
+ * `tolerance` apart; `picture` (RGB) is the first one greyed, with those pixels red.
+ */
+export function diffImages(a, b, tolerance = 24) {
+  if (a.width !== b.width || a.height !== b.height) return null
+  const n = a.width * a.height
+  const picture = Buffer.alloc(n * 3)
+  let off = 0
+  for (let i = 0; i < n; i++) {
+    const p = i * 4
+    const d = Math.max(
+      Math.abs(a.data[p] - b.data[p]),
+      Math.abs(a.data[p + 1] - b.data[p + 1]),
+      Math.abs(a.data[p + 2] - b.data[p + 2])
+    )
+    if (d > tolerance) {
+      off++
+      picture.set([255, 0, 0], i * 3)
+    } else {
+      picture.fill((a.data[p] + a.data[p + 1] + a.data[p + 2]) / 6 + 64, i * 3, i * 3 + 3)
+    }
+  }
+  return { share: off / n, picture }
+}
+
+/** The processes of `rows` that descend from `rootPid` (itself included). */
+export function processTree(rows, rootPid) {
+  const root = rows.find((r) => r.pid === rootPid)
+  if (!root) return []
+  const tree = [root]
+  const seen = new Set([rootPid])
+  for (let i = 0; i < tree.length; i++) {
+    for (const r of rows) {
+      // Older than its parent means the parent's pid was reused: not ours.
+      if (r.parent === tree[i].pid && r.created >= tree[i].created && !seen.has(r.pid)) {
+        seen.add(r.pid)
+        tree.push(r)
+      }
+    }
+  }
+  return tree
+}
+
+/** Least-squares growth of `value` per hour over samples `{ seconds, value }`. */
+export function slopePerHour(samples) {
+  const n = samples.length
+  if (n < 2) return 0
+  const mx = samples.reduce((s, p) => s + p.seconds, 0) / n
+  const my = samples.reduce((s, p) => s + p.value, 0) / n
+  const den = samples.reduce((s, p) => s + (p.seconds - mx) ** 2, 0)
+  if (!den) return 0
+  return (samples.reduce((s, p) => s + (p.seconds - mx) * (p.value - my), 0) / den) * 3600
+}
+
+export const table = (head, rows) =>
+  [head, head.map(() => '---'), ...rows].map((r) => `| ${r.join(' | ')} |`).join('\n')
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const img = (px) => ({ width: 2, height: 1, data: Buffer.from(px) })
+  const same = img([10, 10, 10, 255, 20, 20, 20, 255])
+  assert.equal(diffImages(same, same).share, 0)
+  assert.equal(diffImages(same, img([10, 10, 10, 255, 200, 20, 20, 255])).share, 0.5)
+  assert.equal(diffImages(same, { width: 1, height: 1, data: Buffer.alloc(4) }), null)
+  const p = (pid, parent, created) => ({ pid, parent, created })
+  assert.deepEqual(
+    processTree([p(1, 0, 5), p(2, 1, 6), p(3, 2, 7), p(4, 1, 2), p(5, 9, 8)], 1).map((r) => r.pid),
+    [1, 2, 3]
+  )
+  assert.equal(
+    slopePerHour([
+      { seconds: 0, value: 100 },
+      { seconds: 1800, value: 110 }
+    ]),
+    20
+  )
+  console.log('ok - compare-lib self-check')
+}

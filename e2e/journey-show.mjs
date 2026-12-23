@@ -14,6 +14,10 @@
 //
 // On Tauri (`node e2e/driver/run-tauri.mjs journey-show`) the PowerPoint export is simulated,
 // so no PowerPoint runs, and the web page matrix is skipped: it needs a real page.
+//
+// e2e/compare-show.mjs sets JOURNEY_FACTS=<file> to record what each step showed, and
+// JOURNEY_FAKE_PPT=1 to simulate the PowerPoint export on Electron too.
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -30,6 +34,9 @@ const REAL_DIR =
   (process.argv.includes('--real-media') ? 'C:/bridgecast-test-media' : null)
 const real = REAL_DIR !== null
 const TAURI = getBackend() === 'tauri'
+const FACTS = process.env.JOURNEY_FACTS
+const FAKE_PPT = TAURI || process.env.JOURNEY_FAKE_PPT === '1'
+const facts = []
 // Where an output's deck files come from: Tauri serves the `slide` scheme over http.
 const SLIDE = TAURI ? 'http://slide.localhost/' : 'slide://'
 const fixtureDir = path.join(root, 'fixtures/journey')
@@ -74,6 +81,7 @@ const app = await launchApp({
     PPT_WEB_BACKEND: 'electron',
     PPT_SKIP_HOME: '1',
     PPT_SKIP_TOUR: '1',
+    ...(process.env.JOURNEY_FAKE_PPT === '1' ? { PPT_ENGINE_FAKE: '1' } : {}),
     ELECTRON_RENDERER_URL: ''
   }
 })
@@ -83,7 +91,7 @@ let failed = true
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
-  if (TAURI) {
+  if (FAKE_PPT) {
     await app.setFakePptxImport({
       png: path.join(fixtureDir, 'kv.jpg'),
       msg: 'journey: simulated PowerPoint export'
@@ -96,8 +104,22 @@ try {
   const state = async () => (await session()).state
   const tallyText = async () => (await win.getByTestId('tally').textContent()).trim()
   /** A show key: focus leaves any control first (shortcuts are ignored in inputs/buttons). */
+  let keyAt = 0
   const key = async (k) => {
     await win.evaluate(() => document.activeElement?.blur())
+    if (FACTS) {
+      // Time from the key to the frame that shows the first change of the HDMI page's content. Some attribute is
+      // rewritten all the time, so compare the markup, not just "a mutation happened".
+      await app.evalInWindow(
+        HDMI_TITLE,
+        `(() => { window.__obs?.disconnect(); window.__first = 0
+          const before = document.body.innerHTML
+          window.__obs = new MutationObserver(() => { if (document.body.innerHTML === before) return
+            window.__obs.disconnect(); requestAnimationFrame(() => requestAnimationFrame(() => (window.__first = Date.now()))) })
+          window.__obs.observe(document.body, { subtree: true, childList: true, attributes: true }) })()`
+      )
+      keyAt = Date.now()
+    }
     await win.keyboard.press(k)
   }
 
@@ -133,8 +155,11 @@ try {
   {
     const pop = await openPopover('hdmi')
     const select = pop.getByLabel('Target display')
-    await waitForOption(select, (o) => o.value === String(PROBE_ID), 10_000, () =>
-      openPopover('hdmi')
+    await waitForOption(
+      select,
+      (o) => o.value === String(PROBE_ID),
+      10_000,
+      () => openPopover('hdmi')
     )
     await selectOption(select, String(PROBE_ID))
     await pop.getByTestId('hdmi-switch').click()
@@ -145,9 +170,13 @@ try {
   {
     const pop = await openPopover('omt')
     await pop.getByTestId('omt-switch').click()
-    await win.waitForFunction(() => window.api.getOmtStatus().then((s) => s.state === 'running'), null, {
-      timeout: 15_000
-    })
+    await win.waitForFunction(
+      () => window.api.getOmtStatus().then((s) => s.state === 'running'),
+      null,
+      {
+        timeout: 15_000
+      }
+    )
     await win.keyboard.press('Escape')
     check(true, 'journey: OMT sender running')
   }
@@ -191,9 +220,7 @@ try {
       take: s.take,
       cursor: rootEl ? getComputedStyle(rootEl).cursor : null,
       topCursor: top ? getComputedStyle(top).cursor : null,
-      top: media
-        ? { kind: media.tagName.toLowerCase(), src: media.getAttribute('src') }
-        : null,
+      top: media ? { kind: media.tagName.toLowerCase(), src: media.getAttribute('src') } : null,
       controls: controls.map((e) => e.tagName.toLowerCase()),
       operatorUi:
         !!document.querySelector('.app') ||
@@ -226,10 +253,7 @@ try {
   const sameShown = (a, b) =>
     a?.deckId === b?.deckId && a?.index === b?.index && a?.file === b?.file
   const sameProgram = (o, s) =>
-    sameShown(o.shown, s.shown) &&
-    o.black === s.black &&
-    o.kv === s.kv &&
-    o.frozen === s.frozen
+    sameShown(o.shown, s.shown) && o.black === s.black && o.kv === s.kv && o.frozen === s.frozen
 
   /** Waits until the output window reports the operator's Program state. */
   async function waitWindow(title, want, timeout = 10_000) {
@@ -272,6 +296,67 @@ try {
    * black) on both.
    */
   async function verifyStep(name, want = {}) {
+    await checkStep(name, want)
+    if (FACTS) await recordFacts(name)
+  }
+
+  /** What the operator and the audience get after a step; written after every step. */
+  async function recordFacts(name) {
+    const changed = keyAt ? await windowJs(HDMI_TITLE, 'window.__first || 0') : 0
+    const keyToPictureMs = changed ? changed - keyAt : null
+    keyAt = 0
+    const s = await state()
+    const hdmi = await windowState(HDMI_TITLE)
+    const omt = (await app.getOmtDebug())?.frames?.targets?.find((t) => t.id === 'omt')?.last
+    const droppedFrames = await windowJs(
+      HDMI_TITLE,
+      `[...document.querySelectorAll('video')].reduce((n, v) => n + v.getVideoPlaybackQuality().droppedVideoFrames, 0)`
+    )
+    // The level moves: take the highest of a second of readings. A video may start silent (the
+    // owner's is for 6 s), so wait up to 8 s for the first sound.
+    let soundLevel = 0
+    let soundState = null
+    const maxReads = real && hdmi?.top?.kind === 'video' && !s.black ? 80 : 10
+    for (let i = 0; i < maxReads && !(i >= 10 && soundLevel > 0); i++) {
+      const m = await win.evaluate(() => {
+        const el = document.querySelector('[data-testid=audio-meter]')
+        return el && { level: Number(el.getAttribute('aria-valuenow')), state: el.dataset.state }
+      })
+      soundLevel = Math.max(soundLevel, m?.level ?? 0)
+      soundState = m?.state === 'live' ? 'live' : (soundState ?? m?.state ?? null)
+      await sleep(100)
+    }
+    const frame = await HDMI.dumpFrame(GRID)
+    facts.push({
+      step: name,
+      index: s.shown?.index ?? null,
+      file: s.shown?.file ?? null,
+      playback: s.shown?.playback ?? null,
+      black: s.black,
+      kv: s.kv,
+      frozen: s.frozen,
+      tally: await tallyText(),
+      hdmiSize: hdmi ? `${hdmi.window.w}x${hdmi.window.h}` : null,
+      topLayer: hdmi?.top?.kind ?? null,
+      pictureSize: hdmi?.geom ? hdmi.geom.nat.join('x') : null,
+      fit: hdmi?.geom?.objectFit ?? null,
+      omtSize: omt ? `${omt.width}x${omt.height}` : null,
+      keyToPictureMs,
+      droppedFrames,
+      soundLevel,
+      soundState,
+      frameHash: frame
+        ? createHash('sha1')
+            .update(JSON.stringify(frame.px.map((p) => p.map((c) => c >> 4))))
+            .digest('hex')
+            .slice(0, 10)
+        : null,
+      pixels: frame?.px ?? null
+    })
+    fs.writeFileSync(FACTS, JSON.stringify(facts))
+  }
+
+  async function checkStep(name, want = {}) {
     const end = Date.now() + 10_000
     let s = await state()
     while (!matches(s, want)) {
@@ -362,8 +447,7 @@ try {
         (vector &&
           [hdmi, omt].every(
             (st) =>
-              st.top?.kind === 'canvas' ||
-              !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+              st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
           )),
       `${name}: HDMI and OMT show the same layer (${JSON.stringify(hdmi.top)} = ${JSON.stringify(omt.top)})`
     )
@@ -447,7 +531,8 @@ try {
       // A finished import with a message is a warning (missing fonts), not a failure:
       // the deck is there. Anything else is fatal.
       const fatal = rows.filter((r) => r.meta !== 'Imported, check the fonts')
-      if (fatal.length) throw new Error(`ASSERT: an import failed: ${fatal.map((r) => r.text).join(' | ')}`)
+      if (fatal.length)
+        throw new Error(`ASSERT: an import failed: ${fatal.map((r) => r.text).join(' | ')}`)
       list = await win.evaluate((id) => window.api.listDecks(id), eventId)
       if (list.length === 4 && list.every((d) => d.slides.length > 0)) {
         if (rows.length) console.log(`  (import warning: ${rows.map((r) => r.meta).join(', ')})`)
@@ -486,7 +571,11 @@ try {
   // decks are put in a known order so each D jump is predictable: PPT, PDF, video, image.
   await win.evaluate(([e, d]) => window.api.setDeckPlayback(e, d, 'images'), [eventId, ppt.id])
   await win.evaluate(
-    ([e, ids]) => window.api.reorderDecks(e, ids.map((deck) => ({ deck }))),
+    ([e, ids]) =>
+      window.api.reorderDecks(
+        e,
+        ids.map((deck) => ({ deck }))
+      ),
     [eventId, [ppt.id, pdf.id, video.id, image.id]]
   )
   {
@@ -521,12 +610,18 @@ try {
     await win.locator(`.deck[data-deck-id="${pdf.id}"]`).click()
     await win.waitForFunction(
       ([id, i]) =>
-        window.api.getSession().then((x) => x.state.shown?.deckId === id && x.state.shown?.index === i),
+        window.api
+          .getSession()
+          .then((x) => x.state.shown?.deckId === id && x.state.shown?.index === i),
       [pdf.id, 0]
     )
   }
   await key('ArrowRight')
-  await verifyStep('journey: Next takes the next slide', { deckId: nav.id, index: 1, tally: 'LIVE' })
+  await verifyStep('journey: Next takes the next slide', {
+    deckId: nav.id,
+    index: 1,
+    tally: 'LIVE'
+  })
   await key('ArrowLeft')
   await verifyStep('journey: Prev returns to the first slide', {
     deckId: nav.id,
@@ -544,8 +639,8 @@ try {
     tally: 'FROZEN'
   })
   await key('ArrowRight')
-  await win.waitForFunction(
-    () => /^02 \//.test(document.querySelector('[data-testid=pos]')?.textContent ?? '')
+  await win.waitForFunction(() =>
+    /^02 \//.test(document.querySelector('[data-testid=pos]')?.textContent ?? '')
   )
   await sleep(800) // time for a wrong frame to land
   const previewFrame = await HDMI.dumpFrame(GRID)
@@ -622,7 +717,10 @@ try {
     const st1 = await state()
     check(st1.take === st0.take, 'journey: Black off does not retake the video slide')
     check(
-      !!st0.media && !!st1.media && st1.media.since === st0.media.since && st1.media.seek === st0.media.seek,
+      !!st0.media &&
+        !!st1.media &&
+        st1.media.since === st0.media.since &&
+        st1.media.seek === st0.media.seek,
       'journey: Black off does not restart the video clock'
     )
     // The layer is rebuilt after Black, so it starts before the clock catches it up: wait for
@@ -738,9 +836,11 @@ try {
     const at = `${c.w.toFixed(0)}x${c.h.toFixed(0)} in ${stage.w.toFixed(0)}x${stage.h.toFixed(0)}`
     if (mode === 'fit') {
       if (g.objectFit !== 'contain') return `object-fit ${g.objectFit}`
-      if (same) return near(c.w, stage.w) && near(c.h, stage.h) ? null : `not the whole canvas (${at})`
+      if (same)
+        return near(c.w, stage.w) && near(c.h, stage.h) ? null : `not the whole canvas (${at})`
       const pillarbox = stageA > natA
-      if (pillarbox) return near(c.h, stage.h) && c.w < stage.w - 1 ? null : `not pillarboxed (${at})`
+      if (pillarbox)
+        return near(c.h, stage.h) && c.w < stage.w - 1 ? null : `not pillarboxed (${at})`
       return near(c.w, stage.w) && c.h < stage.h - 1 ? null : `not letterboxed (${at})`
     }
     if (mode === 'fill') {
@@ -792,9 +892,19 @@ try {
       if (Date.now() > end) {
         throw new Error(
           `ASSERT: matrix: ${want} ${mode}: outputs not settled (wanted aspect ${wantAspect}, HDMI ${JSON.stringify(
-            h?.geom && { canvas: h.geom.canvas, fit: h.geom.objectFit, nat: h.geom.nat, top: h.top?.kind }
+            h?.geom && {
+              canvas: h.geom.canvas,
+              fit: h.geom.objectFit,
+              nat: h.geom.nat,
+              top: h.top?.kind
+            }
           )}, OMT ${JSON.stringify(
-            o?.geom && { canvas: o.geom.canvas, fit: o.geom.objectFit, nat: o.geom.nat, top: o.top?.kind }
+            o?.geom && {
+              canvas: o.geom.canvas,
+              fit: o.geom.objectFit,
+              nat: o.geom.nat,
+              top: o.top?.kind
+            }
           )})`
         )
       }
@@ -874,7 +984,9 @@ try {
   await win.locator(`.deck[data-deck-id="${video.id}"]`).click()
   await win.waitForFunction(
     ([id, i]) =>
-      window.api.getSession().then((s) => s.state.shown?.deckId === id && s.state.shown?.index === i),
+      window.api
+        .getSession()
+        .then((s) => s.state.shown?.deckId === id && s.state.shown?.index === i),
     [video.id, 0]
   )
   for (const c of [ALL_CANVASES[1], ALL_CANVASES[0]]) {
@@ -1035,7 +1147,10 @@ try {
           }
           check(st?.status === 'ready', `matrix: ${want} the web page is ready (${st?.status})`)
         }
-        await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), webDeck.id)
+        await win.evaluate(
+          (id) => window.api.dispatch({ type: 'selectDeck', deckId: id }),
+          webDeck.id
+        )
         await win.waitForFunction(
           (id) =>
             window.api.getSession().then((s) => s.state.shown?.deckId === id && !s.state.webHold),

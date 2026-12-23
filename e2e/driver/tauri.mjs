@@ -11,7 +11,7 @@
 //   per test process only (and ppt.rs strips it before spawning child WebView2 helpers), while the
 //   localhost control server is compiled only under Cargo's opt-in `e2e` feature.
 import { guardScreen, NO_KEYBOARD_TOOLTIPS, suppressTooltips } from './screen-guard.mjs'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import * as crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs'
@@ -98,6 +98,16 @@ export async function launchTauriDriver(options = {}) {
 
   const browserArgs = [`--remote-debugging-port=${cdpPort}`]
   if (quiet) browserArgs.push('--mute-audio', NO_KEYBOARD_TOOLTIPS)
+
+  // GitHub's Windows runners run elevated, and an elevated WebView2 ignores the environment
+  // variable below: only the machine policy reaches it. CI only (the runner is thrown away).
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    execFileSync('reg', [
+      'add',
+      'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments',
+      ...['/v', path.basename(bin), '/t', 'REG_SZ', '/d', browserArgs.join(' '), '/f']
+    ])
+  }
 
   const childEnv = {
     ...process.env,
