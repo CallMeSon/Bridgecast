@@ -143,7 +143,7 @@
   - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache (given up when another page is asked for), and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
   - AC-026.7 Given a PDF or any other non-PowerPoint deck, Native is never offered: only pptx decks can play native, and PDF is never Native. [none]
   - AC-026.8 Given a vector PDF page that cannot be drawn, the previous picture stays until the fallback PNG has decoded; if that PNG also fails, the previous picture stays and the operator is alerted. [auto: native › "broken PDF page with broken poster keeps the previous picture (no black frame)"]
-  - AC-026.9 Given any still deck, each window showing Program keeps decoded ahead the slide on air, three in the direction of travel, one behind and the first slide of the next and previous deck (at most 64 megapixels, about 256 MB per window). [none]
+  - AC-026.9 Given any still deck, each window showing Program keeps decoded ahead the slide on air, three in the direction of travel, one behind and the first slide of the next and previous deck (at most 32 megapixels, about 128 MB per window). [none]
 - Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
 - Tests:
   - src/renderer/src/warm.test.ts

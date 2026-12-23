@@ -4,8 +4,37 @@ import { slideUrl } from '../../shared/ipc'
 import type { DeckMeta } from '../../shared/types'
 import { posterWithVersion } from './stream'
 
-/** Decoded pictures one window holds ahead: 64 Mpx is about 256 MB (31 slides of 1920x1080). */
-export const WARM_PIXELS = 64_000_000
+/**
+ * Decoded pictures one window holds ahead: 32 Mpx is about 128 MB, so console, HDMI and network
+ * output together stay under 400 MB. 15 slides of 1920x1080, or 3 of 3840x2160.
+ */
+const WARM_PIXELS = 32_000_000
+
+interface Picture {
+  naturalWidth: number
+  naturalHeight: number
+  decode(): Promise<void>
+}
+
+/** Decodes `urls` in order until the budget is full; null when `live` turns false on the way. */
+export async function decodeWithin<T extends Picture>(
+  urls: readonly string[],
+  picture: (url: string) => T,
+  live: () => boolean
+): Promise<Map<string, T> | null> {
+  const keep = new Map<string, T>()
+  let pixels = 0
+  for (const url of urls) {
+    const img = picture(url)
+    // A picture that will not decode is reported by the layer that shows it.
+    await img.decode().catch(() => undefined)
+    if (!live()) return null
+    pixels += img.naturalWidth * img.naturalHeight
+    if (pixels > WARM_PIXELS) break
+    keep.set(url, img)
+  }
+  return keep
+}
 
 /**
  * The slide PNGs to decode ahead, most urgent first: the current one, three in the direction of
@@ -72,26 +101,21 @@ export function useWarmSlides(
     const step = l.deckId === deckId && index !== l.index ? (index > l.index ? 1 : -1) : l.step
     last.current = { deckId, index, step }
     let live = true
-    void (async () => {
-      const keep = new Map<string, HTMLImageElement>()
-      let pixels = 0
-      for (const s of warmList(decks, deckId, index, step)) {
-        const url = posterWithVersion(slideUrl(s.deckId, s.file), versions.current(s.deckId))
-        let img = held.current.get(url)
-        if (!img) {
-          img = new Image()
-          img.src = url
-          held.current.set(url, img)
-        }
-        // A picture that will not decode is reported by the layer that shows it.
-        await img.decode().catch(() => undefined)
-        if (!live) return
-        pixels += img.naturalWidth * img.naturalHeight
-        if (pixels > WARM_PIXELS) break
-        keep.set(url, img)
+    const urls = warmList(decks, deckId, index, step).map((s) =>
+      posterWithVersion(slideUrl(s.deckId, s.file), versions.current(s.deckId))
+    )
+    const picture = (url: string): HTMLImageElement => {
+      let img = held.current.get(url)
+      if (!img) {
+        img = new Image()
+        img.src = url
+        held.current.set(url, img)
       }
-      held.current = keep
-    })()
+      return img
+    }
+    void decodeWithin(urls, picture, () => live).then((keep) => {
+      if (keep) held.current = keep
+    })
     return () => {
       live = false
     }
