@@ -39,7 +39,7 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 29 | #188 | `fix/ppt-back-automatic` | `chore/tauri-0.1.2` |
 | 30 | #193 | `fix/slide-latency` | `chore/tauri-0.1.2` |
 | 31 | #194 | `fix/review-2` | `chore/tauri-0.1.2` |
-| 32 | — | `chore/tauri-0.1.3` | `fix/slide-latency`, with #188 and #194 merged in |
+| 32 | #201 | `chore/tauri-0.1.3` | `fix/slide-latency`, with #188 and #194 merged in |
 
 #180 to #184 fix the findings of the independent review of the Tauri app (F1 to F14). The installer in `REVIEW.md` is built from `chore/tauri-0.1.3`, which holds all of the above.
 
