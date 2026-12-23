@@ -246,25 +246,16 @@ export function MenuItem({
 export interface MenuChoice {
   value: string
   label: string
-  title?: string
-  disabled?: boolean
-  /** Extra attributes of the row (`data-layout`, `data-panel`). */
-  data?: Record<`data-${string}`, string>
 }
 
-/**
- * A named group of choices: one chosen (radio items) or any number (checkbox items). A press
- * closes the menu.
- */
+/** A named group of choices, one chosen (radio items). A press closes the menu. */
 export function MenuChoices({
   heading,
-  mode = 'single',
   chosen,
   choices,
   onChoose
 }: {
   heading: string
-  mode?: 'single' | 'multiple'
   chosen: readonly string[]
   choices: readonly MenuChoice[]
   onChoose(value: string): void
@@ -272,7 +263,7 @@ export function MenuChoices({
   return (
     <Dropdown.Section
       aria-label={heading}
-      selectionMode={mode}
+      selectionMode="single"
       selectedKeys={chosen.map((v) => `${heading}:${v}`)}
     >
       <Dropdown.SectionHeader
@@ -288,11 +279,7 @@ export function MenuChoices({
           id={`${heading}:${c.value}`}
           label={c.label}
           textValue={c.label}
-          className={c.disabled ? OFF : undefined}
-          shouldCloseOnSelect={!c.disabled}
-          onAction={c.disabled ? nothing : () => onChoose(c.value)}
-          {...({ ref: marks(c.title, c.disabled) } as object)}
-          {...c.data}
+          onAction={() => onChoose(c.value)}
         />
       ))}
     </Dropdown.Section>
