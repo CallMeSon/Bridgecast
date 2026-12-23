@@ -268,10 +268,16 @@ pub mod win {
             }
             while self.rx.try_recv().is_ok() {}
             let t0 = Instant::now();
-            let frame = match self.pool.TryGetNextFrame() {
+            let mut frame = match self.pool.TryGetNextFrame() {
                 Ok(f) => f,
                 Err(_) => return Ok(None),
             };
+            // The pool gives its oldest picture first. A newer one left in it would stay there: no
+            // notification comes once the window stops changing.
+            while let Ok(newer) = self.pool.TryGetNextFrame() {
+                let _ = frame.Close();
+                frame = newer;
+            }
             let surface = frame
                 .Surface()
                 .map_err(|e| format!("frame.Surface failed: {e}"))?;
