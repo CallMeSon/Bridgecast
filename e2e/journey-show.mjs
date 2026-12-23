@@ -735,6 +735,9 @@ try {
   // Every non-web deck in Fit, Fill and Stretch on every canvas (the default up to the
   // limits), then a web page on every canvas: its viewport, the captured frame sizes and
   // a CSS media query layout that switches at 2000 px.
+  // Skipped when recording facts: it records none, and its 4K and 8K canvases take gigabytes.
+  // (The block is not indented, to keep the diff small.)
+  if (!FACTS) {
   await win.evaluate(() => window.api.setNetworkContentOnly(false))
   const ALL_CANVASES = [
     { width: 1920, height: 1080 },
@@ -1183,6 +1186,7 @@ try {
       server.close()
       server.closeAllConnections?.()
     }
+  }
   }
 
   // --- Off air ---
