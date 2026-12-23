@@ -137,6 +137,8 @@ struct Published {
 enum Msg {
     Sync,
     Engine(EngineEvent),
+    /// Answered once every message before it is handled.
+    Drain(Sender<()>),
     OpenDone {
         deck_id: String,
         entry: u64,
@@ -315,6 +317,19 @@ impl Core {
         });
         rx.recv_timeout(self.timing.hang)
             .unwrap_or_else(|_| Err("engine call timed out".into()))
+    }
+
+    /// An engine move from the drive thread. Its reports are sent before its reply but queue for
+    /// the manager thread, so they are waited for: the position read next is the current one.
+    fn move_call(
+        &self,
+        f: impl FnOnce() -> Result<(), String> + Send + 'static,
+    ) -> Result<(), String> {
+        self.call(f)?;
+        let (tx, rx) = mpsc::channel();
+        let _ = self.tx.send(Msg::Drain(tx));
+        let _ = rx.recv_timeout(self.timing.hang);
+        Ok(())
     }
 
     fn notify_status(&self) {
@@ -884,28 +899,37 @@ impl Core {
             }
             return Ok(());
         }
-        let s = session.clone();
-        self.call(move || s.goto(to.0))?;
-        // Build the slide up to the wanted step; the engine position still wins afterwards.
-        let mut i = 0;
-        while i < to.1 && i < clicks(to.0) {
-            if epoch != self.epoch() {
-                return Ok(());
-            }
+        // Hold the reports while moving: this move's own name its target and would replace a
+        // press made meanwhile.
+        self.set_settling(deck_id, eid, true);
+        let moved = (|| -> Result<(), String> {
             let s = session.clone();
-            self.call(move || s.next())?;
-            i += 1;
-        }
-        let settled = self.mutate(|inner| {
-            let e = inner.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
-            if e.settling {
-                e.settling = false;
-                Some(e.pos)
-            } else {
-                None
+            self.move_call(move || s.goto(to.0))?;
+            // Build the slide up to the wanted step; the engine position still wins afterwards.
+            let mut i = 0;
+            while i < to.1 && i < clicks(to.0) {
+                if epoch != self.epoch() {
+                    break;
+                }
+                let s = session.clone();
+                self.move_call(move || s.next())?;
+                i += 1;
             }
+            Ok(())
+        })();
+        if moved.is_err() {
+            self.set_settling(deck_id, eid, settling);
+            return moved;
+        }
+        // A newer target has its own drive job queued, which moves on from here.
+        let newer = shown_of(&self.deps.snapshot().program)
+            .is_some_and(|(id, index, step, _)| id == deck_id && (index, step) != to);
+        let pos = self.mutate(|inner| {
+            let e = inner.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
+            e.settling = false;
+            e.pos
         });
-        if let Some(Some((i, s))) = settled {
+        if !newer && let Some((i, s)) = pos {
             self.on_position(deck_id, i, s);
         }
         Ok(())
@@ -1128,6 +1152,9 @@ fn handle(core: &Arc<Core>, msg: Msg) {
     match msg {
         Msg::Sync => core.sync(),
         Msg::Engine(ev) => core.on_engine_event(ev),
+        Msg::Drain(done) => {
+            let _ = done.send(());
+        }
         Msg::OpenDone {
             deck_id,
             entry,
@@ -1433,6 +1460,33 @@ mod tests {
         wait("fallback", || r.app.shown()["playback"] == "images");
         wait("native again", || r.app.shown()["playback"] == "native");
         assert!(r.engine.opens().iter().filter(|o| o.0 == "a").count() >= 2);
+    }
+
+    fn label(r: &Rig) -> (Value, Value) {
+        let s = r.app.shown();
+        (s["index"].clone(), s["step"].clone())
+    }
+
+    /// The report of the move under way names the target before the press: it must not undo it.
+    #[test]
+    fn a_press_while_the_engine_is_still_moving_is_not_undone() {
+        let r = rig();
+        r.engine.slow_moves(60);
+        r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        // the resumed take is being built up (goto, next, next)
+        wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
+        r.app.go(json!({ "type": "goto", "index": 2 }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(2), json!(0)), "jump during the build-up");
+
+        r.app.go(json!({ "type": "goto", "index": 0 }));
+        settle(&r);
+        r.app.go(json!({ "type": "goto", "index": 2 }));
+        wait("jumping", || r.engine.calls().last().is_some_and(|c| c == "goto:a:2"));
+        r.app.go(json!({ "type": "next" }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(2), json!(1)), "Next during a jump");
+        assert_eq!(r.engine.calls().last().map(String::as_str), Some("next:a"));
     }
 
     #[test]

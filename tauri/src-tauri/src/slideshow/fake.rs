@@ -23,6 +23,7 @@ struct Inner {
     crashed: bool,
     ready_delay_ms: u64,
     move_delay_ms: u64,
+    slow_move_ms: u64,
     shutdown_hangs: bool,
     clicks_override: HashMap<String, Vec<i64>>,
     live: HashSet<String>,
@@ -119,6 +120,11 @@ impl FakeEngine {
         self.shared.with(|i| i.move_delay_ms = ms);
     }
 
+    /// A move takes this long; its report still precedes the reply, like `ppt-bridge`.
+    pub fn slow_moves(&self, ms: u64) {
+        self.shared.with(|i| i.slow_move_ms = ms);
+    }
+
     /// `(deckId, file, width, height)` of every open so far.
     pub fn opens(&self) -> Vec<(String, String, Size)> {
         self.shared.with(|i| i.opens.clone())
@@ -209,7 +215,7 @@ impl FakeSession {
     }
 
     fn move_wait(&self) {
-        let ms = self.shared.with(|i| i.move_delay_ms);
+        let ms = self.shared.with(|i| i.move_delay_ms.max(i.slow_move_ms));
         if ms > 0 {
             std::thread::sleep(Duration::from_millis(ms));
         }
