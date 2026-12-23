@@ -58,6 +58,9 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         shell: bash
+        # The runner has no PowerPoint; only journey-show reads this.
+        env:
+          JOURNEY_FAKE_PPT: '1'
         run: |
           failed=0
           for s in settings network popout dock layouts layout journey-show mixer; do
