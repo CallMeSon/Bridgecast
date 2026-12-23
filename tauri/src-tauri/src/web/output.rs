@@ -218,6 +218,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
             on_fallback: Box::new(|m| eprintln!("[web] {m}")),
             ping: Duration::from_millis(1000),
             max_failures: 3,
+            healthy_after: Duration::from_secs(300),
             start_failure: HELPER_START_FAILED,
         });
         (sup, Some(frames))

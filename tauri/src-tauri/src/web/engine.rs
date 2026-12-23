@@ -81,6 +81,8 @@ pub enum PageEvent {
     },
     /// The page stopped (renderer crash).
     Crashed(String),
+    /// The helper will not be restarted any more: every page stopped, with this text.
+    GaveUp(&'static str),
     /// The page did not answer for a while.
     Hung(String),
     /// The helper is gone: every page stopped.
