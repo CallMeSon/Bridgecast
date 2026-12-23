@@ -14,7 +14,7 @@ pub mod win {
     };
     use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
     use windows::Graphics::DirectX::DirectXPixelFormat;
-    use windows::Win32::Foundation::{HMODULE, HWND};
+    use windows::Win32::Foundation::{HMODULE, HWND, RECT};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
     use windows::Win32::Graphics::Direct3D11::{
         D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_MAP_READ,
@@ -25,14 +25,17 @@ pub mod win {
         DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DwmSetWindowAttribute,
     };
     use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+    use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
     use windows::Win32::System::WinRT::Direct3D11::{
         CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
     };
     use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
     use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
+    use windows::Win32::UI::Shell::{ITaskbarList, TaskbarList};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SetWindowLongPtrW, SetWindowPos, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        GWL_EXSTYLE, GetWindowLongPtrW, GetWindowRect, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
+        SWP_NOSIZE, SetWindowLongPtrW, SetWindowPos, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     };
     use windows::core::Interface;
     /// Marks an off-screen output window non-activating and taskbar-free so it never steals focus.
@@ -109,6 +112,36 @@ pub mod win {
         }
     }
 
+    /// Older Windows (seen on builds 20348 and 26100, not on 26200) refuses to capture a window
+    /// that `ITaskbarList::DeleteTab` took off the taskbar, and one with `WS_EX_NOACTIVATE` or
+    /// `WS_EX_TOOLWINDOW` but without `WS_EX_APPWINDOW`. Every window we capture is one of these.
+    /// The caller takes the taskbar button away again once the capture runs, which it survives.
+    fn allow_capture(hwnd: HWND) {
+        // SAFETY: Valid window HWND; it may belong to one of our helper processes.
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_APPWINDOW.0 as isize));
+        }
+        set_taskbar_button(hwnd, true);
+    }
+
+    fn set_taskbar_button(hwnd: HWND, on: bool) {
+        // SAFETY: COM is initialized on this thread by `WgcSession::start`; valid window HWND.
+        let done = unsafe {
+            CoCreateInstance::<_, ITaskbarList>(&TaskbarList, None, CLSCTX_ALL).and_then(|list| {
+                list.HrInit()?;
+                if on {
+                    list.AddTab(hwnd)
+                } else {
+                    list.DeleteTab(hwnd)
+                }
+            })
+        };
+        if let Err(e) = done {
+            eprintln!("[capture] taskbar button {on}: {e}");
+        }
+    }
+
     pub struct WgcSession {
         device: ID3D11Device,
         context: ID3D11DeviceContext,
@@ -159,13 +192,28 @@ pub mod win {
             let interop = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()
                 .map_err(|e| format!("IGraphicsCaptureItemInterop factory failed: {e}"))?;
             let hwnd = HWND(hwnd_raw as *mut c_void);
+            let mut refused = false;
             // SAFETY: Valid window HWND.
             let item: GraphicsCaptureItem = unsafe {
                 interop
                     .CreateForWindow(hwnd)
+                    .or_else(|_| {
+                        refused = true;
+                        allow_capture(hwnd);
+                        interop.CreateForWindow(hwnd)
+                    })
                     .map_err(|e| format!("CreateForWindow({hwnd_raw}) failed: {e}"))?
             };
-            let size = item.Size().map_err(|e| format!("item.Size failed: {e}"))?;
+            let mut size = item.Size().map_err(|e| format!("item.Size failed: {e}"))?;
+            if size.Width <= 0 || size.Height <= 0 {
+                // Windows build 20348 gives no size for a window that is off every display.
+                let mut r = RECT::default();
+                // SAFETY: Valid window HWND and out pointer.
+                unsafe { GetWindowRect(hwnd, &mut r) }
+                    .map_err(|e| format!("GetWindowRect failed: {e}"))?;
+                size.Width = r.right - r.left;
+                size.Height = r.bottom - r.top;
+            }
             if size.Width <= 0 || size.Height <= 0 {
                 return Err(format!("invalid capture size {}x{}", size.Width, size.Height));
             }
@@ -193,6 +241,9 @@ pub mod win {
             session
                 .StartCapture()
                 .map_err(|e| format!("StartCapture failed: {e}"))?;
+            if refused {
+                set_taskbar_button(hwnd, false);
+            }
 
             Ok(Self {
                 device,
