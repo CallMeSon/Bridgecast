@@ -133,12 +133,9 @@ impl WebDeps for RealDeps {
     /// Left of every display, so the mouse pointer can never be inside the page window (Windows
     /// capture paints the pointer into the frame).
     fn park(&self, width: i64) -> (i64, i64) {
-        let displays: Vec<(i64, i64)> = self
-            .app
-            .available_monitors()
-            .unwrap_or_default()
+        let displays: Vec<(i64, i64)> = crate::screen::monitors()
             .iter()
-            .map(|m| (i64::from(m.position().x), i64::from(m.position().y)))
+            .map(|m| (i64::from(m.x), i64::from(m.y)))
             .collect();
         crate::slideshow::output::park_at(&displays, width)
     }

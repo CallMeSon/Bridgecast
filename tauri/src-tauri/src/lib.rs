@@ -912,17 +912,17 @@ fn settings_get(st: State<'_, ManagedState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn clicker_status(clicker: State<'_, clicker::ClickerHandle>) -> Value {
+async fn clicker_status(clicker: State<'_, clicker::ClickerHandle>) -> Result<Value, String> {
     let status = clicker.status();
-    if status.is_null() {
+    Ok(if status.is_null() {
         clicker.sync_wait()
     } else {
         status
-    }
+    })
 }
 
 #[tauri::command]
-fn clicker_set(
+async fn clicker_set(
     st: State<'_, ManagedState>,
     clicker: State<'_, clicker::ClickerHandle>,
     on: bool,
@@ -936,7 +936,7 @@ fn clicker_set(
 }
 
 #[tauri::command]
-fn clicker_set_keys(
+async fn clicker_set_keys(
     st: State<'_, ManagedState>,
     clicker: State<'_, clicker::ClickerHandle>,
     keys: Value,
@@ -2194,7 +2194,7 @@ pub fn run() {
                 screen::remember(main_win.label(), h.0 as isize);
             }
             if quiet_operator {
-                let shift = hdmi::quiet_shift_x(&park::monitor_rects(&main_win), 4096);
+                let shift = hdmi::quiet_shift_x(&park::monitor_rects(), 4096);
                 park::show_off_screen(&main_win, tauri::PhysicalPosition::new(shift as i32, 0))?;
                 #[cfg(windows)]
                 if let Ok(h) = main_win.hwnd() {

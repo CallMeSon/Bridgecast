@@ -368,7 +368,7 @@ impl StageHost for AppHost {
             program: st.program.clone(),
             live_show,
             output,
-            parked: parked_show(&self.app, canvas),
+            parked: parked_show(canvas),
         })
     }
 
