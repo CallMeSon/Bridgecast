@@ -391,8 +391,8 @@ export function SlideLayers({
    * Puts the video's still under it and reveals the layer: an <img> already decoded, so it paints
    * with the reveal (the element's own `poster` may come later than the old slide goes).
    */
-  const standIn = (key: number, spec: LayerSpec): void => {
-    const src = stillOf(spec, Date.now())
+  const standIn = (key: number, spec: LayerSpec, now: number): void => {
+    const src = stillOf(spec, now)
     if (!src) return
     const img = document.createElement('img') // main-window-only: adopted by the layer's document
     img.src = src
@@ -428,7 +428,7 @@ export function SlideLayers({
     if (spec)
       standinTimers.current.set(
         key,
-        setTimeout(() => standIn(key, spec), STANDIN_VIDEO_MS)
+        setTimeout(() => standIn(key, spec, Date.now()), STANDIN_VIDEO_MS)
       )
   }
 
