@@ -27,6 +27,22 @@ enum Cmd {
     Invalidate,
 }
 
+/// How long the window may go without a picture before the outputs report an error. The slowest
+/// start seen took 0.33 s, and a refusal is tried again every 0.3 s.
+const NO_PICTURE_LIMIT: Duration = Duration::from_secs(3);
+
+/// Set by a test: the window is refused, as some Windows builds do.
+#[cfg(feature = "e2e")]
+pub static REFUSE_CAPTURE: AtomicBool = AtomicBool::new(false);
+
+fn start_capture(hwnd: isize) -> Result<WgcSession, String> {
+    #[cfg(feature = "e2e")]
+    if REFUSE_CAPTURE.load(Ordering::SeqCst) {
+        return Err("refused by the test".into());
+    }
+    WgcSession::start(hwnd)
+}
+
 type LastFrame = Arc<Mutex<Option<(u32, u32, Arc<Vec<u8>>)>>>;
 
 pub struct TauriNetWindow {
@@ -134,6 +150,8 @@ fn capture_loop(
         let _ = events.send(Event::Window { seq, ev });
     };
     let mut session: Option<WgcSession> = None;
+    // Since when there is no capture that gave a picture; `None` once the outputs know.
+    let mut missing_since = Some(Instant::now());
     let mut dirty = false;
     let mut last_sent = Instant::now() - Duration::from_secs(1);
     while !stop.load(Ordering::SeqCst) {
@@ -142,6 +160,7 @@ fn capture_loop(
                 Ok(Cmd::Resize(w, h)) => {
                     // A WGC frame pool keeps its size: start a new session at the new one.
                     session = None;
+                    missing_since = missing_since.or_else(|| Some(Instant::now()));
                     let _ = win.set_size(PhysicalSize::new(w, h));
                     let _ = win.set_position(PhysicalPosition::new(PARK, PARK));
                     std::thread::sleep(Duration::from_millis(150));
@@ -154,8 +173,16 @@ fn capture_loop(
                 Err(TryRecvError::Disconnected) => return,
             }
         }
+        #[cfg(feature = "e2e")]
+        if REFUSE_CAPTURE.load(Ordering::SeqCst) && session.take().is_some() {
+            missing_since = Some(Instant::now());
+        }
+        if missing_since.is_some_and(|t| t.elapsed() >= NO_PICTURE_LIMIT) {
+            missing_since = None;
+            send(WinEvent::CaptureFailed);
+        }
         if session.is_none() {
-            match WgcSession::start(hwnd) {
+            match start_capture(hwnd) {
                 Ok(s) => session = Some(s),
                 Err(e) => {
                     eprintln!("[net] window capture could not start: {e}");
@@ -171,12 +198,14 @@ fn capture_loop(
                 if let Ok(mut l) = last.lock() {
                     *l = Some((w as u32, h as u32, Arc::new(bgra)));
                 }
+                missing_since = None;
                 dirty = true;
             }
             Ok(None) => {}
             Err(e) => {
                 eprintln!("[net] window capture failed, restarting it: {e}");
                 session = None;
+                missing_since = Some(Instant::now());
                 std::thread::sleep(Duration::from_millis(300));
             }
         }

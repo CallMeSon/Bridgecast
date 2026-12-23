@@ -44,6 +44,7 @@ export const MOVED_SUITES = [
   'tauri-stream',
   'tauri-busy',
   'tauri-copy',
+  'tauri-capture-error',
   'soak'
 ]
 

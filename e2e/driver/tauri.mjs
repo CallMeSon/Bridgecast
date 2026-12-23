@@ -543,6 +543,11 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/web-frame', { deckId })
     },
 
+    /** Refuses every capture of the network window until it is called with false. */
+    async refuseCapture(refuse) {
+      await ctrlJson('POST', '/e2e/refuse-capture', { refuse })
+    },
+
     async getNetDebug() {
       return ctrlJson('GET', '/e2e/net')
     },

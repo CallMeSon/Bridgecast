@@ -53,6 +53,8 @@ pub enum WinEvent {
     Ready,
     /// The renderer process stopped.
     Gone,
+    /// The window could not be captured for `window::NO_PICTURE_LIMIT`; it keeps trying.
+    CaptureFailed,
     /// A warning the renderer reports (untrusted payload): only `no-sound` is accepted.
     Warning(String),
     /// One block of 48 kHz planar stereo (left samples, then right samples).
@@ -889,6 +891,7 @@ impl NetController {
                 self.destroy_window();
                 self.win_timer = Some(self.set_timer(TimerKind::WinRestart, self.restart_delay));
             }
+            WinEvent::CaptureFailed => {}
             WinEvent::Warning(w) => {
                 if w != "no-sound" || !self.active {
                     return;
@@ -1404,5 +1407,124 @@ mod tests {
         assert_eq!(c.st[&NetId::Omt].warning.as_deref(), Some("no-sound"));
         c.destroy_window();
         assert_eq!(c.st[&NetId::Omt].warning, None);
+    }
+
+    /// A controller with its outputs on, whose worker says that every sender runs.
+    fn sending(s: NetSettings, log: &Arc<Log>) -> NetController {
+        let mut c = ctrl(s.clone(), log);
+        c.apply(s);
+        worker_runs(&mut c);
+        c
+    }
+
+    fn worker_runs(c: &mut NetController) {
+        let generation = c.worker_gen;
+        for id in c.enabled_ids() {
+            c.on_worker_message(
+                generation,
+                WorkerOut::Status(
+                    id,
+                    StatusPatch {
+                        state: Some(State::Running),
+                        ..Default::default()
+                    },
+                ),
+            );
+        }
+    }
+
+    fn picture(c: &mut NetController, level: u8) {
+        let seq = c.win_seq;
+        c.on_window(seq, WinEvent::Ready);
+        c.on_window(
+            seq,
+            WinEvent::Paint {
+                width: 4,
+                height: 2,
+                data: Arc::new(vec![level; 4 * 2 * 4]),
+            },
+        );
+    }
+
+    fn capture_fails(c: &mut NetController) {
+        let seq = c.win_seq;
+        c.on_window(seq, WinEvent::CaptureFailed);
+    }
+
+    fn shown(c: &NetController, id: NetId) -> (State, Option<&str>) {
+        (c.st[&id].state, c.st[&id].message.as_deref())
+    }
+
+    #[test]
+    fn an_output_runs_only_once_a_picture_was_captured() {
+        let log = Arc::new(Log::default());
+        let mut c = sending(settings(true, true), &log);
+        for id in NetId::ALL {
+            assert_eq!(shown(&c, id), (State::Starting, None));
+        }
+        picture(&mut c, 0); // Black on air is a picture too
+        for id in NetId::ALL {
+            assert_eq!(shown(&c, id), (State::Running, None));
+        }
+    }
+
+    #[test]
+    fn a_capture_that_never_starts_is_an_error_of_both_outputs() {
+        let log = Arc::new(Log::default());
+        let mut c = sending(settings(true, true), &log);
+        capture_fails(&mut c);
+        let omt = "OMT could not start: Windows refused to capture the output. Turn OMT off and on.";
+        let ndi = "NDI could not start: Windows refused to capture the output. Turn NDI off and on.";
+        assert_eq!(shown(&c, NetId::Omt), (State::Error, Some(omt)));
+        assert_eq!(shown(&c, NetId::Ndi), (State::Error, Some(ndi)));
+        assert!(c.win.is_some(), "the window stays and keeps trying");
+        picture(&mut c, 9);
+        assert_eq!(shown(&c, NetId::Omt), (State::Running, None));
+    }
+
+    #[test]
+    fn a_capture_that_ends_in_the_show_is_an_error_and_sends_no_black() {
+        let log = Arc::new(Log::default());
+        let mut c = sending(settings(true, false), &log);
+        picture(&mut c, 9);
+        let before = posts(&log);
+        capture_fails(&mut c);
+        let text = "OMT stopped: Windows refused to capture the output. Turn OMT off and on.";
+        assert_eq!(shown(&c, NetId::Omt), (State::Error, Some(text)));
+        assert_eq!(shown(&c, NetId::Ndi), (State::Off, None));
+        assert_eq!(posts(&log), before, "the worker repeats its last frame");
+        picture(&mut c, 9);
+        assert_eq!(shown(&c, NetId::Omt), (State::Running, None));
+    }
+
+    #[test]
+    fn turning_an_output_off_and_on_clears_its_capture_error() {
+        let log = Arc::new(Log::default());
+        let mut c = sending(settings(true, false), &log);
+        capture_fails(&mut c);
+        c.apply(settings(false, false));
+        c.apply(settings(true, false));
+        worker_runs(&mut c);
+        assert_eq!(shown(&c, NetId::Omt), (State::Starting, None));
+    }
+
+    #[test]
+    fn turning_one_output_off_and_on_tries_a_new_window_and_sends_no_black() {
+        let log = Arc::new(Log::default());
+        let mut c = sending(settings(true, true), &log);
+        picture(&mut c, 9);
+        capture_fails(&mut c);
+        c.apply(settings(true, false));
+        let before = posts(&log);
+        c.apply(settings(true, true));
+        worker_runs(&mut c);
+        assert_eq!(log.windows.load(Ordering::SeqCst), 2);
+        assert_eq!(shown(&c, NetId::Omt).0, State::Error);
+        assert_eq!(shown(&c, NetId::Ndi), (State::Starting, None));
+        let sent = posts(&log)[before.len()..].to_vec();
+        assert_eq!(sent, vec!["targets:2"]);
+        picture(&mut c, 9);
+        assert_eq!(shown(&c, NetId::Omt).0, State::Running);
+        assert_eq!(shown(&c, NetId::Ndi).0, State::Running);
     }
 }
