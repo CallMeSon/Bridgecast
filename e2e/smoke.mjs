@@ -2908,7 +2908,13 @@ async function canvasAndLevelsChecks(win, tally) {
   )
   await width.press('Enter')
   await waitOut(OUT_CANVAS, '1600x1000', 'Enter applies the custom size')
-  check((await width.inputValue()) === '1600', 'Enter does the same as Change canvas')
+  // The output can hold the size before this window has it.
+  await win.waitForFunction(
+    () => document.querySelector('[data-testid=canvas-width]')?.value === '1600',
+    null,
+    { timeout: 4000 }
+  )
+  check(true, 'Enter does the same as Change canvas')
   await win.keyboard.press('Escape')
   await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
   // Header Canvas chip on a new 1920x1080 event at STANDBY: picking 4K updates Program and

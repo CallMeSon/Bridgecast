@@ -14,6 +14,7 @@ function hooks(render: () => Promise<HTMLCanvasElement>): {
   render: () => Promise<HTMLCanvasElement>
   onDrawn: Mock
   onFailed: Mock
+  onSlow: Mock
   onReady: Mock
   log: Mock
 } {
@@ -21,6 +22,7 @@ function hooks(render: () => Promise<HTMLCanvasElement>): {
     render,
     onDrawn: vi.fn(),
     onFailed: vi.fn(),
+    onSlow: vi.fn(),
     onReady: vi.fn(),
     log: vi.fn()
   }
@@ -48,18 +50,18 @@ describe('showPdfPage', () => {
   describe('timeout and cancel', () => {
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
-    it('a page that never draws falls back to the poster without revealing before the poster loads', async () => {
+    it('a slow page asks for the poster and still draws when it arrives', async () => {
       let finishLate: (c: HTMLCanvasElement) => void = () => undefined
       const h = hooks(() => new Promise((r) => (finishLate = r)))
       showPdfPage(h, 'x')
       await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
-      expect(h.onFailed).toHaveBeenCalledTimes(1)
+      expect(h.onSlow).toHaveBeenCalledTimes(1)
+      expect(h.onFailed).not.toHaveBeenCalled()
       expect(h.onReady).not.toHaveBeenCalled()
-      // A late draw after timing out must not draw or reveal over the poster path.
       finishLate(canvas)
       await vi.advanceTimersByTimeAsync(0)
-      expect(h.onDrawn).not.toHaveBeenCalled()
-      expect(h.onReady).not.toHaveBeenCalled()
+      expect(h.onDrawn).toHaveBeenCalledWith(canvas)
+      expect(h.onReady).toHaveBeenCalledTimes(1)
     })
     it('a cancelled draw reports nothing', async () => {
       const h = hooks(() => Promise.reject(new Error('x')))
@@ -209,22 +211,20 @@ describe('showPdfZoomTile (issue #96)', () => {
     expect(log).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels and keeps the soft picture when redraw exceeds PDF_PENDING_MS', async () => {
+  it('a slow redraw is used when it arrives, however late', async () => {
+    let finish: (t: { canvas: HTMLCanvasElement; rect: typeof rect }) => void = () => undefined
     const cancel = vi.fn()
     const onDrawn = vi.fn()
-    const log = vi.fn()
+    const canvas = {} as HTMLCanvasElement
     showPdfZoomTile(
-      {
-        render: () => ({ promise: new Promise(() => undefined), cancel }),
-        onDrawn,
-        log
-      },
+      { render: () => ({ promise: new Promise((r) => (finish = r)), cancel }), onDrawn },
       'deck page 1'
     )
-    await vi.advanceTimersByTimeAsync(ZOOM_SETTLE_MS + PDF_PENDING_MS + 1)
-    expect(cancel).toHaveBeenCalledTimes(1)
-    expect(onDrawn).not.toHaveBeenCalled()
-    expect(log).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(ZOOM_SETTLE_MS + PDF_PENDING_MS * 3)
+    finish({ canvas, rect })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cancel).not.toHaveBeenCalled()
+    expect(onDrawn).toHaveBeenCalledWith(canvas, rect)
   })
 })
 
