@@ -150,7 +150,7 @@ fn capture_loop(
         let _ = events.send(Event::Window { seq, ev });
     };
     let mut session: Option<WgcSession> = None;
-    // Since when there is no capture that gave a picture; `None` once the outputs know.
+    // Since when there is no picture; `None` while there is one or once the outputs were told.
     let mut missing_since = Some(Instant::now());
     let mut dirty = false;
     let mut last_sent = Instant::now() - Duration::from_secs(1);
@@ -160,7 +160,7 @@ fn capture_loop(
                 Ok(Cmd::Resize(w, h)) => {
                     // A WGC frame pool keeps its size: start a new session at the new one.
                     session = None;
-                    missing_since = missing_since.or_else(|| Some(Instant::now()));
+                    missing_since.get_or_insert_with(Instant::now);
                     let _ = win.set_size(PhysicalSize::new(w, h));
                     let _ = win.set_position(PhysicalPosition::new(PARK, PARK));
                     std::thread::sleep(Duration::from_millis(150));

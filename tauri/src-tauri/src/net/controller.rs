@@ -9,6 +9,8 @@
 //!   size rebuilds the sender like a Canvas change;
 //! - black frames until THIS window sent `output:ready`; a crashed renderer never produces
 //!   black (the worker repeats its last good frame);
+//! - a target runs once its picture was captured; a capture that fails is its error until a
+//!   picture comes, and the worker repeats its last good frame meanwhile;
 //! - 3 worker failures within a minute: status error until turned off and on;
 //! - the worker is only terminated after it answered `stopped` (or a timeout).
 //!
@@ -19,7 +21,7 @@ use super::clock::Frame;
 use super::sender::{AckKind, FakeDebug, WorkerIn, WorkerOut};
 use super::types::{
     CREATE_FAILED, NDI_CREATE_FAILED, NetId, NetSettings, NetStatus, Rect, Size, State,
-    StatusPatch, TargetSpec,
+    StatusPatch, TargetSpec, capture_failed,
 };
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -214,6 +216,15 @@ struct Timer {
     kind: TimerKind,
 }
 
+/// The captured picture as one target knows it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Picture {
+    Waiting,
+    Live,
+    NeverStarted,
+    Stopped,
+}
+
 struct Held {
     width: u32,
     height: u32,
@@ -241,6 +252,10 @@ pub struct NetController {
     gave_up: bool,
     quitting: bool,
     failures: Vec<f64>,
+    /// What the sender of each target says.
+    raw: HashMap<NetId, NetStatus>,
+    picture: HashMap<NetId, Picture>,
+    /// What the operator sees: `raw` with the picture and the sound of the window (`refresh`).
     st: HashMap<NetId, NetStatus>,
     /// Targets the worker's sender currently has.
     cur: HashMap<NetId, String>,
@@ -289,6 +304,7 @@ impl NetController {
         let mut st = HashMap::new();
         st.insert(NetId::Omt, NetStatus::off());
         st.insert(NetId::Ndi, NetStatus::off());
+        let picture = NetId::ALL.map(|id| (id, Picture::Waiting)).into();
         let c = Self {
             cfg,
             canvas,
@@ -309,6 +325,8 @@ impl NetController {
             gave_up: false,
             quitting: false,
             failures: Vec::new(),
+            raw: st.clone(),
+            picture,
             st,
             cur: HashMap::new(),
             waiting: HashMap::new(),
@@ -484,12 +502,19 @@ impl NetController {
             self.enable();
             return;
         }
+        let live = self.picture.values().any(|p| *p == Picture::Live);
+        let others = if live {
+            Picture::Live
+        } else {
+            Picture::Waiting
+        };
         let mut switched_on = false;
         for id in NetId::ALL {
             if !next.target(id).enabled {
                 self.set_status(id, NetStatus::off());
                 self.cancel_wait(id);
             } else if !prev.target(id).enabled {
+                self.picture.insert(id, others);
                 self.set_status(id, NetStatus::starting());
                 switched_on = true;
             }
@@ -501,6 +526,9 @@ impl NetController {
                 self.enable();
             }
             return;
+        }
+        if switched_on && self.capture_failing() {
+            self.destroy_window(); // the operator's retry; `sync_window` creates a new one
         }
         if prev.fps != next.fps {
             if let Some(w) = &self.win {
@@ -569,6 +597,7 @@ impl NetController {
         self.gave_up = false;
         self.failures.clear();
         for id in NetId::ALL {
+            self.picture.insert(id, Picture::Waiting);
             let s = if self.cfg.target(id).enabled {
                 NetStatus::starting()
             } else {
@@ -640,7 +669,7 @@ impl NetController {
         if self
             .enabled_ids()
             .iter()
-            .all(|id| self.st[id].state == State::Error)
+            .all(|id| self.raw[id].state == State::Error)
         {
             self.destroy_window();
         } else if self.worker.is_some() && self.win_timer.is_none() {
@@ -698,13 +727,7 @@ impl NetController {
         self.publish();
         if self.sound_lost {
             self.sound_lost = false;
-            for id in NetId::ALL {
-                if self.st[&id].warning.as_deref() == Some("no-sound") {
-                    let mut rest = self.st[&id].clone();
-                    rest.warning = None;
-                    self.set_status(id, rest);
-                }
-            }
+            self.refresh_all();
         }
         let t = self.win_timer.take();
         self.clear_timer(t);
@@ -891,16 +914,22 @@ impl NetController {
                 self.destroy_window();
                 self.win_timer = Some(self.set_timer(TimerKind::WinRestart, self.restart_delay));
             }
-            WinEvent::CaptureFailed => {}
+            WinEvent::CaptureFailed => {
+                for p in self.picture.values_mut() {
+                    *p = match *p {
+                        Picture::Waiting => Picture::NeverStarted,
+                        Picture::Live => Picture::Stopped,
+                        failed => failed,
+                    };
+                }
+                self.refresh_all();
+            }
             WinEvent::Warning(w) => {
                 if w != "no-sound" || !self.active {
                     return;
                 }
                 self.sound_lost = true;
-                for id in NetId::ALL {
-                    let s = self.st[&id].clone();
-                    self.set_status(id, s);
-                }
+                self.refresh_all();
             }
             WinEvent::Audio { data, samples } => {
                 if !self.sending || self.worker.is_none() {
@@ -949,6 +978,10 @@ impl NetController {
             return;
         }
         self.painted = true;
+        if self.picture.values().any(|p| *p != Picture::Live) {
+            self.picture.values_mut().for_each(|p| *p = Picture::Live);
+            self.refresh_all();
+        }
         self.post_frame(r.width as u32, r.height as u32, out);
     }
 
@@ -1028,7 +1061,7 @@ impl NetController {
         if p.state == Some(State::Off) {
             return;
         }
-        let next = p.apply_to(&self.st[&id]);
+        let next = p.apply_to(&self.raw[&id]);
         self.set_status(id, next);
         self.sync_window();
     }
@@ -1041,15 +1074,41 @@ impl NetController {
         self.waiting.clear();
     }
 
+    fn capture_failing(&self) -> bool {
+        self.picture
+            .values()
+            .any(|p| matches!(p, Picture::NeverStarted | Picture::Stopped))
+    }
+
     fn set_status(&mut self, id: NetId, raw: NetStatus) {
-        let s = if self.sound_lost && raw.state != State::Off {
-            NetStatus {
-                warning: Some("no-sound".into()),
-                ..raw
+        self.raw.insert(id, raw);
+        self.refresh(id);
+    }
+
+    fn refresh_all(&mut self) {
+        for id in NetId::ALL {
+            self.refresh(id);
+        }
+    }
+
+    fn refresh(&mut self, id: NetId) {
+        let raw = self.raw[&id].clone();
+        let mut s = match (raw.state, self.picture[&id]) {
+            (State::Starting | State::Running, Picture::NeverStarted) => {
+                NetStatus::error(&capture_failed(id, "could not start"))
             }
-        } else {
-            raw
+            (State::Starting | State::Running, Picture::Stopped) => {
+                NetStatus::error(&capture_failed(id, "stopped"))
+            }
+            (State::Running, Picture::Waiting) => NetStatus {
+                state: State::Starting,
+                ..raw
+            },
+            _ => raw,
         };
+        if self.sound_lost && s.state != State::Off {
+            s.warning = Some("no-sound".into());
+        }
         if self.st[&id] == s {
             return;
         }
@@ -1473,8 +1532,10 @@ mod tests {
         let log = Arc::new(Log::default());
         let mut c = sending(settings(true, true), &log);
         capture_fails(&mut c);
-        let omt = "OMT could not start: Windows refused to capture the output. Turn OMT off and on.";
-        let ndi = "NDI could not start: Windows refused to capture the output. Turn NDI off and on.";
+        let omt =
+            "OMT could not start: Windows refused to capture the output. Turn OMT off and on.";
+        let ndi =
+            "NDI could not start: Windows refused to capture the output. Turn NDI off and on.";
         assert_eq!(shown(&c, NetId::Omt), (State::Error, Some(omt)));
         assert_eq!(shown(&c, NetId::Ndi), (State::Error, Some(ndi)));
         assert!(c.win.is_some(), "the window stays and keeps trying");
