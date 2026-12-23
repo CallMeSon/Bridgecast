@@ -981,9 +981,9 @@ async function behaviourChecks(win, tally, pos) {
     'Move up is disabled on the first deck'
   )
   // The disabled Move up is a stop too (it stays focusable, so its state is readable).
-  const onMoveDown = async () =>
-    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent))
-  for (let i = 0; i < 4 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
+  const onMoveDown = () =>
+    win.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Move down')
+  for (let i = 0; i < 6 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
   check(await onMoveDown(), 'ArrowDown goes down the menu to Move down')
   await dmenu.getByRole('menuitem', { name: /Move down/ }).click()
   await win.waitForFunction((id) => {
