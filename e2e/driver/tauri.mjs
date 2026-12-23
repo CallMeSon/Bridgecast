@@ -517,10 +517,22 @@ export async function launchTauriDriver(options = {}) {
     async sampleWindowLuminanceLoop(excludeTitle, points, iw, ih, ms) {
       const op = await this.firstWindow()
       const out = []
+      // Only the box around the points is captured: a whole window is too slow to sample often.
+      const xs = points.map(([px]) => px)
+      const ys = points.map(([, py]) => py)
+      const x = Math.floor(Math.min(...xs))
+      const y = Math.floor(Math.min(...ys))
+      const clip = {
+        x,
+        y,
+        width: Math.ceil(Math.max(...xs)) - x + 1,
+        height: Math.ceil(Math.max(...ys)) - y + 1
+      }
+      const inside = points.map(([px, py]) => [px - x, py - y])
       const end = Date.now() + ms
       while (Date.now() < end) {
-        const png = await op.screenshot({ type: 'png' })
-        const sampled = samplePngBuffer(png, points, iw, ih)
+        const png = await op.screenshot({ type: 'png', clip, scale: 'css' })
+        const sampled = samplePngBuffer(png, inside, clip.width, clip.height)
         if (sampled) {
           const lums = sampled.px.map(([r, g, b]) => Math.max(r, g, b))
           out.push(Math.max(...lums))
