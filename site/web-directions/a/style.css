@@ -1,17 +1,15 @@
 /* Direction A: "The big screen"
-   First view is the audience's view: one full-bleed edge-to-edge slide filling the viewport,
-   Bridgecast name and stark download bar sitting in the dark below it like people before a stage.
-   On scroll the screen pulls back to the operator desk; the big screen returns edge-to-edge between chapters.
-   Orange appears ONCE per screen (LIVE). Download buttons are white (dark) / black (light). */
+   First view is the audience's view: live-audience fills the viewport edge to edge without
+   cropping the title, then pulls back in place into the Program monitor of live-dark/light.
+   Body text 16-18px, max 2 short sentences per block, zero grey boxes, zero em dashes. */
 
 .wrap {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1280px;
   margin-inline: auto;
   padding-inline: clamp(16px, 3vw, 44px);
 }
 
-/* Minimal top nav (sits cleanly without competing with the big screen) */
 .site-header {
   background: var(--bc-page);
   border-bottom: 1px solid var(--bc-border-secondary);
@@ -22,7 +20,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 52px;
+  min-height: 50px;
 }
 
 .site-nav {
@@ -51,50 +49,88 @@
 }
 
 /* =========================================================
-   1. OPENING: THE BIG SCREEN (EDGE-TO-EDGE AUDIENCE VIEW)
+   1. OPENING: EXACT IN-PLACE PULL-BACK FROM BIG SCREEN TO DESK
    ========================================================= */
-.bigscreen-hero {
+.pullback-track {
+  position: relative;
+  min-height: 155vh;
   background: var(--bc-page);
+  border-bottom: 1px solid var(--bc-border-secondary);
 }
 
-.stage-pullback {
-  position: relative;
+.pullback-sticky {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 51px);
+  justify-content: space-between;
 }
 
 .stage-viewport {
   position: relative;
   width: 100%;
-  background: #000000;
+  height: min(56.25vw, calc(100vh - 196px));
+  min-height: 215px;
+  background: var(--bc-page);
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.stage-screen {
+.console-plane {
+  position: relative;
   width: 100%;
-  height: min(74vh, 700px);
-  min-height: 320px;
-  transform-origin: center center;
-  transition: transform 180ms var(--ease), border-radius 180ms var(--ease);
+  aspect-ratio: 16 / 9;
+  transform-origin: 45.96% 28.03%;
+  transform: scale(1.702128);
   will-change: transform;
 }
 
-.stage-screen .real-media {
+.console-shell {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  aspect-ratio: auto;
-  background: var(--bc-slot);
+  opacity: 0;
 }
 
-/* Floor below the screen — like sitting in front of the stage */
+.console-shell img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Exact Program monitor coordinates measured from 3840x2160 live-dark/light */
+.console-monitor-slide {
+  position: absolute;
+  left: 18.958%;
+  top: 11.574%;
+  width: 58.75%;
+  height: 58.704%;
+  z-index: 2;
+  overflow: hidden;
+}
+
+.console-monitor-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Floor bar below the stage */
 .stage-floor {
-  padding-top: 24px;
-  padding-bottom: 28px;
-  border-bottom: 1px solid var(--bc-border-secondary);
+  padding-top: 20px;
+  padding-bottom: 24px;
+  background: var(--bc-page);
+  border-top: 1px solid var(--bc-border-secondary);
 }
 
 .floor-grid {
   display: grid;
   grid-template-columns: minmax(0, 7fr) auto;
-  gap: 20px 40px;
+  gap: 16px 36px;
   align-items: end;
 }
 
@@ -106,18 +142,18 @@
 }
 
 .floor-name {
-  font-size: clamp(24px, 3vw, 36px);
+  font-size: clamp(24px, 3vw, 34px);
   font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.05;
 }
 
 .floor-line {
-  margin-top: 8px;
-  font-size: 16px;
-  line-height: 24px;
+  margin-top: 6px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
-  max-width: 58ch;
+  max-width: 54ch;
 }
 
 .floor-right {
@@ -134,39 +170,13 @@
   gap: 10px;
 }
 
-.floor-meta {
-  font-size: 13px;
-  color: var(--bc-text-tertiary);
-}
-
-/* Step-back desk reveal band */
-.desk-reveal {
-  padding-top: clamp(48px, 6vw, 80px);
-  padding-bottom: clamp(48px, 6vw, 80px);
-  border-bottom: 1px solid var(--bc-border-secondary);
-}
-
-.desk-reveal-head {
+.floor-sub {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 32px;
-  margin-bottom: 24px;
-}
-
-.desk-reveal-title {
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-}
-
-.desk-reveal-caption {
-  margin-top: 6px;
-  font-size: 15px;
-  color: var(--bc-text-secondary);
-  max-width: 56ch;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--bc-text-tertiary);
 }
 
 .view-switch {
@@ -175,12 +185,12 @@
 }
 
 .view-btn {
-  min-height: 40px;
-  padding: 6px 14px;
-  border-radius: var(--r-lg);
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: var(--r-md);
   border: 1px solid var(--bc-border-primary);
   background: transparent;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--bc-text-secondary);
 }
@@ -195,13 +205,13 @@
    SPARSE PAUSE SECTIONS (Extreme Inter scale contrast)
    ========================================================= */
 .pause-band {
-  padding-top: clamp(72px, 11vw, 152px);
-  padding-bottom: clamp(72px, 11vw, 152px);
+  padding-top: clamp(72px, 11vw, 148px);
+  padding-bottom: clamp(72px, 11vw, 148px);
   border-bottom: 1px solid var(--bc-border-secondary);
 }
 
 .monument-type {
-  font-size: clamp(44px, 9.2vw, 136px);
+  font-size: clamp(44px, 9vw, 132px);
   font-weight: 600;
   line-height: 0.94;
   letter-spacing: -0.045em;
@@ -209,11 +219,11 @@
 }
 
 .pause-sub {
-  margin-top: clamp(20px, 3vw, 36px);
-  font-size: 17px;
-  line-height: 26px;
+  margin-top: clamp(20px, 3vw, 32px);
+  font-size: 18px;
+  line-height: 28px;
   color: var(--bc-text-secondary);
-  max-width: 54ch;
+  max-width: 52ch;
 }
 
 .formats-inline {
@@ -223,13 +233,13 @@
   gap: 8px 24px;
   list-style: none;
   padding: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--bc-text-primary);
 }
 
 /* =========================================================
-   THE SHOW IN 6 STEPS (Ruled index + Full-width big screen return)
+   THE SHOW IN 6 STEPS + FULL-BLEED KEY VISUAL RETURN
    ========================================================= */
 .steps-band {
   padding-top: clamp(56px, 7vw, 96px);
@@ -256,31 +266,25 @@
 }
 
 .step-cell h3 {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
-  line-height: 24px;
+  line-height: 26px;
 }
 
 .step-cell p {
   margin-top: 8px;
-  font-size: 14px;
-  line-height: 21px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
   max-width: 34ch;
 }
 
-/* Full-bleed return of The Big Screen between chapters */
+/* Full-bleed return of The Big Screen */
 .fullbleed-plate {
   width: 100%;
   border-top: 1px solid var(--bc-border-secondary);
   border-bottom: 1px solid var(--bc-border-secondary);
   background: var(--bc-card);
-}
-
-.fullbleed-plate .real-media {
-  height: min(68vh, 660px);
-  min-height: 280px;
-  aspect-ratio: auto;
 }
 
 .plate-bar {
@@ -291,7 +295,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 8px 32px;
-  font-size: 14px;
+  font-size: 16px;
   color: var(--bc-text-secondary);
 }
 
@@ -301,7 +305,7 @@
 }
 
 /* =========================================================
-   DEEP FEATURES — Varied layout per chapter, never two alike
+   DEEP FEATURES (Close-up crops at true size + pure type)
    ========================================================= */
 .desk-split-band {
   padding-top: clamp(56px, 7vw, 96px);
@@ -312,16 +316,23 @@
 .desk-two-col {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: clamp(24px, 5vw, 64px);
-  align-items: start;
+  gap: clamp(24px, 5vw, 56px);
+  align-items: center;
+}
+
+.desk-two-col h2 {
+  font-size: clamp(24px, 2.6vw, 34px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
 }
 
 .desk-two-col p {
   margin-top: 12px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
-  max-width: 48ch;
+  max-width: 44ch;
 }
 
 .desk-stack-notes {
@@ -336,10 +347,10 @@
   line-height: 28px;
 }
 
-/* Giant tabular Canvas numerals band */
+/* Giant tabular Canvas numerals band (pure type, no grey box) */
 .canvas-band {
-  padding-top: clamp(56px, 8vw, 108px);
-  padding-bottom: clamp(40px, 5vw, 64px);
+  padding-top: clamp(64px, 9vw, 120px);
+  padding-bottom: clamp(64px, 9vw, 120px);
   border-bottom: 1px solid var(--bc-border-secondary);
 }
 
@@ -362,13 +373,13 @@
   margin-top: 24px;
   display: grid;
   grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
-  gap: 24px 48px;
-  font-size: 15px;
-  line-height: 23px;
+  gap: 20px 48px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
 }
 
-/* Sound asymmetric band (wide picture left, tight facts right) */
+/* Sound & Transport asymmetric band */
 .sound-band {
   padding-top: clamp(56px, 7vw, 96px);
   padding-bottom: clamp(56px, 7vw, 96px);
@@ -377,9 +388,9 @@
 
 .sound-grid {
   display: grid;
-  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: clamp(24px, 4vw, 56px);
-  align-items: end;
+  align-items: center;
 }
 
 .sound-grid h2 {
@@ -391,12 +402,13 @@
 
 .sound-grid p {
   margin-top: 12px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
+  max-width: 44ch;
 }
 
-/* Setup + Who + System needs */
+/* Who + System needs */
 .who-band {
   padding-top: clamp(56px, 7vw, 96px);
   padding-bottom: clamp(56px, 7vw, 96px);
@@ -404,24 +416,24 @@
 }
 
 .who-rows {
-  margin-top: 32px;
+  margin-top: 28px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 28px 56px;
 }
 
 .who-rows h3 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 26px;
+  line-height: 28px;
 }
 
 .who-rows p {
   margin-top: 8px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 17px;
+  line-height: 26px;
   color: var(--bc-text-secondary);
-  max-width: 48ch;
+  max-width: 44ch;
 }
 
 .sys-row {
@@ -436,17 +448,17 @@
 }
 
 .sys-row p {
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
-  max-width: 68ch;
+  max-width: 60ch;
 }
 
 .sys-row strong {
   color: var(--bc-text-primary);
 }
 
-/* What is new ledger */
+/* What is new */
 .releases-band {
   padding-top: clamp(56px, 7vw, 96px);
   padding-bottom: clamp(56px, 7vw, 96px);
@@ -475,19 +487,19 @@
 
 .rel-date {
   margin-top: 4px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--bc-text-tertiary);
 }
 
 .rel-text {
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 16px;
+  line-height: 25px;
   color: var(--bc-text-secondary);
-  max-width: 66ch;
+  max-width: 58ch;
 }
 
 /* =========================================================
-   DOWNLOAD PAGE (Direction A: Full-bleed Cinema Release Stage)
+   DOWNLOAD PAGE (Direction A)
    ========================================================= */
 .dl-stage {
   padding-top: clamp(48px, 8vw, 108px);
@@ -512,7 +524,7 @@
 
 .dl-giant-date {
   margin-top: 14px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--bc-text-tertiary);
 }
 
@@ -553,7 +565,7 @@
 
 .dl-req {
   margin-top: 8px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--bc-text-secondary);
 }
 
@@ -589,10 +601,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
-  max-width: 58ch;
+  max-width: 54ch;
 }
 
 .sys-ledger {
@@ -614,7 +626,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .area-notes {
@@ -642,10 +654,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 15px;
-  line-height: 23px;
+  font-size: 16px;
+  line-height: 24px;
   color: var(--bc-text-secondary);
-  max-width: 66ch;
+  max-width: 58ch;
 }
 
 /* Footer */
@@ -693,6 +705,15 @@
 }
 
 @media (max-width: 960px) {
+  .pullback-track {
+    min-height: auto;
+  }
+
+  .pullback-sticky {
+    position: static;
+    min-height: auto;
+  }
+
   .floor-grid,
   .steps-grid,
   .desk-two-col,
@@ -709,10 +730,6 @@
 
   .floor-right {
     align-items: flex-start;
-  }
-
-  .stage-screen {
-    height: min(56vh, 420px);
   }
 }
 

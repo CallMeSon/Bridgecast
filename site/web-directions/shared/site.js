@@ -1,10 +1,9 @@
-/* Bridgecast Web Directions — Round 2 shared & direction-specific interactive behaviors
-   - Theme resolution (?theme=dark|light > localStorage > data-default-theme > prefers-color-scheme)
-   - Direction A: Scroll-driven "Big screen -> Step back to the Program monitor inside the console"
-   - Direction B: Scroll-driven LIVE mark walking down the run sheet times
-   - Direction C: Real interactive Space / F / K / B keyboard + click + touch controls
-     (including full-page Black overlay with Esc / B / click / touch safe exit and screen-reader live region)
-   - Download pages: OS detection + platform switcher
+/* Bridgecast Web Directions: shared and per-direction interactions
+   - Theme control (?theme=dark|light > localStorage > data-default-theme > prefers-color-scheme)
+   - Direction A: Exact in-place zoom pull-back from full-bleed live-audience into Program monitor of live-dark/light
+   - Direction B: Scroll-driven LIVE mark walking down run sheet times
+   - Direction C: Real working Space, F, K, B keys with real Fernlight Summit pictures and safe keyboard boundaries
+   - Download pages: OS detection and platform switcher
 */
 
 (function () {
@@ -49,72 +48,95 @@
   })
 
   /* =====================================================================
-     DIRECTION A — "The big screen": scroll pull-back from full-bleed stage
-     to the Program monitor inside the operator console
+     DIRECTION A: "The big screen"
+     Exact in-place pull-back from live-audience (100% edge-to-edge)
+     into the Program monitor box of live-dark/light (zero jump).
+     Measured exact Program monitor inside 3840x2160 console:
+     left=18.958%, top=11.574%, width=58.750%, height=58.704%
+     => scaleToFill = 1.702128, transform-origin = 45.96% 28.03%
      ===================================================================== */
-  var pullback = document.querySelector('[data-stage-pullback]')
-  if (pullback) {
-    var stageScreen = pullback.querySelector('[data-pullback-screen]')
-    var deskLabel = pullback.querySelector('[data-pullback-caption]')
-    var viewButtons = pullback.querySelectorAll('[data-pullback-mode]')
+  var pullbackTrack = document.querySelector('[data-stage-pullback]')
+  if (pullbackTrack) {
+    var viewport = pullbackTrack.querySelector('[data-pullback-viewport]')
+    var plane = pullbackTrack.querySelector('[data-pullback-plane]')
+    var consoleShell = pullbackTrack.querySelector('[data-pullback-console]')
+    var captionEl = pullbackTrack.querySelector('[data-pullback-caption]')
+    var modeBtns = pullbackTrack.querySelectorAll('[data-pullback-mode]')
 
-    function setPullbackProgress(p) {
-      var clamped = Math.max(0, Math.min(1, p))
-      if (stageScreen) {
-        if (reducedMotion) {
-          stageScreen.style.transform = clamped > 0.5 ? 'scale(0.74)' : 'scale(1)'
-          stageScreen.style.borderRadius = clamped > 0.5 ? '12px' : '0px'
-        } else {
-          var scale = 1 - clamped * 0.26
-          var radius = clamped * 12
-          stageScreen.style.transform = 'scale(' + scale.toFixed(4) + ')'
-          stageScreen.style.borderRadius = radius.toFixed(1) + 'px'
-        }
-        stageScreen.setAttribute('data-stepped-back', clamped > 0.45 ? 'true' : 'false')
+    var START_SCALE = 1.702128
+    var manualLock = null
+
+    function computeEndScale() {
+      if (!viewport || !plane) return 1
+      var vh = viewport.clientHeight
+      var ph = plane.clientHeight
+      if (!vh || !ph) return 1
+      return Math.min(1, vh / ph)
+    }
+
+    function applyPullback(progress) {
+      var p = Math.max(0, Math.min(1, progress))
+      var endScale = computeEndScale()
+      var scale = START_SCALE - p * (START_SCALE - endScale)
+      if (plane) {
+        plane.style.transform = 'scale(' + scale.toFixed(5) + ')'
       }
-      if (deskLabel) {
-        deskLabel.textContent =
-          clamped > 0.45
-            ? 'At the desk: the same live picture inside the Bridgecast operator console.'
+      if (consoleShell) {
+        var shellOpacity = Math.max(0, Math.min(1, (p - 0.08) / 0.55))
+        consoleShell.style.opacity = shellOpacity.toFixed(3)
+      }
+      if (captionEl) {
+        captionEl.textContent =
+          p > 0.55
+            ? 'At the desk: the same Fernlight Summit slide sits live inside Bridgecast.'
             : 'In the room: one live slide edge to edge on the big screen.'
       }
+      modeBtns.forEach(function (btn) {
+        var isDesk = btn.getAttribute('data-pullback-mode') === 'desk'
+        var active = p > 0.55 ? isDesk : !isDesk
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false')
+        btn.classList.toggle('is-active', active)
+      })
     }
 
-    if (!reducedMotion) {
-      var ticking = false
-      window.addEventListener(
-        'scroll',
-        function () {
-          if (ticking) return
-          ticking = true
-          window.requestAnimationFrame(function () {
-            ticking = false
-            var rect = pullback.getBoundingClientRect()
-            var span = Math.max(1, pullback.offsetHeight - window.innerHeight)
-            var progress = -rect.top / span
-            setPullbackProgress(progress)
-          })
-        },
-        { passive: true }
-      )
+    function updateFromScroll() {
+      if (manualLock !== null) return
+      var rect = pullbackTrack.getBoundingClientRect()
+      var travel = Math.max(1, pullbackTrack.offsetHeight - window.innerHeight)
+      var raw = -rect.top / travel
+      applyPullback(reducedMotion ? (raw > 0.45 ? 1 : 0) : raw)
     }
 
-    viewButtons.forEach(function (btn) {
+    var rafPending = false
+    window.addEventListener(
+      'scroll',
+      function () {
+        if (manualLock !== null) manualLock = null
+        if (rafPending) return
+        rafPending = true
+        window.requestAnimationFrame(function () {
+          rafPending = false
+          updateFromScroll()
+        })
+      },
+      { passive: true }
+    )
+    window.addEventListener('resize', updateFromScroll, { passive: true })
+
+    modeBtns.forEach(function (btn) {
       btn.addEventListener('click', function () {
         var mode = btn.getAttribute('data-pullback-mode')
-        setPullbackProgress(mode === 'desk' ? 1 : 0)
-        viewButtons.forEach(function (b) {
-          var on = b === btn
-          b.setAttribute('aria-pressed', on ? 'true' : 'false')
-          b.classList.toggle('is-active', on)
-        })
+        manualLock = mode === 'desk' ? 1 : 0
+        applyPullback(manualLock)
       })
     })
+
+    applyPullback(0)
   }
 
   /* =====================================================================
-     DIRECTION B — "The run sheet": LIVE mark walks down the times on scroll
-     (and clicking any cue moves the LIVE mark immediately)
+     DIRECTION B: "The run sheet"
+     LIVE mark walks down the timestamps on scroll or click
      ===================================================================== */
   var sheetRows = Array.from(document.querySelectorAll('[data-cue-row]'))
   if (sheetRows.length) {
@@ -140,12 +162,10 @@
       var io = new IntersectionObserver(
         function (entries) {
           entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              markActiveCue(entry.target)
-            }
+            if (entry.isIntersecting) markActiveCue(entry.target)
           })
         },
-        { rootMargin: '-32% 0px -52% 0px', threshold: 0 }
+        { rootMargin: '-30% 0px -54% 0px', threshold: 0 }
       )
       sheetRows.forEach(function (r) {
         io.observe(r)
@@ -154,17 +174,44 @@
   }
 
   /* =====================================================================
-     DIRECTION C — "Four keys": Space, F, K, B really work on the page
+     DIRECTION C: "Four keys"
+     Real Fernlight Summit pictures driven by Space, F, K, B.
+     Strict keyboard rules:
+     - Space scrolls the page normally unless the first screen is in view
+       (or the Space trigger button itself has focus).
+     - F, K, B never act while a link, button, or input/field with its own
+       key use has focus, nor with Ctrl, Alt, or Meta held.
      ===================================================================== */
   var fourKeysRoot = document.querySelector('[data-four-keys]')
   if (fourKeysRoot) {
     var SLIDES = [
-      { n: 1, total: 6, title: '01 · Opening Keynote — Welcome', deck: 'Opening Keynote (PowerPoint · Native)', slot: 'Real slide 1 on Program & audience output (16:9)' },
-      { n: 2, total: 6, title: '02 · Opening Keynote — Animation step 1 of 3', deck: 'Opening Keynote (PowerPoint · Native)', slot: 'Real slide 2 build step live on screen (16:9)' },
-      { n: 3, total: 6, title: '03 · Product Walkthrough — Vector PDF zoomed', deck: 'Product Deck (PDF · Vector)', slot: 'Real zoomed PDF redrawn sharp on HDMI (16:9)' },
-      { n: 4, total: 6, title: '04 · Stage Reel — Video playback', deck: 'Sponsor Clips (Video · 100% level)', slot: 'Real video slide playing with Audio Mixer (16:9)' },
-      { n: 5, total: 6, title: '05 · Live Poll — Guarded web page', deck: 'Web Deck (HTTPS · Ready)', slot: 'Real web deck live with HOLD fallback ready (16:9)' },
-      { n: 6, total: 6, title: '06 · Closing Panel — Next speaker ready', deck: 'Closing Panel (Checked in Preview)', slot: 'Real speaker changeover without leaving Bridgecast (16:9)' }
+      {
+        n: 1,
+        total: 3,
+        title: '01 · Opening: Fernlight Summit',
+        src800: '../assets/app/live-audience-800.webp',
+        src1600: '../assets/app/live-audience-1600.webp',
+        src2400: '../assets/app/live-audience-2400.webp',
+        alt: 'Fernlight Summit opening slide: 14 May 2027, Lanternhouse Hall, Ideas for brighter towns, over a warm sunset backdrop.'
+      },
+      {
+        n: 2,
+        total: 3,
+        title: '02 · Keynote: Small lights, long streets',
+        src800: '../assets/app/keynote-audience-800.webp',
+        src1600: '../assets/app/keynote-audience-1600.webp',
+        src2400: '../assets/app/keynote-audience-1600.webp',
+        alt: 'Keynote slide Small lights, long streets by Juniper Vale, street designer, over a dark navy backdrop with glowing street lamps.'
+      },
+      {
+        n: 3,
+        total: 3,
+        title: '03 · Key visual: Fernlight Summit',
+        src800: '../assets/app/keyvisual-audience-800.webp',
+        src1600: '../assets/app/keyvisual-audience-1600.webp',
+        src2400: '../assets/app/keyvisual-audience-2400.webp',
+        alt: 'Fernlight Summit event key visual: botanical green fern fronds and a golden sun on a deep green backdrop.'
+      }
     ]
 
     var fkState = {
@@ -176,6 +223,9 @@
       lastFocusedBeforeBlack: null
     }
 
+    var firstScreen = document.getElementById('key-space')
+    var spaceImg = document.querySelector('[data-fk-space-img]')
+    var kvImg = document.querySelector('[data-fk-kv-img]')
     var liveRegion = document.getElementById('fk-live-region')
     var blackOverlay = document.getElementById('fk-black-overlay')
     var blackExitBtn = document.getElementById('fk-black-exit')
@@ -184,25 +234,51 @@
       if (liveRegion) liveRegion.textContent = msg
     }
 
+    function setPicture(imgEl, slide) {
+      if (!imgEl || !slide) return
+      imgEl.src = slide.src1600
+      imgEl.srcset = slide.src800 + ' 800w, ' + slide.src1600 + ' 1600w, ' + slide.src2400 + ' 2400w'
+      imgEl.alt = slide.alt
+    }
+
+    function isFirstScreenInView() {
+      if (!firstScreen) return false
+      var rect = firstScreen.getBoundingClientRect()
+      return rect.top >= -140 && rect.bottom >= window.innerHeight * 0.45
+    }
+
+    function hasOwnKeyUse(el) {
+      if (!el || el === document.body || el === document.documentElement) return false
+      var tag = el.tagName
+      if (
+        tag === 'A' ||
+        tag === 'BUTTON' ||
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'SUMMARY'
+      ) {
+        return true
+      }
+      if (el.isContentEditable) return true
+      var role = el.getAttribute && el.getAttribute('role')
+      return role === 'button' || role === 'link' || role === 'tab' || role === 'textbox'
+    }
+
     function renderFourKeys() {
       var opSlide = SLIDES[fkState.slide]
       var airSlide = SLIDES[fkState.frozen ? fkState.frozenSlide : fkState.slide]
 
-      // Update Space section
+      setPicture(spaceImg, opSlide)
+
       document.querySelectorAll('[data-fk-slide-num]').forEach(function (el) {
         el.textContent = '0' + opSlide.n + ' / 0' + opSlide.total
       })
       document.querySelectorAll('[data-fk-slide-title]').forEach(function (el) {
         el.textContent = opSlide.title
       })
-      document.querySelectorAll('[data-fk-slide-deck]').forEach(function (el) {
-        el.textContent = opSlide.deck
-      })
-      document.querySelectorAll('[data-fk-slide-slot]').forEach(function (el) {
-        el.textContent = opSlide.slot
-      })
 
-      // Update F (Freeze) section
+      // F section
       var fAudience = document.querySelector('[data-fk-f-audience]')
       var fConsole = document.querySelector('[data-fk-f-console]')
       var fBadge = document.querySelector('[data-fk-f-badge]')
@@ -230,15 +306,16 @@
         })
       }
 
-      // Update K (Key visual) section
+      // K section: swaps real picture between live-audience and keyvisual-audience
       var kStage = document.querySelector('[data-fk-k-stage]')
       var kLabel = document.querySelector('[data-fk-k-label]')
       var kBadge = document.querySelector('[data-fk-k-badge]')
       if (kStage) kStage.classList.toggle('is-kv-on', fkState.kv)
+      setPicture(kvImg, fkState.kv ? SLIDES[2] : SLIDES[0])
       if (kLabel) {
         kLabel.textContent = fkState.kv
-          ? 'Key visual on air — covering the room while the next speaker sets up'
-          : 'Press K or tap to switch the room to your Key visual'
+          ? 'Key visual on air. Press K again to return to the opening slide.'
+          : 'Press K or tap below to cover the room with the Key visual.'
       }
       if (kBadge) {
         kBadge.className = fkState.kv ? 'live-pill' : 'state-pill'
@@ -247,7 +324,6 @@
           : 'KV READY'
       }
 
-      // Update button pressed states
       document.querySelectorAll('[data-fk-action="freeze"]').forEach(function (b) {
         b.setAttribute('aria-pressed', fkState.frozen ? 'true' : 'false')
         b.classList.toggle('is-on', fkState.frozen)
@@ -261,10 +337,8 @@
         b.classList.toggle('is-on', fkState.black)
       })
 
-      // Update B (Full-page Black)
       if (blackOverlay) {
         blackOverlay.hidden = !fkState.black
-        document.body.classList.toggle('is-blackout', fkState.black)
       }
     }
 
@@ -300,7 +374,7 @@
         if (fkState.frozen) {
           fkState.frozenSlide = fkState.slide
           fkState.slide = (fkState.slide + 1) % SLIDES.length
-          announce('Frozen on slide ' + SLIDES[fkState.frozenSlide].n + '. Console moved ahead to slide ' + SLIDES[fkState.slide].n + '.')
+          announce('Frozen on slide ' + SLIDES[fkState.frozenSlide].n + '. Console moved ahead.')
         } else {
           fkState.slide = fkState.frozenSlide
           announce('Unfrozen. Audience and console back on slide ' + SLIDES[fkState.slide].n + '.')
@@ -323,27 +397,40 @@
       })
     })
 
-    if (blackExitBtn) {
-      blackExitBtn.addEventListener('click', closeBlack)
-    }
+    if (blackExitBtn) blackExitBtn.addEventListener('click', closeBlack)
     if (blackOverlay) {
       blackOverlay.addEventListener('click', function (e) {
         if (e.target === blackOverlay) closeBlack()
       })
     }
 
-    // Real keyboard handling — never traps Space on focused links/buttons/inputs, Escape always exits Black
     document.addEventListener('keydown', function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
-      var tag = (e.target && e.target.tagName) || ''
-      var inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
-      if (inField) return
 
       if (e.key === 'Escape' && fkState.black) {
         e.preventDefault()
         closeBlack()
         return
       }
+
+      var target = e.target
+      var isSpaceTrigger =
+        target && target.getAttribute && target.getAttribute('data-fk-action') === 'space'
+
+      // Space scrolls the page normally unless first screen is in view (with no interactive element focused)
+      // or the Space button on the page has focus (button click handles Space natively, so prevent double fire).
+      if (e.code === 'Space') {
+        if (isSpaceTrigger) return
+        if (!hasOwnKeyUse(target) && isFirstScreenInView()) {
+          e.preventDefault()
+          runAction('space')
+        }
+        return
+      }
+
+      // F, K, B never act while a link, button, or field with its own key use has focus
+      if (hasOwnKeyUse(target)) return
+
       var k = e.key.toLowerCase()
       if (k === 'b' || e.key === '.') {
         e.preventDefault()
@@ -354,9 +441,6 @@
       } else if (k === 'k') {
         e.preventDefault()
         runAction('kv')
-      } else if (e.code === 'Space' && tag !== 'BUTTON' && tag !== 'A' && tag !== 'SUMMARY') {
-        e.preventDefault()
-        runAction('space')
       }
     })
 
@@ -364,16 +448,15 @@
 
     if (!reducedMotion) {
       window.setInterval(function () {
-        if (fkState.black || fkState.kv) return
+        if (fkState.black || fkState.kv || !fkState.frozen) return
         fkState.slide = (fkState.slide + 1) % SLIDES.length
-        if (!fkState.frozen) fkState.frozenSlide = fkState.slide
         renderFourKeys()
       }, 2400)
     }
   }
 
   /* =====================================================================
-     DOWNLOAD PAGES — OS detection + switcher (shared across A, B, C)
+     DOWNLOAD PAGES: OS detection and platform switcher
      ===================================================================== */
   var PLATFORMS = {
     windows: {

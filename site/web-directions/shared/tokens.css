@@ -1,4 +1,4 @@
-/* Bridgecast Website Design Tokens — strictly DESIGN.md
+/* Bridgecast Website Design Tokens (DESIGN.md)
    Font: Inter only (no monospace). Neutrals: Tailwind neutral. Accent: Untitled orange (live only). */
 
 @font-face {
@@ -23,7 +23,7 @@
   color-scheme: light dark;
   --font-sans: 'Inter', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
 
-  /* Brand scale (Untitled orange, DESIGN.md) — orange ONLY for live state */
+  /* Brand scale (Untitled orange, DESIGN.md): orange ONLY for live state */
   --brand-50: #fef6ee;
   --brand-200: #f9dbaf;
   --brand-300: #f7b27a;
@@ -51,7 +51,6 @@
   --bc-page: #fafafa;
   --bc-card: #ffffff;
   --bc-strip: #f5f5f5;
-  --bc-slot: #ededed;
   --bc-text-primary: #171717;
   --bc-text-secondary: #404040;
   --bc-text-tertiary: #525252;
@@ -65,7 +64,7 @@
   --cta-bg-hover: #262626;
   --cta-fg: #fafafa;
 
-  /* Status utility tokens — Light */
+  /* Status utility tokens: Light */
   --live-bg: #fef6ee;
   --live-border: #f9dbaf;
   --live-text: #b93815;
@@ -89,7 +88,6 @@ html[data-theme='dark'] {
   --bc-page: #0a0a0a;
   --bc-card: #171717;
   --bc-strip: #141414;
-  --bc-slot: #1c1c1c;
   --bc-text-primary: #fafafa;
   --bc-text-secondary: #d4d4d4;
   --bc-text-tertiary: #a3a3a3;
@@ -142,8 +140,8 @@ html {
 body {
   margin: 0;
   font-family: var(--font-sans);
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 17px;
+  line-height: 1.55;
   background: var(--bc-page);
   color: var(--bc-text-primary);
   overflow-x: clip;
@@ -237,7 +235,7 @@ html[data-theme='dark'] .only-light { display: none; }
   flex-shrink: 0;
 }
 
-/* Stark buttons — white on dark, black on light. Orange reserved for LIVE only. */
+/* Stark buttons: white on dark, black on light. Orange reserved for LIVE only. */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -299,7 +297,7 @@ html[data-theme='dark'] .only-light { display: none; }
 .icon { width: 20px; height: 20px; flex-shrink: 0; }
 .icon-sm { width: 16px; height: 16px; flex-shrink: 0; }
 
-/* Live tally badge — the ONE place orange lives on a screen */
+/* Live tally badge: the ONE place orange lives on a screen */
 .live-pill {
   display: inline-flex;
   align-items: center;
@@ -371,60 +369,34 @@ html[data-theme='dark'] .only-light { display: none; }
   color: var(--bc-text-primary);
 }
 
-/* Plain neutral-grey proportion-locked media slot (holds real app screenshots & clips) */
-.real-media {
-  position: relative;
+/* Clean real picture framing */
+.pic-frame {
   width: 100%;
-  aspect-ratio: 16 / 9;
-  background: var(--bc-slot);
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.real-media.is-fullbleed {
-  border-radius: 0;
-  border: 0;
-}
-
-.real-media.is-framed {
   border-radius: var(--r-xl);
   border: 1px solid var(--bc-border-secondary);
+  overflow: hidden;
+  background: var(--bc-strip);
 }
 
-.real-media img,
-.real-media video {
+.pic-frame img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
+  height: auto;
   display: block;
 }
 
-.slot-note {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 24px;
-  text-align: center;
-  max-width: 42ch;
+.pic-fullbleed {
+  width: 100%;
+  overflow: hidden;
+  background: var(--bc-strip);
 }
 
-.slot-note-main {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--bc-text-secondary);
-  line-height: 20px;
+.pic-fullbleed img {
+  width: 100%;
+  height: auto;
+  display: block;
 }
 
-.slot-note-sub {
-  font-size: 13px;
-  color: var(--bc-text-tertiary);
-  line-height: 18px;
-}
-
-/* Powered by DigiOH signature (owner spec: normal sentence case, smaller than Bridgecast, clear space, no link) */
+/* Powered by DigiOH signature */
 .powered-by {
   display: inline-flex;
   align-items: center;
@@ -446,7 +418,6 @@ html[data-theme='dark'] .only-light { display: none; }
 html[data-theme='dark'] .powered-by-logo.only-dark { display: block; }
 html[data-theme='dark'] .powered-by-logo.only-light { display: none; }
 
-/* Reduced motion: keep state clarity without motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

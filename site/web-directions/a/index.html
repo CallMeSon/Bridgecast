@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark light" />
-    <title>Bridgecast — From slide to screen, live</title>
+    <title>Bridgecast: From slide to screen, live</title>
     <meta
       name="description"
       content="Bridgecast puts PowerPoint decks, PDFs, images, video, and web pages on a projector, LED wall, NDI, or OMT from one operator window."
@@ -12,7 +12,7 @@
     <link rel="canonical" href="https://bridgecast.gersons.my.id/" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://bridgecast.gersons.my.id/" />
-    <meta property="og:title" content="Bridgecast — From slide to screen, live" />
+    <meta property="og:title" content="Bridgecast: From slide to screen, live" />
     <meta
       property="og:description"
       content="One operator console for PowerPoint, PDF, images, video, and web pages onto HDMI, NDI, and OMT."
@@ -50,63 +50,69 @@
     </header>
 
     <main id="main">
-      <!-- 1. OPENING: THE AUDIENCE'S VIEW EDGE TO EDGE -->
-      <section class="bigscreen-hero" data-stage-pullback>
-        <div class="stage-viewport">
-          <div class="stage-screen" data-pullback-screen>
-            <div class="real-media is-fullbleed" data-media-slot="opening-audience-slide">
-              <div class="slot-note">
-                <span class="slot-note-main">Real audience screen — one live slide edge to edge (16:9)</span>
-                <span class="slot-note-sub">Full-bleed output view from the demo event. Shrinks on scroll into the Program monitor inside the console.</span>
+      <!-- 1. OPENING: AUDIENCE SCREEN PULLS BACK IN PLACE INTO THE CONSOLE -->
+      <section class="pullback-track" data-stage-pullback>
+        <div class="pullback-sticky">
+          <div class="stage-viewport" data-pullback-viewport>
+            <div class="console-plane" data-pullback-plane>
+              <div class="console-shell" data-pullback-console>
+                <img
+                  class="only-dark"
+                  src="../assets/app/live-dark-1920.webp"
+                  srcset="../assets/app/live-dark-960.webp 960w, ../assets/app/live-dark-1920.webp 1920w, ../assets/app/live-dark-2560.webp 2560w"
+                  sizes="100vw"
+                  width="1920"
+                  height="1080"
+                  alt="Bridgecast dark operator console with Fernlight Summit live in the Program monitor, five decks in the list, Info panel on the right, and Slide strip below."
+                />
+                <img
+                  class="only-light"
+                  src="../assets/app/live-light-1920.webp"
+                  srcset="../assets/app/live-light-960.webp 960w, ../assets/app/live-light-1920.webp 1920w, ../assets/app/live-light-2560.webp 2560w"
+                  sizes="100vw"
+                  width="1920"
+                  height="1080"
+                  alt="Bridgecast light operator console with Fernlight Summit live in the Program monitor, five decks in the list, Info panel on the right, and Slide strip below."
+                />
+              </div>
+
+              <div class="console-monitor-slide">
+                <img
+                  src="../assets/app/live-audience-1600.webp"
+                  srcset="../assets/app/live-audience-800.webp 800w, ../assets/app/live-audience-1600.webp 1600w, ../assets/app/live-audience-2400.webp 2400w"
+                  sizes="100vw"
+                  width="1600"
+                  height="900"
+                  alt="Audience screen showing the Fernlight Summit opening slide: 14 May 2027, Lanternhouse Hall, Ideas for brighter towns."
+                />
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="stage-floor">
-          <div class="wrap floor-grid">
-            <div>
-              <div class="floor-title-row">
-                <h1 class="floor-name">Bridgecast</h1>
-                <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>LIVE · 0.6.1</span>
-              </div>
-              <p class="floor-line">
-                One operator console that puts every deck of a live event on the big screen, over
-                HDMI, NDI, and OMT.
-              </p>
-            </div>
-
-            <div class="floor-right">
-              <div class="floor-actions">
-                <a class="btn btn-ink btn-lg" href="download.html">Download 0.6.1</a>
-                <a class="btn btn-outline btn-lg" href="#whats-new">See what is new</a>
-              </div>
-              <span class="floor-meta">December 18, 2026 · Windows, Linux, macOS (Beta)</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Pull-back to the desk -->
-        <div class="desk-reveal">
-          <div class="wrap">
-            <div class="desk-reveal-head">
+          <div class="stage-floor">
+            <div class="wrap floor-grid">
               <div>
-                <h2 class="desk-reveal-title">Step back from the room to the desk.</h2>
-                <p class="desk-reveal-caption" data-pullback-caption>
-                  In the room: one live slide edge to edge on the big screen. At the desk: the same
-                  picture sits as the Program monitor inside Bridgecast.
+                <div class="floor-title-row">
+                  <h1 class="floor-name">Bridgecast</h1>
+                  <span class="live-pill"><span class="live-dot" aria-hidden="true"></span>LIVE · 0.6.1</span>
+                </div>
+                <p class="floor-line" data-pullback-caption>
+                  In the room: one live slide edge to edge on the big screen.
                 </p>
               </div>
-              <div class="view-switch" role="group" aria-label="Switch perspective">
-                <button type="button" class="view-btn is-active" data-pullback-mode="room" aria-pressed="true">In the room</button>
-                <button type="button" class="view-btn" data-pullback-mode="desk" aria-pressed="false">At the desk</button>
-              </div>
-            </div>
 
-            <div class="real-media is-framed" data-media-slot="console-full">
-              <div class="slot-note">
-                <span class="slot-note-main">Real Bridgecast operator console — full desk view (16:9)</span>
-                <span class="slot-note-sub">Decks, Program monitor showing the exact same live slide, Info, and Slide strip</span>
+              <div class="floor-right">
+                <div class="floor-actions">
+                  <a class="btn btn-ink btn-lg" href="download.html">Download 0.6.1</a>
+                  <a class="btn btn-outline btn-lg" href="#whats-new">See what is new</a>
+                </div>
+                <div class="floor-sub">
+                  <span>December 18, 2026 · Windows, Linux, macOS (Beta)</span>
+                  <div class="view-switch" role="group" aria-label="Switch perspective">
+                    <button type="button" class="view-btn is-active" data-pullback-mode="room" aria-pressed="true">In the room</button>
+                    <button type="button" class="view-btn" data-pullback-mode="desk" aria-pressed="false">At the desk</button>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -116,11 +122,11 @@
       <!-- 2. SPARSE PAUSE #1: WHAT IT IS + WHAT GOES IN -->
       <section class="pause-band">
         <div class="wrap">
-          <h2 class="monument-type">Never black.<br />Never desktop.</h2>
+          <h2 class="monument-type">No black flash.<br />No desktop.</h2>
           <p class="pause-sub">
-            One Windows console (with Linux support and macOS Beta) holds every speaker’s files so
-            you stop switching between PowerPoint windows in front of a room. If a slide or page
-            fails, the last good picture stays on air.
+            One Windows console (also on Linux, beta on macOS) keeps every speaker’s files in one
+            list so you never switch between PowerPoint windows. If a slide or page fails, the last
+            good picture stays on air.
           </p>
           <ul class="formats-inline" aria-label="Supported input formats">
             <li>PowerPoint (.pptx, .ppt)</li>
@@ -132,18 +138,18 @@
         </div>
       </section>
 
-      <!-- 3. THE SHOW IN 6 STEPS + FULL-WIDTH BIG SCREEN RETURN -->
+      <!-- 3. THE SHOW IN 6 STEPS -->
       <section class="steps-band" id="show">
         <div class="wrap">
-          <h2 class="section-label">Six steps from load-in to doors open.</h2>
+          <h2 class="section-label">Six steps from load-in to showtime.</h2>
           <div class="steps-grid">
             <div class="step-cell">
               <h3>Bring in your files</h3>
-              <p>Drop PowerPoint, PDF, images, or video folders onto Decks, or add a web page. Imports queue without disturbing air.</p>
+              <p>Drop PowerPoint, PDF, images, or video folders onto Decks, or add a web page. Imports run without touching air.</p>
             </div>
             <div class="step-cell">
               <h3>Line up the event</h3>
-              <p>Order speakers by drag or Alt+Up/Down, group sections, and drop one event Key visual.</p>
+              <p>Order decks by drag or Alt+Up/Down and group sections. Drop one Key visual for between speakers.</p>
             </div>
             <div class="step-cell">
               <h3>Check the next slide</h3>
@@ -155,62 +161,81 @@
             </div>
             <div class="step-cell">
               <h3>Hold the room</h3>
-              <p>Freeze (F) holds the screen while you browse. Key visual (K) covers stage changes. Black (B) has Undo.</p>
+              <p>Freeze (F) holds the slide while you browse. Key visual (K) covers stage changes, and Black (B) has Undo.</p>
             </div>
             <div class="step-cell">
               <h3>Send it out</h3>
-              <p>HDMI fullscreen on the second screen plus NDI and OMT across the LAN at 30 or 60 fps.</p>
+              <p>Drive HDMI fullscreen on the second screen plus NDI and OMT across the LAN at 30 or 60 fps.</p>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Full-bleed return of The Big Screen: Clip 1 (key press -> screen) -->
+      <!-- Full-bleed return of The Big Screen: Key visual -->
       <figure class="fullbleed-plate">
-        <div class="real-media is-fullbleed" data-media-slot="clip-take-live">
-          <div class="slot-note">
-            <span class="slot-note-main">Real clip — one Space press moving a slide from console to big screen (16:9)</span>
-            <span class="slot-note-sub">Full-width real capture of Bridgecast taking the next slide live with PowerPoint animation</span>
-          </div>
+        <div class="pic-fullbleed">
+          <img
+            src="../assets/app/keyvisual-audience-1600.webp"
+            srcset="../assets/app/keyvisual-audience-800.webp 800w, ../assets/app/keyvisual-audience-1600.webp 1600w, ../assets/app/keyvisual-audience-2400.webp 2400w"
+            sizes="100vw"
+            width="1600"
+            height="900"
+            loading="lazy"
+            alt="Full-screen Fernlight Summit event key visual with green fern fronds and a golden sun on dark green."
+          />
         </div>
         <figcaption class="wrap plate-bar">
-          <strong>Real PowerPoint slide shows with animation.</strong>
-          <span>On Windows, PowerPoint plays through a cursor-free hidden mirror with automatic still-slide fallback and Edit in PowerPoint on a copy.</span>
+          <strong>Press K to hold the room on your Key visual.</strong>
+          <span>Real PowerPoint slide shows play on Windows through a cursor-free mirror with automatic still-slide fallback.</span>
         </figcaption>
       </figure>
 
-      <!-- 4a. PREVIEW WHILE LIVE + BACKGROUND CLICKER (Asymmetric desk chapter) -->
+      <!-- 4a. PREVIEW WHILE LIVE + BACKGROUND CLICKER (Close-up crop, no hex filename) -->
       <section class="desk-split-band">
         <div class="wrap desk-two-col">
           <div class="desk-stack-notes">
             <div>
-              <h3>Preview while live</h3>
+              <h2>Preview while live.</h2>
               <p>
-                Switch Decks to Preview to open another speaker’s slides without touching what the
-                audience sees. Press Put live to take the previewed slide on air. PageDown, PageUp,
-                the clicker, Black, KV, and Freeze keep driving the live show.
+                Switch Decks to Preview to inspect the next speaker’s slides while the room stays
+                on the current slide. Press Put live to take the previewed slide to air.
               </p>
             </div>
             <div>
-              <h3>Clicker control in the background</h3>
+              <h3>Clicker in the background</h3>
               <p>
-                A speaker’s clicker keeps advancing slides even while another window has focus on
-                the operator PC. On Windows, an exclusive keyboard hook stops clicker presses from
-                reaching other open apps, and releases them whenever nothing is on air.
+                A speaker’s clicker advances slides even when another window has focus. On Windows,
+                an exclusive keyboard hook stops clicker keys from typing into other apps.
               </p>
             </div>
           </div>
 
-          <div class="real-media is-framed" data-media-slot="feature-preview-clicker">
-            <div class="slot-note">
-              <span class="slot-note-main">Real console in Preview mode while a slide stays live (16:9)</span>
-              <span class="slot-note-sub">Live / Preview switch in Decks, Info showing running show, Clicker chip active</span>
-            </div>
+          <div class="pic-frame">
+            <img
+              class="only-dark"
+              src="../assets/app/crop-preview-dark-1600.webp"
+              srcset="../assets/app/crop-preview-dark-800.webp 800w, ../assets/app/crop-preview-dark-1600.webp 1600w"
+              sizes="(max-width: 960px) 100vw, 58vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Close-up of Bridgecast Preview mode in dark theme showing Small lights, long streets in Preview with Put live while Info shows Opening slide 1 still live."
+            />
+            <img
+              class="only-light"
+              src="../assets/app/crop-preview-light-1600.webp"
+              srcset="../assets/app/crop-preview-light-800.webp 800w, ../assets/app/crop-preview-light-1600.webp 1600w"
+              sizes="(max-width: 960px) 100vw, 58vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Close-up of Bridgecast Preview mode in light theme showing Small lights, long streets in Preview with Put live while Info shows Opening slide 1 still live."
+            />
           </div>
         </div>
       </section>
 
-      <!-- 4b. CANVAS SIZES FOR LED WALLS (Monumental tabular numbers + full-bleed plate) -->
+      <!-- 4b. CANVAS SIZES FOR LED WALLS (Pure monumental type, no grey box) -->
       <section class="canvas-band">
         <div class="wrap">
           <div class="canvas-numbers" aria-label="Supported canvas resolutions">
@@ -220,42 +245,48 @@
           </div>
           <div class="canvas-copy">
             <p>
-              Set Full HD, 2K QHD, 4K UHD, HD, Match HDMI display, or any custom size up to
-              3840×2160 total pixels per event. Switch Fit, Fill, or Stretch per deck live without
-              restarting video.
+              Set Full HD, 2K QHD, 4K UHD, Match HDMI display, or a custom LED canvas up to
+              3840×2160 total pixels per event. Fit, Fill, and Stretch update live per deck.
             </p>
             <p>
-              Turn on Send content only so OMT and NDI send a 16:9 PowerPoint deck without black
-              bars on a wider canvas. Zoomed PDF and static PowerPoint slides redraw sharp on HDMI.
+              Send content only strips black bars on OMT and NDI for 16:9 PowerPoint decks on wider
+              canvases. Zoomed PDF and static PowerPoint slides redraw sharp on HDMI.
             </p>
           </div>
         </div>
       </section>
 
-      <figure class="fullbleed-plate">
-        <div class="real-media is-fullbleed" data-media-slot="feature-canvas">
-          <div class="slot-note">
-            <span class="slot-note-main">Real console — Canvas size picker and LED wall output (16:9)</span>
-            <span class="slot-note-sub">Full-width capture showing 1920×1080, 2K QHD, 4K UHD, Match HDMI display, and Custom</span>
-          </div>
-        </div>
-      </figure>
-
-      <!-- 4c. SOUND CONTROL (Wide picture left, concise facts right) -->
+      <!-- 4c. SOUND AND TRANSPORT (Close-up crop of transport bar + Slide strip) -->
       <section class="sound-band">
         <div class="wrap sound-grid">
-          <div class="real-media is-framed" data-media-slot="feature-sound">
-            <div class="slot-note">
-              <span class="slot-note-main">Real Audio Mixer panel and Sound routing popover (16:9)</span>
-              <span class="slot-note-sub">Per-deck faders up to 400%, Master meter with CLIP latch, separate Monitor headphones</span>
-            </div>
+          <div class="pic-frame">
+            <img
+              class="only-dark"
+              src="../assets/app/crop-transport-dark-1600.webp"
+              srcset="../assets/app/crop-transport-dark-800.webp 800w, ../assets/app/crop-transport-dark-1600.webp 1600w"
+              sizes="(max-width: 960px) 100vw, 58vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Close-up of Bridgecast transport controls, volume slider, sound meter, and Slide strip in dark theme."
+            />
+            <img
+              class="only-light"
+              src="../assets/app/crop-transport-light-1600.webp"
+              srcset="../assets/app/crop-transport-light-800.webp 800w, ../assets/app/crop-transport-light-1600.webp 1600w"
+              sizes="(max-width: 960px) 100vw, 58vw"
+              width="1600"
+              height="900"
+              loading="lazy"
+              alt="Close-up of Bridgecast transport controls, volume slider, sound meter, and Slide strip in light theme."
+            />
           </div>
           <div>
             <h2>Sound under your hand.</h2>
             <p>
-              Balance quiet videos up to 400% per deck in the Audio Mixer or the transport bar,
-              protected by an always-on -1 dBFS limiter. Monitor on separate headphones and route
-              audio to Local device, Network (OMT/NDI), or Both.
+              Adjust live deck volume from the transport bar or mix decks up to 400% in the Audio
+              Mixer with an always-on -1 dBFS limiter. Route sound to Local device, Network, or
+              Both, with a separate headphone Monitor.
             </p>
           </div>
         </div>
@@ -266,14 +297,14 @@
         <div class="wrap">
           <h2 class="monument-type">HDMI. NDI. OMT.</h2>
           <p class="pause-sub">
-            Borderless fullscreen HDMI straight to a projector or LED processor, plus NDI (Windows)
-            and OMT across the LAN into vMix or OBS at 30 or 60 fps. HDMI refuses the operator’s
-            main display, hides in place if unplugged, and returns on reconnect.
+            Borderless fullscreen HDMI to a projector or LED processor, plus NDI (Windows) and OMT
+            into vMix or OBS at 30 or 60 fps. HDMI refuses the operator display, hides on unplug,
+            and returns when the screen reconnects.
           </p>
         </div>
       </section>
 
-      <!-- 6 & 7. WHO IT IS FOR + SYSTEM NEEDS -->
+      <!-- 6 & 7. WHO + SYSTEM NEEDS -->
       <section class="who-band">
         <div class="wrap">
           <h2 class="section-label">Who runs Bridgecast</h2>
@@ -281,26 +312,24 @@
             <div>
               <h3>AV technicians and event vendors</h3>
               <p>
-                Run multi-speaker events and clients from the keyboard, with dockable layouts,
-                pop-out panels on Windows, and simultaneous HDMI, NDI, and OMT feeds into vMix or
-                OBS.
+                Keyboard-driven control across multiple events, dockable and pop-out panels
+                (Windows), and simultaneous HDMI, NDI, and OMT into vMix or OBS.
               </p>
             </div>
             <div>
               <h3>Client staff and committee members</h3>
               <p>
-                Run internal meetings and events in a dark room with a speaker holding a clicker,
-                backed by clear LIVE / FROZEN / KV tallies so accidental clicks never hit the screen.
+                Clear tallies and guard rails for internal events in a dark room with a speaker
+                holding a clicker.
               </p>
             </div>
           </div>
 
           <div class="sys-row">
             <p>
-              <strong>System needs:</strong> Windows 10 or 11 (64-bit, main platform; PowerPoint for
-              native slide shows), Linux 64-bit x86-64 (X11/Xwayland; LibreOffice Impress), or
-              macOS 13+ (beta, not signed yet). Runs offline by default; only web decks need network
-              access.
+              <strong>System needs:</strong> Windows 10 or 11 (64-bit, main), Linux 64-bit x86-64
+              (X11 or Xwayland), or macOS 13+ (beta, not signed). Runs offline by default; only web
+              decks need network access.
             </p>
             <a class="btn btn-ink" href="download.html">Download page</a>
           </div>
@@ -318,9 +347,9 @@
                 <div class="rel-date">December 18, 2026</div>
               </div>
               <p class="rel-text">
-                Broken slide images or PDF pages never turn Program, HDMI, or OMT/NDI black (the
-                last good picture stays with an operator warning). Turning HDMI on during a failed
-                slide never exposes the Windows desktop, and slow PDF redraws stay synced on OMT/NDI.
+                Broken slide images or PDF pages never turn Program, HDMI, or OMT/NDI black. Turning
+                HDMI on during a failed slide no longer exposes the Windows desktop, and slow PDF
+                redraws stay synced on OMT and NDI.
               </p>
             </article>
             <article class="rel-item">
@@ -329,9 +358,9 @@
                 <div class="rel-date">December 16, 2026</div>
               </div>
               <p class="rel-text">
-                Live / Preview switch in Decks with Put live, 2K QHD (2560×1440) canvas, Up next
-                renamed to Info, icon-only Freeze button, focused Decks and Key visual drops, sharp
-                zoom redraws on PDF and static PowerPoint slides, and adaptive panel layouts.
+                Added the Live / Preview switch in Decks with Put live and 2K QHD (2560×1440)
+                canvas. Renamed Up next to Info, made Freeze icon-only, and added sharp redraws on
+                zoomed PDF and static PowerPoint slides.
               </p>
             </article>
             <article class="rel-item">
@@ -340,8 +369,8 @@
                 <div class="rel-date">December 11, 2026</div>
               </div>
               <p class="rel-text">
-                Sound controls move into the Sound popover in narrow Program panels, and the
-                Program monitor centres cleanly above the transport row.
+                Sound controls collapse into the Sound popover in narrow Program panels, and the
+                Program monitor centres cleanly above transport.
               </p>
             </article>
           </div>
