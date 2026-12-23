@@ -1,0 +1,50 @@
+# Proposal: the Tauri screen tests on GitHub. ci.yml runs only the Electron app, so a fault in the
+# Tauri app reaches the branch without any check.
+# `run-tauri.mjs` builds the e2e binary and runs every suite moved onto e2e/driver/, then prints one
+# pass or fail line per suite. Fakes stand in for PowerPoint, OMT, NDI, the web helper and displays.
+# The push trigger is for trying this on its own branch. Before it gates anything, the owner picks
+# the trigger (suggested: pull_request with the same paths).
+name: Tauri screens
+
+on:
+  push:
+    branches: [CallMeSon/tauri-compare]
+    paths:
+      - .github/workflows/tauri-screens.yml
+      - e2e/**
+      - tauri/**
+      - src/**
+  workflow_dispatch:
+
+concurrency:
+  group: tauri-screens-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tauri-screens:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - name: ffmpeg (the soak, journey and media suites need it)
+        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - name: Tauri screen tests
+        run: npm run test:e2e:tauri
