@@ -2186,6 +2186,8 @@ pub fn run() {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     popout::close_all(&app_for_popouts);
                     web::prepare::close_all(&app_for_popouts);
+                    // The output windows refuse to close, so Tauri would never quit by itself.
+                    app_for_popouts.exit(0);
                 }
             });
             if let Ok(h) = main_win.hwnd() {

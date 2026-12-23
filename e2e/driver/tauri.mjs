@@ -11,13 +11,14 @@
 //   per test process only (and ppt.rs strips it before spawning child WebView2 helpers), while the
 //   localhost control server is compiled only under Cargo's opt-in `e2e` feature.
 import { guardScreen, NO_KEYBOARD_TOOLTIPS, suppressTooltips } from './screen-guard.mjs'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import * as crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs'
 import * as net from 'node:net'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { isQuietMode } from '../launch.mjs'
 import { samplePngBuffer } from './png.mjs'
@@ -544,6 +545,30 @@ export async function launchTauriDriver(options = {}) {
 
     async getNetDebug() {
       return ctrlJson('GET', '/e2e/net')
+    },
+
+    // The operator closing the main window, as Windows delivers it. Resolves with whether the
+    // whole process ended.
+    async closeMainWindowAndWait(timeoutMs = 10_000) {
+      quitting = true
+      clearInterval(watcher)
+      const script = fileURLToPath(new URL('close-window.ps1', import.meta.url))
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        script,
+        '-ProcessId',
+        String(child.pid),
+        '-Title',
+        'Bridgecast'
+      ])
+      const deadline = Date.now() + timeoutMs
+      while (child.exitCode === null && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      return { exited: child.exitCode !== null, code: child.exitCode }
     },
 
     async quitAndWait(timeoutMs = 10_000) {
