@@ -128,7 +128,7 @@ export function processRole(p, rootPid) {
  * an early climb that levels off counts as settled.
  */
 export function trend(values) {
-  if (values.length < 3) return 'too few readings'
+  if (values.length < 6) return 'too few readings'
   const n = Math.floor(values.length / 3)
   const middle = median(values.slice(-2 * n, -n))
   const last = median(values.slice(-n))
