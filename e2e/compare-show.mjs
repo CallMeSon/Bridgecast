@@ -12,7 +12,15 @@ import { spawn } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { backends, guardMemory, outDir, strayApps, table } from './compare-lib.mjs'
+import {
+  backends,
+  guardMemory,
+  median,
+  outDir,
+  pixelDistance,
+  strayApps,
+  table
+} from './compare-lib.mjs'
 
 guardMemory()
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -46,10 +54,6 @@ for (const backend of backends()) {
   }
 }
 
-/** Mean channel difference of the sampled points of two frames. */
-const pictureDiff = (a, b) =>
-  a.reduce((s, p, i) => s + p.reduce((t, c, j) => t + Math.abs(c - b[i][j]), 0), 0) / (a.length * 3)
-
 const names = Object.keys(runs)
 const rows = []
 if (names.length === 2) {
@@ -82,7 +86,7 @@ if (names.length === 2) {
       if (differs) rows.push([step, fact, String(a[fact]), String(b[fact])])
     }
     if (a.pixels && b.pixels) {
-      const d = pictureDiff(a.pixels, b.pixels)
+      const d = pixelDistance(a.pixels, b.pixels)
       if (d > ALLOWED.picture) {
         rows.push([
           step,
@@ -95,12 +99,11 @@ if (names.length === 2) {
   }
 }
 
-const median = (list) => list.sort((a, b) => a - b)[Math.floor(list.length / 2)] ?? '-'
 const summary = names.map((n) => [
   n,
   runs[n].finished ? 'finished' : 'stopped early',
   runs[n].steps.length,
-  median(runs[n].steps.map((s) => s.keyToPictureMs).filter((v) => v !== null)),
+  median(runs[n].steps.map((s) => s.keyToPictureMs).filter((v) => v !== null)) ?? '-',
   Math.max(0, ...runs[n].steps.map((s) => s.droppedFrames)),
   Math.max(0, ...runs[n].steps.map((s) => s.soundLevel))
 ])

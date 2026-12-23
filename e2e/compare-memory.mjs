@@ -15,10 +15,13 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import {
+  addOutputDisplay,
   arg,
   backends,
+  fakeEnv,
   guardMemory,
   outDir,
+  OUTPUT_ID,
   processes,
   processRole,
   processTree,
@@ -50,16 +53,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const launch = async (backend, data) => {
   const app = await launchApp({
     backend,
-    env: {
-      PPT_SHARE_USER_DATA: data,
-      PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'compare-memory-dump-')),
-      PPT_ENGINE_FAKE: '1',
-      PPT_OMT_FAKE: '1',
-      PPT_NDI_FAKE: '1',
-      PPT_SKIP_HOME: '1',
-      PPT_SKIP_TOUR: '1',
-      ELECTRON_RENDERER_URL: ''
-    }
+    env: fakeEnv(data)
   })
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
@@ -158,27 +152,8 @@ async function measure(backend, data, [width, height]) {
 
     await openEvent(win)
     await win.evaluate((c) => window.api.setDefaultCanvas(c), { width, height })
-    const prim = (await app.getDisplays()).primaryDisplay
-    const b = prim.bounds
-    await app.setFakeDisplays([
-      {
-        id: prim.id,
-        label: 'Display 1',
-        width: b.width,
-        height: b.height,
-        primary: true,
-        bounds: b
-      },
-      {
-        id: 515151,
-        label: 'E2E OUTPUT',
-        width: 1920,
-        height: 1080,
-        primary: false,
-        bounds: { x: b.x + b.width, y: b.y, width: 1920, height: 1080 }
-      }
-    ])
-    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: 515151 }))
+    await addOutputDisplay(app)
+    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
     await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Memory', fps: 30 }))
     await win.evaluate(() => window.api.setNdi({ enabled: true, name: 'Memory', fps: 30 }))
     await sleep(10_000)

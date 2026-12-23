@@ -1,4 +1,4 @@
-// A long show on each app: a video deck and two still decks on air, a take every few seconds, HDMI,
+// A long show on each app: a video deck and a picture deck on air, a take every few seconds, HDMI,
 // OMT and NDI on (simulated display, fake senders). Samples the whole process tree: memory, handles,
 // processor time, and video frames dropped on the HDMI output. Windows only. Quiet.
 //
@@ -14,10 +14,13 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import {
+  addOutputDisplay,
   arg,
   backends,
+  fakeEnv,
   guardMemory,
   outDir,
+  OUTPUT_ID,
   processes,
   processTree,
   slopePerHour,
@@ -47,50 +50,20 @@ async function run(backend) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-longrun-data-'))
   const app = await launchApp({
     backend,
-    env: {
-      PPT_SHARE_USER_DATA: data,
-      PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'compare-longrun-dump-')),
-      PPT_ENGINE_FAKE: '1',
-      PPT_OMT_FAKE: '1',
-      PPT_NDI_FAKE: '1',
-      PPT_SKIP_HOME: '1',
-      PPT_SKIP_TOUR: '1',
-      ELECTRON_RENDERER_URL: ''
-    }
+    env: fakeEnv(data)
   })
   const samples = []
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
-    const event = await win.evaluate(() => window.api.createEvent('Long run'))
-    await win.evaluate((id) => window.api.selectEvent(id), event.id)
     // Files are picked like in the file dialog, so both apps import them their own way.
     const files = [video, path.join(root, 'fixtures/journey/kv.jpg')]
     await win.locator('input[type=file][multiple]').first().setInputFiles(files)
     await win.waitForFunction((n) => document.querySelectorAll('.deck').length >= n, files.length, {
       timeout: 300_000
     })
-    const prim = (await app.getDisplays()).primaryDisplay
-    const b = prim.bounds
-    await app.setFakeDisplays([
-      {
-        id: prim.id,
-        label: 'Display 1',
-        width: b.width,
-        height: b.height,
-        primary: true,
-        bounds: b
-      },
-      {
-        id: 515151,
-        label: 'E2E OUTPUT',
-        width: 1920,
-        height: 1080,
-        primary: false,
-        bounds: { x: b.x + b.width, y: b.y, width: 1920, height: 1080 }
-      }
-    ])
-    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: 515151 }))
+    await addOutputDisplay(app)
+    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
     await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Long run', fps: 30 }))
     await win.evaluate(() => window.api.setNdi({ enabled: true, name: 'Long run', fps: 30 }))
 

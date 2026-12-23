@@ -12,7 +12,18 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import { grid, sleep } from './frames.mjs'
-import { backends, guardMemory, outDir, strayApps, table } from './compare-lib.mjs'
+import {
+  addOutputDisplay,
+  backends,
+  fakeEnv,
+  guardMemory,
+  median,
+  outDir,
+  OUTPUT_ID,
+  pixelDistance,
+  strayApps,
+  table
+} from './compare-lib.mjs'
 
 guardMemory()
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -25,23 +36,12 @@ const FILES = real
   : ['sample.pdf', 'journey/clip.mp4', 'journey/kv.jpg'].map(fixture)
 const HDMI = 'Bridgecast HDMI'
 const GRID = grid(32, 18)
-const distance = (a, b) =>
-  a.reduce((s, p, i) => s + p.reduce((t, c, j) => t + Math.abs(c - b[i][j]), 0), 0) / (a.length * 3)
 
 async function run(backend) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-latency-data-'))
   const app = await launchApp({
     backend,
-    env: {
-      PPT_SHARE_USER_DATA: data,
-      PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'compare-latency-dump-')),
-      PPT_ENGINE_FAKE: '1',
-      PPT_OMT_FAKE: '1',
-      PPT_NDI_FAKE: '1',
-      PPT_SKIP_HOME: '1',
-      PPT_SKIP_TOUR: '1',
-      ELECTRON_RENDERER_URL: ''
-    }
+    env: fakeEnv(data)
   })
   const cases = []
   try {
@@ -74,27 +74,8 @@ async function run(backend) {
       }
     }
     const [pdf, video] = await decks()
-    const prim = (await app.getDisplays()).primaryDisplay
-    const b = prim.bounds
-    await app.setFakeDisplays([
-      {
-        id: prim.id,
-        label: 'Display 1',
-        width: b.width,
-        height: b.height,
-        primary: true,
-        bounds: b
-      },
-      {
-        id: 515151,
-        label: 'E2E OUTPUT',
-        width: 1920,
-        height: 1080,
-        primary: false,
-        bounds: { x: b.x + b.width, y: b.y, width: 1920, height: 1080 }
-      }
-    ])
-    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: 515151 }))
+    await addOutputDisplay(app)
+    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
     await sleep(2000)
     const frame = async () => (await app.sampleWindowPixels(HDMI, GRID, 1920, 1080)).px
     const press = async (k) => {
@@ -141,11 +122,11 @@ async function run(backend) {
       const final = samples.at(-1)[1]
       let picture = null
       if (moving) {
-        picture = samples.find(([t, px]) => t >= t0 && distance(px, before) > 5)?.[0] ?? null
-      } else if (distance(final, before) > 2) {
+        picture = samples.find(([t, px]) => t >= t0 && pixelDistance(px, before) > 5)?.[0] ?? null
+      } else if (pixelDistance(final, before) > 2) {
         // The first read from which the output stays at its final picture.
         let i = samples.length - 1
-        while (i > 0 && distance(samples[i - 1][1], final) <= 2) i--
+        while (i > 0 && pixelDistance(samples[i - 1][1], final) <= 2) i--
         picture = samples[i][0]
       }
       const label = await win.evaluate(() => window.__label)
@@ -212,11 +193,8 @@ for (const backend of backends()) {
   }
 }
 const stats = (list, key) => {
-  const v = list
-    .map((x) => x[key])
-    .filter((n) => n !== null)
-    .sort((a, b) => a - b)
-  return v.length ? `${v[Math.floor(v.length / 2)]} / ${v.at(-1)}` : '-'
+  const v = list.map((x) => x[key]).filter((n) => n !== null)
+  return v.length ? `${median(v)} / ${Math.max(...v)}` : '-'
 }
 const rows = Object.entries(results).flatMap(([backend, cases]) =>
   cases.map(({ name, list }) => [

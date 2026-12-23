@@ -14,7 +14,15 @@ import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import { launchApp } from './driver/index.mjs'
 import { decodePng, encodePng } from './driver/png.mjs'
-import { backends, diffImages, guardMemory, outDir, strayApps, table } from './compare-lib.mjs'
+import {
+  backends,
+  diffImages,
+  fakeEnv,
+  guardMemory,
+  outDir,
+  strayApps,
+  table
+} from './compare-lib.mjs'
 
 guardMemory()
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -95,16 +103,7 @@ async function capture(backend, popouts) {
   const popUrl = `${origin}/popout.html`
   const app = await launchApp({
     backend,
-    env: {
-      PPT_SHARE_USER_DATA: seed(),
-      PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'compare-screens-dump-')),
-      PPT_ENGINE_FAKE: '1',
-      PPT_OMT_FAKE: '1',
-      PPT_NDI_FAKE: '1',
-      PPT_SKIP_HOME: '1',
-      PPT_SKIP_TOUR: '1',
-      ELECTRON_RENDERER_URL: ''
-    }
+    env: fakeEnv(seed())
   })
   const failed = []
   try {

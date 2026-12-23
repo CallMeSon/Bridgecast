@@ -10,7 +10,15 @@ import * as path from 'node:path'
 import { chromium } from 'playwright'
 import { launchApp } from './driver/index.mjs'
 import { encodeSolidPng } from './driver/png.mjs'
-import { backends, outDir, processes, strayApps } from './compare-lib.mjs'
+import {
+  addOutputDisplay,
+  backends,
+  fakeEnv,
+  outDir,
+  OUTPUT_ID,
+  processes,
+  strayApps
+} from './compare-lib.mjs'
 
 // The private copy is how a restarted app is told apart from anyone else's.
 if (backends().includes('tauri') && !process.env.BRIDGECAST_TAURI_BIN) {
@@ -66,33 +74,13 @@ const onAir = (win) =>
 async function start(backend) {
   const app = await launchApp({
     backend,
-    env: {
-      PPT_SHARE_USER_DATA: seed(),
-      PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'compare-restart-dump-')),
-      PPT_ENGINE_FAKE: '1',
-      PPT_OMT_FAKE: '1',
-      PPT_NDI_FAKE: '1',
-      PPT_SKIP_HOME: '1',
-      PPT_SKIP_TOUR: '1',
-      ELECTRON_RENDERER_URL: ''
-    }
+    env: fakeEnv(seed())
   })
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
   await win.evaluate(() => window.api.selectEvent('44444444-4444-4444-8444-444444444444'))
-  const bounds = { x: 0, y: 0, width: 1920, height: 1080 }
-  await app.setFakeDisplays([
-    { id: 1, label: 'Display 1', width: 1920, height: 1080, primary: true, bounds },
-    {
-      id: 2,
-      label: 'Display 2',
-      width: 1920,
-      height: 1080,
-      primary: false,
-      bounds: { ...bounds, x: 1920 }
-    }
-  ])
-  await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: 2 }))
+  await addOutputDisplay(app)
+  await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
   await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), DECK)
   await win.evaluate(() => document.activeElement?.blur())
   await win.keyboard.press('Space')

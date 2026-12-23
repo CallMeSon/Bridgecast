@@ -75,6 +75,44 @@ export function slopePerHour(samples) {
   return (samples.reduce((s, p) => s + (p.seconds - mx) * (p.value - my), 0) / den) * 3600
 }
 
+/** A quiet run on fakes, with its own data folder `data`. */
+export const fakeEnv = (data) => ({
+  PPT_SHARE_USER_DATA: data,
+  PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'compare-dump-')),
+  PPT_ENGINE_FAKE: '1',
+  PPT_OMT_FAKE: '1',
+  PPT_NDI_FAKE: '1',
+  PPT_SKIP_HOME: '1',
+  PPT_SKIP_TOUR: '1',
+  ELECTRON_RENDERER_URL: ''
+})
+
+/** The display `addOutputDisplay` adds, for `setHdmi`. */
+export const OUTPUT_ID = 515151
+
+/** Adds a simulated 1920x1080 second display beside the real one. */
+export async function addOutputDisplay(app) {
+  const { id, bounds } = (await app.getDisplays()).primaryDisplay
+  const { x, y, width, height } = bounds
+  await app.setFakeDisplays([
+    { id, label: 'Display 1', width, height, primary: true, bounds },
+    {
+      id: OUTPUT_ID,
+      label: 'E2E OUTPUT',
+      width: 1920,
+      height: 1080,
+      primary: false,
+      bounds: { x: x + width, y, width: 1920, height: 1080 }
+    }
+  ])
+}
+
+export const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+
+/** Mean channel difference of the sampled points of two frames. */
+export const pixelDistance = (a, b) =>
+  a.reduce((s, p, i) => s + p.reduce((t, c, j) => t + Math.abs(c - b[i][j]), 0), 0) / (a.length * 3)
+
 /** What a process of the app is for, read from its command line. */
 export function processRole(p, rootPid) {
   if (p.pid === rootPid) return 'app process'
@@ -92,7 +130,6 @@ export function processRole(p, rootPid) {
 export function trend(values) {
   if (values.length < 3) return 'too few readings'
   const n = Math.floor(values.length / 3)
-  const median = (v) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)]
   const middle = median(values.slice(-2 * n, -n))
   const last = median(values.slice(-n))
   return last - middle > Math.max(15, middle * 0.03) ? 'RISING' : 'settles'
