@@ -47,9 +47,15 @@ async function run(backend) {
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
-    const event = await win.evaluate(() => window.api.createEvent('Latency'))
-    await win.evaluate((id) => window.api.selectEvent(id), event.id)
-    const input = win.locator('input[type=file][multiple]').first()
+    // Through the UI: an event made with window.api is not the one the console imports into.
+    await win.click('.newbtn')
+    await win.fill('[data-testid=new-event-name]', 'Latency')
+    await win.press('[data-testid=new-event-name]', 'Enter')
+    await win.locator('[role=tab][aria-selected=true]', { hasText: 'Latency' }).waitFor()
+    const event = await win.evaluate(async () =>
+      (await window.api.listEvents()).find((e) => e.name === 'Latency')
+    )
+    const input = win.locator('[data-testid=file-input]')
     const decks = () => win.evaluate((id) => window.api.listDecks(id), event.id)
     for (const [n, file] of FILES.entries()) {
       await input.setInputFiles([file])
@@ -227,4 +233,5 @@ const report = [
 ].join('\n\n')
 fs.writeFileSync(path.join(out, 'latency.md'), `${report}\n`)
 console.log(`\n${report}\n\nwritten to ${path.join(out, 'latency.md')}`)
-process.exit(0)
+// A run that stopped must not read as a result.
+process.exit(backends().every((b) => results[b]) ? 0 : 1)

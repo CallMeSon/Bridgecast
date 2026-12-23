@@ -82,8 +82,12 @@ function seed() {
   return dir
 }
 
-/** Takes every picture of one app into `<out>/<backend>/`; returns what could not be taken. */
-async function capture(backend) {
+/**
+ * Takes one app's pictures into `<out>/<backend>/`; returns what could not be taken. Pop-outs get
+ * their own launch: on Tauri, opening one leaves Chromium's "Debugger paused in another tab" box
+ * (from the test's debugger, not the app) on the main window's later pictures.
+ */
+async function capture(backend, popouts) {
   const dir = path.join(out, backend)
   fs.mkdirSync(dir, { recursive: true })
   const origin = backend === 'tauri' ? 'http://tauri.localhost' : 'app://bridgecast'
@@ -157,6 +161,7 @@ async function capture(backend) {
 
         /** One picture: `open` gets there, `target` is what is captured, `close` goes back. */
         const scene = async (name, open, target = () => win, close = esc) => {
+          if (name.startsWith('popout-') !== popouts) return
           const file = `${theme}-${size}-${name}`
           try {
             await open()
@@ -218,7 +223,8 @@ async function capture(backend) {
           await id('layout-dialog').waitFor()
         })
         await scene('deck-menu', async () => {
-          await win.locator('.deck').first().click({ button: 'right', force: true })
+          await win.locator('.deck').first().hover()
+          await id('deck-more').first().click()
           await id('deck-menu').waitFor()
         })
         const settings = async () => {
@@ -302,7 +308,9 @@ async function capture(backend) {
 }
 
 const failed = []
-for (const backend of backends()) failed.push(...(await capture(backend)))
+for (const backend of backends()) {
+  for (const popouts of [false, true]) failed.push(...(await capture(backend, popouts)))
+}
 
 const pictures = (b) =>
   new Set(
