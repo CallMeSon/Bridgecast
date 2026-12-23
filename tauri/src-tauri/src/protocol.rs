@@ -116,6 +116,10 @@ fn resolve_target(media_root: &Path, path_str: &str) -> Option<PathBuf> {
     None
 }
 
+/// No answer to a range is longer: one very large reply can end every later answer from the app when
+/// Windows is short of memory (issue #196). The readers ask again for the rest.
+const MAX_RANGE: u64 = 2 * 1024 * 1024;
+
 fn parse_range(raw: &str, total: u64) -> Option<(u64, u64)> {
     let spec = raw.strip_prefix("bytes=")?;
     let first = spec.split(',').next()?.trim();
@@ -129,18 +133,18 @@ fn parse_range(raw: &str, total: u64) -> Option<(u64, u64)> {
             return None;
         }
         let start = total.saturating_sub(suffix);
-        return Some((start, total - 1));
+        return Some((start, (total - 1).min(start + MAX_RANGE - 1)));
     }
     let start: u64 = s.parse().ok()?;
     let end: u64 = if e.is_empty() {
-        (start + 2 * 1024 * 1024 - 1).min(total - 1)
+        total - 1
     } else {
         e.parse::<u64>().ok()?.min(total - 1)
     };
     if start > end || start >= total {
         return None;
     }
-    Some((start, end))
+    Some((start, end.min(start + MAX_RANGE - 1)))
 }
 
 fn error_response(status: StatusCode, msg: &str) -> Response<Vec<u8>> {
@@ -218,8 +222,10 @@ pub fn handle_slide_request(media_root: &Path, req: Request<Vec<u8>>) -> Respons
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_target;
+    use super::{handle_slide_request, resolve_target};
     use std::path::Path;
+    use tauri::http::{Request, header};
+    use uuid::Uuid;
 
     const ID: &str = "3f2b8c1a-9d4e-4f6a-b7c8-0123456789ab";
 
@@ -244,5 +250,31 @@ mod tests {
         ] {
             assert_eq!(resolve_target(root, &bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn no_range_of_a_large_file_is_answered_with_more_than_2_mb() {
+        let root = std::env::temp_dir().join(format!("bc-pdf-ranges-{}", Uuid::new_v4()));
+        let deck = root.join("decks").join(ID);
+        std::fs::create_dir_all(&deck).unwrap();
+        std::fs::write(deck.join("source.pdf"), vec![7u8; 5_000_000]).unwrap();
+        for (asked, given, len) in [
+            ("0-", "0-2097151", 2_097_152),
+            ("100-4999999", "100-2097251", 2_097_152),
+            ("-4000000", "1000000-3097151", 2_097_152),
+            ("4194304-", "4194304-4999999", 805_696),
+            ("10-19", "10-19", 10),
+        ] {
+            let req = Request::builder()
+                .uri(format!("http://slide.localhost/{ID}/source.pdf"))
+                .header(header::RANGE, format!("bytes={asked}"))
+                .body(Vec::new())
+                .unwrap();
+            let res = handle_slide_request(&root, req);
+            let range = format!("bytes {given}/5000000");
+            assert_eq!(res.headers()[header::CONTENT_RANGE], range.as_str());
+            assert_eq!(res.body().len(), len);
+        }
+        std::fs::remove_dir_all(&root).ok();
     }
 }

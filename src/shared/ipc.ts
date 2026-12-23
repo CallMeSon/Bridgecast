@@ -460,6 +460,12 @@ export interface BroadcastMap {
 export type InvokeChannel = keyof InvokeMap
 
 /**
+ * Whether a large slide:// file must be read in parts. The Tauri build says true (ipc-tauri.ts): one
+ * very large reply can end every later answer from the app when Windows is short of memory (#196).
+ */
+export const SLIDE_IN_PARTS: boolean = false
+
+/**
  * `slide://<deckId>/<file>`, e.g. `slide://<uuid>/003.png`. Built from the
  * slide's file (SlideMeta.file / ShownSlide.file), never its index: the same
  * URL is always the same image, so a reorder can never show a stale image.
