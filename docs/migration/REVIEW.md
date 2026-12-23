@@ -15,15 +15,11 @@ The Electron app is unchanged and stays the shipping product.
 To bring your events over once: start `bridgecast-tauri.exe --copy-from-electron` from the install
 folder while neither app is open. The Electron folder is only read.
 
-## Needs your decision
+## Dependency
 
-**`webview2-com` as a direct dependency (#165).** MIT licence, pinned to 0.39.1, the version wry
-already builds, so `Cargo.lock` gains no package and no second version. It is how the app reads the
-path of a picked or dropped file (Electron's `webUtils.getPathForFile`), and #171 also uses it to
-notice a dead output renderer. The alternative without it, Tauri's own drag-and-drop paths plus a
-dialog plugin, was not taken: Tauri's drop handler turns off the page's drag-and-drop (deck
-reordering and the dock), the dialog is a new library and does not cover drops, and sending the file
-bytes instead would copy gigabyte videos. Without it, no import by dialog or drop works.
+`webview2-com` (#165) is a direct dependency, MIT, pinned to 0.39.1 (the version wry already
+builds). Approved by the owner on 2026-12-23. It reads the path of a picked or dropped file, and
+#171 uses it to notice a dead output renderer.
 
 ## What works
 
