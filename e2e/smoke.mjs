@@ -2352,15 +2352,18 @@ async function videoChecks(win, tally) {
   await waitPos('03 / 05')
   await win.waitForTimeout(400)
   const held3 = await hdmiJs(
-    `[...document.querySelectorAll('.output-layer')].map((l) => [l.dataset.state, l.querySelector('video,img')?.getAttribute('src')])`
-  )
-  const stand3 = await hdmiJs(
-    `[...document.querySelectorAll('.output-layer video')].map((v) => [v.getAttribute('poster') ?? '', v.paused])`
+    `[...document.querySelectorAll('.output-layer')].map((l) => {
+      const v = l.querySelector('video')
+      const i = l.querySelector('img')
+      return [l.dataset.state, v?.getAttribute('src') ?? '', i?.complete && i.naturalWidth > 0 ? i.getAttribute('src') : '', !!v?.paused]
+    })`
   )
   check(
-    held3.some(([st, src]) => st !== 'pending' && src?.endsWith('/003.mp4')) &&
-      stand3.some(([poster, paused]) => poster.includes('/003.png') && paused),
-    `slide 3's video is still loading: the output shows its still, nothing plays (${JSON.stringify([held3, stand3])})`
+    held3.some(
+      ([st, video, still, paused]) =>
+        st !== 'pending' && video.endsWith('/003.mp4') && still.includes('/003.png') && paused
+    ),
+    `slide 3's video is still loading: the output shows its still, nothing plays (${JSON.stringify(held3)})`
   )
   await win.keyboard.press('ArrowRight')
   await waitPos('04 / 05')
