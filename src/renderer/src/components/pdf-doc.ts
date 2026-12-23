@@ -10,6 +10,9 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 /** Rendered pages kept per document (current, next and a step back). */
 const KEEP_PAGES = 4
 
+/** pdf.js pages that keep their decoded images (the current one and the one rendered ahead). */
+const KEEP_DECODED = 2
+
 export interface PdfEntry {
   url: string
   refs: number
@@ -18,6 +21,8 @@ export interface PdfEntry {
   /** Rendered pages by `page:width x height`, oldest first. */
   pages: Map<string, PageJob>
   renders: Set<pdfjs.RenderTask>
+  /** Pages last drawn and not cleaned up, oldest first (see `keepDecoded`). */
+  decoded: pdfjs.PDFPageProxy[]
   closed: boolean
 }
 
@@ -36,7 +41,8 @@ const entries = new Map<string, PdfEntry>()
 export function acquirePdf(url: string): PdfEntry {
   let e = entries.get(url)
   if (!e) {
-    const task = pdfjs.getDocument({ url })
+    // pdf.js draws on software canvases unless asked: an image-heavy page takes about 5x longer.
+    const task = pdfjs.getDocument({ url, enableHWA: true })
     e = {
       url,
       refs: 0,
@@ -44,6 +50,7 @@ export function acquirePdf(url: string): PdfEntry {
       doc: task.promise,
       pages: new Map(),
       renders: new Set(),
+      decoded: [],
       closed: false
     }
     // A failed load surfaces through renderPdfPage; do not leave it unhandled here.
@@ -64,6 +71,15 @@ export function releasePdf(e: PdfEntry): void {
   for (const p of e.pages.values()) void p.canvas.then(freePdfCanvas, () => undefined)
   e.pages.clear()
   void e.task.destroy().catch(() => undefined)
+}
+
+/**
+ * `cleanup()` drops a page's decoded images, so a zoom redraw would decode them again (seconds
+ * on an image-heavy page). The last pages drawn keep them; older ones give the memory back.
+ */
+function keepDecoded(e: PdfEntry, p: pdfjs.PDFPageProxy): void {
+  e.decoded = [...e.decoded.filter((x) => x !== p), p]
+  while (e.decoded.length > KEEP_DECODED) e.decoded.shift()!.cleanup()
 }
 
 export function freePdfCanvas(c: HTMLCanvasElement): void {
@@ -129,7 +145,7 @@ export function renderPdfPage(
     } finally {
       job.render = null
       e.renders.delete(render)
-      p.cleanup()
+      keepDecoded(e, p)
     }
     return canvas
   }
@@ -214,10 +230,7 @@ export function renderPdfZoomTile(
     if (cancelled || e.closed) throw new Error('zoom render cancelled')
     if (page < 1 || page > doc.numPages) throw new Error(`page ${page} of ${doc.numPages}`)
     const p = await doc.getPage(page)
-    if (cancelled || e.closed) {
-      p.cleanup()
-      throw new Error('zoom render cancelled')
-    }
+    if (cancelled || e.closed) throw new Error('zoom render cancelled')
     const base = p.getViewport({ scale: 1 })
     const plan = pdfZoomPlan(stage, base, fit, dpr, zoom)
     const canvas = document.createElement('canvas')
@@ -226,7 +239,6 @@ export function renderPdfZoomTile(
     const ctx = canvas.getContext('2d')
     if (!ctx) {
       freePdfCanvas(canvas)
-      p.cleanup()
       throw new Error('no 2d canvas')
     }
     ctx.fillStyle = '#000000'
@@ -239,7 +251,6 @@ export function renderPdfZoomTile(
       paper.y + paper.height > 0 &&
       paper.y < plan.height
     if (!visible) {
-      p.cleanup()
       return { canvas, rect: plan.rect }
     }
 
@@ -274,7 +285,7 @@ export function renderPdfZoomTile(
       ctx.restore()
       activeRender = null
       e.renders.delete(render)
-      p.cleanup()
+      keepDecoded(e, p)
     }
   }
 

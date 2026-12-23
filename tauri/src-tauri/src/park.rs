@@ -28,16 +28,14 @@ pub fn overlaps(r: Rect, displays: &[Rect]) -> bool {
 }
 
 /// The real monitors in physical pixels, the unit of the window rectangles below.
-pub fn monitor_rects(win: &WebviewWindow) -> Vec<Rect> {
-    win.app_handle()
-        .available_monitors()
-        .unwrap_or_default()
+pub fn monitor_rects() -> Vec<Rect> {
+    crate::screen::monitors()
         .iter()
         .map(|m| Rect {
-            x: i64::from(m.position().x),
-            y: i64::from(m.position().y),
-            width: i64::from(m.size().width),
-            height: i64::from(m.size().height),
+            x: i64::from(m.x),
+            y: i64::from(m.y),
+            width: i64::from(m.width),
+            height: i64::from(m.height),
         })
         .collect()
 }
@@ -53,7 +51,7 @@ fn verify(win: &WebviewWindow) -> Result<(), String> {
         width: i64::from(size.width),
         height: i64::from(size.height),
     };
-    let displays = monitor_rects(win);
+    let displays = monitor_rects();
     if displays.is_empty() || overlaps(rect, &displays) {
         return Err(format!(
             "window '{}' is on a display: {rect:?}, displays {displays:?}",

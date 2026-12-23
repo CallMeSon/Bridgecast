@@ -24,7 +24,7 @@ Follow this order for every code change. Never bypass `npm run check:features`, 
 2. **Read `FEATURES.md`** for every feature in the files or screens you touch before editing code.
 3. **Stop on behavior change or removal**: if the change alters or removes recorded behavior in `FEATURES.md`, stop and get owner approval before coding. Never change or drop recorded behavior silently.
 4. **Implement**:
-   - Keep changes minimal; preserve `AGENTS.md` invariants (never black, never desktop, dark palette Tuning B).
+   - Keep changes minimal; preserve `AGENTS.md` invariants (never black, never desktop, neutral Untitled greys).
    - For any `src/renderer/` UI change, load `.claude/skills/bridgecast-ui/SKILL.md`.
 5. **Verify** before committing or claiming done:
    - Run tests referenced by every touched `FEATURES.md` entry.

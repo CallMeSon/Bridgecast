@@ -69,6 +69,9 @@ pub struct AppState {
     pub dispatch_error: Option<String>,
     #[cfg(feature = "e2e")]
     pub fake_pptx_import: Option<FakePptxImport>,
+    /// Where a deck's captured frames come from when a test makes them itself.
+    #[cfg(feature = "e2e")]
+    pub fake_streams: std::collections::HashMap<String, String>,
     pub web_url: String,
     pub control_port: u16,
     pub net: Option<NetHandle>,
@@ -129,6 +132,8 @@ impl AppState {
             dispatch_error: None,
             #[cfg(feature = "e2e")]
             fake_pptx_import: None,
+            #[cfg(feature = "e2e")]
+            fake_streams: Default::default(),
             web_url,
             control_port,
             net: None,

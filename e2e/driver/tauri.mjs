@@ -18,6 +18,7 @@ import * as fs from 'node:fs'
 import * as net from 'node:net'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { isQuietMode } from '../launch.mjs'
 import { samplePngBuffer } from './png.mjs'
@@ -556,6 +557,30 @@ export async function launchTauriDriver(options = {}) {
       return ctrlJson('GET', '/e2e/net')
     },
 
+    // The operator closing the main window, as Windows delivers it. Resolves with whether the
+    // whole process ended.
+    async closeMainWindowAndWait(timeoutMs = 10_000) {
+      quitting = true
+      clearInterval(watcher)
+      const script = fileURLToPath(new URL('close-window.ps1', import.meta.url))
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        script,
+        '-ProcessId',
+        String(child.pid),
+        '-Title',
+        'Bridgecast'
+      ])
+      const deadline = Date.now() + timeoutMs
+      while (child.exitCode === null && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      return { exited: child.exitCode !== null, code: child.exitCode }
+    },
+
     async quitAndWait(timeoutMs = 10_000) {
       quitting = true // a quit the suite asked for is not a crash
       clearInterval(watcher)
@@ -591,6 +616,20 @@ export async function launchTauriDriver(options = {}) {
 
     async setDispatchError(message) {
       await ctrlJson('POST', '/e2e/dispatch-error', { message: message ?? null })
+    },
+
+    /** `web_stream` answers with this URL of MJPEG frames for the deck. */
+    async setStreamUrl(deckId, url) {
+      await ctrlJson('POST', '/e2e/stream', { deckId, url })
+    },
+
+    /** How many windows take PowerPoint's sound. */
+    async getAudioSinks() {
+      return (await ctrlJson('GET', '/e2e/audio-sinks')).sinks
+    },
+
+    async holdStateLock(ms) {
+      return (await ctrlJson('POST', '/e2e/hold-lock', { ms })).blocks
     },
 
     async setFakePptxImport(config) {

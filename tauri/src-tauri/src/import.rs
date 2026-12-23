@@ -2,7 +2,7 @@
 //! PowerPoint files (via `scripts/export-pptx.ps1` or the `--features e2e` fake PPTX hook),
 //! and media deck validation (`decks:addMedia`).
 
-use crate::library::{DeckSlideInput, ImportedDeck};
+use crate::library::{DeckSlideInput, ImportedDeck, StagedDeck, stage_deck, stage_media_deck};
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -414,6 +414,22 @@ fn probe_and_grab_video(file: &Path, out_dir: &Path) -> Result<(Vec<u8>, i64, i6
     Ok((png, width, height, duration))
 }
 
+/// Copies a new deck's files with no lock held, then locks only to list it.
+fn add_imported(
+    app: &AppHandle,
+    state: &Mutex<AppState>,
+    stage: impl FnOnce(&Path) -> Result<StagedDeck, String>,
+) -> Result<String, String> {
+    let lock = || state.lock().map_err(|_| "state lock poisoned".to_string());
+    let root = lock()?.lib.root().to_path_buf();
+    let staged = stage(&root)?;
+    let mut guard = lock()?;
+    let deck = guard.lib.register(staged)?;
+    let (prog, changed, new_owner) = guard.refresh();
+    crate::emit_state_and_outputs(app, &mut guard, &prog, changed, new_owner);
+    Ok(deck["id"].as_str().unwrap_or("").to_string())
+}
+
 pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sender<ImportJob> {
     let (tx, rx) = mpsc::channel::<ImportJob>();
     thread::spawn(move || {
@@ -441,9 +457,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                 if job.path.is_dir() {
                     let folder = read_folder_deck(&job.path)?;
                     emit_progress(90, "busy", None, None);
-                    let (deck_id, out) = {
-                        let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                        let deck = guard.lib.add_deck(
+                    let deck_id = add_imported(&app, &state, |root| {
+                        stage_deck(
+                            root,
                             &job.event_id,
                             &folder.name,
                             "folder",
@@ -454,13 +470,8 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             None,
                             None,
                             None,
-                        )?;
-                        let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                        let (prog, changed, new_owner) = guard.refresh();
-                        let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                        (deck_id, out)
-                    };
-                    crate::finish_reconcile(&app, out);
+                        )
+                    })?;
                     return Ok((deck_id, None));
                 }
                 if is_media_path(&job.path) {
@@ -476,11 +487,10 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             .and_then(|n| n.to_str())
                             .unwrap_or("Video")
                             .to_string();
-                        let (deck_id, out) = {
-                            let mut guard =
-                                state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                            let deck = if duration > 0.0 {
-                                guard.lib.add_media_deck(
+                        let deck_id = add_imported(&app, &state, |root| {
+                            if duration > 0.0 {
+                                return stage_media_deck(
+                                    root,
                                     &job.event_id,
                                     &deck_name,
                                     width,
@@ -488,36 +498,29 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                                     &poster,
                                     &job.path,
                                     duration,
-                                )?
-                            } else {
-                                let poster_path = out_dir.join("poster.png");
-                                let slides = vec![DeckSlideInput {
-                                    png_path: poster_path,
-                                    notes: String::new(),
-                                    video_path: Some(job.path.clone()),
-                                    clicks: None,
-                                    hidden: false,
-                                }];
-                                guard.lib.add_deck(
-                                    &job.event_id,
-                                    &deck_name,
-                                    "folder",
-                                    width,
-                                    height,
-                                    &slides,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                )?
-                            };
-                            let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                            let (prog, changed, new_owner) = guard.refresh();
-                            let out =
-                                crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                            (deck_id, out)
-                        };
-                        crate::finish_reconcile(&app, out);
+                                );
+                            }
+                            let slides = vec![DeckSlideInput {
+                                png_path: out_dir.join("poster.png"),
+                                notes: String::new(),
+                                video_path: Some(job.path.clone()),
+                                clicks: None,
+                                hidden: false,
+                            }];
+                            stage_deck(
+                                root,
+                                &job.event_id,
+                                &deck_name,
+                                "folder",
+                                width,
+                                height,
+                                &slides,
+                                None,
+                                None,
+                                None,
+                                None,
+                            )
+                        })?;
                         Ok((deck_id, None))
                     })();
                     let _ = fs::remove_dir_all(&out_dir);
@@ -554,9 +557,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             clicks: None,
                             hidden: false,
                         }];
-                        let (deck_id, out) = {
-                            let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                            let deck = guard.lib.add_deck(
+                        let deck_id = add_imported(&app, &state, |root| {
+                            stage_deck(
+                                root,
                                 &job.event_id,
                                 &deck_name,
                                 "pptx",
@@ -567,13 +570,8 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                                 None,
                                 Some("images"),
                                 Some(true),
-                            )?;
-                            let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                            let (prog, changed, new_owner) = guard.refresh();
-                            let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                            (deck_id, out)
-                        };
-                        crate::finish_reconcile(&app, out);
+                            )
+                        })?;
                         return Ok((deck_id, Some(fake.msg)));
                     }
 
@@ -585,9 +583,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                     } else {
                         "native"
                     };
-                    let (deck_id, out) = {
-                        let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                        let deck = guard.lib.add_deck(
+                    let deck_id = add_imported(&app, &state, |root| {
+                        stage_deck(
+                            root,
                             &job.event_id,
                             &name,
                             "pptx",
@@ -598,13 +596,8 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             pdf_path.as_deref(),
                             Some(playback),
                             Some(is_static),
-                        )?;
-                        let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                        let (prog, changed, new_owner) = guard.refresh();
-                        let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                        (deck_id, out)
-                    };
-                    crate::finish_reconcile(&app, out);
+                        )
+                    })?;
                     Ok((deck_id, warning))
                 })();
                 let _ = fs::remove_dir_all(&out_dir);

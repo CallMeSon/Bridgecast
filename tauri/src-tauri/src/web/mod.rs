@@ -590,6 +590,25 @@ impl WebHost {
                 self.sound_msg(SoundMsg::Forget);
                 self.deps.page_changed(&deck_id);
             }
+            PageEvent::GaveUp(text) => {
+                self.sound_msg(SoundMsg::Forget);
+                let decks: Vec<String> = match self.inner.lock() {
+                    Ok(mut g) => g
+                        .pages
+                        .iter_mut()
+                        .map(|(id, p)| {
+                            // The console shows a page warning as a banner.
+                            p.warning = Some(text);
+                            p.watcher = None;
+                            id.clone()
+                        })
+                        .collect(),
+                    Err(_) => return,
+                };
+                for id in &decks {
+                    self.crashed(id, text);
+                }
+            }
             PageEvent::Exited => {
                 self.sound_msg(SoundMsg::Forget);
                 let decks: Vec<String> = self
@@ -1138,12 +1157,12 @@ pub fn load_failed_text(url: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use engine::FakeEngine;
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-    struct TestDeps {
+    pub(crate) struct TestDeps {
         live: Mutex<Option<String>>,
         held: AtomicBool,
         frozen: AtomicBool,
@@ -1154,7 +1173,7 @@ mod tests {
     }
 
     impl TestDeps {
-        fn new() -> Arc<Self> {
+        pub(crate) fn new() -> Arc<Self> {
             Arc::new(Self {
                 live: Mutex::new(None),
                 held: AtomicBool::new(false),

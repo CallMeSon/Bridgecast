@@ -159,16 +159,14 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 };
                 match st.dispatch(action) {
                     Ok((prog, changed, new_owner)) => {
-                        let out =
-                            crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
-                        Ok((prog, out))
+                        crate::emit_state_and_outputs(&app, &mut st, &prog, changed, new_owner);
+                        Ok(prog)
                     }
                     Err(e) => Err(e),
                 }
             };
             match res {
-                Ok((prog, out)) => {
-                    crate::finish_reconcile(&app, out);
+                Ok(prog) => {
                     write_json(&mut stream, "200 OK", &json!({ "ok": true, "state": prog }));
                 }
                 Err(e) => {
@@ -179,6 +177,12 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     );
                 }
             }
+        }
+        ("GET", "/e2e/audio-sinks") => {
+            let sinks = app
+                .try_state::<Arc<crate::slideshow::sound::PcmFanout>>()
+                .map(|f| f.len());
+            write_json(&mut stream, "200 OK", &json!({ "sinks": sinks }));
         }
         ("GET", "/e2e/omt") => {
             let net = state.lock().ok().and_then(|st| st.net.clone());
@@ -413,20 +417,13 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         ("POST", "/e2e/fake-displays") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
             let list = body.get("displays").cloned().unwrap_or(Value::Null);
-            let infos = {
-                let mut st = match state.lock() {
-                    Ok(g) => g,
-                    Err(_) => return,
-                };
-                if let Some(arr) = list.as_array() {
-                    st.hdmi.fake_displays = Some(hdmi::normalize_fake_displays(arr.clone()));
-                } else {
-                    st.hdmi.fake_displays = None;
-                }
-                st.hdmi.displays_for_renderer(&app)
-            };
-            let _ = app.emit("displays:changed", &infos);
-            crate::run_hdmi_reconcile(&app, &state);
+            // Only what Windows would report changes: the app has to notice it by itself.
+            {
+                let Ok(mut st) = state.lock() else { return };
+                st.hdmi.fake_displays = list
+                    .as_array()
+                    .map(|arr| hdmi::normalize_fake_displays(arr.clone()));
+            }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
         ("GET", "/e2e/hdmi-debug") => {
@@ -435,6 +432,30 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 .map(|st| st.hdmi.debug_info(&app))
                 .unwrap_or_else(|_| json!({}));
             write_json(&mut stream, "200 OK", &payload);
+        }
+        ("POST", "/e2e/stream") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+            if let (Ok(mut st), Some(id), Some(url)) = (
+                state.lock(),
+                body["deckId"].as_str(),
+                body["url"].as_str(),
+            ) {
+                st.fake_streams.insert(id.to_string(), url.to_string());
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
+        // Holds the state lock and answers how many sound blocks the network sender took meanwhile.
+        ("POST", "/e2e/hold-lock") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
+            let ms = body["ms"].as_u64().unwrap_or(0).min(10_000);
+            let blocks = state.lock().ok().and_then(|st| {
+                let net = st.net.clone()?;
+                let count = || net.debug().map(|d| crate::net::debug_json(&d));
+                let before = count()?["frames"]["audioBlocks"].as_u64()?;
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                Some(count()?["frames"]["audioBlocks"].as_u64()? - before)
+            });
+            write_json(&mut stream, "200 OK", &json!({ "blocks": blocks }));
         }
         ("POST", "/e2e/fake-pptx-import") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);

@@ -1997,7 +1997,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
         minWidth: 800,
         minHeight: 640,
         show: false,
-        backgroundColor: '#0c0e12',
+        backgroundColor: '#0a0a0a',
         title: 'Bridgecast',
         autoHideMenuBar: true,
         ...(process.platform === 'linux' ? { icon } : {}),

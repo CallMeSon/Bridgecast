@@ -33,10 +33,10 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | --- | ---: |
 | Runnable E2E suites in `e2e/` (note: plus 5 shared helper modules = 40 `.mjs` files) | 35 |
 | Suites moved onto `e2e/driver/` | 19 (`smoke.mjs`, `preview.mjs`, `settings.mjs`, `new-event.mjs`, `file-paths.mjs`, `tour.mjs`, `network.mjs`, `clicker.mjs`, `native.mjs`, `update.mjs`, `popout.mjs`, `dock.mjs`, `layouts.mjs`, `layout.mjs`, `journey-show.mjs`, `web-bridge.mjs`, `mixer.mjs`, `media-omt.mjs`, `soak.mjs`) |
-| Total acceptance criteria (`FEATURES.md`) | 824 |
-| Automated ACs (`[auto]`) | 393 (304 in moved suites, **304 passing on Tauri**) |
+| Total acceptance criteria (`FEATURES.md`) | 826 |
+| Automated ACs (`[auto]`) | 395 (306 in moved suites, **306 passing on Tauri**) |
 | Blocked automated ACs (`[auto-blocked]`) | 114 (114 in moved suites, **66 passing in 100%-green Tauri suites**) |
-| **Total automated ACs passing on Tauri (100%-green suites)** | **370 / 507** (304 `[auto]` + 66 `[auto-blocked]`) |
+| **Total automated ACs passing on Tauri (100%-green suites)** | **372 / 509** (306 `[auto]` + 66 `[auto-blocked]`) |
 | Manual checklist ACs (`[manual]`) | 64 |
 | Unverified backlog ACs (`[none]`) | 253 |
 
@@ -45,6 +45,10 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | Moved suite | Electron (local Windows) | Tauri (Windows quiet) | Exact first Tauri gap / result |
 | --- | --- | --- | --- |
 | `e2e/smoke.mjs` | Pass (100%, 0 unallowed errors) | **Pass (356/356 ok, 0 unallowed errors)** | Passed every check: Home, Off-air, KV, vector PDF, Cut/Fade zero-black-frame, Freeze/Black, 4:3 bars, drag-and-drop, folder & video file import, sections, zoom, HDMI crash-cover/unplug/replug/resize/primary-guard, PPTX warnings, restart persistence |
+| `e2e/tauri-live.mjs` | Tauri only | **Pass (13/13 ok)** | Closing the console with the output on, display unplug and replug, a dead hidden output window, restart after the WebView2 browser process died, display ids that stay with the monitor, no sound sink left for a closed window |
+| `e2e/tauri-stream.mjs` | Tauri only | **Pass (9/9 ok)** | Captured-page layer with frames from the test: no blank on a take, Freeze and HOLD keep the last frame, no connection left behind |
+| `e2e/tauri-busy.mjs` | Tauri only | **Pass (9/9 ok)** | Black answers while a video, PDF or PowerPoint deck is copied (copies slowed by the e2e build), a failed copy leaves no folder, fake OMT keeps taking sound while the state is locked |
+| `e2e/tauri-copy.mjs` | Tauri only | **Pass (3/3 ok)** | `--copy-from-electron` says that it runs, what it copied, or why it cannot (the text of its message boxes, written to a file by the e2e build) |
 | `e2e/preview.mjs` | Pass (51/51 ok) | **Pass (51/51 ok)** | Passed every check with the in-memory engine: Preview and Live, OMT, narrow windows, deleting the previewed deck, switching events |
 | `e2e/native.mjs` | Pass (61/61 ok) | **Pass (61/61 ok, 0 unallowed errors)** | Native slideshow with the in-memory engine: Native · Ready chip, take, steps, engine crash falls back to the same slide PNG and never black, restart returns to native, vector and broken PDF/image posters, Black and HDMI on/off with broken slides, Edit in PowerPoint pending save, and Revert |
 | `e2e/web-bridge.mjs` | Pass (22/22 ok) | **Pass (22/22 ok)** | Fake page helper: take, Interact off/on, Prepare window open/reuse/ready-gate refusal/per-deck input/Interact drop on close, Sign out refused on air & accepted off air, `webOutputs`, `webCaptureWarnings`, helper killed -> HOLD -> restart -> reopen -> Resume web |
@@ -103,7 +107,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/popout.mjs` | Blocked (#16) | Moved | Blocked (#16): 1 check fails (Dock back default place), same on both | Moved: 184 ok, 1 fails like on Electron (Dock back default place); a quiet run checks relaunch reopening and size, not position | 0 | 8 | Restored position and the off-every-display case need a real window |
 | `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Pass (51/51 ok) | 29 | 0 | — |
 | `e2e/settings.mjs` | Blocked (#18) | Moved | Pass (local Windows; #18 on Linux CI) | Pass (39/39 ok) | 0 | 12 | — |
-| `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 211 | 0 | — |
+| `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 213 | 0 | — |
 | `e2e/soak.mjs` | Nightly soak | Moved | Nightly CI | Pass (short mode: 100 video takes, DOM counters flat in all 3 windows) | 0 | 0 | Idle and timed modes; the render-cost checks (they fail on Electron today) |
 | `e2e/tour.mjs` | Blocked (#20) | Moved | Pass (local Windows; #20 on Linux CI) | Pass (21/21 ok) | 0 | 9 | — |
 | `e2e/update.mjs` | Blocked (#21) | Moved | Blocked (#21) | Pass (19/19 ok, fake engine) | 0 | 8 | Real Tauri updater engine (`tauri-plugin-updater` via GitHub test prereleases) |
@@ -119,9 +123,11 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 
 ---
 
-## 2. All Acceptance Criteria (824 ACs across 9 areas)
+## 2. All Acceptance Criteria (826 ACs across 9 areas)
 
 Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts/generate-test-matrix.mjs`.
+
+Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stack. On the #178 base it stops at "Enter does the same as Change canvas" (224 ok), before the display checks, with and without the fixes of the review; with that block skipped locally it passes 329 ok.
 
 ### never-on-screen (`docs/features/never-on-screen.md`, 34 ACs)
 
@@ -129,8 +135,8 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `AC-000.1` | `F-000` | All | `auto`: `smoke` › "main refuses the primary display" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.2` | `F-000` | All | `none` (backlog) | Unverified | Unverified | Read both: `src/main/hdmi-plan.ts:66`; `tauri/crates/hdmi-plan-rs/src/port.rs:8`; `tauri/crates/hdmi-plan-rs/src/port.rs:9` | A real primary-display swap |
-| `AC-000.3` | `F-000` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | — |
-| `AC-000.4` | `F-000` | All | `auto`: `smoke` › "re-plugged with a new id: shown again on its bounds" | Yes | Pass (CI + local) | Pass | — |
+| `AC-000.3` | `F-000` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
+| `AC-000.4` | `F-000` | All | `auto`: `smoke` › "re-plugged with a new id: shown again on its bounds" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
 | `AC-000.5` | `F-000` | All | `auto`: `smoke` › "shown only after output:ready" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.6` | `F-000` | All | `auto`: `smoke` › "HDMI window is not focusable and never focused" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.7` | `F-000` | All | `auto`: `smoke` › "HDMI window covers the display bounds" | Yes | Pass (CI + local) | Pass | — |
@@ -145,7 +151,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-000.16` | `F-000` | All | `auto`: `smoke` › "unfreeze keeps slide 2 on the output; the position returns to 2 / 3" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.17` | `F-000` | All | `auto`: `smoke` › "B makes the output fully black" | Yes | Pass (CI + local) | Pass | — |
 | `AC-000.18` | `F-000` | All | `auto`: `smoke` › "Black then Black off shows the last frame at once" | Yes | Pass (CI + local) | Pass | — |
-| `AC-000.19` | `F-000` | All | `auto`: `web` › "HOLD pauses the stream and keeps it on the output" | No | Pass (CI) | Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; vitest "webHold is cleared by K, B, taking another deck and resumeWeb, not by next" (shared code) | A real page |
+| `AC-000.19` | `F-000` | All | `auto`: `web` › "HOLD pauses the stream and keeps it on the output" | No | Pass (CI) | Covered: `tauri-stream` "HOLD keeps the last good frame" and "Freeze holds the picture at full size" (frames from the test, not from a real page). The earlier evidence here read the Electron layer; Tauri's own layer did not hold before (review finding F2) | A real page |
 | `AC-000.20` | `F-000` | All | `auto`: `web` › "B off is refused while the page has failed (output stays black)" | No | Pass (CI) | Covered: vitest "webHold is cleared by K, B, taking another deck and resumeWeb, not by next" (shared code); `tauri/src-tauri/src/state.rs:404` | B twice on a failed real page |
 | `AC-000.21` | `F-000` | All | `auto`: `web` › "switching event keeps the live web page on air" | No | Pass (CI) | Covered: `cargo test` `web::tests::pages_follow_the_decks_of_the_event_except_the_one_on_air` | A real page |
 | `AC-000.22` | `F-000` | All | `auto`: `native` › "after the crash the output shows the same slide's PNG" | Yes | Pass (CI) | Pass | — |
@@ -317,7 +323,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-049.25` | `F-049` | All | `auto`: `preview` › "a previewed slide that is not on air has the dashed outline, in the panel and the strip" | Yes | Pass (CI + local) | Pass | — |
 | `AC-049.26` | `F-049` | All | `auto`: `preview` › "the previewed deck row is neutral and the live deck row keeps the accent" | Yes | Pass (CI + local) | Pass | — |
 
-### output (`docs/features/output.md`, 85 ACs)
+### output (`docs/features/output.md`, 87 ACs)
 
 | AC ID | Feature | Platform | Check / Tag | Suite moved? | Electron | Tauri | Missing on Tauri |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -327,8 +333,8 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-013.4` | `F-013` | All | `auto`: `smoke` › "toggling HDMI with one display keeps it off, shows the message, creates no window" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.5` | `F-013` | All | `auto`: `smoke` › "main refuses the primary display" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.6` | `F-013` | All | `manual`: test-checklist › "Output HDMI" | Manual | Manual checklist | Read both: `src/shared/displays.ts:26`; `tauri/crates/hdmi-plan-rs/src/port.rs:9` | — |
-| `AC-013.7` | `F-013` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | — |
-| `AC-013.8` | `F-013` | All | `auto`: `smoke` › "one HDMI window through unplug, re-plug and resize (never rebuilt)" | Yes | Pass (CI + local) | Pass | — |
+| `AC-013.7` | `F-013` | All | `auto`: `smoke` › "unplugged: window hidden and not moved" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
+| `AC-013.8` | `F-013` | All | `auto`: `smoke` › "one HDMI window through unplug, re-plug and resize (never rebuilt)" | Yes | Pass (CI + local) | Pass | Counted as passed before the display watcher only because the test server ran the reconcile itself (review finding F4); passes by itself now. A real unplug is still needed |
 | `AC-013.9` | `F-013` | All | `auto`: `smoke` › "resolution change: bounds follow" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.10` | `F-013` | All | `auto`: `smoke` › "HDMI window cannot be closed" | Yes | Pass (CI + local) | Pass | — |
 | `AC-013.11` | `F-013` | All | `auto`: `smoke` › "turning HDMI off destroys the window and saves enabled=false" | Yes | Pass (CI + local) | Pass | — |
@@ -348,6 +354,8 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-014.9` | `F-014` | All | `none` (backlog) | Unverified | Unverified | Same code: `src/renderer/src/canvas-toast.ts:7` | — |
 | `AC-014.10` | `F-014` | All | `auto`: `smoke` › "STANDBY: the canvas picked for the viewed event reaches the output without a take" | Yes | Pass (CI + local) | Pass | — |
 | `AC-014.11` | `F-014` | All | `auto`: `smoke` › "the canvas change shows a toast with the real size" | Yes | Pass (CI + local) | Pass | — |
+| `AC-014.12` | `F-014` | All | `auto`: `smoke` › "Custom size starts with empty fields and the focus in Width" | Yes | Pass (CI + local) | Pass | — |
+| `AC-014.13` | `F-014` | All | `auto`: `smoke` › "a valid custom size asks in a pop-up and leaves the focus in the field" | Yes | Pass (CI + local) | Pass | — |
 | `AC-015.1` | `F-015` | All | `none` (backlog) | Unverified | Unverified | Read both: vitest "a deck without fit and audio gives the defaults" (shared code); `src/shared/program.ts:128`; `tauri/crates/program-rs/src/port.rs:306`; reducer tests also run against the Rust core | — |
 | `AC-015.2` | `F-015` | All | `auto`: `smoke` › "live image slide: Fit -> Fill -> Stretch updates the layer data-fit" | Yes | Pass (CI + local) | Pass | — |
 | `AC-015.3` | `F-015` | All | `auto`: `smoke` › "live video slide: Fill sets data-fit="fill" on the video layer, same <video> and take" | Yes | Pass (CI + local) | Pass | — |
@@ -479,7 +487,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-022.6` | `F-022` | All | `auto`: `smoke` › "unsupported file shows an error row" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.7` | `F-022` | All | `auto`: `smoke` › "clicking the error row removes it" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.8` | `F-022` | All | `auto`: `smoke` › "a drop on Key visual does not import a deck" | Yes | Pass (CI + local) | Pass | — |
-| `AC-022.9` | `F-022` | All | `auto`: `smoke` › "inline confirmation "Remove this deck?" (no modal)" | Yes | Pass (CI + local) | Pass | — |
+| `AC-022.9` | `F-022` | All | `auto`: `smoke` › "Remove deck asks in a modal "Remove this deck?"" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.10` | `F-022` | All | `auto`: `smoke` › "Cancel keeps the deck and the output" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.11` | `F-022` | All | `auto`: `smoke` › "Program shows the standby card, no image" | Yes | Pass (CI + local) | Pass | — |
 | `AC-022.12` | `F-022` | All | `auto`: `smoke` › "deleted deck folder is removed from disk" | Yes | Pass (CI + local) | Pass | — |
@@ -630,11 +638,11 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-031.47` | `F-031` | All | `none` (backlog) | Unverified | Unverified | Same code: `src/renderer/src/components/DeckSettings.tsx:39` | — |
 | `AC-032.1` | `F-032` | All | `auto`: `web` › "server stopped + Reload while live: webHold true" | No | Pass (CI) | Covered: `cargo test` `web::tests::a_killed_helper_holds_the_page_on_air_and_reopens_it`; `tauri/src-tauri/src/web/mod.rs:695` | A real failed load on air |
 | `AC-032.2` | `F-032` | All | `none` (backlog) | Unverified | Unverified | Covered: `web-bridge` "helper killed while on air: HOLD" (runs on Tauri); `src/renderer/src/components/Program.tsx:156` | — |
-| `AC-032.3` | `F-032` | All | `auto`: `web` › "HOLD pauses the stream and keeps it on the output" | No | Pass (CI) | Needs the owner's session: `src/renderer/src/model.ts:340`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the shared layer pauses the stream element while held | Look at a held real page |
-| `AC-032.4` | `F-032` | All | `auto`: `web` › "the output still shows the last frame" | No | Pass (CI) | Needs the owner's session: `src/renderer/src/model.ts:340`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; as AC-032.3 | Sample the output for 2 s during HOLD |
+| `AC-032.3` | `F-032` | All | `auto`: `web` › "HOLD pauses the stream and keeps it on the output" | No | Pass (CI) | Covered: `tauri-stream` "HOLD keeps the last good frame" and "Freeze holds the picture at full size" (frames from the test, not from a real page). The earlier evidence here read the Electron layer; Tauri's own layer did not hold before (review finding F2) | Look at a held real page |
+| `AC-032.4` | `F-032` | All | `auto`: `web` › "the output still shows the last frame" | No | Pass (CI) | Covered: `tauri-stream` "HOLD keeps the last good frame" and "Freeze holds the picture at full size" (frames from the test, not from a real page). The earlier evidence here read the Electron layer; Tauri's own layer did not hold before (review finding F2) | Sample the output for 2 s during HOLD |
 | `AC-032.5` | `F-032` | All | `auto`: `web` › "the HOLD warning offers Resume web" | No | Pass (CI) | Same code: `src/renderer/src/components/HoldWarning.tsx:9`; `src/renderer/src/components/HoldWarning.tsx:20` | — |
 | `AC-032.6` | `F-032` | All | `auto`: `web` › "Edit URL while live goes to HOLD first" | No | Pass (CI) | Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `tauri/src-tauri/src/web/mod.rs:797` | — |
-| `AC-032.7` | `F-032` | All | `auto`: `web` › "the output holds its stream" | No | Pass (CI) | Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `tauri/src-tauri/src/web/mod.rs:813` | — |
+| `AC-032.7` | `F-032` | All | `auto`: `web` › "the output holds its stream" | No | Pass (CI) | Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `tauri/src-tauri/src/web/mod.rs:813`; `tauri-stream` "HOLD keeps the last good frame" (the hold on the output itself did not work before, review finding F2) | — |
 | `AC-032.8` | `F-032` | All | `auto`: `web` › "the output keeps the last frame while the new page loads" | No | Pass (CI) | Covered: `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `src/renderer/src/model.ts:340` | The held picture of a real page |
 | `AC-032.9` | `F-032` | All | `auto`: `web` › "Resume web is refused while the new page is not ready" | No | Pass (CI) | Read both: `web-bridge` "helper killed while on air: HOLD" (runs on Tauri); `tauri/src-tauri/src/state.rs:426` | — |
 | `AC-032.10` | `F-032` | All | `auto`: `web` › "Resume web once the page is ready" | No | Pass (CI) | Covered: `web-bridge` "Resume web ends HOLD" (runs on Tauri) | — |
@@ -712,7 +720,7 @@ Generated directly from `FEATURES.md` and `docs/features/*.md` via `node scripts
 | `AC-034.6` | `F-034` | Windows | `auto`: `web-bridge` › "the page was reopened" | Yes | Pass (CI) | Pass | — |
 | `AC-034.7` | `F-034` | Windows | `auto`: `web-bridge` › "the supervisor restarted the helper" | Yes | Pass (CI) | Pass | — |
 | `AC-034.8` | `F-034` | Windows | `none` (backlog) | Unverified | Unverified | Covered: `cargo test` `web::supervisor::tests::a_helper_that_stops_answering_holds_the_pages_then_is_replaced`; `cargo test` `web::supervisor::tests::a_helper_that_dies_is_replaced_and_every_page_reopens_at_its_last_address`; `tauri/src-tauri/src/web/bridge.rs:23`; `tauri/src-tauri/src/web/output.rs:227` | — |
-| `AC-034.9` | `F-034` | Windows | `none` (backlog) | Unverified | Unverified | Gap: `cargo test` `web::supervisor::tests::after_three_restarts_it_gives_up_and_pages_stay_closed`; `tauri/src-tauri/src/web/output.rs:226`; Tauri gives up after the same three restarts and, like Electron, only logs the sentence | No Electron page window to move to: web pages show their last snapshot until restart |
+| `AC-034.9` | `F-034` | Windows | `none` (backlog) | Unverified | Unverified | Gap: `cargo test` `web::supervisor::tests::a_given_up_page_shows_the_error_and_is_not_ready`; `cargo test` `web::supervisor::tests::reload_or_a_new_address_brings_back_a_helper_that_was_given_up`; Tauri shows the error on every page and keeps its last picture until Reload; it counts only failures less than five minutes apart | No Electron page window to move the pages to |
 | `AC-034.10` | `F-034` | Windows | `none` (backlog) | Unverified | Unverified | Read both: `src/main/web/webview2-backend.ts:250`; `tauri/src-tauri/src/web/mod.rs:33`; both only log the backend sentence and show the slide image; neither captures the screen | A real capture failure |
 | `AC-034.11` | `F-034` | Windows | `auto`: `web-bridge` › "the deck goes on air" | Yes | Pass (CI) | Pass | — |
 | `AC-034.12` | `F-034` | Linux | `none` (backlog) | Unverified | Unverified | Not in scope: Linux only; no Linux work on Tauri (owner decision) | — |

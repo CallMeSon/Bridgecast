@@ -1883,8 +1883,13 @@ async function simulatedHdmiChecks(win, real) {
       bounds: corner(640, 360, 100)
     }
     await fake([fakePrimary, bigger])
-    await sleep(300)
-    const [w4] = await hdmiWindows()
+    // The app has to notice the change by itself: give it a few seconds.
+    let w4
+    for (let i = 0; i < 50; i++) {
+      await sleep(100)
+      ;[w4] = await hdmiWindows()
+      if (w4 && nearBounds(w4.bounds, expectedBounds(bigger.bounds))) break
+    }
     check(
       w4.visible &&
         nearBounds(w4.bounds, expectedBounds(bigger.bounds)) &&

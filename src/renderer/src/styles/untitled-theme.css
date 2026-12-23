@@ -516,7 +516,7 @@
   /* DARK MODE TOKENS (uses [data-theme='dark'] to match theme.ts; also works on scoped containers) */
   [data-theme='dark'],
   :root[data-theme='dark'] {
-    --color-alpha-white: rgb(12 14 18);
+    --color-alpha-white: rgb(10 10 10);
     --color-alpha-black: rgb(255 255 255);
 
     --color-utility-blue-50: var(--color-blue-950);

@@ -64,7 +64,8 @@ fn bundled_places(
 /// hold back the 1 s heartbeat ping).
 pub struct JsonLineHelper {
     child: Mutex<Child>,
-    stdin: Mutex<Option<ChildStdin>>,
+    /// Lines for the writer thread. Dropping it ends the helper's input.
+    stdin: Mutex<Option<mpsc::Sender<String>>>,
     next_id: AtomicI64,
     pending: Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>>,
     pub events: Arc<Mutex<Vec<Value>>>,
@@ -116,6 +117,27 @@ impl JsonLineHelper {
         let pending: Arc<Mutex<HashMap<i64, mpsc::Sender<Value>>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let events: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+
+        // Its own thread: a hung helper stops reading, and a write to a full pipe must not hold
+        // whoever asked (the operator's key press, or the state lock).
+        let stdin = stdin.map(|mut pipe: ChildStdin| {
+            let (lines, queue) = mpsc::channel::<String>();
+            let waiting = Arc::clone(&pending);
+            thread::spawn(move || {
+                for line in queue {
+                    if writeln!(pipe, "{line}")
+                        .and_then(|()| pipe.flush())
+                        .is_err()
+                    {
+                        if let Ok(mut map) = waiting.lock() {
+                            map.clear();
+                        }
+                        break;
+                    }
+                }
+            });
+            lines
+        });
 
         let pending_reader = Arc::clone(&pending);
         let events_reader = Arc::clone(&events);
@@ -176,7 +198,7 @@ impl JsonLineHelper {
         })
     }
 
-    pub fn request(&self, cmd: &str, mut body: Value, timeout: Duration) -> Result<Value, String> {
+    fn line(&self, cmd: &str, mut body: Value) -> Result<(i64, String), String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         if let Some(obj) = body.as_object_mut() {
             obj.insert("id".into(), json!(id));
@@ -184,6 +206,26 @@ impl JsonLineHelper {
         } else {
             body = json!({ "id": id, "cmd": cmd });
         }
+        let line = serde_json::to_string(&body).map_err(|e| e.to_string())?;
+        Ok((id, line))
+    }
+
+    fn write(&self, line: String) -> Result<(), String> {
+        let guard = self.stdin.lock().map_err(|_| "lock poisoned".to_string())?;
+        guard
+            .as_ref()
+            .and_then(|lines| lines.send(line).ok())
+            .ok_or_else(|| "helper stdin closed".to_string())
+    }
+
+    /// Sends a command without waiting; its reply is dropped.
+    pub fn post(&self, cmd: &str, body: Value) -> Result<(), String> {
+        let (_, line) = self.line(cmd, body)?;
+        self.write(line)
+    }
+
+    pub fn request(&self, cmd: &str, body: Value, timeout: Duration) -> Result<Value, String> {
+        let (id, line) = self.line(cmd, body)?;
         let (tx, rx) = mpsc::channel();
         {
             let mut map = self
@@ -192,19 +234,11 @@ impl JsonLineHelper {
                 .map_err(|_| "lock poisoned".to_string())?;
             map.insert(id, tx);
         }
-        let line = serde_json::to_string(&body).map_err(|e| e.to_string())?;
-        {
-            let mut guard = self.stdin.lock().map_err(|_| "lock poisoned".to_string())?;
-            let Some(stdin) = guard.as_mut() else {
-                if let Ok(mut map) = self.pending.lock() {
-                    map.remove(&id);
-                }
-                return Err("helper stdin closed".to_string());
-            };
-            writeln!(stdin, "{line}").map_err(|e| format!("helper stdin write failed: {e}"))?;
-            stdin
-                .flush()
-                .map_err(|e| format!("helper stdin flush failed: {e}"))?;
+        if let Err(e) = self.write(line) {
+            if let Ok(mut map) = self.pending.lock() {
+                map.remove(&id);
+            }
+            return Err(e);
         }
         match rx.recv_timeout(timeout) {
             Ok(reply) => Ok(reply),

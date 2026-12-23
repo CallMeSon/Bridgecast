@@ -9,7 +9,13 @@ use std::sync::{LazyLock, Mutex};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monitor {
+    /// The GDI name (`\\.\DISPLAY1`): a place in Windows' list, not a monitor.
     pub name: String,
+    /// The monitor's own name, empty when it gives none.
+    pub label: String,
+    /// From the monitor's device path, so it stays with that monitor on that port whatever order
+    /// Windows lists the displays in. Above 2^32, well below JavaScript's safe integer limit.
+    pub id: i64,
     pub x: i32,
     pub y: i32,
     pub width: u32,
@@ -49,9 +55,25 @@ pub fn monitors() -> Vec<Monitor> {
     win::monitors()
 }
 
+/// FNV-1a: the same number in every build and run, as a saved setting needs.
+fn monitor_id(path: &str) -> i64 {
+    let hash = path.to_lowercase().bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    (1 << 32) | i64::from(hash)
+}
+
 #[cfg(windows)]
 mod win {
-    use super::{Monitor, WindowRect};
+    use super::{Monitor, WindowRect, monitor_id};
+    use std::collections::HashMap;
+    use windows::Win32::Devices::Display::{
+        DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+        DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME,
+        DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS,
+        QueryDisplayConfig,
+    };
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
@@ -79,8 +101,11 @@ mod win {
             let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
             let r = info.monitorInfo.rcMonitor;
             let end = info.szDevice.iter().position(|&c| c == 0);
+            let name = String::from_utf16_lossy(&info.szDevice[..end.unwrap_or(0)]);
             (*(out.0 as *mut Vec<Monitor>)).push(Monitor {
-                name: String::from_utf16_lossy(&info.szDevice[..end.unwrap_or(0)]),
+                label: String::new(),
+                id: monitor_id(&name),
+                name,
                 x: r.left,
                 y: r.top,
                 width: (r.right - r.left).max(0) as u32,
@@ -98,6 +123,77 @@ mod win {
         let _ = unsafe {
             EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut out as isize))
         };
+        let targets = targets();
+        for m in &mut out {
+            if let Some((path, label)) = targets.get(&m.name) {
+                m.id = monitor_id(path);
+                m.label.clone_from(label);
+            }
+        }
+        out
+    }
+
+    fn text(wide: &[u16]) -> String {
+        let end = wide.iter().position(|&c| c == 0).unwrap_or(wide.len());
+        String::from_utf16_lossy(&wide[..end])
+    }
+
+    /// Each active display's GDI name, with the device path and the own name of its monitor.
+    fn targets() -> HashMap<String, (String, String)> {
+        let mut out = HashMap::new();
+        let (mut path_count, mut mode_count) = (0, 0);
+        // SAFETY: the buffers have the sizes the first call asks for, and each request carries its
+        // own size and type.
+        unsafe {
+            if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut path_count, &mut mode_count)
+                .0
+                != 0
+            {
+                return out;
+            }
+            let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); path_count as usize];
+            let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); mode_count as usize];
+            if QueryDisplayConfig(
+                QDC_ONLY_ACTIVE_PATHS,
+                &mut path_count,
+                paths.as_mut_ptr(),
+                &mut mode_count,
+                modes.as_mut_ptr(),
+                None,
+            )
+            .0 != 0
+            {
+                return out;
+            }
+            for path in paths.iter().take(path_count as usize) {
+                let mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+                    header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                        r#type: DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                        size: size_of::<DISPLAYCONFIG_SOURCE_DEVICE_NAME>() as u32,
+                        adapterId: path.sourceInfo.adapterId,
+                        id: path.sourceInfo.id,
+                    },
+                    ..Default::default()
+                };
+                let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME {
+                    header: DISPLAYCONFIG_DEVICE_INFO_HEADER {
+                        r#type: DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+                        size: size_of::<DISPLAYCONFIG_TARGET_DEVICE_NAME>() as u32,
+                        adapterId: path.targetInfo.adapterId,
+                        id: path.targetInfo.id,
+                    },
+                    ..Default::default()
+                };
+                if DisplayConfigGetDeviceInfo(&mut source.header) == 0
+                    && DisplayConfigGetDeviceInfo(&mut target.header) == 0
+                {
+                    out.entry(text(&source.viewGdiDeviceName)).or_insert((
+                        text(&target.monitorDevicePath),
+                        text(&target.monitorFriendlyDeviceName),
+                    ));
+                }
+            }
+        }
         out
     }
 
@@ -149,6 +245,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_monitor_id_stays_with_its_device_path() {
+        let path = r"\\?\DISPLAY#GSM5B08#5&1a2b&0&UID4353#{e6f07b5f}";
+        assert_eq!(monitor_id(path), monitor_id(&path.to_uppercase()));
+        assert_ne!(monitor_id(path), monitor_id(&path.replace("UID4353", "UID4354")));
+        assert!(monitor_id(path) > i64::from(u32::MAX) && monitor_id(path) < 1 << 53);
+        // read from Windows, not from the list's order: the path, not the GDI name
+        let start = std::time::Instant::now();
+        let all = monitors();
+        println!("monitors(): {:?}", start.elapsed());
+        assert!(all.iter().all(|m| m.id != monitor_id(&m.name)));
+    }
+
+    #[test]
     fn lists_this_machines_monitors_with_one_primary() {
         let all = monitors();
         assert_eq!(all.iter().filter(|m| m.primary).count(), 1);
@@ -159,23 +268,126 @@ mod tests {
         assert_eq!(window("nobody"), None);
     }
 
-    /// These files run under the state lock; a Tauri monitor or window question there deadlocks.
+    /// Split so that the `window_setup` source check does not read this file as a window builder.
+    const BUILDS: &str = concat!("WebviewWindow", "Builder::new(");
+
+    /// Calls that wait for the main thread. A helper two calls away from a locked section
+    /// deadlocks just as well, so the whole crate is searched and every use is listed below.
+    const WAITS_FOR_MAIN: &[&str] = &[
+        ".available_monitors(",
+        ".primary_monitor(",
+        ".current_monitor(",
+        ".monitor_from_point(",
+        ".cursor_position(",
+        ".outer_position(",
+        ".inner_position(",
+        ".outer_size(",
+        ".inner_size()",
+        ".scale_factor()",
+        ".is_visible()",
+        ".is_focused()",
+        ".is_minimized()",
+        ".is_maximized()",
+        ".is_fullscreen()",
+        ".hwnd()",
+        ".url()",
+        ".title()",
+        ".sync_wait()",
+        ".global_shortcut()",
+        "run_on_main_thread(",
+        BUILDS,
+    ];
+
+    /// `(file, call, count)`. Add to a count only after checking that no caller holds the state
+    /// lock. Anything about monitors belongs in this module instead.
+    const ALLOWED: &[(&str, &str, usize)] = &[
+        // The e2e control server: its own thread, and it asks with the lock free.
+        ("control.rs", ".outer_position(", 1),
+        ("control.rs", ".inner_size()", 2),
+        ("control.rs", ".scale_factor()", 2),
+        ("control.rs", ".is_visible()", 1),
+        ("control.rs", ".is_minimized()", 1),
+        ("control.rs", ".is_focused()", 1),
+        ("control.rs", ".url()", 1),
+        ("control.rs", ".title()", 1),
+        ("control.rs", ".sync_wait()", 2),
+        // The clicker's own thread; it holds no lock while it registers.
+        ("clicker/output.rs", ".global_shortcut()", 2),
+        // Window creation and its handle, always after the lock is dropped.
+        ("hdmi.rs", BUILDS, 1),
+        ("hdmi.rs", ".hwnd()", 1),
+        ("lib.rs", BUILDS, 2),
+        ("lib.rs", ".hwnd()", 3),
+        // Async commands only.
+        ("lib.rs", ".sync_wait()", 3),
+        ("net/window.rs", BUILDS, 1),
+        ("net/window.rs", ".hwnd()", 1),
+        ("popout.rs", BUILDS, 1),
+        ("popout.rs", ".hwnd()", 1),
+        ("web/prepare.rs", BUILDS, 1),
+        ("web/prepare.rs", ".hwnd()", 1),
+        // The Prepare window: an async command or its own window events. Work areas have no
+        // Win32 counterpart in this module.
+        ("web/prepare.rs", ".available_monitors(", 1),
+        ("web/prepare.rs", ".scale_factor()", 1),
+        ("web/prepare.rs", ".is_minimized()", 2),
+        ("web/prepare.rs", ".is_fullscreen()", 1),
+        // Setup, on the main thread.
+        ("operator.rs", ".scale_factor()", 1),
+        ("operator.rs", ".outer_size(", 1),
+        ("operator.rs", ".inner_size()", 1),
+        // Parking a new window: setup or a thread that holds no lock.
+        ("park.rs", ".outer_position(", 1),
+        ("park.rs", ".outer_size(", 1),
+        ("park.rs", "run_on_main_thread(", 1),
+    ];
+
     #[test]
-    fn code_under_the_state_lock_never_asks_tauri_about_screens_or_windows() {
-        for (file, source) in [
-            ("hdmi.rs", include_str!("hdmi.rs")),
-            ("slideshow/stage.rs", include_str!("slideshow/stage.rs")),
-        ] {
-            for call in [
-                ".primary_monitor()",
-                ".available_monitors()",
-                ".outer_position()",
-                ".outer_size()",
-                ".inner_size()",
-                ".scale_factor()",
-            ] {
-                assert!(!source.contains(call), "{file} calls {call}");
+    fn nothing_new_waits_for_the_main_thread() {
+        fn walk(root: &std::path::Path, dir: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).expect("read src") {
+                let path = entry.expect("entry").path();
+                if path.is_dir() {
+                    walk(root, &path, found);
+                    continue;
+                }
+                let file = path.strip_prefix(root).expect("under src");
+                let file = file.to_string_lossy().replace('\\', "/");
+                if file == "screen.rs" {
+                    continue;
+                }
+                let source = std::fs::read_to_string(&path)
+                    .expect("read source")
+                    .replace("\r\n", "\n");
+                // Tests are at the end of a file and drive no window.
+                let source = source.split("#[cfg(test)]\nmod ").next().unwrap_or("");
+                for call in WAITS_FOR_MAIN {
+                    let count = source.matches(call).count();
+                    let allowed = ALLOWED
+                        .iter()
+                        .find(|a| a.0 == file && a.1 == *call)
+                        .map_or(0, |a| a.2);
+                    if count != allowed {
+                        found.push(format!("{file}: {call} {count} (allowed {allowed})"));
+                    }
+                }
+                // On the main thread this wait can never be answered in time.
+                for (at, _) in source.match_indices(".sync_wait()") {
+                    let before = &source[..at];
+                    let is_command = before.rfind("#[tauri::command]").is_some();
+                    let signature = before.rfind("\nfn ").max(before.rfind("\nasync fn "));
+                    if is_command
+                        && file == "lib.rs"
+                        && signature == before.rfind("\nfn ")
+                    {
+                        found.push(format!("{file}: .sync_wait() in a command that is not async"));
+                    }
+                }
             }
         }
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src"));
+        let mut found = Vec::new();
+        walk(root, root, &mut found);
+        assert!(found.is_empty(), "{}", found.join("\n"));
     }
 }

@@ -40,6 +40,10 @@ export const MOVED_SUITES = [
   'web-bridge',
   'mixer',
   'media-omt',
+  'tauri-live',
+  'tauri-stream',
+  'tauri-busy',
+  'tauri-copy',
   'soak'
 ]
 

@@ -5,15 +5,22 @@ The Electron app is unchanged and stays the shipping product.
 
 ## The build to try
 
-- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.0_x64-setup.exe`
-- Size: 9,489,874 bytes
-- SHA-256: `593aacdfd31ff81a0e7b6fc03c35e3794f7ddb8b5deffcefbf5aa2d1bd375b19`
-- Built from `1e9d3e54` (later commits change documents only). It was **not installed or started**.
+- File: `C:\Users\PC\.cache\bridgecast-review\Bridgecast Tauri_0.1.2_x64-setup.exe`
+- Size: 9,537,004 bytes
+- SHA-256: `8c3e7ff79d0e30a84b2399c869f1134cb7eea25be111c66c2fd5b7ca814a5301`
+- Built from `40b829b9` on `chore/tauri-0.1.2` (later commits change documents only). It was **not
+  installed or started**.
+- It has everything: the first round of your feedback (#178, #179) and the fixes for the findings of
+  the independent review (#180 to #184: close and unplug, Freeze and HOLD, imports, web input, sound
+  to the network, the web helper, the copy from Electron, display identity).
+- The earlier installers, 0.1.0 and 0.1.1, are still next to it.
 - Unsigned. It installs next to Electron Bridgecast and uses its own folder, `%APPDATA%\bridgecast-tauri`.
 - It contains `libomt.dll` and `libvmx.dll` copied from the installed Electron app.
 
-To bring your events over once: start `bridgecast-tauri.exe --copy-from-electron` from the install
-folder while neither app is open. The Electron folder is only read.
+To bring your events over once: close both apps, then start `bridgecast-tauri.exe
+--copy-from-electron` from the install folder. A message box says the copy is running; leave both
+apps closed until a second box says how many files were copied, or why it could not. A copy that
+stopped half way can be run again. The Electron folder is only read.
 
 ## Dependency
 
@@ -42,8 +49,9 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
 
 **Not there on Tauri**
 
-- No second web backend. If the web helper fails four times, web decks show their last picture until
-  restart; Electron moves them to its built-in browser. `PPT_WEB_BACKEND=electron` leaves web decks
+- No second web backend. If the web helper fails a fourth time without five quiet minutes between,
+  web decks show an error and keep their last picture until Reload or Edit URL starts the helper
+  again; Electron moves them to its built-in browser. `PPT_WEB_BACKEND=electron` leaves web decks
   without pages. No clamped-window warning and no ad blocker fallback (neither app blocks ads in the
   WebView2 helper).
 - No in-app update until you set the updater public key and publish a test release.
@@ -94,9 +102,22 @@ Install, then, with the second display connected and nothing else using PowerPoi
 2. Show it on the second display. Next, Prev, Freeze, Black, KV, Zoom. Watch for the desktop, black
    frames and a mouse pointer. Listen for sound from one place only.
 3. Add a web page, sign in to Google, take it, click in Prepare with Interact, pull the network and
-   press Reload (HOLD), then Sign out of all websites.
-4. Turn on OMT, then NDI, and check picture and sound on a receiver.
+   press Reload (HOLD), then Sign out of all websites. On a heavy live page, press Next and use
+   Interact while it loads: Black and Freeze answer at once.
+4. Turn on OMT, then NDI, and check picture and sound on a receiver. With sound on air, add a
+   large video from a USB stick: Black, Next and the clicker answer during the copy, and the sound
+   at the receiver has no gaps.
 5. Clicker with another app in front.
 6. Edit a live PowerPoint deck in PowerPoint; take it off air and see the change.
-7. Unplug and replug the second display. Minimise the console with a pop-out open.
+7. Unplug and replug the second display. Unplugged, the console says so and nothing of the output
+   appears on the operator screen, also not for a moment; replugged, the picture is back by itself.
+   Minimise the console with a pop-out open.
 8. Start the app a second time; close and reopen it and check layouts and pop-outs.
+9. Close the console while the output is on and a PowerPoint deck is live: the app ends, PowerPoint
+   keeps its own volume and the clicker keys work in other apps again.
+10. With a web deck on air, end `web-bridge.exe` in Task Manager four times, a few seconds apart:
+    the output keeps its picture, the deck reads Error with a message; Reload brings the page back.
+11. Run `--copy-from-electron` into an empty folder (`--data-dir`): the running box appears, closes
+    by itself, and the result box follows.
+12. With two or three displays, choose the second one for the output, then reboot, re-dock or swap
+    the cables' order: the output comes back on the same monitor, listed by its own name.

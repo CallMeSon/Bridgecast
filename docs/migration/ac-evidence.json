@@ -16,7 +16,7 @@
     "missing": "—"
   },
   "AC-000.19": {
-    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; vitest \"webHold is cleared by K, B, taking another deck and resumeWeb, not by next\" (shared code)",
+    "tauri": "Covered: `tauri-stream` \"HOLD keeps the last good frame\" and \"Freeze holds the picture at full size\" (frames from the test, not from a real page). The earlier evidence here read the Electron layer; Tauri's own layer did not hold before (review finding F2)",
     "missing": "A real page"
   },
   "AC-000.20": {
@@ -760,11 +760,11 @@
     "missing": "—"
   },
   "AC-032.3": {
-    "tauri": "Needs the owner's session: `src/renderer/src/model.ts:340`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; the shared layer pauses the stream element while held",
+    "tauri": "Covered: `tauri-stream` \"HOLD keeps the last good frame\" and \"Freeze holds the picture at full size\" (frames from the test, not from a real page). The earlier evidence here read the Electron layer; Tauri's own layer did not hold before (review finding F2)",
     "missing": "Look at a held real page"
   },
   "AC-032.4": {
-    "tauri": "Needs the owner's session: `src/renderer/src/model.ts:340`; `web` drives real pages in Electron's own page window and cannot run on the fake helper; as AC-032.3",
+    "tauri": "Covered: `tauri-stream` \"HOLD keeps the last good frame\" and \"Freeze holds the picture at full size\" (frames from the test, not from a real page). The earlier evidence here read the Electron layer; Tauri's own layer did not hold before (review finding F2)",
     "missing": "Sample the output for 2 s during HOLD"
   },
   "AC-032.5": {
@@ -776,7 +776,7 @@
     "missing": "—"
   },
   "AC-032.7": {
-    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `tauri/src-tauri/src/web/mod.rs:813`",
+    "tauri": "Covered: `cargo test` `web::tests::navigating_a_page_on_air_holds_first`; `cargo test` `web::tests::held_acks_waits_for_every_role_and_times_out_when_missing`; `tauri/src-tauri/src/web/mod.rs:813`; `tauri-stream` \"HOLD keeps the last good frame\" (the hold on the output itself did not work before, review finding F2)",
     "missing": "—"
   },
   "AC-032.8": {
@@ -1068,8 +1068,8 @@
     "missing": "—"
   },
   "AC-034.9": {
-    "tauri": "Gap: `cargo test` `web::supervisor::tests::after_three_restarts_it_gives_up_and_pages_stay_closed`; `tauri/src-tauri/src/web/output.rs:226`; Tauri gives up after the same three restarts and, like Electron, only logs the sentence",
-    "missing": "No Electron page window to move to: web pages show their last snapshot until restart"
+    "tauri": "Gap: `cargo test` `web::supervisor::tests::a_given_up_page_shows_the_error_and_is_not_ready`; `cargo test` `web::supervisor::tests::reload_or_a_new_address_brings_back_a_helper_that_was_given_up`; Tauri shows the error on every page and keeps its last picture until Reload; it counts only failures less than five minutes apart",
+    "missing": "No Electron page window to move the pages to"
   },
   "AC-034.10": {
     "tauri": "Read both: `src/main/web/webview2-backend.ts:250`; `tauri/src-tauri/src/web/mod.rs:33`; both only log the backend sentence and show the slide image; neither captures the screen",
