@@ -11,6 +11,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stripVTControlCharacters } from 'node:util'
 import { launchApp } from './driver/index.mjs'
 import { decodePng, encodePng } from './driver/png.mjs'
 import { backends, diffImages, outDir, table } from './compare-lib.mjs'
@@ -168,7 +169,7 @@ async function capture(backend) {
             })
           } catch (e) {
             // The first lines of a Playwright error say what was in the way.
-            const why = String(e.message ?? e).split('\n')
+            const why = stripVTControlCharacters(String(e.message ?? e)).split('\n')
             failed.push([
               backend,
               file,
@@ -216,7 +217,7 @@ async function capture(backend) {
           await id('layout-dialog').waitFor()
         })
         await scene('deck-menu', async () => {
-          await win.locator('.deck').first().click({ button: 'right' })
+          await win.locator('.deck').first().click({ button: 'right', force: true })
           await id('deck-menu').waitFor()
         })
         const settings = async () => {

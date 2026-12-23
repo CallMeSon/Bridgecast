@@ -48,3 +48,25 @@ jobs:
         working-directory: tauri
       - name: Tauri screen tests
         run: npm run test:e2e:tauri
+      # The side-by-side tools in short mode: Electron and Tauri pictures and numbers from the same
+      # commit, kept as an artifact. They report differences; they do not fail the job.
+      - name: Build the Electron app
+        if: ${{ !cancelled() }}
+        run: npm run build
+      - name: Compare screens (short)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node e2e/compare-screens.mjs --short --out=compare-out/screens
+      - name: Compare the same show (fixtures)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node e2e/compare-show.mjs --fixtures --out=compare-out/show
+      - name: Compare a one minute run
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node e2e/compare-longrun.mjs --out=compare-out/long
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: compare
+          path: compare-out
