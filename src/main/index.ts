@@ -161,7 +161,7 @@ import {
   type SignInChild
 } from './web/chrome-signin'
 import type { WebChromeStatus } from '../shared/web'
-import { GlobalClicker } from './clicker'
+import { GlobalClicker, systemShortcuts } from './clicker'
 import {
   FakeKeyHook,
   HelperKeyHook,
@@ -1745,12 +1745,17 @@ function createHdmiOutput(settings: SettingsStore, guard: DesktopGuard | null): 
   return hdmi
 }
 
+/** An e2e run: it must take no key away from the person at this PC. */
+function isTestRun(): boolean {
+  return !!process.env['PPT_OUTPUT_DUMP'] || quietE2e()
+}
+
 /**
  * The clicker's keyboard hook: key-bridge.exe on Windows, none elsewhere (globalShortcut). Tests
- * never install a real hook: with PPT_OUTPUT_DUMP only PPT_KEY_HOOK_FAKE=1|missing gives one.
+ * never install a real hook: in a test run only PPT_KEY_HOOK_FAKE=1|missing gives one.
  */
 function keyHookFactory(): (() => KeyHook) | null {
-  if (process.env['PPT_OUTPUT_DUMP']) {
+  if (isTestRun()) {
     const fake = process.env['PPT_KEY_HOOK_FAKE']
     if (!fake) return null
     return () => {
@@ -2333,8 +2338,10 @@ Location: ${root}`
     : undefined
   const clicker: GlobalClicker = new GlobalClicker({
     hook: keyHook,
-    register: (accelerator, cb) => globalShortcut.register(accelerator, cb),
-    unregister: (accelerator) => globalShortcut.unregister(accelerator),
+    ...systemShortcuts(isTestRun(), {
+      register: (accelerator, cb) => globalShortcut.register(accelerator, cb),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator)
+    }),
     dispatch: (action) => void state.dispatch(action),
     enabled: () => settings.get().globalClicker,
     operatorOpen: () => !!operator && !operator.isDestroyed(),

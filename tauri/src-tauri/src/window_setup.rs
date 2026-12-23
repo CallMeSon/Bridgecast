@@ -31,12 +31,25 @@ pub fn set_data_root(data_root: &Path) {
     let _ = PROFILE.set(data_root.join("webview2"));
 }
 
+fn browser_args() -> String {
+    // WebView2 ignores its own override variable in an elevated process, as on GitHub's runners,
+    // and the test build's debug port comes in through it.
+    #[cfg(feature = "e2e")]
+    if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        return format!("{BROWSER_ARGS} {extra}");
+    }
+    BROWSER_ARGS.to_string()
+}
+
 pub fn set_up<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let builder = builder
-        .additional_browser_args(BROWSER_ARGS)
+        .additional_browser_args(&browser_args())
         .browser_accelerator_keys(false)
+        // Tauri's own drop handler replaces WebView2's: with it no HTML5 drag works and no file
+        // can be dropped.
+        .disable_drag_drop_handler()
         .on_navigation(|url| url.scheme() == "about" || crate::popout::is_app_origin(url))
         .on_new_window(|_, _| NewWindowResponse::Deny);
     match PROFILE.get() {

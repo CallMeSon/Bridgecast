@@ -43,6 +43,12 @@ try {
     'focus on close'
   )
   check(/\d/.test(await page.textContent('.about-line')), 'version shown')
+  // This build has no update engine: About says nothing about updates.
+  const aboutText = await page.locator('section[aria-labelledby=set-about]').innerText()
+  check(
+    (await page.locator('.about-update-status').count()) === 0,
+    `no update text while updates are off (${JSON.stringify(aboutText)})`
+  )
   await page.click('[data-testid=accent-violet]')
   check((await attr('accent')) === 'violet', 'accent violet applied')
   await page.click('[data-testid=settings-theme] >> text=Light')

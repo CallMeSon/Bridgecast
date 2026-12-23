@@ -6,7 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::Path;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Threading::{
-    CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForSingleObject,
+    CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, FindWindowW, MB_ICONERROR, MB_ICONINFORMATION, MB_OK,
@@ -49,6 +49,46 @@ pub fn show_running(data_root: &Path) -> bool {
         let asked = SetEvent(event).is_ok();
         let _ = CloseHandle(event);
         asked
+    }
+}
+
+/// The event a restarted app sets for the crashed one that waits to hand over the display.
+pub struct ReadyEvent(Option<HANDLE>);
+
+impl ReadyEvent {
+    pub fn new(name: &str) -> Self {
+        // SAFETY: a named event, closed with this value. Manual reset: every process that waits on
+        // the name is woken, not one of them.
+        Self(unsafe { CreateEventW(None, true, false, &HSTRING::from(name)) }.ok())
+    }
+
+    /// Waits, with no time limit, until the event is set (true) or `process` has ended without
+    /// setting it (false): the caller's cover must not go while the other one is still starting.
+    pub fn wait_or_exit(&self, process: &std::process::Child) -> bool {
+        use std::os::windows::io::AsRawHandle;
+        let Some(event) = self.0 else { return false };
+        let handles = [event, HANDLE(process.as_raw_handle())];
+        // SAFETY: both handles are open for the length of the call.
+        unsafe { WaitForMultipleObjects(&handles, false, INFINITE) == WAIT_OBJECT_0 }
+    }
+}
+
+impl Drop for ReadyEvent {
+    fn drop(&mut self) {
+        if let Some(event) = self.0 {
+            // SAFETY: opened in `new`, closed once.
+            let _ = unsafe { CloseHandle(event) };
+        }
+    }
+}
+
+pub fn set_ready(name: &str) {
+    // SAFETY: plain calls on a handle this function opens and closes.
+    unsafe {
+        if let Ok(event) = OpenEventW(EVENT_MODIFY_STATE, false, &HSTRING::from(name)) {
+            let _ = SetEvent(event);
+            let _ = CloseHandle(event);
+        }
     }
 }
 
@@ -108,7 +148,7 @@ pub fn while_running<T>(text: &str, work: impl FnOnce() -> T) -> T {
 
 #[cfg(test)]
 mod tests {
-    use super::{on_second_start, show_running};
+    use super::{ReadyEvent, on_second_start, set_ready, show_running};
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
@@ -124,5 +164,41 @@ mod tests {
         assert!(show_running(&folder));
         rx.recv_timeout(Duration::from_secs(5))
             .expect("asked to show");
+    }
+
+    fn quiet(program: &str, args: &[&str]) -> std::process::Child {
+        std::process::Command::new(program)
+            .args(args)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect(program)
+    }
+
+    /// The crashed process keeps its cover for as long as the new one is still starting.
+    #[test]
+    fn the_wait_ends_with_the_other_process_or_with_its_signal() {
+        let name = format!("Local\\BridgecastTauri-test-exit-{}", std::process::id());
+        let ready = ReadyEvent::new(&name);
+        let gone = quiet("cmd", &["/C", "exit"]);
+        let asked = std::time::Instant::now();
+        assert!(!ready.wait_or_exit(&gone));
+        assert!(asked.elapsed() < Duration::from_secs(10));
+        let mut running = quiet("ping", &["-n", "60", "127.0.0.1"]);
+        set_ready(&name);
+        assert!(ready.wait_or_exit(&running));
+        running.kill().expect("end ping");
+    }
+
+    /// Every crashed process of a chain waits on the same name, and each has to be told.
+    #[test]
+    fn one_signal_reaches_every_waiting_process() {
+        let name = format!("Local\\BridgecastTauri-test-all-{}", std::process::id());
+        let waiting = [ReadyEvent::new(&name), ReadyEvent::new(&name)];
+        let mut running = quiet("ping", &["-n", "8", "127.0.0.1"]);
+        set_ready(&name);
+        for ready in &waiting {
+            assert!(ready.wait_or_exit(&running));
+        }
+        running.kill().expect("end ping");
     }
 }

@@ -311,7 +311,15 @@ impl PageEngine for FakeEngine {
     fn snapshot(&self, _deck_id: &str) -> Result<Option<String>, String> {
         #[cfg(test)]
         return Ok(self.png.lock().ok().and_then(|p| p.clone()));
-        #[cfg(not(test))]
+        // The test build can say what the page shows.
+        #[cfg(all(not(test), feature = "e2e"))]
+        return Ok(std::env::var_os("BRIDGECAST_E2E_WEB_SNAPSHOT")
+            .and_then(|path| std::fs::read(path).ok())
+            .map(|png| {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.encode(png)
+            }));
+        #[cfg(not(any(test, feature = "e2e")))]
         Ok(None)
     }
 
