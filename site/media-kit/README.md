@@ -1,7 +1,7 @@
 # Website media kit
 
 Pictures and short clips of a released Bridgecast, taken from the running app with an invented
-event ("Fernlight Summit 2027"). Results are never committed: each run uploads them as the
+event ("Fernlight Summit"). Results are never committed: each run uploads them as the
 `bridgecast-media` artifact.
 
 ## Take them again

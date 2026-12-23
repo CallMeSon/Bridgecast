@@ -83,7 +83,7 @@ async function reset() {
   const live = win.getByTestId('preview-switch').getByRole('radio', { name: 'Live', exact: true })
   if ((await live.count()) && (await live.getAttribute('aria-checked')) !== 'true')
     await live.click()
-  const main = win.locator('[role=tab]', { hasText: 'Fernlight Summit 2027' })
+  const main = win.locator('[role=tab]', { hasText: 'Fernlight Summit' })
   if ((await main.count()) && (await main.getAttribute('aria-selected')) !== 'true')
     await main.click()
   await win.evaluate(async () => {
@@ -321,6 +321,7 @@ async function openChip(id) {
   await win.getByTestId(`output-chip-${id}`).click()
   const popover = win.locator(`[data-testid=output-popover][data-popover=${id}]`)
   await popover.waitFor()
+  await win.mouse.move(2, (await win.evaluate(() => innerHeight)) - 2)
   await sleep(500)
   return popover
 }
@@ -408,7 +409,7 @@ await step(
     ids.quarry = await newEvent('Quarry Lane Town Hall')
     await importFiles(ids.quarry, ['Welcome.pdf'], 1)
     await setKv('quarry key visual.png')
-    ids.copper = await newEvent('Copperleaf Awards Night')
+    ids.copper = await newEvent('Copperleaf Awards')
     await win.evaluate(
       (id) => window.api.setEventCanvas(id, { width: 2520, height: 1080 }),
       ids.copper
@@ -422,7 +423,7 @@ await step(
 await step(
   'the main event',
   async () => {
-    ids.fern = await newEvent('Fernlight Summit 2027')
+    ids.fern = await newEvent('Fernlight Summit')
     await importFiles(ids.fern, ['Opening.pdf', 'Keynote.pdf'], 2)
     const all = await importFiles(ids.fern, ['Panel.pdf', 'Programme.pdf', 'Bumper loop.mp4'], 5)
     await setKv('Fernlight key visual.png')
@@ -452,8 +453,9 @@ await step(
       items.push({ section }, ...members.map((d) => ({ deck: d.id })))
     }
     await win.evaluate(([e, list]) => window.api.reorderDecks(e, list), [ids.fern, items])
-    // With four events open, the header tabs draw over each other at 1440 wide.
-    await closeTabs('Saltmarsh Film Weekend', 'Quarry Lane Town Hall', 'Copperleaf Awards Night')
+    // Two tabs: four draw over each other at 1440 wide, and an on-air tab open alone is cut to
+    // "Fernli..." (both are the app's own header at 0.6.1).
+    await closeTabs('Saltmarsh Film Weekend', 'Copperleaf Awards')
     await sleep(1000)
   },
   180_000
@@ -520,22 +522,37 @@ async function layout(id) {
   await sleep(800)
 }
 
+/** Drags the mixer's left edge until every strip is in view, so none is cut in half. */
+async function widenMixer() {
+  const { over, x, y } = await win.getByTestId('audio-mixer').evaluate((mixer) => {
+    const hidden = [mixer, ...mixer.querySelectorAll('*')]
+      .filter((e) => ['auto', 'scroll'].includes(getComputedStyle(e).overflowX))
+      .map((e) => e.scrollWidth - e.clientWidth)
+    const left = mixer.getBoundingClientRect().left
+    const sash = [...document.querySelectorAll('.dv-sash')]
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width < r.height)
+      .sort((a, b) => Math.abs(a.x - left) - Math.abs(b.x - left))[0]
+    return { over: Math.max(0, ...hidden), x: sash.x + sash.width / 2, y: sash.y + sash.height / 2 }
+  })
+  if (!over) return
+  await win.mouse.move(x, y)
+  await win.mouse.down()
+  await win.mouse.move(x - over - 8, y, { steps: 8 })
+  await win.mouse.up()
+  await sleep(1000)
+}
+
 await step('sound', async () => {
   try {
     await take(decks.bumper)
     await layout('audio')
     await sleep(3000)
-    const onAirStrip = () =>
-      win.getByTestId('audio-mixer').evaluate((mixer) => {
-        for (const e of [mixer, ...mixer.querySelectorAll('*')])
-          if (['auto', 'scroll'].includes(getComputedStyle(e).overflowX))
-            e.scrollLeft = e.scrollWidth
-      })
     await shot('sound', 'Audio layout: the video is LIVE and the meter shows its level', 'sound', {
       at: [BIG, SMALL],
-      prepare: onAirStrip
+      prepare: widenMixer
     })
-    await onAirStrip()
+    await widenMixer()
     await cutout('mixer', '[data-testid=audio-mixer]', 'Audio mixer with a live level', 'sound', {
       panel: true
     })
@@ -804,7 +821,7 @@ await step('bring in files', async () => {
     for (const type of ['dragleave', 'dragend'])
       target.dispatchEvent(new DragEvent(type, { bubbles: true, dataTransfer: window.__demoDrag }))
   })
-  await win.locator('[role=tab]', { hasText: 'Fernlight Summit 2027' }).click()
+  await win.locator('[role=tab]', { hasText: 'Fernlight Summit' }).click()
   await closeTabs('Fernlight Evening Session')
 })
 
@@ -829,10 +846,10 @@ await step(
   'wide LED wall',
   async () => {
     await win.getByTestId('home-btn').click()
-    await win.getByTestId('home-card').filter({ hasText: 'Copperleaf Awards Night' }).click()
+    await win.getByTestId('home-card').filter({ hasText: 'Copperleaf Awards' }).click()
     await deckRow(decks.awards).waitFor()
     await take(decks.awards, 3)
-    await closeTabs('Fernlight Summit 2027')
+    await closeTabs('Fernlight Summit')
     await connectDisplay()
     await outputsOn()
     await toastsGone()
