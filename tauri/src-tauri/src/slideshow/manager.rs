@@ -902,24 +902,17 @@ impl Core {
         // Hold the reports while moving: this move's own name its target and would replace a
         // press made meanwhile.
         self.set_settling(deck_id, eid, true);
-        let moved = (|| -> Result<(), String> {
-            let s = session.clone();
-            self.move_call(move || s.goto(to.0))?;
-            // Build the slide up to the wanted step; the engine position still wins afterwards.
-            let mut i = 0;
-            while i < to.1 && i < clicks(to.0) {
-                if epoch != self.epoch() {
-                    break;
-                }
-                let s = session.clone();
-                self.move_call(move || s.next())?;
-                i += 1;
+        let s = session.clone();
+        self.move_call(move || s.goto(to.0))?;
+        // Build the slide up to the wanted step; the engine position still wins afterwards.
+        let mut i = 0;
+        while i < to.1 && i < clicks(to.0) {
+            if epoch != self.epoch() {
+                return Ok(());
             }
-            Ok(())
-        })();
-        if moved.is_err() {
-            self.set_settling(deck_id, eid, settling);
-            return moved;
+            let s = session.clone();
+            self.move_call(move || s.next())?;
+            i += 1;
         }
         // A newer target has its own drive job queued, which moves on from here.
         let newer = shown_of(&self.deps.snapshot().program)
@@ -981,9 +974,16 @@ impl SlideShowHandle {
         let c = core.clone();
         std::thread::spawn(move || {
             for job in drive_rx {
-                if job.epoch == c.epoch() {
-                    // A failed move is retried by the next state change.
-                    let _ = c.drive_now(&job.deck_id, job.epoch, false);
+                if job.epoch == c.epoch()
+                    && c.drive_now(&job.deck_id, job.epoch, false).is_err()
+                {
+                    // A failed move is retried by the next state change; until then the
+                    // engine's reports count again.
+                    c.mutate(|i| {
+                        if let Some(e) = i.entries.get_mut(&job.deck_id) {
+                            e.settling = false;
+                        }
+                    });
                 }
             }
         });
