@@ -150,7 +150,10 @@ try {
   }
   check(blocks >= 100, `the network sender takes sound blocks (${blocks})`)
   const held = await app.holdStateLock(3000)
-  check(held > 150, `sound goes on while the state is busy (${held} blocks in 3 s, about 300 expected)`)
+  check(
+    held > 150,
+    `sound goes on while the state is busy (${held} blocks in 3 s, about 300 expected)`
+  )
 } finally {
   await app.close()
   fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
