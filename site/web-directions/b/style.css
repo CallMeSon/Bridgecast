@@ -389,7 +389,31 @@
     display: none;
   }
 
+  .masthead {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .masthead-title {
+    font-size: 32px;
+  }
+
+  .masthead-desc {
+    font-size: 16px;
+    line-height: 23px;
+  }
+
   .masthead-actions .btn {
-    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .cue-time-col {
+    padding-top: 14px;
+    padding-bottom: 4px;
+  }
+
+  .cue-action-col {
+    padding-top: 4px;
+    padding-bottom: 10px;
   }
 }

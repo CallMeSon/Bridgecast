@@ -64,6 +64,8 @@
     var modeBtns = pullbackTrack.querySelectorAll('[data-pullback-mode]')
 
     var START_SCALE = 1.702128
+    var START_TX = 1.667
+    var START_TY = 9.074
     var manualLock = null
 
     function computeEndScale() {
@@ -71,15 +73,18 @@
       var vh = viewport.clientHeight
       var ph = plane.clientHeight
       if (!vh || !ph) return 1
-      return Math.min(1, vh / ph)
+      return Math.min(1, Math.max(0.5, (vh - 12) / ph))
     }
 
     function applyPullback(progress) {
       var p = Math.max(0, Math.min(1, progress))
       var endScale = computeEndScale()
       var scale = START_SCALE - p * (START_SCALE - endScale)
+      var tx = (1 - p) * START_TX
+      var ty = (1 - p) * START_TY
       if (plane) {
-        plane.style.transform = 'scale(' + scale.toFixed(5) + ')'
+        plane.style.transform =
+          'scale(' + scale.toFixed(5) + ') translate(' + tx.toFixed(3) + '%, ' + ty.toFixed(3) + '%)'
       }
       if (consoleShell) {
         var shellOpacity = Math.max(0, Math.min(1, (p - 0.08) / 0.55))

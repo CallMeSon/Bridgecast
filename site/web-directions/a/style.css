@@ -53,9 +53,8 @@
    ========================================================= */
 .pullback-track {
   position: relative;
-  min-height: 155vh;
+  min-height: 118vh;
   background: var(--bc-page);
-  border-bottom: 1px solid var(--bc-border-secondary);
 }
 
 .pullback-sticky {
@@ -83,8 +82,8 @@
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  transform-origin: 45.96% 28.03%;
-  transform: scale(1.702128);
+  transform-origin: 50% 50%;
+  transform: scale(1.702128) translate(1.667%, 9.074%);
   will-change: transform;
 }
 
@@ -125,6 +124,7 @@
   padding-bottom: 24px;
   background: var(--bc-page);
   border-top: 1px solid var(--bc-border-secondary);
+  border-bottom: 1px solid var(--bc-border-secondary);
 }
 
 .floor-grid {

@@ -209,11 +209,11 @@ button {
   top: 12px;
 }
 
-/* Theme-switched images */
-.only-dark { display: none; }
+/* Theme-switched images (wins over .pic-frame img / .pic-fullbleed img) */
+.only-dark { display: none !important; }
 .only-light { display: block; }
-html[data-theme='dark'] .only-dark { display: block; }
-html[data-theme='dark'] .only-light { display: none; }
+html[data-theme='dark'] .only-dark { display: block !important; }
+html[data-theme='dark'] .only-light { display: none !important; }
 
 /* Brand lockup (docs/brand/README.md + DESIGN.md) */
 .brand-lockup {
