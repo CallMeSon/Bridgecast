@@ -9,7 +9,7 @@ import * as m from 'motion/react-m'
 import { useReducedMotion } from './motion-look'
 
 /** The sunken well the segments sit in. `fill` stretches it over the row. */
-const TRACK =
+export const TRACK =
   'group/seg seg inline-flex gap-0.5 rounded-[var(--r)] border border-border-secondary bg-bg-tertiary p-[3px] dark:bg-bg-primary'
 const FILL = 'seg fill flex w-full'
 /** `bare`: no track, spaced segments (Light / Dark in the header). `tight`: a 1 px track. */

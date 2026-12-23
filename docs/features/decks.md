@@ -260,7 +260,7 @@
 - Status: active
 - Area: operator / Decks panel
 - Acceptance:
-  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists Rename…, Move up, Move down, Add section above, Sound…, Display mode and Remove deck…; every non-web deck also gets Playback (its valid modes), and a PowerPoint deck gets Edit in PowerPoint and Revert to imported file (disabled until the deck is edited). [auto: smoke › "deck menu has an accessible name"]
+  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists, in order: for a web deck Prepare…, Edit URL and Reload; Rename…, Sound…, Add section above; one "Move" row with the buttons Move up and Move down; for a PowerPoint deck Edit in PowerPoint and Revert to imported file (disabled until the deck is edited); for every deck but a web deck one "Display mode" row (Fit, Fill, Stretch); then how it plays: a "Still images" switch when the deck can be Vector or Still images, one "Playback" row (Native, Vector, Still) when it has three modes, nothing when Still images is all it can do; and Remove deck… last. [auto: smoke › "deck menu has an accessible name"]
   - AC-038.2 Given the first deck, Move up is disabled in its menu (still focusable so its state is readable). [auto: smoke › "Move up is disabled on the first deck"]
   - AC-038.3 Given a menu Move down, the deck moves one place and focus stays on the moved deck. [auto: smoke › "menu move keeps focus on the moved deck"]
   - AC-038.4 Given focus on a deck, Alt+ArrowDown moves it one place down, keeps focus, and never acts as Next or Prev. [auto: smoke › "Alt+ArrowDown reorders the focused deck"]
@@ -274,6 +274,9 @@
   - AC-038.12 Given a name over 120 characters, it is refused with "Deck name is too long. Use 120 characters or fewer."; control characters are refused with "Deck name contains unsupported characters. Retype the name." [none]
   - AC-038.13 Given the deck menu, Rename… opens the same rename row, and a saved rename changes only the name (slides untouched). [auto: smoke › "rename from the deck menu saves the new name, slides untouched"]
   - AC-038.14 Given a drag reorder of decks, the output and the slide position do not change. [auto: smoke › "reordering decks does not change the output or position"]
+  - AC-038.15 Given the deck menu, ↑ and ↓ step through its rows and ← and → through the choices inside a row; moving chooses nothing and leaves the output as it is; Enter or Space chooses, closes the menu and returns focus to the deck. [auto: native › "left and right alone change nothing, also on the output"]
+  - AC-038.16 Given the last deck, Move down is disabled in its menu (still focusable so its state is readable). [auto: native › "Move down is disabled on the last deck"]
+  - AC-038.17 Given a PDF deck, the menu's "Still images" switch turns Still images on and off (off is Vector). [auto: native › "the Still images switch works both ways"]
 - Code: src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/deck-row.ts, src/renderer/src/components/StatusTag.tsx
 - Tests:
   - src/renderer/src/components/deck-row.test.ts
@@ -282,3 +285,5 @@
   - e2e/smoke.mjs › "an empty name is refused with a message"
 - Manual: docs/test-checklist.md › "Library dan event"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-24 (owner): the deck menu is shorter: Sound… moves up, Move up and Move down share one row, Display mode and Playback are one row each (a switch for Vector or Still images), and their group headings are gone
