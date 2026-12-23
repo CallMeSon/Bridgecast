@@ -1574,6 +1574,10 @@ fn web_capture_warnings(st: State<'_, ManagedState>) -> Result<Value, String> {
 async fn web_stream(st: State<'_, ManagedState>, deck_id: String) -> Result<Value, String> {
     let (web, frames, page_url) = {
         let mut guard = lock_state(&st)?;
+        #[cfg(feature = "e2e")]
+        if let Some(url) = guard.fake_streams.get(&deck_id) {
+            return Ok(json!({ "kind": "frames", "url": url }));
+        }
         let page_url = guard
             .lib
             .get_deck(&deck_id)
