@@ -1959,6 +1959,13 @@ fn cannot_start(reason: &str, code: i32) -> ! {
 pub fn run() {
     // First: it changes the environment, which no other thread may be reading.
     let resume = crash::take_handoff();
+    // The tests' slow PC: a restarted app that needs this long to get going.
+    #[cfg(feature = "e2e")]
+    if resume.is_some()
+        && let Ok(Ok(ms)) = std::env::var("BRIDGECAST_E2E_SLOW_RESTART_MS").map(|v| v.parse())
+    {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     let cli = data_safety::parse_cli_args(std::env::args());
     let data_root = data_safety::resolve_data_root(&cli);
 

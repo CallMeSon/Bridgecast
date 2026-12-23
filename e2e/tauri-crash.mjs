@@ -38,6 +38,13 @@ const EVENT = '44444444-4444-4444-8444-444444444444'
 const PICTURE = '11111111-1111-4111-8111-111111111111'
 const PDF = '22222222-2222-4222-8222-222222222222'
 const VIDEO = '33333333-3333-4333-8333-333333333333'
+const PPT = '55555555-5555-4555-8555-555555555555'
+const PPT_COLOURS = [
+  [150, 60, 150],
+  [90, 90, 90]
+]
+// What the fake web page "shows" when the app takes its picture at the crash.
+const HELD = [0, 160, 160]
 const COLOURS = [
   [40, 80, 160],
   [40, 200, 60],
@@ -52,6 +59,9 @@ execFileSync(
 )
 const kvFile = path.join(root, 'kv.png')
 fs.writeFileSync(kvFile, encodeSolidPng(960, 540, [220, 30, 90]))
+
+const heldFile = path.join(root, 'held.png')
+fs.writeFileSync(heldFile, encodeSolidPng(960, 540, HELD))
 
 function seed() {
   const dir = fs.mkdtempSync(path.join(root, 'data-'))
@@ -87,9 +97,27 @@ function seed() {
     },
     [...pngs(1), ['001.mp4', clip]]
   )
+  deck(
+    PPT,
+    {
+      name: 'Show',
+      source: 'pptx',
+      playback: 'native',
+      slides: [
+        { file: '001.png', notes: '', clicks: 3 },
+        { file: '002.png', notes: '' }
+      ]
+    },
+    [
+      ['001.png', encodeSolidPng(960, 540, PPT_COLOURS[0])],
+      ['002.png', encodeSolidPng(960, 540, PPT_COLOURS[1])],
+      ['original.pptx', Buffer.from('v1')],
+      ['source.pptx', Buffer.from('v1')]
+    ]
+  )
   fs.writeFileSync(
     path.join(dir, 'events.json'),
-    JSON.stringify([{ id: EVENT, name: 'Crash', deckIds: [PICTURE, PDF, VIDEO] }])
+    JSON.stringify([{ id: EVENT, name: 'Crash', deckIds: [PICTURE, PDF, VIDEO, PPT] }])
   )
   return dir
 }
@@ -125,6 +153,18 @@ const apps = () =>
 const taskkill = (pid, tree) =>
   spawnSync('taskkill', ['/PID', String(pid), '/F', ...(tree ? ['/T'] : [])])
 const endMine = () => apps().forEach((pid) => taskkill(pid, true))
+
+/** Waits for the fake helper to have the web page, then gives it its first frame. */
+async function pageReady(run, id) {
+  const base = () => `http://127.0.0.1:${run.port}`
+  const status = async () => {
+    const debug = await fetch(`${base()}/e2e/web`).then((r) => r.json())
+    return debug?.[id]?.status
+  }
+  await until('the web page to open', async () => (await status()) === 'loading')
+  await fetch(`${base()}/e2e/web-frame`, { method: 'POST', body: JSON.stringify({ deckId: id }) })
+  await until('the web page to be ready', async () => (await status()) === 'ready')
+}
 
 /** Kills the browser process of the app `pid`, once it has one. */
 async function killBrowser(pid) {
@@ -168,7 +208,7 @@ function watchOutput() {
   }
 }
 
-async function launch(data) {
+async function launch(data, env = {}) {
   const notices = path.join(data, '..', `${path.basename(data)}.notices.txt`)
   const app = await launchApp({
     backend: 'tauri',
@@ -181,7 +221,8 @@ async function launch(data) {
       PPT_SKIP_TOUR: '1',
       PPT_SKIP_HOME: '1',
       BRIDGECAST_E2E_DISPLAYS: DISPLAYS,
-      BRIDGECAST_E2E_NOTICE_LOG: notices
+      BRIDGECAST_E2E_NOTICE_LOG: notices,
+      ...env
     }
   })
   const win = await app.firstWindow()
@@ -194,7 +235,13 @@ async function launch(data) {
   await until('HDMI showing', () =>
     win.evaluate(async () => (await window.api.getHdmiStatus()).state === 'showing')
   )
-  return { app, win, notices, pid: app.raw.child.pid }
+  const run = { app, win, notices, pid: app.raw.child.pid, port: app.raw.ctrlPort }
+  // A restarted app writes to the same pipe: this is how the test reaches the newest one.
+  app.raw.child.stdout.on('data', (d) => {
+    const m = /BRIDGECAST_TAURI_CONTROL_PORT=(\d+)/.exec(String(d))
+    if (m) run.port = Number(m[1])
+  })
+  return run
 }
 
 const dispatch = (win, ...actions) =>
@@ -268,11 +315,11 @@ const pixel = async (page) => {
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 12)
 
 /** One show, one crash: what is on air must be the same after it. */
-async function scenario(name, prepare, extra) {
+async function scenario(name, prepare, extra, env) {
   console.log(`# ${name}`)
-  const run = await launch(seed())
+  const run = await launch(seed(), env)
   try {
-    await prepare(run.win)
+    await prepare(run.win, run)
     await sleep(1500)
     const was = await session(run.win)
     const next = await crash(run)
@@ -375,6 +422,60 @@ try {
         `the video goes on from where it was (${video.toFixed(1)} s, sought to 40 s, ${played.toFixed(1)} s ago)`
       )
     }
+  )
+
+  let web = null
+  await scenario(
+    'web deck',
+    async (win, run) => {
+      web = await win.evaluate(
+        (e) => window.api.addWebDeck(e, 'https://example.invalid/start'),
+        EVENT
+      )
+      await pageReady(run, web.id)
+      await dispatch(win, { type: 'take', deckId: web.id, file: '001.png' })
+    },
+    async (next, was, run) => {
+      const held = async () =>
+        (await next.output.locator('.stream-layer[data-poster=true]').count()) === 1 &&
+        near(await pixel(next.output), HELD)
+      check((await session(next.win)).state.webHold, 'the page comes back on HOLD')
+      check(await held(), `the output keeps the held picture (${await pixel(next.output)})`)
+      await pageReady(run, web.id)
+      await sleep(2000)
+      check(
+        (await session(next.win)).state.webHold && (await held()),
+        'a page that has loaded again waits for the operator'
+      )
+      await dispatch(next.win, { type: 'resumeWeb' })
+      check(!(await session(next.win)).state.webHold, 'Resume web lets it go on air')
+    },
+    { BRIDGECAST_E2E_WEB_SNAPSHOT: heldFile }
+  )
+
+  await scenario(
+    'PowerPoint deck, frozen on a click step',
+    (win) =>
+      dispatch(
+        win,
+        { type: 'take', deckId: PPT, file: '001.png' },
+        { type: 'next' },
+        { type: 'next' },
+        { type: 'toggleFreeze' }
+      ),
+    async (next) => {
+      await sleep(1500)
+      const px = await pixel(next.output)
+      check(near(px, PPT_COLOURS[0]), `the frozen slide is the picture (${px})`)
+    }
+  )
+
+  // A slow PC: the display stays covered however long the new app needs.
+  await scenario(
+    'a restart that takes 35 s',
+    (win) => dispatch(win, { type: 'take', deckId: PICTURE, file: '001.png' }),
+    async () => undefined,
+    { BRIDGECAST_E2E_SLOW_RESTART_MS: '35000' }
   )
 
   console.log('# a normal start, and the loop guard')
