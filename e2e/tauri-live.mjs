@@ -88,7 +88,10 @@ try {
     real.ids.every((id) => id > 0xffffffff) && new Set(real.ids).size === real.ids.length,
     `a display id comes from the monitor, not from its place in the list (${real.ids})`
   )
-  check(real.saved === real.ids[0], `a saved place in the list becomes that monitor (${real.saved})`)
+  check(
+    real.saved === real.ids[0],
+    `a saved place in the list becomes that monitor (${real.saved})`
+  )
   const { primary, second } = await fakeDisplays(app)
   await app.setFakeDisplays([primary, second])
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
