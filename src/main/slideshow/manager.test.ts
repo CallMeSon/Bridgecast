@@ -402,6 +402,116 @@ describe('SlideShowManager', () => {
     await flush()
     expect(vi.getTimerCount()).toBe(0)
   })
+  describe('Back on a slide with an automatic animation (PowerPoint rewinds it first)', () => {
+    let seen: string[]
+    const label = (): string => `${app.state.shown?.index}:${app.state.shown?.step ?? 0}`
+    const back = async (): Promise<void> => {
+      app.dispatch({ type: 'prev' })
+      await vi.advanceTimersByTimeAsync(5000)
+    }
+    const prevs = (): number => engine.calls.filter((c) => c.startsWith('prev:')).length
+
+    /** The deck on air at `index`, step 0, with the slide show following. */
+    async function liveAt(
+      index: number,
+      clicks: number[],
+      auto: number[],
+      hidden: number[] = []
+    ): Promise<void> {
+      mgr.dispose()
+      decks = [deck('a', 'native', clicks)]
+      for (const i of hidden) decks[0].slides[i].hidden = true
+      setup()
+      engine.setAutomatic('a', auto)
+      await goLive('a')
+      app.dispatch({ type: 'goto', index })
+      await vi.advanceTimersByTimeAsync(5000)
+      engine.calls.length = 0
+      seen = []
+      app.onChange(() => {
+        if (seen.at(-1) !== label()) seen.push(label())
+      })
+    }
+
+    it('one Back shows the previous slide fully built and stays there', async () => {
+      await liveAt(2, [0, 1, 0], [2])
+      await back()
+      expect(label()).toBe('1:1')
+      expect(seen).toEqual(['1:1'])
+      expect(engine.calls.filter((c) => c.startsWith('goto:'))).toEqual([])
+      await back()
+      expect(label()).toBe('1:0')
+      await back()
+      expect(label()).toBe('0:0')
+    })
+
+    it('skips a hidden slide', async () => {
+      await liveAt(2, [0, 0, 0], [2], [1])
+      await back()
+      expect(label()).toBe('0:0')
+      expect(seen).toEqual(['0:0'])
+    })
+
+    it('a slide with clicks as well goes back one click, then leaves', async () => {
+      await liveAt(1, [0, 1], [1])
+      app.dispatch({ type: 'next' })
+      await vi.advanceTimersByTimeAsync(5000)
+      await back()
+      expect(label()).toBe('1:0')
+      expect(prevs()).toBe(1)
+      await back()
+      expect(label()).toBe('0:0')
+    })
+
+    it('a slide without one takes a single prev', async () => {
+      await liveAt(2, [0, 0, 0], [])
+      await back()
+      expect(label()).toBe('1:0')
+      expect(prevs()).toBe(1)
+    })
+
+    it('Back on the first slide does not touch the show', async () => {
+      await liveAt(0, [0, 0], [0])
+      await back()
+      expect(label()).toBe('0:0')
+      expect(engine.calls).toEqual([])
+    })
+
+    it('quick Backs move once each and the label never goes forward', async () => {
+      await liveAt(3, [0, 0, 0, 0], [0, 1, 2, 3])
+      for (let i = 0; i < 3; i++) {
+        app.dispatch({ type: 'prev' })
+        await flush()
+      }
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(label()).toBe('0:0')
+      expect(seen).toEqual(['2:0', '1:0', '0:0'])
+    })
+
+    it('a rewound step -1 does not restart the slide on the next state change', async () => {
+      await liveAt(1, [0, 0], [1])
+      engine.report('a', 1, -1)
+      mgr.sync()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(engine.calls).toEqual([])
+      expect(label()).toBe('1:0')
+    })
+
+    it('goes back to the slide the show stayed on when Back cannot leave it', async () => {
+      await liveAt(1, [0, 0], [])
+      engine.setAutomatic('a', [1], true)
+      await back()
+      expect(label()).toBe('1:0')
+      expect(prevs()).toBe(2)
+    })
+
+    it('still follows a slide change the show makes by itself', async () => {
+      await liveAt(1, [0, 0, 0], [1])
+      engine.report('a', 2, 0)
+      expect(label()).toBe('2:0')
+    })
+  })
+
   describe('edit and suspend', () => {
     it('edit opens the working copy through the engine', async () => {
       await mgr.edit('/lib/edit.pptx')
