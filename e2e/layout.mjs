@@ -1475,16 +1475,20 @@ try {
       try {
         await geometry('console')
         const before = await prog()
-        await win
-          .locator(itemSel)
-          .filter({ hasText: 'Event 6' })
-          .first()
-          .evaluate((e) => e.focus())
+        const focusSix = () =>
+          win
+            .locator(itemSel)
+            .filter({ hasText: 'Event 6' })
+            .first()
+            .evaluate((e) => e.focus())
+        await focusSix()
         for (const k of ['b', 'ArrowRight', 'ArrowLeft', 'f', 'k', 'PageDown']) {
           await win.keyboard.press(k)
         }
         await sleep(150)
         check('keys in the tab menu do not act on the Program', (await prog()) === before)
+        // PageDown moves the focus within the menu.
+        await focusSix()
         await win.keyboard.press('Space')
         await sleep(300)
         check(
