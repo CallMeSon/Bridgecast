@@ -73,7 +73,7 @@ const OPENING = page(
       `<h1 class="t" style="left:122px;top:230px;font-size:220px">Fernlight<br>Summit</h1>` +
       at(130, 700, 'font-size:52px', 'Ideas for brighter towns'),
     sunset(1720, 900) +
-      `<h2 class="t" style="left:130px;top:110px;font-size:140px">Today</h2>` +
+      `<h2 class="t" style="left:0;width:1920px;top:110px;text-align:center;font-size:140px">Today</h2>` +
       [
         ['09:00', 'Welcome'],
         ['09:30', 'Small lights, long streets'],

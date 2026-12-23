@@ -83,6 +83,9 @@ async function reset() {
   const live = win.getByTestId('preview-switch').getByRole('radio', { name: 'Live', exact: true })
   if ((await live.count()) && (await live.getAttribute('aria-checked')) !== 'true')
     await live.click()
+  const main = win.locator('[role=tab]', { hasText: 'Fernlight Summit 2027' })
+  if ((await main.count()) && (await main.getAttribute('aria-selected')) !== 'true')
+    await main.click()
   await win.evaluate(async () => {
     const { state } = await window.api.getSession()
     if (state.frozen) await window.api.dispatch({ type: 'toggleFreeze' })
@@ -199,9 +202,10 @@ async function audience(name, what, section) {
  * The console, dark and light, at each size, then the audience picture of that moment.
  * Popovers close on resize, so give those one size.
  */
-async function shot(name, what, section, { at = [BIG], keepFocus = false } = {}) {
+async function shot(name, what, section, { at = [BIG], keepFocus = false, prepare } = {}) {
   for (const size of at) {
     await viewport(win, size)
+    await prepare?.()
     if (!keepFocus) await rest()
     for (const theme of ['dark', 'light']) {
       await themed(theme)
@@ -213,7 +217,9 @@ async function shot(name, what, section, { at = [BIG], keepFocus = false } = {})
     }
   }
   await viewport(win, BIG)
-  await audience(name, `Audience at that moment: ${what}`, section)
+  await audience(name, `Audience at that moment: ${what}`, section).catch((error) =>
+    fail(`${name} audience: ${error.message.split('\n')[0]}`)
+  )
 }
 
 /** One panel or control alone, corners outside its radius transparent. */
@@ -448,6 +454,9 @@ await step(
 )
 
 await step('outputs on', async () => {
+  // An event applies its own saved outputs at its first take, so take first; it then
+  // remembers what is switched on while it is on air.
+  await take(decks.opening, 1)
   await connectDisplay()
   await outputsOn()
   await toastsGone()
@@ -510,9 +519,17 @@ await step('sound', async () => {
     await take(decks.bumper)
     await layout('audio')
     await sleep(3000)
+    const onAirStrip = () =>
+      win.getByTestId('audio-mixer').evaluate((mixer) => {
+        for (const e of [mixer, ...mixer.querySelectorAll('*')])
+          if (['auto', 'scroll'].includes(getComputedStyle(e).overflowX))
+            e.scrollLeft = e.scrollWidth
+      })
     await shot('sound', 'Audio layout: the video is LIVE and the meter shows its level', 'sound', {
-      at: [BIG, SMALL]
+      at: [BIG, SMALL],
+      prepare: onAirStrip
     })
+    await onAirStrip()
     await cutout('mixer', '[data-testid=audio-mixer]', 'Audio mixer with a live level', 'sound', {
       panel: true
     })
@@ -658,6 +675,7 @@ await step(
       await key('Space')
       await sleep(1800)
     })
+    await win.evaluate(() => window.api.dispatch({ type: 'setTransition', transition: 'cut' }))
   },
   300000
 )
@@ -748,6 +766,8 @@ await step('Home with events', async () => {
   await take(decks.opening, 1)
   await win.getByTestId('home-btn').click()
   await win.getByTestId('home').waitFor()
+  const guide = win.getByTestId('guide-hide')
+  if (await guide.isVisible()) await guide.click()
   await sleep(2000)
   await shot('home', 'Home: all events, the on-air one first', 'line up the event', {
     at: [BIG, SMALL]
@@ -757,6 +777,7 @@ await step('Home with events', async () => {
 await step('bring in files', async () => {
   const id = await newEvent('Fernlight Evening Session')
   await importFiles(id, ['Opening.pdf', 'Keynote.pdf'], 2)
+  await setKv('Fernlight key visual.png')
   await toastsGone()
   await sleep(3000)
   // A file held over the Decks panel: the drag events the OS would send.
