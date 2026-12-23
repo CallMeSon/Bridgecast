@@ -30,6 +30,14 @@ Owner decision, 23 December 2026: finish the Windows migration end to end, **mer
 | 20 | #176 | `migrate/p1s4-review` | `migrate/p1s4-settings-error` |
 | 21 | #178 | `fix/owner-feedback-ui` | `migrate/p1s4-review` |
 | 22 | #179 | `fix/owner-feedback-pdf` | `fix/owner-feedback-ui` |
+| 23 | #180 | `fix/tauri-live-window` | `fix/owner-feedback-ui` |
+| 24 | #181 | `fix/tauri-freeze-hold` | `fix/tauri-live-window` |
+| 25 | #182 | `fix/tauri-imports-input` | `fix/tauri-freeze-hold` |
+| 26 | #183 | `fix/tauri-web-and-copy` | `fix/tauri-imports-input` |
+| 27 | #184 | `fix/tauri-display-sinks` | `fix/tauri-web-and-copy` |
+| 28 | — | `chore/tauri-0.1.2` | `fix/tauri-display-sinks`, with `fix/owner-feedback-pdf` merged in |
+
+#180 to #184 fix the findings of the independent review of the Tauri app (F1 to F14). The installer in `REVIEW.md` is built from `chore/tauri-0.1.2`, which holds all of the above.
 
 #165 adds a direct dependency (`webview2-com`, MIT, already built through wry), approved by the owner on 2026-12-23; the PR body says why and what the alternative was. Before #165 no import by dialog or drag-and-drop worked in a normal Tauri run.
 
@@ -72,6 +80,9 @@ Fake output display must sit right of all real displays. No mouse or keyboard in
   - `layout`: 29 checks (8 px button icon, Program column width, deck row colour and menu button, tab overflow menu).
 - `page.evaluate: Target crashed` happens now and then on the first real run right after `npm run build:tauri:e2e`. A second run passes.
 - Lint: about 115k pre-existing warnings, 0 errors is the bar.
+- CI, Electron `smoke.mjs`: "Next with Cut: no black frame between slides" failed now and then on branches that change nothing in `src/`. A re-run passed.
+- `tauri-live` then `smoke` failed once together: the app had restarted itself because its WebView2 browser process ended. Not reproduced in six runs; no crash was logged.
+- `cargo test`: `slideshow::editor::tests::several_saves_inside_the_debounce_export_once_the_last_one` failed once in three runs (timing).
 
 ## How to run the quiet checks
 
@@ -79,8 +90,8 @@ Quiet means: fakes, off-screen windows, no real PowerPoint, no real page window.
 
 - **Screen guard:** every quiet launch (Electron and Tauri) starts `e2e/driver/screen-guard.ps1`, which kills the app and fails the suite if any of its windows is visible on a real display. Quiet pages get no native tooltips (Chromium clamps them back onto the screen).
 - **Off-screen windows:** `tao` ignores a builder position that no monitor contains. Never build a window visible at an off-screen position: build it hidden and use `park::show_off_screen`.
-- Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib` (140 pass, 1 ignored). Lint one file: `cargo clippy --features e2e --lib --tests` and read only your file's lines (the crate has old warnings). Format only new files: `rustfmt --edition 2024 <file>`; do not run `cargo fmt` on the crate (capture.rs, manager.rs, fake.rs, library.rs, import.rs, lib.rs have old format diffs).
-- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt, journey-show, soak (mixer and soak need ffmpeg).
+- Rust units: `cd tauri/src-tauri && cargo test --features e2e --lib` (188 pass, 1 ignored). Lint one file: `cargo clippy --features e2e --lib --tests` and read only your file's lines (the crate has old warnings). Format only new files: `rustfmt --edition 2024 <file>`; do not run `cargo fmt` on the crate (capture.rs, manager.rs, fake.rs, library.rs, import.rs, lib.rs have old format diffs).
+- Tauri e2e: `npm run build:tauri:e2e`, then `node e2e/driver/run-tauri.mjs --no-build <suite> [<suite>...]` (quiet by default). Suites that pass: smoke, native, preview, web-bridge, network, settings, tour, clicker, update, new-event, mixer, media-omt, journey-show, soak, tauri-live, tauri-stream, tauri-busy, tauri-copy (mixer and soak need ffmpeg).
 - Pixel parity: `npm run test:e2e:output-pixels` (off-screen Electron vs Tauri HDMI comparison; 0.00 mean diff).
 - `E2E_ECHO_STDERR=1` prints the Tauri app's stderr during a run.
 - Electron must stay green: `npm run test:e2e:ci` (fake based; this is also the CI gate).
