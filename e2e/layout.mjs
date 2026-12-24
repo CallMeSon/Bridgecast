@@ -1531,17 +1531,18 @@ try {
         // The same on Home, where the page paints over the header.
         await win.click('[data-testid=home-btn]')
         await win.waitForSelector('[data-testid=home]')
-        // Home's header has few controls, so eight short tabs fit there. Tabs stop at eight and
-        // the oldest one gives way: open events with long names until one is cut off.
-        for (let n = 10; (await trigger.count()) === 0; n++) {
-          if (n === 18) {
+        // Home's header has few controls, so eight tabs fit there: open more until one is cut off.
+        const extra = []
+        while ((await trigger.count()) === 0) {
+          if (extra.length === 16) {
             const widths = await win.evaluate(() => {
               const l = document.querySelector('.evtabs [role=tablist]')
               return `${l.scrollWidth} of ${l.clientWidth}px at ${innerWidth}`
             })
-            throw new Error(`eight long tabs and none cut off on Home: ${widths}`)
+            throw new Error(`24 tabs and none cut off on Home: ${widths}`)
           }
-          await newEvent(`Event ${n}, a name far too long to fit in its tab`)
+          extra.push(`Event ${10 + extra.length}`)
+          await newEvent(extra.at(-1))
           await win.click('[data-testid=home-btn]')
           await win.waitForSelector('[data-testid=home]')
           await sleep(300)
@@ -1552,6 +1553,11 @@ try {
         await win.keyboard.press('Escape')
         await sleep(200)
         await win.locator('.evtabs [role=tab]').first().click({ timeout: SHORT_WAIT })
+        await sleep(300)
+        for (const name of extra) {
+          const tab = win.locator('.evtabs [role=tab]', { hasText: name })
+          await tab.click({ button: 'middle', timeout: SHORT_WAIT })
+        }
         await sleep(300)
         await trigger.click({ timeout: SHORT_WAIT })
         await win.locator(itemSel).first().waitFor({ timeout: SHORT_WAIT })
