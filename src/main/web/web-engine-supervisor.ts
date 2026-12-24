@@ -265,6 +265,13 @@ export class WebEngineSupervisor implements WebPageEngine {
     await this.live?.setMuted(deckId, muted)
   }
 
+  async setLevel(deckId: string, level: number): Promise<void> {
+    // A restarted helper opens the page at this level again.
+    const page = this.pages.get(deckId)
+    if (page) page.options = { ...page.options, level }
+    await this.live?.setLevel(deckId, level)
+  }
+
   async snapshot(deckId: string): Promise<string | null> {
     return this.live ? this.live.snapshot(deckId) : null
   }

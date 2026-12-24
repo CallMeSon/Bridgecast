@@ -15,6 +15,7 @@ export class FakeWebEngine implements WebPageEngine {
   readonly closed: string[] = []
   readonly signedOut: string[] = []
   readonly muted = new Map<string, boolean>()
+  readonly levels = new Map<string, number>()
   readonly live = new Map<string, boolean>()
   readonly stopped: string[] = []
   readonly sizes = new Map<string, Canvas>()
@@ -79,6 +80,11 @@ export class FakeWebEngine implements WebPageEngine {
       zoom,
       cursor: 'default'
     }
+  }
+
+  async setLevel(deckId: string, level: number): Promise<void> {
+    this.guard()
+    this.levels.set(deckId, level)
   }
 
   async navigate(deckId: string, url: string): Promise<void> {

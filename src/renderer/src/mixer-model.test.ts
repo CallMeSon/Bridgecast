@@ -58,6 +58,12 @@ describe('buildStrips', () => {
     expect(buildStrips([deck('x')], null, 'fallback')[0].boostBlocked).toBe(false)
   })
 
+  it('boostBlocked covers a web deck while this PC is where its boost would be heard', () => {
+    const decks = [deck('w', { source: 'web' }), deck('x')]
+    expect(buildStrips(decks, null, 'none', true).map((s) => s.boostBlocked)).toEqual([true, false])
+    expect(buildStrips(decks, null, 'none', false)[0].boostBlocked).toBe(false)
+  })
+
   it('empty deck list gives an empty strip list', () => {
     expect(buildStrips([], 'a', 'pipe')).toEqual([])
   })

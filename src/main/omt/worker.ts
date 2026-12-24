@@ -32,6 +32,7 @@ export interface FakeDebug {
   lastPx: number[][] | null
   blackAfterContent: number
   audioBlocks: number
+  audioPeak: number
   lastAudioLen: number
 }
 
@@ -123,6 +124,7 @@ if (port) {
           lastPx: fake?.lastPx ?? null,
           blackAfterContent: fake?.blackAfterContent ?? 0,
           audioBlocks: fake?.audio ?? 0,
+          audioPeak: Math.max(0, ...(fake?.peaks ?? [])),
           lastAudioLen: fake?.lastAudioLen ?? 0,
           targets: [target('omt', fake), target('ndi', fakeNdi)]
         }
