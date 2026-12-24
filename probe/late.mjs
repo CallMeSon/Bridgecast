@@ -1,5 +1,5 @@
 // Probe only: where the time goes when a heavy slide is taken.
-// node probe/late.mjs <label> <electron|tauri> <smoke|take,quick>
+// node probe/late.mjs <label> <electron|tauri> <smoke|take,quick|checks>
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -107,6 +107,12 @@ const seed = (name, source, prefix, count, extra = {}, files = [], unique = coun
 const pdf = seed('PDF', 'pdf', 'pdf', 30, { playback: 'vector' }, ['source.pdf'])
 const stills = seed('Stills', 'folder', 'still', 100, {}, [], 6)
 const normal = seed('Normal', 'folder', 'normal', 100, {}, [], 6)
+// For the checks of variant D: files that are deleted or looked at, not shown.
+const gone = parts === 'checks' ? seed('Gone', 'folder', 'still', 3, {}, ['source.pdf']) : null
+if (gone) {
+  fs.writeFileSync(path.join(data, 'decks', pdf.id, 'original.pptx'), 'not for a page')
+  if (process.env.PROBE_VIDEO) fs.copyFileSync(process.env.PROBE_VIDEO, path.join(data, 'decks', gone.id, '001.mp4'))
+}
 const eventId = crypto.randomUUID()
 fs.writeFileSync(path.join(data, 'events.json'), JSON.stringify([{ id: eventId, name: 'Late', deckIds: [pdf.id, stills.id, normal.id] }]))
 fs.rmSync(slideLog, { force: true })
@@ -118,6 +124,152 @@ const spread = (a) =>
   a.length
     ? `n=${a.length} med ${Math.round(median(a))} min ${Math.round(Math.min(...a))} max ${Math.round(Math.max(...a))}`
     : 'n=0'
+
+/** Variant D: what the mapped folder answers, next to slide://. Printed, not judged. */
+async function checks({ win, output, omt }) {
+  const M = 'https://bridgecast-slides.example'
+  const S = 'http://slide.localhost'
+  const say = (title, value) => console.log(`CHECK ${title}: ${value}`)
+  const inPage = (run, fn, ...args) => run(`(${fn})(...${JSON.stringify(args)})`)
+  const get = async (url, init) => {
+    try {
+      const r = await fetch(url, init)
+      const bytes = (await r.arrayBuffer()).byteLength
+      const h = ['content-range', 'content-length', 'accept-ranges', 'cache-control', 'last-modified']
+        .map((k) => `${k}=${r.headers.get(k)}`).join(' ')
+      return `${r.status}, ${bytes} B, ${h}`
+    } catch (e) {
+      return `refused (${e.message})`
+    }
+  }
+  const img = (url, cross) => new Promise((done) => {
+    const i = new Image()
+    if (cross) i.crossOrigin = 'anonymous'
+    i.onerror = () => done('not loaded')
+    i.onload = () => {
+      const c = document.createElement('canvas')
+      const x = c.getContext('2d')
+      x.drawImage(i, 0, 0, 1, 1)
+      try {
+        x.getImageData(0, 0, 1, 1)
+        done(`loaded ${i.naturalWidth} wide, canvas readable`)
+      } catch {
+        done(`loaded ${i.naturalWidth} wide, canvas tainted`)
+      }
+    }
+    i.src = url
+  })
+  const png = `${stills.id}/001.png`
+  const doc = `${pdf.id}/source.pdf`
+
+  // Access kinds, ranges, canvas.
+  let n = 0
+  for (const [name, base] of [['mapped ALLOW', M], ['mapped DENY_CORS', 'https://bc-denycors.example'], ['mapped DENY', 'https://bc-deny.example'], ['slide://', S]]) {
+    say(`${name} fetch png`, await inPage(output, get, `${base}/${png}?n=${n++}`))
+    say(`${name} img`, await inPage(output, img, `${base}/${png}?n=${n++}`, false))
+    say(`${name} img crossorigin`, await inPage(output, img, `${base}/${png}?n=${n++}`, true))
+    for (const range of ['bytes=10-19', 'bytes=0-', 'bytes=-100', 'bytes=100000000-100000009'])
+      say(`${name} fetch source.pdf Range ${range}`, await inPage(output, get, `${base}/${doc}?n=${n++}`, { headers: { Range: range } }))
+    say(`${name} HEAD source.pdf`, await inPage(output, get, `${base}/${doc}?n=${n++}`, { method: 'HEAD' }))
+  }
+
+  // Names slide:// refuses.
+  for (const name of [`${pdf.id}/deck.json`, `${pdf.id}/original.pptx`, `${pdf.id}/`, '', 'events.json', '../events.json', '%2e%2e/events.json', '..%2Fevents.json', '..%5Cevents.json', `${pdf.id}/..%2F..%2Fevents.json`, `${pdf.id}/..%5C..%5Cevents.json`, `${pdf.id}/001.png:x`, `${pdf.id}/001.PNG`]) {
+    const short = name.replace(pdf.id, '<deck>')
+    const at = async (base) => (await inPage(output, get, `${base}/${name}`)).split(', content-range')[0]
+    say(`name '${short}'`, `mapped ${await at(M)} | slide:// ${await at(S)}`)
+  }
+
+  // Who can read.
+  say('operator window fetch', await win.evaluate(get, `${M}/${png}?n=${n++}`))
+  say('window with no mapping (OMT) fetch', await inPage(omt, get, `${M}/${png}?n=${n++}`))
+  say('window with no mapping (OMT) img', await inPage(omt, img, `${M}/${png}?n=${n++}`, false))
+
+  // A deck that arrives after the mapping, then changes.
+  const later = crypto.randomUUID()
+  const laterDir = path.join(data, 'decks', later)
+  fs.mkdirSync(laterDir)
+  for (const [name, base] of [['mapped', M], ['slide://', S]]) {
+    const file = path.join(laterDir, '001.png')
+    fs.rmSync(file, { force: true })
+    fs.copyFileSync(path.join(media, 'still-001.png'), file)
+    const url = `${base}/${later}/001.png`
+    say(`${name} file added after the start`, await inPage(output, img, url, false))
+    say(`${name} fetch of it`, await inPage(output, get, url))
+    fs.rmSync(file)
+    fs.copyFileSync(path.join(media, 'normal-001.png'), file)
+    say(`${name} changed file, same URL, img`, await inPage(output, img, url, false))
+    say(`${name} changed file, same URL, fetch`, await inPage(output, get, url))
+    say(`${name} changed file, ?v=2, img`, await inPage(output, img, `${url}?v=2`, false))
+  }
+
+  // Delete: a picture that is open, then a large file while it is being read.
+  const goneDir = path.join(data, 'decks', gone.id)
+  const remove = (file) => {
+    try {
+      fs.rmSync(file, { recursive: true })
+      return 'deleted'
+    } catch (e) {
+      return `delete failed: ${e.code}`
+    }
+  }
+  const video = path.join(goneDir, '001.mp4')
+  if (fs.existsSync(video)) {
+    for (let round = 0; round < 3; round++)
+      for (const [name, base] of [['mapped', M], ['slide://', S]]) {
+        const row = await inPage(output, async (url) => {
+          const v = document.createElement('video')
+          v.muted = true
+          v.preload = 'auto'
+          v.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;z-index:99999'
+          let waits = 0
+          v.addEventListener('waiting', () => waits++)
+          const timed = async (event, act) => {
+            const t = performance.now()
+            const hit = new Promise((r) => v.addEventListener(event, () => r(true), { once: true }))
+            act()
+            return (await Promise.race([hit, new Promise((r) => setTimeout(() => r(false), 30000))])) ? Math.round(performance.now() - t) : 'never'
+          }
+          const out = []
+          out.push(`first frame ${await timed('loadeddata', () => { v.src = url; document.body.append(v) })} ms`)
+          out.push(`playing ${await timed('playing', () => void v.play())} ms`)
+          for (const at of [0.9, 0.1, 0.5, 0.75]) out.push(`seek ${at * 100}% ${await timed('seeked', () => (v.currentTime = v.duration * at))} ms`)
+          const before = waits
+          await new Promise((r) => setTimeout(r, 8000))
+          const q = v.getVideoPlaybackQuality()
+          out.push(`8 s of play: ${waits - before} stalls, ${q.droppedVideoFrames} of ${q.totalVideoFrames} frames dropped`)
+          v.removeAttribute('src')
+          v.load()
+          v.remove()
+          return out.join(', ')
+        }, `${base}/${gone.id}/001.mp4?n=${n++}`)
+        say(`${name} video (${(fs.statSync(video).size / 1e6).toFixed(0)} MB) round ${round}`, row)
+      }
+  } else say('video', 'no file')
+
+  const open = `${M}/${gone.id}/001.png`
+  await inPage(output, async (url) => {
+    window.__open = new Image()
+    window.__open.src = url
+    window.__open.style.cssText = 'position:fixed;left:0;top:0;width:100%'
+    document.body.append(window.__open)
+    await window.__open.decode()
+  }, open)
+  say('delete an open picture', remove(path.join(goneDir, '001.png')))
+  say('deleted picture, same URL, fetch', await inPage(output, get, open))
+  say('deleted picture, same URL, img', await inPage(output, img, open, false))
+  await inPage(output, (url) => {
+    window.__open.remove()
+    window.__big = fetch(url)
+      .then((r) => r.arrayBuffer())
+      .then((b) => `${b.byteLength} B read`, (e) => `failed (${e.message})`)
+    return true
+  }, `${M}/${gone.id}/source.pdf`)
+  await sleep(30)
+  say('delete the deck folder while a 140 MB file is read', remove(goneDir))
+  say('that read', await output('window.__big'))
+  say('after it, fetch', await inPage(output, get, `${M}/${gone.id}/source.pdf?n=${n++}`))
+}
 
 const app = await launchApp({
   backend,
@@ -131,6 +283,8 @@ const app = await launchApp({
     PPT_SKIP_HOME: '1',
     PPT_SKIP_TOUR: '1',
     SLIDE_LOG: slideLog,
+    // The OMT window gets no mapping in the checks: does another window's mapping reach it?
+    ...(parts === 'checks' ? { PROBE_UNMAPPED: 'omt-' } : {}),
     ELECTRON_RENDERER_URL: ''
   }
 })
@@ -228,6 +382,7 @@ try {
     for (const a of asks) console.log(`TIMELINE ${label} ${title}: page ${a.w} ${short(a.url)} asked ${ms(a.asked)} had ${ms(a.had)}`)
     for (const r of rows) console.log(`TIMELINE ${label} ${title}: app ${short(r.path)} ${r.bytes} B in ${ms(r.in)} done ${ms(r.done)} sent ${ms(r.ui)}`)
   }
+  if (parts === 'checks') await checks({ win, output, omt: windows.omt[1] })
   if (parts === 'smoke') {
     const got = await take(pdf, pdf.slides[3].file)
     const { seen } = got

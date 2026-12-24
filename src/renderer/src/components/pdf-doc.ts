@@ -48,8 +48,15 @@ async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFD
   const read = async (range: string): Promise<{ bytes: Uint8Array; total: number }> => {
     const res = await fetch(url, { headers: { Range: `bytes=${range}` }, signal })
     if (!res.ok) throw new Error(`The PDF could not be read (${res.status})`)
-    const total = Number(res.headers.get('Content-Range')!.split('/')[1])
-    return { bytes: new Uint8Array(await res.arrayBuffer()), total }
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    // Probe only (D): a mapped folder may hide Content-Range, or ignore the range.
+    const range206 = res.headers.get('Content-Range')
+    const total = range206
+      ? Number(range206.split('/')[1])
+      : res.status === 200
+        ? bytes.length
+        : Number((await fetch(url, { method: 'HEAD', signal })).headers.get('Content-Length'))
+    return { bytes, total }
   }
   const { bytes: first, total } = await read('0-')
   const source = new pdfjs.PDFDataRangeTransport(total, first)

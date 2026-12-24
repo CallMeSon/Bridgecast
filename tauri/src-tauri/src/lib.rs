@@ -2034,6 +2034,45 @@ fn probe_http(root: std::path::PathBuf) {
     });
 }
 
+/// Probe only (D): WebView2 reads the decks folder itself, in our own windows only. Three host
+/// names, one per access kind, so that one run can compare them.
+fn probe_map(webview: &tauri::Webview, decks: std::path::PathBuf) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    use windows::core::{HSTRING, Interface};
+    let label = webview.label().to_string();
+    let ours = label == "main"
+        || ["output", "omt-", "popout-"].iter().any(|p| label.starts_with(p));
+    let left_out = std::env::var("PROBE_UNMAPPED").is_ok_and(|p| label.starts_with(&p));
+    if !ours || left_out {
+        return;
+    }
+    let _ = webview.with_webview(move |w| {
+        // SAFETY: plain WebView2 COM calls, on the thread that owns the webview.
+        let result = unsafe {
+            w.controller()
+                .CoreWebView2()
+                .and_then(|core| core.cast::<ICoreWebView2_3>())
+                .and_then(|core| {
+                    for (host, kind) in [
+                        ("bridgecast-slides.example", COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW),
+                        ("bc-denycors.example", COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS),
+                        ("bc-deny.example", COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY),
+                    ] {
+                        core.SetVirtualHostNameToFolderMapping(
+                            &HSTRING::from(host),
+                            &HSTRING::from(decks.to_string_lossy().as_ref()),
+                            kind,
+                        )?;
+                    }
+                    Ok(())
+                })
+        };
+        if let Err(e) = result {
+            eprintln!("[probe] cannot map the decks folder: {e}");
+        }
+    });
+}
+
 pub fn run() {
     // First: it changes the environment, which no other thread may be reading.
     let resume = crash::take_handoff();
@@ -2148,6 +2187,8 @@ pub fn run() {
     let data_root_setup = data_root;
 
     probe_http(media_root_slide.clone());
+    let probe_decks = media_root_slide.join("decks");
+    let _ = std::fs::create_dir_all(&probe_decks);
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -2177,6 +2218,11 @@ pub fn run() {
             }
         })
         // Off the main thread: a video or a large PDF read there holds up every window.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("probe-map")
+                .on_webview_ready(move |webview| probe_map(&webview, probe_decks.clone()))
+                .build(),
+        )
         .register_asynchronous_uri_scheme_protocol("slide", move |ctx, request, responder| {
             // Probe only: when the reply was asked, when the handler was done, when the UI thread
             // had passed it on.
