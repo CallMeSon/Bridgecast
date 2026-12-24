@@ -32,7 +32,7 @@ Requests (the reply carries the same `id`):
 
 | cmd | fields | reply |
 | --- | --- | --- |
-| `open` | `deckId, url, width, height, x, y, profile, zoom` | `{windowId, browserPid, audioPipe?}` |
+| `open` | `deckId, url, width, height, x, y, profile, zoom, muted?, level?` | `{windowId, browserPid, audioPipe?}` |
 | `navigate` | `deckId, url` | `{}` |
 | `reload` | `deckId` | `{}` |
 | `back` | `deckId` | `{}` |
@@ -41,6 +41,7 @@ Requests (the reply carries the same `id`):
 | `resize` | `deckId, width, height` | `{}` |
 | `input` | `deckId, ev` (a `PrepareInput` shape) | `{}` |
 | `setMuted` | `deckId, muted` | `{}` |
+| `setLevel` | `deckId, level` (0 to 1) | `{}` (the page's own playback and its capture; `level.js`) |
 | `setLive` | `deckId, live` | `{}` (a page on air may not open a window) |
 | `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor) |
 | `signOut` | `profile` | `{}` |

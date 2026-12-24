@@ -1396,7 +1396,7 @@ function App({
     [deck, events, eventId, steady, setDeckFit, replaceEvent]
   )
   const onAirDeckId = program.shown?.deckId ?? null
-  const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
+  const { out: soundOut, local: soundLocal, auto: soundAuto, webBoostBlocked } = monitorSound
   // The deck on air decides; with nothing on air, the selected one.
   const pptSound = pptOwnsSound((program.shown ?? deck)?.playback, navigator.platform)
   // Memoised like the other panel bodies: a zoom or slide change leaves the mixer alone.
@@ -1408,7 +1408,7 @@ function App({
       muted: outputAudio?.muted ?? null,
       monitor: outputAudio?.monitor ?? null,
       pptSound,
-      sound: { out: soundOut, local: soundLocal, auto: soundAuto },
+      sound: { out: soundOut, local: soundLocal, auto: soundAuto, webBoostBlocked },
       audioRoute,
       onDeckAudio: setDeckAudio,
       onMasterVolume: (masterVolume) => {
@@ -1428,6 +1428,7 @@ function App({
       soundOut,
       soundLocal,
       soundAuto,
+      webBoostBlocked,
       audioRoute,
       pptSound,
       setDeckAudio,

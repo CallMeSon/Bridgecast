@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LEAVE_SNAPSHOT_DELAY_MS, WebHost } from './web-host'
-import type { PageBackend, PageBackendEvents } from './page-backend'
+import type { PageBackend, PageBackendEvents, PageOpenOptions } from './page-backend'
 import type { WebNavState } from '../../shared/web'
 
 /**
@@ -17,15 +17,17 @@ function make(): {
   events: PageBackendEvents
   calls: string[]
   live: Map<string, boolean>
+  opened: Map<string, PageOpenOptions>
 } {
   let events: PageBackendEvents | null = null
   const calls: string[] = []
   const live = new Map<string, boolean>()
+  const opened = new Map<string, PageOpenOptions>()
   const backend: PageBackend = {
     setEvents: (e) => {
       events = e
     },
-    open: async () => undefined,
+    open: async (deckId, o) => void opened.set(deckId, o),
     load: async (deckId) => void calls.push(`load:${deckId}`),
     reload: async (deckId) => void calls.push(`reload:${deckId}`),
     back: async (deckId) => void calls.push(`back:${deckId}`),
@@ -76,7 +78,7 @@ function make(): {
     backend,
     () => undefined
   )
-  return { host, state, statuses, events: events as unknown as PageBackendEvents, calls, live }
+  return { host, state, statuses, events: events as unknown as PageBackendEvents, calls, live, opened }
 }
 
 const navState = (
@@ -242,5 +244,14 @@ describe('WebHost diagnostics', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('WebHost sound level', () => {
+  it('opens a page at the level main gives for its deck', () => {
+    const { host, opened } = make()
+    host.levelOf = () => 0.25
+    host.syncEvent([deck] as never, null)
+    expect(opened.get('d1')?.level).toBe(0.25)
   })
 })
