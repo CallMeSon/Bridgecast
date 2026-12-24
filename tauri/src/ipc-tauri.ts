@@ -12,12 +12,18 @@ const SLIDE_ORIGIN =
 
 export const SLIDE_IN_PARTS = true
 
+// Probe only (D): deck files from the mapped folder. A window uses it only after it has read a file
+// from it: the mapping can miss a window's first load, and that window keeps slide://.
+const MAPPED = 'https://bridgecast-slides.example'
+const DECKS_ORIGIN = import.meta.env.VITE_PROBE?.startsWith('d')
+  ? await fetch(`${MAPPED}/mapped`, { cache: 'no-store', signal: AbortSignal.timeout(1000) }).then(
+      (r) => (r.ok ? MAPPED : SLIDE_ORIGIN),
+      () => SLIDE_ORIGIN
+    )
+  : SLIDE_ORIGIN
+
 export function slideUrl(deckId: string, file: string): string {
-  // Probe only (D): deck files from the mapped folder. Thumbnails (made on request) and key visuals
-  // (outside the decks folder) stay on slide://.
-  const origin =
-    import.meta.env.VITE_PROBE?.startsWith('d') ? 'https://bridgecast-slides.example' : SLIDE_ORIGIN
-  return `${origin}/${deckId}/${file}`
+  return `${DECKS_ORIGIN}/${deckId}/${file}`
 }
 
 export function thumbUrl(deckId: string, file: string): string {

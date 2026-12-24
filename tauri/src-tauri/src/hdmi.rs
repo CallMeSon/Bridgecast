@@ -628,22 +628,22 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             if app.get_webview_window(&label).is_some() {
                 return;
             }
-            let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
-                app,
-                label,
-                WebviewUrl::App("index.html#/output".into()),
-            ))
-            .title("Bridgecast HDMI")
-            .inner_size(bounds.width as f64, bounds.height as f64)
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .focused(false)
-            .focusable(false)
-            .skip_taskbar(true)
-            .visible(false);
+            let size = (bounds.width as f64, bounds.height as f64);
+            let built = crate::probe_window(app, "index.html#/output".into(), move |app, url| {
+                crate::window_setup::set_up(WebviewWindowBuilder::new(&app, label, url))
+                    .title("Bridgecast HDMI")
+                    .inner_size(size.0, size.1)
+                    .decorations(false)
+                    .shadow(false)
+                    .resizable(false)
+                    .focused(false)
+                    .focusable(false)
+                    .skip_taskbar(true)
+                    .visible(false)
+                    .build()
+            });
 
-            if let Ok(win) = builder.build()
+            if let Ok(win) = built
                 && crate::park::show_off_screen(&win, LogicalPosition::new(PARK_X, PARK_Y)).is_ok()
             {
                 #[cfg(windows)]

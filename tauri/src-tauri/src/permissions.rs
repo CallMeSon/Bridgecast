@@ -11,7 +11,7 @@ use webview2_com::SetPermissionStateCompletedHandler;
 use windows::core::{HSTRING, Interface};
 
 /// The origin the app's own pages are served from.
-fn app_origin() -> &'static str {
+pub(crate) fn app_origin() -> &'static str {
     if tauri::is_dev() {
         "http://localhost:1420"
     } else {

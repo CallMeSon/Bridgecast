@@ -223,24 +223,30 @@ pub fn open(
         base
     };
 
-    let url = WebviewUrl::App(format!("index.html#/prepare?deck={deck_id}").into());
-    let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(app, &label, url))
-        .title("Prepare web page")
-        .min_inner_size(PREPARE_MIN_W as f64, PREPARE_MIN_H as f64)
-        .inner_size(placed.width as f64, placed.height as f64)
-        .resizable(true)
-        .focused(!quiet)
-        .focusable(!quiet)
-        .skip_taskbar(quiet)
-        .visible(!quiet)
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_navigation(|url| is_app_origin(url.as_str()));
-
-    if !quiet {
-        builder = builder.position(placed.x as f64, placed.y as f64);
-    }
-
-    let win = builder.build().map_err(|e| e.to_string())?;
+    let name = label.clone();
+    let page = format!("index.html#/prepare?deck={deck_id}");
+    let (at, wh) = (
+        (placed.x as f64, placed.y as f64),
+        (placed.width as f64, placed.height as f64),
+    );
+    let win = crate::probe_window(app, page, move |app, url| {
+        let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(&app, &name, url))
+            .title("Prepare web page")
+            .min_inner_size(PREPARE_MIN_W as f64, PREPARE_MIN_H as f64)
+            .inner_size(wh.0, wh.1)
+            .resizable(true)
+            .focused(!quiet)
+            .focusable(!quiet)
+            .skip_taskbar(quiet)
+            .visible(!quiet)
+            .on_new_window(|_, _| NewWindowResponse::Deny)
+            .on_navigation(|url| url.scheme() == "about" || is_app_origin(url.as_str()));
+        if !quiet {
+            builder = builder.position(at.0, at.1);
+        }
+        builder.build()
+    })
+    .map_err(|e| e.to_string())?;
     #[cfg(windows)]
     crate::renderer_watch::watch(&win, || {});
     if quiet {

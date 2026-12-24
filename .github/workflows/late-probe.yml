@@ -1,41 +1,77 @@
-# Throwaway: why one window could not read the mapped folder in 3 of 6 low-memory runs. With and
-# without the memory hog, on the build of run 51670117245.
+# Throwaway: does every window of a fresh start read the mapped slide folder? ref: as before.
+# main: windows built on the main thread. blank: built on about:blank, then navigated.
 name: Late picture probe
 on:
   push:
     branches: [probe/late-picture-4]
 permissions:
   contents: read
-  actions: read
 jobs:
-  show:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 18
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: late-e2e-5-${{ hashFiles('tauri/**/Cargo.lock') }}
+          restore-keys: |
+            late-e2e-4-
+            late-e2e-3-
+            tauri-e2e-
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: npm ci
+        working-directory: tauri
+      - shell: bash
+        run: |
+          (cd tauri && VITE_PROBE=d npm run build)
+          (cd tauri/src-tauri && touch src/lib.rs src/main.rs && cargo build --release --features e2e)
+          mkdir exe
+          cp "$CARGO_TARGET_DIR\\release\\bridgecast-tauri.exe" exe/d.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: exe, retention-days: 1 }
+  starts:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        hog: ['1500', '']
-        try: [1, 2, 3, 4, 5, 6]
-    name: show hog=${{ matrix.hog }} ${{ matrix.try }}
+        way: [main, blank]
+        run: [start-1, start-2, start-3, start-4, midshow, crash, popout]
+        include:
+          - { way: ref, run: start-1 }
+          - { way: ref, run: start-2 }
+    name: ${{ matrix.way }} ${{ matrix.run }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
         env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
-      - run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
       - name: newest WebView2 runtime
         run: |
           Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile wv2.exe
           if ((Get-AuthenticodeSignature wv2.exe).Status -ne 'Valid') { throw 'signature' }
           Start-Process ./wv2.exe -ArgumentList '/silent','/install' -Wait
       - uses: actions/download-artifact@v4
-        with: { name: exe, path: exe, run-id: 51670117245, github-token: '${{ github.token }}' }
-      - name: show
+        with: { name: exe, path: exe }
+      - name: starts
         shell: bash -e {0}
         run: |
-          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" HOG_EXE="$(cygpath -w "$PWD/exe/hog.exe")" HOG=${{ matrix.hog }} PLAN=takes TAKES=pdf,video,stills MINUTES=1
-          node probe/hang-show.mjs --backend=tauri > out.log 2> err.log && rc=0 || rc=$?
-          grep -aE "HANG|DIED|CLEAN|console in|page (main|hdmi|omt)|memory is free" out.log | sed 's/^/RESULT /'
+          run=${{ matrix.run }}
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" E2E_ECHO_STDERR=1 WAY=${{ matrix.way }} SCEN=${run%-[0-9]} N=10
+          node probe/start.mjs --backend=tauri 2> err.log | tee out.log && rc=0 || rc=$?
+          echo "FRAMES first=$(grep -ac '\[probe\] FRAME.*white=0%' err.log || true) other=$(grep -a '\[probe\] FRAME' err.log | grep -vc 'white=0%' || true)"
+          grep -a '\[probe\] FRAME' err.log | grep -v 'white=0%' | head -10 || true
+          grep -ac panicked err.log || true
           tail -n 15 err.log
           exit $rc

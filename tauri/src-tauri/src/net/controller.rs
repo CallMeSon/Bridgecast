@@ -978,6 +978,15 @@ impl NetController {
             return;
         }
         self.painted = true;
+        // Probe only: what reaches the senders. The first frame of each window, and any white one.
+        static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+        let points = out.chunks_exact(4).step_by(101);
+        let count = points.len().max(1);
+        let white = 100 * points.filter(|p| p[..3].iter().all(|c| *c > 250)).count() / count;
+        if SEEN.swap(self.win_seq, std::sync::atomic::Ordering::SeqCst) != self.win_seq || white > 50
+        {
+            eprintln!("[probe] FRAME seq={} white={white}%", self.win_seq);
+        }
         if self.picture.values().any(|p| *p != Picture::Live) {
             self.picture.values_mut().for_each(|p| *p = Picture::Live);
             self.refresh_all();

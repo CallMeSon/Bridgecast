@@ -2034,6 +2034,37 @@ fn probe_http(root: std::path::PathBuf) {
     });
 }
 
+/// Probe only: how a window built off the main thread gets the folder mapping before its first
+/// load. `PROBE_START=blank`: build on about:blank, then navigate (the mapping job is queued during
+/// the build, ahead of the navigation). `main`: build on the main thread, where the plugin hook runs
+/// inline. Anything else: as before.
+pub(crate) fn probe_window(
+    app: &tauri::AppHandle,
+    page: String,
+    build: impl FnOnce(tauri::AppHandle, tauri::WebviewUrl) -> tauri::Result<tauri::WebviewWindow>
+    + Send
+    + 'static,
+) -> tauri::Result<tauri::WebviewWindow> {
+    let handle = app.clone();
+    match std::env::var("PROBE_START").as_deref() {
+        Ok("main") => {
+            let (tx, rx) = std::sync::mpsc::channel();
+            app.run_on_main_thread(move || {
+                let _ = tx.send(build(handle, tauri::WebviewUrl::App(page.into())));
+            })?;
+            rx.recv().map_err(|_| tauri::Error::FailedToReceiveMessage)?
+        }
+        Ok("blank") => {
+            let blank = "about:blank".parse().expect("about:blank");
+            let win = build(handle, tauri::WebviewUrl::External(blank))?;
+            let url = format!("{}/{page}", permissions::app_origin());
+            win.navigate(url.parse().expect("app page"))?;
+            Ok(win)
+        }
+        _ => build(handle, tauri::WebviewUrl::App(page.into())),
+    }
+}
+
 /// Probe only (D): WebView2 reads the decks folder itself, in our own windows only. Three host
 /// names, one per access kind, so that one run can compare them.
 fn probe_map(webview: &tauri::Webview, decks: std::path::PathBuf) {
@@ -2041,7 +2072,7 @@ fn probe_map(webview: &tauri::Webview, decks: std::path::PathBuf) {
     use windows::core::{HSTRING, Interface};
     let label = webview.label().to_string();
     let ours = label == "main"
-        || ["output", "omt-", "popout-"].iter().any(|p| label.starts_with(p));
+        || ["output", "omt-", "popout-", "prepare"].iter().any(|p| label.starts_with(p));
     let left_out = std::env::var("PROBE_UNMAPPED").is_ok_and(|p| label.starts_with(&p));
     if !ours || left_out {
         return;
@@ -2195,6 +2226,8 @@ pub fn run() {
     let probe_decks = media_root_slide.join("decks");
     let _ = std::fs::create_dir_all(&probe_decks);
     let _ = std::fs::create_dir_all(probe_decks.with_file_name("kv"));
+    // A page reads this to learn that its window has the mapping.
+    let _ = std::fs::write(probe_decks.join("mapped"), "1");
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

@@ -72,21 +72,20 @@ impl TauriNetWindow {
         fps: u32,
     ) -> Result<Self, String> {
         let label = label_for(seq);
-        let win = crate::window_setup::set_up(WebviewWindowBuilder::new(
-            app,
-            &label,
-            WebviewUrl::App("index.html#/output?role=omt".into()),
-        ))
-        .title("Bridgecast OMT")
-        .inner_size(f64::from(size.width), f64::from(size.height))
-        .decorations(false)
-        .shadow(false)
-        .resizable(false)
-        .focused(false)
-        .focusable(false)
-        .skip_taskbar(true)
-        .visible(false)
-        .build()
+        let (name, wh) = (label.clone(), (f64::from(size.width), f64::from(size.height)));
+        let win = crate::probe_window(app, "index.html#/output?role=omt".into(), move |app, url| {
+            crate::window_setup::set_up(WebviewWindowBuilder::new(&app, &name, url))
+                .title("Bridgecast OMT")
+                .inner_size(wh.0, wh.1)
+                .decorations(false)
+                .shadow(false)
+                .resizable(false)
+                .focused(false)
+                .focusable(false)
+                .skip_taskbar(true)
+                .visible(false)
+                .build()
+        })
         .map_err(|e| format!("could not create the network window: {e}"))?;
         // Physical pixels: the picture must be exactly the Canvas size at any display scale.
         let _ = win.set_size(PhysicalSize::new(size.width, size.height));
