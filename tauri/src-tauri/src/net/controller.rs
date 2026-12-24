@@ -1505,6 +1505,30 @@ mod tests {
         );
     }
 
+    fn fire_timers(c: &mut NetController) {
+        for t in &mut c.timers {
+            t.due = Instant::now();
+        }
+        c.fire_due_timers();
+    }
+
+    #[test]
+    fn a_rebuilt_window_sends_no_black_while_its_capture_catches_up() {
+        let log = Arc::new(Log::default());
+        let mut c = sending(settings(true, false), &log);
+        picture(&mut c, 9);
+        c.on_window(c.win_seq, WinEvent::Gone);
+        fire_timers(&mut c);
+        assert_eq!(log.windows.load(Ordering::SeqCst), 2);
+        let before = posts(&log).len();
+        // At `output:ready` the newest captured picture is still the new window's black one.
+        picture(&mut c, 0);
+        assert_eq!(posts(&log).len(), before, "the last good picture stays");
+        fire_timers(&mut c);
+        picture(&mut c, 9);
+        assert_eq!(posts(&log).last().map(String::as_str), Some("frame:4x2"));
+    }
+
     fn capture_fails(c: &mut NetController) {
         let seq = c.win_seq;
         c.on_window(seq, WinEvent::CaptureFailed);
