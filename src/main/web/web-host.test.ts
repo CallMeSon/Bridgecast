@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LEAVE_SNAPSHOT_DELAY_MS, WebHost } from './web-host'
 import type { PageBackend, PageBackendEvents } from './page-backend'
+import { FakeWebEngine } from './fake-web-engine'
+import { WebView2PageBackend } from './webview2-backend'
 import type { WebNavState } from '../../shared/web'
 
 /**
@@ -10,7 +12,7 @@ import type { WebNavState } from '../../shared/web'
 
 const canvas = { width: 1920, height: 1080 }
 
-function make(): {
+function make(pages?: PageBackend): {
   host: WebHost
   state: { shown: unknown; frozen: boolean; webHold: boolean }
   statuses: { deckId: string; status: string }[]
@@ -73,7 +75,7 @@ function make(): {
     appState as never,
     () => canvas,
     (deckId, s) => statuses.push({ deckId, status: s }),
-    backend,
+    pages ?? backend,
     () => undefined
   )
   return { host, state, statuses, events: events as unknown as PageBackendEvents, calls, live }
@@ -242,5 +244,26 @@ describe('WebHost diagnostics', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('WebHost over the helper (issue 207)', () => {
+  it('leaves no page on Loading when 50 quick pairs report ready before `open` is answered', async () => {
+    const engine = new FakeWebEngine()
+    // A quick page finishes its load while the helper is still starting the sound capture, so
+    // its reports reach the app before the reply to `open`.
+    engine.open = async (deckId) => {
+      engine.emitStatus(deckId, 'loading')
+      engine.emitNav({ ...navState(true), deckId })
+      engine.emitStatus(deckId, 'ready')
+      return { windowId: `fake-${deckId}`, audioPipe: null }
+    }
+    const backend = new WebView2PageBackend(engine, { getSources: async () => [] })
+    const { host } = make(backend)
+    const ids = Array.from({ length: 100 }, (_, i) => `d${i}`)
+    host.syncEvent(ids.map((id) => ({ ...deck, id })) as never, null)
+    await Promise.resolve()
+    for (const id of ids) host.frameSeen(id)
+    expect(ids.filter((id) => !host.webReady(id))).toEqual([])
   })
 })
