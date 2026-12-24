@@ -299,7 +299,9 @@ export class WebBridgeEngine implements WebPageEngine {
         y: o.y ?? 0,
         profile: o.profile,
         zoom: o.zoom,
-        live: o.live ?? false
+        live: o.live ?? false,
+        muted: o.muted ?? false,
+        ...(o.level === undefined ? {} : { level: o.level })
       },
       OPEN_MS
     )
