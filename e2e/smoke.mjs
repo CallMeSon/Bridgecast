@@ -2795,6 +2795,11 @@ async function canvasAndLevelsChecks(win, tally) {
       await win.getByTestId('home-card').filter({ hasText: name }).first().click({ timeout: 4000 })
     }
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+    // The tab is selected before the app has answered, so a deck picked now could be refused.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, name)
   }
 
   // 1. Canvas. Default 1920×1080; an event override applies at once, follows the
