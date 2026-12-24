@@ -24,6 +24,7 @@ public static class ScreenGuard {
   delegate bool EnumMonitorsProc(IntPtr m, IntPtr dc, ref RECT r, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, EnumMonitorsProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -113,10 +114,10 @@ public static class ScreenGuard {
             var title = new StringBuilder(256); GetWindowText(h, title, 256);
             var cls = new StringBuilder(128); GetClassName(h, cls, 128);
             var ex = GetWindowLong(h, -20);
+            // Gone by now: what was read is partly empty (no class, or no styles).
+            if (!IsWindow(h)) continue;
             // tao's message window: layered and click-through, never painted, nothing to see.
             if (cls.ToString() == "Tao Thread Event Target" && (ex & 0x80020) == 0x80020) continue;
-            // Every window has a class: an empty one was destroyed while it was being read.
-            if (cls.Length == 0) continue;
             killed.Add(top);
             var kill = Process.Start(new ProcessStartInfo("taskkill", "/T /F /PID " + top) {
               UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
