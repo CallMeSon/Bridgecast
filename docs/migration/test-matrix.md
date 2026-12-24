@@ -58,10 +58,10 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/settings.mjs` | Pass (39/39 ok) | **Pass (39/39 ok)** | Theme/accent/reduce-motion, `globalClicker` & `clickerKeys` persistence, audio route/device/monitor, keyboard trap, short-window scroll, New event dialog, PDF import & 400% deck volume |
 | `e2e/tour.mjs` | Pass (21/21 ok) | **Pass (21/21 ok)** | 0-event first-run tour auto-open, cards, 3 spotlights, PDF import, key blocking, done persistence across restart, Settings > About replay & Skip |
 | `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on install button takes the slide, skip survives relaunch, manual check brings it back). Real `tauri-plugin-updater` engine pending |
-| `e2e/popout.mjs` | Blocked (#16) | **Partial (184/185 ok)** | Same 1 failing check as Electron (`Dock back puts Notes at its default place`); relaunch checks reopening and size, not position; off-display section needs `--show-windows` |
-| `e2e/dock.mjs` | Blocked (#17) | **Partial (67/68 ok)** | Persistence, repair, Layout dialog, drags; 1 check fails on both (View chip `aria-description`) |
-| `e2e/layouts.mjs` | Blocked (#19) | **Partial (92/100 ok)** | Presets, saved layouts, pop-outs, keyboard; the 8 tooltip checks fail on both |
-| `e2e/layout.mjs` | Blocked (#15) | **Partial (331/360 ok)** | Window-size sweep; the same 29 checks fail on both |
+| `e2e/popout.mjs` | Blocked (#16) | **Pass (185/185 ok)** | Relaunch checks reopening and size, not position; off-display section needs `--show-windows` |
+| `e2e/dock.mjs` | Blocked (#17) | **Pass (68/68 ok)** | Persistence, repair, Layout dialog, drags |
+| `e2e/layouts.mjs` | Blocked (#19) | **Pass (100/100 ok)** | Presets, saved layouts, pop-outs, keyboard; off-display pop-out needs `--show-windows` |
+| `e2e/layout.mjs` | Blocked (#15) | **Pass (364/364 ok)** | Window-size sweep |
 | `e2e/file-paths.mjs` | Pass (8/8 ok, PowerPoint steps need PowerPoint) | **Pass (13/13 ok)** | Add files and Key visual dialogs, drag-and-drop of a video, folder, PowerPoint and Key visual, New event folder chosen and dropped, pop-out drop, no browser right-click menu or new window; the app reads every path itself |
 | `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | New event dialog, custom and 4K canvas; the earlier freeze on the 4K event was a deadlock, fixed |
 
@@ -87,13 +87,13 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/app-scheme.mjs` | Blocked (#25) | Electron only | Blocked (#25) | Not moved | 0 | 0 | Electron `app://` check; Tauri counterpart is the `slide://` traversal unit test in `protocol.rs` (the app pages themselves are served by Tauri) |
 | `e2e/clicker.mjs` | Local Windows (`test:e2e:all`) | Moved | Pass (local Windows) | Pass (23/23 ok, fake key hook and recorded shortcuts; the real key-bridge.exe answers ping in a Rust test) | 0 | 12 | — |
 | `e2e/display-mode.mjs` | Manual / diagnostic | Electron only | Manual (Windows) | Not moved | 0 | 0 | OS display mode / Extend vs Duplicate detection & HDMI placement |
-| `e2e/dock.mjs` | Blocked (#17) | Moved | Blocked (#17): 2 checks fail (View chip tooltip, drag strip to bottom row) | Moved: 67 ok, 1 fails like on Electron (View chip tooltip) | 0 | 21 | View chip tooltip check fails on both (React Aria drops `aria-description`) |
+| `e2e/dock.mjs` | Blocked (#17) | Moved | Blocked (#17): 2 checks fail (View chip tooltip, drag strip to bottom row) | Moved: 68 ok, 0 fail | 0 | 21 | — |
 | `e2e/editor-real.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Manual (all ok on #146) | 0 | 0 | Live pending edit + leave air check in owner real-run session |
 | `e2e/file-paths.mjs` | Local | Moved | Pass (local Windows) | Pass (13/13 ok) | 0 | 0 | Real file dialog and File Explorer drag-and-drop in owner real-run session |
 | `e2e/import-lag.mjs` | Manual / perf | Electron only | Manual | Not moved | 0 | 0 | Import queue background worker & live responsiveness under import |
 | `e2e/journey-show.mjs` | Local Windows (`test:e2e:all`, real media) | Moved | Pass (local Windows) | Pass (556/556 ok with fixtures; PowerPoint export simulated, web page matrix skipped) | 0 | 5 | Real PowerPoint export, the web page on every canvas, and the owner's media |
-| `e2e/layout.mjs` | Blocked (#15) | Moved | Blocked (#15): 331 ok, 29 checks fail | Moved: 331 ok, the same 29 checks fail as on Electron | 0 | 1 | The 29 checks fail on both apps |
-| `e2e/layouts.mjs` | Blocked (#19) | Moved | Blocked (#19): the View chip tooltip checks fail | Moved: 92 ok, the same 8 tooltip checks fail as on Electron | 0 | 13 | Tooltip checks fail on both (React Aria drops `aria-description`); off-display pop-out needs a real window |
+| `e2e/layout.mjs` | Blocked (#15) | Moved | Blocked (#15): 331 ok, 29 checks fail | Moved: 364 ok, 0 fail | 0 | 1 | — |
+| `e2e/layouts.mjs` | Blocked (#19) | Moved | Blocked (#19): the View chip tooltip checks fail | Moved: 100 ok, 0 fail | 0 | 13 | Off-display pop-out needs a real window |
 | `e2e/media-omt.mjs` | Local Windows (`test:e2e:all`, real media) | Moved | Pass (local Windows) | Pass (24/24 ok with a generated clip, 25 with the owner's video; fake OMT) | 0 | 0 | — |
 | `e2e/mixer.mjs` | Blocked (#24) | Moved | Pass (local Windows; #24 on Linux CI) | Pass (41/41 ok, needs ffmpeg) | 0 | 12 | — |
 | `e2e/native-real-engine.mjs` | Manual / real PowerPoint (Windows) | Electron only | Manual (Windows) | Manual (17/17 ok on #144) | 0 | 0 | Re-run with video/sound and ShowStage raise/lower in owner real-run session |
@@ -105,7 +105,7 @@ node e2e/smoke.mjs --backend=tauri     # direct invocation
 | `e2e/output-compare.mjs` | Quiet parity check | Electron only | Pass (0.00 mean diff) | Pass (0.00 mean diff, 0.000% pixels off) | 0 | 0 | — |
 | `e2e/output-pixels.mjs` | Quiet parity check | Electron only | Pass (used by output-compare.mjs) | Pass (used by output-compare.mjs) | 0 | 0 | — |
 | `e2e/packaged.mjs` | Manual / release artifact | Electron only | Manual (packaged) | Not moved | 0 | 0 | Packaged Tauri release binary + NSIS bundle smoke check |
-| `e2e/popout.mjs` | Blocked (#16) | Moved | Blocked (#16): 1 check fails (Dock back default place), same on both | Moved: 184 ok, 1 fails like on Electron (Dock back default place); a quiet run checks relaunch reopening and size, not position | 0 | 8 | Restored position and the off-every-display case need a real window |
+| `e2e/popout.mjs` | Blocked (#16) | Moved | Blocked (#16): 1 check fails (Dock back default place), same on both | Moved: 185 ok, 0 fail | 0 | 8 | Restored position and the off-every-display case need a real window |
 | `e2e/preview.mjs` | CI gate | Moved | Pass (CI + local) | Pass (51/51 ok) | 29 | 0 | — |
 | `e2e/settings.mjs` | Blocked (#18) | Moved | Pass (local Windows; #18 on Linux CI) | Pass (39/39 ok) | 0 | 12 | — |
 | `e2e/smoke.mjs` | CI gate | Moved | Pass (CI + local) | Pass (356/356 ok, 0 unallowed errors) | 213 | 0 | — |
@@ -1017,5 +1017,5 @@ Remaining gaps ordered by live-event impact:
 1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Next/Prev forwarding, Canvas resize, snapshot renewal, rename from page title, capture and Google verification warnings are ported (fake-engine checks); real pages not tried. Left: the rest of the `web` suite's criteria.
 2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.
 3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. `journey-show.mjs` passes on Tauri but never touches the MediaBar or a level, so its 5 `[auto-blocked: #14]` ACs are not proven by it.
-4. **Operator workspace layout (F-043, F-044, F-045):** `dock.mjs`, `layouts.mjs`, `layout.mjs` and `popout.mjs` run on Tauri; the checks that fail also fail on Electron. Restored pop-out position needs a real window.
+4. **Operator workspace layout (F-043, F-044, F-045):** `dock.mjs`, `layouts.mjs`, `layout.mjs` and `popout.mjs` pass on Tauri. Restored pop-out position needs a real window.
 5. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.
