@@ -10,15 +10,7 @@ import * as path from 'node:path'
 import { chromium } from 'playwright'
 import { launchApp } from './driver/index.mjs'
 import { encodeSolidPng } from './driver/png.mjs'
-import {
-  addOutputDisplay,
-  backends,
-  fakeEnv,
-  outDir,
-  OUTPUT_ID,
-  processes,
-  strayApps
-} from './compare-lib.mjs'
+import { backends, fakeEnv, outDir, processes, strayApps, showOnOutput } from './compare-lib.mjs'
 
 // The private copy is how a restarted app is told apart from anyone else's.
 if (backends().includes('tauri') && !process.env.BRIDGECAST_TAURI_BIN) {
@@ -79,8 +71,7 @@ async function start(backend) {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
   await win.evaluate(() => window.api.selectEvent('44444444-4444-4444-8444-444444444444'))
-  await addOutputDisplay(app)
-  await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
+  await showOnOutput(app, win)
   await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), DECK)
   await win.evaluate(() => document.activeElement?.blur())
   await win.keyboard.press('Space')

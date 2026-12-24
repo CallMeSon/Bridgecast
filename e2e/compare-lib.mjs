@@ -87,17 +87,15 @@ export const fakeEnv = (data) => ({
   ELECTRON_RENDERER_URL: ''
 })
 
-/** The display `addOutputDisplay` adds, for `setHdmi`. */
-export const OUTPUT_ID = 515151
-
-/** Adds a simulated 1920x1080 second display beside the real one. */
-export async function addOutputDisplay(app) {
+/** Puts the HDMI output on a simulated 1920x1080 second display beside the real one. */
+export async function showOnOutput(app, win) {
+  const output = 515151
   const { id, bounds } = (await app.getDisplays()).primaryDisplay
   const { x, y, width, height } = bounds
   await app.setFakeDisplays([
     { id, label: 'Display 1', width, height, primary: true, bounds },
     {
-      id: OUTPUT_ID,
+      id: output,
       label: 'E2E OUTPUT',
       width: 1920,
       height: 1080,
@@ -105,6 +103,8 @@ export async function addOutputDisplay(app) {
       bounds: { x: x + width, y, width: 1920, height: 1080 }
     }
   ])
+  // Passed in: the page cannot see this file's names.
+  await win.evaluate((displayId) => window.api.setHdmi({ enabled: true, displayId }), output)
 }
 
 export const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]

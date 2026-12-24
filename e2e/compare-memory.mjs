@@ -15,19 +15,18 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import {
-  addOutputDisplay,
   arg,
   backends,
   fakeEnv,
   guardMemory,
   outDir,
-  OUTPUT_ID,
   processes,
   processRole,
   processTree,
   strayApps,
   table,
-  trend
+  trend,
+  showOnOutput
 } from './compare-lib.mjs'
 
 if (process.platform !== 'win32') throw new Error('compare-memory reads Windows process counters')
@@ -152,8 +151,7 @@ async function measure(backend, data, [width, height]) {
 
     await openEvent(win)
     await win.evaluate((c) => window.api.setDefaultCanvas(c), { width, height })
-    await addOutputDisplay(app)
-    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
+    await showOnOutput(app, win)
     await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Memory', fps: 30 }))
     await win.evaluate(() => window.api.setNdi({ enabled: true, name: 'Memory', fps: 30 }))
     await sleep(10_000)

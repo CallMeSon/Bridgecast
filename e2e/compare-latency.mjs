@@ -13,16 +13,15 @@ import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import { grid, sleep } from './frames.mjs'
 import {
-  addOutputDisplay,
   backends,
   fakeEnv,
   guardMemory,
   median,
   outDir,
-  OUTPUT_ID,
   pixelDistance,
   strayApps,
-  table
+  table,
+  showOnOutput
 } from './compare-lib.mjs'
 
 guardMemory()
@@ -74,8 +73,7 @@ async function run(backend) {
       }
     }
     const [pdf, video] = await decks()
-    await addOutputDisplay(app)
-    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
+    await showOnOutput(app, win)
     await sleep(2000)
     const frame = async () => (await app.sampleWindowPixels(HDMI, GRID, 1920, 1080)).px
     const press = async (k) => {

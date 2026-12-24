@@ -14,18 +14,17 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import {
-  addOutputDisplay,
   arg,
   backends,
   fakeEnv,
   guardMemory,
   outDir,
-  OUTPUT_ID,
   processes,
   processTree,
   slopePerHour,
   strayApps,
-  table
+  table,
+  showOnOutput
 } from './compare-lib.mjs'
 
 if (process.platform !== 'win32') throw new Error('compare-longrun reads Windows process counters')
@@ -62,8 +61,7 @@ async function run(backend) {
     await win.waitForFunction((n) => document.querySelectorAll('.deck').length >= n, files.length, {
       timeout: 300_000
     })
-    await addOutputDisplay(app)
-    await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: OUTPUT_ID }))
+    await showOnOutput(app, win)
     await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Long run', fps: 30 }))
     await win.evaluate(() => window.api.setNdi({ enabled: true, name: 'Long run', fps: 30 }))
 
