@@ -110,7 +110,8 @@ try {
   // __pptWeb answers with a promise.
   const status = () =>
     app.evaluate(async (_e, id) => (await globalThis.__pptWeb)?.[id]?.status, deck.id)
-  for (let i = 0; i < 100 && (await status()) !== 'ready'; i++) {
+  // A slow runner can restart the helper once while it opens the first page.
+  for (let i = 0; i < 300 && (await status()) !== 'ready'; i++) {
     await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deck.id)
     // A quick page can be left on Loading (#207, fixed in its own change): ask it again.
     if (i % 25 === 24)

@@ -139,7 +139,9 @@ namespace WebBridge
             w.Setup();
             // Both before the page can play.
             if (muted) w.SetMuted(true);
-            if (level.HasValue) await w.SetLevel(level.Value);
+            // Not awaited: a pause between the new controller and its first load aborts that load.
+            // The script is registered first all the same, as the calls reach the browser in order.
+            if (level.HasValue) { var _ = w.SetLevel(level.Value); }
             w.NavigateTo(url);
             return w;
         }
