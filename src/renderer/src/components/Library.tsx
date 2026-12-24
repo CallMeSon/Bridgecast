@@ -1,7 +1,7 @@
 import { Segmented } from './Segmented'
 import { pptSoundLocked, pptSoundNote } from '../../../shared/audio-levels'
 import { useRenderCount } from '../render-count'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -947,7 +947,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
 
   // Row that takes focus again after a keyboard move (the DOM node is re-inserted).
   const movedFocus = useRef<string | null>(null)
-  useEffect(() => {
+  // A layout effect: a passive one still pending from an earlier list change runs at the next
+  // key press, before the rows have moved, and uses up the marker.
+  useLayoutEffect(() => {
     const key = movedFocus.current
     if (key === null) return
     movedFocus.current = null
