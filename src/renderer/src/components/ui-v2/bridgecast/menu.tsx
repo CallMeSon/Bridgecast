@@ -280,6 +280,8 @@ export function MenuChoices({
           label={c.label}
           textValue={c.label}
           onAction={() => onChoose(c.value)}
+          // Without it React Aria keeps a menu of choices open on Space.
+          shouldCloseOnSelect
         />
       ))}
     </Dropdown.Section>

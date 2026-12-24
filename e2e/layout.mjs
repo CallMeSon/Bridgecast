@@ -1496,6 +1496,24 @@ try {
           (await selectedTab()) === 'Event 6' && (await prog()) === before,
           `"${await selectedTab()}"`
         )
+        const closed = async () => (await win.locator('[data-testid=tab-menu]').count()) === 0
+        check('Space on a tab menu item closes the menu', await closed())
+        for (const [how, choose] of [
+          [
+            'Enter',
+            async () => {
+              await focusSix()
+              await win.keyboard.press('Enter')
+            }
+          ],
+          ['a click', () => win.locator(itemSel).filter({ hasText: 'Event 6' }).first().click()]
+        ]) {
+          await trigger.click({ timeout: SHORT_WAIT })
+          await win.locator(itemSel).first().waitFor({ timeout: SHORT_WAIT })
+          await choose()
+          await sleep(300)
+          check(`${how} on a tab menu item closes the menu`, await closed())
+        }
         // Resize with the menu open: closes it, throws nothing.
         const errs = pageErrors.length
         await trigger.click({ timeout: SHORT_WAIT })
