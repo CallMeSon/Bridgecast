@@ -210,6 +210,12 @@ try {
   const size = await app.getWindowSize(page, { outer: true })
   await app.setWindowSize(page, 1180, 640, { outer: true })
   await page.waitForFunction(() => window.innerHeight <= 640)
+  // The dialog's height follows a value React Aria writes after the resize, a render later.
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector('[data-testid=settings-dialog]')
+    const h = getComputedStyle(dialog).getPropertyValue('--visual-viewport-height')
+    return parseFloat(h) <= 640
+  })
   const fit = await page.evaluate(() => {
     const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
     const body = document.querySelector('[data-testid=settings-dialog] .set-body')
