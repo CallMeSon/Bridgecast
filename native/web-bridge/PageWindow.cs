@@ -241,6 +241,7 @@ namespace WebBridge
                 else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                 {
                     loaded = false;
+                    Io.Log("navigation failed: " + e.WebErrorStatus);
                     EmitStatus("error", LoadFailed(lastUrl));
                 }
                 EmitNav();
@@ -374,6 +375,8 @@ namespace WebBridge
                     LevelSource.Replace("__LEVEL__", value));
                 if (levelScript != null) core.RemoveScriptToExecuteOnDocumentCreated(levelScript);
                 levelScript = id;
+                // At open there is no page to tell yet: the script alone covers the first load.
+                if (core.Source == "about:blank") return;
                 // Not awaited: a page with an open dialog would hold every later command.
                 var _ = core.ExecuteScriptAsync("window.postMessage({__bridgecastLevel:" + value + "},'*')");
             }
