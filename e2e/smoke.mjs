@@ -837,14 +837,13 @@ async function behaviourChecks(win, tally, pos) {
           (e) => e.dataset.deckId
         )
       )
-    // Sets a frame sampler that notes whether any deck row or the thumb was off its place.
+    // Notes whether any deck row or the thumb was ever written off its place. It looks at every
+    // style write, not once a frame: a slow runner can draw no frame between two writes.
     const sample = () =>
       win.evaluate(() => {
         window.__sawRowMove = false
         window.__sawThumbMove = false
-        // Watches until the next sample: a fixed count of frames can end before a slow click.
-        const run = (window.__sampleRun = (window.__sampleRun ?? 0) + 1)
-        const tick = () => {
+        const look = () => {
           for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
             const t = getComputedStyle(r).transform
             if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
@@ -858,9 +857,14 @@ async function behaviourChecks(win, tally, pos) {
             Math.abs(thumb.getBoundingClientRect().left - on.getBoundingClientRect().left) > 1
           )
             window.__sawThumbMove = true
-          if (run === window.__sampleRun) requestAnimationFrame(tick)
         }
-        requestAnimationFrame(tick)
+        window.__sampler?.disconnect()
+        window.__sampler = new MutationObserver(look)
+        window.__sampler.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style']
+        })
       })
     const moveTwice = async (key, ids) => {
       const steps = Math.min(2, ids.length - 1)
@@ -3594,13 +3598,16 @@ try {
         ?.textContent === 'Fade'
   )
   // Sample where the left bar will be while the fade runs: blue slide 2 → black.
+  // Sampled while the click runs: on a slow runner the fade can be over when `click` returns.
   const t0 = Date.now()
-  await deck43.click()
+  let until = Infinity
+  const click = deck43.click().finally(() => (until = Date.now() + 1000))
   const seen = []
-  while (Date.now() - t0 < 1000) {
+  while (Date.now() < until) {
     const f = await dumpFrame([[100, 540]])
     if (f) seen.push([Date.now() - t0, f.px[0][0]])
   }
+  await click
   const mid = seen.filter(([, r]) => r > 20 && r < 215)
   check(
     mid.length > 0,
