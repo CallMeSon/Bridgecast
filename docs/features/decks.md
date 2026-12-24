@@ -70,11 +70,13 @@
   - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.13 (Windows) Given the slide show changes several times quickly and then stops, then every output ends on the last picture and keeps it; in the Rust app the output window has it within 200 ms of the last change. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
   - src/main/slideshow/walk.test.ts
   - src/main/slideshow/powerpoint-engine.test.ts
+  - tauri/src-tauri/src/slideshow/frames.rs
   - e2e/native.mjs › "the native deck chip says Native · Ready"
   - e2e/native.mjs › "take puts the native deck live"
   - e2e/native.mjs › "the 4th Next moves to slide 2 (new take)"

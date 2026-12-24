@@ -386,6 +386,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-016.18` | `F-016` | All | `none` (backlog) | Unverified | Unverified | Same code: `src/shared/omt.ts:152` | — |
 | `AC-016.19` | `F-016` | All | `auto`: `network` › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars" | Yes | Pass (CI) | Pass | — |
 | `AC-016.20` | `F-016` | Windows | `none` | No | Not automated | Covered: `tauri-capture-error` "a capture refused at start is an error on OMT and NDI" | — |
+| `AC-016.21` | `F-016` | Windows | `none` | No | Not automated | Covered: `cargo test` `capture::tests::the_network_capture_ends_on_the_newest_picture` | — |
 | `AC-017.1` | `F-017` | All | `auto`: `network` › "NDI frames carry the same content as OMT" | Yes | Pass (CI) | Pass | — |
 | `AC-017.2` | `F-017` | All | `auto`: `network` › "OMT and NDI on, HDMI off: exactly one offscreen window" | Yes | Pass (CI) | Pass | — |
 | `AC-017.3` | `F-017` | All | `auto`: `network` › "frame rate 60 keeps the same offscreen window (no extra window)" | Yes | Pass (CI) | Pass | — |
@@ -513,6 +514,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-023.9` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Covered: `cargo test` `slideshow::manager::tests::the_engine_position_wins_over_the_state` | — |
 | `AC-023.10` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Covered: `cargo test` `slideshow::manager::tests::nothing_opens_when_the_window_cannot_be_captured` | Real capture failure |
 | `AC-023.11` | `F-023` | Windows | `manual`: test-checklist › "Putar PPT asli (native slideshow)" | Manual | Manual checklist | Read both: `cargo test` `slideshow::powerpoint::tests::shutdown_ends_the_helper_without_an_exited_event`; `tauri/src-tauri/src/slideshow/powerpoint.rs:29`; ppt-bridge.exe is the same helper and never kills PowerPoint | Real PowerPoint |
+| `AC-023.13` | `F-023` | Windows | `manual`: test-checklist › "Putar PPT asli (native slideshow)" | Manual | Manual checklist | Covered: `cargo test` `slideshow::frames::tests::the_stream_ends_on_the_newest_picture` | Real PowerPoint |
 | `AC-024.1` | `F-024` | All | `auto`: `native` › "the fallback warning appears after the engine crashed" | Yes | Pass (CI) | Pass | — |
 | `AC-024.2` | `F-024` | All | `auto`: `native` › "fallen back: still slides, same slide" | Yes | Pass (CI) | Pass | — |
 | `AC-024.3` | `F-024` | All | `auto`: `native` › "the layer is the PNG, not a stream (" | Yes | Pass (CI) | Pass | — |
@@ -734,6 +736,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-034.17` | `F-034` | Linux | `none` (backlog) | Unverified | Unverified | Not in scope: Linux only; no Linux work on Tauri (owner decision) | — |
 | `AC-034.18` | `F-034` | Linux | `none` (backlog) | Unverified | Unverified | Not in scope: Linux only; no Linux work on Tauri (owner decision) | — |
 | `AC-034.19` | `F-034` | Linux | `none` (backlog) | Unverified | Unverified | Not in scope: Linux only; no Linux work on Tauri (owner decision) | — |
+| `AC-034.20` | `F-034` | Windows | `none` | No | Not automated | Covered: `cargo test` `slideshow::frames::tests::the_stream_ends_on_the_newest_picture` | — |
 
 ### events (`docs/features/events.md`, 84 ACs)
 

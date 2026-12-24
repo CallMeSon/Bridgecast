@@ -268,10 +268,16 @@ pub mod win {
             }
             while self.rx.try_recv().is_ok() {}
             let t0 = Instant::now();
-            let frame = match self.pool.TryGetNextFrame() {
+            let mut frame = match self.pool.TryGetNextFrame() {
                 Ok(f) => f,
                 Err(_) => return Ok(None),
             };
+            // The pool gives its oldest picture first. A newer one left in it would stay there: no
+            // notification comes once the window stops changing.
+            while let Ok(newer) = self.pool.TryGetNextFrame() {
+                let _ = frame.Close();
+                frame = newer;
+            }
             let surface = frame
                 .Surface()
                 .map_err(|e| format!("frame.Surface failed: {e}"))?;
@@ -357,14 +363,20 @@ pub mod win {
     }
 }
 
+/// The windows the capture tests look at: off every display, without focus, drawn through a swap
+/// chain as WebView2 draws.
 #[cfg(all(test, windows))]
-mod tests {
-    use super::win::WgcSession;
+pub(crate) mod test_window {
     use std::time::{Duration, Instant};
-    use windows::Win32::Foundation::{HMODULE, HWND};
+    use windows::Win32::Foundation::{HMODULE, HWND, RECT};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
     use windows::Win32::Graphics::Direct3D11::{
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Texture2D,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+        ID3D11DeviceContext, ID3D11RenderTargetView, ID3D11Texture2D,
+    };
+    use windows::Win32::Graphics::Dwm::{
+        DWM_THUMBNAIL_PROPERTIES, DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE, DwmRegisterThumbnail,
+        DwmUpdateThumbnailProperties,
     };
     use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
     use windows::Win32::Graphics::Dxgi::{
@@ -376,14 +388,25 @@ mod tests {
     };
     use windows::Win32::UI::Shell::{ITaskbarList, TaskbarList};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WINDOW_EX_STYLE,
-        WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+        CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
+        SW_SHOWNOACTIVATE, ShowWindow, WINDOW_EX_STYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_POPUP,
     };
     use windows::core::{Interface, w};
 
-    /// A white window off every display, drawn through a swap chain as WebView2 draws.
-    fn white_window(style: WINDOW_EX_STYLE) -> (HWND, IDXGISwapChain1) {
-        // SAFETY: Plain window, device and swap chain creation; every object outlives its use.
+    pub const WIDTH: i32 = 320;
+    pub const HEIGHT: i32 = 180;
+
+    pub struct TestWindow {
+        pub hwnd: isize,
+        windows: Vec<HWND>,
+        chain: IDXGISwapChain1,
+        context: ID3D11DeviceContext,
+        view: ID3D11RenderTargetView,
+    }
+
+    fn popup(style: WINDOW_EX_STYLE) -> HWND {
+        // SAFETY: Plain window creation; the window belongs to this thread.
         unsafe {
             let hwnd = CreateWindowExW(
                 style,
@@ -392,55 +415,202 @@ mod tests {
                 WS_POPUP,
                 -32000,
                 -32000,
-                320,
-                180,
+                WIDTH,
+                HEIGHT,
                 None,
                 None,
                 None,
                 None,
             )
             .unwrap();
-            let (mut device, mut context) = (None, None);
-            D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )
-            .unwrap();
-            let (device, context) = (device.unwrap(), context.unwrap());
-            let dxgi: IDXGIDevice = device.cast().unwrap();
-            let factory: IDXGIFactory2 = dxgi.GetAdapter().unwrap().GetParent().unwrap();
-            let desc = DXGI_SWAP_CHAIN_DESC1 {
-                Width: 320,
-                Height: 180,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC {
-                    Count: 1,
-                    Quality: 0,
-                },
-                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount: 2,
-                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                ..Default::default()
-            };
-            let chain = factory
-                .CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
-                .unwrap();
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-            let picture: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
-            let mut view = None;
-            device
-                .CreateRenderTargetView(&picture, None, Some(&mut view))
+            hwnd
+        }
+    }
+
+    /// Sleeps like a window's thread: a capture that starts on another thread waits for it.
+    fn rest(time: Duration) {
+        let begin = Instant::now();
+        loop {
+            let mut msg = MSG::default();
+            // SAFETY: Plain message loop of this thread.
+            unsafe {
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&msg);
+                }
+            }
+            if begin.elapsed() >= time {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    impl TestWindow {
+        pub fn network_output() -> Self {
+            let window = Self::new(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+            remove_taskbar_button(window.windows[0]);
+            window
+        }
+
+        pub fn web_page() -> Self {
+            let window = Self::new(WS_EX_NOACTIVATE);
+            remove_taskbar_button(window.windows[0]);
+            window
+        }
+
+        /// The show's window seen through a DWM thumbnail in a second window, as `ppt-bridge` does.
+        pub fn powerpoint_mirror() -> Self {
+            let mut window = Self::new(WINDOW_EX_STYLE(0));
+            let mirror = popup(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+            // SAFETY: Both windows are ours; the properties outlive the call.
+            unsafe {
+                let thumbnail = DwmRegisterThumbnail(mirror, window.windows[0]).unwrap();
+                DwmUpdateThumbnailProperties(
+                    thumbnail,
+                    &DWM_THUMBNAIL_PROPERTIES {
+                        dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE,
+                        rcDestination: RECT {
+                            left: 0,
+                            top: 0,
+                            right: WIDTH,
+                            bottom: HEIGHT,
+                        },
+                        fVisible: true.into(),
+                        ..Default::default()
+                    },
+                )
                 .unwrap();
-            context.ClearRenderTargetView(view.as_ref().unwrap(), &[1.0; 4]);
-            chain.Present(0, DXGI_PRESENT(0)).unwrap();
-            (hwnd, chain)
+            }
+            window.hwnd = mirror.0 as isize;
+            window.windows.push(mirror);
+            window
+        }
+
+        fn new(style: WINDOW_EX_STYLE) -> Self {
+            let hwnd = popup(style);
+            // SAFETY: Plain device and swap chain creation; every object outlives its use.
+            unsafe {
+                let (mut device, mut context) = (None, None);
+                D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )
+                .unwrap();
+                let (device, context) = (device.unwrap(), context.unwrap());
+                let dxgi: IDXGIDevice = device.cast().unwrap();
+                let factory: IDXGIFactory2 = dxgi.GetAdapter().unwrap().GetParent().unwrap();
+                let desc = DXGI_SWAP_CHAIN_DESC1 {
+                    Width: WIDTH as u32,
+                    Height: HEIGHT as u32,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                    BufferCount: 2,
+                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                    ..Default::default()
+                };
+                let chain = factory
+                    .CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
+                    .unwrap();
+                let picture: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
+                let mut view = None;
+                device
+                    .CreateRenderTargetView(&picture, None, Some(&mut view))
+                    .unwrap();
+                let window = Self {
+                    hwnd: hwnd.0 as isize,
+                    windows: vec![hwnd],
+                    chain,
+                    context,
+                    view: view.unwrap(),
+                };
+                window.paint(255);
+                window
+            }
+        }
+
+        /// Fills the window with one grey.
+        pub fn paint(&self, level: u8) {
+            let grey = f32::from(level) / 255.0;
+            // SAFETY: The view and the swap chain belong to this window.
+            unsafe {
+                self.context
+                    .ClearRenderTargetView(&self.view, &[grey, grey, grey, 1.0]);
+                self.chain.Present(0, DXGI_PRESENT(0)).unwrap();
+            }
+        }
+
+        /// Changes the window quickly a few times and stops, again and again: `seen` (the grey the
+        /// user of the capture has now) must end on the last picture every time, and stay there.
+        pub fn assert_newest_picture_wins(&self, name: &str, seen: impl Fn() -> Option<u8>) {
+            const BURSTS: usize = 40;
+            const LIMIT: Duration = Duration::from_millis(200);
+            const GAPS_MS: [u64; 5] = [16, 1, 33, 8, 20];
+            let shows = |level: u8| seen().is_some_and(|s| s.abs_diff(level) <= 8);
+            let wait = |level: u8, limit: Duration| {
+                let begin = Instant::now();
+                while begin.elapsed() < limit {
+                    if shows(level) {
+                        return Some(begin.elapsed());
+                    }
+                    rest(Duration::from_millis(1));
+                }
+                None
+            };
+            assert!(
+                wait(255, Duration::from_secs(5)).is_some(),
+                "{name}: no first picture"
+            );
+            let mut step = 0;
+            let (mut old, mut late, mut slowest) = (0, 0, Duration::ZERO);
+            for burst in 0..BURSTS {
+                let mut level = 0;
+                // At most seven changes over eight greys: the last one is new in every burst.
+                for change in 0..2 + burst % 6 {
+                    if change > 0 {
+                        let gap = GAPS_MS[(burst + change) % GAPS_MS.len()];
+                        rest(Duration::from_millis(gap));
+                    }
+                    step += 1;
+                    level = 20 + 30 * (step % 8) as u8;
+                    self.paint(level);
+                }
+                match wait(level, Duration::from_secs(1)) {
+                    Some(took) => {
+                        slowest = slowest.max(took);
+                        late += usize::from(took > LIMIT);
+                        rest(Duration::from_millis(50));
+                        old += usize::from(!shows(level));
+                    }
+                    None => old += 1,
+                }
+            }
+            let result = format!(
+                "{name}: {old} of {BURSTS} bursts ended on an old picture, {late} came after \
+                 {LIMIT:?}, slowest {slowest:?}"
+            );
+            println!("{result}");
+            assert!(old == 0 && late == 0, "{result}");
+        }
+    }
+
+    impl Drop for TestWindow {
+        fn drop(&mut self) {
+            for hwnd in &self.windows {
+                // SAFETY: The windows belong to this thread.
+                let _ = unsafe { DestroyWindow(*hwnd) };
+            }
         }
     }
 
@@ -453,35 +623,62 @@ mod tests {
             list.DeleteTab(hwnd).unwrap();
         }
     }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::test_window::{HEIGHT, TestWindow, WIDTH};
+    use super::win::WgcSession;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    fn centre(w: usize, h: usize, bgra: &[u8]) -> u8 {
+        bgra[(h / 2 * w + w / 2) * 4]
+    }
 
     /// The windows we capture, off every display and without focus. Windows builds 20348 and
     /// 26100 refused all three, and the network output stayed black.
     #[test]
     fn a_hidden_output_window_gives_its_picture() {
-        let hidden = WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        for (name, style, taskbar_button_removed) in [
-            ("network output", hidden | WS_EX_APPWINDOW, true),
-            ("web page", WS_EX_NOACTIVATE, true),
-            ("PowerPoint mirror", hidden, false),
+        let white = Some((WIDTH as usize, HEIGHT as usize, 255));
+        for (name, window) in [
+            ("network output", TestWindow::network_output()),
+            ("web page", TestWindow::web_page()),
+            ("PowerPoint mirror", TestWindow::powerpoint_mirror()),
         ] {
-            let (hwnd, _chain) = white_window(style);
-            if taskbar_button_removed {
-                remove_taskbar_button(hwnd);
-            }
-            let mut session = WgcSession::start(hwnd.0 as isize)
+            let mut session = WgcSession::start(window.hwnd)
                 .unwrap_or_else(|e| panic!("{name}: the capture does not start: {e}"));
             let begin = Instant::now();
             let mut seen = None;
-            while begin.elapsed() < Duration::from_secs(5) && seen != Some((320, 180, 255)) {
+            while begin.elapsed() < Duration::from_secs(5) && seen != white {
                 if let Some((w, h, bgra, _)) =
                     session.next_frame(Duration::from_millis(100)).unwrap()
                 {
-                    seen = Some((w, h, bgra[(h / 2 * w + w / 2) * 4]));
+                    seen = Some((w, h, centre(w, h, &bgra)));
                 }
             }
-            // SAFETY: The window belongs to this thread.
-            unsafe { DestroyWindow(hwnd).unwrap() };
-            assert_eq!(seen, Some((320, 180, 255)), "{name}");
+            assert_eq!(seen, white, "{name}");
         }
+    }
+
+    /// The network output takes a picture as often as its frame rate asks for.
+    #[test]
+    fn the_network_capture_ends_on_the_newest_picture() {
+        let window = TestWindow::network_output();
+        let hwnd = window.hwnd;
+        let seen = Arc::new(Mutex::new(None));
+        let sink = Arc::clone(&seen);
+        std::thread::spawn(move || {
+            let mut session = WgcSession::start(hwnd).unwrap();
+            // Ends with the test, which holds the other one.
+            while Arc::strong_count(&sink) > 1 {
+                if let Some((w, h, bgra, _)) =
+                    session.next_frame(Duration::from_millis(33)).unwrap()
+                {
+                    *sink.lock().unwrap() = Some(centre(w, h, &bgra));
+                }
+            }
+        });
+        window.assert_newest_picture_wins("network output", || *seen.lock().unwrap());
     }
 }
