@@ -139,9 +139,9 @@ if (process.env.HOG)
 let pdfErrors = 0
 let pagesDrawn = 'not looked'
 const watch = (page) =>
-  page.on('console', (m) => {
+  page.on('console', async (m) => {
     if (!/\[pdf\]|out of memory/i.test(m.text())) return
-    if (pdfErrors++ < 10) say(`console: ${m.text().slice(0, 200)}`)
+    if (pdfErrors++ < 4) say(`console in ${await page.title().catch(() => '?')}: ${m.text().slice(0, 200)}`)
   })
 for (const context of app.raw.browser.contexts()) {
   context.pages().forEach(watch)
@@ -212,4 +212,23 @@ await sleep(8000)
 pagesDrawn = await app.evalInWindow('Bridgecast HDMI', `[...document.querySelectorAll('.pdf-box')].map((b) => b.dataset.slide?.slice(-7) + ' ' + b.querySelectorAll('canvas').length + ' canvas').join(', ')`).catch(String)
 say(`CLEAN after ${takes} takes, slowest answer ${Math.round(slowest)} ms`)
 say(`CLEAN detail: ${hogSaid}; pdf errors ${pdfErrors}; on HDMI ${pagesDrawn}`)
+// Which window cannot read the mapped folder, and what brings it back: free memory, or a reload.
+const readable = `fetch('https://bridgecast-slides.example/${pdf.id}/001.png', { cache: 'reload' }).then((r) => r.arrayBuffer()).then((b) => 'reads ' + b.byteLength + ' B', (e) => 'refused (' + e.message + ')')`
+const windows = [['main', (js) => win.evaluate(js)], ['HDMI', (js) => app.evalInWindow('Bridgecast HDMI', js)], ['OMT', (js) => app.evalInWindow('Bridgecast OMT', js)]]
+const look = async (when) => {
+  const out = []
+  for (const [name, run] of windows) out.push([name, run, await run(readable).catch(String)])
+  say(`CLEAN windows ${when}: ${out.map(([name, , got]) => `${name} ${got}`).join('; ')}`)
+  return out.filter(([, , got]) => !String(got).startsWith('reads'))
+}
+await look('at the end')
+if (process.env.HOG) {
+  spawnSync('taskkill', ['/F', '/IM', 'hog.exe'])
+  await sleep(10000)
+}
+for (const [name, run] of await look(process.env.HOG ? 'with the memory free again' : 'again')) {
+  await run('setTimeout(() => location.reload(), 0), true')
+  await sleep(10000)
+  say(`CLEAN window ${name} after a reload: ${await run(readable).catch(String)}`)
+}
 await finish(0)

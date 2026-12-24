@@ -1,4 +1,5 @@
-# Throwaway: the cache point of variant D. The build is the one of run 51670117245.
+# Throwaway: why one window could not read the mapped folder in 3 of 6 low-memory runs. With and
+# without the memory hog, on the build of run 51670117245.
 name: Late picture probe
 on:
   push:
@@ -7,16 +8,34 @@ permissions:
   contents: read
   actions: read
 jobs:
-  cache:
+  show:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        hog: ['1500', '']
+        try: [1, 2, 3, 4, 5, 6]
+    name: show hog=${{ matrix.hog }} ${{ matrix.try }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
         env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - name: newest WebView2 runtime
+        run: |
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile wv2.exe
+          if ((Get-AuthenticodeSignature wv2.exe).Status -ne 'Valid') { throw 'signature' }
+          Start-Process ./wv2.exe -ArgumentList '/silent','/install' -Wait
       - uses: actions/download-artifact@v4
         with: { name: exe, path: exe, run-id: 51670117245, github-token: '${{ github.token }}' }
-      - shell: bash
-        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" node probe/cache.mjs
+      - name: show
+        shell: bash -e {0}
+        run: |
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" HOG_EXE="$(cygpath -w "$PWD/exe/hog.exe")" HOG=${{ matrix.hog }} PLAN=takes TAKES=pdf,video,stills MINUTES=1
+          node probe/hang-show.mjs --backend=tauri > out.log 2> err.log && rc=0 || rc=$?
+          grep -aE "HANG|DIED|CLEAN|console in|page (main|hdmi|omt)|memory is free" out.log | sed 's/^/RESULT /'
+          tail -n 15 err.log
+          exit $rc
