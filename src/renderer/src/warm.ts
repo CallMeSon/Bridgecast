@@ -133,7 +133,7 @@ export function useWarmSlides(
     // Probe only (B): the neighbours wait until both outputs have the taken picture.
     const slide = decks.find((d) => d.id === deckId)?.slides[index]?.file
     const taken =
-      import.meta.env.VITE_PROBE === 'b' && slide
+      import.meta.env.VITE_PROBE?.endsWith('b') && slide
         ? onOutputs(`${deckId}/${slide}`)
         : Promise.resolve()
     void taken

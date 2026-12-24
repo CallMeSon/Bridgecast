@@ -27,7 +27,8 @@ struct Position {
 pub fn kv_image_url(event_id: &str, file: &str) -> String {
     #[cfg(windows)]
     {
-        format!("http://slide.localhost/kv/{event_id}/{file}")
+        // Probe only (D): the key visual through a second mapped name.
+        format!("https://bridgecast-kv.example/{event_id}/{file}")
     }
     #[cfg(not(windows))]
     {

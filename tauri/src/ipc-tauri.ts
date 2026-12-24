@@ -16,7 +16,7 @@ export function slideUrl(deckId: string, file: string): string {
   // Probe only (D): deck files from the mapped folder. Thumbnails (made on request) and key visuals
   // (outside the decks folder) stay on slide://.
   const origin =
-    import.meta.env.VITE_PROBE === 'd' ? 'https://bridgecast-slides.example' : SLIDE_ORIGIN
+    import.meta.env.VITE_PROBE?.startsWith('d') ? 'https://bridgecast-slides.example' : SLIDE_ORIGIN
   return `${origin}/${deckId}/${file}`
 }
 

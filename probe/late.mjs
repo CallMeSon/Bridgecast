@@ -1,5 +1,5 @@
 // Probe only: where the time goes when a heavy slide is taken.
-// node probe/late.mjs <label> <electron|tauri> <smoke|take,quick|checks>
+// node probe/late.mjs <label> <electron|tauri> <smoke|take,quick|checks|kv,ranges>
 import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -326,7 +326,7 @@ try {
     window.__long = []
     window.__res = []
     new PerformanceObserver((l) => l.getEntries().forEach((e) => {
-      if (e.name.includes('slide') || e.name.includes(':47613')) window.__res.push([e.name, performance.timeOrigin + e.startTime, performance.timeOrigin + e.responseEnd])
+      if (e.name.includes('slide') || e.name.includes(':47613') || e.name.includes('bridgecast-kv')) window.__res.push([e.name, performance.timeOrigin + e.startTime, performance.timeOrigin + e.responseEnd])
     })).observe({ type: 'resource' })
     const now = () => performance.timeOrigin + performance.now()
     const note = (phase, url) => { window.__first[phase + ' ' + url.replace(/^.*?([0-9a-f-]{36}\\/\\d+\\.png).*$/, '$1')] ??= now() }
@@ -339,7 +339,10 @@ try {
       }
       const top = [...document.querySelectorAll('${layer}:not([data-state=pending])')].at(-1)
       const u = (top && urlOf(top)) || ''
-      if (u) note('shown', u)
+      if (u) {
+        note('shown', u)
+        requestAnimationFrame(() => requestAnimationFrame(() => note('painted', u)))
+      }
       if (u !== last) { last = u; window.__seen.push([now(), u]) }
     }
     document.addEventListener('load', (e) => { const u = e.target.getAttribute?.('src'); if (u) note('loaded', u) }, true)
@@ -441,9 +444,10 @@ try {
       const hit = list.find((e) => e[0] >= t && e[1].includes(want))
       return hit ? Math.round(hit[0] - t) : 99999
     }
-    for (let n = 0; n < 3; n++) {
+    for (let n = 0; n < 5; n++) {
       await dispatch({ type: 'take', deckId: stills.id, file: stills.slides[0].file })
       await sleep(5000)
+      for (const [, [, run]] of Object.entries(windows)) await run('(window.__first = {}, window.__res = [], true)')
       for (let i = 0; i < 10; i++) {
         await win.keyboard.press('ArrowRight')
         await sleep(70)
@@ -458,7 +462,66 @@ try {
         }
         add(`quick-25MB ${w} after last key`, firstAt(list, keys[9], `${stills.id}/${stills.slides[10].file}`))
         add(`quick-25MB ${w} slides behind`, Math.max(...keys.map((t, i) => i - at(t))))
+        // The last picture, step by step, all from the tenth key.
+        const last = `${stills.id}/${stills.slides[10].file}`
+        const first = await run('window.__first')
+        for (const phase of ['added', 'loaded', 'shown', 'painted'])
+          if (first[`${phase} ${last}`]) add(`quick-25MB ${w} last ${phase}`, first[`${phase} ${last}`] - keys[9])
+        const res = (await run('window.__res'))
+          .map(([url, asked, had]) => ({ url: url.replace(/[?#].*$/, ''), asked, had }))
+          .filter((r) => r.url.includes(stills.id) && !r.url.includes('/thumbs/'))
+          .map((r) => ({ ...r, index: Number(r.url.slice(-7, -4)) - 1 }))
+        const own = res.filter((r) => r.index === 10).sort((a, b) => a.asked - b.asked)[0]
+        if (own) {
+          add(`quick-25MB ${w} last request asked`, own.asked - keys[9])
+          add(`quick-25MB ${w} last request had`, own.had - keys[9])
+        }
+        // Requests for slides already passed, and for neighbours, still open at the tenth key.
+        for (const [kind, rows] of [['passed', res.filter((r) => r.index >= 1 && r.index <= 9)], ['other', res.filter((r) => r.index > 10 || r.index < 1)]]) {
+          const open = rows.filter((r) => r.asked < keys[9] && r.had > keys[9])
+          add(`quick-25MB ${w} ${kind} requests open at the last key`, open.length)
+          add(`quick-25MB ${w} ${kind} requests begun after the last key`, rows.filter((r) => r.asked >= keys[9]).length)
+          if (open.length) add(`quick-25MB ${w} ${kind} requests, the last open one ends`, Math.max(...open.map((r) => r.had)) - keys[9])
+        }
+        console.log(`QUICK ${label} run ${n} ${w}: ${res.sort((a, b) => a.asked - b.asked).map((r) => `${r.index}@${Math.round(r.asked - keys[9])}..${Math.round(r.had - keys[9])}`).join(' ')}`)
       }
+    }
+  }
+
+  if (parts.includes('kv')) {
+    await win.evaluate(([e, p]) => window.api.setKv(e, p), [eventId, path.join(media, 'still-001.png')])
+    for (let n = 0; n < 3; n++) {
+      await dispatch({ type: 'take', deckId: pdf.id, file: pdf.slides[n].file })
+      await sleep(3000)
+      for (const [, [, run]] of Object.entries(windows)) await run('(window.__seen = [], window.__res = [], true)')
+      const t = await win.evaluate(async () => {
+        const t = performance.timeOrigin + performance.now()
+        await window.api.dispatch({ type: 'toggleKv' })
+        return t
+      })
+      await sleep(5000)
+      for (const [w, [, run]] of Object.entries(windows)) {
+        const hit = (await run('window.__seen')).find((e) => /kv/.test(e[1]))
+        if (hit) add(`key visual ${w} shown`, hit[0] - t)
+        if (n === 0) console.log(`KV ${label} ${w}: shown ${hit ? hit[1].replace(/[0-9a-f-]{36}/, '<event>') : 'nothing'}, asked ${JSON.stringify((await run('window.__res')).filter((r) => /kv/.test(r[0])).map((r) => r[0].split('/')[2]))}`)
+      }
+      await dispatch({ type: 'toggleKv' })
+      await sleep(1000)
+    }
+  }
+
+  if (parts.includes('ranges')) {
+    const size = fs.statSync(path.join(media, 'source.pdf')).size
+    const small = fs.statSync(path.join(media, 'pdf-001.png')).size
+    for (const [name, file, range] of [
+      ['end past the size', 'source.pdf', `bytes=${size - 10}-${size + 5000}`],
+      ['a 2 MB ask of a smaller file', '001.png', 'bytes=0-2097151'],
+      ['start past the size', 'source.pdf', `bytes=${size + 10}-${size + 20}`]
+    ]) {
+      const url = `https://bridgecast-slides.example/${pdf.id}/${file}`
+      const got = await output(`fetch(${JSON.stringify(url)}, { headers: { Range: ${JSON.stringify(range)} } })
+        .then(async (r) => r.status + ', ' + (await r.arrayBuffer()).byteLength + ' B, ' + r.headers.get('content-range'), (e) => 'refused (' + e.message + ')')`)
+      console.log(`CHECK ${name} (file ${file === '001.png' ? small : size} B, ${range}): ${got}`)
     }
   }
 

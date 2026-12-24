@@ -45,8 +45,11 @@ const entries = new Map<string, PdfEntry>()
  * once, the rest in the background.
  */
 async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFDataRangeTransport> {
-  const read = async (range: string): Promise<{ bytes: Uint8Array; total: number }> => {
-    const res = await fetch(url, { headers: { Range: `bytes=${range}` }, signal })
+  // Probe only (D): every ask has an end, as a mapped folder answers an open one with the whole file.
+  const PART = 2 * 1024 * 1024
+  const read = async (from: number, to = Infinity): Promise<{ bytes: Uint8Array; total: number }> => {
+    const range = `bytes=${from}-${Math.min(to, from + PART - 1)}`
+    const res = await fetch(url, { headers: { Range: range }, signal })
     if (!res.ok) throw new Error(`The PDF could not be read (${res.status})`)
     const bytes = new Uint8Array(await res.arrayBuffer())
     // Probe only (D): a mapped folder may hide Content-Range, or ignore the range.
@@ -58,12 +61,12 @@ async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFD
         : Number((await fetch(url, { method: 'HEAD', signal })).headers.get('Content-Length'))
     return { bytes, total }
   }
-  const { bytes: first, total } = await read('0-')
+  const { bytes: first, total } = await read(0)
   const source = new pdfjs.PDFDataRangeTransport(total, first)
   const readNeeded = async (begin: number, end: number): Promise<void> => {
     const part = new Uint8Array(end - begin)
     for (let at = 0; at < part.length;) {
-      const { bytes } = await read(`${begin + at}-${end - 1}`)
+      const { bytes } = await read(begin + at, end - 1)
       part.set(bytes, at)
       at += bytes.length
     }
@@ -71,7 +74,7 @@ async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFD
   }
   const readRest = async (at: number): Promise<void> => {
     while (at < total) {
-      const { bytes } = await read(`${at}-`)
+      const { bytes } = await read(at)
       at += bytes.length
       source.onDataProgressiveRead(bytes)
     }

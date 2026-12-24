@@ -1,5 +1,5 @@
-# Throwaway: why a take is slower in the Tauri app. D: WebView2 reads the decks folder itself
-# (virtual host mapping). Electron runs first in the job. A to C ran in an earlier run.
+# Throwaway: open points of variant D (WebView2 reads the folder itself). d: as measured. db: the
+# neighbour warm-up waits too. Quick Next, key visual and ranges in one job; low memory in six.
 name: Late picture probe
 on:
   push:
@@ -7,9 +7,9 @@ on:
 permissions:
   contents: read
 jobs:
-  prove:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 60
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
     steps:
@@ -21,47 +21,29 @@ jobs:
           path: |
             ~/.cargo/registry
             target-e2e
-          key: late-e2e-4-${{ hashFiles('tauri/**/Cargo.lock') }}
+          key: late-e2e-5-${{ hashFiles('tauri/**/Cargo.lock') }}
           restore-keys: |
+            late-e2e-4-
             late-e2e-3-
-            tauri-e2e-
       - run: npm ci
       - run: npm ci
         working-directory: tauri
-      - name: One release build per variant
+      - name: One release build per variant, and the memory hog
         shell: bash
         run: |
           mkdir exe
-          for v in d; do
+          for v in d db; do
             (cd tauri && VITE_PROBE=$v npm run build)
             (cd tauri/src-tauri && touch src/lib.rs src/main.rs && cargo build --release --features e2e)
             cp "$CARGO_TARGET_DIR\\release\\bridgecast-tauri.exe" exe/$v.exe
           done
-          sha256sum exe/*.exe
+          rustc --edition 2024 -O probe/hog.rs -o exe/hog.exe
       - uses: actions/upload-artifact@v4
         with: { name: exe, path: exe, retention-days: 1 }
-      - name: What the mapped folder answers
-        shell: bash
-        timeout-minutes: 20
-        run: |
-          command -v ffmpeg || choco install ffmpeg --no-progress -y
-          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 60 -vf noise=alls=40:allf=t -c:v libx264 -preset ultrafast -pix_fmt yuv420p -b:v 40M -maxrate 40M -bufsize 80M "$RUNNER_TEMP/big.mp4"
-          PROBE_VIDEO="$(cygpath -w "$RUNNER_TEMP/big.mp4")" BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" node probe/late.mjs checks-d tauri checks
-      - name: One take
-        shell: bash
-        timeout-minutes: 10
-        run: |
-          for v in d; do
-            BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/$v.exe")" node probe/late.mjs tauri-$v tauri smoke
-          done
-  measure:
-    needs: prove
+  quick:
+    needs: build
     runs-on: windows-latest
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [d]
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -70,11 +52,55 @@ jobs:
       - run: npm run build
       - uses: actions/download-artifact@v4
         with: { name: exe, path: exe }
+      - name: One take, each variant
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          for v in d db; do
+            BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/$v.exe")" node probe/late.mjs tauri-$v tauri smoke > smoke-$v.log || { tail -n 40 smoke-$v.log; exit 1; }
+            grep -a SMOKE smoke-$v.log
+            echo "source.pdf requests on HDMI: $(grep -ac 'page hdmi .*source.pdf' smoke-$v.log)"
+          done
       - name: Electron
-        run: node probe/late.mjs electron-with-${{ matrix.variant }} electron take,quick
-        timeout-minutes: 30
-      - name: Tauri
+        run: node probe/late.mjs electron electron quick,kv
+        timeout-minutes: 12
+      - name: Tauri, D
+        shell: bash
+        timeout-minutes: 12
+        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" node probe/late.mjs tauri-d tauri quick,kv,ranges
+      - name: Tauri, D and B
         if: ${{ !cancelled() }}
         shell: bash
-        timeout-minutes: 30
-        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/${{ matrix.variant }}.exe")" node probe/late.mjs tauri-${{ matrix.variant }} tauri take,quick
+        timeout-minutes: 12
+        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/db.exe")" node probe/late.mjs tauri-db tauri quick
+  lowmem:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - name: newest WebView2 runtime, as in the run that showed issue 196
+        run: |
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile wv2.exe
+          if ((Get-AuthenticodeSignature wv2.exe).Status -ne 'Valid') { throw 'signature' }
+          Start-Process ./wv2.exe -ArgumentList '/silent','/install' -Wait
+          Get-ChildItem 'C:\Program Files (x86)\Microsoft\EdgeWebView\Application' | Select-Object -ExpandProperty Name
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: show with 1500 MB left
+        shell: bash -e {0}
+        run: |
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/d.exe")" HOG_EXE="$(cygpath -w "$PWD/exe/hog.exe")" HOG=1500 PLAN=takes TAKES=pdf,video,stills MINUTES=4
+          node probe/hang-show.mjs --backend=tauri > out.log 2> err.log && rc=0 || rc=$?
+          grep -aE "HANG|DIED|CLEAN|console:|page (main|hdmi|omt)|memory is free" out.log | sed 's/^/RESULT /'
+          tail -n 15 err.log
+          exit $rc

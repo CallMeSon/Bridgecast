@@ -2053,6 +2053,11 @@ fn probe_map(webview: &tauri::Webview, decks: std::path::PathBuf) {
                 .CoreWebView2()
                 .and_then(|core| core.cast::<ICoreWebView2_3>())
                 .and_then(|core| {
+                    core.SetVirtualHostNameToFolderMapping(
+                        &HSTRING::from("bridgecast-kv.example"),
+                        &HSTRING::from(decks.with_file_name("kv").to_string_lossy().as_ref()),
+                        COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW,
+                    )?;
                     for (host, kind) in [
                         ("bridgecast-slides.example", COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW),
                         ("bc-denycors.example", COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS),
@@ -2189,6 +2194,7 @@ pub fn run() {
     probe_http(media_root_slide.clone());
     let probe_decks = media_root_slide.join("decks");
     let _ = std::fs::create_dir_all(&probe_decks);
+    let _ = std::fs::create_dir_all(probe_decks.with_file_name("kv"));
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
