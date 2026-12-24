@@ -123,6 +123,28 @@ try {
     'the dead hidden output window is not left behind'
   )
 
+  // Tauri does not order a command's reply against the events sent meanwhile. Here the Program
+  // goes Black after the event switch has answered and before the console reads the answer.
+  await page.evaluate(() => {
+    const real = window.api.selectEvent
+    window.api.selectEvent = async (id) => {
+      const reply = await real(id)
+      await window.api.dispatch({ type: 'toggleBlack' })
+      await new Promise((r) => setTimeout(r, 300))
+      window.api.selectEvent = real
+      setTimeout(() => (window.__replied = true), 300)
+      return reply
+    }
+  })
+  await page.click('[data-testid=home-btn]')
+  await page.click('[data-testid=home-new]')
+  await page.fill('[data-testid=new-event-name]', 'Late reply')
+  await page.press('[data-testid=new-event-name]', 'Enter')
+  await page.waitForFunction(() => window.__replied)
+  const shown = await page.getByTestId('tally').textContent()
+  check(/black/i.test(shown), `a late reply does not put the console behind the Program (${shown})`)
+  await page.evaluate(() => window.api.dispatch({ type: 'toggleBlack' }))
+
   // Every closed network window leaves the list of windows that take PowerPoint's sound.
   const setOmt = (enabled) =>
     page.evaluate((e) => window.api.setOmt({ enabled: e, name: 'Live', fps: 30 }), enabled)
