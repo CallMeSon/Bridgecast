@@ -165,6 +165,10 @@ export class AppState {
     return this.commit({ ...this.current, webHold: on })
   }
 
+  setWebPageSounds(on: boolean): ProgramState {
+    return this.commit({ ...this.current, webPageSounds: on })
+  }
+
   /** Switch the active event. `shown` is never changed here (spec: output stays until the operator picks a slide). */
   setEvent(eventId: string): ProgramState {
     this.lib.getDecks(eventId) // throws (user-facing message) if the event does not exist

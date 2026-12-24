@@ -415,8 +415,8 @@ export class WebHost {
     return this.backend.audioPipe?.(deckId) ?? null
   }
 
-  /** A page's sound pipe may have changed (opened with its page, or closed). Set by main. */
-  onAudioChanged: (deckId: string) => void = () => {}
+  /** What a page must sound like may have changed (its pipe, or the sound settings). Set by main. */
+  onAudioChanged: () => void = () => {}
 
   /** Mutes one page's own playback (only the deck on air is heard on this PC). */
   setMuted(deckId: string, muted: boolean): void {
@@ -648,7 +648,7 @@ export class WebHost {
       })
       .then(() => {
         if (this.closed || this.pages.get(deckId) !== p) return
-        this.onAudioChanged(deckId)
+        this.onAudioChanged()
       })
   }
 

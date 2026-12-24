@@ -91,7 +91,12 @@
     [none]
   - AC-031.43 Given a page window clamped below the Canvas size, then the operator sees above Program "The web page is WxH on this PC, not the canvas size WxH. The output shows it stretched. Use a smaller canvas, or check the display settings." and the output shows the page stretched.
     [none]
-  - AC-031.44 Given a web page on air, then only that page is heard on this PC; Black or KV silences it, and every other page stays muted.
+  - AC-031.44 Given a web page on air, then only that page is heard on this PC, and only once; Black, KV, deck Mute, Mute all or a level of 0 silences it, and every other page stays muted.
+    [auto: web-sound › "route Local: the page on air is heard once"]
+    [auto: web-sound › "master Mute silences a web page"]
+    [auto: web-sound › "deck Mute silences a web page"]
+    [auto: web-sound › "Black silences a web page"]
+    [auto: web-sound › "the KV silences a web page"]
     [manual: test-checklist › "Deck web (browser source)"]
   - AC-031.45 Given no network, then a web deck is the only part of the show that fails: other decks still play, and a page already loaded keeps showing what it has until it fails.
     [manual: test-checklist › "Deck web (browser source)"]
@@ -110,10 +115,12 @@
   - e2e/web.mjs › "popup refused while the page is live"
   - e2e/web.mjs › "150% zoom while frozen: innerWidth 1280"
   - e2e/web.mjs › "switching event keeps the live web page on air"
+  - e2e/web-sound.mjs › "route Local: the page on air is heard once"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:
   - 2026-12-11 (owner): a live page's capture follows a Canvas change
+  - 2026-12-24 (owner) the page on air is heard once, and Mute and a level of 0 silence it (#62, #208)
 
 ### F-032 Web page HOLD
 - Status: active

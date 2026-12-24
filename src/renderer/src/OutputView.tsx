@@ -13,6 +13,7 @@ import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 import { AUDIO_SETUP_MS, outputGateOpen, pickSink, sinkIsDefault, useAudioOutputs } from './audio'
 import { pptOwnsSound } from '../../shared/audio-levels'
+import { webPagePlaysItself } from '../../shared/program'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
 import type { LayerSpec } from './components/layers'
 import { WebPrecapture } from './components/WebPrecapture'
@@ -223,8 +224,10 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   const sink = pickSink(audio?.deviceId ?? null, outputs ?? []).sinkId
   // PowerPoint's own session applies level/mute (Windows) or owns it (macOS): keep gain 1 here so it is not applied twice.
   const ppt = pptOwnsSound(program?.shown?.playback, navigator.platform)
-  // PowerPoint already sounds on the default device: no second copy there. The OMT tap stays.
-  const local = plan.local && !(ppt && sinkIsDefault(sink, outputs ?? []))
+  // PowerPoint and a WebView2 page already sound on the default device: no second copy there.
+  // The OMT tap stays.
+  const playsItself = ppt || (!!program && webPagePlaysItself(program))
+  const local = plan.local && !(playsItself && sinkIsDefault(sink, outputs ?? []))
   useEffect(() => {
     out
       .setPlan({ local, tap: plan.tap }, audioPort)

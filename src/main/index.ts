@@ -32,7 +32,7 @@ import { FakeEngine } from './slideshow/fake-engine'
 import { SlideShowManager } from './slideshow/manager'
 import type { SlideShowEngine } from './slideshow/engine'
 import { PowerPointEngine, bridgeExePath, type BridgeChild } from './slideshow/powerpoint-engine'
-import { SlideSound } from './slideshow/audio-pipe'
+import { SlideSound, webPageSound } from './slideshow/audio-pipe'
 import { LibreOfficeEngine, loBridgePath } from './slideshow/libreoffice-engine'
 import { PulseSink } from './slideshow/pulse-sink'
 import { slideshowSourceId } from './slideshow/capture'
@@ -1173,6 +1173,7 @@ function registerIpc(
     const saved = settings.saveAudio(sanitizeAudio(input))
     broadcast(Broadcast.audioSettings, saved.audio)
     slideShow.syncSound()
+    web.onAudioChanged()
     return saved
   })
 
@@ -1181,6 +1182,7 @@ function registerIpc(
     const saved = settings.saveAudio(mergeAudio(settings.get().audio, patch))
     broadcast(Broadcast.audioSettings, saved.audio)
     slideShow.syncSound()
+    web.onAudioChanged()
     return saved
   })
 
@@ -2441,6 +2443,8 @@ Location: ${root}`
       },
       onFallback: (message) => {
         console.warn('[web]', message)
+        // The built-in browser's pages are muted: our copy is their only sound.
+        state.setWebPageSounds(false)
         // Never black, never desktop: the open pages move to the built-in browser.
         chromeActive = false
         broadcast(Broadcast.webChromeStatus, webChrome.status())
@@ -2456,17 +2460,17 @@ Location: ${root}`
   )
   webHost = host
   web = host
+  state.setWebPageSounds(webChoice.kind === 'webview2')
   isWebPage = (wc) => host.owns(wc)
-  // Web page sound: the deck on air reads the helper's pipe (web-bridge) through the same
-  // output gain as PowerPoint; only that page is left unmuted on this PC, and Black/KV
-  // silence it (which also silences the pipe, as the picture is covered).
+  // Web page sound: the deck on air reads the helper's pipe (web-bridge) for the outputs that
+  // need a copy. A WebView2 page also plays by itself on this PC, so only the deck on air is
+  // unmuted, and Black, KV and Mute silence it (which also silences the pipe).
   const syncWebSound = (): void => {
     const s = state.state
     const live = s.shown?.web?.deckId ?? null
     slideShow.sound.setWebPipe(live ? host.audioPipe(live) : null)
-    for (const { deckId } of host.statuses()) {
-      host.setMuted(deckId, !(deckId === live && !s.black && !kvOnAir(s)))
-    }
+    const { muted } = webPageSound(s, settings.get().audio)
+    for (const { deckId } of host.statuses()) host.setMuted(deckId, deckId !== live || muted)
   }
   host.onAudioChanged = syncWebSound
   state.onChange(syncWebSound)
