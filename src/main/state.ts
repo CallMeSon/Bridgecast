@@ -30,6 +30,7 @@ function same(a: ProgramState, b: ProgramState): boolean {
     a.autoAdvance === b.autoAdvance &&
     a.take === b.take &&
     a.webHold === b.webHold &&
+    a.webPageSounds === b.webPageSounds &&
     a.zoom.scale === b.zoom.scale &&
     a.zoom.cx === b.zoom.cx &&
     a.zoom.cy === b.zoom.cy &&
