@@ -30,6 +30,9 @@ use std::time::{Duration, Instant};
 
 pub const RESTART_DELAY: Duration = Duration::from_millis(1000);
 pub const STOP_WAIT: Duration = Duration::from_millis(1500);
+/// The capture runs behind the renderer: at `output:ready` its newest picture can still be the
+/// new window's black one, for up to 0.3 s on GitHub's Windows runner.
+const REBUILT_SETTLE: Duration = Duration::from_millis(500);
 /// Messages posted to the worker and not yet acknowledged, at most.
 pub const MAX_VIDEO_IN_FLIGHT: u32 = 2;
 /// 0.5 s of 10 ms sound blocks.
@@ -206,6 +209,8 @@ impl NetHandle {
 enum TimerKind {
     Start,
     WinRestart,
+    /// A rebuilt window said `output:ready`; its capture has to catch up.
+    Settle,
     Wait(NetId),
     DebugPoll,
 }
@@ -465,6 +470,10 @@ impl NetController {
                 TimerKind::WinRestart => {
                     self.win_timer = None;
                     self.create_window();
+                }
+                TimerKind::Settle => {
+                    self.win_timer = None;
+                    self.now_ready();
                 }
                 TimerKind::Wait(id) => {
                     self.waiting.remove(&id);
@@ -904,9 +913,11 @@ impl NetController {
                 data,
             } => self.on_paint(width, height, data),
             WinEvent::Ready => {
-                self.ready = true;
-                if let Some(w) = &self.win {
-                    w.invalidate();
+                if self.painted {
+                    // Not black over the last good picture, which goes on repeating meanwhile.
+                    self.win_timer = Some(self.set_timer(TimerKind::Settle, REBUILT_SETTLE));
+                } else {
+                    self.now_ready();
                 }
             }
             WinEvent::Gone => {
@@ -947,6 +958,13 @@ impl NetController {
                     w.post(WorkerIn::Audio { data, samples });
                 }
             }
+        }
+    }
+
+    fn now_ready(&mut self) {
+        self.ready = true;
+        if let Some(w) = &self.win {
+            w.invalidate();
         }
     }
 
@@ -1495,6 +1513,13 @@ mod tests {
     fn picture(c: &mut NetController, level: u8) {
         let seq = c.win_seq;
         c.on_window(seq, WinEvent::Ready);
+        // A rebuilt window counts only after its settle time.
+        for t in &mut c.timers {
+            if matches!(t.kind, TimerKind::Settle) {
+                t.due = Instant::now();
+            }
+        }
+        c.fire_due_timers();
         c.on_window(
             seq,
             WinEvent::Paint {
