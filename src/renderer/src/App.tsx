@@ -322,7 +322,11 @@ function App({
 
   // Initial load and main-process subscriptions.
   useEffect(() => {
-    const offState = api.onProgramState(setProgram)
+    let fresh = true
+    const offState = api.onProgramState((s) => {
+      fresh = false // a broadcast is newer than the initial fetch
+      setProgram(s)
+    })
     const offUpdate = api.onUpdateStatus(setUpdate)
     api
       .getUpdateStatus()
@@ -361,7 +365,7 @@ function App({
           : []
       )
       tabsLoaded.current = true
-      setProgram(session.state)
+      if (fresh) setProgram(session.state)
       await reloadDecks(session.eventId)
       api
         .orphanDecks()
@@ -539,12 +543,13 @@ function App({
         setOpenIds((ids) => openTab(ids, id, [id, airRef.current]))
         setImports((xs) => xs.filter((x) => x.status === 'busy'))
         const list = await api.listDecks(id)
-        const s = await api.selectEvent(id)
+        // The new state arrives through onProgramState. The reply is not ordered against it
+        // (Tauri), so setting it too could put the console behind the Program.
+        await api.selectEvent(id)
         if (eventRef.current === id) {
           setDecks(list)
           setDecksEventId(id)
         }
-        setProgram(s)
       } catch (e) {
         reportError('Event', e)
       }
@@ -589,8 +594,7 @@ function App({
     async (id: string) => {
       try {
         const name = events.find((e) => e.id === id)?.name ?? 'the event'
-        const s = await api.deleteEvent(id)
-        setProgram(s)
+        await api.deleteEvent(id)
         setOpenIds((ids) => ids.filter((x) => x !== id))
         setEvents(await api.listEvents())
         // The deleted event was the current one: follow main's choice.
