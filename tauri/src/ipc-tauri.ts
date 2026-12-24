@@ -7,6 +7,8 @@ const SLIDE_ORIGIN =
     ? 'http://slide.localhost'
     : 'slide://localhost'
 
+export const SLIDE_IN_PARTS = true
+
 export function slideUrl(deckId: string, file: string): string {
   return `${SLIDE_ORIGIN}/${deckId}/${file}`
 }
