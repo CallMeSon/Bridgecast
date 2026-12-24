@@ -454,6 +454,19 @@ impl PageEngine for Supervisor {
         }
     }
 
+    fn set_level(&self, deck_id: &str, level: f64) -> Result<(), String> {
+        // A restarted helper opens the page at this level again.
+        if let Ok(mut p) = self.inner.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.options.level = level;
+        }
+        match self.inner.current() {
+            Some(e) => e.set_level(deck_id, level),
+            None => Ok(()),
+        }
+    }
+
     fn set_live(&self, deck_id: &str, live: bool) {
         if let Ok(mut p) = self.inner.pages.lock()
             && let Some(page) = p.get_mut(deck_id)
@@ -540,6 +553,8 @@ mod tests {
         sink: Mutex<Option<EventSink>>,
         hung: AtomicBool,
         opens: Mutex<Vec<(String, String)>>,
+        /// The level each `open` carried.
+        levels: Mutex<Vec<f64>>,
         down: AtomicBool,
     }
 
@@ -563,6 +578,7 @@ mod tests {
             let mut opens = self.opens.lock().unwrap();
             let first = !opens.iter().any(|(d, _)| d == deck_id);
             opens.push((deck_id.to_string(), o.url.clone()));
+            self.levels.lock().unwrap().push(o.level);
             // the second helper refuses this page once; it keeps answering
             if deck_id == "broken" && self.id == 1 && first {
                 return Err("The web page helper refused the command.".into());
@@ -596,6 +612,9 @@ mod tests {
             Ok(None)
         }
         fn set_muted(&self, _d: &str, _m: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_level(&self, _d: &str, _l: f64) -> Result<(), String> {
             Ok(())
         }
         fn set_live(&self, _d: &str, _l: bool) {}
@@ -648,6 +667,7 @@ mod tests {
                     sink: Mutex::new(None),
                     hung: AtomicBool::new(false),
                     opens: Mutex::new(Vec::new()),
+                    levels: Mutex::new(Vec::new()),
                     down: AtomicBool::new(false),
                 });
                 made.push(Arc::clone(&s));
@@ -684,6 +704,7 @@ mod tests {
             live: false,
             x: -5000,
             y: 0,
+            level: 1.0,
         }
     }
 
@@ -695,6 +716,23 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         panic!("timed out: {what}");
+    }
+
+    #[test]
+    fn a_restarted_helper_opens_the_page_at_the_level_it_was_last_told() {
+        let r = rig(3);
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        r.sup.set_level("a", 0.25).unwrap();
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        wait("page reopened", || {
+            r.made
+                .lock()
+                .unwrap()
+                .get(1)
+                .is_some_and(|s| !s.levels.lock().unwrap().is_empty())
+        });
+        assert_eq!(*r.made.lock().unwrap()[1].levels.lock().unwrap(), vec![0.25]);
     }
 
     #[test]
@@ -907,6 +945,7 @@ mod tests {
             fn input(&self, _d: &str, _e: &Value) {}
             fn snapshot(&self, _d: &str) -> Result<Option<String>, String> { Ok(None) }
             fn set_muted(&self, _d: &str, _m: bool) -> Result<(), String> { Ok(()) }
+            fn set_level(&self, _d: &str, _l: f64) -> Result<(), String> { Ok(()) }
             fn set_live(&self, _d: &str, _l: bool) {}
             fn sign_out(&self, _p: &str) -> Result<(), String> { Ok(()) }
             fn close(&self, _d: &str) -> Result<(), String> { Ok(()) }

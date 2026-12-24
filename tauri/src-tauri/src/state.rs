@@ -48,6 +48,7 @@ pub fn initial_program_state(auto_advance: bool) -> Value {
         "autoAdvance": auto_advance,
         "take": 0,
         "webHold": false,
+        "webPageSounds": false,
         "canvas": { "width": 1920, "height": 1080, "origin": "default" },
         "airEvent": null,
         "zoom": { "scale": 1, "cx": 0.5, "cy": 0.5 }
@@ -180,7 +181,8 @@ impl AppState {
             .and_then(|e| e.get("id").and_then(Value::as_str))
             .map(ToString::to_string);
         self.positions.clear();
-        let init_prog = initial_program_state(self.settings.auto_advance());
+        let mut init_prog = initial_program_state(self.settings.auto_advance());
+        init_prog["webPageSounds"] = self.program["webPageSounds"].clone();
         self.program = self.normalize(init_prog);
         self.output_owner = self
             .program
@@ -442,6 +444,12 @@ impl AppState {
         }
         let normalized = self.apply_air(next);
         Ok(self.commit(normalized))
+    }
+
+    /// Web pages play on this PC by themselves (`webPageSounds`): set once, when the pages' host
+    /// starts.
+    pub fn set_web_page_sounds(&mut self, on: bool) {
+        self.program["webPageSounds"] = Value::Bool(on);
     }
 
     /// HOLD: the live web page failed; the output keeps its last good frame. Only the web host
@@ -805,6 +813,17 @@ mod tests {
 
         assert_eq!(after.program["shown"]["file"], json!("001.png"));
         assert_eq!(after.program["webHold"], json!(true));
+    }
+
+    #[test]
+    fn a_reload_from_disk_keeps_that_web_pages_play_by_themselves() {
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
+            "slides": [{ "file": "001.png" }] }));
+        let mut st = start(&dir);
+        assert_eq!(st.program["webPageSounds"], json!(false));
+        st.set_web_page_sounds(true);
+        st.reload_from_disk().unwrap();
+        assert_eq!(st.program["webPageSounds"], json!(true));
     }
 
     #[test]

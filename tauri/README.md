@@ -47,7 +47,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   restarts it and reopens the pages, and after three restarts gives up (pages stay closed,
   never black); under test the in-memory helper stands in. The outputs show the helper window's
   frames from the frame server of `slideshow/frames.rs`, and the page's sound arrives through
-  the helper's pipe into the same output gain as PowerPoint's. The real helper runs in the app
+  the helper's pipe into the same output gain as PowerPoint's. The page also plays on this PC
+  by itself, so no window adds a copy: the host tells it its level (deck times master) and mutes
+  it off air, under Black or a KV, on Mute and at level 0. The real helper runs in the app
   on Windows, and under test only with `PPT_WEB_REAL=1`; `PPT_WEB_BACKEND=electron` turns it
   off (web decks then never become ready). Includes Interact (`input.rs`), the Prepare window
   (`prepare.rs`), Sign out, capture warnings, `webOutputs`, and `HeldAcks`. Not ported yet: Chrome mode (Linux)),

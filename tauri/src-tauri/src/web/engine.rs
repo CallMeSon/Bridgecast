@@ -31,6 +31,8 @@ pub struct OpenOptions {
     pub live: bool,
     pub x: i64,
     pub y: i64,
+    /// Deck level times master, at most 1: the page's own sound plays at it.
+    pub level: f64,
 }
 
 /// What a helper window is called by the outside: its handle (decimal, like ppt-bridge's) and the
@@ -113,6 +115,8 @@ pub trait PageEngine: Send + Sync {
     fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String>;
     /// Mutes the page's own playback on this PC (its sound reaches the outputs through the pipe).
     fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String>;
+    /// The level (0 to 1) the page's own playback has on this PC.
+    fn set_level(&self, deck_id: &str, level: f64) -> Result<(), String>;
     /// The deck went on or off the output (a page on air may not open a window).
     fn set_live(&self, deck_id: &str, live: bool);
     fn sign_out(&self, profile: &str) -> Result<(), String>;
@@ -324,6 +328,10 @@ impl PageEngine for FakeEngine {
     }
 
     fn set_muted(&self, _deck_id: &str, _muted: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_level(&self, _deck_id: &str, _level: f64) -> Result<(), String> {
         Ok(())
     }
 

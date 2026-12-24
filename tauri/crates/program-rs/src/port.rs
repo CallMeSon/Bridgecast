@@ -1786,6 +1786,7 @@ mod tests {
             "autoAdvance": false,
             "take": 0,
             "webHold": false,
+            "webPageSounds": false,
             "canvas": { "width": 1920, "height": 1080, "origin": "default" },
             "airEvent": null,
             "zoom": { "scale": 1, "cx": 0.5, "cy": 0.5 }
