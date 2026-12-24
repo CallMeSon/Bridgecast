@@ -97,7 +97,9 @@ export async function launchTauriDriver(options = {}) {
   const wvUserData = path.join(os.tmpdir(), `bridgecast-wv2-${dirKey}`)
   fs.mkdirSync(wvUserData, { recursive: true })
 
-  const browserArgs = [`--remote-debugging-port=${cdpPort}`]
+  // The runner turns animations off, and the app reads that at its first render: asking after
+  // the page has loaded (emulateMedia) is too late for rows and the thumb already on screen.
+  const browserArgs = [`--remote-debugging-port=${cdpPort}`, '--force-prefers-no-reduced-motion']
   if (quiet) browserArgs.push('--mute-audio', NO_KEYBOARD_TOOLTIPS)
 
   const childEnv = {
@@ -253,8 +255,6 @@ export async function launchTauriDriver(options = {}) {
   const wirePage = (page) => {
     pickFromDisk(page)
     if (page.context() === context) void targetIdOf(context, page)
-    // As Playwright does for the Electron app: the runner's own setting can ask for less motion.
-    page.emulateMedia({ reducedMotion: 'no-preference' }).catch(() => {})
     if (quiet && !focusAttached.has(page)) {
       focusAttached.add(page)
       void attachFocusEmulation(page)
