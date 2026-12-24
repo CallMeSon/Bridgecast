@@ -514,6 +514,7 @@ Correction (23 December 2026): the `smoke.mjs` row above is from an earlier stac
 | `AC-023.9` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Covered: `cargo test` `slideshow::manager::tests::the_engine_position_wins_over_the_state` | — |
 | `AC-023.10` | `F-023` | All | `none` (backlog) | Unverified | Unverified | Covered: `cargo test` `slideshow::manager::tests::nothing_opens_when_the_window_cannot_be_captured` | Real capture failure |
 | `AC-023.11` | `F-023` | Windows | `manual`: test-checklist › "Putar PPT asli (native slideshow)" | Manual | Manual checklist | Read both: `cargo test` `slideshow::powerpoint::tests::shutdown_ends_the_helper_without_an_exited_event`; `tauri/src-tauri/src/slideshow/powerpoint.rs:29`; ppt-bridge.exe is the same helper and never kills PowerPoint | Real PowerPoint |
+| `AC-023.12` | `F-023` | Windows | `manual`: test-checklist › "Putar PPT asli (native slideshow)" | Manual | Manual checklist | Covered: `cargo test` `slideshow::manager::tests::one_back_leaves_an_automatic_slide_and_stays_there` | Real PowerPoint |
 | `AC-023.13` | `F-023` | Windows | `manual`: test-checklist › "Putar PPT asli (native slideshow)" | Manual | Manual checklist | Covered: `cargo test` `slideshow::frames::tests::the_stream_ends_on_the_newest_picture` | Real PowerPoint |
 | `AC-024.1` | `F-024` | All | `auto`: `native` › "the fallback warning appears after the engine crashed" | Yes | Pass (CI) | Pass | — |
 | `AC-024.2` | `F-024` | All | `auto`: `native` › "fallen back: still slides, same slide" | Yes | Pass (CI) | Pass | — |
