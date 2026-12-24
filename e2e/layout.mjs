@@ -1384,6 +1384,15 @@ try {
   })
 
   // ---- Nine events with OMT and NDI on: the tab overflow menu.
+  const newEvent = async (name) => {
+    await win.click('[data-testid=home-btn]')
+    await win.waitForSelector('[data-testid=home]')
+    await win.click('[data-testid=home-new]')
+    await win.fill('[data-testid=new-event-name]', name)
+    await win.press('[data-testid=new-event-name]', 'Enter')
+    await win.waitForSelector('[data-testid=transport]')
+    await sleep(150)
+  }
   await phase('events', async () => {
     await api('setOmt', { enabled: true }).catch(() => {})
     await api('setNdi', { enabled: true }).catch(() => {})
@@ -1398,15 +1407,7 @@ try {
       'Event 8',
       'Event 9'
     ]
-    for (const n of names) {
-      await win.click('[data-testid=home-btn]')
-      await win.waitForSelector('[data-testid=home]')
-      await win.click('[data-testid=home-new]')
-      await win.fill('[data-testid=new-event-name]', n)
-      await win.press('[data-testid=new-event-name]', 'Enter')
-      await win.waitForSelector('[data-testid=transport]')
-      await sleep(150)
-    }
+    for (const n of names) await newEvent(n)
     await setSize(1280, 720)
     await sleep(300)
   })
@@ -1530,12 +1531,33 @@ try {
         // The same on Home, where the page paints over the header.
         await win.click('[data-testid=home-btn]')
         await win.waitForSelector('[data-testid=home]')
+        // Home's header has few controls, so eight tabs fit there: open more until one is cut off.
+        const extra = []
+        while ((await trigger.count()) === 0) {
+          if (extra.length === 16) {
+            const widths = await win.evaluate(() => {
+              const l = document.querySelector('.evtabs [role=tablist]')
+              return `${l.scrollWidth} of ${l.clientWidth}px at ${innerWidth}`
+            })
+            throw new Error(`24 tabs and none cut off on Home: ${widths}`)
+          }
+          extra.push(`Event ${10 + extra.length}`)
+          await newEvent(extra.at(-1))
+          await win.click('[data-testid=home-btn]')
+          await win.waitForSelector('[data-testid=home]')
+          await sleep(300)
+        }
         await trigger.click({ timeout: SHORT_WAIT })
         await win.locator(itemSel).first().waitFor({ timeout: SHORT_WAIT })
         await geometry('Home')
         await win.keyboard.press('Escape')
         await sleep(200)
         await win.locator('.evtabs [role=tab]').first().click({ timeout: SHORT_WAIT })
+        await sleep(300)
+        for (const name of extra) {
+          const tab = win.locator('.evtabs [role=tab]', { hasText: name })
+          await tab.click({ button: 'middle', timeout: SHORT_WAIT })
+        }
         await sleep(300)
         await trigger.click({ timeout: SHORT_WAIT })
         await win.locator(itemSel).first().waitFor({ timeout: SHORT_WAIT })
