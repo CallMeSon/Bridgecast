@@ -1545,6 +1545,8 @@ mod tests {
         c.on_window(c.win_seq, WinEvent::Gone);
         fire_timers(&mut c);
         assert_eq!(log.windows.load(Ordering::SeqCst), 2);
+        // The worker has taken every frame so far: a new one would go out at once.
+        c.in_flight_video = 0;
         let before = posts(&log).len();
         // At `output:ready` the newest captured picture is still the new window's black one.
         picture(&mut c, 0);
