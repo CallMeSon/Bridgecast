@@ -230,7 +230,8 @@
     clicked or the on-air deck changes. [auto-blocked: #24]
   - AC-020.15 Given a native deck whose sound bypasses Web Audio (fallback or device route),
     then its strip says "Boost above 100% does not apply to this deck right now." and the sound
-    is capped at 100% (the fader still reaches 400).
+    is capped at 100% (the fader still reaches 400). (Windows) A web deck's strip says the same
+    while its page plays itself on the default device and route Local leaves no copy to boost.
     [manual: test-checklist › "Audio Mixer and limiter (Windows)"]
   - AC-020.16 Given a deck strip's gear, then it opens the deck sound popover and leaves the
     Program unchanged. [auto-blocked: #24]
@@ -248,3 +249,4 @@
 - Changed:
   - 2026-12-11 PowerPoint strips and, while one is live, the master controls disabled
   - 2026-12-18 (Windows) PowerPoint mixer strips (0 to 100) and master fader/Mute re-enabled; Monitor stays disabled (approved by owner, Orca item 28)
+  - 2026-12-24 (owner) (Windows) a web deck's strip shows the boost note when the boost is heard nowhere
