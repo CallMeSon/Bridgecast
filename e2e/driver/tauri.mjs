@@ -501,6 +501,25 @@ export async function launchTauriDriver(options = {}) {
       return page.screenshot({ type: 'png' })
     },
 
+    // Every picture the window shows until `stop()`, as PNGs. A screenshot waits for the page and
+    // can take longer than a whole fade; these come from the compositor.
+    async castWindow(title) {
+      const page = await findPage(title)
+      if (!page) throw new Error(`no window "${title}" to record`)
+      const cdp = await page.context().newCDPSession(page)
+      const frames = []
+      cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
+        frames.push(Buffer.from(data, 'base64'))
+        cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+      })
+      await cdp.send('Page.startScreencast', { format: 'png' })
+      return async () => {
+        await cdp.send('Page.stopScreencast')
+        await cdp.detach()
+        return frames
+      }
+    },
+
     async sampleWindowPixels(title, points, refW, refH, opts = {}) {
       const png = await this.captureWindowPng(title)
       if (!png) return null

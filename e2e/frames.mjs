@@ -3,6 +3,7 @@
 // (webContents.capturePage), never from the desktop.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { samplePngBuffer } from './driver/png.mjs'
 
 export function check(cond, msg) {
   if (!cond) throw new Error(`ASSERT: ${msg}`)
@@ -99,7 +100,30 @@ export function frameTools({ app, title, width = 1920, height = 1080, saveDir = 
     throw new Error(`ASSERT: ${what} (last frame: ${JSON.stringify(f?.px)})`)
   }
 
-  return { dumpFrame, waitFrame }
+  /**
+   * The values at `points` of the pictures shown while `action` runs and `ms` after it. The
+   * Tauri driver records each composited picture: its screenshot waits for the page, 260 to
+   * 310 ms around a take on GitHub, longer than a whole 250 ms fade.
+   */
+  async function framesDuring(action, points, ms) {
+    if (typeof app.castWindow === 'function') {
+      const stop = await app.castWindow(title)
+      await action()
+      await sleep(ms)
+      return (await stop()).map((png) => samplePngBuffer(png, points, width, height).px)
+    }
+    let until = Infinity
+    const done = action().finally(() => (until = Date.now() + ms))
+    const out = []
+    while (Date.now() < until) {
+      const f = await dumpFrame(points)
+      if (f) out.push(f.px)
+    }
+    await done
+    return out
+  }
+
+  return { dumpFrame, waitFrame, framesDuring }
 }
 
 /**

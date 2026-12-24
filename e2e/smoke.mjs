@@ -44,7 +44,7 @@ await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
 // Program frames of the HDMI window, sampled from its own compositor.
-const { dumpFrame, waitFrame } = frameTools({
+const { dumpFrame, waitFrame, framesDuring } = frameTools({
   app,
   title: HDMI_TITLE,
   width: W,
@@ -3598,20 +3598,11 @@ try {
         ?.textContent === 'Fade'
   )
   // Sample where the left bar will be while the fade runs: blue slide 2 → black.
-  // Sampled while the click runs: on a slow runner the fade can be over when `click` returns.
-  const t0 = Date.now()
-  let until = Infinity
-  const click = deck43.click().finally(() => (until = Date.now() + 1000))
-  const seen = []
-  while (Date.now() < until) {
-    const f = await dumpFrame([[100, 540]])
-    if (f) seen.push([Date.now() - t0, f.px[0][0]])
-  }
-  await click
-  const mid = seen.filter(([, r]) => r > 20 && r < 215)
+  const seen = await framesDuring(() => deck43.click(), [[100, 540]], 1000)
+  const mid = seen.map(([p]) => p[0]).filter((r) => r > 20 && r < 215)
   check(
     mid.length > 0,
-    `Fade shows intermediate frames (${mid.length} of ${seen.length} samples mid-way: ${JSON.stringify(mid.slice(0, 6))})`
+    `Fade shows intermediate frames (${mid.length} of ${seen.length} frames mid-way: ${JSON.stringify(mid.slice(0, 6))})`
   )
   const f43 = await waitFrame(
     [...BARS, ...INSIDE_43, CENTRE],
