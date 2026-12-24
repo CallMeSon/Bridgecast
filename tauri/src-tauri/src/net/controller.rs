@@ -1549,7 +1549,17 @@ mod tests {
         c.in_flight_video = 0;
         let before = posts(&log).len();
         // At `output:ready` the newest captured picture is still the new window's black one.
-        picture(&mut c, 0);
+        // Not through `picture`, which also lets the settle time pass.
+        let seq = c.win_seq;
+        c.on_window(seq, WinEvent::Ready);
+        c.on_window(
+            seq,
+            WinEvent::Paint {
+                width: 4,
+                height: 2,
+                data: Arc::new(vec![0; 4 * 2 * 4]),
+            },
+        );
         assert_eq!(posts(&log).len(), before, "the last good picture stays");
         fire_timers(&mut c);
         picture(&mut c, 9);
