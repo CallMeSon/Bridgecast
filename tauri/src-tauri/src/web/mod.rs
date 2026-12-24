@@ -135,6 +135,8 @@ pub trait WebDeps: Send + Sync + 'static {
     }
     /// Canvas pixels (the page window size).
     fn canvas(&self) -> (i64, i64);
+    /// The level the deck's page plays at on this PC: deck volume times master, at most 1.
+    fn level(&self, deck_id: &str) -> f64;
     /// A page's status changed.
     fn status_changed(&self, s: &PageStatus);
     /// Where the helper parks a page window of this width: outside every display.
@@ -246,19 +248,27 @@ struct Inner {
 }
 
 /// What the program wants of the pages' own sound: only the page on air is unmuted on this PC
-/// (its sound reaches the outputs through the pipe), and none while Black or a KV covers it.
+/// (its sound reaches the outputs through the pipe), and not while `muted` (`web_page_muted`).
 #[derive(Clone)]
 struct SoundWish {
     live: Option<String>,
-    covered: bool,
+    muted: bool,
 }
 
 enum SoundMsg {
     Wish(SoundWish),
-    /// A page opened: ask again for the pages that were not told yet.
-    Again,
+    /// A page opened: it knows only what `open` carried, so it is told everything again.
+    Opened(String),
     /// The helper restarted: it knows neither mute nor live of any page.
     Forget,
+}
+
+/// What a page was last told.
+#[derive(Clone, Copy)]
+struct Told {
+    level: f64,
+    muted: bool,
+    live: bool,
 }
 
 pub struct WebHost {
@@ -298,20 +308,17 @@ impl WebHost {
         let _ = std::thread::Builder::new()
             .name("web-sound".into())
             .spawn(move || {
-                let mut told: HashMap<String, (bool, bool)> = HashMap::new();
+                let mut told: HashMap<String, Told> = HashMap::new();
                 let mut last: Option<SoundWish> = None;
-                while let Ok(msg) = sound_rx.recv() {
-                    match msg {
-                        SoundMsg::Wish(w) => last = Some(w),
-                        SoundMsg::Forget => told.clear(),
-                        SoundMsg::Again => {}
-                    }
+                while let Ok(first) = sound_rx.recv() {
                     // Only the newest wish matters.
-                    while let Ok(newer) = sound_rx.try_recv() {
-                        match newer {
+                    for msg in std::iter::once(first).chain(sound_rx.try_iter()) {
+                        match msg {
                             SoundMsg::Wish(w) => last = Some(w),
+                            SoundMsg::Opened(id) => {
+                                told.remove(&id);
+                            }
                             SoundMsg::Forget => told.clear(),
-                            SoundMsg::Again => {}
                         }
                     }
                     let Some(host) = worker.upgrade() else { return };
@@ -541,11 +548,12 @@ impl WebHost {
                 live,
                 x,
                 y,
+                level: self.deps.level(deck_id),
             },
         );
         match opened {
             Ok(_) => {
-                self.sound_msg(SoundMsg::Again);
+                self.sound_msg(SoundMsg::Opened(deck_id.to_string()));
                 self.deps.page_changed(deck_id);
             }
             Err(e) => {
@@ -1011,30 +1019,43 @@ impl WebHost {
                 .is_ok_and(|g| g.interact.contains_key(deck_id))
     }
 
-    /// The program changed: tell the pages which one is on air (it alone is unmuted, and not
-    /// while covered, and it gets the helper's popup rule).
+    /// The program or the sound settings changed: tell each page its level and which one is on
+    /// air (it alone is unmuted, not while `muted`, and it gets the helper's popup rule).
     /// Never blocks: the helper is asked on the sound worker.
-    pub fn apply_sound(&self, live: Option<&str>, covered: bool) {
+    pub fn apply_sound(&self, live: Option<&str>, muted: bool) {
         if let Ok(tx) = self.sound.lock() {
             let _ = tx.send(SoundMsg::Wish(SoundWish {
                 live: live.map(ToString::to_string),
-                covered,
+                muted,
             }));
         }
     }
 
-    fn tell_pages(&self, wish: &SoundWish, told: &mut HashMap<String, (bool, bool)>) {
+    fn tell_pages(&self, wish: &SoundWish, told: &mut HashMap<String, Told>) {
         let decks = self.deck_ids();
         told.retain(|id, _| decks.contains(id));
         for id in decks {
             let on_air = wish.live.as_deref() == Some(id.as_str());
-            let want = (!(on_air && !wish.covered), on_air);
+            let want = Told {
+                level: self.deps.level(&id),
+                muted: !on_air || wish.muted,
+                live: on_air,
+            };
             let known = told.get(&id).copied();
-            if known.map(|k| k.0) != Some(want.0) && self.engine.set_muted(&id, want.0).is_err() {
-                continue; // sent again with the next change of the program
+            // The level first: a page is never unmuted at an old one. A refused request is sent
+            // again with the next change of the program.
+            if known.map(|k| k.level) != Some(want.level)
+                && self.engine.set_level(&id, want.level).is_err()
+            {
+                continue;
             }
-            if known.map(|k| k.1) != Some(want.1) {
-                self.engine.set_live(&id, want.1);
+            if known.map(|k| k.muted) != Some(want.muted)
+                && self.engine.set_muted(&id, want.muted).is_err()
+            {
+                continue;
+            }
+            if known.map(|k| k.live) != Some(want.live) {
+                self.engine.set_live(&id, want.live);
             }
             told.insert(id, want);
         }
@@ -1185,13 +1206,14 @@ pub fn load_failed_text(url: &str) -> String {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use engine::FakeEngine;
+    use engine::{EventSink, FakeEngine, Opened};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
     pub(crate) struct TestDeps {
         live: Mutex<Option<String>>,
         held: AtomicBool,
         frozen: AtomicBool,
+        level: Mutex<f64>,
         holds: AtomicU64,
         statuses: Mutex<Vec<PageStatus>>,
         names: Mutex<Vec<(String, String)>>,
@@ -1204,6 +1226,7 @@ pub(super) mod tests {
                 live: Mutex::new(None),
                 held: AtomicBool::new(false),
                 frozen: AtomicBool::new(false),
+                level: Mutex::new(1.0),
                 holds: AtomicU64::new(0),
                 statuses: Mutex::new(Vec::new()),
                 names: Mutex::new(Vec::new()),
@@ -1232,6 +1255,9 @@ pub(super) mod tests {
         fn canvas(&self) -> (i64, i64) {
             (1920, 1080)
         }
+        fn level(&self, _deck_id: &str) -> f64 {
+            *self.level.lock().unwrap()
+        }
         fn status_changed(&self, s: &PageStatus) {
             self.statuses.lock().unwrap().push(s.clone());
         }
@@ -1257,6 +1283,166 @@ pub(super) mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         panic!("timed out: {what}");
+    }
+
+    /// A helper that records what each page is told. Like the app before its helper runs, it
+    /// drops what is said about a page whose `open` it has not answered, and says it went fine.
+    /// The page reports `ready` before that answer, as a quick page does.
+    #[derive(Default)]
+    struct Recorder {
+        sink: Mutex<Option<EventSink>>,
+        /// While set, `open` does not answer.
+        stuck: AtomicBool,
+        opened: AtomicBool,
+        dropped: AtomicU64,
+        told: Mutex<Vec<String>>,
+    }
+
+    impl Recorder {
+        fn tell(&self, what: String) {
+            if self.opened.load(Ordering::SeqCst) {
+                self.told.lock().unwrap().push(what);
+            } else {
+                self.dropped.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        fn heard(&self) -> Vec<String> {
+            self.told.lock().unwrap().clone()
+        }
+        fn last(&self, key: &str) -> Option<String> {
+            self.heard().into_iter().rfind(|t| t.starts_with(key))
+        }
+    }
+
+    impl PageEngine for Recorder {
+        fn subscribe(&self, sink: EventSink) {
+            *self.sink.lock().unwrap() = Some(sink);
+        }
+        fn running(&self) -> bool {
+            true
+        }
+        fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
+            let sink = self.sink.lock().unwrap().clone().unwrap();
+            for status in ["loading", "ready"] {
+                sink(PageEvent::Status {
+                    deck_id: deck_id.to_string(),
+                    status,
+                    message: None,
+                });
+            }
+            while self.stuck.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.told
+                .lock()
+                .unwrap()
+                .push(format!("open level {}", o.level));
+            self.opened.store(true, Ordering::SeqCst);
+            Ok(Opened {
+                window_id: "1".into(),
+                audio_pipe: None,
+            })
+        }
+        fn navigate(&self, _d: &str, _u: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn reload(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn back(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn forward(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&self, _d: &str) {}
+        fn set_zoom(&self, _d: &str, _z: f64) -> Result<(), String> {
+            Ok(())
+        }
+        fn resize(&self, _d: &str, _w: i64, _h: i64) -> Result<(), String> {
+            Ok(())
+        }
+        fn input(&self, _d: &str, _e: &Value) {}
+        fn snapshot(&self, _d: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn set_muted(&self, _d: &str, muted: bool) -> Result<(), String> {
+            self.tell(format!("muted {muted}"));
+            Ok(())
+        }
+        fn set_level(&self, _d: &str, level: f64) -> Result<(), String> {
+            self.tell(format!("level {level}"));
+            Ok(())
+        }
+        fn set_live(&self, _d: &str, live: bool) {
+            self.tell(format!("live {live}"));
+        }
+        fn sign_out(&self, _p: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn ping(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn shutdown(&self) {}
+        fn window_id(&self, _d: &str) -> Option<String> {
+            None
+        }
+        fn audio_pipe(&self, _d: &str) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_page_ready_before_open_is_answered_is_ready_and_loses_nothing_said_meanwhile() {
+        let deps = TestDeps::new();
+        let engine = Arc::new(Recorder::default());
+        engine.stuck.store(true, Ordering::SeqCst);
+        let host = WebHost::new(deps.clone(), engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
+        host.frame_seen("a");
+        assert!(host.ready("a"), "ready before open was answered");
+
+        *deps.live.lock().unwrap() = Some("a".into());
+        host.apply_sound(Some("a"), false);
+        wait("said while opening", || engine.dropped.load(Ordering::SeqCst) > 0);
+        engine.stuck.store(false, Ordering::SeqCst);
+
+        wait("told after open", || engine.last("live").is_some());
+        assert_eq!(engine.last("muted").as_deref(), Some("muted false"));
+        assert_eq!(engine.last("live").as_deref(), Some("live true"));
+    }
+
+    #[test]
+    fn a_page_is_told_its_level_before_it_is_unmuted_and_is_muted_off_air() {
+        let deps = TestDeps::new();
+        *deps.level.lock().unwrap() = 0.5;
+        let engine = Arc::new(Recorder::default());
+        let host = WebHost::new(deps.clone(), engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.apply_sound(None, true);
+        wait("muted off air", || engine.last("live").is_some());
+        assert_eq!(engine.heard()[0], "open level 0.5");
+        assert_eq!(engine.last("muted").as_deref(), Some("muted true"));
+
+        *deps.level.lock().unwrap() = 0.25;
+        host.apply_sound(Some("a"), false);
+        wait("unmuted", || engine.last("muted").as_deref() == Some("muted false"));
+        let heard = engine.heard();
+        let level = heard.iter().position(|t| t == "level 0.25").unwrap();
+        let unmuted = heard.iter().position(|t| t == "muted false").unwrap();
+        assert!(level < unmuted, "{heard:?}");
+
+        *deps.level.lock().unwrap() = 0.1;
+        host.apply_sound(Some("a"), false);
+        wait("level while on air", || engine.last("level").as_deref() == Some("level 0.1"));
+        // Black, a KV, a Mute or level 0.
+        host.apply_sound(Some("a"), true);
+        wait("muted on air", || engine.last("muted").as_deref() == Some("muted true"));
+        assert_eq!(engine.last("live").as_deref(), Some("live true"));
     }
 
     #[test]

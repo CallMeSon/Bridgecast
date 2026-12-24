@@ -1,6 +1,7 @@
 # The Rust (Tauri) app on GitHub: its unit tests, the crash restart test (it kills processes, so it
 # runs only here) and the screen suites of e2e/driver/run-tauri.mjs. Fakes stand in for PowerPoint,
-# OMT, NDI, the web helper and the displays. ci.yml covers the Electron app.
+# OMT, NDI, the web helper and the displays. The web deck sound job alone uses the real web helper.
+# ci.yml covers the Electron app.
 name: Tauri
 
 on:
@@ -115,3 +116,30 @@ jobs:
         run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
       - run: npm ci
       - run: node e2e/driver/run-tauri.mjs --no-build ${{ matrix.args }}
+
+  # What this PC plays for a web deck, measured with the real web helper and a virtual audio device.
+  sound:
+    needs: build
+    name: web deck sound
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-e2e
+          path: target-e2e/debug
+      - run: npm ci
+      - run: npm run build:web-bridge:win
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: E2E web deck sound
+        timeout-minutes: 10
+        env:
+          PPT_QUIET_E2E: '0'
+        run: node e2e/web-sound.mjs --backend=tauri

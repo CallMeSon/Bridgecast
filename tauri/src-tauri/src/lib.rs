@@ -232,9 +232,8 @@ pub fn sync_web_sound(st: &mut AppState) {
     let live = st.program["shown"]["web"]["deckId"]
         .as_str()
         .map(ToString::to_string);
-    let covered = st.program["black"].as_bool() == Some(true)
-        || program_rs::port::kv_on_air(st.program.clone()).unwrap_or(false);
-    web.apply_sound(live.as_deref(), covered);
+    let muted = slideshow::sound::web_page_muted(&st.program, &st.settings.get()["audio"]);
+    web.apply_sound(live.as_deref(), muted);
     if let Some(pp) = &st.powerpoint {
         pp.sound
             .set_web_pipe(live.as_deref().and_then(|d| web.audio_pipe(d)));
@@ -1047,6 +1046,7 @@ fn audio_set(app: AppHandle, st: State<'_, ManagedState>, audio: Value) -> Resul
     if let Some(pp) = &guard.powerpoint {
         pp.sound.program(&guard.program, &saved["audio"]);
     }
+    sync_web_sound(&mut guard);
     Ok(saved)
 }
 
@@ -1058,6 +1058,7 @@ fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Res
     if let Some(pp) = &guard.powerpoint {
         pp.sound.program(&guard.program, &saved["audio"]);
     }
+    sync_web_sound(&mut guard);
     Ok(saved)
 }
 
@@ -2274,6 +2275,8 @@ pub fn run() {
                 && let Ok(mut guard) = state_for_setup.lock()
             {
                 spawned.host.reopen_at(pages);
+                // The real helper's pages play on this PC by themselves: no window adds a copy.
+                guard.set_web_page_sounds(spawned.host.real());
                 guard.web = Some(spawned.host);
                 guard.web_frames = spawned.frames;
                 sync_web(&mut guard);

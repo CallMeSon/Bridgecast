@@ -65,6 +65,19 @@ export function sinkIsDefault(
   return sinkId === '' || devices.some((d) => d.deviceId === sinkId && d.isDefault === true)
 }
 
+/**
+ * True when a web page's boost above 100% is heard nowhere: the page plays itself on the default
+ * device, and no copy for the network or another device carries the rest.
+ */
+export function pageBoostBlocked(
+  webPageSounds: boolean,
+  audio: { route: string; deviceId: string | null } | null,
+  devices: { deviceId: string; isDefault?: boolean }[]
+): boolean {
+  if (!webPageSounds || audio?.route !== 'local') return false
+  return sinkIsDefault(pickSink(audio.deviceId, devices).sinkId, devices)
+}
+
 /** The picker's name for the system default output; `platform` is `navigator.platform`. */
 export function defaultDeviceLabel(platform: string): string {
   return platform.startsWith('Win') ? 'Default (Windows)' : 'Default (system)'
