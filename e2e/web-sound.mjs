@@ -2,8 +2,8 @@
 // on air is heard once, at the set level, and Mute, Black, KV and the route rule it. Every test
 // page plays 440 Hz at 0.1. `page` and `copy` are the peaks of the Windows audio sessions of the web
 // helper's browser and of Bridgecast; `network` is the peak of the samples given to the sender.
-// CI runs it with a virtual audio device; there the helper gives no captured frame, so the test
-// reports the first frame itself.
+// CI runs it on both apps (`--backend=tauri` for the Rust one) with a virtual audio device; there
+// the helper gives no captured frame, so the test reports the first frame itself.
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
@@ -11,7 +11,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
-import { launchElectron, skipIfQuiet } from './launch.mjs'
+import { launchApp, skipIfQuiet } from './driver/index.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const helper = path.join(root, 'native/web-bridge/bin/Release/net48/web-bridge.exe')
@@ -84,8 +84,11 @@ await new Promise((r) => server.listen(0, r))
 port = server.address().port
 const url = `http://127.0.0.1:${port}/`
 
-const app = await launchElectron({
+const app = await launchApp({
   env: {
+    // The Rust app keeps the real helper and its sound pipe off under test without these.
+    PPT_WEB_REAL: '1',
+    PPT_ENGINE_REAL: '1',
     PPT_SHARE_USER_DATA: path.join(tmp, 'data'),
     PPT_OUTPUT_DUMP: path.join(tmp, 'dump'),
     PPT_SKIP_HOME: '1',
@@ -107,12 +110,10 @@ try {
   await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Web sound', fps: 30 }))
 
   const deck = await win.evaluate(([e, u]) => window.api.addWebDeck(e, u, 'Tone'), [eventId, url])
-  // __pptWeb answers with a promise.
-  const status = () =>
-    app.evaluate(async (_e, id) => (await globalThis.__pptWeb)?.[id]?.status, deck.id)
+  const status = async () => (await app.getWebDebug())?.[deck.id]?.status
   // A slow runner can restart the helper once while it opens the first page.
   for (let i = 0; i < 300 && (await status()) !== 'ready'; i++) {
-    await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deck.id)
+    await app.webFrame(deck.id)
     // A quick page can be left on Loading (#207, fixed in its own change): ask it again.
     if (i % 25 === 24)
       await win.evaluate((id) => window.api.reloadWeb(id).catch(() => undefined), deck.id)
@@ -124,6 +125,9 @@ try {
     throw new Error('the tone page never became ready')
   }
 
+  // The app's main process: its helpers are its children.
+  const appPid =
+    app.backend === 'tauri' ? app.raw.child.pid : await app.raw.evaluate(() => process.pid)
   const sessions = () =>
     JSON.parse(
       execFileSync(
@@ -135,22 +139,24 @@ try {
           '-File',
           path.join(root, 'e2e/audio-sessions.ps1'),
           '-Root',
-          String(app.process().pid)
+          String(appPid)
         ],
         { encoding: 'utf8' }
       )
     )
-  const sent = () => app.evaluate(() => globalThis.__pptOmt?.frames)
+  const sent = async () => (await app.getOmtDebug())?.frames
   async function read() {
     await sleep(2000)
     const before = (await sent())?.audioBlocks ?? 0
     const rows = sessions()
     const after = await sent()
-    const level = (name) =>
-      Math.max(0, ...rows.filter((r) => r.name === name && !r.muted).map((r) => r.peak * r.volume))
+    const level = (keep) =>
+      Math.max(0, ...rows.filter((r) => keep(r) && !r.muted).map((r) => r.peak * r.volume))
     return {
-      page: level('msedgewebview2'),
-      copy: level('electron'),
+      // The Rust app's own windows are WebView2 too: the page is the one the web helper started.
+      page: level((r) => r.helper && r.name === 'msedgewebview2'),
+      // `web-bridge` itself only reads the page's sound.
+      copy: level((r) => !r.helper && r.name !== 'web-bridge'),
       network: (after?.audioBlocks ?? 0) > before ? after.audioPeak : 0
     }
   }
@@ -241,13 +247,12 @@ try {
   await goto('')
   await own({ volume: 50, muted: false })
   // Only the helper this run started: the installed app has one of the same name.
-  const pid = await app.evaluate(() => process.pid)
   const killed = execFileSync(
     'powershell',
     [
       '-NoProfile',
       '-Command',
-      `Get-CimInstance Win32_Process -Filter "Name='web-bridge.exe' AND ParentProcessId=${pid}" | ` +
+      `Get-CimInstance Win32_Process -Filter "Name='web-bridge.exe' AND ParentProcessId=${appPid}" | ` +
         'ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $_.ProcessId }'
     ],
     { encoding: 'utf8' }
