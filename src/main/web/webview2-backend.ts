@@ -176,7 +176,8 @@ export class WebView2PageBackend implements PageBackend {
 
   setLive(deckId: string, live: boolean): void {
     const p = this.pages.get(deckId)
-    if (!p || p.live === live) return
+    // The helper has no page to tell until `open` is answered.
+    if (!p?.windowId || p.live === live) return
     p.live = live
     this.engine.setLive(deckId, live)
   }
@@ -288,7 +289,7 @@ export class WebView2PageBackend implements PageBackend {
 
   setMuted(deckId: string, muted: boolean): void {
     const p = this.pages.get(deckId)
-    if (!p || p.muted === muted) return
+    if (!p?.windowId || p.muted === muted) return
     p.muted = muted
     // A failed request is sent again with the next change of the Program.
     void this.engine.setMuted(deckId, muted).catch(() => (p.muted = undefined))

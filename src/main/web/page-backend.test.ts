@@ -87,6 +87,32 @@ describe('PageBackend contract', () => {
     expect(backend.audioPipe('d1')).toBeNull()
   })
 
+  // The helper (or a helper still starting) drops what it is told before it has the page.
+  it.each([
+    ['setMuted', (value: boolean) => backend.setMuted('d1', value)],
+    ['setLive', (value: boolean) => backend.setLive('d1', value)]
+  ] as const)('%s during `open` still reaches the engine after the reply', async (name, tell) => {
+    let answer = (): void => undefined
+    const told: boolean[] = []
+    let answered = false
+    engine.open = () =>
+      new Promise((resolve) => {
+        answer = () => {
+          answered = true
+          resolve({ windowId: '4242', audioPipe: null })
+        }
+      })
+    engine[name] = async (_deckId: string, value: boolean) => {
+      if (answered) told.push(value)
+    }
+    const opening = backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
+    tell(true)
+    answer()
+    await opening
+    tell(true)
+    expect(told).toEqual([true])
+  })
+
   it('forwards navigation commands and reloading', async () => {
     await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
     await backend.load('d1', 'https://c.d')
