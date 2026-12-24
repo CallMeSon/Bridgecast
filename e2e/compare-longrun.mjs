@@ -6,8 +6,8 @@
 //      node e2e/compare-longrun.mjs --minutes=240
 //      --backend=electron|tauri   --out=<dir>   --video=<mp4>
 // The video is BRIDGECAST_TEST_MEDIA/Video Test.mp4 (default C:/bridgecast-test-media), else the
-// small clip in fixtures/. Tauri needs `npm run build:tauri:e2e` first; its numbers come from a
-// debug build, so compare growth per hour rather than absolute memory until a release build runs.
+// small clip in fixtures/. Tauri needs `npm run build:tauri:e2e` first. That is a debug build: for
+// memory point BRIDGECAST_TAURI_BIN at a release build made with `--features e2e`.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
