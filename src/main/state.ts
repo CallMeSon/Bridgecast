@@ -30,6 +30,7 @@ function same(a: ProgramState, b: ProgramState): boolean {
     a.autoAdvance === b.autoAdvance &&
     a.take === b.take &&
     a.webHold === b.webHold &&
+    a.webPageSounds === b.webPageSounds &&
     a.zoom.scale === b.zoom.scale &&
     a.zoom.cx === b.zoom.cx &&
     a.zoom.cy === b.zoom.cy &&
@@ -163,6 +164,10 @@ export class AppState {
   setWebHold(on: boolean): ProgramState {
     if (on && !this.current.shown?.web) return this.current
     return this.commit({ ...this.current, webHold: on })
+  }
+
+  setWebPageSounds(on: boolean): ProgramState {
+    return this.commit({ ...this.current, webPageSounds: on })
   }
 
   /** Switch the active event. `shown` is never changed here (spec: output stays until the operator picks a slide). */

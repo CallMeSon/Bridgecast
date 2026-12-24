@@ -29,6 +29,15 @@ afterEach(() => {
 })
 
 describe('AppState', () => {
+  it('tells every window that web pages play by themselves, and when they stop', () => {
+    const app = new AppState(new Library(root))
+    const cb = vi.fn()
+    app.onChange(cb)
+    app.setWebPageSounds(true)
+    app.setWebPageSounds(false)
+    expect(cb.mock.calls.map(([s]) => s.webPageSounds)).toEqual([true, false])
+  })
+
   it('starts on the first event with the position on its first ready deck and nothing shown', async () => {
     const lib = new Library(root)
     const a = lib.createEvent('A')

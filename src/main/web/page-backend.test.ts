@@ -64,7 +64,8 @@ describe('PageBackend contract', () => {
       canvas,
       zoom: 1.5,
       profile: 'deck-1',
-      live: false
+      live: false,
+      muted: true
     })
     expect(backend.audioPipe('d1')).toBe('\\\\.\\pipe\\web-audio-1-2')
     expect(backend.audioPipe('other')).toBeNull()
@@ -111,6 +112,16 @@ describe('PageBackend contract', () => {
     await opening
     tell(true)
     expect(told).toEqual([true])
+  })
+
+  it('tells the engine a level once it has the page, and only when it changes', async () => {
+    const told = vi.spyOn(engine, 'setLevel')
+    await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default', level: 0.5 })
+    expect(engine.opened.get('d1')?.level).toBe(0.5)
+    backend.setLevel('d1', 0.25)
+    backend.setLevel('d1', 0.25)
+    backend.setLevel('other', 0.25)
+    expect(told.mock.calls).toEqual([['d1', 0.25]])
   })
 
   it('forwards navigation commands and reloading', async () => {

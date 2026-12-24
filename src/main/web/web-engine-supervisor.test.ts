@@ -60,6 +60,14 @@ describe('WebEngineSupervisor', () => {
     expect(sup.ready()).toBe(true)
   })
 
+  it('a restarted helper opens a page at the last level it was told', async () => {
+    await sup.open('d1', { ...open, level: 1 })
+    await sup.setLevel('d1', 0.25)
+    engines[0].emitExit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engines[1].opened.get('d1')?.level).toBe(0.25)
+  })
+
   it('a helper that exits on its own is restarted the same way', async () => {
     await sup.open('d1', open)
     engines[0].emitExit()
