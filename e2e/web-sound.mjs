@@ -99,6 +99,12 @@ const app = await launchApp({
 })
 await installConsoleGuard(app)
 
+// The Electron app logs what its web helper did, and why it left it.
+function printWebLog() {
+  const log = path.join(tmp, 'data', 'web.log')
+  console.log(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : 'no web.log')
+}
+
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
@@ -120,8 +126,7 @@ try {
     await sleep(200)
   }
   if ((await status()) !== 'ready') {
-    const log = path.join(tmp, 'data', 'web.log')
-    console.log(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : 'no web.log')
+    printWebLog()
     throw new Error('the tone page never became ready')
   }
 
@@ -264,5 +269,8 @@ try {
   await app.close().catch(() => undefined)
   server.close()
 }
-if (failures.length) console.log(`${failures.length} failed`)
+if (failures.length) {
+  printWebLog()
+  console.log(`${failures.length} failed`)
+}
 process.exit(failures.length ? 1 : 0)
