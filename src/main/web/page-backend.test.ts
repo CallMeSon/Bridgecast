@@ -70,6 +70,23 @@ describe('PageBackend contract', () => {
     expect(backend.audioPipe('other')).toBeNull()
   })
 
+  it('gives the title and address of a page that loaded before `open` was answered', async () => {
+    engine.open = async (deckId) => {
+      engine.emitNav(nav(deckId, { title: 'Quick', url: 'https://a.b/q' }))
+      engine.emitStatus(deckId, 'ready')
+      return { windowId: '4242', audioPipe: null }
+    }
+    await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
+    expect(events.loaded).toHaveBeenCalledWith('d1', { title: 'Quick', url: 'https://a.b/q' })
+  })
+
+  it('does not bring back a page that was closed while it was opening', async () => {
+    const opening = backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
+    backend.close('d1')
+    await opening
+    expect(backend.audioPipe('d1')).toBeNull()
+  })
+
   it('forwards navigation commands and reloading', async () => {
     await backend.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })
     await backend.load('d1', 'https://c.d')
