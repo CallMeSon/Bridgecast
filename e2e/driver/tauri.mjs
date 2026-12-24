@@ -313,11 +313,14 @@ export async function launchTauriDriver(options = {}) {
   const watcher = setInterval(() => void adoptMissingPages(), 300)
   watcher.unref()
   // A window the watcher adopted can reach the first connection late: it is listed once.
+  // A page whose renderer the suite killed stays listed until its window goes, and a screenshot of
+  // it throws: the app answers with a new window.
+  const crashed = new WeakSet()
   const allPages = () => {
     const own = context.pages()
     const ids = new Set(own.map((p) => targetIds.get(p)))
     const extra = [...adopted].filter(([id]) => !ids.has(id)).map(([, a]) => a.page)
-    return [...own, ...extra]
+    return [...own, ...extra].filter((p) => !crashed.has(p))
   }
 
   const ctrlBase = `http://127.0.0.1:${ctrlPort}`
@@ -567,6 +570,7 @@ export async function launchTauriDriver(options = {}) {
       const cdp = await page.context().newCDPSession(page)
       // The answer never comes: the target is gone.
       cdp.send('Page.crash').catch(() => {})
+      crashed.add(page)
     },
 
     async getDisplays() {
