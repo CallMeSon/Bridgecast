@@ -231,6 +231,8 @@ async function capture(backend, popouts) {
             clientY: b.y + b.height / 2
           })
           await id('deck-menu').waitFor()
+          // Escape reaches the menu only with the focus inside it.
+          await id('deck-menu').getByRole('menuitem').first().focus()
         })
         const settings = async () => {
           await win.getByRole('button', { name: 'Settings', exact: true }).click()
