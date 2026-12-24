@@ -1,0 +1,73 @@
+# Throwaway: why a take is slower in the Tauri app. A: as now. B: the neighbour warm-up waits for
+# the taken picture. C: slide files over loopback HTTP, not slide://. Electron runs first in each job.
+name: Late picture probe
+on:
+  push:
+    branches: [probe/late-picture-4]
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: late-e2e-4-${{ hashFiles('tauri/**/Cargo.lock') }}
+          restore-keys: |
+            late-e2e-3-
+            tauri-e2e-
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - name: One release build per variant
+        shell: bash
+        run: |
+          mkdir exe
+          for v in a b c; do
+            (cd tauri && VITE_PROBE=$v npm run build)
+            (cd tauri/src-tauri && touch src/lib.rs src/main.rs && cargo build --release --features e2e)
+            cp "$CARGO_TARGET_DIR\\release\\bridgecast-tauri.exe" exe/$v.exe
+          done
+          sha256sum exe/*.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: exe, retention-days: 1 }
+      - name: One take, each variant
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          for v in a b c; do
+            BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/$v.exe")" node probe/late.mjs tauri-$v tauri smoke
+          done
+  measure:
+    needs: prove
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [a, b, c]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: Electron
+        run: node probe/late.mjs electron-with-${{ matrix.variant }} electron take,quick
+        timeout-minutes: 30
+      - name: Tauri
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 30
+        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/${{ matrix.variant }}.exe")" node probe/late.mjs tauri-${{ matrix.variant }} tauri take,quick

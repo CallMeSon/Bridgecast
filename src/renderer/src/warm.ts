@@ -63,6 +63,23 @@ export function warmList(
  * Keeps the neighbours of the slide on air decoded in this window, so a take finds its picture
  * ready. The URLs match `outputSource`'s, so the layer's <img> reuses the loaded image.
  */
+/** Probe only (B): both outputs report this slide, or three seconds have passed. */
+function onOutputs(slide: string): Promise<void> {
+  return new Promise((done) => {
+    const channel = new BroadcastChannel('bridgecast-on-screen')
+    const seen = new Set<string>()
+    const end = (): void => {
+      clearTimeout(timer)
+      channel.close()
+      done()
+    }
+    const timer = setTimeout(end, 3000)
+    channel.onmessage = (e: MessageEvent<{ id: string; url: string }>) => {
+      if (e.data.url.includes(slide) && seen.add(e.data.id).size === 2) end()
+    }
+  })
+}
+
 export function useWarmSlides(
   state: ProgramState | null,
   versionOf: (deckId: string) => number
@@ -113,9 +130,17 @@ export function useWarmSlides(
       }
       return img
     }
-    void decodeWithin(urls, picture, () => live).then((keep) => {
-      if (keep) held.current = keep
-    })
+    // Probe only (B): the neighbours wait until both outputs have the taken picture.
+    const slide = decks.find((d) => d.id === deckId)?.slides[index]?.file
+    const taken =
+      import.meta.env.VITE_PROBE === 'b' && slide
+        ? onOutputs(`${deckId}/${slide}`)
+        : Promise.resolve()
+    void taken
+      .then(() => decodeWithin(urls, picture, () => live))
+      .then((keep) => {
+        if (keep) held.current = keep
+      })
     return () => {
       live = false
     }

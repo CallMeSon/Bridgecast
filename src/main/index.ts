@@ -451,7 +451,16 @@ function registerSlideProtocol(root: string, lib: Library): void {
                 ? 'image/jpeg'
                 : 'image/png'
       if (!type) return new Response('Bad request', { status: 400 })
+      const t = performance.timeOrigin + performance.now()
       const data = await fs.promises.readFile(file)
+      // Probe only.
+      if (process.env['SLIDE_LOG']) {
+        const done = (performance.timeOrigin + performance.now()).toFixed(1)
+        fs.appendFileSync(
+          process.env['SLIDE_LOG'],
+          `${req.url} ${data.length} ${t.toFixed(1)} ${done} ${done}\n`
+        )
+      }
       // pdf.js fetches source.pdf cross-origin from the renderer.
       const cors = slideCorsOrigin(
         req.headers.get('origin'),

@@ -1956,6 +1956,84 @@ fn cannot_start(reason: &str, code: i32) -> ! {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+// Probe only.
+fn probe_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64() * 1000.0)
+        .unwrap_or(0.0)
+}
+
+/// Probe only: one write per line, so that threads do not cut into each other.
+fn probe_log(line: String) {
+    use std::io::Write;
+    if let Ok(log) = std::env::var("SLIDE_LOG")
+        && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log)
+    {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
+/// Probe only (C): the slide files over loopback HTTP, answered by the same handler as slide://.
+/// Fixed port and no key: not for a real build.
+fn probe_http(root: std::path::PathBuf) {
+    use std::io::{Read, Write};
+    let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:47613") else {
+        return;
+    };
+    std::thread::spawn(move || {
+        for mut s in listener.incoming().flatten() {
+            let root = root.clone();
+            std::thread::spawn(move || {
+                let mut head = Vec::new();
+                let mut buf = [0u8; 4096];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf) {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => head.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let asked = probe_now();
+                let head = String::from_utf8_lossy(&head);
+                let mut lines = head.lines();
+                let mut first = lines.next().unwrap_or("").split(' ');
+                let method = first.next().unwrap_or("");
+                let target = first.next().unwrap_or("/");
+                if method == "OPTIONS" {
+                    let _ = s.write_all(b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Private-Network: true\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    return;
+                }
+                let mut req = tauri::http::Request::builder().uri(format!("http://127.0.0.1{target}"));
+                for line in lines {
+                    if let Some((k, v)) = line.split_once(':')
+                        && k.eq_ignore_ascii_case("range")
+                    {
+                        req = req.header("range", v.trim());
+                    }
+                }
+                let Ok(req) = req.body(Vec::new()) else { return };
+                let path = req.uri().path().to_string();
+                let reply = protocol::handle_slide_request(&root, req);
+                let done = probe_now();
+                let mut out = format!(
+                    "HTTP/1.1 {}\r\nConnection: close\r\nTiming-Allow-Origin: *\r\n",
+                    reply.status()
+                );
+                for (k, v) in reply.headers() {
+                    out.push_str(&format!("{k}: {}\r\n", v.to_str().unwrap_or("")));
+                }
+                if !reply.headers().contains_key("content-length") {
+                    out.push_str(&format!("content-length: {}\r\n", reply.body().len()));
+                }
+                out.push_str("\r\n");
+                let _ = s.write_all(out.as_bytes()).and_then(|_| s.write_all(reply.body()));
+                let len = reply.body().len();
+                probe_log(format!("{path} {len} {asked:.1} {done:.1} {:.1}\n", probe_now()));
+            });
+        }
+    });
+}
+
 pub fn run() {
     // First: it changes the environment, which no other thread may be reading.
     let resume = crash::take_handoff();
@@ -2069,6 +2147,8 @@ pub fn run() {
     window_setup::set_data_root(&data_root);
     let data_root_setup = data_root;
 
+    probe_http(media_root_slide.clone());
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -2097,10 +2177,25 @@ pub fn run() {
             }
         })
         // Off the main thread: a video or a large PDF read there holds up every window.
-        .register_asynchronous_uri_scheme_protocol("slide", move |_ctx, request, responder| {
+        .register_asynchronous_uri_scheme_protocol("slide", move |ctx, request, responder| {
+            // Probe only: when the reply was asked, when the handler was done, when the UI thread
+            // had passed it on.
+            let asked = probe_now();
+            let app = ctx.app_handle().clone();
             let root = media_root_slide.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                responder.respond(protocol::handle_slide_request(&root, request));
+                let path = request.uri().path().to_string();
+                let mut reply = protocol::handle_slide_request(&root, request);
+                reply
+                    .headers_mut()
+                    .insert("timing-allow-origin", tauri::http::HeaderValue::from_static("*"));
+                let done = probe_now();
+                let len = reply.body().len();
+                responder.respond(reply);
+                // Runs after wry's own posted closure, which copies the body on the UI thread.
+                let _ = app.run_on_main_thread(move || {
+                    probe_log(format!("{path} {len} {asked:.1} {done:.1} {:.1}\n", probe_now()))
+                });
             });
         })
         .invoke_handler(tauri::generate_handler![

@@ -3,7 +3,10 @@ export * from '../../src/shared/ipc'
 // On Windows WebView2, Tauri serves custom URI schemes registered with
 // `register_uri_scheme_protocol("slide", ...)` at `http://slide.localhost/...`.
 const SLIDE_ORIGIN =
-  typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
+  // Probe only (C).
+  import.meta.env.VITE_PROBE === 'c'
+    ? 'http://127.0.0.1:47613'
+    : typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent)
     ? 'http://slide.localhost'
     : 'slide://localhost'
 
