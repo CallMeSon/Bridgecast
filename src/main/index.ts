@@ -33,6 +33,7 @@ import { SlideShowManager } from './slideshow/manager'
 import type { SlideShowEngine } from './slideshow/engine'
 import { PowerPointEngine, bridgeExePath, type BridgeChild } from './slideshow/powerpoint-engine'
 import { SlideSound, webPageSound } from './slideshow/audio-pipe'
+import { DEFAULT_DECK_AUDIO, pptSessionSound } from '../shared/audio-levels'
 import { LibreOfficeEngine, loBridgePath } from './slideshow/libreoffice-engine'
 import { PulseSink } from './slideshow/pulse-sink'
 import { slideshowSourceId } from './slideshow/capture'
@@ -1010,6 +1011,8 @@ function registerIpc(
     assertString(deckId, 'Deck ID')
     const deck = lib.setDeckAudio(eventId, deckId, audio)
     state.refresh()
+    // A deck off air changes nothing in the Program: its page is told here.
+    web.onAudioChanged()
     return deck
   })
   handle(Invoke.eventsSetCanvas, (eventId, canvas) => {
@@ -1301,6 +1304,8 @@ function createWebPageBackend(o: {
   onHold: (deckId: string) => void
   /** The helper gave up: main switches this session to the Electron backend. */
   onFallback: (message: string) => void
+  /** A restarted helper opened the pages again. */
+  onReopened: () => void
   /** A one-line operator notice (e.g. WebView2 missing) shown while it lasts. */
   onNote: (message: string) => void
   devUrl?: string
@@ -1368,7 +1373,10 @@ function createWebPageBackend(o: {
         canvas.width
       )
   })
-  supervisor.onPagesReopened = (pages) => backend.applyReopened(pages)
+  supervisor.onPagesReopened = (pages) => {
+    backend.applyReopened(pages)
+    o.onReopened()
+  }
   if (o.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptWebEngine', {
       configurable: true,
@@ -2441,6 +2449,7 @@ Location: ${root}`
       onHold: (deckId) => {
         if (isLiveWeb(deckId)) state.setWebHold(true)
       },
+      onReopened: () => webHost?.onAudioChanged(),
       onFallback: (message) => {
         console.warn('[web]', message)
         // The built-in browser's pages are muted: our copy is their only sound.
@@ -2460,7 +2469,18 @@ Location: ${root}`
   )
   webHost = host
   web = host
-  state.setWebPageSounds(webChoice.kind === 'webview2')
+  const pagesSound = webChoice.kind === 'webview2'
+  state.setWebPageSounds(pagesSound)
+  // Deck volume times master: the deck on air by what is shown, the others by the library.
+  const pageLevel = (deckId: string): number => {
+    const shown = state.state.shown
+    const audio =
+      shown?.web?.deckId === deckId
+        ? shown.audio
+        : state.decks().find((d) => d.id === deckId)?.audio
+    return pptSessionSound(audio ?? DEFAULT_DECK_AUDIO, settings.get().audio, false).volume
+  }
+  if (pagesSound) host.levelOf = pageLevel
   isWebPage = (wc) => host.owns(wc)
   // Web page sound: the deck on air reads the helper's pipe (web-bridge) for the outputs that
   // need a copy. A WebView2 page also plays by itself on this PC, so only the deck on air is
@@ -2470,7 +2490,11 @@ Location: ${root}`
     const live = s.shown?.web?.deckId ?? null
     slideShow.sound.setWebPipe(live ? host.audioPipe(live) : null)
     const { muted } = webPageSound(s, settings.get().audio)
-    for (const { deckId } of host.statuses()) host.setMuted(deckId, deckId !== live || muted)
+    for (const { deckId } of host.statuses()) {
+      // The level first: a page is never unmuted at an old one.
+      if (pagesSound) host.setLevel(deckId, pageLevel(deckId))
+      host.setMuted(deckId, deckId !== live || muted)
+    }
   }
   host.onAudioChanged = syncWebSound
   state.onChange(syncWebSound)

@@ -121,6 +121,7 @@
 - Changed:
   - 2026-12-11 (owner): a live page's capture follows a Canvas change
   - 2026-12-24 (owner) the page on air is heard once, and Mute and a level of 0 silence it (#62, #208)
+  - 2026-12-24 (owner) deck volume and master set the page's level (AC-019.23)
 
 ### F-032 Web page HOLD
 - Status: active

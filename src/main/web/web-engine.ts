@@ -45,6 +45,10 @@ export interface WebOpenOptions {
   profile: string
   /** The deck is on the output (the helper refuses new windows while it is). */
   live?: boolean
+  /** The page starts muted, so it is never heard before main has said what it may sound like. */
+  muted?: boolean
+  /** Deck volume times master (0 to 1), in place before the page can play. */
+  level?: number
   /** Where the helper puts the window (main parks it off the desktop). */
   x?: number
   y?: number
@@ -72,6 +76,7 @@ export interface WebPageEngine {
   /** A PNG of the page itself (base64), from WebView2's own capture (no cursor, no frame). */
   snapshot(deckId: string): Promise<string | null>
   setMuted(deckId: string, muted: boolean): Promise<void>
+  setLevel(deckId: string, level: number): Promise<void>
   /** The deck went on or off the output (a page on air may not open a window). */
   setLive(deckId: string, live: boolean): void
   signOut(profile: string): Promise<void>
@@ -382,6 +387,12 @@ export class WebBridgeEngine implements WebPageEngine {
     const live = this.live
     if (!live || live.exited) return
     await live.client.request('setMuted', { deckId, muted }, MOVE_MS)
+  }
+
+  async setLevel(deckId: string, level: number): Promise<void> {
+    const live = this.live
+    if (!live || live.exited) return
+    await live.client.request('setLevel', { deckId, level }, MOVE_MS)
   }
 
   async snapshot(deckId: string): Promise<string | null> {

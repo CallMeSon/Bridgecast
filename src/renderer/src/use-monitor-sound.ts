@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { pptOwnsSound } from '../../shared/audio-levels'
+import { boostOnly, pptOwnsSound } from '../../shared/audio-levels'
 import { operatorPlays } from '../../shared/omt'
 import { webPagePlaysItself, type ProgramState } from '../../shared/program'
 import { DEFAULT_AUDIO, type AudioSettings } from '../../shared/settings'
@@ -55,7 +55,8 @@ export function useMonitorSound(
     out.setPlan({ local, tap: false }, null).catch(() => undefined)
   }, [out, local])
 
-  const gain = ppt ? 1 : outputGain(program, audio)
+  const level = ppt ? 1 : outputGain(program, audio)
+  const gain = webPagePlaysItself(program) ? boostOnly(level) : level
   useEffect(() => out.setGain(gain), [out, gain])
   useEffect(() => {
     out.setSink(sink).catch((e: unknown) => console.warn('[audio] audio device failed:', e))

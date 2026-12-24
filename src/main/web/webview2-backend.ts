@@ -44,6 +44,7 @@ interface PageState {
   /** What the helper was last told; undefined = not told yet. */
   live?: boolean
   muted?: boolean
+  level?: number
 }
 
 /**
@@ -113,12 +114,21 @@ export class WebView2PageBackend implements PageBackend {
 
   async open(
     deckId: string,
-    o: { url: string; canvas: PageSize; zoom: number; profile: string; live?: boolean }
+    o: {
+      url: string
+      canvas: PageSize
+      zoom: number
+      profile: string
+      live?: boolean
+      level?: number
+    }
   ): Promise<void> {
     const at = this.opts.parkAt?.(o.canvas)
     const r = await this.engine.open(deckId, {
       ...o,
       live: o.live ?? false,
+      // Never heard before main has said what it may sound like (`setMuted`).
+      muted: true,
       ...(at ? { x: at.x, y: at.y } : {})
     })
     webLog(
@@ -284,6 +294,13 @@ export class WebView2PageBackend implements PageBackend {
     void this.engine.setMuted(deckId, muted).catch(() => (p.muted = undefined))
   }
 
+  setLevel(deckId: string, level: number): void {
+    const p = this.pages.get(deckId)
+    if (!p?.windowId || p.level === level) return
+    p.level = level
+    void this.engine.setLevel(deckId, level).catch(() => (p.level = undefined))
+  }
+
   /** After the supervisor restarted the helper: the pages have new windows and pipes. */
   applyReopened(pages: Map<string, { windowId: string; audioPipe: string | null }>): void {
     for (const [deckId, r] of pages) {
@@ -291,9 +308,10 @@ export class WebView2PageBackend implements PageBackend {
       if (!p) continue
       p.windowId = r.windowId
       p.audioPipe = r.audioPipe
-      // The new helper process knows neither.
+      // The new helper process has not been told any of these.
       p.live = undefined
       p.muted = undefined
+      p.level = undefined
     }
   }
 

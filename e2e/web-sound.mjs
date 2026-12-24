@@ -1,6 +1,6 @@
 // Web deck sound, measured with the real web helper (Windows, an audio device, audible): the page
-// on air is heard once, at the set level, and Mute, Black, KV and the route rule it. The tone page
-// plays 440 Hz at 0.1. `page` and `copy` are the peaks of the Windows audio sessions of the web
+// on air is heard once, at the set level, and Mute, Black, KV and the route rule it. Every test
+// page plays 440 Hz at 0.1. `page` and `copy` are the peaks of the Windows audio sessions of the web
 // helper's browser and of Bridgecast; `network` is the peak of the samples given to the sender.
 // CI runs it with a virtual audio device; there the helper gives no captured frame, so the test
 // reports the first frame itself.
@@ -33,12 +33,56 @@ o.connect(g).connect(c.destination)
 o.start()
 c.resume()
 </script>`
-const server = http.createServer((_req, res) => {
-  res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
-  res.end(tone)
+/** One second of 440 Hz at 0.1, 16-bit mono. */
+function wav() {
+  const rate = 48000
+  const b = Buffer.alloc(44 + rate * 2)
+  b.write('RIFF', 0)
+  b.writeUInt32LE(36 + rate * 2, 4)
+  b.write('WAVEfmt ', 8)
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(rate, 24)
+  b.writeUInt32LE(rate * 2, 28)
+  b.writeUInt16LE(2, 32)
+  b.writeUInt16LE(16, 34)
+  b.write('data', 36)
+  b.writeUInt32LE(rate * 2, 40)
+  for (let i = 0; i < rate; i++)
+    b.writeInt16LE(Math.round(3277 * Math.sin((2 * Math.PI * 440 * i) / rate)), 44 + i * 2)
+  return b
+}
+
+// The page's own volume, as it reads it back.
+const readBacks = []
+let port = 0
+const pages = () => ({
+  '/': tone,
+  '/media': `<audio id=a loop autoplay src=/tone.wav></audio><script>
+a.volume = 0.5
+fetch('/volume?' + a.volume)
+</script>`,
+  // Another site (localhost against 127.0.0.1), so Chromium isolates the frame.
+  '/frame': `<iframe allow=autoplay src="http://localhost:${port}/media"></iframe>`,
+  '/routed': `<audio id=a loop src=/tone.wav></audio><script>
+const c = new AudioContext()
+c.createMediaElementSource(a).connect(c.destination)
+a.play()
+c.resume()
+</script>`,
+  '/detached': `<script>const a = new Audio(); a.loop = true; a.autoplay = true; a.src = '/tone.wav'</script>`
 })
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const url = `http://127.0.0.1:${server.address().port}/`
+const server = http.createServer((req, res) => {
+  const [route, query] = req.url.split('?')
+  if (route === '/volume') readBacks.push(query)
+  const audio = route === '/tone.wav'
+  res.writeHead(200, { 'content-type': audio ? 'audio/wav' : 'text/html', connection: 'close' })
+  res.end(audio ? wav() : (pages()[route] ?? ''))
+})
+await new Promise((r) => server.listen(0, r))
+port = server.address().port
+const url = `http://127.0.0.1:${port}/`
 
 const app = await launchElectron({
   env: {
@@ -67,7 +111,8 @@ try {
   for (let i = 0; i < 100 && (await status()) !== 'ready'; i++) {
     await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deck.id)
     // A quick page can be left on Loading (#207, fixed in its own change): ask it again.
-    if (i % 25 === 24) await win.evaluate((id) => window.api.reloadWeb(id), deck.id)
+    if (i % 25 === 24)
+      await win.evaluate((id) => window.api.reloadWeb(id).catch(() => undefined), deck.id)
     await sleep(200)
   }
   if ((await status()) !== 'ready') throw new Error('the tone page never became ready')
@@ -102,11 +147,16 @@ try {
       network: (after?.audioBlocks ?? 0) > before ? after.audioPeak : 0
     }
   }
-  const is = (got, want) => (want === 0 ? got < 0.001 : Math.abs(got - want) <= want * 0.1)
+  const is = (got, want, within = 0.1) =>
+    want === 0 ? got < 0.001 : Math.abs(got - want) <= want * within
+  const that = (ok, name) => {
+    console.log(`${ok ? 'ok' : 'FAIL'} - ${name}`)
+    if (!ok) failures.push(name)
+  }
   /** `page` and `network` as wanted, and never a second copy on this PC. */
-  async function check(name, page, network) {
+  async function check(name, page, network, within = 0.1) {
     const r = await read()
-    const ok = is(r.page, page) && is(r.copy, 0) && is(r.network, network)
+    const ok = is(r.page, page) && is(r.copy, 0) && is(r.network, network, within)
     const seen = `page ${r.page.toFixed(4)}, copy ${r.copy.toFixed(4)}, network ${r.network.toFixed(4)}`
     console.log(`${ok ? 'ok' : 'FAIL'} - ${name} (${seen})`)
     if (!ok) failures.push(name)
@@ -148,6 +198,56 @@ try {
   await dispatch({ type: 'toggleFreeze' })
   await check('Freeze keeps the page sounding, once', 0.1, 0.1)
   await dispatch({ type: 'toggleFreeze' })
+
+  await own({ volume: 10, muted: false })
+  await check('deck volume 10 % plays and sends 10 %', 0.01, 0.01)
+  await own({ volume: 400, muted: false })
+  await check('deck volume 400 % plays at 100 % and sends 400 %', 0.1, 0.4)
+  await master({ masterVolume: 50 })
+  await own({ volume: 50, muted: false })
+  await check('route Both at 25 % sends exactly 25 %', 0.025, 0.025, 0.02)
+
+  // The same 25 % on other ways a page makes sound, each loaded while on air.
+  const goto = async (route) => {
+    await win.evaluate(([id, u]) => window.api.setWebUrl(id, u), [deck.id, url + route])
+    await sleep(2000)
+  }
+  await goto('media')
+  await check('a media element follows the level over its own volume', 0.0125, 0.0125)
+  that(readBacks.at(-1) === '0.5', `the page reads its own volume back (${readBacks.at(-1)})`)
+  await goto('frame')
+  await check('a media element in a cross-origin frame follows the level', 0.0125, 0.0125)
+  await goto('routed')
+  await check('a media element routed through Web Audio is scaled once', 0.025, 0.025)
+  await goto('detached')
+  await check('a detached element that plays by itself follows the level', 0.025, 0.025)
+  await goto('media')
+  await own({ volume: 100, muted: false })
+  await check('the level changes while the page plays', 0.025, 0.025)
+  await goto('frame')
+  await own({ volume: 20, muted: false })
+  await check('the level changes inside a frame while it plays', 0.005, 0.005)
+  await win.evaluate((id) => window.api.reloadWeb(id), deck.id)
+  await sleep(2000)
+  await check('a reload keeps the level', 0.005, 0.005)
+
+  await goto('')
+  await own({ volume: 50, muted: false })
+  // Only the helper this run started: the installed app has one of the same name.
+  const pid = await app.evaluate(() => process.pid)
+  const killed = execFileSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `Get-CimInstance Win32_Process -Filter "Name='web-bridge.exe' AND ParentProcessId=${pid}" | ` +
+        'ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $_.ProcessId }'
+    ],
+    { encoding: 'utf8' }
+  ).trim()
+  that(killed !== '', 'the helper of this run was killed')
+  await sleep(10000)
+  await check('a restarted helper keeps the level and one copy', 0.025, 0.025)
 } finally {
   await app.close().catch(() => undefined)
   server.close()

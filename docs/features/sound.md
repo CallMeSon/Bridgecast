@@ -151,6 +151,24 @@
     [auto: web-sound › "route Both: heard once and sent to the network"]
   - AC-019.22 (Windows) Given the same and route Network, then the page is still heard on this PC.
     [auto: web-sound › "route Network: sent to the network, still heard on this PC"]
+  - AC-019.23 (Windows) Given a WebView2 web page on air, then deck volume times master sets the
+    page's own level up to 100%, in every frame, for media elements and Web Audio, while it plays
+    and after a navigation, a reload or a restart of the web helper; the page still reads the
+    volume it set itself. [auto: web-sound › "deck volume 10 % plays and sends 10 %"]
+    [auto: web-sound › "a media element follows the level over its own volume"]
+    [auto: web-sound › "a media element in a cross-origin frame follows the level"]
+    [auto: web-sound › "a media element routed through Web Audio is scaled once"]
+    [auto: web-sound › "a detached element that plays by itself follows the level"]
+    [auto: web-sound › "the level changes while the page plays"]
+    [auto: web-sound › "a reload keeps the level"]
+    [auto: web-sound › "a restarted helper keeps the level and one copy"]
+  - AC-019.24 (Windows) Given the same, then the network gets the level once (25% sends 25%), and
+    only the part above 100% is added for the network or another audio device; this PC's default
+    device never goes above 100% for a web page.
+    [auto: web-sound › "route Both at 25 % sends exactly 25 %"]
+    [auto: web-sound › "deck volume 400 % plays at 100 % and sends 400 %"]
+  - AC-019.25 (Windows) Given a page whose player sits in a closed declarative shadow root, then
+    the level does not reach it; Mute, Black and KV still silence it (known limit). [none]
 - Code: src/renderer/src/components/SoundSection.tsx, src/renderer/src/components/AudioDevicePicker.tsx, src/renderer/src/components/AudioSection.tsx, src/renderer/src/audio.ts, src/renderer/src/use-monitor-sound.ts
 - Tests:
   - src/renderer/src/audio.test.ts
@@ -166,6 +184,8 @@
   - 2026-12-11 no second copy of PowerPoint's sound on the default device or in the operator window
   - 2026-12-18 (Windows) PowerPoint loopback capture follows PowerPoint's session volume and mute; no monitoring copy on the default device or operator window (approved by owner, Orca item 28)
   - 2026-12-24 (owner) a WebView2 web page on air gets no second copy on the default device (#62, #208)
+  - 2026-12-24 (owner) deck volume times master sets a WebView2 page's own level, at most 100% on
+    the PC
 
 
 ### F-020 Audio mixer and level meter

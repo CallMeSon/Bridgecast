@@ -12,7 +12,7 @@ import tapModuleUrl from './omt-tap.worklet.ts?worker&url'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 import { AUDIO_SETUP_MS, outputGateOpen, pickSink, sinkIsDefault, useAudioOutputs } from './audio'
-import { pptOwnsSound } from '../../shared/audio-levels'
+import { boostOnly, pptOwnsSound } from '../../shared/audio-levels'
 import { webPagePlaysItself } from '../../shared/program'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
 import type { LayerSpec } from './components/layers'
@@ -233,7 +233,8 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       .setPlan({ local, tap: plan.tap }, audioPort)
       .catch((e: unknown) => console.warn('[audio] sound plan failed:', e))
   }, [out, local, plan.tap, audioPort])
-  const gain = program && !ppt ? outputGain(program, audio) : 1
+  const level = program && !ppt ? outputGain(program, audio) : 1
+  const gain = program && webPagePlaysItself(program) ? boostOnly(level) : level
   // data-gain shows the level OutputAudio holds after this call, so the e2e
   // reads what the audio path received, not what React computed.
   const root = useRef<HTMLDivElement>(null)

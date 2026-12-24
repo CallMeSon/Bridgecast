@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -22,6 +24,9 @@ namespace WebBridge
         private const int MAX_CRASHES = 3;
 
         private readonly string deckId;
+        private static readonly string LevelSource = ReadLevelSource();
+        /// <summary>Id of the registered level script (level.js).</summary>
+        private string levelScript;
         private double zoom;
         private CoreWebView2Controller controller;
         private CoreWebView2 core;
@@ -108,7 +113,7 @@ namespace WebBridge
         /// <summary>Creates the window, the WebView2 controller and the first navigation. Runs on the UI thread.</summary>
         public static async Task<PageWindow> OpenAsync(
             string deckId, string url, int x, int y, int width, int height,
-            double zoom, bool live, CoreWebView2Environment env)
+            double zoom, bool live, bool muted, double? level, CoreWebView2Environment env)
         {
             if (!NavigationAllowed(url)) throw new BridgeException("url", "This address cannot be opened.");
             if (width <= 0 || height <= 0) throw new BridgeException("args", "open needs a size.");
@@ -132,6 +137,9 @@ namespace WebBridge
             }
             w.core = w.controller.CoreWebView2;
             w.Setup();
+            // Both before the page can play.
+            if (muted) w.SetMuted(true);
+            if (level.HasValue) await w.SetLevel(level.Value);
             w.NavigateTo(url);
             return w;
         }
@@ -349,10 +357,34 @@ namespace WebBridge
             // Measured on Windows: muting the page (CoreWebView2.IsMuted) and muting the
             // browser tree's audio sessions (ISimpleAudioVolume) both silence the process
             // loopback capture too, so the page on air cannot be muted locally without
-            // losing its sound in the outputs. Main therefore leaves the live page unmuted
-            // and mutes the others (and the live one while Black/KV covers it, where the
-            // outputs are silent anyway).
+            // losing its sound in the outputs. The page on air therefore plays by itself and
+            // Bridgecast adds no copy on the same device; IsMuted is its Mute, and SetLevel
+            // its volume.
             try { core.IsMuted = muted; } catch (Exception e) { Io.Log("setMuted: " + e.Message); }
+        }
+
+        /// <summary>Deck volume times master: for the running page and every document to come.</summary>
+        public async Task SetLevel(double level)
+        {
+            if (!(level >= 0 && level <= 1)) return;
+            string value = level.ToString("R", CultureInfo.InvariantCulture);
+            try
+            {
+                string id = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                    LevelSource.Replace("__LEVEL__", value));
+                if (levelScript != null) core.RemoveScriptToExecuteOnDocumentCreated(levelScript);
+                levelScript = id;
+                // Not awaited: a page with an open dialog would hold every later command.
+                var _ = core.ExecuteScriptAsync("window.postMessage({__bridgecastLevel:" + value + "},'*')");
+            }
+            catch (Exception e) { Io.Log("setLevel: " + e.Message); }
+        }
+
+        private static string ReadLevelSource()
+        {
+            using (var s = typeof(PageWindow).Assembly.GetManifestResourceStream("level.js"))
+            using (var r = new StreamReader(s))
+                return r.ReadToEnd();
         }
 
         public async Task SignOut()
