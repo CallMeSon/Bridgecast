@@ -5,7 +5,7 @@ import { webPagePlaysItself, type ProgramState } from '../../shared/program'
 import { DEFAULT_AUDIO, type AudioSettings } from '../../shared/settings'
 import { outputGain } from './model'
 import { OutputAudio } from './output-audio'
-import { monitorSinkId, sinkIsDefault, useAudioOutputs } from './audio'
+import { monitorSinkId, pageBoostBlocked, sinkIsDefault, useAudioOutputs } from './audio'
 import { useSlideshowSound } from './slideshow-sound'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
@@ -17,6 +17,8 @@ export interface MonitorSound {
   local: boolean
   /** It does so because no output window plays it. */
   auto: boolean
+  /** A web deck's boost above 100% is heard nowhere with these settings. */
+  webBoostBlocked: boolean
 }
 
 /**
@@ -62,5 +64,6 @@ export function useMonitorSound(
     out.setSink(sink).catch((e: unknown) => console.warn('[audio] audio device failed:', e))
   }, [out, sink])
 
-  return { out, local, auto }
+  const webBoostBlocked = pageBoostBlocked(program.webPageSounds, audio, outputs ?? [])
+  return { out, local, auto, webBoostBlocked }
 }
