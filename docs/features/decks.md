@@ -152,6 +152,8 @@
   - src/renderer/src/pdf-render.test.ts
   - src/renderer/src/components/pdf-page.test.ts
   - src/renderer/src/components/pdf-doc.test.ts
+  - src/renderer/src/components/pdf-read.test.ts
+  - tauri/src-tauri/src/protocol.rs
   - e2e/native.mjs › "a vector deck renders a <canvas> layer on the output"
   - e2e/native.mjs › "a broken source.pdf shows the slide PNG (not black)"
   - e2e/native.mjs › "broken PDF page with broken poster keeps the previous picture (no black frame)"
