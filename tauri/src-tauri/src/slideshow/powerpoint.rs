@@ -768,7 +768,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     #[test]
     fn a_refused_command_comes_back_as_its_message() {
         let r = rig("refuse");
-        let live = r.engine.inner.start().unwrap();
+        // As the app does, open first: the 5 s below must not include starting PowerShell.
+        r.engine.open("warm", "f", HD).unwrap();
+        let live = r.engine.inner.live_now().unwrap();
         let err = live
             .request("bad", json!({}), Duration::from_secs(5))
             .unwrap_err();
