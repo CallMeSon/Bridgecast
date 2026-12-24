@@ -1527,9 +1527,7 @@ try {
         )
         await setSize(1280, 720)
         await sleep(300)
-        // The same on Home, where the page paints over the header. Home's header has fewer
-        // controls, so all eight tabs fit at 1280: narrow it until one is cut off again.
-        await setSize(1024, 640)
+        // The same on Home, where the page paints over the header.
         await win.click('[data-testid=home-btn]')
         await win.waitForSelector('[data-testid=home]')
         await trigger.click({ timeout: SHORT_WAIT })
@@ -1537,7 +1535,6 @@ try {
         await geometry('Home')
         await win.keyboard.press('Escape')
         await sleep(200)
-        await setSize(1280, 720)
         await win.locator('.evtabs [role=tab]').first().click({ timeout: SHORT_WAIT })
         await sleep(300)
         await trigger.click({ timeout: SHORT_WAIT })
