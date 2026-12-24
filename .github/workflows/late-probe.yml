@@ -6,50 +6,16 @@ on:
     branches: [probe/late-picture-4]
 permissions:
   contents: read
+  actions: read
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target-e2e
-          key: late-e2e-5-${{ hashFiles('tauri/**/Cargo.lock') }}
-          restore-keys: |
-            late-e2e-4-
-            late-e2e-3-
-            tauri-e2e-
-      - run: npm ci
-        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
-      - run: npm ci
-        working-directory: tauri
-      - shell: bash
-        run: |
-          (cd tauri && VITE_PROBE=d npm run build)
-          (cd tauri/src-tauri && touch src/lib.rs src/main.rs && cargo build --release --features e2e)
-          mkdir exe
-          cp "$CARGO_TARGET_DIR\\release\\bridgecast-tauri.exe" exe/d.exe
-      - uses: actions/upload-artifact@v4
-        with: { name: exe, path: exe, retention-days: 1 }
   starts:
-    needs: build
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         way: [main, blank]
-        run: [start-1, start-2, start-3, start-4, midshow, crash, popout]
-        include:
-          - { way: ref, run: start-1 }
-          - { way: ref, run: start-2 }
+        run: [popout]
     name: ${{ matrix.way }} ${{ matrix.run }}
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +29,7 @@ jobs:
           if ((Get-AuthenticodeSignature wv2.exe).Status -ne 'Valid') { throw 'signature' }
           Start-Process ./wv2.exe -ArgumentList '/silent','/install' -Wait
       - uses: actions/download-artifact@v4
-        with: { name: exe, path: exe }
+        with: { name: exe, path: exe, run-id: 51675705575, github-token: '${{ github.token }}' }
       - name: starts
         shell: bash -e {0}
         run: |

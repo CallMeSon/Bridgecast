@@ -211,7 +211,10 @@ async function one(fixture) {
       }
     }
     if (scen === 'popout') {
-      for (const [id, title] of [['up-next', 'Up next'], ['notes', 'Notes']]) {
+      await app.setContentSizeOf(win.url(), 1440, 900)
+      await sleep(600)
+      // The panel with the next slide is headed "Info".
+      for (const [id, title] of [['up-next', 'Info'], ['notes', 'Notes']]) {
         await win.evaluate((p) => window.__dock.api().getPanel(p)?.api.setActive(), id)
         const before = app.windows().filter((p) => roleOf(p.url()) === 'popout')
         await win.getByRole('button', { name: `Pop out ${title}`, exact: true }).click()
