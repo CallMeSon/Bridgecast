@@ -94,7 +94,6 @@ async function waitPopouts(n, ms = 8000) {
 async function opening(fn) {
   const [page] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), fn()])
   page.setDefaultTimeout(5000)
-  await page.waitForLoadState('domcontentloaded')
   await page.waitForFunction(
     () => document.querySelector('.dv-groupview, .dv-render-overlay'),
     null,
