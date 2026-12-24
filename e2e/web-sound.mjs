@@ -107,7 +107,9 @@ try {
   await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Web sound', fps: 30 }))
 
   const deck = await win.evaluate(([e, u]) => window.api.addWebDeck(e, u, 'Tone'), [eventId, url])
-  const status = () => app.evaluate((_e, id) => globalThis.__pptWeb?.[id]?.status, deck.id)
+  // __pptWeb answers with a promise.
+  const status = () =>
+    app.evaluate(async (_e, id) => (await globalThis.__pptWeb)?.[id]?.status, deck.id)
   for (let i = 0; i < 100 && (await status()) !== 'ready'; i++) {
     await app.evaluate((_e, id) => globalThis.__pptWebFrame(id), deck.id)
     // A quick page can be left on Loading (#207, fixed in its own change): ask it again.
@@ -115,7 +117,11 @@ try {
       await win.evaluate((id) => window.api.reloadWeb(id).catch(() => undefined), deck.id)
     await sleep(200)
   }
-  if ((await status()) !== 'ready') throw new Error('the tone page never became ready')
+  if ((await status()) !== 'ready') {
+    const log = path.join(tmp, 'data', 'web.log')
+    console.log(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : 'no web.log')
+    throw new Error('the tone page never became ready')
+  }
 
   const sessions = () =>
     JSON.parse(
