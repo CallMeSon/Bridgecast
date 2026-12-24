@@ -2346,6 +2346,7 @@ pub fn run() {
             }
             operator::size_like_electron(&main_win)
                 .map_err(|e| format!("failed to size main window: {e}"))?;
+            popout::close_through_page(&main_win);
             let app_for_popouts = app.handle().clone();
             main_win.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {

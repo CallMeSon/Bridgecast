@@ -181,10 +181,11 @@ pub fn on_new_window(
     }
 }
 
-/// The OS closes a pop-out (its X): the opener only learns of it (`window.closed`, which dockview
-/// polls to dock the panel back) when the page closes itself, so ask the page to do that and
-/// destroy the window a moment later.
-fn close_through_page(window: &tauri::WebviewWindow) {
+/// The OS closes the console or a pop-out (its X): WebView2 runs the page's unload handlers
+/// reliably only when the page closes itself, so ask it to and destroy the window a moment later.
+/// The handlers save a layout changed a moment ago, and tell dockview (which polls
+/// `window.closed`) to dock a pop-out's panel back.
+pub(crate) fn close_through_page(window: &tauri::WebviewWindow) {
     let asked = Arc::new(AtomicBool::new(false));
     let win = window.clone();
     window.on_window_event(move |event| {
@@ -193,6 +194,8 @@ fn close_through_page(window: &tauri::WebviewWindow) {
                 return;
             }
             api.prevent_close();
+            // Gone for the operator at once, as in Electron.
+            let _ = win.hide();
             let _ = win.eval("window.close()");
             let win = win.clone();
             std::thread::spawn(move || {
