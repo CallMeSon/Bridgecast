@@ -116,6 +116,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Web sound')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Web sound' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
   const eventId = await win.evaluate(() => window.api.getSession().then((s) => s.eventId))
   await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Web sound', fps: 30 }))
 

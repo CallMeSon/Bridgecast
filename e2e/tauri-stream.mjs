@@ -109,6 +109,8 @@ try {
   await page.fill('[data-testid=new-event-name]', 'Stream')
   await page.press('[data-testid=new-event-name]', 'Enter')
   await page.waitForSelector('.otab')
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await page.waitForFunction(async () => (await window.api.getSession()).eventId)
   const eventId = (await page.evaluate(() => window.api.getSession())).eventId
   await page.setInputFiles('[data-testid=file-input]', picture)
   const decks = () => page.evaluate((e) => window.api.listDecks(e), eventId)

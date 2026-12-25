@@ -425,6 +425,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Journey Show')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Journey Show' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
   const eventId = (await session()).eventId
   check(!!eventId, 'journey: the event is open')
   await verifyStep('journey: a new event starts at STANDBY', { standby: true, tally: 'STANDBY' })

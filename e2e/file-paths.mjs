@@ -83,6 +83,11 @@ try {
     await win.fill('[data-testid=new-event-name]', name)
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+    // The app may still name the last event: wait until the session names this one.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, name)
     return (await win.evaluate(() => window.api.getSession())).eventId
   }
   const eventId = await newEvent('File paths')
@@ -174,6 +179,11 @@ try {
     await win.locator('[data-testid=new-event-list]').waitFor({ timeout: 10_000 })
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: route }).waitFor()
+    // The app may still name the last event: wait until the session names this one.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, route)
     const id = (await win.evaluate(() => window.api.getSession())).eventId
     await imported(route, [deck], id)
   }
