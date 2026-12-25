@@ -151,7 +151,7 @@ for (const backend of backends()) {
   }
   if (error || samples.length < 2) {
     broke = true
-    rows.push([backend, error ?? 'too few samples', '', '', ''])
+    rows.push([backend, error ?? 'too few samples', '', '', '', ''])
     continue
   }
   // The first fifth is warm-up.
@@ -161,19 +161,20 @@ for (const backend of backends()) {
     rows.push([
       backend,
       k,
+      samples[0][k],
       first[k],
       `${last[k]} (peak ${Math.max(...samples.map((s) => s[k]))})`,
       Math.round(slopePerHour(steady.map((s) => ({ seconds: s.seconds, value: s[k] }))))
     ])
   }
   const cpu = (last.cpuSeconds - first.cpuSeconds) / Math.max(1, last.seconds - first.seconds)
-  rows.push([backend, 'processor, share of one core', '', cpu.toFixed(2), ''])
-  rows.push([backend, 'dropped video frames', '', last.dropped, ''])
-  rows.push([backend, 'takes', '', last.takes, ''])
+  rows.push([backend, 'processor, share of one core', '', '', cpu.toFixed(2), ''])
+  rows.push([backend, 'dropped video frames', '', '', last.dropped, ''])
+  rows.push([backend, 'takes', '', '', last.takes, ''])
 }
 const report = [
   `# Long run, ${minutes} min per app, video ${path.basename(video)}`,
-  table(['app', 'measure', 'after warm-up', 'end', 'growth per hour'], rows),
+  table(['app', 'measure', 'start', 'after warm-up', 'end', 'growth per hour'], rows),
   'Growth per hour from a short run is noise: read it only from a long run.'
 ].join('\n\n')
 fs.writeFileSync(path.join(out, 'longrun.md'), `${report}\n`)
