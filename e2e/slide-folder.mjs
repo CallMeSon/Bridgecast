@@ -96,11 +96,10 @@ async function run(env, origin, more) {
 }
 
 await run({}, 'https://bridgecast-slides.example/', async (app, page, reads, window) => {
-  const [popout] = await Promise.all([
-    app.waitForEvent('window'),
-    page.getByRole('button', { name: 'Pop out Info', exact: true }).click()
-  ])
-  await reads('a pop-out', () => popout.evaluate(SHOWN))
+  await page.getByRole('button', { name: 'Pop out Info', exact: true }).click()
+  // By address, not by the next 'window' event: that one can be a page still on about:blank.
+  const popout = () => app.windows().find((w) => w.url().includes('popout.html'))
+  await reads('a pop-out', () => popout()?.evaluate(SHOWN))
   await app.crashWindowRenderer('Bridgecast HDMI')
   await reads('HDMI made again after a crash', window('Bridgecast HDMI'))
 })

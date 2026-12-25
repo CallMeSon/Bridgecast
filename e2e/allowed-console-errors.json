@@ -41,7 +41,7 @@
   },
   {
     "suites": ["smoke.mjs"],
-    "pattern": "^console\\.error: Failed to load resource: the server responded with a status of 404 \\(Not Found\\) \\((?:slide://|https://bridgecast-slides\\.example/)[0-9a-f-]+/003\\.mp4",
+    "pattern": "^console\\.error: Failed to load resource: (?:the server responded with a status of 404 \\(Not Found\\) \\(slide://|net::ERR_FILE_NOT_FOUND \\(https://bridgecast-slides\\.example/)[0-9a-f-]+/003\\.mp4",
     "reason": "e2e/smoke.mjs deletes a video file on purpose to check that the slide shows its poster instead of going black."
   },
   {
@@ -53,6 +53,11 @@
     "suites": ["slide-folder.mjs"],
     "pattern": "^console\\.error: Failed to load resource: net::ERR_\\w+ \\(https://bridgecast-slides\\.example/folder-check\\.txt",
     "reason": "e2e/slide-folder.mjs starts once without the folder mapping, to check that the windows then read over slide://."
+  },
+  {
+    "suites": ["slide-folder.mjs"],
+    "pattern": "^crash: the page crashed: http://tauri\\.localhost/index\\.html#/output$",
+    "reason": "e2e/slide-folder.mjs crashes the HDMI renderer to check that the rebuilt window reads the folder."
   },
   {
     "suites": ["popout.mjs"],
