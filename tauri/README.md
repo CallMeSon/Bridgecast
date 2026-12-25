@@ -19,7 +19,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   current folder upwards: run `cargo` from inside `tauri/`, or set `CARGO_TARGET_DIR`.
 - `crates/program-rs/`: Rust port of `src/shared/program.ts` (made and gated with rust-anything).
 - `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
-  with byte ranges), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
+  with byte ranges; `slide_folder.rs` maps the decks folder into the app's windows so that they
+  read slides, videos and PDFs straight from disk, which is far faster; a window that cannot read
+  the folder keeps `slide://`), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
   sender thread, `libomt` and the NDI runtime through `libloading`, and one parked window whose
   picture is taken with Windows Graphics Capture), `clicker/` (the presentation clicker: the
   supervised `key-bridge.exe` hook with a global-shortcut fallback), `slideshow/` (the native
