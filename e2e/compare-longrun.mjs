@@ -126,6 +126,7 @@ async function run(backend) {
 }
 
 const rows = []
+let broke = false
 for (const backend of backends()) {
   let samples = []
   let error = null
@@ -135,6 +136,7 @@ for (const backend of backends()) {
     error = String(e.message ?? e).split('\n')[0]
   }
   if (error || samples.length < 2) {
+    broke = true
     rows.push([backend, error ?? 'too few samples', '', '', ''])
     continue
   }
@@ -162,4 +164,5 @@ const report = [
 ].join('\n\n')
 fs.writeFileSync(path.join(out, 'longrun.md'), `${report}\n`)
 console.log(`\n${report}\n\nwritten to ${path.join(out, 'longrun.md')}`)
-process.exit(0)
+// A run that stopped must not read as a result.
+process.exit(broke ? 1 : 0)

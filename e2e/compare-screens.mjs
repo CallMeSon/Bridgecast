@@ -173,16 +173,10 @@ async function capture(backend, popouts) {
               caret: 'hide'
             })
           } catch (e) {
-            // The first lines of a Playwright error say what was in the way.
-            const why = stripVTControlCharacters(String(e.message ?? e)).split('\n')
-            failed.push([
-              backend,
-              file,
-              why
-                .filter((l) => !/^\s*$|Call log/.test(l))
-                .slice(0, 3)
-                .join(' ')
-            ])
+            // The first line of a Playwright error, and what was in the way if it says so.
+            const [first, ...rest] = stripVTControlCharacters(String(e.message ?? e)).split('\n')
+            const inTheWay = rest.findLast((l) => l.includes('intercepts pointer events'))
+            failed.push([backend, file, `${first} ${inTheWay?.trim() ?? ''}`])
           }
           try {
             await close()
@@ -216,11 +210,22 @@ async function capture(backend, popouts) {
           await id('view-chip').click()
           await id('view-menu').waitFor()
         })
-        await scene('layout-dialog', async () => {
-          await id('view-chip').click()
-          await id('layout-save-as').click()
-          await id('layout-dialog').waitFor()
-        })
+        // The name dialog sits on top of the View dialog: one Escape closes only the top one.
+        await scene(
+          'layout-dialog',
+          async () => {
+            await id('view-chip').click()
+            await id('layout-save-as').click()
+            await id('layout-dialog').waitFor()
+          },
+          undefined,
+          async () => {
+            await esc()
+            await id('layout-dialog').waitFor({ state: 'hidden' })
+            await esc()
+            await id('view-menu').waitFor({ state: 'hidden' })
+          }
+        )
         await scene('deck-menu', async () => {
           // Sent to the row itself: Playwright's own hover and right click time out on it.
           const row = win.locator('.deck').first()
@@ -231,8 +236,6 @@ async function capture(backend, popouts) {
             clientY: b.y + b.height / 2
           })
           await id('deck-menu').waitFor()
-          // Escape reaches the menu only with the focus inside it.
-          await id('deck-menu').getByRole('menuitem').first().focus()
         })
         const settings = async () => {
           await win.getByRole('button', { name: 'Settings', exact: true }).click()
@@ -365,4 +368,9 @@ const report = [
 fs.writeFileSync(path.join(out, 'screens.md'), `${report}\n`)
 console.log(`${e.size} Electron and ${t.size} Tauri pictures, ${failed.length} not taken`)
 console.log(`report: ${path.join(out, 'screens.md')}`)
-process.exit(0)
+// A picture neither app gave is a fault of this tool; one app alone may be that app.
+const missing = (b) => new Set(failed.filter(([app]) => app === b).map(([, file]) => file))
+const inTauri = missing('tauri')
+const both = [...missing('electron')].filter((file) => inTauri.has(file))
+const empty = backends().some((b) => !pictures(b).size)
+process.exit(both.length || empty ? 1 : 0)

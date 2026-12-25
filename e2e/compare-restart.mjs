@@ -160,11 +160,14 @@ async function electron() {
   }
 }
 
+let broke = false
 for (const backend of backends()) {
   try {
     await (backend === 'tauri' ? tauri() : electron())
   } catch (e) {
+    broke = true
     note(backend, `stopped: ${String(e.message ?? e).split('\n')[0]}`)
   }
 }
-process.exit(0)
+// What an app did is a result; only a test that could not be carried out fails.
+process.exit(broke ? 1 : 0)
