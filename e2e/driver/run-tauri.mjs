@@ -11,7 +11,7 @@
  *   npm run test:e2e:tauri -- --no-build    # reuse the existing Tauri e2e binary
  *   npm run test:e2e:tauri -- --shard=2     # run one of the workflow's parallel groups
  */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -53,7 +53,32 @@ export const SHARDS = [
 /** Suites migrated to e2e/driver/index.mjs, in run order. */
 export const MOVED_SUITES = SHARDS.flat()
 
-function main() {
+/**
+ * Runs one suite, printing as it goes: a suite that hangs until the job is cancelled still leaves
+ * its log.
+ */
+function runSuite(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, {
+      cwd: root,
+      env: { ...process.env, E2E_BACKEND: 'tauri' }
+    })
+    child.stdin.end()
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (text) => {
+      stdout += text
+      process.stdout.write(text)
+    })
+    child.stderr.setEncoding('utf8').on('data', (text) => {
+      stderr += text
+      process.stderr.write(text)
+    })
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+  })
+}
+
+async function main() {
   const rawArgs = process.argv.slice(2)
   const noBuild = rawArgs.includes('--no-build')
   const showWindows = rawArgs.includes('--show-windows')
@@ -97,17 +122,11 @@ function main() {
     const suiteArgs = [file, '--backend=tauri']
     if (showWindows) suiteArgs.push('--show-windows')
     const start = Date.now()
-    const res = spawnSync(process.execPath, suiteArgs, {
-      cwd: root,
-      env: { ...process.env, E2E_BACKEND: 'tauri' },
-      encoding: 'utf8'
-    })
+    const res = await runSuite(suiteArgs)
     const durationSec = ((Date.now() - start) / 1000).toFixed(1)
-    if (res.stdout) process.stdout.write(res.stdout)
-    if (res.stderr) process.stderr.write(res.stderr)
 
-    const okCount = (res.stdout?.match(/^ok - /gm) ?? []).length
-    const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`
+    const okCount = (res.stdout.match(/^ok - /gm) ?? []).length
+    const combined = `${res.stdout}\n${res.stderr}`
     const gapMatch = /TAURI_GAP \[[^\]]+\]:[^\r\n]*/.exec(combined)
     const assertMatch = /Error: ASSERT:[^\r\n]*/.exec(combined)
     const pwMatch = /(?:locator|page)\.\w+:[^\r\n]*/.exec(combined)
@@ -129,14 +148,13 @@ function main() {
     const tag = r.passed ? 'PASS' : 'FAIL'
     console.log(`  [${tag}] e2e/${r.name}.mjs (${r.okCount} ok, ${r.durationSec}s) - ${r.reason}`)
   }
-  if (results.some((r) => !r.passed)) {
-    process.exit(1)
-  }
+  // Not `process.exit`: it can cut off what is still being written to a pipe.
+  if (results.some((r) => !r.passed)) process.exitCode = 1
 }
 
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(here).href
 ) {
-  main()
+  await main()
 }
