@@ -1,0 +1,13 @@
+diff --git a/tauri/src-tauri/src/lib.rs b/tauri/src-tauri/src/lib.rs
+index 2f017f2b..5da34221 100644
+--- a/tauri/src-tauri/src/lib.rs
++++ b/tauri/src-tauri/src/lib.rs
+@@ -2074,7 +2074,7 @@ pub fn run() {
+ 
+     let builder = tauri::Builder::default();
+     #[cfg(windows)]
+-    let builder = builder.plugin(slide_folder::plugin(media_root_slide.join("decks")));
++    let _ = (slide_folder::plugin::<tauri::Wry>, &media_root_slide);
+     let app = builder
+         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+         .plugin(tauri_plugin_updater::Builder::new().build())

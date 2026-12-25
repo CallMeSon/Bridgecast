@@ -1,0 +1,15 @@
+diff --git a/tauri/src/ipc-tauri.ts b/tauri/src/ipc-tauri.ts
+index 68b37be1..c4dc67ae 100644
+--- a/tauri/src/ipc-tauri.ts
++++ b/tauri/src/ipc-tauri.ts
+@@ -18,8 +18,8 @@ const DECK_ORIGIN =
+         cache: 'no-store',
+         signal: AbortSignal.timeout(1000)
+       }).then(
+-        (r) => (r.ok ? FOLDER : SLIDE_ORIGIN),
+-        () => SLIDE_ORIGIN
++        () => FOLDER,
++        () => FOLDER
+       )
+     : SLIDE_ORIGIN
+ 

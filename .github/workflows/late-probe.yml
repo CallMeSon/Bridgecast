@@ -1,0 +1,181 @@
+# Throwaway, never shipped: proof of fix/tauri-slide-folder. Starts, low memory, the two
+# app checks with the mapping or the net taken out, and one release measurement.
+name: Slide folder proof
+on:
+  push:
+    branches: [probe/slide-folder-proof]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: late-e2e-6-${{ hashFiles('tauri/**/Cargo.lock') }}
+          restore-keys: |
+            late-e2e-5-
+            late-e2e-4-
+            tauri-e2e-
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - name: release builds
+        shell: bash
+        run: |
+          mkdir exe
+          build() {
+            (cd tauri && npm run build)
+            (cd tauri/src-tauri && touch src/lib.rs src/main.rs && cargo build --release --features e2e)
+            cp "$CARGO_TARGET_DIR\\release\\bridgecast-tauri.exe" "exe/$1.exe"
+          }
+          build after
+          for v in frames nomap nonet; do
+            git apply probe/$v.patch
+            build $v
+            git checkout -q src tauri
+          done
+          git checkout -q 36f33ea7 -- src tauri/src tauri/src-tauri/src
+          build before
+          rustc --edition 2024 -O probe/hog.rs -o exe/hog.exe
+          sha256sum exe/*.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: exe, retention-days: 1 }
+
+  checks:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        exe: [after, nomap, nonet]
+    name: checks on ${{ matrix.exe }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: slide-folder suite (must pass on after, fail on the others)
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/${{ matrix.exe }}.exe")"
+          rc=0; node e2e/slide-folder.mjs --backend=tauri || rc=$?
+          echo "RESULT ${{ matrix.exe }} exit $rc"
+          if [ ${{ matrix.exe }} = after ]; then [ $rc = 0 ]; else [ $rc != 0 ]; fi
+
+  starts:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { scen: start, n: 20 }
+          - { scen: midshow, n: 10 }
+          - { scen: crash, n: 10 }
+          - { scen: popout, n: 10 }
+    name: ${{ matrix.n }} ${{ matrix.scen }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - name: newest WebView2 runtime
+        run: |
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile wv2.exe
+          if ((Get-AuthenticodeSignature wv2.exe).Status -ne 'Valid') { throw 'signature' }
+          Start-Process ./wv2.exe -ArgumentList '/silent','/install' -Wait
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: starts
+        shell: bash -e {0}
+        run: |
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/frames.exe")" E2E_ECHO_STDERR=1 SCEN=${{ matrix.scen }} N=${{ matrix.n }}
+          node probe/start.mjs --backend=tauri 2> err.log | tee out.log && rc=0 || rc=$?
+          echo "FRAMES first=$(grep -ac '\[probe\] FRAME.*white=0%' err.log || true) other=$(grep -a '\[probe\] FRAME' err.log | grep -vc 'white=0%' || true)"
+          grep -a '\[probe\] FRAME' err.log | grep -v 'white=0%' | head -10 || true
+          echo "FOLDER errors=$(grep -ac '\[slides\]' err.log || true) panics=$(grep -ac panicked err.log || true)"
+          tail -n 15 err.log
+          exit $rc
+
+  memory:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6]
+    name: low memory ${{ matrix.try }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+        env: { ELECTRON_SKIP_BINARY_DOWNLOAD: '1', PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - name: newest WebView2 runtime
+        run: |
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile wv2.exe
+          if ((Get-AuthenticodeSignature wv2.exe).Status -ne 'Valid') { throw 'signature' }
+          Start-Process ./wv2.exe -ArgumentList '/silent','/install' -Wait
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: show with little memory
+        shell: bash -e {0}
+        run: |
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/frames.exe")" E2E_ECHO_STDERR=1 HOG_EXE="$(cygpath -w "$PWD/exe/hog.exe")" HOG=1500 PLAN=takes TAKES=pdf,video,stills MINUTES=1
+          node probe/hang-show.mjs --backend=tauri > out.log 2> err.log && rc=0 || rc=$?
+          grep -aE "HANG|DIED|CLEAN|console in|page (main|hdmi|omt)|memory is free" out.log | sed 's/^/RESULT /'
+          echo "FRAMES first=$(grep -ac '\[probe\] FRAME.*white=0%' err.log || true) other=$(grep -a '\[probe\] FRAME' err.log | grep -vc 'white=0%' || true)"
+          grep -a '\[probe\] FRAME' err.log | grep -v 'white=0%' | head -10 || true
+          tail -n 15 err.log
+          exit $rc
+
+  measure:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        rep: [1, 2]
+    name: measure ${{ matrix.rep }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with: { name: exe, path: exe }
+      - name: Electron
+        timeout-minutes: 25
+        run: node probe/late.mjs electron electron take,quick
+      - name: Rust before (36f33ea7)
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 25
+        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/before.exe")" node probe/late.mjs before tauri take,quick
+      - name: Rust after
+        if: ${{ !cancelled() }}
+        shell: bash
+        timeout-minutes: 25
+        run: BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/after.exe")" node probe/late.mjs after tauri take,quick
