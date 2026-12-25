@@ -52,8 +52,11 @@ const slide = async (_url: string, init: RequestInit): Promise<Response> => {
   const range = `bytes ${at}-${at + bytes.length - 1}/${pdf.length}`
   return new Response(bytes, { status: 206, headers: { 'Content-Range': range } })
 }
-const isRest = (init: RequestInit): boolean =>
-  /^bytes=[1-9]\d*-$/.test(new Headers(init.headers).get('range')!)
+/** An ask of the background read: the next full 2 MB part, not one a page wants. */
+const isRest = (init: RequestInit): boolean => {
+  const [, at, end] = /^bytes=(\d+)-(\d+)$/.exec(new Headers(init.headers).get('range') ?? '') ?? []
+  return +at > 0 && +end - +at + 1 === 2 * 1024 * 1024
+}
 const fetched = vi.fn(slide)
 beforeEach(() => {
   fetched.mockReset().mockImplementation(slide)
@@ -89,6 +92,22 @@ it('once the file is read, a page asks for nothing more', async () => {
   const asked = fetched.mock.calls.length
   expect(await textOf(e, 6)).toBe('Page 6')
   expect(fetched).toHaveBeenCalledTimes(asked)
+  releasePdf(e)
+})
+
+// The mapped decks folder shows the page no Content-Range and answers an open range with the file.
+it('every ask has an end, and the size is found without Content-Range', async () => {
+  fetched.mockImplementation(async (url, init) => {
+    if (init.method === 'HEAD')
+      return new Response(null, { headers: { 'Content-Length': String(pdf.length) } })
+    return new Response(await (await slide(url, init)).arrayBuffer(), { status: 206 })
+  })
+  const e = acquirePdf('https://bridgecast-slides.example/f/source.pdf')
+  for (let page = 1; page <= PAGES; page++) expect(await textOf(e, page)).toBe(`Page ${page}`)
+  const asked = fetched.mock.calls
+    .filter(([, init]) => init.method !== 'HEAD')
+    .map(([, init]) => new Headers(init.headers).get('range'))
+  expect(asked.filter((range) => !/^bytes=\d+-\d+$/.test(range!))).toEqual([])
   releasePdf(e)
 })
 

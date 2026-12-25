@@ -28,8 +28,10 @@ const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-frames-'))
 const W = 1920
 const H = 1080
 const HDMI_TITLE = 'Bridgecast HDMI'
-const SLIDE_SCHEME =
-  getBackend() === 'tauri' && process.platform === 'win32' ? 'http://slide.localhost/' : 'slide://'
+const TAURI_WINDOWS = getBackend() === 'tauri' && process.platform === 'win32'
+const SLIDE_SCHEME = TAURI_WINDOWS ? 'http://slide.localhost/' : 'slide://'
+// Deck files: the Tauri app reads them from the decks folder itself.
+const DECK_FILES = TAURI_WINDOWS ? 'https://bridgecast-slides.example/' : 'slide://'
 
 const launchOptions = {
   env: {
@@ -430,12 +432,12 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     )
     const programSrc = await win.locator('.screen img').getAttribute('src')
     check(
-      programSrc === `${SLIDE_SCHEME}${deckId}/${t1[0].file}` &&
+      programSrc === `${DECK_FILES}${deckId}/${t1[0].file}` &&
         (await tally.textContent()) === 'LIVE',
       `Program shows the same image as the live thumbnail (${programSrc})`
     )
     // The card swaps layers: wait until its top (last) image is the expected one.
-    const wantNext = `${SLIDE_SCHEME}${deckId}/${t1[1].file}`
+    const wantNext = `${DECK_FILES}${deckId}/${t1[1].file}`
     await win.waitForFunction(
       (src) => [...document.querySelectorAll('.next-card img')].pop()?.getAttribute('src') === src,
       wantNext
