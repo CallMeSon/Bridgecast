@@ -95,11 +95,7 @@ jobs:
           while ((Get-Date) -lt $end -and $fail -lt 1) {
             $i++
             "##### iteration $i"
-            Remove-Item "$env:TEMP\bc-helper.log" -ErrorAction SilentlyContinue
             node e2e/web-sound.mjs --backend=tauri
-            $code = $LASTEXITCODE
-            "restarts $(@(Select-String -Path "$env:TEMP\bc-helper.log" -Pattern 'app restart' -ErrorAction SilentlyContinue).Count)"
-            $global:LASTEXITCODE = $code
             if ($LASTEXITCODE -ne 0) { "##### FAILED iteration $i code $LASTEXITCODE"; $fail++ }
           }
           "##### $fail of $i failed"
