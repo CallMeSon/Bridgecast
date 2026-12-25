@@ -1,10 +1,10 @@
-# Proposal: the Tauri screen tests on GitHub. ci.yml runs only the Electron app, so a fault in the
-# Tauri app reaches the branch without any check.
-# `run-tauri.mjs` builds the e2e binary and runs every suite moved onto e2e/driver/, then prints one
-# pass or fail line per suite. Fakes stand in for PowerPoint, OMT, NDI, the web helper and displays.
-# The push trigger is for trying this on its own branch. Before it gates anything, the owner picks
-# the trigger (suggested: pull_request with the same paths).
-name: Tauri screens
+# Electron against Tauri, measured on the same commit: e2e/compare-*.mjs, one job per tool, each with
+# its report as an artifact. tauri.yml runs the Tauri suites. A tool that could not do its work
+# turns its job red; a difference between the apps does not.
+# Fakes stand in for PowerPoint, OMT, NDI and the displays. The runner has no GPU or sound device.
+# The push trigger is for its own branch. A commit message with [long] runs the long run for 60
+# minutes per app instead of one.
+name: Tauri compare
 
 on:
   push:
@@ -17,98 +17,16 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tauri-screens-${{ github.ref }}
+  group: tauri-compare-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  tauri-screens:
-    runs-on: windows-latest
-    timeout-minutes: 120
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target-e2e
-          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
-      - name: ffmpeg (the soak, journey and media suites need it)
-        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
-      - run: npm ci
-      - run: npm ci
-        working-directory: tauri
-      - name: Tauri screen tests
-        # About 20 minutes when nothing hangs; a hung suite must not take the steps below with it.
-        timeout-minutes: 40
-        run: npm run test:e2e:tauri
-      # The side-by-side tools: Electron and Tauri pictures and numbers from the same
-      # commit, kept as an artifact. They report differences; they do not fail the job.
-      - name: Build the Electron app
-        if: ${{ !cancelled() }}
-        run: npm run build
-      # The control: a suite that also fails on Electron here says nothing about Tauri.
-      - name: The same suites on Electron (control)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        shell: bash
-        # The runner has no PowerPoint; only journey-show reads this.
-        env:
-          JOURNEY_FAKE_PPT: '1'
-        run: |
-          failed=0
-          for s in settings network popout dock layouts layout journey-show mixer; do
-            node e2e/$s.mjs || { echo "CONTROL FAIL $s"; failed=1; }
-          done
-          exit $failed
-      # A copy no other run uses, so an app that restarts itself is told apart and ended.
-      - name: Copy the Tauri e2e binary
-        if: ${{ !cancelled() }}
-        run: |
-          Copy-Item "$env:CARGO_TARGET_DIR\debug\bridgecast-tauri.exe" "$env:RUNNER_TEMP\bridgecast-tauri.exe"
-          "BRIDGECAST_TAURI_BIN=$env:RUNNER_TEMP\bridgecast-tauri.exe" >> $env:GITHUB_ENV
-      - name: Compare screens
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node e2e/compare-screens.mjs --out=compare-out/screens
-      - name: Compare the same show (fixtures)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node e2e/compare-show.mjs --fixtures --out=compare-out/show
-      - name: Compare a one minute run
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node e2e/compare-longrun.mjs --out=compare-out/long
-      - name: Compare key to picture and label to picture (fixtures)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node e2e/compare-latency.mjs --fixtures --out=compare-out/latency
-      - name: Kill the browser process under a live slide
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node e2e/compare-restart.mjs --out=compare-out/restart
-      # A short walk with the small fixtures: it checks the tool, not the apps' memory.
-      - name: Memory tool, short (debug Tauri build)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: node e2e/compare-memory.mjs --fixtures --canvas=1920x1080 --passes=4 --opens=3 --rest=5 --out=compare-out/memory
-      - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
-        with:
-          name: compare
-          path: compare-out
-
-  # A release build the test driver can attach to, for memory numbers on a real PC. Never shipped:
-  # the e2e feature adds a local control server.
-  release-e2e-binary:
+  # Electron, and a release build of Tauri that the test driver can attach to (the e2e feature adds
+  # a local control server, so it is never shipped).
+  build:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -129,10 +47,56 @@ jobs:
       - run: npm ci
         working-directory: tauri
       - run: npm run build
+      # The Rust build embeds the built frontend.
+      - run: npm run build
         working-directory: tauri
       - run: cargo build --release --features e2e
         working-directory: tauri/src-tauri
       - uses: actions/upload-artifact@v4
         with:
-          name: tauri-release-e2e
-          path: target-release/release/bridgecast-tauri.exe
+          name: apps
+          retention-days: 7
+          path: |
+            out
+            target-release/release/bridgecast-tauri.exe
+
+  compare:
+    needs: build
+    name: ${{ matrix.tool }}
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: screens }
+          - { tool: show, args: --fixtures }
+          - { tool: latency, args: --fixtures }
+          - { tool: restart }
+          - { tool: memory, args: --fixtures }
+          - { tool: longrun }
+    env:
+      BRIDGECAST_TAURI_BIN: ${{ github.workspace }}\target-release\release\bridgecast-tauri.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+          path: .
+      - name: ffmpeg
+        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - run: npm ci
+      - name: Compare
+        env:
+          LONG: ${{ matrix.tool == 'longrun' && contains(github.event.head_commit.message, '[long]') && '--minutes=60' || '' }}
+        shell: bash
+        run: node e2e/compare-${{ matrix.tool }}.mjs ${{ matrix.args }} $LONG --out=compare-out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: compare-${{ matrix.tool }}
+          path: compare-out
