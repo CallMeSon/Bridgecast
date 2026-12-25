@@ -133,7 +133,8 @@ namespace WebBridge
 
         async Task Execute(Req r)
         {
-            bool isLong = r.Cmd == "open" || r.Cmd == "signOut";
+            // setLevel waits for the browser to take a script: seconds on a cold start, not a hang.
+            bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
             Interlocked.Exchange(ref busyState, ((Clock.ElapsedMilliseconds + 1) << 1) | (isLong ? 1L : 0L));
             try
             {
