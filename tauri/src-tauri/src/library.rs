@@ -126,8 +126,12 @@ pub fn write_thumbnail(src: &Path, dest: &Path) -> Result<(), String> {
         img
     };
     let rgb = small.to_rgb8();
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    // Only the `thumbs` folder itself: a late thumbnail must not bring back a deleted deck.
+    if let Some(parent) = dest.parent()
+        && let Err(e) = fs::create_dir(parent)
+        && e.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(e.to_string());
     }
     let tmp = dest.with_file_name(format!(
         "{}.{}.tmp",
@@ -1452,7 +1456,13 @@ impl Library {
         self.save_events().is_ok()
     }
 
-    pub fn remove_deck(&mut self, event_id: &str, deck_id: &str) -> Result<(), String> {
+    /// The outer error means nothing changed. The inner one comes after the event is saved: the
+    /// deck is out of it, but its folder is still on disk.
+    pub fn remove_deck(
+        &mut self,
+        event_id: &str,
+        deck_id: &str,
+    ) -> Result<Result<(), String>, String> {
         let idx = self.find_event_idx(event_id)?;
         let pos = self.events[idx]
             .get("deckIds")
@@ -1483,10 +1493,13 @@ impl Library {
             return Err(e);
         }
         self.deck_cache.remove(deck_id);
-        if let Ok(dir) = self.deck_dir(deck_id) {
-            let _ = fs::remove_dir_all(dir);
-        }
-        Ok(())
+        let folder = match self.deck_dir(deck_id).map(fs::remove_dir_all) {
+            Ok(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(format!(
+                "The deck was removed, but its files could not be deleted. Close any program that has them open. ({e})"
+            )),
+            _ => Ok(()),
+        };
+        Ok(folder)
     }
 
     pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<Value, String> {
@@ -2028,6 +2041,49 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_deck_folder_that_cannot_be_deleted_is_reported() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("bc-lib-held-{}", Uuid::new_v4()));
+        let mut lib = Library::new(dir.clone()).unwrap();
+        let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
+        let ev_id = ev["id"].as_str().unwrap().to_string();
+        let deck = lib
+            .add_rendered_deck(&ev_id, "Intro", "pdf", 16, 9, vec![vec![1]], None, &[], None)
+            .unwrap();
+        let deck_id = deck["id"].as_str().unwrap().to_string();
+        // A file of the test's own: the thumbnail thread may have a slide open.
+        let file = dir.join("decks").join(&deck_id).join("held");
+        fs::write(&file, b"x").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+
+        let folder = lib.remove_deck(&ev_id, &deck_id).unwrap();
+
+        assert!(folder.unwrap_err().starts_with("The deck was removed, but"));
+        assert_eq!(lib.list_events()[0]["deckIds"], json!([]));
+        drop(held);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_late_thumbnail_does_not_bring_back_a_deleted_deck() {
+        let dir = std::env::temp_dir().join(format!("bc-lib-late-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("001.png");
+        image::RgbImage::new(16, 9).save(&src).unwrap();
+        let deck = dir.join("deck");
+
+        assert!(write_thumbnail(&src, &deck.join("thumbs").join("001.jpg")).is_err());
+
+        assert!(!deck.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn empty_folder_starts_with_zero_events() {

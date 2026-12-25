@@ -675,13 +675,13 @@ fn decks_remove(
     deck_id: String,
 ) -> Result<(), String> {
     let mut guard = lock_state(&st)?;
-    guard.lib.remove_deck(&event_id, &deck_id)?;
+    let folder = guard.lib.remove_deck(&event_id, &deck_id)?;
     if let Some(editor) = &guard.editor {
         editor.forget(&deck_id);
     }
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-    Ok(())
+    folder
 }
 
 fn deck_editor(st: &State<'_, ManagedState>) -> Result<Arc<slideshow::editor::DeckEditor>, String> {
