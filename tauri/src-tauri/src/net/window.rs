@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 
@@ -72,10 +72,10 @@ impl TauriNetWindow {
         fps: u32,
     ) -> Result<Self, String> {
         let label = label_for(seq);
-        let win = crate::window_setup::set_up(WebviewWindowBuilder::new(
+        let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
             app,
             &label,
-            WebviewUrl::App("index.html#/output?role=omt".into()),
+            crate::window_setup::blank(),
         ))
         .title("Bridgecast OMT")
         .inner_size(f64::from(size.width), f64::from(size.height))
@@ -85,9 +85,9 @@ impl TauriNetWindow {
         .focused(false)
         .focusable(false)
         .skip_taskbar(true)
-        .visible(false)
-        .build()
-        .map_err(|e| format!("could not create the network window: {e}"))?;
+        .visible(false);
+        let win = crate::window_setup::open_page(builder, "index.html#/output?role=omt")
+            .map_err(|e| format!("could not create the network window: {e}"))?;
         // Physical pixels: the picture must be exactly the Canvas size at any display scale.
         let _ = win.set_size(PhysicalSize::new(size.width, size.height));
         crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK))?;

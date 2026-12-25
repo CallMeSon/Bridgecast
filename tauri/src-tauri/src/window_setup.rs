@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, Runtime, WebviewWindowBuilder};
+use tauri::{Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// WebView2 takes one argument list per profile, so every window gets this one. It replaces wry's
 /// own list, repeated here (the first two entries), and adds what keeps a minimised or covered
@@ -56,6 +56,24 @@ pub fn set_up<'a, R: Runtime, M: Manager<R>>(
         Some(dir) => builder.data_directory(dir.clone()),
         None => builder,
     }
+}
+
+/// What a window that shows the deck files is built on; [`open_page`] then takes it to its page.
+pub fn blank() -> WebviewUrl {
+    WebviewUrl::External("about:blank".parse().expect("about:blank"))
+}
+
+/// Builds a window made on [`blank`] and takes it to `page` of the app. The folder mapping
+/// (`slide_folder.rs`) is queued while the window is built, so it is set before this navigation.
+/// A window built on its page can load it first, and a mapping set later does not reach it.
+pub fn open_page<R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'_, R, M>,
+    page: &str,
+) -> tauri::Result<WebviewWindow<R>> {
+    let window = builder.build()?;
+    let url = format!("{}/{page}", crate::permissions::app_origin());
+    window.navigate(url.parse().expect("app page"))?;
+    Ok(window)
 }
 
 #[cfg(test)]

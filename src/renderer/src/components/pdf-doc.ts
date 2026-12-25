@@ -45,18 +45,29 @@ const entries = new Map<string, PdfEntry>()
  * once, the rest in the background.
  */
 async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFDataRangeTransport> {
-  const read = async (range: string): Promise<{ bytes: Uint8Array; total: number }> => {
-    const res = await fetch(url, { headers: { Range: `bytes=${range}` }, signal })
+  const PART = 2 * 1024 * 1024
+  const ask = async (init: RequestInit): Promise<Response> => {
+    const res = await fetch(url, { ...init, signal })
     if (!res.ok) throw new Error(`The PDF could not be read (${res.status})`)
-    const total = Number(res.headers.get('Content-Range')!.split('/')[1])
-    return { bytes: new Uint8Array(await res.arrayBuffer()), total }
+    return res
   }
-  const { bytes: first, total } = await read('0-')
+  // Every ask has an end: the mapped decks folder answers an open one with the whole file.
+  const get = (from: number, end = Infinity): Promise<Response> =>
+    ask({ headers: { Range: `bytes=${from}-${Math.min(end, from + PART - 1)}` } })
+  const read = async (from: number, end?: number): Promise<Uint8Array> =>
+    new Uint8Array(await (await get(from, end)).arrayBuffer())
+  const head = await get(0)
+  const first = new Uint8Array(await head.arrayBuffer())
+  // The mapped folder does not show the page Content-Range, so there the size takes a HEAD.
+  const total = Number(
+    head.headers.get('Content-Range')?.split('/')[1] ??
+      (await ask({ method: 'HEAD' })).headers.get('Content-Length')
+  )
   const source = new pdfjs.PDFDataRangeTransport(total, first)
   const readNeeded = async (begin: number, end: number): Promise<void> => {
     const part = new Uint8Array(end - begin)
     for (let at = 0; at < part.length;) {
-      const { bytes } = await read(`${begin + at}-${end - 1}`)
+      const bytes = await read(begin + at, end - 1)
       part.set(bytes, at)
       at += bytes.length
     }
@@ -64,7 +75,7 @@ async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFD
   }
   const readRest = async (at: number): Promise<void> => {
     while (at < total) {
-      const { bytes } = await read(`${at}-`)
+      const bytes = await read(at)
       at += bytes.length
       source.onDataProgressiveRead(bytes)
     }

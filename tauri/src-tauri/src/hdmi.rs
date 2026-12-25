@@ -5,8 +5,8 @@ use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
 const QUIET_GAP: i64 = 400;
@@ -631,7 +631,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
                 app,
                 label,
-                WebviewUrl::App("index.html#/output".into()),
+                crate::window_setup::blank(),
             ))
             .title("Bridgecast HDMI")
             .inner_size(bounds.width as f64, bounds.height as f64)
@@ -643,7 +643,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             .skip_taskbar(true)
             .visible(false);
 
-            if let Ok(win) = builder.build()
+            if let Ok(win) = crate::window_setup::open_page(builder, "index.html#/output")
                 && crate::park::show_off_screen(&win, LogicalPosition::new(PARK_X, PARK_Y)).is_ok()
             {
                 #[cfg(windows)]

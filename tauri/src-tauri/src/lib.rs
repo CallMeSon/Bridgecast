@@ -24,6 +24,8 @@ mod protocol;
 #[cfg(windows)]
 mod renderer_watch;
 mod settings;
+#[cfg(windows)]
+mod slide_folder;
 mod slideshow;
 #[cfg(windows)]
 mod startup;
@@ -2070,7 +2072,10 @@ pub fn run() {
     window_setup::set_data_root(&data_root);
     let data_root_setup = data_root;
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(slide_folder::plugin(media_root_slide.join("decks")));
+    let app = builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ManagedState(shared_state))

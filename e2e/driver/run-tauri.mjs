@@ -45,7 +45,8 @@ export const SHARDS = [
     'tauri-stream',
     'tauri-busy',
     'tauri-capture-error',
-    'tauri-copy'
+    'tauri-copy',
+    'slide-folder'
   ]
 ]
 
