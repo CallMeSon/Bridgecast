@@ -317,7 +317,10 @@ impl PageEngine for BridgeEngine {
                 "y": o.y,
                 "profile": o.profile,
                 "zoom": o.zoom,
-                "live": o.live
+                "live": o.live,
+                // Never heard before the host has said what it may sound like (`set_muted`).
+                "muted": true,
+                "level": o.level
             }),
             OPEN_TIMEOUT,
         )?;
@@ -398,6 +401,10 @@ impl PageEngine for BridgeEngine {
 
     fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String> {
         self.call("setMuted", deck_id, json!({ "muted": muted }))
+    }
+
+    fn set_level(&self, deck_id: &str, level: f64) -> Result<(), String> {
+        self.call("setLevel", deck_id, json!({ "level": level }))
     }
 
     fn set_live(&self, deck_id: &str, live: bool) {
@@ -560,6 +567,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             live: false,
             x: -6000,
             y: 0,
+            level: 0.5,
         }
     }
 
@@ -588,6 +596,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         assert_eq!(open["profile"], "default");
         assert_eq!(open["zoom"], 1.25);
         assert_eq!(open["live"], false);
+        assert_eq!(open["muted"], true, "a page is never heard before the host says so");
+        assert_eq!(open["level"], 0.5);
         r.engine.shutdown();
     }
 
@@ -597,6 +607,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         r.engine.open("d1", &opts()).unwrap();
         r.engine.navigate("d1", "https://b.example/").unwrap();
         r.engine.set_muted("d1", true).unwrap();
+        r.engine.set_level("d1", 0.25).unwrap();
         r.engine.set_zoom("d1", 2.0).unwrap();
         r.engine.resize("d1", 1280, 720).unwrap();
         assert_eq!(r.engine.snapshot("d1").unwrap().as_deref(), Some("AAAA"));
@@ -610,6 +621,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         assert_eq!(find("navigate")["url"], "https://b.example/");
         assert_eq!(find("navigate")["deckId"], "d1");
         assert_eq!(find("setMuted")["muted"], true);
+        assert_eq!(find("setLevel")["level"], 0.25);
+        assert_eq!(find("setLevel")["deckId"], "d1");
         assert_eq!(find("setZoom")["zoom"], 2.0);
         assert_eq!(find("resize")["height"], 720);
         r.engine.shutdown();

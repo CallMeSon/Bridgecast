@@ -20,6 +20,7 @@ type BridgeCmd =
   | 'resize'
   | 'input'
   | 'setMuted'
+  | 'setLevel'
   | 'setLive'
   | 'stop'
   | 'snapshot' // web-bridge: a PNG of the page (base64), no window frame

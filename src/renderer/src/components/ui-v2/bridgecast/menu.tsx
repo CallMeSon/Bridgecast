@@ -6,14 +6,20 @@ import {
   useState,
   useLayoutEffect,
   type FC,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type RefObject
 } from 'react'
+import { MenuItem as AriaMenuItem } from 'react-aria-components'
+import { cn } from '../../../lib/cn'
 import { useCloseOnWindowEvents, useCloseOnWindowLeave, usePortalContainer } from '../../ui/portal'
+import { SWITCH_THUMB, SWITCH_TRACK } from '../../ui/switch'
+import { SEGMENT } from '../../ui/toggle'
 import { Dropdown } from '../base/dropdown/dropdown'
 import { DropdownDestructiveItem } from '../dropdown-destructive-item'
 import { AnchoredPopover } from './anchored'
+import { menuStep } from './menu-step'
 
 export interface MenuShellProps {
   at?: { x: number; y: number }
@@ -27,6 +33,8 @@ export interface MenuShellProps {
   returnTo?: (doc: Document) => HTMLElement | null
   /** Set while the box asks a question: it is then an `alertdialog` with its own name and id. */
   question?: { 'aria-label': string; 'data-testid': string }
+  /** For a menu with rows of side-by-side choices beside a label. */
+  wide?: boolean
   children: ReactNode
 }
 
@@ -60,6 +68,7 @@ export function MenuShell({
   onClose,
   returnTo,
   question,
+  wide,
   children
 }: MenuShellProps): ReactElement {
   const container = usePortalContainer()
@@ -133,7 +142,7 @@ export function MenuShell({
       placement={at ? 'bottom start' : 'bottom end'}
       dismiss
       onClose={onClose}
-      className="w-62 rounded-lg"
+      className={cn(wide ? 'w-68' : 'w-62', 'rounded-lg')}
     >
       <div
         ref={box}
@@ -164,16 +173,36 @@ export function MenuList({
 }): ReactElement {
   const byKeyboard = useContext(ByKeyboard)
   return (
-    <Dropdown.Menu
-      {...name}
-      {...BOX}
-      className="min-h-0"
-      autoFocus={byKeyboard ? 'first' : true}
-      onClose={onClose}
-    >
-      {children}
-    </Dropdown.Menu>
+    <div className="contents" onKeyDownCapture={stepRows}>
+      <Dropdown.Menu
+        {...name}
+        {...BOX}
+        className="min-h-0"
+        autoFocus={byKeyboard ? 'first' : true}
+        onClose={onClose}
+      >
+        {children}
+      </Dropdown.Menu>
+    </div>
   )
+}
+
+/** Arrow keys over rows of side-by-side items. Moving only moves the focus: nothing is chosen. */
+function stepRows(e: KeyboardEvent<HTMLDivElement>): void {
+  const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^=menuitem]')]
+  const to = menuStep(
+    items.map((el) => ({
+      row: el.querySelector('[data-row]')?.getAttribute('data-row') ?? null,
+      checked: el.getAttribute('aria-checked') === 'true',
+      disabled: el.getAttribute('aria-disabled') === 'true'
+    })),
+    items.indexOf(e.target as HTMLElement),
+    e.key
+  )
+  if (to === null) return
+  e.preventDefault()
+  e.stopPropagation()
+  items[to].focus()
 }
 
 export interface MenuItemProps {
@@ -217,25 +246,16 @@ export function MenuItem({
 export interface MenuChoice {
   value: string
   label: string
-  title?: string
-  disabled?: boolean
-  /** Extra attributes of the row (`data-layout`, `data-panel`). */
-  data?: Record<`data-${string}`, string>
 }
 
-/**
- * A named group of choices: one chosen (radio items) or any number (checkbox items). A press
- * closes the menu.
- */
+/** A named group of choices, one chosen (radio items). A press closes the menu. */
 export function MenuChoices({
   heading,
-  mode = 'single',
   chosen,
   choices,
   onChoose
 }: {
   heading: string
-  mode?: 'single' | 'multiple'
   chosen: readonly string[]
   choices: readonly MenuChoice[]
   onChoose(value: string): void
@@ -243,7 +263,7 @@ export function MenuChoices({
   return (
     <Dropdown.Section
       aria-label={heading}
-      selectionMode={mode}
+      selectionMode="single"
       selectedKeys={chosen.map((v) => `${heading}:${v}`)}
     >
       <Dropdown.SectionHeader
@@ -259,13 +279,157 @@ export function MenuChoices({
           id={`${heading}:${c.value}`}
           label={c.label}
           textValue={c.label}
-          className={c.disabled ? OFF : undefined}
-          shouldCloseOnSelect={!c.disabled}
-          onAction={c.disabled ? nothing : () => onChoose(c.value)}
-          {...({ ref: marks(c.title, c.disabled) } as object)}
-          {...c.data}
+          onAction={() => onChoose(c.value)}
+          // Without it React Aria keeps a menu of choices open on Space.
+          shouldCloseOnSelect
         />
       ))}
+    </Dropdown.Section>
+  )
+}
+
+const ROW = 'flex items-center px-4 py-1'
+/** The `border-0 bg-transparent p-0` undo the console's global `header` bar styles. */
+const ROW_LABEL =
+  'block min-h-0 min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-semibold text-secondary'
+/** One piece of the segmented track: the items are siblings, so each draws its part of it. */
+const PIECE =
+  'cursor-pointer border-y border-border-secondary bg-bg-tertiary py-0.5 pr-0.5 outline-hidden first-of-type:rounded-l-md first-of-type:border-l first-of-type:pl-0.5 last-of-type:rounded-r-md last-of-type:border-r dark:bg-bg-primary'
+const RING = 'outline-2 -outline-offset-2 outline-focus-ring outline-solid'
+
+/** A label with a segmented choice beside it, one radio item per segment. */
+export function MenuSegments({
+  label,
+  chosen,
+  choices,
+  onChoose
+}: {
+  label: string
+  chosen: string
+  /** `name`: the accessible name when the shown label is shortened. */
+  choices: readonly { value: string; label: string; name?: string; title?: string }[]
+  onChoose(value: string): void
+}): ReactElement {
+  return (
+    <Dropdown.Section
+      aria-label={label}
+      selectionMode="single"
+      selectedKeys={[`${label}:${chosen}`]}
+      className={ROW}
+    >
+      <Dropdown.SectionHeader aria-hidden="true" className={ROW_LABEL}>
+        {label}
+      </Dropdown.SectionHeader>
+      {choices.map((c) => (
+        <AriaMenuItem
+          key={c.value}
+          id={`${label}:${c.value}`}
+          textValue={c.name ?? c.label}
+          aria-label={c.name ?? c.label}
+          className={PIECE}
+          onAction={() => onChoose(c.value)}
+          {...({ ref: marks(c.title) } as object)}
+        >
+          {({ isSelected, isFocusVisible }) => (
+            <span
+              data-row={label}
+              data-checked={isSelected || undefined}
+              className={cn(SEGMENT, 'px-2 text-xs', isFocusVisible && RING)}
+            >
+              {c.label}
+            </span>
+          )}
+        </AriaMenuItem>
+      ))}
+    </Dropdown.Section>
+  )
+}
+
+/** A label with small icon buttons beside it, each a menu item of its own. */
+export function MenuButtons({
+  label,
+  buttons
+}: {
+  label: string
+  buttons: readonly {
+    label: string
+    icon: FC<{ className?: string }>
+    title: string
+    disabled?: boolean
+    onAction(): void
+  }[]
+}): ReactElement {
+  return (
+    <Dropdown.Section aria-label={label} className={cn(ROW, 'gap-1')}>
+      <Dropdown.SectionHeader aria-hidden="true" className={ROW_LABEL}>
+        {label}
+      </Dropdown.SectionHeader>
+      {buttons.map(({ icon: Icon, ...b }) => (
+        <AriaMenuItem
+          key={b.label}
+          id={b.label}
+          textValue={b.label}
+          aria-label={b.label}
+          className={cn('rounded-md outline-hidden', b.disabled ? OFF : 'cursor-pointer')}
+          onAction={b.disabled ? nothing : b.onAction}
+          shouldCloseOnSelect={!b.disabled}
+          {...({ ref: marks(b.title, b.disabled) } as object)}
+        >
+          {({ isFocused, isFocusVisible }) => (
+            <span
+              data-row={label}
+              className={cn(
+                'flex size-7 items-center justify-center rounded-md border border-border-secondary text-fg-quaternary',
+                isFocused && 'bg-primary_hover',
+                isFocusVisible && RING
+              )}
+            >
+              <Icon className="size-4 stroke-2" />
+            </span>
+          )}
+        </AriaMenuItem>
+      ))}
+    </Dropdown.Section>
+  )
+}
+
+/** One row that is a checkbox item, drawn as a switch. */
+export function MenuSwitch({
+  label,
+  on,
+  title,
+  onToggle
+}: {
+  label: string
+  on: boolean
+  title?: string
+  onToggle(): void
+}): ReactElement {
+  const state = on ? { 'data-checked': true } : { 'data-unchecked': true }
+  return (
+    <Dropdown.Section aria-label={label} selectionMode="multiple" selectedKeys={on ? [label] : []}>
+      <AriaMenuItem
+        id={label}
+        textValue={label}
+        className="cursor-pointer px-1.5 py-px outline-hidden"
+        onAction={onToggle}
+        {...({ ref: marks(title) } as object)}
+      >
+        {({ isFocused, isFocusVisible }) => (
+          <span
+            className={cn(
+              'flex items-center rounded-md px-2.5 py-2',
+              isFocused && 'bg-primary_hover',
+              isFocusVisible && RING
+            )}
+          >
+            <span className={ROW_LABEL}>{label}</span>
+            <span aria-hidden="true" data-size="default" {...state} className={SWITCH_TRACK}>
+              <span {...state} className={SWITCH_THUMB} />
+            </span>
+          </span>
+        )}
+      </AriaMenuItem>
     </Dropdown.Section>
   )
 }

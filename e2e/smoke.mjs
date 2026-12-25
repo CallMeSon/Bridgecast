@@ -28,8 +28,10 @@ const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-frames-'))
 const W = 1920
 const H = 1080
 const HDMI_TITLE = 'Bridgecast HDMI'
-const SLIDE_SCHEME =
-  getBackend() === 'tauri' && process.platform === 'win32' ? 'http://slide.localhost/' : 'slide://'
+const TAURI_WINDOWS = getBackend() === 'tauri' && process.platform === 'win32'
+const SLIDE_SCHEME = TAURI_WINDOWS ? 'http://slide.localhost/' : 'slide://'
+// Deck files: the Tauri app reads them from the decks folder itself.
+const DECK_FILES = TAURI_WINDOWS ? 'https://bridgecast-slides.example/' : 'slide://'
 
 const launchOptions = {
   env: {
@@ -44,7 +46,7 @@ await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
 // Program frames of the HDMI window, sampled from its own compositor.
-const { dumpFrame, waitFrame } = frameTools({
+const { dumpFrame, waitFrame, framesDuring } = frameTools({
   app,
   title: HDMI_TITLE,
   width: W,
@@ -430,12 +432,12 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     )
     const programSrc = await win.locator('.screen img').getAttribute('src')
     check(
-      programSrc === `${SLIDE_SCHEME}${deckId}/${t1[0].file}` &&
+      programSrc === `${DECK_FILES}${deckId}/${t1[0].file}` &&
         (await tally.textContent()) === 'LIVE',
       `Program shows the same image as the live thumbnail (${programSrc})`
     )
     // The card swaps layers: wait until its top (last) image is the expected one.
-    const wantNext = `${SLIDE_SCHEME}${deckId}/${t1[1].file}`
+    const wantNext = `${DECK_FILES}${deckId}/${t1[1].file}`
     await win.waitForFunction(
       (src) => [...document.querySelectorAll('.next-card img')].pop()?.getAttribute('src') === src,
       wantNext
@@ -837,13 +839,13 @@ async function behaviourChecks(win, tally, pos) {
           (e) => e.dataset.deckId
         )
       )
-    // Sets a frame sampler that notes whether any deck row or the thumb was off its place.
+    // Notes whether any deck row or the thumb was ever written off its place. It looks at every
+    // style write, not once a frame: a slow runner can draw no frame between two writes.
     const sample = () =>
       win.evaluate(() => {
         window.__sawRowMove = false
         window.__sawThumbMove = false
-        let n = 0
-        const tick = () => {
+        const look = () => {
           for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
             const t = getComputedStyle(r).transform
             if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
@@ -857,9 +859,14 @@ async function behaviourChecks(win, tally, pos) {
             Math.abs(thumb.getBoundingClientRect().left - on.getBoundingClientRect().left) > 1
           )
             window.__sawThumbMove = true
-          if (++n < 60) requestAnimationFrame(tick)
         }
-        requestAnimationFrame(tick)
+        window.__sampler?.disconnect()
+        window.__sampler = new MutationObserver(look)
+        window.__sampler.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style']
+        })
       })
     const moveTwice = async (key, ids) => {
       const steps = Math.min(2, ids.length - 1)
@@ -981,9 +988,9 @@ async function behaviourChecks(win, tally, pos) {
     'Move up is disabled on the first deck'
   )
   // The disabled Move up is a stop too (it stays focusable, so its state is readable).
-  const onMoveDown = async () =>
-    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent))
-  for (let i = 0; i < 4 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
+  const onMoveDown = () =>
+    win.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Move down')
+  for (let i = 0; i < 6 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
   check(await onMoveDown(), 'ArrowDown goes down the menu to Move down')
   await dmenu.getByRole('menuitem', { name: /Move down/ }).click()
   await win.waitForFunction((id) => {
@@ -1293,6 +1300,7 @@ async function hdmiChecks(win) {
 
   if (real.all.length === 1) {
     console.log('  HDMI branch: single display (no second screen connected)')
+    console.log('skip - real second-display HDMI checks (needs a second display connected)')
     check((await msg.textContent()) === NO_SECOND, `one display: "${await msg.textContent()}"`)
     // aria-disabled (not disabled): a real click still lands, so force it like a user would.
     await sw.click({ force: true })
@@ -2121,6 +2129,25 @@ async function videoChecks(win, tally) {
   console.log(
     `  audio outputs: ${realDevs.length} real device(s); labels ${unnamed.length === 0 ? 'readable' : `EMPTY for ${unnamed.length}`}: ${JSON.stringify(realDevs)}`
   )
+  // An empty list is right only on a PC without a sound device. WebView2 gives devices no id and
+  // no name until the page may use them, so ask Windows what it has.
+  if (getBackend() === 'tauri') {
+    const granted = await win.evaluate(() =>
+      navigator.permissions.query({ name: 'microphone' }).then((p) => p.state)
+    )
+    check(granted === 'granted', `the app's pages may name and use sound devices (${granted})`)
+    const present = Number(
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "@(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object InstanceId -like '*{0.0.0.*').Count"
+      ]).toString()
+    )
+    check(
+      present === 0 || (realDevs.length > 0 && unnamed.length === 0),
+      `every sound device can be chosen by name (Windows has ${present}, listed ${realDevs.length})`
+    )
+  }
   // Closing the device list with Escape can close the popover too on a slow machine: reopen it.
   await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')
@@ -2770,6 +2797,11 @@ async function canvasAndLevelsChecks(win, tally) {
       await win.getByTestId('home-card').filter({ hasText: name }).first().click({ timeout: 4000 })
     }
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+    // The tab is selected before the app has answered, so a deck picked now could be refused.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, name)
   }
 
   // 1. Canvas. Default 1920×1080; an event override applies at once, follows the
@@ -3573,17 +3605,11 @@ try {
         ?.textContent === 'Fade'
   )
   // Sample where the left bar will be while the fade runs: blue slide 2 → black.
-  const t0 = Date.now()
-  await deck43.click()
-  const seen = []
-  while (Date.now() - t0 < 1000) {
-    const f = await dumpFrame([[100, 540]])
-    if (f) seen.push([Date.now() - t0, f.px[0][0]])
-  }
-  const mid = seen.filter(([, r]) => r > 20 && r < 215)
+  const seen = await framesDuring(() => deck43.click(), [[100, 540]], 1000)
+  const mid = seen.map(([p]) => p[0]).filter((r) => r > 20 && r < 215)
   check(
     mid.length > 0,
-    `Fade shows intermediate frames (${mid.length} of ${seen.length} samples mid-way: ${JSON.stringify(mid.slice(0, 6))})`
+    `Fade shows intermediate frames (${mid.length} of ${seen.length} frames mid-way: ${JSON.stringify(mid.slice(0, 6))})`
   )
   const f43 = await waitFrame(
     [...BARS, ...INSIDE_43, CENTRE],

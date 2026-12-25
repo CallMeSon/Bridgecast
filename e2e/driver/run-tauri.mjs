@@ -9,8 +9,9 @@
  *   npm run test:e2e:tauri                  # build if needed, run all moved suites
  *   npm run test:e2e:tauri -- smoke         # run a single moved suite
  *   npm run test:e2e:tauri -- --no-build    # reuse the existing Tauri e2e binary
+ *   npm run test:e2e:tauri -- --shard=2     # run one of the workflow's parallel groups
  */
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -20,40 +21,74 @@ const here = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(here)
 const root = path.resolve(__dirname, '../..')
 
-/** Suites migrated to e2e/driver/index.mjs, in run order. */
-export const MOVED_SUITES = [
-  'smoke',
-  'preview',
-  'slide-latency',
-  'settings',
-  'new-event',
-  'file-paths',
-  'tour',
-  'network',
-  'clicker',
-  'native',
-  'update',
-  'popout',
-  'dock',
-  'layouts',
-  'layout',
-  'journey-show',
-  'web-bridge',
-  'mixer',
-  'media-omt',
-  'tauri-live',
-  'tauri-stream',
-  'tauri-busy',
-  'tauri-copy',
-  'soak'
+/** The parallel jobs of .github/workflows/tauri.yml (`--shard=N`), balanced by run time. */
+export const SHARDS = [
+  ['smoke', 'soak'],
+  ['popout', 'dock'],
+  ['layouts', 'layout'],
+  [
+    'preview',
+    'slide-latency',
+    'settings',
+    'new-event',
+    'file-paths',
+    'tour',
+    'network',
+    'clicker',
+    'native',
+    'update',
+    'journey-show',
+    'web-bridge',
+    'mixer',
+    'media-omt',
+    'tauri-live',
+    'tauri-stream',
+    'tauri-busy',
+    'tauri-capture-error',
+    'tauri-copy',
+    'slide-folder'
+  ]
 ]
 
-function main() {
+/** Suites migrated to e2e/driver/index.mjs, in run order. */
+export const MOVED_SUITES = SHARDS.flat()
+
+/**
+ * Runs one suite, printing as it goes: a suite that hangs until the job is cancelled still leaves
+ * its log.
+ */
+function runSuite(args) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, args, {
+      cwd: root,
+      env: { ...process.env, E2E_BACKEND: 'tauri' }
+    })
+    child.stdin.end()
+    let stdout = ''
+    let stderr = ''
+    child.stdout.setEncoding('utf8').on('data', (text) => {
+      stdout += text
+      process.stdout.write(text)
+    })
+    child.stderr.setEncoding('utf8').on('data', (text) => {
+      stderr += text
+      process.stderr.write(text)
+    })
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+  })
+}
+
+async function main() {
   const rawArgs = process.argv.slice(2)
   const noBuild = rawArgs.includes('--no-build')
   const showWindows = rawArgs.includes('--show-windows')
   const selected = rawArgs.filter((a) => !a.startsWith('-'))
-  const suites = selected.length > 0 ? selected : MOVED_SUITES
+  const shard = rawArgs.find((a) => a.startsWith('--shard='))?.slice('--shard='.length)
+  if (shard && !SHARDS[shard - 1]) {
+    console.error(`Unknown shard: ${shard} (1 to ${SHARDS.length})`)
+    process.exit(1)
+  }
+  const suites = selected.length > 0 ? selected : shard ? SHARDS[shard - 1] : MOVED_SUITES
 
   if (process.platform !== 'win32') {
     console.error('test:e2e:tauri is Windows-only during phase 1.')
@@ -87,17 +122,11 @@ function main() {
     const suiteArgs = [file, '--backend=tauri']
     if (showWindows) suiteArgs.push('--show-windows')
     const start = Date.now()
-    const res = spawnSync(process.execPath, suiteArgs, {
-      cwd: root,
-      env: { ...process.env, E2E_BACKEND: 'tauri' },
-      encoding: 'utf8'
-    })
+    const res = await runSuite(suiteArgs)
     const durationSec = ((Date.now() - start) / 1000).toFixed(1)
-    if (res.stdout) process.stdout.write(res.stdout)
-    if (res.stderr) process.stderr.write(res.stderr)
 
-    const okCount = (res.stdout?.match(/^ok - /gm) ?? []).length
-    const combined = `${res.stdout ?? ''}\n${res.stderr ?? ''}`
+    const okCount = (res.stdout.match(/^ok - /gm) ?? []).length
+    const combined = `${res.stdout}\n${res.stderr}`
     const gapMatch = /TAURI_GAP \[[^\]]+\]:[^\r\n]*/.exec(combined)
     const assertMatch = /Error: ASSERT:[^\r\n]*/.exec(combined)
     const pwMatch = /(?:locator|page)\.\w+:[^\r\n]*/.exec(combined)
@@ -119,14 +148,13 @@ function main() {
     const tag = r.passed ? 'PASS' : 'FAIL'
     console.log(`  [${tag}] e2e/${r.name}.mjs (${r.okCount} ok, ${r.durationSec}s) - ${r.reason}`)
   }
-  if (results.some((r) => !r.passed)) {
-    process.exit(1)
-  }
+  // Not `process.exit`: it can cut off what is still being written to a pipe.
+  if (results.some((r) => !r.passed)) process.exitCode = 1
 }
 
 if (
   process.argv[1] &&
   pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(here).href
 ) {
-  main()
+  await main()
 }

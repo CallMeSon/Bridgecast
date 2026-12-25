@@ -277,6 +277,12 @@ async function applyTo(api: DockviewApi, layout: SerializedDockview): Promise<vo
   api.fromJSON(layout, { reuseExistingPanels: true })
   growProgram(api)
   await api.popoutRestorationPromise
+  // A new pop-out reports 0 x 0 until it has painted, and the caller measures the layout next:
+  // the screen would read as modified for good.
+  // shortcut: gives up after 2 s (and reads as modified), the window has painted long before.
+  const unpainted = (): boolean =>
+    !!api.toJSON().popoutGroups?.some((p) => p.position && !(p.position.width && p.position.height))
+  for (let i = 0; i < 100 && unpainted(); i++) await new Promise((r) => setTimeout(r, 20))
 }
 
 // signature() throws on what is not a layout: only dockview's own output goes in, and a failure
@@ -375,6 +381,9 @@ export const DockArea = memo(function DockArea({
       if (!apiRef.current) return
       const before = state.openPanels
       await applyTo(apiRef.current, layout)
+      // Layout changes are not followed during an apply: without this a panel closed or popped out
+      // later returns to where it sat before the switch (AC-043.27).
+      rememberPlaces(apiRef.current, state.rules.merged && state.rules.merged.rows.flat())
       state.sourceId = to
       rebaseline()
       announce()

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 const PREPARE_MIN_W: i64 = 800;
 const PREPARE_MIN_H: i64 = 560;
@@ -223,8 +223,8 @@ pub fn open(
         base
     };
 
-    let url = WebviewUrl::App(format!("index.html#/prepare?deck={deck_id}").into());
-    let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(app, &label, url))
+    let blank = crate::window_setup::blank();
+    let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(app, &label, blank))
         .title("Prepare web page")
         .min_inner_size(PREPARE_MIN_W as f64, PREPARE_MIN_H as f64)
         .inner_size(placed.width as f64, placed.height as f64)
@@ -234,13 +234,16 @@ pub fn open(
         .skip_taskbar(quiet)
         .visible(!quiet)
         .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_navigation(|url| is_app_origin(url.as_str()));
+        .on_navigation(|url| url.as_str() == "about:blank" || is_app_origin(url.as_str()));
 
     if !quiet {
         builder = builder.position(placed.x as f64, placed.y as f64);
     }
 
-    let win = builder.build().map_err(|e| e.to_string())?;
+    let page = format!("index.html#/prepare?deck={deck_id}");
+    let win = crate::window_setup::open_page(builder, &page).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    crate::renderer_watch::watch(&win, || {});
     if quiet {
         let at = tauri::LogicalPosition::new(placed.x as f64, placed.y as f64);
         crate::park::show_off_screen(&win, at)?;

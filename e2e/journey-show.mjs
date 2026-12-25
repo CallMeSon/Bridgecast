@@ -37,8 +37,10 @@ const TAURI = getBackend() === 'tauri'
 const FACTS = process.env.JOURNEY_FACTS
 const FAKE_PPT = TAURI || process.env.JOURNEY_FAKE_PPT === '1'
 const facts = []
-// Where an output's deck files come from: Tauri serves the `slide` scheme over http.
+// Where an output's key visual comes from (Tauri serves the `slide` scheme over http), and its
+// deck files, which the Tauri app reads from the decks folder itself.
 const SLIDE = TAURI ? 'http://slide.localhost/' : 'slide://'
+const DECK_FILES = TAURI ? 'https://bridgecast-slides.example/' : 'slide://'
 const fixtureDir = path.join(root, 'fixtures/journey')
 const media = {
   ppt: real ? path.join(REAL_DIR, 'PPT test.pptx') : path.join(root, 'fixtures/sample-12.pptx'),
@@ -393,14 +395,14 @@ try {
         // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
         if (vector)
           return (
-            st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+            st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
           )
-        return !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+        return !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
       }
       const sameTop = (h, o) => h.top?.kind === o.top?.kind && h.top?.src === o.top?.src
       // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
       const pdfTop = (st) =>
-        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
       for (;;) {
         ;[hdmi, omt] = await Promise.all([windowState(HDMI_TITLE), windowState(OMT_TITLE)])
         // Both show the expected layer, and the same one (their renderers may lag differently).
@@ -445,7 +447,7 @@ try {
           [hdmi, omt].every(
             (st) =>
               st.top?.kind === 'canvas' ||
-              !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+              !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
           )),
       `${name}: HDMI and OMT show the same layer (${JSON.stringify(hdmi.top)} = ${JSON.stringify(omt.top)})`
     )
@@ -479,7 +481,7 @@ try {
       )
     } else {
       check(
-        hdmi.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`),
+        hdmi.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`),
         `${name}: the top layer is the shown slide (${hdmi.top?.src})`
       )
     }
@@ -505,6 +507,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Journey Show')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Journey Show' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
   const eventId = (await session()).eventId
   check(!!eventId, 'journey: the event is open')
   await verifyStep('journey: a new event starts at STANDBY', { standby: true, tally: 'STANDBY' })
@@ -843,7 +847,7 @@ try {
       img.src = src
       await img.decode()
       return img.naturalWidth / img.naturalHeight
-    }, `${SLIDE}${deck.id}/${deck.slides[0].file}`)
+    }, `${DECK_FILES}${deck.id}/${deck.slides[0].file}`)
 
   /**
    * Waits until both outputs show `deckId` with the fit applied, and returns their states.

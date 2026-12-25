@@ -81,6 +81,17 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
   `desktopCapturer`. Picture, mouse pointer and native pop-up lists need a real look.
 - After an output renderer crash Electron keeps the last frame on screen until the new window is
   ready. WebView2 may show a blank page for about a second.
+- A crash of the WebView2 browser process takes every window with it. The app starts itself again
+  with the same event, deck, slide, click step, KV, Black, Freeze, zoom and video position, and says
+  so on the console. While it starts, a still of the slide (or KV, or black) stays on the second
+  display, without zoom; a video shows its poster and a web page its last snapshot. That still stays
+  until the new output is up, however long the start takes. A web deck comes back on HOLD with that
+  snapshot on the output, at the address it was on; the operator presses Resume web when the page is
+  right. A held or frozen web frame cannot be rebuilt: the output shows the page's last saved
+  picture. Three restarts in two minutes are the limit: on the next crash the app says what to do
+  and ends. Each process failure is one line (time, kind, reason,
+  exit code) in `crash.log` in the data folder, at most 64 KB. A normal start is off air. In
+  Electron the browser process is the app itself, so there is nothing to compare.
 - Data: its own folder; web sign-ins are not shared with Electron; theme, layouts and tour state are
   copied only by `--copy-from-electron`.
 - Error texts: the "... is not valid. Reload the app" family (section name, slide order, deck name,
@@ -105,16 +116,21 @@ Evidence, all quiet (fake PowerPoint, fake web helper, fake OMT/NDI, off-screen 
 - Real web pages (`e2e/web.mjs` needs Electron's page window), Google sign-in, Prepare.
 - The message box for a start that fails, and focus on a second start.
 - `tauri/src` (the bridge between page and core) is not type-checked by any `tsconfig`.
-- CI does not run the Tauri e2e suites; they ran on this PC only.
+- The crash restart on a real second display. On GitHub it runs with made-up displays and
+  off-screen windows (`.github/workflows/tauri.yml`).
 
 ## One real session (about an hour)
 
 Install, then, with the second display connected and nothing else using PowerPoint:
 
 1. Import a PowerPoint with video, sound and animations; a PDF; a video; an image folder; a KV.
+   Drag one of them from Explorer onto Decks, drag a deck and a section to a new place, and drag a
+   dock panel to another edge (no test can drive Windows' own drag).
    Use the dialog for some and drag from File Explorer for others, once onto a popped-out Decks panel.
 2. Show it on the second display. Next, Prev, Freeze, Black, KV, Zoom. Watch for the desktop, black
    frames and a mouse pointer. Listen for sound from one place only.
+   Pick each sound device by name and listen on it. After a copy from Electron, pick the saved
+   device once more: WebView2 gives the same device another id.
 3. Add a web page, sign in to Google, take it, click in Prepare with Interact, pull the network and
    press Reload (HOLD), then Sign out of all websites. On a heavy live page, press Next and use
    Interact while it loads: Black and Freeze answer at once.

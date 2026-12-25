@@ -273,10 +273,7 @@ async function main() {
     await win.locator('.deck', { hasText: 'Native A' }).click()
     // ---- the engine opens the native decks; the chips say Native · Ready
     await waitEngine(win, ids.native, 'ready')
-    check(
-      (await app.getEngineInfo()).fake === true,
-      'the FakeEngine is the slide show engine'
-    )
+    check((await app.getEngineInfo()).fake === true, 'the FakeEngine is the slide show engine')
     await win.locator('.deck', { hasText: 'Native A' }).getByText('Native · Ready').waitFor()
     check(true, 'the native deck chip says Native · Ready')
 
@@ -379,7 +376,10 @@ async function main() {
     // goes back to native by itself (the Resume button is for a session that was already open).
     await app.reopenEngine()
     st = await waitState(win, (s) => s.shown?.playback === 'native', 'native again', 20_000)
-    check(st.shown.index === 1, `the slide show returns to native on the same slide (${JSON.stringify(st.shown)})`)
+    check(
+      st.shown.index === 1,
+      `the slide show returns to native on the same slide (${JSON.stringify(st.shown)})`
+    )
     await win.getByTestId('native-warning').waitFor({ state: 'detached' })
     check(true, 'the fallback warning is gone once the slide show is back')
     h = await waitHdmi(app, (x) => near(x.px, GREEN), 'output after the restart')
@@ -402,8 +402,11 @@ async function main() {
     await win
       .getByText('Changes apply when this deck leaves air.')
       .waitFor({ state: 'detached', timeout: 15_000 })
+    // The note goes when another deck is picked, before the swap has ended, and the swap renames
+    // the old file away before the new one takes its place.
+    const source = path.join(fx.dir(ids.native), 'source.pptx')
     await until(
-      async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
+      async () => (fs.existsSync(source) ? fs.readFileSync(source, 'utf8') : null),
       (t) => t === 'v2 edited',
       'the edit is applied once the deck left air',
       15_000
@@ -582,10 +585,166 @@ async function main() {
     h = await waitHdmi(app, (x) => near(x.px, RED), 'valid slide shows on HDMI after broken start')
     check(near(h.px, RED), 'a valid slide taken after a broken HDMI start renders normally')
 
+    await deckMenuChecks(app, win, ids)
+
     check(errors.length === 0, `no page errors in the operator window ${JSON.stringify(errors)}`)
   } finally {
     await app.close().catch(() => undefined)
   }
+}
+
+/** F-038: the compact deck menu, its rows by pointer and by keyboard. */
+async function deckMenuChecks(app, win, ids) {
+  const menu = win.getByTestId('deck-menu')
+  const deck = async (id) => {
+    const { eventId } = await session(win)
+    const decks = await win.evaluate((e) => window.api.listDecks(e), eventId)
+    return decks.find((d) => d.id === id)
+  }
+  const row = (id) => win.locator(`.deck[data-deck-id="${id}"]`)
+  const open = async (id) => {
+    await row(id).click({ button: 'right' })
+    await menu.waitFor()
+  }
+  const radio = (name) => menu.getByRole('menuitemradio', { name, exact: true })
+  const still = menu.getByRole('menuitemcheckbox', { name: 'Still images', exact: true })
+  const closed = () => menu.waitFor({ state: 'detached' })
+  const escape = async () => {
+    await win.keyboard.press('Escape')
+    await closed()
+  }
+
+  // A PDF deck: one switch.
+  await dispatch(win, { type: 'selectDeck', deckId: ids.vector })
+  await open(ids.vector)
+  check(
+    (await still.getAttribute('aria-checked')) === 'false' && (await radio('Vector').count()) === 0,
+    'a PDF deck has one Still images switch, off for Vector'
+  )
+  await still.click()
+  await closed()
+  await until(
+    () => deck(ids.vector),
+    (d) => d.playback === 'images',
+    'the switch turns Still images on'
+  )
+  await open(ids.vector)
+  check((await still.getAttribute('aria-checked')) === 'true', 'and the switch then reads on')
+  await still.click()
+  await until(
+    () => deck(ids.vector),
+    (d) => d.playback === 'vector',
+    'the switch turns it off'
+  )
+  check(true, 'the Still images switch works both ways')
+
+  // A PowerPoint deck: three modes in one row, the widest rows of the menu.
+  await open(ids.native2)
+  const cut = await menu
+    .locator('header')
+    .evaluateAll((all) =>
+      all.filter((h) => h.scrollWidth > h.clientWidth).map((h) => h.textContent)
+    )
+  check(cut.length === 0, `no row label of the menu is cut off ${JSON.stringify(cut)}`)
+  await escape()
+  for (const [name, mode] of [
+    ['Vector', 'vector'],
+    ['Still images', 'images'],
+    ['Native', 'native']
+  ]) {
+    await open(ids.native2)
+    await radio(name).click()
+    await closed()
+    await until(
+      () => deck(ids.native2),
+      (d) => d.playback === mode,
+      `${name} is chosen`
+    )
+    check(true, `the Playback row chooses ${name}`)
+  }
+
+  await open(ids.brokenFirst)
+  check(
+    (await still.count()) === 0 && (await radio('Still images').count()) === 0,
+    'a deck that only has still images offers no Playback row'
+  )
+  check(
+    (await menu.getByRole('menuitem', { name: 'Move down' }).getAttribute('aria-disabled')) ===
+      'true',
+    'Move down is disabled on the last deck'
+  )
+  await escape()
+
+  for (const [name, mode] of [
+    ['Fill', 'fill'],
+    ['Stretch', 'stretch'],
+    ['Fit', 'fit']
+  ]) {
+    await open(ids.vector)
+    await radio(name).click()
+    await closed()
+    await until(
+      () => deck(ids.vector),
+      (d) => d.fit === mode,
+      `${name} is saved`
+    )
+    check(true, `the Display mode row chooses ${name}`)
+  }
+
+  // Keyboard: rows with up and down, choices with left and right, nothing chosen by moving.
+  const focused = () =>
+    win.evaluate(() => {
+      const el = document.activeElement
+      return el?.getAttribute('aria-label') ?? el?.textContent
+    })
+  const press = async (key, want, what) => {
+    await win.keyboard.press(key)
+    const got = await focused()
+    check(String(got).startsWith(want), `${key}: ${what}`, JSON.stringify(got))
+  }
+  const outputFit = () =>
+    app.evalInWindow(
+      'Bridgecast HDMI',
+      `[...document.querySelectorAll('.output-layer')].at(-1)?.querySelector('[data-fit]')?.dataset.fit ?? [...document.querySelectorAll('.output-layer')].at(-1)?.dataset.fit`
+    )
+  await row(ids.vector).focus()
+  await win.keyboard.press('Shift+F10')
+  await menu.waitFor()
+  await until(focused, (f) => String(f).startsWith('Rename'), 'the menu opens on its first item')
+  await press('ArrowDown', 'Sound', 'Sound')
+  await press('ArrowDown', 'Add section above', 'Add section above')
+  await press('ArrowDown', 'Move ', 'the Move row')
+  await press('ArrowRight', 'Move ', 'the other Move button')
+  await press('ArrowDown', 'Fit', 'the chosen Display mode')
+  const before = await outputFit()
+  await press('ArrowRight', 'Fill', 'the next mode')
+  await press('ArrowRight', 'Stretch', 'the last mode')
+  await sleep(300)
+  check(
+    (await deck(ids.vector)).fit === 'fit' && (await outputFit()) === before,
+    'left and right alone change nothing, also on the output'
+  )
+  await press('ArrowDown', 'Still images', 'the Still images switch')
+  await press('ArrowDown', 'Remove deck', 'Remove deck is last')
+  await press('ArrowUp', 'Still images', 'back up')
+  await press('ArrowUp', 'Fit', 'up lands on the chosen mode')
+  await press('ArrowRight', 'Fill', 'Fill')
+  await win.keyboard.press('Enter')
+  await closed()
+  await until(
+    () => deck(ids.vector),
+    (d) => d.fit === 'fill',
+    'Enter chooses the focused mode'
+  )
+  await until(
+    () => win.evaluate(() => document.activeElement?.dataset.deckId),
+    (id) => id === ids.vector,
+    'focus returns to the deck'
+  )
+  check(true, 'Enter chooses and focus returns to the deck')
+  await win.keyboard.press('Shift+F10')
+  await menu.waitFor()
+  await escape()
 }
 
 try {

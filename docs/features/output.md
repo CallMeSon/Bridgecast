@@ -115,15 +115,20 @@
   - AC-016.17 Given OMT is turned on for the first time on Windows, then the firewall asks to allow Bridgecast. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
   - AC-016.19 Given "Send content only" is on and a 16:9 PowerPoint deck plays on a 3840×1080 canvas, then OMT and NDI send the 1920×1080 slide rectangle without black bars; when off, they send the whole 3840×1080 canvas. [auto: network › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"]
+  - AC-016.20 (Windows) Given Windows does not let the Rust app capture the OMT picture for 3 seconds, then OMT is an error, "OMT could not start: Windows refused to capture the output. Turn OMT off and on." ("OMT stopped: …" once a picture was sent), never running; the last good picture is still sent, HDMI is untouched, and the error clears when the picture comes back. [none]
+  - AC-016.21 (Windows) Given Program changes several times quickly and then stops, then the Rust app sends the last picture on OMT and NDI and keeps it. [none]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
   - src/main/omt/sender.test.ts
   - src/main/omt/frame-clock.test.ts
   - src/shared/omt.test.ts
+  - tauri/src-tauri/src/capture.rs
   - e2e/network.mjs › "OMT frames reach the sender and turn non-black after output:ready"
   - e2e/network.mjs › "after the renderer crash the sender keeps sending"
   - e2e/network.mjs › "OMT reports an error without its library"
   - e2e/network.mjs › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"
+  - tauri/src-tauri/src/net/controller.rs
+  - e2e/tauri-capture-error.mjs › "the last good picture is still sent"
 - Manual: docs/test-checklist.md › "Output OMT (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 
@@ -141,6 +146,7 @@
   - AC-017.8 Given the NDI Runtime is missing, then OMT stays running: NDI never stops the other output. [auto: network › "NDI missing: OMT stays running"]
   - AC-017.9 (Windows) Given the NDI Runtime is not installed, when the installer runs, then it downloads and installs it, and if the download fails the app says the runtime is not installed. [manual: test-checklist › "Installer Windows: NDI Runtime"]
   - AC-017.10 (Windows) Given a real NDI receiver on the LAN, then vMix, OBS (DistroAV) and NDI Monitor see the source "HOSTNAME (NAME)" undistorted on a 1920×1080 and a 3840×1080 canvas. [manual: test-checklist › "Output NDI (network)"]
+  - AC-017.11 (Windows) Given Windows does not let the Rust app capture the NDI picture for 3 seconds, then NDI is an error with the same text and rules as OMT (AC-016.20), naming NDI. [none]
 - Code: src/main/ndi, src/main/net, src/renderer/src/components/NdiSection.tsx
 - Tests:
   - src/main/ndi/binding.test.ts
@@ -148,6 +154,7 @@
   - e2e/network.mjs › "NDI frames carry the same content as OMT"
   - e2e/network.mjs › "NDI off: the NDI target no longer receives frames (destroyed)"
   - e2e/network.mjs › "frame rate 60: both targets restarted and every new frame reports fps 60"
+  - e2e/tauri-capture-error.mjs › "the error clears by itself when the picture comes"
 - Manual: docs/test-checklist.md › "Output NDI (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 - Changed:

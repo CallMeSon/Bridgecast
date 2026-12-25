@@ -191,6 +191,15 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 .map(|d| crate::net::debug_json(&d));
             write_json(&mut stream, "200 OK", &body.unwrap_or(Value::Null));
         }
+        ("POST", "/e2e/refuse-capture") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            #[cfg(windows)]
+            crate::net::window::REFUSE_CAPTURE.store(
+                body["refuse"] == json!(true),
+                std::sync::atomic::Ordering::SeqCst,
+            );
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("GET", "/e2e/net") => {
             let net = state.lock().ok().and_then(|st| st.net.clone());
             let body = net
@@ -474,6 +483,17 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        // Whether WebView2 itself takes what Windows drags over each window. Without it no HTML5
+        // drag works and no file can be dropped, though a test's own drag events still arrive.
+        ("GET", "/e2e/external-drop") => {
+            let out: serde_json::Map<String, Value> = app
+                .webview_windows()
+                .into_iter()
+                .map(|(label, w)| (label, Value::Bool(takes_external_drops(&w))))
+                .collect();
+            write_json(&mut stream, "200 OK", &Value::Object(out));
+        }
+
         ("GET", "/e2e/windows") => {
             let (hdmi_vis, active_lbl, cover_lbl) = state
                 .lock()
@@ -814,4 +834,22 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             );
         }
     }
+}
+
+fn takes_external_drops(window: &tauri::WebviewWindow) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Controller4;
+    use windows::core::{BOOL, Interface};
+    let (tx, rx) = std::sync::mpsc::channel();
+    let asked = window.with_webview(move |webview| {
+        let mut on = BOOL::default();
+        // SAFETY: plain WebView2 COM calls, on the thread that owns the webview.
+        let got = unsafe {
+            webview
+                .controller()
+                .cast::<ICoreWebView2Controller4>()
+                .and_then(|c| c.AllowExternalDrop(&mut on))
+        };
+        let _ = tx.send(got.is_ok() && on.as_bool());
+    });
+    asked.is_ok() && rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
 }

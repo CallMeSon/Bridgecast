@@ -6,6 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+import { encodeSolidPng } from './driver/png.mjs'
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-live-'))
 const OUTPUT_ID = 515151
@@ -92,6 +93,33 @@ try {
     real.saved === real.ids[0],
     `a saved place in the list becomes that monitor (${real.saved})`
   )
+  // Tauri does not order a command's reply against the events sent meanwhile. Here the Program
+  // goes Black after the event switch has answered and before the console reads the answer.
+  // Black reads as STANDBY without a KV, so the new event gets one. Before the output is on:
+  // the air event's saved outputs take over, and the later checks read the output's setting.
+  const kv = path.join(userData, 'kv.png')
+  fs.writeFileSync(kv, encodeSolidPng(96, 54, [220, 30, 90]))
+  await page.evaluate((kvFile) => {
+    const real = window.api.selectEvent
+    window.api.selectEvent = async (id) => {
+      const reply = await real(id)
+      await window.api.setKv(id, kvFile)
+      await window.api.dispatch({ type: 'toggleBlack' })
+      await new Promise((r) => setTimeout(r, 300))
+      window.api.selectEvent = real
+      setTimeout(() => (window.__replied = true), 300)
+      return reply
+    }
+  }, kv)
+  await page.click('[data-testid=home-btn]')
+  await page.click('[data-testid=home-new]')
+  await page.fill('[data-testid=new-event-name]', 'Late reply')
+  await page.press('[data-testid=new-event-name]', 'Enter')
+  await page.waitForFunction(() => window.__replied)
+  const shown = await page.getByTestId('tally').textContent()
+  check(/black/i.test(shown), `a late reply does not put the console behind the Program (${shown})`)
+  await page.evaluate(() => window.api.dispatch({ type: 'toggleBlack' }))
+
   const { primary, second } = await fakeDisplays(app)
   await app.setFakeDisplays([primary, second])
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
@@ -171,8 +199,10 @@ try {
     await until(async () => restarted() !== ''),
     'the app starts again after the WebView2 browser process died'
   )
+  // The data folder's lock goes with the process, not with the request to end it.
   const next = restarted()
-  if (next) powershell(`Stop-Process -Id ${next} -Force`)
+  if (next)
+    powershell(`Stop-Process -Id ${next} -Force; Wait-Process -Id ${next} -ErrorAction Ignore`)
 } finally {
   await app.close()
   fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

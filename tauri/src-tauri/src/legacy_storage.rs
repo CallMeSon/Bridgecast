@@ -13,7 +13,7 @@ use std::fs;
 use std::path::Path;
 use uuid::Uuid;
 
-const RENDERER_KEYS: [&str; 13] = [
+const RENDERER_KEYS: [&str; 16] = [
     "dock-layouts",
     "dock-working",
     "dock-layouts.bak",
@@ -27,6 +27,9 @@ const RENDERER_KEYS: [&str; 13] = [
     "prepare-view",
     "panel-layout",
     "panel-tab",
+    "single-key-shortcuts",
+    "panel-style",
+    "decks-view",
 ];
 
 fn decode_chromium_str(bytes: &[u8]) -> Option<String> {
@@ -179,5 +182,26 @@ mod tests {
         let entries: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(entries.len(), 1);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copies_every_preference_the_console_keeps() {
+        let dir = std::env::temp_dir().join(format!("bc-ls-db-{}", Uuid::new_v4()));
+        let level = dir.join("Local Storage").join("leveldb");
+        fs::create_dir_all(&level).unwrap();
+        // src/renderer: home.ts, theme.ts, components/decks-view.ts
+        let kept = ["single-key-shortcuts", "panel-style", "decks-view"];
+        let mut db = DB::open(&level, Options::default()).unwrap();
+        for key in kept {
+            db.put(format!("_app://bridgecast\0\x01{key}").as_bytes(), b"\x01x")
+                .unwrap();
+        }
+        db.close().unwrap();
+        drop(db);
+        let read = read_electron_storage(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        for key in kept {
+            assert_eq!(read.get(key).map(String::as_str), Some("x"), "{key}");
+        }
     }
 }

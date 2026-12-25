@@ -75,7 +75,8 @@ async function main() {
     await win.fill('[data-testid=new-event-name]', 'Web Bridge Event')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Web Bridge Event' }).waitFor()
-    const eventId = (await session()).eventId
+    // The tab is selected before the app has answered, so the session may still name no event.
+    const eventId = await waitFor(async () => (await session()).eventId, 'the event is selected')
     const deck = await win.evaluate(
       ([e, u]) => window.api.addWebDeck(e, u),
       [eventId, `${base}/deck`]

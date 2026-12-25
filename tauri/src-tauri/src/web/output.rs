@@ -7,8 +7,9 @@ use super::engine::{FakeEngine, NavState, PageEngine};
 use super::supervisor::{Supervisor, SupervisorOptions};
 use super::{HeldAcks, PageStatus, WebDeps, WebHost};
 use crate::slideshow::frames::FrameHub;
+use crate::slideshow::sound::page_level;
 use crate::state::AppState;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
@@ -122,6 +123,22 @@ impl WebDeps for RealDeps {
         if let Err(e) = st.lib.update_web_snapshot(deck_id, png) {
             eprintln!("[web] page snapshot not saved: {e}");
         }
+    }
+
+    fn level(&self, deck_id: &str) -> f64 {
+        self.state.lock().map_or(0.0, |mut st| {
+            // The deck on air by what is shown, the others by the library.
+            let shown = &st.program["shown"];
+            let deck = if shown["web"]["deckId"].as_str() == Some(deck_id) {
+                shown["audio"].clone()
+            } else {
+                st.active_decks()
+                    .iter()
+                    .find(|d| d["id"] == deck_id)
+                    .map_or(Value::Null, |d| d["audio"].clone())
+            };
+            page_level(&deck, &st.settings.get()["audio"])
+        })
     }
 
     fn status_changed(&self, s: &PageStatus) {

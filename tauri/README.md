@@ -19,7 +19,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   current folder upwards: run `cargo` from inside `tauri/`, or set `CARGO_TARGET_DIR`.
 - `crates/program-rs/`: Rust port of `src/shared/program.ts` (made and gated with rust-anything).
 - `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
-  with byte ranges), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
+  with byte ranges; `slide_folder.rs` maps the decks folder into the app's windows so that they
+  read slides, videos and PDFs straight from disk, which is far faster; a window that cannot read
+  the folder keeps `slide://`), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
   sender thread, `libomt` and the NDI runtime through `libloading`, and one parked window whose
   picture is taken with Windows Graphics Capture), `clicker/` (the presentation clicker: the
   supervised `key-bridge.exe` hook with a global-shortcut fallback), `slideshow/` (the native
@@ -47,7 +49,9 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   restarts it and reopens the pages, and after three restarts gives up (pages stay closed,
   never black); under test the in-memory helper stands in. The outputs show the helper window's
   frames from the frame server of `slideshow/frames.rs`, and the page's sound arrives through
-  the helper's pipe into the same output gain as PowerPoint's. The real helper runs in the app
+  the helper's pipe into the same output gain as PowerPoint's. The page also plays on this PC
+  by itself, so no window adds a copy: the host tells it its level (deck times master) and mutes
+  it off air, under Black or a KV, on Mute and at level 0. The real helper runs in the app
   on Windows, and under test only with `PPT_WEB_REAL=1`; `PPT_WEB_BACKEND=electron` turns it
   off (web decks then never become ready). Includes Interact (`input.rs`), the Prepare window
   (`prepare.rs`), Sign out, capture warnings, `webOutputs`, and `HeldAcks`. Not ported yet: Chrome mode (Linux)),
