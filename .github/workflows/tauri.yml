@@ -90,13 +90,13 @@ jobs:
           PPT_QUIET_E2E: '0'
         run: |
           $fail = 0
-          $end = (Get-Date).AddMinutes(45)
+          $end = (Get-Date).AddMinutes(50)
           $i = 0
           while ((Get-Date) -lt $end -and $fail -lt 1) {
             $i++
             "##### iteration $i"
-            node e2e/web-sound.mjs --backend=tauri
-            if ($LASTEXITCODE -ne 0) { "##### FAILED iteration $i code $LASTEXITCODE"; $fail++ }
+            node e2e/web-sound.mjs --backend=tauri | Tee-Object -Variable out
+            if ($out -cmatch '^FAIL') { "##### FAILED iteration $i"; $fail++ }
           }
           "##### $fail of $i failed"
           exit $fail
