@@ -1882,7 +1882,7 @@ fn data_copy_from_electron(
 }
 
 pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
-    let out_win =
+    let out_builder =
         crate::window_setup::set_up(WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into())))
             .title("Bridgecast HDMI")
             .inner_size(1920.0, 1080.0)
@@ -1892,9 +1892,9 @@ pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
             .focused(false)
             .focusable(false)
             .skip_taskbar(true)
-            .visible(false)
-            .build()
-            .map_err(|e| format!("failed to build output window: {e}"))?;
+            .visible(false);
+    let out_win = crate::window_setup::building(|| out_builder.build())
+        .map_err(|e| format!("failed to build output window: {e}"))?;
     park::show_off_screen(&out_win, tauri::LogicalPosition::new(-2400.0, 0.0))?;
 
     #[cfg(windows)]

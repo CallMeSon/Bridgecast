@@ -159,7 +159,7 @@ pub fn on_new_window(
         if quiet {
             builder = builder.focusable(false).visible(false);
         }
-        match builder.build() {
+        match crate::window_setup::building(|| builder.build()) {
             Ok(window) => {
                 if quiet
                     && crate::park::show_off_screen(&window, tauri::LogicalPosition::new(x, y))
@@ -208,8 +208,7 @@ pub(crate) fn close_through_page(window: &tauri::WebviewWindow) {
                     std::thread::sleep(Duration::from_millis(100));
                 }
                 let _ = win.eval("window.close()");
-                std::thread::sleep(Duration::from_millis(300));
-                let _ = win.destroy();
+                crate::window_setup::destroy_later(win);
             });
         }
     });
@@ -225,7 +224,9 @@ pub fn closed(app: &AppHandle, id: &str) {
     if is_id(id)
         && let Some(win) = app.get_webview_window(&format!("popout-{id}"))
     {
-        let _ = win.destroy();
+        // Gone for the operator at once. This often arrives while the next pop-out is opening.
+        let _ = win.hide();
+        crate::window_setup::destroy_later(win);
     }
 }
 

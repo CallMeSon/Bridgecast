@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 use tauri::webview::NewWindowResponse;
 use tauri::{Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -58,6 +60,45 @@ pub fn set_up<'a, R: Runtime, M: Manager<R>>(
     }
 }
 
+/// Windows being built right now.
+static BUILDING: AtomicUsize = AtomicUsize::new(0);
+
+/// Runs a window build, so that [`destroy_later`] waits for it.
+pub fn building<T>(build: impl FnOnce() -> T) -> T {
+    BUILDING.fetch_add(1, Ordering::SeqCst);
+    let built = build();
+    BUILDING.fetch_sub(1, Ordering::SeqCst);
+    built
+}
+
+/// Destroys a window a moment from now, and never while another is being built: the runtime holds
+/// its WebView2 lock through a build, WebView2 handles window messages meanwhile, and a window
+/// destroyed then takes the same lock, which freezes the app for good (tauri-runtime-wry 2.14.0).
+// shortcut: only the pop-out and console closes come here. Output windows are destroyed at once,
+// as their label is reused right away: move them here if a display change ever freezes the app.
+pub fn destroy_later<R: Runtime>(window: WebviewWindow<R>) {
+    std::thread::spawn(move || {
+        // Long enough for a `window.open` sent together with the close to have started building.
+        std::thread::sleep(Duration::from_millis(300));
+        destroy_when_built(window);
+    });
+}
+
+fn destroy_when_built<R: Runtime>(window: WebviewWindow<R>) {
+    let app = window.app_handle().clone();
+    // Asked on the main thread, so no build there can start between the question and the destroy.
+    let _ = app.run_on_main_thread(move || {
+        if BUILDING.load(Ordering::SeqCst) == 0 {
+            let _ = window.destroy();
+            return;
+        }
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            destroy_when_built(window);
+        });
+    });
+}
+
 /// What a window that shows the deck files is built on; [`open_page`] then takes it to its page.
 pub fn blank() -> WebviewUrl {
     WebviewUrl::External("about:blank".parse().expect("about:blank"))
@@ -70,7 +111,7 @@ pub fn open_page<R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'_, R, M>,
     page: &str,
 ) -> tauri::Result<WebviewWindow<R>> {
-    let window = builder.build()?;
+    let window = building(|| builder.build())?;
     let url = format!("{}/{page}", crate::permissions::app_origin());
     window.navigate(url.parse().expect("app page"))?;
     Ok(window)
