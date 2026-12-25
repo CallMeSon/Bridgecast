@@ -71,20 +71,12 @@ pub fn building<T>(build: impl FnOnce() -> T) -> T {
     built
 }
 
-/// Destroys a window a moment from now, and never while another is being built: the runtime holds
-/// its WebView2 lock through a build, WebView2 handles window messages meanwhile, and a window
-/// destroyed then takes the same lock, which freezes the app for good (tauri-runtime-wry 2.14.0).
-// shortcut: only the pop-out and console closes come here. Output windows are destroyed at once,
-// as their label is reused right away: move them here if a display change ever freezes the app.
-pub fn destroy_later<R: Runtime>(window: WebviewWindow<R>) {
-    std::thread::spawn(move || {
-        // Long enough for a `window.open` sent together with the close to have started building.
-        std::thread::sleep(Duration::from_millis(300));
-        destroy_when_built(window);
-    });
-}
-
-fn destroy_when_built<R: Runtime>(window: WebviewWindow<R>) {
+/// Destroys a window, never while another is being built: the runtime holds its WebView2 lock
+/// through a build, WebView2 handles window messages meanwhile, and a window destroyed then takes
+/// the same lock, which freezes the app for good (tauri-runtime-wry 2.14.0). Every window goes
+/// through here. It leaves the screen at once; its label stays taken until the destroy runs.
+pub fn destroy_when_built<R: Runtime>(window: WebviewWindow<R>) {
+    let _ = window.hide();
     let app = window.app_handle().clone();
     // Asked on the main thread, so no build there can start between the question and the destroy.
     let _ = app.run_on_main_thread(move || {
@@ -96,6 +88,15 @@ fn destroy_when_built<R: Runtime>(window: WebviewWindow<R>) {
             std::thread::sleep(Duration::from_millis(50));
             destroy_when_built(window);
         });
+    });
+}
+
+/// [`destroy_when_built`] a moment from now, for a close that may come with a `window.open`.
+pub fn destroy_later<R: Runtime>(window: WebviewWindow<R>) {
+    std::thread::spawn(move || {
+        // Long enough for the `window.open` to have started building.
+        std::thread::sleep(Duration::from_millis(300));
+        destroy_when_built(window);
     });
 }
 

@@ -234,7 +234,7 @@ pub fn closed(app: &AppHandle, id: &str) {
 pub fn close_all(app: &AppHandle) {
     for (label, win) in app.webview_windows() {
         if label.starts_with("popout-") {
-            let _ = win.destroy();
+            crate::window_setup::destroy_when_built(win);
         }
     }
 }

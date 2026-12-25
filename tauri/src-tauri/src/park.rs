@@ -64,7 +64,7 @@ fn verify(win: &WebviewWindow) -> Result<(), String> {
 /// A window that failed the check is destroyed; a quiet run then quits with an error.
 fn refuse(win: &WebviewWindow, why: &str) {
     eprintln!("[park] refused: {why}");
-    let _ = win.destroy();
+    crate::window_setup::destroy_when_built(win.clone());
     if quiet() {
         win.app_handle().exit(2);
     }

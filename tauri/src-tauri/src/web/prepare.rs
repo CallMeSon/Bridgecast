@@ -290,7 +290,7 @@ pub fn open(
 pub fn close_all(app: &AppHandle) {
     for (label, win) in app.webview_windows() {
         if deck_of_label(&label).is_some() {
-            let _ = win.destroy();
+            crate::window_setup::destroy_when_built(win);
         }
     }
 }

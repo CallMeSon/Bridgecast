@@ -145,7 +145,7 @@ fn hdmi_renderer_gone(app: &AppHandle, label: &str) {
         // Not before the wait: destroyed right after its renderer died, it can take the WebView2
         // browser process, and so every window, down with it.
         if !covering && let Some(dead) = app.get_webview_window(label) {
-            let _ = dead.destroy();
+            window_setup::destroy_when_built(dead);
         }
         run_hdmi_reconcile(app, &st.0);
     }
