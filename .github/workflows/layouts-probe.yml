@@ -1,4 +1,4 @@
-# Throwaway: the fixed checks against the builds with and without the mapping and the net.
+# Throwaway: does a video's first frame come later from the mapped folder? mixer.mjs, over and over.
 name: Layouts probe
 on:
   push:
@@ -7,25 +7,29 @@ permissions:
   contents: read
   actions: read
 jobs:
-  suite:
+  mixer:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        exe: [after, nomap, nonet]
-    name: slide-folder on ${{ matrix.exe }}
+        exe: [after, before]
+        try: [1, 2, 3]
+    name: mixer on ${{ matrix.exe }} ${{ matrix.try }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
+      - run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
       - run: npm ci
       - uses: actions/download-artifact@v4
         with: { name: exe, path: exe, run-id: 51691828981, github-token: '${{ github.token }}' }
-      - name: suite
+      - name: six rounds
         shell: bash
-        timeout-minutes: 8
+        timeout-minutes: 20
         run: |
           export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/${{ matrix.exe }}.exe")" E2E_BACKEND=tauri
-          rc=0; node e2e/slide-folder.mjs --backend=tauri || rc=$?
-          echo "RESULT ${{ matrix.exe }} exit $rc"
+          for i in 1 2 3 4 5 6; do
+            rc=0; node e2e/mixer.mjs --backend=tauri > mix.log 2>&1 || rc=$?
+            echo "RESULT ${{ matrix.exe }} round $i exit $rc ok=$(grep -ac '^ok - ' mix.log) noframe=$(grep -ac 'no first frame' mix.log)"
+          done
