@@ -177,10 +177,14 @@ impl PcmFanout {
         }
     }
 
-    pub fn remove(&self, window: &str) {
-        if let Ok(mut s) = self.sinks.lock() {
-            s.retain(|(w, _)| w != window);
-        }
+    /// True when the window had a sink.
+    pub fn remove(&self, window: &str) -> bool {
+        let Ok(mut s) = self.sinks.lock() else {
+            return false;
+        };
+        let before = s.len();
+        s.retain(|(w, _)| w != window);
+        s.len() < before
     }
 
     pub fn set_wanted(&self, wanted: bool) {
@@ -647,6 +651,8 @@ mod tests {
         assert_eq!(f.len(), 1, "a sink that failed is removed");
         f.add("a", Box::new(|_| true));
         assert_eq!(f.len(), 1, "a new sink replaces the old one of its window");
+        assert!(f.remove("a"), "the window had a sink");
+        assert!(!f.remove("a"), "and has none now");
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! document, so the window has no IPC capability (see `capabilities/default.json`).
 
 use crate::hdmi::{HdmiManager, Rect};
+use crate::slideshow::sound::PcmFanout;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -196,9 +197,17 @@ pub(crate) fn close_through_page(window: &tauri::WebviewWindow) {
             api.prevent_close();
             // Gone for the operator at once, as in Electron.
             let _ = win.hide();
-            let _ = win.eval("window.close()");
             let win = win.clone();
             std::thread::spawn(move || {
+                // A sound block on its way as the page unloads fails its fetch and the page logs
+                // "data not found": stop this window's sound and let that block arrive first.
+                if win
+                    .try_state::<Arc<PcmFanout>>()
+                    .is_some_and(|f| f.remove(win.label()))
+                {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let _ = win.eval("window.close()");
                 std::thread::sleep(Duration::from_millis(300));
                 let _ = win.destroy();
             });
