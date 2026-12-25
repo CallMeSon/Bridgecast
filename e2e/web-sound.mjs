@@ -171,6 +171,30 @@ try {
       network: (after?.audioBlocks ?? 0) > before ? after.audioPeak : 0
     }
   }
+  // PROBE: where the sound stands at every stage, twice, so a stopped counter shows.
+  async function dump() {
+    const omt = app.windows().find((p) => p.url().includes('role=omt'))
+    const one = async () => ({
+      rust: (await app.getSoundProbe()).probe,
+      omt: await omt?.evaluate(() => {
+        const a = globalThis.__probeAudio
+        return {
+          ...globalThis.__probe,
+          ctx: a?.ctx?.state,
+          time: a?.ctx?.currentTime,
+          pcmNode: !!a?.pcmNode,
+          pcmActive: a?.pcmActive,
+          tapNode: !!a?.tapNode,
+          level: a?.level,
+          signal: a?.signal()
+        }
+      }),
+      sender: (await app.getOmtDebug())?.frames
+    })
+    console.log('PROBE first ', JSON.stringify(await one()))
+    await sleep(1500)
+    console.log('PROBE second', JSON.stringify(await one()))
+  }
   const is = (got, want, within = 0.1) =>
     want === 0 ? got < 0.001 : Math.abs(got - want) <= want * within
   const that = (ok, name) => {
@@ -183,7 +207,10 @@ try {
     const ok = is(r.page, page) && is(r.copy, 0) && is(r.network, network, within)
     const seen = `page ${r.page.toFixed(4)}, copy ${r.copy.toFixed(4)}, network ${r.network.toFixed(4)}`
     console.log(`${ok ? 'ok' : 'FAIL'} - ${name} (${seen})`)
-    if (!ok) failures.push(name)
+    if (!ok) {
+      failures.push(name)
+      await dump()
+    }
   }
 
   const master = (patch) => win.evaluate((p) => window.api.patchAudio(p), patch)

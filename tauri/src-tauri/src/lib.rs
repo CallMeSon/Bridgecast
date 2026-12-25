@@ -1071,6 +1071,7 @@ fn omt_audio(
     net: State<'_, net::controller::NetHandle>,
     request: tauri::ipc::Request<'_>,
 ) -> Result<(), String> {
+    slideshow::sound::PROBE_IPC.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let Some(seq) = net::window::seq_of_label(window.label()) else {
         return Err("Not the network window.".into());
     };

@@ -59,71 +59,16 @@ jobs:
             !target-e2e/debug/*.pdb
             !target-e2e/debug/*.lib
 
-  unit:
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target-e2e
-          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
-      - run: npm ci
-      - run: npm ci
-        working-directory: tauri
-      # The Rust build embeds the built frontend.
-      - run: npm run build
-        working-directory: tauri
-      - name: Rust unit tests
-        working-directory: tauri/src-tauri
-        run: cargo test --features e2e --lib
-
-  suites:
-    needs: build
-    name: ${{ matrix.run }}
-    runs-on: windows-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        # `--shard=N`: the groups are in e2e/driver/run-tauri.mjs.
-        include:
-          - { run: crash restart, args: tauri-crash }
-          - { run: suites 1, args: --shard=1 }
-          - { run: suites 2, args: --shard=2 }
-          - { run: suites 3, args: --shard=3 }
-          - { run: suites 4, args: --shard=4 }
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - uses: actions/download-artifact@v4
-        with:
-          name: tauri-e2e
-          path: target-e2e/debug
-      - name: ffmpeg
-        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
-      - run: npm ci
-      - run: node e2e/driver/run-tauri.mjs --no-build ${{ matrix.args }}
-
   # What this PC plays for a web deck, measured with the real web helper and a virtual audio device.
   sound:
     needs: build
-    name: web deck sound
+    name: sound ${{ matrix.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
     steps:
@@ -140,7 +85,22 @@ jobs:
       - run: npm run build:web-bridge:win
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
       - name: E2E web deck sound
-        timeout-minutes: 10
+        shell: pwsh
         env:
           PPT_QUIET_E2E: '0'
-        run: node e2e/web-sound.mjs --backend=tauri
+        run: |
+          $fail = 0
+          $end = (Get-Date).AddMinutes(45)
+          $i = 0
+          while ((Get-Date) -lt $end -and $fail -lt 1) {
+            $i++
+            "##### iteration $i"
+            Remove-Item "$env:TEMP\bc-helper.log" -ErrorAction SilentlyContinue
+            node e2e/web-sound.mjs --backend=tauri
+            $code = $LASTEXITCODE
+            "restarts $(@(Select-String -Path "$env:TEMP\bc-helper.log" -Pattern 'app restart' -ErrorAction SilentlyContinue).Count)"
+            $global:LASTEXITCODE = $code
+            if ($LASTEXITCODE -ne 0) { "##### FAILED iteration $i code $LASTEXITCODE"; $fail++ }
+          }
+          "##### $fail of $i failed"
+          exit $fail

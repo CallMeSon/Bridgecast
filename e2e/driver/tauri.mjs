@@ -586,6 +586,10 @@ export async function launchTauriDriver(options = {}) {
       return ctrlJson('GET', '/e2e/displays')
     },
 
+    async getSoundProbe() {
+      return ctrlJson('GET', '/e2e/audio-sinks')
+    },
+
     async getOmtDebug() {
       return ctrlJson('GET', '/e2e/omt')
     },

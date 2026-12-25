@@ -583,6 +583,7 @@ export class OutputAudio {
       node.gain.value = this.target
       this.ctx = ctx
       this.node = node
+      ;(globalThis as unknown as { __probeAudio: unknown }).__probeAudio = this
       this.localOn = false
       this.limiterFailed = false
       this.addAnalyser(ctx, node)

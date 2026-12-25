@@ -45,8 +45,13 @@ function bytesToBase64(bytes: Uint8Array): string {
  * forwards as `window.postMessage('omt:audio-port', ...)`); here the page makes its own channel
  * and sends each block of planar 48 kHz stereo to Rust as raw bytes.
  */
+// PROBE
+const probe = { pcm: 0, pcmPeak: 0, tap: 0, tapPeak: 0, omtOk: 0, omtErr: '', pcmSubs: 0, tapPorts: 0 }
+;(globalThis as unknown as { __probe: typeof probe }).__probe = probe
+const peakOf = (a: Float32Array): number => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
 let omtAudioPort: MessagePort | null = null
 function requestOmtAudioPort(): void {
+  probe.tapPorts++
   omtAudioPort?.close()
   const ch = new MessageChannel()
   omtAudioPort = ch.port2
@@ -57,7 +62,12 @@ function requestOmtAudioPort(): void {
     if (typeof samples !== 'number' || !Number.isInteger(samples) || samples <= 0) return
     if (m.data.length !== samples * 2) return
     const bytes = new Uint8Array(m.data.buffer, m.data.byteOffset, m.data.byteLength)
-    void rawInvoke('omt_audio', bytes, { headers: { samples: String(samples) } }).catch(() => {})
+    probe.tap++
+    probe.tapPeak = peakOf(m.data)
+    void rawInvoke('omt_audio', bytes, { headers: { samples: String(samples) } }).then(
+      () => probe.omtOk++,
+      (err) => (probe.omtErr = String(err))
+    )
   }
   window.postMessage('omt:audio-port', '*', [ch.port1])
 }
@@ -72,8 +82,11 @@ function requestSlideshowAudioPort(): void {
   const blocks = new Channel<ArrayBuffer>()
   blocks.onmessage = (buf) => {
     const data = new Float32Array(buf)
+    probe.pcm++
+    probe.pcmPeak = peakOf(data)
     ch.port2.postMessage({ data, samples: data.length / 2 })
   }
+  probe.pcmSubs++
   window.postMessage('slideshow:audio-port', '*', [ch.port1])
   void rawInvoke('slideshow_audio_subscribe', { onBlock: blocks }).catch(() => ch.port2.close())
 }

@@ -943,6 +943,8 @@ impl NetController {
                 self.refresh_all();
             }
             WinEvent::Audio { data, samples } => {
+                crate::slideshow::sound::PROBE_WIN
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 if !self.sending || self.worker.is_none() {
                     return;
                 }
@@ -955,6 +957,8 @@ impl NetController {
                 }
                 self.in_flight_audio += 1;
                 if let Some((_, w)) = &self.worker {
+                    crate::slideshow::sound::PROBE_SENT
+                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     w.post(WorkerIn::Audio { data, samples });
                 }
             }
@@ -1045,6 +1049,8 @@ impl NetController {
                         self.in_flight_video = self.in_flight_video.saturating_sub(1);
                     }
                     AckKind::Audio => {
+                        crate::slideshow::sound::PROBE_ACK
+                            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         self.in_flight_audio = self.in_flight_audio.saturating_sub(1);
                     }
                 }

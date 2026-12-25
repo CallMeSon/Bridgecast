@@ -150,6 +150,13 @@ pub type BlockFn = Arc<dyn Fn(&[u8]) + Send + Sync>;
 /// One window's way to receive a block; returns false when the window is gone.
 pub type BlockSink = Box<dyn Fn(&[u8]) -> bool + Send + Sync>;
 
+// PROBE: blocks into the fan-out, sound calls from the network window, blocks to its worker, acks.
+pub static PROBE_SEEN: AtomicU64 = AtomicU64::new(0);
+pub static PROBE_IPC: AtomicU64 = AtomicU64::new(0);
+pub static PROBE_WIN: AtomicU64 = AtomicU64::new(0);
+pub static PROBE_SENT: AtomicU64 = AtomicU64::new(0);
+pub static PROBE_ACK: AtomicU64 = AtomicU64::new(0);
+
 /// The output windows' sinks. Blocks go to all of them while PowerPoint's sound is wanted (a native
 /// slide is on air) and are dropped otherwise.
 #[derive(Default)]
@@ -191,7 +198,21 @@ impl PcmFanout {
         self.wanted.store(wanted, Ordering::Relaxed);
     }
 
+    pub fn probe(&self) -> Value {
+        let sinks: Vec<String> = self
+            .sinks
+            .lock()
+            .map(|s| s.iter().map(|(w, _)| w.clone()).collect())
+            .unwrap_or_default();
+        let n = |c: &AtomicU64| c.load(Ordering::Relaxed);
+        serde_json::json!({
+            "seen": n(&PROBE_SEEN), "posted": self.posted(), "wanted": self.wanted.load(Ordering::Relaxed),
+            "sinkNames": sinks, "ipc": n(&PROBE_IPC), "win": n(&PROBE_WIN), "sent": n(&PROBE_SENT), "ack": n(&PROBE_ACK)
+        })
+    }
+
     pub fn post(&self, block: &[u8]) {
+        PROBE_SEEN.fetch_add(1, Ordering::Relaxed);
         if !self.wanted.load(Ordering::Relaxed) {
             return;
         }
