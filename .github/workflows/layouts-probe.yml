@@ -1,4 +1,4 @@
-# Throwaway: why the pop-out check of e2e/slide-folder.mjs sees no picture.
+# Throwaway: the fixed checks against the builds with and without the mapping and the net.
 name: Layouts probe
 on:
   push:
@@ -7,14 +7,14 @@ permissions:
   contents: read
   actions: read
 jobs:
-  popout:
+  suite:
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        big: ['', '1']
-    name: popout big=${{ matrix.big }}
+        exe: [after, nomap, nonet]
+    name: slide-folder on ${{ matrix.exe }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,5 +26,6 @@ jobs:
         shell: bash
         timeout-minutes: 8
         run: |
-          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/after.exe")" E2E_BACKEND=tauri PROBE_BIG=${{ matrix.big }}
-          node e2e/slide-folder.mjs --backend=tauri || true
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/${{ matrix.exe }}.exe")" E2E_BACKEND=tauri
+          rc=0; node e2e/slide-folder.mjs --backend=tauri || rc=$?
+          echo "RESULT ${{ matrix.exe }} exit $rc"

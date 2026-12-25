@@ -58,6 +58,9 @@ async function run(env, origin, more) {
       })
       return (await window.api.listDecks(eventId))[0]
     }, png)
+    // The console does not hear of a deck added this way: without this its panels stay empty.
+    await page.reload()
+    await page.waitForSelector('header')
     await page.evaluate((d) => window.api.dispatch(d), {
       type: 'take',
       deckId: deck.id,
@@ -96,27 +99,11 @@ async function run(env, origin, more) {
 }
 
 await run({}, 'https://bridgecast-slides.example/', async (app, page, reads, window) => {
-  if (process.env.PROBE_BIG) {
-    await app.setContentSizeOf(page.url(), 1440, 900)
-    await sleep(600)
-  }
-  await page.getByRole('button', { name: 'Pop out Info', exact: true }).click()
-  await sleep(8000)
-  console.log('PROBE windows', JSON.stringify(app.windows().map((w) => w.url())))
-  for (const w of app.windows().filter((w) => w.url().includes('popout')))
-    console.log(
-      'PROBE popout',
-      JSON.stringify(
-        await w.evaluate(() => ({
-          imgs: [...document.querySelectorAll('img')].map((i) => [i.src, i.complete, i.naturalWidth]),
-          text: document.body.innerText.slice(0, 300),
-          size: [innerWidth, innerHeight]
-        }))
-      )
-    )
-  // By address, not by the next 'window' event: that one can be a page still on about:blank.
-  const popout = () => app.windows().find((w) => w.url().includes('popout.html'))
-  await reads('a pop-out', () => popout()?.evaluate(SHOWN))
+  const [popout] = await Promise.all([
+    app.waitForEvent('window'),
+    page.getByRole('button', { name: 'Pop out Info', exact: true }).click()
+  ])
+  await reads('a pop-out', () => popout.evaluate(SHOWN))
   await app.crashWindowRenderer('Bridgecast HDMI')
   await reads('HDMI made again after a crash', window('Bridgecast HDMI'))
 })
