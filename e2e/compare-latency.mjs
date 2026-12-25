@@ -17,6 +17,7 @@ import {
   fakeEnv,
   guardMemory,
   median,
+  newEvent,
   outDir,
   pixelDistance,
   strayApps,
@@ -46,11 +47,7 @@ async function run(backend) {
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
-    // Through the UI: an event made with window.api is not the one the console imports into.
-    await win.click('.newbtn')
-    await win.fill('[data-testid=new-event-name]', 'Latency')
-    await win.press('[data-testid=new-event-name]', 'Enter')
-    await win.locator('[role=tab][aria-selected=true]', { hasText: 'Latency' }).waitFor()
+    await newEvent(win, 'Latency')
     const event = await win.evaluate(async () =>
       (await window.api.listEvents()).find((e) => e.name === 'Latency')
     )

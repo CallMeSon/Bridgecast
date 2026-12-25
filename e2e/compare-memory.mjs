@@ -19,6 +19,7 @@ import {
   backends,
   fakeEnv,
   guardMemory,
+  newEvent,
   outDir,
   processes,
   processRole,
@@ -75,10 +76,7 @@ const openEvent = async (win) => {
 async function prepare(backend, data) {
   const { app, win } = await launch(backend, data)
   try {
-    await win.click('.newbtn')
-    await win.fill('[data-testid=new-event-name]', EVENT)
-    await win.press('[data-testid=new-event-name]', 'Enter')
-    await win.locator('[role=tab][aria-selected=true]', { hasText: EVENT }).waitFor()
+    await newEvent(win, EVENT)
     await win.setInputFiles('[data-testid=file-input]', FILES)
     // Polled from here: an async predicate in waitForFunction passes before the import is done.
     const decks = () =>

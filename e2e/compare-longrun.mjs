@@ -18,6 +18,7 @@ import {
   backends,
   fakeEnv,
   guardMemory,
+  newEvent,
   outDir,
   processes,
   processTree,
@@ -55,14 +56,15 @@ async function run(backend) {
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
+    await newEvent(win, 'Long run')
     // Files are picked like in the file dialog, so both apps import them their own way: the page's
     // own call, as the driver gives Tauri a file from disk only through it. One at a time, so the
-    // video deck comes first. A row with an import error is not a deck.
+    // video deck comes first. A row with an import error has no deck id.
     const files = [video, path.join(root, 'fixtures/journey/kv.jpg')]
     for (const [n, file] of files.entries()) {
       await win.setInputFiles('input[type=file][multiple]', [file])
       await win.waitForFunction(
-        (want) => document.querySelectorAll('.deck:not(.err)').length >= want,
+        (want) => document.querySelectorAll('.decks [data-deck-id]').length >= want,
         n + 1,
         { timeout: 300_000 }
       )

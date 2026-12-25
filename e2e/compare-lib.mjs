@@ -107,6 +107,17 @@ export async function showOnOutput(app, win) {
   await win.evaluate((displayId) => window.api.setHdmi({ enabled: true, displayId }), output)
 }
 
+/**
+ * Creates and opens an event through the UI: one made with window.api is not the one the console
+ * imports into, and without an event an import only shows an error.
+ */
+export async function newEvent(win, name) {
+  await win.click('.newbtn')
+  await win.fill('[data-testid=new-event-name]', name)
+  await win.press('[data-testid=new-event-name]', 'Enter')
+  await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+}
+
 export const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 
 /** Mean channel difference of the sampled points of two frames. */
