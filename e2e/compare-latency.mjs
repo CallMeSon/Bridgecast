@@ -35,7 +35,6 @@ const FILES = real
   : ['sample.pdf', 'journey/clip.mp4', 'journey/kv.jpg'].map(fixture)
 const HDMI = 'Bridgecast HDMI'
 const GRID = grid(32, 18)
-const notes = []
 
 async function run(backend) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-latency-data-'))
@@ -55,40 +54,24 @@ async function run(backend) {
     const event = await win.evaluate(async () =>
       (await window.api.listEvents()).find((e) => e.name === 'Latency')
     )
-    const input = win.locator('[data-testid=file-input]')
     const decks = () => win.evaluate((id) => window.api.listDecks(id), event.id)
-    const errors = () =>
-      win.$$eval('[data-testid=import-error]', (els) => els.map((e) => e.textContent).join(' | '))
-    // The app swallows what WebView2 threw when it was asked for a file's path: keep the text.
-    await win.evaluate(() => {
-      const view = window.chrome?.webview
-      const post = view?.postMessageWithAdditionalObjects?.bind(view)
-      if (!post) return
-      view.postMessageWithAdditionalObjects = (...args) => {
-        try {
-          post(...args)
-        } catch (e) {
-          window.__pathError = String(e)
-          throw e
+    for (const [n, file] of FILES.entries()) {
+      // The page's own call: the driver gives Tauri a file from disk only through it, not through a
+      // locator, and the app cannot import a video it has no path for.
+      await win.setInputFiles('[data-testid=file-input]', [file])
+      for (let i = 0; (await decks()).filter((d) => d.slides.length).length <= n; i++) {
+        if (i > (real ? 600 : 120)) {
+          const why = await win.$$eval('[data-testid=import-error]', (els) =>
+            els.map((e) => e.textContent)
+          )
+          const have = (await decks()).map((d) => `${d.name}:${d.slides.length}`)
+          throw new Error(
+            `import of ${path.basename(file)} did not finish; decks ${have.join(', ')}; ` +
+              `screen says: ${why.join(' | ') || 'nothing'}`
+          )
         }
-      }
-    })
-    /** Picks `files` and waits for that many more decks with slides, or for an import error. */
-    const pick = async (files) => {
-      const want = (await decks()).filter((d) => d.slides.length).length + files.length
-      await input.setInputFiles(files)
-      for (let i = 0; i < (real ? 600 : 120); i++) {
         await sleep(1000)
-        if ((await decks()).filter((d) => d.slides.length).length >= want) return null
-        if (await errors()) break
       }
-      const thrown = await win.evaluate(() => window.__pathError)
-      return `screen says: ${(await errors()) || 'nothing'}${thrown ? `; thrown: ${thrown}` : ''}`
-    }
-    // The video is picked with the PDF: picked after it, one app refuses it (noted below).
-    for (const files of [FILES.slice(0, 2), FILES.slice(2)]) {
-      const why = await pick(files)
-      if (why) throw new Error(`the import did not finish; ${why}`)
     }
     const [pdf, video] = await decks()
     await showOnOutput(app, win)
@@ -191,11 +174,6 @@ async function run(backend) {
       measure(['Shift+D', 'Shift+D'], 120)
     )
     console.log(`[${backend}] video deck was ${video.name}; PDF has ${pdf.slides.length} pages`)
-    const after = await pick([FILES[1]])
-    notes.push(
-      `${backend}: a video picked after the PDF is imported: ${after ? `refused; ${after}` : 'imported'}`
-    )
-    console.log(notes.at(-1))
   } finally {
     await app.close().catch(() => undefined)
     await sleep(3000)
@@ -237,8 +215,7 @@ rows.sort((a, b) => a[0].localeCompare(b[0]))
 const report = [
   `# Key to picture and label to picture, HDMI output (${real ? dir : 'fixtures'})`,
   table(['case', 'app', 'runs', 'label ms', 'picture ms', 'label ahead ms', 'sample ms'], rows),
-  'Each cell is median / worst, counted from the last key pressed.',
-  ...notes
+  'Each cell is median / worst, counted from the last key pressed.'
 ].join('\n\n')
 fs.writeFileSync(path.join(out, 'latency.md'), `${report}\n`)
 console.log(`\n${report}\n\nwritten to ${path.join(out, 'latency.md')}`)

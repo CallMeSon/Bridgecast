@@ -55,12 +55,18 @@ async function run(backend) {
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
-    // Files are picked like in the file dialog, so both apps import them their own way.
+    // Files are picked like in the file dialog, so both apps import them their own way: the page's
+    // own call, as the driver gives Tauri a file from disk only through it. One at a time, so the
+    // video deck comes first. A row with an import error is not a deck.
     const files = [video, path.join(root, 'fixtures/journey/kv.jpg')]
-    await win.locator('input[type=file][multiple]').first().setInputFiles(files)
-    await win.waitForFunction((n) => document.querySelectorAll('.deck').length >= n, files.length, {
-      timeout: 300_000
-    })
+    for (const [n, file] of files.entries()) {
+      await win.setInputFiles('input[type=file][multiple]', [file])
+      await win.waitForFunction(
+        (want) => document.querySelectorAll('.deck:not(.err)').length >= want,
+        n + 1,
+        { timeout: 300_000 }
+      )
+    }
     await showOnOutput(app, win)
     await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Long run', fps: 30 }))
     await win.evaluate(() => window.api.setNdi({ enabled: true, name: 'Long run', fps: 30 }))
@@ -71,6 +77,12 @@ async function run(backend) {
       await win.keyboard.press(k)
     }
     await press('Space')
+    // Without the video on air the numbers would be those of a still picture.
+    const hasVideo = () => app.evalInWindow('Bridgecast HDMI', `!!document.querySelector('video')`)
+    for (let i = 0; !(await hasVideo()); i++) {
+      if (i > 40) throw new Error('the video never reached the HDMI output')
+      await sleep(250)
+    }
     const started = Date.now()
     let nextTake = started + TAKE_S * 1000
     let nextSample = started
