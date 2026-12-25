@@ -107,6 +107,10 @@ function printWebLog() {
 
 try {
   const win = await app.firstWindow()
+  // The guard reports at the end only: this says at which check an error came.
+  win.on('console', (m) => {
+    if (m.type() === 'error' || m.text().startsWith('IPC ')) console.log(`console: ${m.text()}`)
+  })
   await win.waitForSelector('.app')
   await win.click('.newbtn')
   await win.fill('[data-testid=new-event-name]', 'Web sound')
