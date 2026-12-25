@@ -402,8 +402,11 @@ async function main() {
     await win
       .getByText('Changes apply when this deck leaves air.')
       .waitFor({ state: 'detached', timeout: 15_000 })
+    // The note goes when another deck is picked, before the swap has ended, and the swap renames
+    // the old file away before the new one takes its place.
+    const source = path.join(fx.dir(ids.native), 'source.pptx')
     await until(
-      async () => fs.readFileSync(path.join(fx.dir(ids.native), 'source.pptx'), 'utf8'),
+      async () => (fs.existsSync(source) ? fs.readFileSync(source, 'utf8') : null),
       (t) => t === 'v2 edited',
       'the edit is applied once the deck left air',
       15_000
