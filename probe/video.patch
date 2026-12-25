@@ -1,0 +1,21 @@
+diff --git a/src/renderer/src/components/SlideLayers.tsx b/src/renderer/src/components/SlideLayers.tsx
+index 2f1de884..2825418b 100644
+--- a/src/renderer/src/components/SlideLayers.tsx
++++ b/src/renderer/src/components/SlideLayers.tsx
+@@ -421,7 +421,15 @@ export function SlideLayers({
+       key,
+       setTimeout(() => {
+         pendingTimers.current.delete(key)
+-        failVideo(key, `no first frame within ${PENDING_VIDEO_MS} ms`)
++        const v = videos.current.get(key)
++        const got = performance
++          .getEntriesByType('resource')
++          .filter((e) => e.name === v?.src)
++          .map((e) => `${Math.round(e.startTime)}+${Math.round(e.duration)}`)
++        failVideo(
++          key,
++          `no first frame within ${PENDING_VIDEO_MS} ms [ready=${v?.readyState} net=${v?.networkState} buffered=${v?.buffered.length ? v.buffered.end(0).toFixed(1) : 0} shown=${document.visibilityState} now=${Math.round(performance.now())} asks=${got.join(',')}]`
++        )
+       }, PENDING_VIDEO_MS)
+     )
+     const spec = l.spec

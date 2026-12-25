@@ -1,21 +1,58 @@
-# Throwaway: does a video's first frame come later from the mapped folder? mixer.mjs, over and over.
+# Throwaway: does the new build miss a video's first frame more often? The debug builds CI uses,
+# old (36f33ea7) and new, with the video's state in the message when it gives up.
 name: Layouts probe
 on:
   push:
     branches: [probe/slide-folder-layouts]
 permissions:
   contents: read
-  actions: read
 jobs:
-  mixer:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - name: two debug builds
+        shell: bash
+        run: |
+          build() {
+            git apply probe/video.patch
+            npm run build:tauri:e2e
+            mkdir -p bin/$1
+            find "$(cygpath -u "$CARGO_TARGET_DIR")/debug" -maxdepth 1 -type f ! -name '*.pdb' ! -name '*.lib' ! -name '*.d' -exec cp {} bin/$1/ \;
+            git checkout -q src/renderer/src/components/SlideLayers.tsx
+            ls -l bin/$1
+          }
+          build after
+          git checkout -q 36f33ea7 -- src tauri/src tauri/src-tauri/src
+          build before
+      - uses: actions/upload-artifact@v4
+        with: { name: bin, path: bin, retention-days: 3 }
+
+  mixer:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         exe: [after, before]
-        try: [1, 2, 3]
-    name: mixer on ${{ matrix.exe }} ${{ matrix.try }}
+        job: [1, 2, 3, 4, 5, 6]
+    name: mixer on ${{ matrix.exe }} ${{ matrix.job }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,13 +60,14 @@ jobs:
       - run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
       - run: npm ci
       - uses: actions/download-artifact@v4
-        with: { name: exe, path: exe, run-id: 51691828981, github-token: '${{ github.token }}' }
-      - name: six rounds
+        with: { name: bin, path: bin }
+      - name: rounds
         shell: bash
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: |
-          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$PWD/exe/${{ matrix.exe }}.exe")" E2E_BACKEND=tauri
-          for i in 1 2 3 4 5 6; do
+          export BRIDGECAST_TAURI_BIN="$(cygpath -w "$(ls "$PWD"/bin/${{ matrix.exe }}/bridgecast*.exe | head -1)")" E2E_BACKEND=tauri
+          for i in $(seq 1 20); do
             rc=0; node e2e/mixer.mjs --backend=tauri > mix.log 2>&1 || rc=$?
             echo "RESULT ${{ matrix.exe }} round $i exit $rc ok=$(grep -ac '^ok - ' mix.log) noframe=$(grep -ac 'no first frame' mix.log)"
+            grep -a 'no first frame' mix.log | sed 's/^/DETAIL /' | cut -c1-600 || true
           done
