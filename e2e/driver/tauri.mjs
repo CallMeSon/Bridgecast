@@ -275,7 +275,9 @@ export async function launchTauriDriver(options = {}) {
 
   // WebView2 never reports a page opened by `window.open` (a pop-out) to a CDP client that was
   // already connected: it is in /json/list, but Playwright's context never gets it. A fresh
-  // connection does list it, so the watcher adopts such pages from a new connection.
+  // connection does list it, so the watcher adopts such pages from a new connection. Only those:
+  // every connection gets every page's events, and one opened for a window that the first
+  // connection was about to list doubles them, until clicks time out.
   const adopted = new Map() // targetId -> { page, browser }
   let watching = false
   async function adoptMissingPages() {
@@ -283,8 +285,14 @@ export async function launchTauriDriver(options = {}) {
     watching = true
     try {
       const list = await fetch(`http://127.0.0.1:${cdpPort}/json/list`).then((r) => r.json())
-      const ids = list.filter((t) => t.type === 'page').map((t) => t.id)
-      for (const [id, a] of adopted) if (a.page.isClosed() || !ids.includes(id)) adopted.delete(id)
+      const popouts = list.filter((t) => t.type === 'page' && t.url.includes('/popout.html'))
+      const ids = popouts.map((t) => t.id)
+      for (const [id, a] of adopted) {
+        if (!a.page.isClosed() && ids.includes(id)) continue
+        adopted.delete(id)
+        if (![...adopted.values()].some((b) => b.browser === a.browser))
+          await a.browser.close().catch(() => {})
+      }
       const known = new Set(adopted.keys())
       for (const p of context.pages()) {
         const id = await targetIdOf(context, p)
@@ -297,7 +305,8 @@ export async function launchTauriDriver(options = {}) {
       for (const p of ctx?.pages() ?? []) {
         const id = await targetIdOf(ctx, p)
         // A popup starts as about:blank and is replaced once it navigates: wait for the real page.
-        if (!id || known.has(id) || p.url() === 'about:blank') continue
+        // A pop-out still on about:blank is not listed as one yet: the next tick takes it.
+        if (!id || known.has(id) || !ids.includes(id) || p.url() === 'about:blank') continue
         adopted.set(id, { page: p, browser: extra })
         took = true
         wirePage(p)
