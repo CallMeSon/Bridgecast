@@ -275,10 +275,10 @@ pub fn render_current(
     cache: Option<&mut SlideCache>,
     next_slide: Option<usize>,
     step_t: f64,
+    media_t: f64,
     width: u32,
     height: u32,
 ) -> FrameImage {
-    let media_t = step_t;
     let w = width.clamp(1, deckcraft_render::MAX_SIDE);
     let h = height.clamp(1, deckcraft_render::MAX_SIDE);
     let (scale, ox, oy) = fit_transform(pres, w, h);

@@ -88,6 +88,10 @@ pub struct Player {
     timeline: Timeline,
     media: media::SlideMedia,
     cache: render::SlideCache,
+    /// Monotonic slide clock (seconds since slide entry) at the start of the current step.
+    step_clock_origin: f64,
+    /// Largest `step_t` observed in the current step, so advancing steps keeps media running.
+    last_step_t: f64,
     unsupported: Vec<UnsupportedItem>,
     lost_slides: Vec<String>,
     import_warnings: Vec<String>,
@@ -122,6 +126,8 @@ impl Player {
             timeline,
             media: media::SlideMedia::default(),
             cache: render::SlideCache::default(),
+            step_clock_origin: 0.0,
+            last_step_t: 0.0,
             unsupported,
             lost_slides,
             import_warnings,
@@ -188,9 +194,10 @@ impl Player {
         action.into()
     }
 
-    /// Triggers an interactive click on `shape_id` at `at_time` seconds (e.g. `togglePause` on a
-    /// video). Never blocks waiting for the decoder.
+    /// Triggers an interactive click on `shape_id` at `at_time` seconds on the current step clock
+    /// (e.g. `togglePause` on a video). Never blocks waiting for the decoder.
     pub fn click_shape(&mut self, shape_id: u32, at_time: f64) -> bool {
+        let slide_t = self.slide_time(at_time);
         let id = ShapeId(shape_id);
         let Some(slide) = self.pres.slides.get(self.show.slide) else {
             return false;
@@ -203,22 +210,23 @@ impl Player {
             .collect();
         if !triggered_media.is_empty() {
             for eff in triggered_media {
-                self.media.apply_cue(&self.pres, self.show.slide, id, &eff, at_time);
+                self.media.apply_cue(&self.pres, self.show.slide, id, &eff, slide_t);
             }
             return true;
         }
         if self.media.has_media_on_slide(&self.pres, self.show.slide, id) {
-            self.media.apply_cue(&self.pres, self.show.slide, id, "pause", at_time);
+            self.media.apply_cue(&self.pres, self.show.slide, id, "pause", slide_t);
             return true;
         }
         false
     }
 
     /// Renders the current slide at `time_secs` (seconds since the current step began) into an
-    /// RGBA8 image of `width` x `height` pixels, using the backdrop/static cache and prefetching
+    /// RGBA8 image of `width` x `height` pixels, using the backdrop/band cache and prefetching
     /// the next slide's backdrop in the background.
     pub fn render_frame(&mut self, time_secs: f64, width: u32, height: u32) -> FrameImage {
         let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        let media_t = self.slide_time(t);
         self.fire_step_media_cues(t);
         let next_slide = self.show.peek_next(&self.pres);
         render::render_current(
@@ -229,6 +237,7 @@ impl Player {
             Some(&mut self.cache),
             next_slide,
             t,
+            media_t,
             width,
             height,
         )
@@ -238,6 +247,7 @@ impl Player {
     /// verification.
     pub fn render_frame_uncached(&mut self, time_secs: f64, width: u32, height: u32) -> FrameImage {
         let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        let media_t = self.slide_time(t);
         self.fire_step_media_cues(t);
         render::render_current(
             &self.pres,
@@ -247,23 +257,33 @@ impl Player {
             None,
             None,
             t,
+            media_t,
             width,
             height,
         )
     }
 
-    /// Mixes stereo interleaved f32 PCM for `[start_secs, start_secs + duration_secs)` on the
-    /// current step clock.
+    /// Mixes stereo interleaved f32 PCM for `[start_secs, start_secs + duration_secs)` relative to
+    /// the current step clock, keeping media on its continuous slide clock across steps.
     pub fn audio_at(&mut self, start_secs: f64, duration_secs: f64, sample_rate: u32) -> AudioSlice {
         let start = if start_secs.is_finite() { start_secs.max(0.0) } else { 0.0 };
         let dur = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
         self.fire_step_media_cues(start + dur);
-        let samples = self.media.mix_window(start, dur, sample_rate.max(1));
+        let slide_start = self.step_clock_origin + start;
+        let samples = self.media.mix_window(slide_start, dur, sample_rate.max(1));
         AudioSlice { sample_rate: sample_rate.max(1), channels: 2, samples }
+    }
+
+    fn slide_time(&mut self, step_t: f64) -> f64 {
+        let t = if step_t.is_finite() { step_t.max(0.0) } else { 0.0 };
+        self.last_step_t = self.last_step_t.max(t);
+        self.step_clock_origin + t
     }
 
     fn after_nav(&mut self, prev_slide: usize, action: ShowAction) {
         if self.show.ended {
+            self.step_clock_origin = 0.0;
+            self.last_step_t = 0.0;
             self.media.stop_all();
             self.cache.clear_current();
             return;
@@ -271,24 +291,32 @@ impl Player {
         match action {
             ShowAction::Slide(_) => {
                 if self.show.slide != prev_slide || self.show.step == 0 {
+                    self.step_clock_origin = 0.0;
+                    self.last_step_t = 0.0;
                     self.timeline = build_timeline(&self.pres, self.show.slide);
                     self.cache.on_slide_change(&self.pres, self.show.slide, self.show.peek_next(&self.pres));
                     self.enter_current_slide(0.0);
                 }
             }
             ShowAction::PlayStep(step) => {
+                self.step_clock_origin += self.last_step_t;
+                self.last_step_t = 0.0;
                 let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, 0.0);
-                self.run_cues(&cues, 0.0);
+                self.run_cues(&cues, self.step_clock_origin);
             }
             ShowAction::FinishStep(step) => {
                 let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, f64::INFINITY);
-                self.run_cues(&cues, 0.0);
+                self.run_cues(&cues, self.step_clock_origin);
             }
             ShowAction::StepBack(_) => {
+                self.step_clock_origin = 0.0;
+                self.last_step_t = 0.0;
                 self.media.stop_all();
                 self.enter_current_slide(0.0);
             }
             ShowAction::End | ShowAction::Exit => {
+                self.step_clock_origin = 0.0;
+                self.last_step_t = 0.0;
                 self.media.stop_all();
                 self.cache.clear_current();
             }
@@ -309,7 +337,7 @@ impl Player {
             return;
         }
         let cues = self.timeline.media_cues(self.show.step, f64::NEG_INFINITY, up_to_time);
-        self.run_cues(&cues, 0.0);
+        self.run_cues(&cues, self.step_clock_origin);
     }
 
     fn run_cues(&mut self, cues: &[deckcraft_anim::EffectTiming], step_origin: f64) {
