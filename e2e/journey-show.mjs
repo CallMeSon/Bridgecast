@@ -307,7 +307,8 @@ try {
     {
       const end = Date.now() + FRAME_TIMEOUT
       const right = (st) => {
-        if (!st) return false
+        // A new window answers before it has drawn its page.
+        if (!st || st.cursor === null) return false
         if (s.black || (s.shown === null && !kvOnAir)) return true
         if (kvOnAir) return !!st.top?.src?.startsWith(`${SLIDE}kv/`)
         // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
