@@ -271,6 +271,33 @@ try {
   that(killed !== '', 'the helper of this run was killed')
   await sleep(10000)
   await check('a restarted helper keeps the level and one copy', 0.025, 0.025)
+
+  // Tauri hands a window each sound block through a fetch of its own, and one can fail: the
+  // network window must go on. Electron uses a MessagePort.
+  if (app.backend === 'tauri') {
+    const omt = app.windows().find((p) => p.url().includes('role=omt'))
+    const lost = await omt.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const real = window.fetch
+          window.fetch = (url, init) => {
+            if (!String(url).includes('__TAURI_CHANNEL__')) return real(url, init)
+            window.fetch = real
+            resolve(true)
+            // An error answer, not a rejection: a rejected fetch is sent again another way.
+            return Promise.resolve(
+              new Response('"e2e: one sound block lost on purpose"', {
+                status: 400,
+                headers: { 'content-type': 'application/json', 'Tauri-Response': 'error' }
+              })
+            )
+          }
+          setTimeout(() => resolve(false), 5000)
+        })
+    )
+    that(lost, 'one sound block of the network window was lost on purpose')
+    await check('the network sound goes on after a lost block', 0.025, 0.025)
+  }
 } finally {
   await app.close().catch(() => undefined)
   server.close()

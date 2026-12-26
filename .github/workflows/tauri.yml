@@ -12,6 +12,7 @@ on:
       - e2e/**
       - tauri/**
       - src/**
+      - native/web-bridge/**
   workflow_dispatch:
 
 concurrency:

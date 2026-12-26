@@ -372,8 +372,11 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     await folderDeck.waitFor({ state: 'detached' })
     await win.waitForFunction(() => !!document.activeElement?.closest('[data-deck-id]'))
     check(true, 'after Remove the focus moves to a neighbouring deck row')
+    // The row leaves the list before the app has deleted the files.
+    const folderDir = path.join(userData, 'decks', folderDeckId)
+    for (let i = 0; i < 100 && fs.existsSync(folderDir); i++) await win.waitForTimeout(100)
     check(
-      !fs.existsSync(path.join(userData, 'decks', folderDeckId)),
+      !fs.existsSync(folderDir),
       'removing the folder deck deletes its PNGs and MP4s'
     )
 

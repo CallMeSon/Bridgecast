@@ -246,7 +246,7 @@ impl NetWindow for TauriNetWindow {
     fn destroy(&self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(win) = self.app.get_webview_window(&self.label) {
-            let _ = win.destroy();
+            crate::window_setup::destroy_when_built(win);
         }
     }
 }

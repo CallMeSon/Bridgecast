@@ -1,5 +1,6 @@
-import { Channel, invoke as rawInvoke } from '@tauri-apps/api/core'
+import { invoke as rawInvoke, transformCallback } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { inOrder } from '../../src/shared/in-order'
 import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
@@ -66,16 +67,29 @@ function requestOmtAudioPort(): void {
  * PowerPoint's sound for this window. Electron's main hands each window a MessagePort; here the
  * core streams 10 ms blocks of planar float32 bytes over a Tauri channel and the page forwards them
  * through its own port, so the sound path (`useSlideshowSound`) stays the same.
+ *
+ * The receiving end is not Tauri's `Channel`: a block this big is fetched by the page, a fetch can
+ * fail, and `Channel` then holds every later block for ever.
  */
 function requestSlideshowAudioPort(): void {
   const ch = new MessageChannel()
-  const blocks = new Channel<ArrayBuffer>()
-  blocks.onmessage = (buf) => {
+  const push = inOrder((buf: ArrayBuffer) => {
     const data = new Float32Array(buf)
     ch.port2.postMessage({ data, samples: data.length / 2 })
-  }
+  })
+  const id = transformCallback((m: { index: number; message: ArrayBuffer; end?: boolean }) => {
+    if (!m.end) return push(m.index, m.message)
+    // The core dropped the channel: this window's sink was replaced, so what is still on its way
+    // is not wanted.
+    const tauri = window as unknown as {
+      __TAURI_INTERNALS__: { unregisterCallback(id: number): void }
+    }
+    tauri.__TAURI_INTERNALS__.unregisterCallback(id)
+  })
   window.postMessage('slideshow:audio-port', '*', [ch.port1])
-  void rawInvoke('slideshow_audio_subscribe', { onBlock: blocks }).catch(() => ch.port2.close())
+  void rawInvoke('slideshow_audio_subscribe', { onBlock: `__CHANNEL__:${id}` }).catch(() =>
+    ch.port2.close()
+  )
 }
 
 const noop = (): void => undefined

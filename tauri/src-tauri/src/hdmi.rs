@@ -615,7 +615,7 @@ fn apply_bounds(win: &WebviewWindow, b: Rect) {
 fn destroy_label(app: &AppHandle, label: &str, allow_close: &AtomicBool) {
     allow_close.store(true, Ordering::SeqCst);
     if let Some(win) = app.get_webview_window(label) {
-        let _ = win.destroy();
+        crate::window_setup::destroy_when_built(win);
     }
 }
 
