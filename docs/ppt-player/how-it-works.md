@@ -28,7 +28,8 @@ own 3D renderer drew.
 
 ## Presses, slides and transitions
 
-1. **Next** (Space, Right, clicker) finishes a playing animation, else starts the next click step, else goes to the next slide that is not hidden. A slide with "advance on mouse click" off only runs its animations.
+1. **Next** (Space, Right, clicker) finishes a playing animation, else starts the next click step, else goes to the next slide that is not hidden.
+   "Advance on mouse click" off changes nothing: Next is the operator's button, not a click on the slide.
 2. A slide with an "After" time advances by itself once that time has passed and its animations have ended. The host asks with `auto_advance` on every picture.
 3. Going forward to a slide plays that slide's `p:transition`: from the last picture shown (video and 3D model held still) to the new slide before any animation. Its video, sound and animations start when it ends. A press during it ends it and counts as the next press. **Back** and **goto** have no transition.
 4. **Back** undoes the last click step, else shows the previous visible slide as it was left. **Goto** also reaches hidden slides.

@@ -40,8 +40,6 @@ PowerPoint's press count (`slide 1, slide 2, step on slide 2, slide 3, end`).
 ## Open for the side-by-side check
 
 - A press during a transition: we end it and take the press. No Microsoft description found.
-- A slide with "advance on mouse click" off: our press only runs animations. Forum reports say
-  PowerPoint's keyboard still advances; no Microsoft description found.
 - A transition with only a speed (`spd`) and no exact length: Split took 1.5 s and Shape 2 s for "slow".
 - Transitions that move background and content separately (Pan, Rotate, Window and similar) move the
   whole slide.

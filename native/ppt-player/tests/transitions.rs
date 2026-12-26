@@ -178,16 +178,13 @@ fn a_slide_advances_by_itself_after_its_animations() {
 }
 
 #[test]
-fn without_advance_on_click_a_press_only_runs_animations() {
+fn next_goes_on_from_a_slide_without_advance_on_click() {
     let mut pres = deck();
     set(&mut pres, 0, Transition { advance_on_click: false, ..transition("none", "") });
     animate(&mut pres, 0, AnimStart::OnClick);
     let mut player = open(&pres);
     assert_eq!(player.next(), StepOutcome::PlayStep(0));
-    player.next();
-    player.next();
-    assert_eq!(player.position().slide, 0);
-    assert_eq!(player.goto(1), StepOutcome::Slide(1));
+    assert_eq!(player.next(), StepOutcome::Slide(1));
 }
 
 #[test]

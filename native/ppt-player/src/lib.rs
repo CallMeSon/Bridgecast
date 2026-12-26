@@ -223,11 +223,10 @@ impl Player {
         }
     }
 
-    /// A press. During a transition it ends it at once and then counts as the next press. On a
-    /// slide that does not advance on click, it only runs animations.
+    /// A press. During a transition it ends it at once and then counts as the next press.
     pub fn next(&mut self) -> StepOutcome {
         self.end_transition();
-        self.advance(true)
+        self.advance()
     }
 
     /// Advances a slide whose time is up and whose animations have ended (the slide's "After"
@@ -247,7 +246,7 @@ impl Player {
         }
         self.running = None;
         self.last_step_t = self.last_step_t.max(t);
-        self.advance(false)
+        self.advance()
     }
 
     /// Length of the transition that is playing, 0 without one.
@@ -260,23 +259,12 @@ impl Player {
         self.media.audio_memory_bytes()
     }
 
-    fn advance(&mut self, click: bool) -> StepOutcome {
+    fn advance(&mut self) -> StepOutcome {
         let prev_slide = self.show.slide;
-        let mut finished = ShowAction::None;
         if self.show.playing {
             // Complete an active step (auto-start or click-started) so Next never requires an
             // extra press to acknowledge an animation that already started.
-            finished = self.show.step_done(&self.pres);
-        }
-        let on_click = self
-            .pres
-            .slides
-            .get(prev_slide)
-            .and_then(|s| s.transition.as_ref())
-            .is_none_or(|t| t.advance_on_click);
-        if click && !on_click && !self.show.ended && self.show.step >= self.timeline.steps() {
-            self.after_nav(prev_slide, finished);
-            return finished.into();
+            self.show.step_done(&self.pres);
         }
         let action = self.show.next(&self.pres);
         self.after_nav(prev_slide, action);
