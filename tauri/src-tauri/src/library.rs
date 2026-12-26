@@ -117,6 +117,16 @@ fn is_playback(v: Option<&Value>) -> Option<&str> {
     }
 }
 
+fn write_thumbnails_later(thumbs: Vec<(PathBuf, PathBuf)>) {
+    std::thread::spawn(move || {
+        for (src, dst) in thumbs {
+            if !dst.exists() && src.exists() {
+                let _ = write_thumbnail(&src, &dst);
+            }
+        }
+    });
+}
+
 pub fn write_thumbnail(src: &Path, dest: &Path) -> Result<(), String> {
     let img = image::open(src).map_err(|e| format!("failed to decode image: {e}"))?;
     let small = if img.width() > THUMB_WIDTH {
@@ -1624,15 +1634,7 @@ impl Library {
             return Err(e);
         }
         staged.registered = true;
-        // Generate thumbnails asynchronously in the background.
-        let thumbs = std::mem::take(&mut staged.thumbs);
-        std::thread::spawn(move || {
-            for (src, dst) in thumbs {
-                if !dst.exists() && src.exists() {
-                    let _ = write_thumbnail(&src, &dst);
-                }
-            }
-        });
+        write_thumbnails_later(std::mem::take(&mut staged.thumbs));
         Ok(std::mem::take(&mut staged.deck))
     }
 
@@ -2031,19 +2033,13 @@ impl Library {
             let _ = fs::remove_dir_all(&backup);
         }
         res?;
-        let thumbs: Vec<(PathBuf, PathBuf)> = staged
+        let thumbs = staged
             .slides
             .iter()
             .filter_map(|s| s.get("file").and_then(Value::as_str))
             .map(|f| (dir.join(f), dir.join("thumbs").join(thumb_file_name(f))))
             .collect();
-        std::thread::spawn(move || {
-            for (src, dst) in thumbs {
-                if !dst.exists() && src.exists() {
-                    let _ = write_thumbnail(&src, &dst);
-                }
-            }
-        });
+        write_thumbnails_later(thumbs);
         Ok(deck)
     }
 }
