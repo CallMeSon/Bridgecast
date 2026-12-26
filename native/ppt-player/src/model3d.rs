@@ -813,8 +813,9 @@ fn prepare_model(gpu: &GpuContext, spec: Model3dSpec) -> Result<PreparedModel, S
         .unwrap_or_else(|| vec![0]);
 
     // Guard against cyclic node graphs.
+    let n_nodes = nodes.len();
     for (i, n) in nodes.iter_mut().enumerate() {
-        n.children.retain(|&c| c != i && c < nodes.len());
+        n.children.retain(|&c| c != i && c < n_nodes);
     }
 
     let skins: Vec<SkinData> = doc
@@ -878,6 +879,7 @@ fn prepare_model(gpu: &GpuContext, spec: Model3dSpec) -> Result<PreparedModel, S
         .collect();
 
     let mut gpu_bytes = 0u64;
+    let mut tex_bytes = 0u64;
 
     // Upload decoded glTF images once (in linear and sRGB views as needed).
     let mut srgb_views: Vec<Option<wgpu::TextureView>> = vec![None; images.len()];
@@ -900,7 +902,7 @@ fn prepare_model(gpu: &GpuContext, spec: Model3dSpec) -> Result<PreparedModel, S
             wgpu::TextureFormat::Rgba8Unorm
         };
         let tex = upload_rgba_texture(&gpu.device, &gpu.queue, img.width, img.height, &rgba, fmt);
-        gpu_bytes += (img.width as u64) * (img.height as u64) * 4;
+        tex_bytes += (img.width as u64) * (img.height as u64) * 4;
         let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
         *slot = Some(view.clone());
         view
@@ -997,6 +999,8 @@ fn prepare_model(gpu: &GpuContext, spec: Model3dSpec) -> Result<PreparedModel, S
             double_sided: mat.double_sided(),
         });
     }
+    drop(get_tex_view);
+    gpu_bytes += tex_bytes;
 
     // Default material if a primitive has `material() == None`.
     if materials.is_empty() {
