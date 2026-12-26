@@ -43,7 +43,7 @@ pub(crate) fn compose(old: &Image, new: &Image, area: Area, kind: &str, option: 
         return out;
     }
     let layers = transition_frame(kind, option, progress, area.w as f64 / area.h as f64);
-    let threads = crate::render::render_threads().max(1);
+    let threads = usize::from(crate::render::render_threads().max(1));
     let band_rows = area.h.div_ceil(threads);
     let body = &mut out.pixels[area.y * stride..(area.y + area.h) * stride];
     std::thread::scope(|scope| {

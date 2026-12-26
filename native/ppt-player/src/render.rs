@@ -20,7 +20,7 @@ use glam::{DAffine2, dvec2};
 pub struct FrameImage {
     pub width: u32,
     pub height: u32,
-    image: Image,
+    pub(crate) image: Image,
 }
 
 impl FrameImage {
