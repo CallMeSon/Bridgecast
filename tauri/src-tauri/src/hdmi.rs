@@ -10,6 +10,8 @@ use tauri::{
     WindowEvent,
 };
 
+/// How often a window that could not be made is tried again.
+const CREATE_RETRIES: u32 = 3;
 const QUIET_GAP: i64 = 400;
 const QUIET_MIN_SPAN: i64 = 4096;
 /// Off-screen parking coordinate used while the output window is hidden or warming up before
@@ -228,6 +230,8 @@ pub struct HdmiManager {
     pub ready: bool,
     pub visible: bool,
     pub creates: u64,
+    /// Windows that could not be made, in a row.
+    pub failed_creates: u32,
     pub active_label: Option<String>,
     pub cover_label: Option<String>,
     pub plans: Vec<String>,
@@ -248,6 +252,7 @@ impl HdmiManager {
             ready: false,
             visible: false,
             creates: 0,
+            failed_creates: 0,
             active_label: None,
             cover_label: None,
             plans: Vec::new(),
@@ -399,6 +404,11 @@ impl HdmiManager {
             .and_then(|a| a.get("type"))
             .and_then(Value::as_str)
             .unwrap_or("none");
+        if action_type != "create" {
+            self.failed_creates = 0;
+        }
+        let gave_up = self.failed_creates > CREATE_RETRIES;
+        let action_type = if gave_up { "none" } else { action_type };
         if action_type != "none" {
             self.plans.push(action_type.to_string());
             if self.plans.len() > 50 {
@@ -504,7 +514,10 @@ impl HdmiManager {
         let covered_showing = self.cover_label.is_some()
             && raw_status.get("state").and_then(Value::as_str) == Some("hidden")
             && target_id.is_some();
-        let next_status = if covered_showing {
+        let next_status = if gave_up {
+            // The words of the badge (`hdmiBadge`).
+            json!({ "state": "error", "message": "HDMI error" })
+        } else if covered_showing {
             json!({ "state": "showing" })
         } else {
             raw_status
@@ -611,13 +624,20 @@ fn destroy_label(app: &AppHandle, label: &str, allow_close: &AtomicBool) {
 
 /// Runs the planned Tauri window action outside of any `AppState` lock and off the Win32 main UI
 /// thread (safe for WebView2 STA COM window creation on Windows).
-pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<AtomicBool>) {
+///
+/// Fails only when a window could not be made: the caller tries again.
+pub fn execute_window_op(
+    app: &AppHandle,
+    op: HdmiWindowOp,
+    allow_close: Arc<AtomicBool>,
+) -> Result<(), String> {
     match op {
         HdmiWindowOp::None => {}
         HdmiWindowOp::Create { label, bounds } => {
             if app.get_webview_window(&label).is_some() {
-                return;
+                return Ok(());
             }
+            crate::window_setup::test_fault(&label)?;
             let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
                 app,
                 label,
@@ -633,30 +653,29 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             .skip_taskbar(true)
             .visible(false);
 
-            if let Ok(win) = crate::window_setup::open_page(builder, "index.html#/output")
-                && crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK)).is_ok()
+            let win = crate::window_setup::open_page(builder, "index.html#/output")
+                .map_err(|e| e.to_string())?;
+            crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK))?;
+            #[cfg(windows)]
+            if let Ok(h) = win.hwnd() {
+                crate::screen::remember(win.label(), h.0 as isize);
+                crate::capture::win::make_non_activating(h.0 as isize);
+                crate::capture::win::make_square(h.0 as isize);
+            }
+            #[cfg(windows)]
             {
-                #[cfg(windows)]
-                if let Ok(h) = win.hwnd() {
-                    crate::screen::remember(win.label(), h.0 as isize);
-                    crate::capture::win::make_non_activating(h.0 as isize);
-                    crate::capture::win::make_square(h.0 as isize);
-                }
-                #[cfg(windows)]
-                {
-                    let (app, label) = (app.clone(), win.label().to_string());
-                    crate::renderer_watch::watch(&win, move || {
-                        crate::hdmi_renderer_gone(&app, &label);
-                    });
-                }
-                win.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event
-                        && !allow_close.load(Ordering::SeqCst)
-                    {
-                        api.prevent_close();
-                    }
+                let (app, label) = (app.clone(), win.label().to_string());
+                crate::renderer_watch::watch(&win, move || {
+                    crate::hdmi_renderer_gone(&app, &label);
                 });
             }
+            win.on_window_event(move |event| {
+                if let WindowEvent::CloseRequested { api, .. } = event
+                    && !allow_close.load(Ordering::SeqCst)
+                {
+                    api.prevent_close();
+                }
+            });
         }
         HdmiWindowOp::Show {
             label,
@@ -666,7 +685,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             if let Some(win) = app.get_webview_window(&label) {
                 apply_bounds(&win, bounds);
                 if !crate::park::enforce_quiet(&win) {
-                    return;
+                    return Ok(());
                 }
                 let _ = win.set_always_on_top(true);
                 let _ = win.show();
@@ -701,6 +720,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             }
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]

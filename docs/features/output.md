@@ -32,6 +32,7 @@
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"
   - e2e/smoke.mjs › "HDMI output stays on screen through a renderer crash and rebuild"
+  - e2e/tauri-live.mjs › "an output window that never comes is an HDMI error"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:

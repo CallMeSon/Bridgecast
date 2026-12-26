@@ -173,7 +173,18 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
         }
         out
     };
-    hdmi::execute_window_op(app, outcome.op, outcome.allow_close);
+    if let Err(why) = hdmi::execute_window_op(app, outcome.op, outcome.allow_close) {
+        eprintln!("[hdmi] the output window could not be made: {why}");
+        if let Ok(mut st) = state.lock() {
+            st.hdmi.failed_creates += 1;
+            st.hdmi.active_label = None;
+        }
+        // The next plan makes another window, or says that there is none.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(1));
+            RECONCILE_WANTED.store(true, Ordering::SeqCst);
+        });
+    }
     if let Some(status) = outcome.status_changed {
         let _ = app.emit("hdmi:status", &status);
         outputs_maybe_changed(app, state);
@@ -1034,6 +1045,7 @@ async fn hdmi_set(
         let saved = guard.settings.save_hdmi(resolved)?;
         let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
         guard.hdmi.settings = saved["hdmi"].clone();
+        guard.hdmi.failed_creates = 0;
         guard.remember_output(json!({ "hdmi": enabled }));
         saved
     };

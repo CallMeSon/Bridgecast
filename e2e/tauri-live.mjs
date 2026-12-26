@@ -67,7 +67,10 @@ const until = async (what, tries = 50) => {
 }
 
 const waitHdmi = (page, state) =>
-  until(() => page.evaluate(async (s) => (await window.api.getHdmiStatus()).state === s, state))
+  until(
+    () => page.evaluate(async (s) => (await window.api.getHdmiStatus()).state === s, state),
+    100
+  )
 
 const outputWindow = async (app) => (await app.listWindowsByTitle('Bridgecast HDMI'))[0]
 
@@ -150,6 +153,25 @@ try {
     await until(async () => (await app.listWindowsByTitle('Bridgecast HDMI')).length === 1),
     'the dead hidden output window is not left behind'
   )
+
+  // The output window cannot be made: tried again after 1 s, three times, then an error.
+  const setHdmi = (enabled) =>
+    page.evaluate((h) => window.api.setHdmi(h), { enabled, displayId: OUTPUT_ID })
+  await setHdmi(false)
+  await app.failWindows('output-', 2)
+  await setHdmi(true)
+  check(await waitHdmi(page, 'showing'), 'an output window that could not be made is tried again')
+  await setHdmi(false)
+  await app.failWindows('output-', 1000)
+  const made = (await app.getHdmiDebug()).creates
+  await setHdmi(true)
+  check(await waitHdmi(page, 'error'), 'an output window that never comes is an HDMI error')
+  await new Promise((r) => setTimeout(r, 2000))
+  const tries = (await app.getHdmiDebug()).creates - made
+  check(tries === 4, `it is tried four times, not for ever (${tries})`)
+  await app.failWindows('output-', 0)
+  await setHdmi(true)
+  check(await waitHdmi(page, 'showing'), 'turning HDMI on again after the error shows the output')
 
   // Every closed network window leaves the list of windows that take PowerPoint's sound.
   const setOmt = (enabled) =>
