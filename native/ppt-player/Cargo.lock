@@ -1798,6 +1798,7 @@ dependencies = [
  "deckcraft-text",
  "serde",
  "serde_json",
+ "symphonia",
 ]
 
 [[package]]

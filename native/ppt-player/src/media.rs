@@ -1,16 +1,16 @@
-//! Threaded slide media playback using DeckCraft's `VideoFeed` and background audio decoding.
+//! Threaded slide media playback using DeckCraft's `VideoFeed` and sound decoded in parts.
 //!
 //! Starting, pausing, resuming and leaving a slide never block waiting for a decoder. Until the
 //! first decoded video frame arrives, callers receive `None` so the slide's poster image stays on
 //! screen (never an unauthored black frame).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
-use deckcraft_media::{ClipParams, Frame, Pcm, VideoFeed};
+use deckcraft_media::{ClipParams, Frame, VideoFeed};
 use deckcraft_model::{MediaClip, Presentation, ShapeId, ShapeKind};
 
-type AudioSlot = Arc<OnceLock<Result<Arc<Pcm>, String>>>;
+use crate::audio_stream::AudioStream;
 
 enum PlayClock {
     Playing { started_at: f64, base_media_t: f64 },
@@ -25,7 +25,7 @@ struct ActiveMedia {
     /// Last `(media_t, frame)` returned so `render_frame_uncached` at the same timestamp sees the
     /// exact same decoded frame (or `None` poster state) without racing the decoder worker.
     last_video: Option<(f64, Option<Arc<Frame>>)>,
-    audio: Option<AudioSlot>,
+    audio: Option<AudioStream>,
 }
 
 impl ActiveMedia {
@@ -43,10 +43,7 @@ impl ActiveMedia {
         if self.duration > 0.0 {
             return self.duration;
         }
-        if let Some(Ok(pcm)) = self.audio.as_ref().and_then(|s| s.get()) {
-            return pcm.duration();
-        }
-        0.0
+        self.audio.as_ref().and_then(AudioStream::duration).unwrap_or(0.0)
     }
 
     fn media_time_at(&self, step_t: f64) -> f64 {
@@ -70,10 +67,6 @@ impl ActiveMedia {
         } else {
             raw.max(start)
         }
-    }
-
-    fn audio_pcm(&self) -> Option<Arc<Pcm>> {
-        self.audio.as_ref()?.get()?.as_ref().ok().cloned()
     }
 }
 
@@ -195,23 +188,8 @@ impl SlideMedia {
             feed.seek(start);
         }
 
-        let audio = if clip.volume > 0.0 {
-            let slot: AudioSlot = Arc::new(OnceLock::new());
-            let slot_bg = Arc::clone(&slot);
-            let bytes = item.data.clone();
-            let _ = std::thread::Builder::new()
-                .name("ppt-player-audio-decode".into())
-                .spawn(move || {
-                    let _ = slot_bg.set(
-                        deckcraft_media::audio::decode(&bytes)
-                            .map(Arc::new)
-                            .map_err(|e| e.to_string()),
-                    );
-                });
-            Some(slot)
-        } else {
-            None
-        };
+        let audio = (clip.volume > 0.0)
+            .then(|| AudioStream::start(item.data.clone(), params.range(duration).0));
 
         self.active.insert(
             id,
@@ -253,6 +231,11 @@ impl SlideMedia {
         frame.map(|f| (f, crop))
     }
 
+    /// Bytes of decoded sound held.
+    pub fn audio_memory_bytes(&self) -> usize {
+        self.active.values().filter_map(|m| m.audio.as_ref()).map(AudioStream::memory_bytes).sum()
+    }
+
     /// Mixes stereo interleaved f32 samples for `[start_secs, start_secs + duration_secs)`.
     pub fn mix_window(&mut self, start_secs: f64, duration_secs: f64, rate: u32) -> Vec<f32> {
         let frames = (duration_secs * rate as f64).round().max(0.0) as usize;
@@ -268,12 +251,19 @@ impl SlideMedia {
             if m.clip.volume <= 0.0 {
                 continue;
             }
-            let Some(pcm) = m.audio_pcm() else { continue };
+            let Some(audio) = m.audio.as_ref() else { continue };
             let dur = m.effective_duration();
             let params = m.params();
             let (trim_start, trim_end) = params.range(dur);
-            let src_ch = pcm.channels.max(1) as usize;
-            let n_src = pcm.frames();
+            // The part of the sound this call reads, in one piece unless it wraps around.
+            let from = base_media_t + (start_secs - started_at).max(0.0);
+            let from = if m.clip.loop_play && trim_end > trim_start + 1e-3 && from >= trim_end {
+                trim_start + ((from - trim_start) % (trim_end - trim_start))
+            } else {
+                from
+            };
+            let pcm = audio.window(from, from + duration_secs);
+            let src_ch = pcm.channels.max(1);
             for f in 0..frames {
                 let step_t = start_secs + f as f64 * dt;
                 if step_t < started_at {
@@ -296,14 +286,11 @@ impl SlideMedia {
                 }
                 let x = t * pcm.rate as f64;
                 let k = x as usize;
-                if k >= n_src {
-                    continue;
-                }
                 let frac = (x - k as f64) as f32;
                 for c in 0..2 {
                     let sc = if src_ch == 1 { 0 } else { c.min(src_ch - 1) };
-                    let a = pcm.at(k, sc);
-                    let b = if k + 1 < n_src { pcm.at(k + 1, sc) } else { a };
+                    let Some(a) = pcm.at(k, sc) else { continue };
+                    let b = pcm.at(k + 1, sc).unwrap_or(a);
                     out[f * 2 + c] += (a + (b - a) * frac) * gain;
                 }
             }
