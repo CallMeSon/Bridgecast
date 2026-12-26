@@ -995,13 +995,6 @@ impl WebHost {
         }
     }
 
-    /// An output's capture of the page ended: HOLD while the deck is on air.
-    pub fn capture_ended(&self, deck_id: &str) {
-        if self.deps.live(deck_id) {
-            self.deps.hold();
-        }
-    }
-
     /// The Interact switch of a deck, without asking the app whether it is on air: `dispatch`
     /// calls this while it holds the state lock that `interacting` would take.
     pub fn interact_on(&self, deck_id: &str) -> bool {
@@ -1714,18 +1707,6 @@ pub(super) mod tests {
         *deps.live.lock().unwrap() = None;
         host.sign_out_all().unwrap();
         assert!(!host.ready("a"));
-    }
-
-    #[test]
-    fn capture_ended_holds_only_the_page_on_air() {
-        let deps = TestDeps::new();
-        let host = WebHost::new(deps.clone(), FakeEngine::new());
-        host.sync(&[deck("a", "https://a.example/")], None);
-        host.capture_ended("a");
-        assert!(!deps.held.load(Ordering::SeqCst));
-        *deps.live.lock().unwrap() = Some("a".into());
-        host.capture_ended("a");
-        assert!(deps.held.load(Ordering::SeqCst));
     }
 
     #[test]

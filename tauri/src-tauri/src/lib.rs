@@ -1449,31 +1449,6 @@ fn web_frame(
     Ok(())
 }
 
-/// An active output (or the operator when no output is active) lost its capture of the page.
-#[tauri::command]
-fn web_ended(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    deck_id: String,
-) -> Result<(), String> {
-    let (host, active) = {
-        let guard = lock_state(&st)?;
-        (guard.web.clone(), outputs_active(&guard))
-    };
-    let role = window_role(window.label());
-    let allowed = web_host_rules_rs::port::frame_sender_allowed(
-        role.to_string(),
-        json!({ "hdmi": active.0, "omt": active.1 }),
-    )
-    .ok()
-    .and_then(|v| v.as_bool())
-    .unwrap_or(false);
-    if allowed && let Some(host) = host {
-        host.capture_ended(&deck_id);
-    }
-    Ok(())
-}
-
 /// An output (or operator) reports it paused the live page's stream during HOLD (`HeldAcks`).
 #[tauri::command]
 fn web_held(
@@ -1702,20 +1677,6 @@ async fn web_set_zoom(
     // The helper applies it to the page, not to the window; a failure is only a warning.
     let _ = tauri::async_runtime::spawn_blocking(move || host.set_zoom(&deck_id, zoom)).await;
     Ok(deck)
-}
-
-#[tauri::command]
-fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, String> {
-    let mut guard = lock_state(&st)?;
-    if let Ok(d) = guard.lib.get_deck(&deck_id)
-        && let Some(u) = d
-            .get("web")
-            .and_then(|w| w.get("url"))
-            .and_then(Value::as_str)
-    {
-        return Ok(u.to_string());
-    }
-    Ok(guard.web_url.clone())
 }
 
 #[tauri::command]
@@ -2119,7 +2080,6 @@ pub fn run() {
             web_set_interact,
             web_home,
             web_frame,
-            web_ended,
             web_held,
             web_open_prepare,
             web_prepare_closing,
@@ -2128,7 +2088,6 @@ pub fn run() {
             web_outputs,
             web_capture_failed,
             web_capture_warnings,
-            web_deck_url,
             web_stream,
             web_nav_states,
             web_set_zoom,
