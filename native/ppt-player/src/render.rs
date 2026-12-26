@@ -1,8 +1,12 @@
-//! Slide rasterization via `deckcraft-render` plus compositing of active video frames.
+//! Slide rasterization via `deckcraft-render`, with one owned backdrop/static cache, background
+//! next-slide backdrop prefetch, and integer-bilinear video compositing.
+
+use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver};
 
 use deckcraft_anim::{ShowState, Timeline};
-use deckcraft_model::{Presentation, Rgba, ShapeId, ShapeKind, resolve};
-use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState};
+use deckcraft_model::{AnimClass, Presentation, Rgba, ShapeId, ShapeKind, resolve};
+use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState, SlidePart};
 
 use crate::media::SlideMedia;
 
@@ -10,7 +14,6 @@ use crate::media::SlideMedia;
 pub struct FrameImage {
     pub width: u32,
     pub height: u32,
-    /// Premultiplied RGBA8 pixels (same layout as `deckcraft_render::Image`).
     image: Image,
 }
 
@@ -28,23 +31,123 @@ impl FrameImage {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct BackdropKey {
+    slide: usize,
+    width: u32,
+    height: u32,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+struct CompositeKey {
+    backdrop: BackdropKey,
+    step: usize,
+    playing: bool,
+    /// `None` when no 2D shape animation is moving on this step (static or video-only slide).
+    anim_t_bits: Option<u64>,
+    trigger_sig: Vec<(u32, usize, u64)>,
+}
+
+struct CachedBackdrop {
+    key: BackdropKey,
+    image: Image,
+}
+
+struct PendingBackdrop {
+    key: BackdropKey,
+    rx: Receiver<Image>,
+}
+
+struct CachedComposite {
+    key: CompositeKey,
+    image: Image,
+}
+
+/// Single owner of cached backdrops, next-slide background prefetch, and settled slide composites.
+/// Lives inside one `Player`, so a new file always starts with an empty cache.
+#[derive(Default)]
+pub struct SlideCache {
+    last_size: Option<(u32, u32)>,
+    backdrop: Option<CachedBackdrop>,
+    prefetch: Option<PendingBackdrop>,
+    composite: Option<CachedComposite>,
+}
+
+impl SlideCache {
+    pub fn clear_current(&mut self) {
+        self.backdrop = None;
+        self.composite = None;
+        self.prefetch = None;
+    }
+
+    pub fn on_slide_change(&mut self, pres: &Arc<Presentation>, slide: usize, next_slide: Option<usize>) {
+        // Drop any composite from the previous slide immediately so an old slide can never show.
+        self.composite = None;
+        if let Some((w, h)) = self.last_size {
+            let cur_key = BackdropKey { slide, width: w, height: h };
+            if self.backdrop.as_ref().is_some_and(|b| b.key != cur_key) {
+                self.backdrop = None;
+            }
+            // If next_slide is known and not already in flight, start preparing it now.
+            if let Some(next) = next_slide {
+                self.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
+            }
+        }
+    }
+
+    fn backdrop_for(&mut self, pres: &Arc<Presentation>, key: BackdropKey) -> &Image {
+        self.last_size = Some((key.width, key.height));
+        if self.backdrop.as_ref().is_some_and(|b| b.key == key) {
+            return &self.backdrop.as_ref().unwrap().image;
+        }
+        // Size or slide changed: invalidate stale composite.
+        self.composite = None;
+        let image = if self.prefetch.as_ref().is_some_and(|p| p.key == key) {
+            let pending = self.prefetch.take().unwrap();
+            pending.rx.recv().unwrap_or_else(|_| render_backdrop(pres, key))
+        } else {
+            render_backdrop(pres, key)
+        };
+        self.backdrop = Some(CachedBackdrop { key, image });
+        &self.backdrop.as_ref().unwrap().image
+    }
+
+    fn ensure_prefetch(&mut self, pres: &Arc<Presentation>, key: BackdropKey) {
+        if self.backdrop.as_ref().is_some_and(|b| b.key == key) {
+            return;
+        }
+        if self.prefetch.as_ref().is_some_and(|p| p.key == key) {
+            return;
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        let pres = Arc::clone(pres);
+        let spawned = std::thread::Builder::new()
+            .name("ppt-player-backdrop".into())
+            .spawn(move || {
+                let img = render_backdrop(&pres, key);
+                let _ = tx.send(img);
+            });
+        if spawned.is_ok() {
+            self.prefetch = Some(PendingBackdrop { key, rx });
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn render_current(
-    pres: &Presentation,
+    pres: &Arc<Presentation>,
     show: &ShowState,
     timeline: &Timeline,
     media: &mut SlideMedia,
+    cache: Option<&mut SlideCache>,
+    next_slide: Option<usize>,
     step_t: f64,
     width: u32,
     height: u32,
 ) -> FrameImage {
     let w = width.clamp(1, deckcraft_render::MAX_SIDE);
     let h = height.clamp(1, deckcraft_render::MAX_SIDE);
-
-    let sw = pres.slide_size.width.max(1.0);
-    let sh = pres.slide_size.height.max(1.0);
-    let scale = (w as f64 / sw).min(h as f64 / sh);
-    let ox = ((w as f64 - sw * scale) * 0.5).floor();
-    let oy = ((h as f64 - sh * scale) * 0.5).floor();
+    let (scale, ox, oy) = fit_transform(pres, w, h);
 
     let t_anim = if show.playing { step_t } else { 0.0 };
     let plays = show.trigger_plays();
@@ -65,21 +168,42 @@ pub fn render_current(
         st
     };
 
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get().min(8) as u16)
-        .unwrap_or(0);
-
-    let opts = RenderOpts {
-        scale,
-        offset: (ox, oy),
-        size: Some((w, h)),
-        clear: Some(Rgba::BLACK),
-        state: Some(&state_fn),
-        threads,
-        ..Default::default()
+    let bkey = BackdropKey { slide: show.slide, width: w, height: h };
+    let moving_2d = has_moving_2d_animation(pres, show, timeline, t_anim);
+    let ckey = CompositeKey {
+        backdrop: bkey,
+        step: show.step,
+        playing: show.playing,
+        anim_t_bits: moving_2d.then(|| t_anim.to_bits()),
+        trigger_sig: plays.iter().map(|p| (p.trigger.0, p.step, p.t.to_bits())).collect(),
     };
+    let reuse_video = cache.is_none();
 
-    let mut image = deckcraft_render::render_slide(pres, show.slide, &opts);
+    let mut image = match cache {
+        Some(cache) => {
+            let hit = cache.composite.as_ref().is_some_and(|c| c.key == ckey);
+            let out = if hit {
+                cache.composite.as_ref().unwrap().image.clone()
+            } else {
+                let backdrop = cache.backdrop_for(pres, bkey).clone();
+                let content = render_content(pres, show.slide, w, h, scale, ox, oy, &state_fn);
+                let combined = composite_over(&backdrop, &content);
+                if !moving_2d {
+                    cache.composite = Some(CachedComposite { key: ckey, image: combined.clone() });
+                }
+                combined
+            };
+            if let Some(next) = next_slide {
+                cache.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
+            }
+            out
+        }
+        None => {
+            let backdrop = render_backdrop(pres, bkey);
+            let content = render_content(pres, show.slide, w, h, scale, ox, oy, &state_fn);
+            composite_over(&backdrop, &content)
+        }
+    };
 
     if let Some(slide) = pres.slides.get(show.slide)
         && let Some(rctx) = resolve::Ctx::for_slide(pres, slide)
@@ -95,7 +219,7 @@ pub fn render_current(
             }
         });
         for (id, xf, opacity) in video_shapes {
-            if let Some((frame, crop)) = media.video_frame_at(id, step_t) {
+            if let Some((frame, crop)) = media.video_frame_at(id, step_t, reuse_video) {
                 let dst_x = (ox + xf.x * scale).round() as i32;
                 let dst_y = (oy + xf.y * scale).round() as i32;
                 let dst_w = (xf.w * scale).round().max(1.0) as i32;
@@ -108,6 +232,108 @@ pub fn render_current(
     FrameImage { width: image.width, height: image.height, image }
 }
 
+fn fit_transform(pres: &Presentation, w: u32, h: u32) -> (f64, f64, f64) {
+    let sw = pres.slide_size.width.max(1.0);
+    let sh = pres.slide_size.height.max(1.0);
+    let scale = (w as f64 / sw).min(h as f64 / sh);
+    let ox = ((w as f64 - sw * scale) * 0.5).floor();
+    let oy = ((h as f64 - sh * scale) * 0.5).floor();
+    (scale, ox, oy)
+}
+
+fn render_threads() -> u16 {
+    std::thread::available_parallelism()
+        .map(|n| n.get().min(8) as u16)
+        .unwrap_or(0)
+}
+
+fn render_backdrop(pres: &Presentation, key: BackdropKey) -> Image {
+    let (scale, ox, oy) = fit_transform(pres, key.width, key.height);
+    let opts = RenderOpts {
+        scale,
+        offset: (ox, oy),
+        size: Some((key.width, key.height)),
+        clear: Some(Rgba::BLACK),
+        threads: render_threads(),
+        ..Default::default()
+    };
+    deckcraft_render::render_slide_part(pres, key.slide, SlidePart::Backdrop, &opts)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_content(
+    pres: &Presentation,
+    slide: usize,
+    w: u32,
+    h: u32,
+    scale: f64,
+    ox: f64,
+    oy: f64,
+    state_fn: &dyn Fn(ShapeId) -> ShapeState,
+) -> Image {
+    let opts = RenderOpts {
+        scale,
+        offset: (ox, oy),
+        size: Some((w, h)),
+        clear: None,
+        state: Some(state_fn),
+        threads: render_threads(),
+        ..Default::default()
+    };
+    deckcraft_render::render_slide_part(pres, slide, SlidePart::Content, &opts)
+}
+
+fn has_moving_2d_animation(
+    pres: &Presentation,
+    show: &ShowState,
+    timeline: &Timeline,
+    t_anim: f64,
+) -> bool {
+    if show.trigger_playing() {
+        return true;
+    }
+    if !show.playing {
+        return false;
+    }
+    let Some(slide) = pres.slides.get(show.slide) else {
+        return false;
+    };
+    timeline.effects().into_iter().any(|e| {
+        e.sequence == deckcraft_anim::Sequence::Main
+            && e.step == show.step
+            && e.class != AnimClass::Media
+            && slide.animations.get(e.anim).is_some()
+            && (e.until_next_click || t_anim < e.start + e.span + 1e-6)
+    })
+}
+
+/// Premultiplied RGBA8 SrcOver: `content` (transparent where empty) over opaque `backdrop`.
+fn composite_over(backdrop: &Image, content: &Image) -> Image {
+    let mut out = backdrop.clone();
+    for (dst, src) in out.pixels.chunks_exact_mut(4).zip(content.pixels.chunks_exact(4)) {
+        let a = src[3];
+        if a == 0 {
+            continue;
+        }
+        if a == 255 {
+            dst.copy_from_slice(src);
+            continue;
+        }
+        let inv = (255 - a) as u16;
+        dst[0] = src[0].saturating_add(div_255(dst[0] as u16 * inv));
+        dst[1] = src[1].saturating_add(div_255(dst[1] as u16 * inv));
+        dst[2] = src[2].saturating_add(div_255(dst[2] as u16 * inv));
+        dst[3] = 255;
+    }
+    out
+}
+
+#[inline]
+fn div_255(x: u16) -> u8 {
+    ((x + 128 + ((x + 128) >> 8)) >> 8) as u8
+}
+
+/// Fast 8-bit fixed-point bilinear blit of an opaque straight-RGBA video frame into `dst`.
 fn blit_video_frame(
     dst: &mut Image,
     src: &deckcraft_media::Frame,
@@ -137,49 +363,60 @@ fn blit_video_frame(
         return;
     }
 
-    let sw = src.width as f64;
-    let sh = src.height as f64;
-    let alpha = opacity.clamp(0.0, 1.0) as f32;
-    let inv_alpha = 1.0 - alpha;
+    let src_w = src.width as usize;
+    let src_h = src.height as usize;
+    let dst_w = dst.width as usize;
+    let max_x = (src_w - 1) as f64;
+    let max_y = (src_h - 1) as f64;
+
+    // Precompute horizontal source offsets & 8-bit interpolation weights once per frame.
+    let cols = (x_end - x_start) as usize;
+    let mut x_map: Vec<(usize, usize, u32)> = Vec::with_capacity(cols);
+    for dx in x_start..x_end {
+        let fx = (dx - rx) as f64 / rw as f64;
+        let sx = ((u0 + fx * (u1 - u0)) * max_x).clamp(0.0, max_x);
+        let x0 = sx.floor() as usize;
+        let x1 = (x0 + 1).min(src_w - 1);
+        let wx = ((sx - x0 as f64) * 256.0).round() as u32;
+        x_map.push((x0 * 4, x1 * 4, wx));
+    }
+
+    let alpha_u = (opacity.clamp(0.0, 1.0) * 255.0).round() as u16;
+    let opaque = alpha_u >= 255;
+    let inv_alpha = 255 - alpha_u;
+    let src_rgba = &src.rgba;
 
     for dy in y_start..y_end {
         let fy = (dy - ry) as f64 / rh as f64;
-        let sy = ((v0 + fy * (v1 - v0)) * (sh - 1.0)).clamp(0.0, sh - 1.0);
+        let sy = ((v0 + fy * (v1 - v0)) * max_y).clamp(0.0, max_y);
         let y0 = sy.floor() as usize;
-        let y1 = (y0 + 1).min(src.height as usize - 1);
-        let wy = (sy - y0 as f64) as f32;
+        let y1 = (y0 + 1).min(src_h - 1);
+        let wy = ((sy - y0 as f64) * 256.0).round() as u32;
+        let iwy = 256 - wy;
 
-        for dx in x_start..x_end {
-            let fx = (dx - rx) as f64 / rw as f64;
-            let sx = ((u0 + fx * (u1 - u0)) * (sw - 1.0)).clamp(0.0, sw - 1.0);
-            let x0 = sx.floor() as usize;
-            let x1 = (x0 + 1).min(src.width as usize - 1);
-            let wx = (sx - x0 as f64) as f32;
+        let row0 = y0 * src_w * 4;
+        let row1 = y1 * src_w * 4;
+        let dst_row = (dy as usize * dst_w + x_start as usize) * 4;
 
-            let p00 = sample_rgba(src, x0, y0);
-            let p10 = sample_rgba(src, x1, y0);
-            let p01 = sample_rgba(src, x0, y1);
-            let p11 = sample_rgba(src, x1, y1);
+        for (col, &(x0_off, x1_off, wx)) in x_map.iter().enumerate() {
+            let iwx = 256 - wx;
+            let o00 = row0 + x0_off;
+            let o10 = row0 + x1_off;
+            let o01 = row1 + x0_off;
+            let o11 = row1 + x1_off;
+            let di = dst_row + col * 4;
 
-            let di = (dy as usize * dst.width as usize + dx as usize) * 4;
             for c in 0..3 {
-                let top = p00[c] as f32 * (1.0 - wx) + p10[c] as f32 * wx;
-                let bot = p01[c] as f32 * (1.0 - wx) + p11[c] as f32 * wx;
-                let val = top * (1.0 - wy) + bot * wy;
-                if alpha >= 0.999 {
-                    dst.pixels[di + c] = val.round().clamp(0.0, 255.0) as u8;
+                let top = src_rgba[o00 + c] as u32 * iwx + src_rgba[o10 + c] as u32 * wx;
+                let bot = src_rgba[o01 + c] as u32 * iwx + src_rgba[o11 + c] as u32 * wx;
+                let val = ((top * iwy + bot * wy + 32_768) >> 16) as u8;
+                dst.pixels[di + c] = if opaque {
+                    val
                 } else {
-                    let blended = val * alpha + dst.pixels[di + c] as f32 * inv_alpha;
-                    dst.pixels[di + c] = blended.round().clamp(0.0, 255.0) as u8;
-                }
+                    div_255(val as u16 * alpha_u + dst.pixels[di + c] as u16 * inv_alpha)
+                };
             }
             dst.pixels[di + 3] = 255;
         }
     }
-}
-
-#[inline]
-fn sample_rgba(src: &deckcraft_media::Frame, x: usize, y: usize) -> [u8; 4] {
-    let i = (y * src.width as usize + x) * 4;
-    [src.rgba[i], src.rgba[i + 1], src.rgba[i + 2], src.rgba[i + 3]]
 }

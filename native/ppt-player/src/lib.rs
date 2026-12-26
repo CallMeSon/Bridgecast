@@ -1,26 +1,22 @@
-//! Headless PowerPoint (`.pptx`) playback engine prototype for Bridgecast.
+//! Headless PowerPoint (`.pptx`) playback engine for Bridgecast.
 //!
 //! Wraps DeckCraft's pure-Rust import, model, animation, font, text, media and render crates into
-//! a small player interface: open a file, inspect unsupported features before a show, navigate
-//! slide/click steps, render a frame at any timestamp and size, and pull synchronized PCM audio.
+//! a minimal playback interface: open a file, list unsupported items before a show, step through
+//! slides and clicks, render a frame at any timestamp and size, and pull synchronized PCM audio.
 
 mod inspect;
 mod media;
-mod mem;
 mod render;
-mod wav;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use deckcraft_anim::{ShowAction, ShowState, Timeline};
 use deckcraft_fonts::FontDb;
 use deckcraft_model::{AnimClass, Presentation, ShapeId, resolve};
 
-pub use inspect::{DeckReport, FontUsage, SlideSummary, TextBlockLines, UnsupportedItem};
-pub use media::MediaPlayState;
-pub use mem::peak_rss_bytes;
+pub use inspect::{DeckReport, FontUsage, SlideSummary, UnsupportedItem};
 pub use render::FrameImage;
-pub use wav::encode_wav_i16;
 
 #[derive(Debug)]
 pub enum PlayerError {
@@ -45,9 +41,9 @@ impl std::error::Error for PlayerError {}
 pub struct Position {
     /// 0-based slide index in `presentation.slides`.
     pub slide: usize,
-    /// Current main-sequence animation step (0..=steps).
+    /// Current click step index on this slide (auto-start step excluded).
     pub step: usize,
-    /// Total main-sequence steps on the current slide.
+    /// Number of manual click steps on this slide (animations starting by themselves need 0).
     pub steps: usize,
     pub playing_step: bool,
     pub ended: bool,
@@ -87,10 +83,11 @@ pub struct AudioSlice {
 }
 
 pub struct Player {
-    pres: Presentation,
+    pres: Arc<Presentation>,
     show: ShowState,
     timeline: Timeline,
     media: media::SlideMedia,
+    cache: render::SlideCache,
     unsupported: Vec<UnsupportedItem>,
     lost_slides: Vec<String>,
     import_warnings: Vec<String>,
@@ -106,12 +103,16 @@ impl Player {
         if deckcraft_pptx::is_encrypted(bytes) {
             return Err(PlayerError::Encrypted);
         }
-        let (pres, lost_slides, import_warnings) =
+        let (mut pres, lost_slides, import_warnings) =
             deckcraft_pptx::import_report(bytes).map_err(|e| PlayerError::Import(e.to_string()))?;
 
         load_embedded_fonts(&pres);
 
-        let unsupported = inspect::find_unsupported(&pres, bytes, &lost_slides, &import_warnings);
+        let raw_scan = inspect::scan_raw_pptx(bytes);
+        inspect::strip_model3d_fallback_animations(&mut pres, &raw_scan);
+        let unsupported = inspect::find_unsupported(&pres, &raw_scan, &lost_slides, &import_warnings);
+
+        let pres = Arc::new(pres);
         let show = ShowState::new(&pres);
         let timeline = build_timeline(&pres, show.slide);
 
@@ -120,6 +121,7 @@ impl Player {
             show,
             timeline,
             media: media::SlideMedia::default(),
+            cache: render::SlideCache::default(),
             unsupported,
             lost_slides,
             import_warnings,
@@ -150,10 +152,11 @@ impl Player {
     }
 
     pub fn position(&self) -> Position {
+        let auto_offset = usize::from(self.timeline.step_is_auto(0));
         Position {
             slide: self.show.slide,
-            step: self.show.step,
-            steps: self.timeline.steps(),
+            step: self.show.step.saturating_sub(auto_offset),
+            steps: self.timeline.steps().saturating_sub(auto_offset),
             playing_step: self.show.playing,
             ended: self.show.ended,
         }
@@ -161,9 +164,9 @@ impl Player {
 
     pub fn next(&mut self) -> StepOutcome {
         let prev_slide = self.show.slide;
-        if self.show.playing && self.timeline.step_duration(self.show.step) <= 0.0 {
-            // A zero-duration media cue step completes as soon as its cue fires; the next press
-            // advances to the following step or slide instead of consuming an extra click.
+        if self.show.playing {
+            // Complete an active step (auto-start or click-started) so Next never requires an
+            // extra press to acknowledge an animation that already started.
             self.show.step_done(&self.pres);
         }
         let action = self.show.next(&self.pres);
@@ -185,9 +188,8 @@ impl Player {
         action.into()
     }
 
-    /// Simulates clicking directly on `shape_id` at `at_time` seconds on the current step clock.
-    /// Triggers interactive media cues (for example `togglePause` on a video) and returns true if
-    /// the click matched an interactive trigger or media shape on the current slide.
+    /// Triggers an interactive click on `shape_id` at `at_time` seconds (e.g. `togglePause` on a
+    /// video). Never blocks waiting for the decoder.
     pub fn click_shape(&mut self, shape_id: u32, at_time: f64) -> bool {
         let id = ShapeId(shape_id);
         let Some(slide) = self.pres.slides.get(self.show.slide) else {
@@ -205,7 +207,6 @@ impl Player {
             }
             return true;
         }
-        // Fallback: direct click on a media shape toggles pause/play even without an interactiveSeq.
         if self.media.has_media_on_slide(&self.pres, self.show.slide, id) {
             self.media.apply_cue(&self.pres, self.show.slide, id, "pause", at_time);
             return true;
@@ -213,26 +214,29 @@ impl Player {
         false
     }
 
-    pub fn media_shapes_on_slide(&self) -> Vec<u32> {
-        let Some(slide) = self.pres.slides.get(self.show.slide) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        deckcraft_model::walk(&slide.shapes, &mut |s, _| {
-            if matches!(s.kind, deckcraft_model::ShapeKind::Media(_)) {
-                out.push(s.id.0);
-            }
-        });
-        out
-    }
-
-    pub fn media_state(&self, shape_id: u32) -> Option<MediaPlayState> {
-        self.media.state_of(ShapeId(shape_id))
-    }
-
     /// Renders the current slide at `time_secs` (seconds since the current step began) into an
-    /// RGBA8 image of `width` x `height` pixels.
+    /// RGBA8 image of `width` x `height` pixels, using the backdrop/static cache and prefetching
+    /// the next slide's backdrop in the background.
     pub fn render_frame(&mut self, time_secs: f64, width: u32, height: u32) -> FrameImage {
+        let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        self.fire_step_media_cues(t);
+        let next_slide = self.show.peek_next(&self.pres);
+        render::render_current(
+            &self.pres,
+            &self.show,
+            &self.timeline,
+            &mut self.media,
+            Some(&mut self.cache),
+            next_slide,
+            t,
+            width,
+            height,
+        )
+    }
+
+    /// Renders the exact same frame without reading or writing the cache, for cache equivalence
+    /// verification.
+    pub fn render_frame_uncached(&mut self, time_secs: f64, width: u32, height: u32) -> FrameImage {
         let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
         self.fire_step_media_cues(t);
         render::render_current(
@@ -240,6 +244,8 @@ impl Player {
             &self.show,
             &self.timeline,
             &mut self.media,
+            None,
+            None,
             t,
             width,
             height,
@@ -256,31 +262,21 @@ impl Player {
         AudioSlice { sample_rate: sample_rate.max(1), channels: 2, samples }
     }
 
-    /// Replaces font family references in memory (themes, masters, layouts, slides) for offline
-    /// missing-font comparison tests without touching any file on disk.
-    pub fn replace_font_family(&mut self, from: &str, to: &str) {
-        inspect::replace_font_family(&mut self.pres, from, to);
-    }
-
-    /// Measures laid-out lines and resolved font faces for every text shape on `slide_index`.
-    pub fn slide_text_lines(&self, slide_index: usize) -> Vec<TextBlockLines> {
-        inspect::slide_text_lines(&self.pres, slide_index)
-    }
-
     fn after_nav(&mut self, prev_slide: usize, action: ShowAction) {
         if self.show.ended {
             self.media.stop_all();
+            self.cache.clear_current();
             return;
         }
         match action {
             ShowAction::Slide(_) => {
                 if self.show.slide != prev_slide || self.show.step == 0 {
                     self.timeline = build_timeline(&self.pres, self.show.slide);
+                    self.cache.on_slide_change(&self.pres, self.show.slide, self.show.peek_next(&self.pres));
                     self.enter_current_slide(0.0);
                 }
             }
             ShowAction::PlayStep(step) => {
-                // Fire media cues scheduled at t=0 of this newly started click step immediately.
                 let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, 0.0);
                 self.run_cues(&cues, 0.0);
             }
@@ -294,6 +290,7 @@ impl Player {
             }
             ShowAction::End | ShowAction::Exit => {
                 self.media.stop_all();
+                self.cache.clear_current();
             }
             ShowAction::None => {}
         }
@@ -347,7 +344,7 @@ fn load_embedded_fonts(pres: &Presentation) {
     }
 }
 
-fn build_timeline(pres: &Presentation, slide_idx: usize) -> Timeline {
+pub(crate) fn build_timeline(pres: &Presentation, slide_idx: usize) -> Timeline {
     let Some(slide) = pres.slides.get(slide_idx) else {
         return Timeline::default();
     };

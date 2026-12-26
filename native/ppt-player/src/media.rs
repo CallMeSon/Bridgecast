@@ -1,20 +1,16 @@
-//! Deterministic media playback state for one slide: video frame decoding and PCM audio mixing.
+//! Threaded slide media playback using DeckCraft's `VideoFeed` and background audio decoding.
+//!
+//! Starting, pausing, resuming and leaving a slide never block waiting for a decoder. Until the
+//! first decoded video frame arrives, callers receive `None` so the slide's poster image stays on
+//! screen (never an unauthored black frame).
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use deckcraft_media::{ClipParams, Frame, Pcm, VideoDecoder};
+use deckcraft_media::{ClipParams, Frame, Pcm, VideoFeed};
 use deckcraft_model::{MediaClip, Presentation, ShapeId, ShapeKind};
 
-/// Jump larger than this (seconds) resets and seeks instead of decoding intermediate frames.
-const SEEK_THRESHOLD_SECS: f64 = 1.5;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum MediaPlayState {
-    Stopped,
-    Playing { media_t: f64 },
-    Paused { media_t: f64 },
-}
+type AudioSlot = Arc<OnceLock<Result<Arc<Pcm>, String>>>;
 
 enum PlayClock {
     Playing { started_at: f64, base_media_t: f64 },
@@ -23,57 +19,13 @@ enum PlayClock {
 
 struct ActiveMedia {
     clip: MediaClip,
-    bytes: Arc<Vec<u8>>,
     duration: f64,
     clock: PlayClock,
-    video: Option<VideoCache>,
-    audio: Option<Result<Arc<Pcm>, String>>,
-}
-
-struct VideoCache {
-    decoder: VideoDecoder,
-    current: Option<Arc<Frame>>,
-    next: Option<Arc<Frame>>,
-    eof: bool,
-}
-
-impl VideoCache {
-    fn open(bytes: Arc<Vec<u8>>) -> Option<Self> {
-        let decoder = VideoDecoder::open(bytes).ok()?;
-        Some(Self { decoder, current: None, next: None, eof: false })
-    }
-
-    fn frame_at(&mut self, t: f64) -> Option<Arc<Frame>> {
-        let t = t.max(0.0);
-        let need_seek = match (&self.current, &self.next) {
-            (Some(c), _) if t + 0.01 < c.time => true,
-            (_, Some(n)) if t > n.time + SEEK_THRESHOLD_SECS => true,
-            (Some(c), None) if t > c.time + SEEK_THRESHOLD_SECS => true,
-            (None, None) if t > SEEK_THRESHOLD_SECS => true,
-            _ => false,
-        };
-        if need_seek {
-            self.decoder.seek(t);
-            self.current = None;
-            self.next = None;
-            self.eof = false;
-        }
-        loop {
-            if self.next.is_none() && !self.eof {
-                match self.decoder.next_frame() {
-                    Ok(Some(f)) => self.next = Some(Arc::new(f)),
-                    Ok(None) | Err(_) => self.eof = true,
-                }
-            }
-            match &self.next {
-                Some(n) if n.time <= t + 1e-3 || self.current.is_none() => {
-                    self.current = self.next.take();
-                }
-                _ => break,
-            }
-        }
-        self.current.clone()
-    }
+    video: Option<VideoFeed>,
+    /// Last `(media_t, frame)` returned so `render_frame_uncached` at the same timestamp sees the
+    /// exact same decoded frame (or `None` poster state) without racing the decoder worker.
+    last_video: Option<(f64, Option<Arc<Frame>>)>,
+    audio: Option<AudioSlot>,
 }
 
 impl ActiveMedia {
@@ -91,7 +43,7 @@ impl ActiveMedia {
         if self.duration > 0.0 {
             return self.duration;
         }
-        if let Some(Ok(pcm)) = &self.audio {
+        if let Some(Ok(pcm)) = self.audio.as_ref().and_then(|s| s.get()) {
             return pcm.duration();
         }
         0.0
@@ -120,15 +72,15 @@ impl ActiveMedia {
         }
     }
 
-    fn ensure_audio(&mut self) -> Option<Arc<Pcm>> {
-        if self.audio.is_none() {
-            self.audio = Some(
-                deckcraft_media::audio::decode(&self.bytes)
-                    .map(Arc::new)
-                    .map_err(|e| e.to_string()),
-            );
+    fn audio_pcm(&self) -> Option<Arc<Pcm>> {
+        let slot = self.audio.as_ref()?;
+        // Wait only on explicit PCM extraction if the background audio decode is still finishing.
+        let mut waited = 0u32;
+        while slot.get().is_none() && waited < 5_000 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            waited += 1;
         }
-        self.audio.as_ref().and_then(|r| r.as_ref().ok()).cloned()
+        slot.get()?.as_ref().ok().cloned()
     }
 }
 
@@ -208,7 +160,6 @@ impl SlideMedia {
                 self.active.remove(&id);
             }
             _ => {
-                // "play": start from trimmed start if not already playing.
                 if let Some(m) = self.active.get(&id)
                     && matches!(m.clock, PlayClock::Playing { .. })
                 {
@@ -244,39 +195,69 @@ impl SlideMedia {
             clip.volume,
         );
         let start = from.unwrap_or_else(|| params.range(duration).0);
-        let video = if clip.video { VideoCache::open(item.data.clone()) } else { None };
+        let mut video = if clip.video { VideoFeed::new(item.data.clone()).ok() } else { None };
+        if let Some(feed) = video.as_mut()
+            && start > 0.0
+        {
+            feed.seek(start);
+        }
+
+        let audio = if clip.volume > 0.0 {
+            let slot: AudioSlot = Arc::new(OnceLock::new());
+            let slot_bg = Arc::clone(&slot);
+            let bytes = item.data.clone();
+            let _ = std::thread::Builder::new()
+                .name("ppt-player-audio-decode".into())
+                .spawn(move || {
+                    let _ = slot_bg.set(
+                        deckcraft_media::audio::decode(&bytes)
+                            .map(Arc::new)
+                            .map_err(|e| e.to_string()),
+                    );
+                });
+            Some(slot)
+        } else {
+            None
+        };
+
         self.active.insert(
             id,
             ActiveMedia {
                 clip: clip.clone(),
-                bytes: item.data.clone(),
                 duration,
                 clock: PlayClock::Playing {
                     started_at: at_time,
                     base_media_t: start,
                 },
                 video,
-                audio: None,
+                last_video: None,
+                audio,
             },
         );
     }
 
-    pub fn state_of(&self, id: ShapeId) -> Option<MediaPlayState> {
-        let m = self.active.get(&id)?;
-        Some(match m.clock {
-            PlayClock::Playing { base_media_t, .. } => MediaPlayState::Playing { media_t: base_media_t },
-            PlayClock::Paused { media_t } => MediaPlayState::Paused { media_t },
-        })
-    }
-
-    /// Returns the decoded video frame and crop for `id` at `step_t`, if this media shape is
-    /// active (playing or paused).
-    pub fn video_frame_at(&mut self, id: ShapeId, step_t: f64) -> Option<(Arc<Frame>, [f64; 4])> {
+    /// Non-blocking query for the decoded video frame due at `step_t`. Returns `None` while the
+    /// worker thread has not produced the first frame yet (caller keeps the poster on screen).
+    /// When `reuse_last` is true (uncached cache-equivalence check), repeats the exact `Option`
+    /// observed at `media_t` so async decoder arrival cannot cause a spurious diff.
+    pub fn video_frame_at(
+        &mut self,
+        id: ShapeId,
+        step_t: f64,
+        reuse_last: bool,
+    ) -> Option<(Arc<Frame>, [f64; 4])> {
         let m = self.active.get_mut(&id)?;
         let media_t = m.media_time_at(step_t);
         let crop = m.clip.crop;
-        let frame = m.video.as_mut()?.frame_at(media_t)?;
-        Some((frame, crop))
+        if reuse_last
+            && let Some((last_t, frame)) = &m.last_video
+            && (*last_t - media_t).abs() < 1e-9
+        {
+            return frame.as_ref().map(|f| (Arc::clone(f), crop));
+        }
+        let frame = m.video.as_mut()?.frame_at(media_t);
+        m.last_video = Some((media_t, frame.clone()));
+        frame.map(|f| (f, crop))
     }
 
     /// Mixes stereo interleaved f32 samples for `[start_secs, start_secs + duration_secs)`.
@@ -287,14 +268,14 @@ impl SlideMedia {
             return out;
         }
         let dt = 1.0 / rate as f64;
-        for m in self.active.values_mut() {
+        for m in self.active.values() {
             let PlayClock::Playing { started_at, base_media_t } = m.clock else {
                 continue;
             };
             if m.clip.volume <= 0.0 {
                 continue;
             }
-            let Some(pcm) = m.ensure_audio() else { continue };
+            let Some(pcm) = m.audio_pcm() else { continue };
             let dur = m.effective_duration();
             let params = m.params();
             let (trim_start, trim_end) = params.range(dur);

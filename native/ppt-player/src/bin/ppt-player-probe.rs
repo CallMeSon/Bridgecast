@@ -1,110 +1,94 @@
 //! Headless diagnostic probe for `ppt-player`.
 //!
-//! Renders every slide and click step to PNG, writes a WAV slice of active media, tests interactive
-//! video pause/resume, benchmarks 1920x1080 frame times, and writes one JSON report.
-//! No window, no audio playback, no network.
+//! Walks the deck in real show order via `next()`, checks cached vs uncached pixel equality on
+//! every slide and step, plays each slide for 10 s of show time at 60 fps (recording first frame,
+//! median, p95, slowest, counts over 16.7 ms and 33.3 ms, CPU use and peak RSS), and writes PNGs,
+//! an optional WAV sample, and `report.json`. No window, no audio playback, no network.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use ppt_player::{DeckReport, MediaPlayState, Player, StepOutcome, TextBlockLines, encode_wav_i16, peak_rss_bytes};
+use ppt_player::{DeckReport, Player, StepOutcome};
 use serde::Serialize;
+
+const TARGET_FPS: f64 = 60.0;
 
 struct Args {
     file: PathBuf,
     out: PathBuf,
     width: u32,
     height: u32,
-    times: Vec<f64>,
-    wav_start: f64,
-    wav_dur: f64,
-    bench_runs: usize,
-    without_fonts: Vec<String>,
-    replace_fonts: Vec<(String, String)>,
+    seconds_per_slide: f64,
+    /// Short unpaced frame count (used by CI's `--bench 3` smoke step).
+    bench_frames: Option<usize>,
 }
 
 #[derive(Serialize)]
 struct ProbeReport {
     file_name: String,
+    os: String,
+    logical_cpus: usize,
     width: u32,
     height: u32,
     deck: DeckReport,
-    text_lines: Vec<SlideTextLines>,
-    captured_frames: Vec<CapturedFrame>,
-    video_check: Option<VideoInteractionCheck>,
+    press_sequence: Vec<String>,
+    cache_checks: Vec<CacheCheck>,
+    cache_mismatch_total: usize,
+    slides_60fps: Vec<SlidePlaybackStats>,
     wav: Option<WavSummary>,
-    benchmarks: Vec<SlideBenchmark>,
+    total_cpu_pct_one_core: Option<f64>,
+    total_cpu_pct_all_cores: Option<f64>,
     peak_rss_bytes: Option<u64>,
     peak_rss_mb: Option<f64>,
 }
 
 #[derive(Serialize)]
-struct SlideTextLines {
-    slide: usize,
-    blocks: Vec<TextBlockLines>,
-}
-
-#[derive(Serialize)]
-struct CapturedFrame {
-    file: String,
+struct CacheCheck {
     slide: usize,
     step: usize,
     time_secs: f64,
-    render_ms: f64,
+    diff_pixels: usize,
 }
 
 #[derive(Serialize)]
-struct VideoInteractionCheck {
+struct SlidePlaybackStats {
     slide: usize,
-    shape_id: u32,
-    state_before_click: String,
-    state_after_click: String,
-    state_after_pause: String,
-    state_after_resume: String,
-    pause_hold_diff_pixels: usize,
-    resume_advance_diff_pixels: usize,
-    paused_audio_rms: f64,
-    playing_audio_rms: f64,
+    first_frame_ms: f64,
+    frames: usize,
+    show_secs: f64,
+    wall_secs: f64,
+    min_ms: f64,
+    median_ms: f64,
+    p95_ms: f64,
+    max_ms: f64,
+    over_16_7ms: usize,
+    over_33_3ms: usize,
+    distinct_frames: usize,
+    cpu_pct_one_core: Option<f64>,
+    cpu_pct_all_cores: Option<f64>,
 }
 
 #[derive(Serialize)]
 struct WavSummary {
     file: String,
     slide: usize,
-    start_secs: f64,
     duration_secs: f64,
     sample_rate: u32,
     channels: u16,
     rms: f64,
 }
 
-#[derive(Serialize)]
-struct SlideBenchmark {
-    slide: usize,
-    kind: String,
-    runs: usize,
-    min_ms: f64,
-    median_ms: f64,
-    p95_ms: f64,
-    max_ms: f64,
-    runs_ms: Vec<f64>,
-}
-
 fn parse_args() -> Result<Args, String> {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     if raw.is_empty() {
-        return Err("usage: ppt-player-probe <file> --out <folder> [options]".into());
+        return Err("usage: ppt-player-probe <file> --out <folder> [--width 1920] [--height 1080] [--seconds 10]".into());
     }
     let mut file: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
     let mut width = 1920u32;
     let mut height = 1080u32;
-    let mut times = vec![0.0, 1.0, 5.0, 60.0, 170.0];
-    let mut wav_start = 0.0f64;
-    let mut wav_dur = 10.0f64;
-    let mut bench_runs = 15usize;
-    let mut without_fonts = Vec::new();
-    let mut replace_fonts = Vec::new();
+    let mut seconds_per_slide = 10.0f64;
+    let mut bench_frames: Option<usize> = None;
 
     let mut i = 0;
     while i < raw.len() {
@@ -119,25 +103,8 @@ fn parse_args() -> Result<Args, String> {
             "--out" => out = Some(PathBuf::from(next(&mut i, "--out")?)),
             "--width" => width = next(&mut i, "--width")?.parse().map_err(|e| format!("bad --width: {e}"))?,
             "--height" => height = next(&mut i, "--height")?.parse().map_err(|e| format!("bad --height: {e}"))?,
-            "--times" => {
-                let s = next(&mut i, "--times")?;
-                times = s
-                    .split(',')
-                    .filter(|p| !p.trim().is_empty())
-                    .map(|p| p.trim().parse::<f64>().map_err(|e| format!("bad time '{p}': {e}")))
-                    .collect::<Result<Vec<_>, _>>()?;
-            }
-            "--wav-start" => wav_start = next(&mut i, "--wav-start")?.parse().map_err(|e| format!("bad --wav-start: {e}"))?,
-            "--wav-dur" => wav_dur = next(&mut i, "--wav-dur")?.parse().map_err(|e| format!("bad --wav-dur: {e}"))?,
-            "--bench" => bench_runs = next(&mut i, "--bench")?.parse().map_err(|e| format!("bad --bench: {e}"))?,
-            "--without-font" => without_fonts.push(next(&mut i, "--without-font")?),
-            "--replace-font" => {
-                let spec = next(&mut i, "--replace-font")?;
-                let (from, to) = spec
-                    .split_once('=')
-                    .ok_or_else(|| format!("--replace-font expects From=To, got '{spec}'"))?;
-                replace_fonts.push((from.to_string(), to.to_string()));
-            }
+            "--seconds" => seconds_per_slide = next(&mut i, "--seconds")?.parse().map_err(|e| format!("bad --seconds: {e}"))?,
+            "--bench" => bench_frames = Some(next(&mut i, "--bench")?.parse().map_err(|e| format!("bad --bench: {e}"))?),
             other if !other.starts_with("--") && file.is_none() => file = Some(PathBuf::from(other)),
             other => return Err(format!("unknown argument: {other}")),
         }
@@ -149,12 +116,8 @@ fn parse_args() -> Result<Args, String> {
         out: out.ok_or("missing --out <folder>")?,
         width,
         height,
-        times,
-        wav_start,
-        wav_dur,
-        bench_runs,
-        without_fonts,
-        replace_fonts,
+        seconds_per_slide,
+        bench_frames,
     })
 }
 
@@ -169,245 +132,273 @@ fn run() -> Result<(), String> {
     let args = parse_args()?;
     std::fs::create_dir_all(&args.out).map_err(|e| format!("create out dir: {e}"))?;
 
+    let logical_cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+
+    // 1. Walk exact press sequence and verify cached == uncached on every slide and step.
+    let (deck, press_sequence, cache_checks) = check_presses_and_cache(&args.file, &args.out, args.width, args.height)?;
+    let cache_mismatch_total: usize = cache_checks.iter().map(|c| c.diff_pixels).sum();
+
+    // 2. Fresh player for real-order 60 fps playback measurement (exercises next-slide prefetch).
     let mut player = Player::open(&args.file).map_err(|e| e.to_string())?;
-    for fam in &args.without_fonts {
-        player.replace_font_family(fam, "__MissingFont__");
-    }
-    for (from, to) in &args.replace_fonts {
-        player.replace_font_family(from, to);
-    }
+    let total_wall_start = Instant::now();
+    let total_cpu_start = process_cpu_secs();
 
-    let deck = player.report();
-    let slide_count = player.slide_count();
-    let text_lines: Vec<SlideTextLines> = (0..slide_count)
-        .map(|i| SlideTextLines { slide: i + 1, blocks: player.slide_text_lines(i) })
-        .collect();
-
-    let mut captured_frames = Vec::new();
-    let mut video_check: Option<VideoInteractionCheck> = None;
+    let mut slides_60fps = Vec::new();
     let mut wav_summary: Option<WavSummary> = None;
 
-    for slide_idx in 0..slide_count {
-        player.goto(slide_idx);
+    let paced = args.bench_frames.is_none();
+    let frames_per_slide = args
+        .bench_frames
+        .unwrap_or_else(|| (args.seconds_per_slide * TARGET_FPS).round().max(1.0) as usize);
+
+    // Walk slides strictly in show order using next() so prefetched backdrops are exercised.
+    loop {
+        let pos = player.position();
+        if pos.ended {
+            break;
+        }
+        let slide_idx = pos.slide;
         let slide_num = slide_idx + 1;
-        let media_ids = player.media_shapes_on_slide();
-        let state_before = media_ids.first().map(|&id| format_media_state(player.media_state(id)));
+        let click_steps = pos.steps;
 
-        // Step 0 (entry state before any click).
-        capture_one(
-            &mut player,
-            &args.out,
-            slide_num,
-            0,
-            0.0,
-            args.width,
-            args.height,
-            &mut captured_frames,
-        )?;
+        let slide_cpu_start = process_cpu_secs();
+        let slide_wall_start = Instant::now();
 
-        let steps = player.position().steps;
-        let mut click_num = 0usize;
-        while click_num < steps {
-            let outcome = player.next();
-            if matches!(outcome, StepOutcome::Slide(_) | StepOutcome::End | StepOutcome::Exit) {
-                break;
+        // First picture immediately upon entering the slide.
+        let t0 = Instant::now();
+        let first_frame = player.render_frame(0.0, args.width, args.height);
+        let first_frame_ms = t0.elapsed().as_secs_f64() * 1000.0;
+
+        let mut prev_sig = sample_signature(&first_frame);
+        let mut times_ms = Vec::with_capacity(frames_per_slide);
+        times_ms.push(first_frame_ms);
+        let mut distinct_frames = 1usize;
+
+        // If the slide has click steps (e.g. Slide 2 video), fire them cleanly across the slide's
+        // show window (on a 1-click slide, press immediately after the initial poster frame so the
+        // video or animation runs for almost the entire 10 s measurement).
+        let click_frames: Vec<usize> = if click_steps == 0 || frames_per_slide <= 1 {
+            Vec::new()
+        } else if click_steps == 1 {
+            vec![1]
+        } else {
+            let spacing = (frames_per_slide / (click_steps + 1)).max(1);
+            (1..=click_steps).map(|k| (k * spacing).min(frames_per_slide - 1)).collect()
+        };
+        let mut next_click_idx = 0usize;
+        let mut step_origin_frame = 0usize;
+        let mut saved_mid_png = false;
+
+        for f in 1..frames_per_slide {
+            if paced {
+                let target = Duration::from_secs_f64(f as f64 / TARGET_FPS);
+                let elapsed = slide_wall_start.elapsed();
+                if target > elapsed {
+                    std::thread::sleep(target - elapsed);
+                }
             }
-            click_num += 1;
-
-            let has_active_media = media_ids.iter().any(|&id| player.media_state(id).is_some());
-            let sample_times: Vec<f64> = if has_active_media {
-                args.times.clone()
-            } else {
-                vec![0.0, 0.25, 0.5, 1.0]
-            };
-
-            for &t in &sample_times {
-                capture_one(
-                    &mut player,
-                    &args.out,
-                    slide_num,
-                    click_num,
-                    t,
-                    args.width,
-                    args.height,
-                    &mut captured_frames,
-                )?;
+            if click_frames.get(next_click_idx).copied() == Some(f) {
+                let _ = player.next();
+                next_click_idx += 1;
+                step_origin_frame = f;
             }
+            let step_t = (f - step_origin_frame) as f64 / TARGET_FPS;
+            let tf = Instant::now();
+            let frame = player.render_frame(step_t, args.width, args.height);
+            let dt_ms = tf.elapsed().as_secs_f64() * 1000.0;
+            times_ms.push(dt_ms);
 
-            // Exercise video WAV export + click-pause + click-resume once on the first active media slide.
-            if has_active_media && wav_summary.is_none() {
-                let slice = player.audio_at(args.wav_start, args.wav_dur, 48_000);
-                let wav_bytes = encode_wav_i16(&slice.samples, slice.channels, slice.sample_rate);
+            let sig = sample_signature(&frame);
+            if sig != prev_sig {
+                distinct_frames += 1;
+                prev_sig = sig;
+            }
+            if !saved_mid_png && f == frames_per_slide / 2 {
+                let png_name = format!("slide-{slide_num:02}-play-mid.png");
+                let _ = std::fs::write(args.out.join(png_name), frame.to_png());
+                saved_mid_png = true;
+            }
+        }
+
+        // Capture a 5 s WAV sample on the first slide that produces non-silent audio.
+        if wav_summary.is_none() && paced {
+            let slice = player.audio_at(0.0, 5.0, 48_000);
+            let level = rms(&slice.samples);
+            if level > 1e-5 {
                 let wav_name = format!("slide-{slide_num:02}-audio.wav");
+                let wav_bytes = encode_wav_i16(&slice.samples, slice.channels, slice.sample_rate);
                 std::fs::write(args.out.join(&wav_name), &wav_bytes)
                     .map_err(|e| format!("write wav: {e}"))?;
-                let playing_rms = rms(&slice.samples);
                 wav_summary = Some(WavSummary {
                     file: wav_name,
                     slide: slide_num,
-                    start_secs: args.wav_start,
-                    duration_secs: args.wav_dur,
+                    duration_secs: 5.0,
                     sample_rate: slice.sample_rate,
                     channels: slice.channels,
-                    rms: playing_rms,
+                    rms: level,
                 });
-
-                if let Some(&vid_id) = media_ids.first() {
-                    let state_after_click = format_media_state(player.media_state(vid_id));
-                    // Pause at t=5.0 s, verify frame stays identical at t=8.0 s and audio is silent.
-                    player.click_shape(vid_id, 5.0);
-                    let state_after_pause = format_media_state(player.media_state(vid_id));
-                    let f_pause_5 = player.render_frame(5.0, args.width, args.height);
-                    let f_pause_8 = player.render_frame(8.0, args.width, args.height);
-                    std::fs::write(
-                        args.out.join(format!("slide-{slide_num:02}-pause-t5.png")),
-                        f_pause_5.to_png(),
-                    )
-                    .map_err(|e| format!("write pause png: {e}"))?;
-                    std::fs::write(
-                        args.out.join(format!("slide-{slide_num:02}-pause-t8.png")),
-                        f_pause_8.to_png(),
-                    )
-                    .map_err(|e| format!("write pause png: {e}"))?;
-                    let pause_diff = diff_pixels(&f_pause_5.to_straight_rgba(), &f_pause_8.to_straight_rgba());
-                    let paused_audio = player.audio_at(5.5, 1.0, 48_000);
-
-                    // Resume at t=8.0 s, check frame at t=10.0 s (media_t = 7.0 s).
-                    player.click_shape(vid_id, 8.0);
-                    let state_after_resume = format_media_state(player.media_state(vid_id));
-                    let f_resume_10 = player.render_frame(10.0, args.width, args.height);
-                    std::fs::write(
-                        args.out.join(format!("slide-{slide_num:02}-resume-t10.png")),
-                        f_resume_10.to_png(),
-                    )
-                    .map_err(|e| format!("write resume png: {e}"))?;
-                    let resume_diff = diff_pixels(&f_pause_5.to_straight_rgba(), &f_resume_10.to_straight_rgba());
-
-                    video_check = Some(VideoInteractionCheck {
-                        slide: slide_num,
-                        shape_id: vid_id,
-                        state_before_click: state_before.clone().unwrap_or_else(|| "none".into()),
-                        state_after_click,
-                        state_after_pause,
-                        state_after_resume,
-                        pause_hold_diff_pixels: pause_diff,
-                        resume_advance_diff_pixels: resume_diff,
-                        paused_audio_rms: rms(&paused_audio.samples),
-                        playing_audio_rms: playing_rms,
-                    });
-                }
             }
+        }
+
+        let slide_wall_secs = slide_wall_start.elapsed().as_secs_f64().max(1e-6);
+        let slide_cpu_pct = match (slide_cpu_start, process_cpu_secs()) {
+            (Some(a), Some(b)) => Some(((b - a).max(0.0) / slide_wall_secs) * 100.0),
+            _ => None,
+        };
+
+        let mut sorted = times_ms.clone();
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        let min_ms = sorted[0];
+        let max_ms = sorted[sorted.len() - 1];
+        let median_ms = sorted[sorted.len() / 2];
+        let p95_idx = ((sorted.len() as f64 * 0.95).ceil() as usize)
+            .saturating_sub(1)
+            .min(sorted.len() - 1);
+        let p95_ms = sorted[p95_idx];
+        let over_16_7ms = times_ms.iter().filter(|&&t| t > 16.7).count();
+        let over_33_3ms = times_ms.iter().filter(|&&t| t > 33.3).count();
+
+        slides_60fps.push(SlidePlaybackStats {
+            slide: slide_num,
+            first_frame_ms,
+            frames: times_ms.len(),
+            show_secs: times_ms.len() as f64 / TARGET_FPS,
+            wall_secs: slide_wall_secs,
+            min_ms,
+            median_ms,
+            p95_ms,
+            max_ms,
+            over_16_7ms,
+            over_33_3ms,
+            distinct_frames,
+            cpu_pct_one_core: slide_cpu_pct,
+            cpu_pct_all_cores: slide_cpu_pct.map(|c| c / logical_cpus as f64),
+        });
+
+        // Advance past any remaining clicks on this slide to enter the next slide.
+        loop {
+            let outcome = player.next();
+            match outcome {
+                StepOutcome::Slide(_) | StepOutcome::End | StepOutcome::Exit | StepOutcome::None => break,
+                _ => {}
+            }
+        }
+        if player.position().ended || player.position().slide == slide_idx {
+            break;
         }
     }
 
-    // Per-slide render benchmarks at target size.
-    let mut benchmarks = Vec::new();
-    if args.bench_runs > 0 {
-        for slide_idx in 0..slide_count {
-            player.goto(slide_idx);
-            let media_ids = player.media_shapes_on_slide();
-            let has_media = !media_ids.is_empty();
-            let has_anim = deck.slides.get(slide_idx).is_some_and(|s| !s.animations.is_empty());
-            if has_media || has_anim {
-                let _ = player.next();
-            }
-            let kind = if has_media {
-                "video"
-            } else if has_anim {
-                "animation"
-            } else {
-                "text_static"
-            };
-            // Warm up one frame so cold font/decoder init is separate from steady-state frame time.
-            let _ = player.render_frame(0.0, args.width, args.height);
-            let mut runs_ms = Vec::with_capacity(args.bench_runs);
-            for k in 0..args.bench_runs {
-                let t = (k as f64 + 1.0) / 30.0;
-                let t0 = Instant::now();
-                let _ = player.render_frame(t, args.width, args.height);
-                runs_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
-            }
-            let mut sorted = runs_ms.clone();
-            sorted.sort_by(|a, b| a.total_cmp(b));
-            let min_ms = sorted[0];
-            let max_ms = sorted[sorted.len() - 1];
-            let median_ms = sorted[sorted.len() / 2];
-            let p95_idx = ((sorted.len() as f64 * 0.95).ceil() as usize).saturating_sub(1).min(sorted.len() - 1);
-            let p95_ms = sorted[p95_idx];
-            benchmarks.push(SlideBenchmark {
-                slide: slide_idx + 1,
-                kind: kind.into(),
-                runs: args.bench_runs,
-                min_ms,
-                median_ms,
-                p95_ms,
-                max_ms,
-                runs_ms,
-            });
-        }
-    }
-
+    let total_wall = total_wall_start.elapsed().as_secs_f64().max(1e-6);
+    let total_cpu_pct = match (total_cpu_start, process_cpu_secs()) {
+        (Some(a), Some(b)) => Some(((b - a).max(0.0) / total_wall) * 100.0),
+        _ => None,
+    };
     let rss = peak_rss_bytes();
+
     let report = ProbeReport {
         file_name: args
             .file
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default(),
+        os: std::env::consts::OS.into(),
+        logical_cpus,
         width: args.width,
         height: args.height,
         deck,
-        text_lines,
-        captured_frames,
-        video_check,
+        press_sequence,
+        cache_checks,
+        cache_mismatch_total,
+        slides_60fps,
         wav: wav_summary,
-        benchmarks,
+        total_cpu_pct_one_core: total_cpu_pct,
+        total_cpu_pct_all_cores: total_cpu_pct.map(|c| c / logical_cpus as f64),
         peak_rss_bytes: rss,
         peak_rss_mb: rss.map(|b| b as f64 / (1024.0 * 1024.0)),
     };
 
     let json = serde_json::to_string_pretty(&report).map_err(|e| format!("serialize report: {e}"))?;
     std::fs::write(args.out.join("report.json"), json).map_err(|e| format!("write report: {e}"))?;
+
+    if cache_mismatch_total > 0 {
+        return Err(format!("cache mismatch: {cache_mismatch_total} differing pixels"));
+    }
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn capture_one(
-    player: &mut Player,
+fn check_presses_and_cache(
+    file: &Path,
     out_dir: &Path,
-    slide_num: usize,
-    step_num: usize,
-    time_secs: f64,
     width: u32,
     height: u32,
-    captured: &mut Vec<CapturedFrame>,
-) -> Result<(), String> {
-    let t0 = Instant::now();
-    let frame = player.render_frame(time_secs, width, height);
-    let render_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let t_label = if (time_secs - time_secs.round()).abs() < 1e-6 {
-        format!("{}", time_secs.round() as i64)
-    } else {
-        format!("{time_secs:.2}").replace('.', "_")
-    };
-    let name = format!("slide-{slide_num:02}-step-{step_num:02}-t{t_label}.png");
-    std::fs::write(out_dir.join(&name), frame.to_png()).map_err(|e| format!("write {name}: {e}"))?;
-    captured.push(CapturedFrame {
-        file: name,
-        slide: slide_num,
-        step: step_num,
-        time_secs,
-        render_ms,
-    });
-    Ok(())
+) -> Result<(DeckReport, Vec<String>, Vec<CacheCheck>), String> {
+    let mut player = Player::open(file).map_err(|e| e.to_string())?;
+    let deck = player.report();
+    let mut presses = Vec::new();
+    let mut checks = Vec::new();
+
+    let pos0 = player.position();
+    if !pos0.ended {
+        presses.push(format!("slide {}", pos0.slide + 1));
+    }
+
+    let mut step_counter = 0usize;
+    let max_presses = player.slide_count().saturating_mul(50).max(20);
+    for _ in 0..max_presses {
+        let pos = player.position();
+        if pos.ended {
+            break;
+        }
+        let slide_num = pos.slide + 1;
+        let sample_times: &[f64] = if pos.playing_step { &[0.0, 0.25] } else { &[0.0] };
+        for &t in sample_times {
+            let cached = player.render_frame(t, width, height);
+            let uncached = player.render_frame_uncached(t, width, height);
+            let diff = diff_pixels(&cached.to_straight_rgba(), &uncached.to_straight_rgba());
+            checks.push(CacheCheck {
+                slide: slide_num,
+                step: step_counter,
+                time_secs: t,
+                diff_pixels: diff,
+            });
+            if t == 0.0 {
+                let png_name = format!("slide-{slide_num:02}-step-{step_counter:02}.png");
+                std::fs::write(out_dir.join(png_name), cached.to_png())
+                    .map_err(|e| format!("write png: {e}"))?;
+            }
+        }
+
+        match player.next() {
+            StepOutcome::Slide(s) => {
+                step_counter = 0;
+                presses.push(format!("slide {}", s + 1));
+            }
+            StepOutcome::PlayStep(_) => {
+                step_counter += 1;
+                presses.push(format!("step {step_counter} (slide {slide_num})"));
+            }
+            StepOutcome::End => {
+                presses.push("end".into());
+                break;
+            }
+            StepOutcome::Exit | StepOutcome::None => break,
+            StepOutcome::FinishStep(_) | StepOutcome::StepBack(_) => {}
+        }
+    }
+
+    Ok((deck, presses, checks))
 }
 
-fn format_media_state(st: Option<MediaPlayState>) -> String {
-    match st {
-        None | Some(MediaPlayState::Stopped) => "stopped".into(),
-        Some(MediaPlayState::Playing { media_t }) => format!("playing({media_t:.2}s)"),
-        Some(MediaPlayState::Paused { media_t }) => format!("paused({media_t:.2}s)"),
+fn sample_signature(frame: &ppt_player::FrameImage) -> Vec<[u8; 4]> {
+    let mut sig = Vec::with_capacity(144);
+    for gy in 0..9u32 {
+        let y = (frame.height * (2 * gy + 1)) / 18;
+        for gx in 0..16u32 {
+            let x = (frame.width * (2 * gx + 1)) / 32;
+            sig.push(frame.pixel(x.min(frame.width.saturating_sub(1)), y.min(frame.height.saturating_sub(1))));
+        }
     }
+    sig
 }
 
 fn diff_pixels(a: &[u8], b: &[u8]) -> usize {
@@ -423,4 +414,168 @@ fn rms(samples: &[f32]) -> f64 {
     }
     let sum: f64 = samples.iter().map(|&s| (s as f64) * (s as f64)).sum();
     (sum / samples.len() as f64).sqrt()
+}
+
+fn encode_wav_i16(samples: &[f32], channels: u16, sample_rate: u32) -> Vec<u8> {
+    let ch = channels.max(1);
+    let rate = sample_rate.max(1);
+    let data_bytes = (samples.len() * 2) as u32;
+    let riff_size = 36u32.saturating_add(data_bytes);
+    let byte_rate = rate.saturating_mul(ch as u32).saturating_mul(2);
+    let block_align = ch * 2;
+
+    let mut out = Vec::with_capacity(44 + samples.len() * 2);
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&riff_size.to_le_bytes());
+    out.extend_from_slice(b"WAVE");
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes());
+    out.extend_from_slice(&ch.to_le_bytes());
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&byte_rate.to_le_bytes());
+    out.extend_from_slice(&block_align.to_le_bytes());
+    out.extend_from_slice(&16u16.to_le_bytes());
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&data_bytes.to_le_bytes());
+
+    for &s in samples {
+        let clamped = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+        let v = (clamped * 32767.0).round() as i16;
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+#[cfg(unix)]
+#[repr(C)]
+struct TimeVal {
+    tv_sec: i64,
+    #[cfg(target_os = "macos")]
+    tv_usec: i32,
+    #[cfg(target_os = "macos")]
+    _pad: i32,
+    #[cfg(not(target_os = "macos"))]
+    tv_usec: i64,
+}
+
+#[cfg(unix)]
+#[repr(C)]
+struct Rusage {
+    ru_utime: TimeVal,
+    ru_stime: TimeVal,
+    ru_maxrss: i64,
+    _rest: [i64; 13],
+}
+
+#[cfg(unix)]
+fn get_rusage() -> Option<Rusage> {
+    unsafe extern "C" {
+        fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+    }
+    let mut ru = std::mem::MaybeUninit::<Rusage>::zeroed();
+    // SAFETY: RUSAGE_SELF = 0; `ru` is valid stack storage for POSIX `rusage`.
+    let rc = unsafe { getrusage(0, ru.as_mut_ptr()) };
+    if rc == 0 {
+        // SAFETY: `getrusage` succeeded and populated `ru`.
+        Some(unsafe { ru.assume_init() })
+    } else {
+        None
+    }
+}
+
+#[cfg(unix)]
+fn process_cpu_secs() -> Option<f64> {
+    let ru = get_rusage()?;
+    let u = ru.ru_utime.tv_sec as f64 + ru.ru_utime.tv_usec as f64 * 1e-6;
+    let s = ru.ru_stime.tv_sec as f64 + ru.ru_stime.tv_usec as f64 * 1e-6;
+    Some(u + s)
+}
+
+#[cfg(unix)]
+fn peak_rss_bytes() -> Option<u64> {
+    let ru = get_rusage()?;
+    let raw = u64::try_from(ru.ru_maxrss).ok()?;
+    #[cfg(target_os = "macos")]
+    return Some(raw);
+    #[cfg(not(target_os = "macos"))]
+    return Some(raw.saturating_mul(1024));
+}
+
+#[cfg(windows)]
+fn process_cpu_secs() -> Option<f64> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+    impl FileTime {
+        fn secs(&self) -> f64 {
+            let ticks = ((self.high as u64) << 32) | (self.low as u64);
+            ticks as f64 / 10_000_000.0
+        }
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn GetProcessTimes(
+            process: *mut std::ffi::c_void,
+            creation: *mut FileTime,
+            exit: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
+    }
+    let (mut c, mut e, mut k, mut u) = (
+        FileTime::default(),
+        FileTime::default(),
+        FileTime::default(),
+        FileTime::default(),
+    );
+    // SAFETY: Win32 API with valid stack pointers.
+    let ok = unsafe { GetProcessTimes(GetCurrentProcess(), &mut c, &mut e, &mut k, &mut u) };
+    (ok != 0).then(|| k.secs() + u.secs())
+}
+
+#[cfg(windows)]
+fn peak_rss_bytes() -> Option<u64> {
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        PageFaultCount: u32,
+        PeakWorkingSetSize: usize,
+        WorkingSetSize: usize,
+        QuotaPeakPagedPoolUsage: usize,
+        QuotaPagedPoolUsage: usize,
+        QuotaPeakNonPagedPoolUsage: usize,
+        QuotaNonPagedPoolUsage: usize,
+        PagefileUsage: usize,
+        PeakPagefileUsage: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut ProcessMemoryCounters,
+            cb: u32,
+        ) -> i32;
+    }
+    let mut counters = ProcessMemoryCounters {
+        cb: std::mem::size_of::<ProcessMemoryCounters>() as u32,
+        PageFaultCount: 0,
+        PeakWorkingSetSize: 0,
+        WorkingSetSize: 0,
+        QuotaPeakPagedPoolUsage: 0,
+        QuotaPagedPoolUsage: 0,
+        QuotaPeakNonPagedPoolUsage: 0,
+        QuotaNonPagedPoolUsage: 0,
+        PagefileUsage: 0,
+        PeakPagefileUsage: 0,
+    };
+    // SAFETY: Win32 API with valid stack-allocated struct of matching `cb` size.
+    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    (ok != 0).then_some(counters.PeakWorkingSetSize as u64)
 }
