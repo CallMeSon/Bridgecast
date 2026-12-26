@@ -441,10 +441,20 @@ fn video_continues_across_clicks_without_jumping_back() {
         vid_t2 = crop_pixels(&f, 20, 20, 340, 200);
         std::thread::sleep(Duration::from_millis(60));
     }
-    while diff_count(&vid_t0, &vid_t2) < 500 && Instant::now() < deadline {
+    // The decoder runs on its own thread, so an earlier frame may still be up: the reference is
+    // the picture at 2 s once it has stopped changing.
+    let mut unchanged_since = Instant::now();
+    while (diff_count(&vid_t0, &vid_t2) < 500
+        || unchanged_since.elapsed() < Duration::from_millis(400))
+        && Instant::now() < deadline
+    {
         std::thread::sleep(Duration::from_millis(20));
         let f = player.render_frame(2.0, 480, 270);
-        vid_t2 = crop_pixels(&f, 20, 20, 340, 200);
+        let next = crop_pixels(&f, 20, 20, 340, 200);
+        if next != vid_t2 {
+            vid_t2 = next;
+            unchanged_since = Instant::now();
+        }
     }
     assert!(
         diff_count(&vid_t0, &vid_t2) >= 500,
