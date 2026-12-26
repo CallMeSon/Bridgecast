@@ -375,7 +375,9 @@ export class HdmiOutput {
         sandbox: false,
         // Keeps rendering while hidden (display unplugged), so it is current when shown again.
         backgroundThrottling: false,
-        spellcheck: false
+        spellcheck: false,
+        // The console's zoom spreads to every window of the app's origin; this one never zooms.
+        zoomMode: 'isolated'
       }
     })
     this.win = win

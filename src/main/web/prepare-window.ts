@@ -135,7 +135,9 @@ export function openPrepareWindow(deckId: string, operator: BrowserWindow | null
           preload: join(__dirname, '../preload/index.js'),
           contextIsolation: true,
           nodeIntegration: false,
-          sandbox: false
+          sandbox: false,
+          // Never zoomed with the console.
+          zoomMode: 'isolated'
         }
       },
       () => screen.getAllDisplays().map((d) => d.bounds)
