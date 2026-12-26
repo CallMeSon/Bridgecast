@@ -98,8 +98,10 @@ export function changedFiles(before, after, only = () => true) {
     )
 }
 
-/** The files the copy promises to carry byte for byte. */
-const carried = (name) => /^(decks|kv)\//.test(name) || /^(events|settings)\.json$/.test(name)
+/** The files the copy promises to carry byte for byte (the check file is the Rust app's own). */
+const carried = (name) =>
+  name !== 'decks/folder-check.txt' &&
+  (/^(decks|kv)\//.test(name) || /^(events|settings)\.json$/.test(name))
 
 function selfCheck() {
   const added = []
@@ -240,21 +242,25 @@ async function main() {
       return { events, decks, settings, storage }
     }, RENDERER_KEYS)
 
+  /** A restarted app has a tab only for the event it opened: the others are on Home. */
   const openEvent = async (win, name) => {
-    await win.locator('[role=tab]', { hasText: name }).click()
+    const tab = win.locator('[role=tab]', { hasText: name })
+    if (!(await tab.count())) {
+      await win.getByTestId('home-btn').click()
+      await win.locator(`[data-testid=home-card][aria-label="Open ${name}"]`).click()
+    }
+    await tab.click()
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
   }
 
-  /** What the console draws: the event tabs, and each event's sections and decks in order. */
+  /** What the console draws: each event's sections and decks in order. */
   async function shown(win, names) {
-    const view = { tabs: await win.locator('[role=tab]').allInnerTexts(), events: {} }
-    view.tabs = view.tabs.map((t) => t.trim()).filter((t) => names.includes(t))
+    const view = {}
     for (const name of names) {
       await openEvent(win, name)
       await sleep(1000)
-      view.events[name] = await win.$$eval(
-        '.decks [data-deck-id], .decks [data-section-id]',
-        (els) => els.map((e) => e.dataset.deckId ?? `section ${e.dataset.sectionId}`)
+      view[name] = await win.$$eval('.decks [data-deck-id], .decks [data-section-id]', (els) =>
+        els.map((e) => e.dataset.deckId ?? `section ${e.dataset.sectionId}`)
       )
     }
     return view
@@ -493,7 +499,7 @@ async function main() {
     await step(`${label}: the console draws the same events, sections and decks`, async () => {
       const now = await shown(win, ['Move A', 'Move B'])
       none(differences(view, now), 'differences')
-      return `Move A: ${now.events['Move A'].length} rows`
+      return `Move A: ${now['Move A'].length} rows`
     })
 
     await step(`${label}: saved layout and pop-out`, async () => {
@@ -532,7 +538,9 @@ async function main() {
     ]
     for (const [kind, deckId, right, lit] of kinds) {
       await step(`on air: ${kind} deck`, async () => {
-        await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckId)
+        const select = () =>
+          win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckId)
+        await select()
         const end = Date.now() + 60_000
         let state
         let seen
@@ -551,6 +559,7 @@ async function main() {
             )
           }
           await sleep(500)
+          if (state.shown?.deckId !== deckId) await select()
         }
         return `${seen.tag ?? 'stream'}, ${Math.round(bright * 100)}% of sampled points not black`
       })
@@ -595,6 +604,8 @@ async function main() {
       } catch (e) {
         start = `the app then does not start: ${String(e.message).split('\n')[0]}`
       }
+      const retry = copy(source, dst)
+      start += `; a copy of the good folder into the same place then: exit ${retry.code}, ${retry.said}`
     }
     assert.equal(r.code, 1, `copied instead of refused (exit ${r.code}): ${r.said} ${start}`)
     assert.match(r.said, /damaged/i)
