@@ -16,6 +16,16 @@ A `.pptx` file is a ZIP archive (OPC / ECMA-376) of XML parts and binary media:
 - **`ppt/media/`** — embedded images, audio, video (MP4/H.264/AAC), and 3D assets (`.glb`).
 - **`am3d:model3d`** — PowerPoint 3D models live inside `<mc:AlternateContent>`: `<mc:Choice Requires="am3d">` holds `<p:graphicFrame>...<am3d:model3d>` (camera, model transform, ambient/point lights, `<a3danim:embedAnim>`), while `<mc:Fallback>` holds a static `<p:pic>` poster image for readers that do not support 3D.
 
+## How the new player draws a 3D model
+
+`src/model3d/` reads the camera, placement, lights and animation timing from the slide, and draws the
+embedded GLB with `wgpu` into a transparent picture that sits at the model's place in the shape
+order, like a video. The model is prepared in the background when its slide is next or current, and
+released when the slide is farther away. Until it is ready, without a usable graphics device, after a
+lost device, or for a model this player cannot draw, the file's stored still picture shows and the
+deck report names the reason. The light strength is fitted to that still picture, which PowerPoint's
+own 3D renderer drew.
+
 ## How PowerPoint's slide show reacts to clicks
 
 1. Entering a slide plays its `p:transition`, then runs any `WithPrevious` / `AfterPrevious` effects (and auto-playing media) automatically.
@@ -54,6 +64,6 @@ directly for Bridgecast's mixer and HDMI/OMT/NDI outputs.
 | Mouse pointer risk | Needs parked mirror window | Window capture | Window capture | **Zero** (no window) |
 | Embedded video in slide | Full PowerPoint playback | Audio only; video picture missing | PowerPoint for Mac | Pure-Rust H.264/HEVC/VP9/AV1 decode into slide buffer |
 | Sound routing | WASAPI loopback (no boost >100%) | Private PulseAudio sink | ScreenCaptureKit (leaks to default speaker) | Direct PCM samples into Bridgecast mixer (full gain/mute/Black/KV control) |
-| 3D models (`am3d`) | Native PowerPoint | Fallback image only | Native PowerPoint | Fallback image today; animated GLB planned (needs 3D renderer) |
+| 3D models (`am3d`) | Native PowerPoint | Fallback image only | Native PowerPoint | Animated, drawn by `wgpu`; still picture if it cannot |
 | Pre-show compatibility check | None (relies on PowerPoint) | Missing font warnings on import | None | Explicit `unsupported()` report (slide + kind) before take |
 | Availability | Windows only (kept as option) | Linux only | macOS 13+ only | **Linux, macOS and Windows** |
