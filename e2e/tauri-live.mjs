@@ -120,6 +120,35 @@ try {
   check(/black/i.test(shown), `a late reply does not put the console behind the Program (${shown})`)
   await page.evaluate(() => window.api.dispatch({ type: 'toggleBlack' }))
 
+  // The same for a sound setting: the answer of Mute all is held back until a newer change has
+  // arrived. The console must keep the newer one.
+  await page.click('[data-testid=output-chip-sound]')
+  const sound = page.locator('[data-testid=output-popover][data-popover=sound]')
+  await page.evaluate(() => {
+    const real = window.api.patchAudio
+    window.api.patchAudio = async (patch) => {
+      const reply = await real(patch)
+      window.api.patchAudio = real
+      await new Promise((release) => (window.__releaseAudio = release))
+      setTimeout(() => (window.__audioReplied = true), 300)
+      return reply
+    }
+  })
+  await sound.getByTestId('audio-mute').click()
+  await page.waitForFunction(() => window.__releaseAudio)
+  await page.evaluate(() => window.api.setAudio({ deviceId: 'gone-device', muted: false }))
+  await sound.getByTestId('audio-missing').waitFor()
+  await page.evaluate(() => window.__releaseAudio())
+  await page.waitForFunction(() => window.__audioReplied)
+  const muted = (await sound.getByTestId('audio-mute').getAttribute('data-selected')) !== null
+  const warned = await sound.getByTestId('audio-missing').isVisible()
+  check(
+    !muted && warned,
+    `a late sound reply does not put the console behind the saved sound (Mute all ${muted}, warning ${warned})`
+  )
+  await page.evaluate(() => window.api.setAudio({ deviceId: null, muted: false }))
+  await page.keyboard.press('Escape')
+
   const { primary, second } = await fakeDisplays(app)
   await app.setFakeDisplays([primary, second])
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)

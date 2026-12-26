@@ -450,28 +450,21 @@ function App({
     [steady]
   )
   const outputAudio = output.audio
-  const setOutputAudio = output.setAudio
   // Transport sound button: mute the output through a one-field patch (no stale write).
   const toggleMute = useCallback(() => {
     if (!outputAudio) return
     api.patchAudio({ muted: !outputAudio.muted }).then(
-      (s) => {
-        setOutputAudio(s.audio)
-        setActionError(null)
-      },
+      () => setActionError(null),
       (e) => setActionError(errorMessage(e))
     )
-  }, [api, outputAudio, setOutputAudio])
+  }, [api, outputAudio])
   const toggleMonitor = useCallback(() => {
     if (!outputAudio) return
     api.patchAudio({ monitor: !outputAudio.monitor }).then(
-      (s) => {
-        setOutputAudio(s.audio)
-        setActionError(null)
-      },
+      () => setActionError(null),
       (e) => setActionError(errorMessage(e))
     )
-  }, [api, outputAudio, setOutputAudio])
+  }, [api, outputAudio])
   const monitorSound = useMonitorSound(
     program,
     outputAudio,
@@ -1425,10 +1418,7 @@ function App({
       audioRoute,
       onDeckAudio: setDeckAudio,
       onMasterVolume: (masterVolume) => {
-        api.patchAudio({ masterVolume }).then(
-          (s) => setOutputAudio(s.audio),
-          (e) => reportError('Master volume', e)
-        )
+        api.patchAudio({ masterVolume }).catch((e) => reportError('Master volume', e))
       },
       onToggleMute: toggleMute,
       onToggleMonitor: toggleMonitor
@@ -1445,7 +1435,6 @@ function App({
       audioRoute,
       pptSound,
       setDeckAudio,
-      setOutputAudio,
       reportError,
       toggleMute,
       toggleMonitor
@@ -1726,7 +1715,6 @@ function App({
         reduceMotion={reduceMotion}
         onReduceMotion={chooseReduceMotion}
         audio={outputAudio}
-        onAudioSaved={setOutputAudio}
         importFormat={
           slideshow.status.engine === 'libreoffice'
             ? { value: importFormat, onChange: changeImportFormat }

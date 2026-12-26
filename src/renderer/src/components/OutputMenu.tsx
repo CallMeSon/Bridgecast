@@ -211,7 +211,6 @@ export function OutputMenu({
           status={out.status}
           onSaved={(s) => {
             out.setHdmi(s.hdmi)
-            out.setAudio(s.audio)
             out.setCanvas(s.canvas)
           }}
         />
@@ -237,7 +236,6 @@ export function OutputMenu({
             status={out.omtStatus}
             onSaved={(s) => {
               out.setOmt(s.omt)
-              out.setAudio(s.audio)
               out.setCanvas(s.canvas)
             }}
           />
@@ -265,7 +263,6 @@ export function OutputMenu({
             status={out.ndiStatus}
             onSaved={(s) => {
               out.setNdi(s.ndi)
-              out.setAudio(s.audio)
               out.setCanvas(s.canvas)
             }}
           />
@@ -282,7 +279,7 @@ export function OutputMenu({
           children: audio.muted ? <VolumeX size={16} /> : <Volume2 size={16} />
         },
         'Sound',
-        <AudioSection pptSound={false} audio={audio} onSaved={(s) => out.setAudio(s.audio)} />
+        <AudioSection pptSound={false} audio={audio} />
       )}
       {slot(
         'canvas',
