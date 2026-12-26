@@ -51,7 +51,6 @@
     re-checks the same gate as the keyboard hook and does not step the Program. [none]
 - Code: src/main/clicker.ts, src/shared/clicker.ts, src/renderer/src/components/ClickerSection.tsx
 - Tests:
-  - e2e/tauri-live.mjs › "a late clicker reply does not put the console behind the saved clicker switch"
   - src/main/clicker.test.ts
   - src/shared/clicker.test.ts
   - e2e/clicker.mjs › "off air in the background: keys are not claimed"

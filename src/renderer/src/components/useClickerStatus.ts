@@ -17,8 +17,7 @@ export function useClickerStatus(): {
     let live = true
     window.api
       .clickerStatus()
-      // The first read is older than any event that came while it was on its way.
-      .then((s) => live && setStatus((cur) => cur ?? s))
+      .then((s) => live && setStatus(s))
       .catch((e: unknown) => live && setError(errorMessage(e)))
     const off = window.api.onClickerStatus((s) => setStatus(s))
     return () => {
@@ -27,12 +26,13 @@ export function useClickerStatus(): {
     }
   }, [])
 
-  // The answer is not shown: main also sends every change as an event, and the Tauri app does not
-  // order the two, so a late answer would put an older status back.
   const save = (change: Promise<ClickerStatus>): Promise<boolean> => {
     setError(null)
     return change.then(
-      () => true,
+      (s) => {
+        setStatus(s)
+        return true
+      },
       (e: unknown) => {
         setError(errorMessage(e))
         return false

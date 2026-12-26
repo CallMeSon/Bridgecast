@@ -83,11 +83,9 @@ describe('GoogleSignIn', () => {
     expect(h.calls[0]!.file).toBe(chrome.path)
     expect(h.calls[0]!.args.join(' ')).not.toMatch(/remote-debugging/)
     expect(h.signIn.open).toBe(true)
-    // The console hears that the window is open from this, not from the answer.
-    expect(h.changes).toHaveLength(1)
     h.exit()
     expect(h.signIn.open).toBe(false)
-    expect(h.changes).toHaveLength(2)
+    expect(h.changes).toHaveLength(1)
   })
 
   it('refuses a second window and a profile that web pages hold', () => {

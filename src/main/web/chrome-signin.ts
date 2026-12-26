@@ -97,7 +97,6 @@ export class GoogleSignIn {
       throw new Error('Chrome could not be started. Check that it still opens, then try again.')
     }
     this.running = true
-    this.onChange()
     const done = (): void => {
       if (!this.running) return
       this.running = false

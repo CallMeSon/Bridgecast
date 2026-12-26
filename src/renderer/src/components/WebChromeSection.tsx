@@ -21,8 +21,7 @@ export function WebChromeSection(): React.JSX.Element | null {
     let live = true
     window.api
       .webChromeStatus()
-      // The first read is older than any event that came while it was on its way.
-      .then((s) => live && setStatus((cur) => cur ?? s))
+      .then((s) => live && setStatus(s))
       .catch((e: unknown) => live && setError(errorMessage(e)))
     const off = window.api.onWebChromeStatus((s) => setStatus(s))
     return () => {
@@ -33,12 +32,11 @@ export function WebChromeSection(): React.JSX.Element | null {
 
   if (!status?.supported) return null
 
-  // The new status arrives as an event; the answer only says that the change went through.
   const run = async (act: () => Promise<WebChromeStatus>): Promise<void> => {
     setBusy(true)
     setError(null)
     try {
-      await act()
+      setStatus(await act())
     } catch (e) {
       setError(errorMessage(e))
     } finally {
