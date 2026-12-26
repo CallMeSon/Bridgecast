@@ -351,9 +351,13 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
 
     // Read Electron's Chromium Local Storage strictly read-only (via temp copy) and persist the
     // 13 UI keys as plain JSON inside the Tauri folder so WebView2 applies them once on startup.
-    let storage_entries = legacy_storage::read_electron_storage(src);
+    let mut storage_entries = legacy_storage::read_electron_storage(src);
     let imported_storage_keys = storage_entries.len();
     if !storage_entries.is_empty() {
+        storage_entries.insert(
+            legacy_storage::COPY_ID_KEY.into(),
+            uuid::Uuid::new_v4().to_string(),
+        );
         let out_path = dst.join(IMPORTED_STORAGE_FILE);
         let text = serde_json::to_string_pretty(&storage_entries)
             .map_err(|e| format!("failed to serialize imported storage: {e}"))?;
