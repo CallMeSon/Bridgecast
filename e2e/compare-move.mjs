@@ -156,7 +156,7 @@ async function main() {
         .split('\n')
         .slice(0, 12)
         .join(' / ')
-        .slice(0, 900)
+        .slice(0, 1800)
       rows.push([name, e?.notChecked ? 'not checked' : 'FAIL', text])
     }
     console.log(`${new Date().toISOString()} ${rows.at(-1).join(' | ')}`)
@@ -196,16 +196,31 @@ async function main() {
         env: { ...process.env, ...env }
       })
     }
-    const win = await app.firstWindow()
-    await win.waitForSelector('.app')
-    await win.waitForFunction(() => window.__dock?.api()?.panels.length > 0, null, {
-      timeout: 30_000
+    const child = app.process()
+    let said = ''
+    child.stderr?.on('data', (d) => (said = (said + d).slice(-600)))
+    child.on('exit', (code) => {
+      if (code) note(`the old app's process ended with exit code ${code}: ${said}`)
     })
-    return { app, win }
+    try {
+      const win = await app.firstWindow()
+      await win.waitForSelector('.app')
+      await win.waitForFunction(() => window.__dock?.api()?.panels.length > 0, null, {
+        timeout: 30_000
+      })
+      return { app, win }
+    } catch (e) {
+      await sleep(2000)
+      throw new Error(
+        `${version} did not start (exit ${child.exitCode}): ${String(e.message).split('\n')[0]} ${said}`
+      )
+    }
   }
 
   async function launchRust(dir) {
-    const app = await launchApp({ backend: 'tauri', env: fakeEnv(dir) })
+    // No fake web engine: it has no picture, so a web deck would never go on air.
+    const env = { ...fakeEnv(dir), PPT_ENGINE_FAKE: '', PPT_WEB_REAL: '1' }
+    const app = await launchApp({ backend: 'tauri', env })
     try {
       const win = await app.firstWindow()
       await win.waitForSelector('.app')
@@ -392,11 +407,23 @@ async function main() {
     await sleep(1000)
     if (await win.getByTestId('layout-done').count()) await win.getByTestId('layout-done').click()
     await sleep(1500)
-    popoutCount = await popouts(app, 1)
+  } catch (e) {
+    await step('fill', () => {
+      throw e
+    })
+    await running?.app.close()
+    return finish()
+  }
+  await running.app.close()
 
-    before = await read(win)
+  // Read the old app after a restart: what it saved, drawn again from its folder.
+  try {
+    running = await launchOld()
+    const { app, win } = running
+    popoutCount = await popouts(app, 1)
     view = await shown(win, ['Move A', 'Move B'])
     await openEvent(win, 'Move A')
+    before = await read(win)
 
     await step('filled by the old app', () => {
       const decks = before.decks[ids.a]
@@ -416,7 +443,7 @@ async function main() {
       return r.said
     })
   } catch (e) {
-    await step('fill', () => {
+    await step('the old app starts again on the folder it filled', () => {
       throw e
     })
   } finally {
@@ -522,12 +549,12 @@ async function main() {
       const top = [...document.querySelectorAll('.output-layer')]
         .filter((l) => Number(getComputedStyle(l).opacity) === 1).pop()
       const m = top?.querySelector('video, img, canvas')
-      const v = [...document.querySelectorAll('.stream-layer video')].pop()
+      const v = [...document.querySelectorAll('.stream-layer video, .stream-layer canvas')].pop()
       return {
         tag: m?.tagName.toLowerCase() ?? null,
         src: m?.getAttribute('src') ?? '',
         width: m ? m.videoWidth || m.naturalWidth || m.width : 0,
-        stream: v?.videoWidth ?? 0
+        stream: v ? v.videoWidth || v.width : 0
       }
     })()`
     const kinds = [
@@ -554,9 +581,10 @@ async function main() {
             if (right(seen) && (!lit || bright > 0.02)) break
           }
           if (Date.now() > end) {
-            throw new Error(
-              `never on the output: ${JSON.stringify({ shown: state.shown?.deckId === deckId, hold: state.webHold, seen, bright })}`
-            )
+            const on = state.shown?.deckId === deckId
+            const web = await win.evaluate(() => window.api.webStatuses())
+            const what = { on, hold: state.webHold, seen, bright, web }
+            throw new Error(`never on the output: ${JSON.stringify(what)}`)
           }
           await sleep(500)
           if (state.shown?.deckId !== deckId) await select()
@@ -660,6 +688,26 @@ async function main() {
       await running?.app.close()
       running = null
     }
+  }
+
+  const opened = path.join(work, 'opened-first')
+  try {
+    await step('copy after the app was opened once', async () => {
+      const rust = await launchRust(opened)
+      await sleep(3000)
+      await rust.app.close()
+      const r = copy(source, opened)
+      assert.equal(r.code, 0, `exit ${r.code}: ${r.said}`)
+      return r.said
+    })
+    if (rows.at(-1)[1] === 'pass') await compareShown(opened, 'after one start before the copy')
+  } catch (e) {
+    await step('after one start before the copy: the app opens', () => {
+      throw e
+    })
+  } finally {
+    await running?.app.close()
+    running = null
   }
 
   const small = arg('small')
