@@ -111,6 +111,7 @@
   - src/main/web/policy.test.ts
   - src/shared/web.test.ts
   - tauri/src-tauri/src/library.rs
+  - tauri/src-tauri/src/protocol.rs
   - src/renderer/src/web-pages.test.ts
   - e2e/web.mjs › "take refused while the page is loading"
   - e2e/web.mjs › "popup refused while the page is live"
