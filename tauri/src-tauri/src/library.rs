@@ -2,6 +2,7 @@
 //! schema-compatible with Electron's `src/main/library.ts`.
 
 use crate::settings::write_json_atomic;
+use base64::{DecodeError, Engine as _, engine::general_purpose::STANDARD};
 use image::imageops::FilterType;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -100,11 +101,6 @@ pub fn sanitize_deck_audio(raw: &Value) -> Value {
     json!({ "volume": volume, "muted": muted })
 }
 
-fn is_page_zoom(v: f64) -> bool {
-    const ZOOMS: [f64; 7] = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5];
-    ZOOMS.iter().any(|&z| (z - v).abs() < 1e-9)
-}
-
 fn can_native(deck: &Map<String, Value>) -> bool {
     deck.get("source").and_then(Value::as_str) == Some("pptx")
 }
@@ -114,6 +110,16 @@ fn is_playback(v: Option<&Value>) -> Option<&str> {
         Some(s @ ("native" | "vector" | "images")) => Some(s),
         _ => None,
     }
+}
+
+fn write_thumbnails_later(thumbs: Vec<(PathBuf, PathBuf)>) {
+    std::thread::spawn(move || {
+        for (src, dst) in thumbs {
+            if !dst.exists() && src.exists() {
+                let _ = write_thumbnail(&src, &dst);
+            }
+        }
+    });
 }
 
 pub fn write_thumbnail(src: &Path, dest: &Path) -> Result<(), String> {
@@ -168,42 +174,10 @@ pub fn decode_bytes(v: &Value) -> Result<Vec<u8>, String> {
     let Some(s) = v.as_str() else {
         return Err("expected base64 string or byte array".into());
     };
-    decode_base64(s)
-}
-
-fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
-    let bytes: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
-    if !bytes.len().is_multiple_of(4) {
-        return Err("invalid base64 length".into());
-    }
-    let val = |b: u8| -> Result<u8, String> {
-        match b {
-            b'A'..=b'Z' => Ok(b - b'A'),
-            b'a'..=b'z' => Ok(b - b'a' + 26),
-            b'0'..=b'9' => Ok(b - b'0' + 52),
-            b'+' => Ok(62),
-            b'/' => Ok(63),
-            _ => Err("invalid base64 character".into()),
-        }
-    };
-    let mut out = Vec::with_capacity((bytes.len() / 4) * 3);
-    for chunk in bytes.chunks_exact(4) {
-        let a = val(chunk[0])?;
-        let b = val(chunk[1])?;
-        out.push((a << 2) | (b >> 4));
-        if chunk[2] != b'=' {
-            let c = val(chunk[2])?;
-            out.push((b << 4) | (c >> 2));
-            if chunk[3] != b'=' {
-                let d = val(chunk[3])?;
-                out.push((c << 6) | d);
-            }
-        }
-    }
-    Ok(out)
+    STANDARD.decode(s).map_err(|e| match e {
+        DecodeError::InvalidByte(..) => "invalid base64 character".to_string(),
+        _ => "invalid base64 length".to_string(),
+    })
 }
 
 /// A renderer import that stops sending pages is cleaned up after this long without a page.
@@ -967,8 +941,8 @@ impl Library {
                 let mut clean_web = Map::new();
                 clean_web.insert("url".into(), Value::String(url.to_string()));
                 if let Some(z) = wo.get("zoom").and_then(Value::as_f64)
-                    && is_page_zoom(z)
-                    && (z - 1.0).abs() > 1e-9
+                    && web_rs::port::is_page_zoom(json!(z)).unwrap_or(false)
+                    && z != 1.0
                 {
                     clean_web.insert("zoom".into(), json!(z));
                 }
@@ -1655,15 +1629,7 @@ impl Library {
             return Err(e);
         }
         staged.registered = true;
-        // Generate thumbnails asynchronously in the background.
-        let thumbs = std::mem::take(&mut staged.thumbs);
-        std::thread::spawn(move || {
-            for (src, dst) in thumbs {
-                if !dst.exists() && src.exists() {
-                    let _ = write_thumbnail(&src, &dst);
-                }
-            }
-        });
+        write_thumbnails_later(std::mem::take(&mut staged.thumbs));
         Ok(std::mem::take(&mut staged.deck))
     }
 
@@ -1820,7 +1786,6 @@ impl Library {
         Ok(())
     }
 
-    /// Saves a new address of a web deck. `url` must already be cleaned.
     /// Saves a web deck's page zoom (1 is the default and is not stored).
     pub fn set_web_zoom(&mut self, deck_id: &str, zoom: f64) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
@@ -1844,6 +1809,7 @@ impl Library {
         Ok(deck)
     }
 
+    /// Saves a new address of a web deck. `url` must already be cleaned.
     pub fn set_web_url(&mut self, deck_id: &str, url: &str) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
         if deck.get("source").and_then(Value::as_str) != Some("web") {
@@ -2062,19 +2028,13 @@ impl Library {
             let _ = fs::remove_dir_all(&backup);
         }
         res?;
-        let thumbs: Vec<(PathBuf, PathBuf)> = staged
+        let thumbs = staged
             .slides
             .iter()
             .filter_map(|s| s.get("file").and_then(Value::as_str))
             .map(|f| (dir.join(f), dir.join("thumbs").join(thumb_file_name(f))))
             .collect();
-        std::thread::spawn(move || {
-            for (src, dst) in thumbs {
-                if !dst.exists() && src.exists() {
-                    let _ = write_thumbnail(&src, &dst);
-                }
-            }
-        });
+        write_thumbnails_later(thumbs);
         Ok(deck)
     }
 }
@@ -2082,6 +2042,23 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_page_zoom_of_the_list_is_kept_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("bc-lib-zoom-{}", Uuid::new_v4()));
+        let mut lib = Library::new(dir.clone()).unwrap();
+        let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
+        let deck = lib
+            .add_web_deck(ev["id"].as_str().unwrap(), "Page", "https://example.com/", 1920, 1080, &[1])
+            .unwrap();
+        let id = deck["id"].as_str().unwrap();
+        for zoom in [0.5, 0.75, 0.9, 1.1, 1.25, 1.5, 2.0] {
+            lib.set_web_zoom(id, zoom).unwrap();
+            let read = Library::new(dir.clone()).unwrap().get_deck(id).unwrap();
+            assert_eq!(read["web"]["zoom"], json!(zoom));
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[cfg(windows)]
     #[test]

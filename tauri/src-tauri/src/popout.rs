@@ -4,14 +4,15 @@
 //! The pop-out page is a blank shell: dockview writes the operator's React tree into its
 //! document, so the window has no IPC capability (see `capabilities/default.json`).
 
-use crate::hdmi::{HdmiManager, Rect};
+use crate::hdmi::{Rect, apply_bounds, quiet_rect, window_bounds};
+use crate::screen::Monitor;
 use crate::slideshow::sound::PcmFanout;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 use tauri::webview::{Color, NewWindowFeatures, NewWindowResponse};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
 
 const MIN_W: f64 = 240.0;
 const MIN_H: f64 = 160.0;
@@ -91,41 +92,87 @@ pub fn is_popout(url: &str) -> bool {
     })
 }
 
-/// Outer box of a new pop-out, clamped into the displays like `clampToDisplays` in Electron.
-fn placed(app: &AppHandle, features: &NewWindowFeatures, quiet: bool) -> (f64, f64, f64, f64) {
-    let size = features.size();
-    let w = size.map_or(DEFAULT_W, |s| s.width).max(MIN_W);
-    let h = size.map_or(DEFAULT_H, |s| s.height).max(MIN_H);
-    let displays = HdmiManager::real_display_rects(app);
-    let want = features.position().map(|p| (p.x, p.y));
-    // With no saved position the window is centred on the console's display, so start there.
-    let console = || {
-        crate::screen::window("main").map(|m| (f64::from(m.x) / m.scale, f64::from(m.y) / m.scale))
+/// Where a page sees each display (`window.screenX`, the unit of a saved pop-out): Chromium lays
+/// them out from the main display, edge to edge, each divided by its own scale.
+fn page_rects(monitors: &[Monitor]) -> Vec<Rect> {
+    let px: Vec<Rect> = monitors.iter().map(Monitor::rect).collect();
+    let by = |n: i64, m: &Monitor| (n as f64 / m.scale).round() as i64;
+    let sized = |i: usize, x: i64, y: i64| Rect {
+        x,
+        y,
+        width: by(px[i].width, &monitors[i]),
+        height: by(px[i].height, &monitors[i]),
     };
-    let (mut x, mut y) = want.or_else(console).unwrap_or((120.0, 120.0));
-    if let Some(primary) = displays.first() {
-        let areas: Vec<Value> = displays.iter().map(|d| d.to_value()).collect();
-        let boxed = json!({ "x": x, "y": y, "width": w, "height": h });
-        if let Ok(c) =
-            popout_rs::port::clamp_to_displays(boxed, Value::Array(areas), primary.to_value())
-        {
-            x = c["x"].as_f64().unwrap_or(x);
-            y = c["y"].as_f64().unwrap_or(y);
+    let mut out: Vec<Option<Rect>> = vec![None; px.len()];
+    // The corner of the main display is 0,0 in both units.
+    let mut todo: Vec<usize> = monitors.iter().position(|m| m.primary).into_iter().collect();
+    if let Some(&main) = todo.first() {
+        out[main] = Some(sized(main, 0, 0));
+    }
+    while let Some(p) = todo.pop() {
+        let (a, Some(at)) = (px[p], out[p]) else { continue };
+        for (i, &b) in px.iter().enumerate().filter(|(i, _)| *i != p) {
+            // Along the shared edge the distance is divided by the scale of the display it lies on.
+            let along = |d: i64| by(d, &monitors[if d < 0 { i } else { p }]);
+            let me = sized(i, 0, 0);
+            let beside = b.y < a.y + a.height && a.y < b.y + b.height;
+            let stacked = b.x < a.x + a.width && a.x < b.x + b.width;
+            let spot = if beside && b.x == a.x + a.width {
+                (at.x + at.width, at.y + along(b.y - a.y))
+            } else if beside && b.x + b.width == a.x {
+                (at.x - me.width, at.y + along(b.y - a.y))
+            } else if stacked && b.y == a.y + a.height {
+                (at.x + along(b.x - a.x), at.y + at.height)
+            } else if stacked && b.y + b.height == a.y {
+                (at.x + along(b.x - a.x), at.y - me.height)
+            } else {
+                continue;
+            };
+            if out[i].is_none() {
+                out[i] = Some(sized(i, spot.0, spot.1));
+                todo.push(i);
+            }
         }
     }
-    if quiet {
-        let q = crate::hdmi::quiet_rect(
-            Rect {
-                x: x as i64,
-                y: y as i64,
-                width: w as i64,
-                height: h as i64,
-            },
-            &displays,
-        );
-        return (q.x as f64, q.y as f64, w, h);
+    // Displays that touch only at a corner.
+    (0..px.len())
+        .map(|i| out[i].unwrap_or_else(|| sized(i, by(px[i].x, &monitors[i]), by(px[i].y, &monitors[i]))))
+        .collect()
+}
+
+/// The box of a new pop-out in physical pixels, from the page's `(width, height)` and place,
+/// clamped into the displays like `clampToDisplays` in Electron. With no place it starts in the
+/// corner of the console's display, to be centred there.
+fn placed(
+    monitors: &[Monitor],
+    console: Option<Rect>,
+    want: Option<(f64, f64)>,
+    (w, h): (f64, f64),
+) -> Rect {
+    let main = monitors.iter().position(|m| m.primary).unwrap_or(0);
+    let pages = page_rects(monitors);
+    let clamped = want.and_then(|(x, y)| {
+        let boxed = json!({ "x": x, "y": y, "width": w, "height": h });
+        let areas = pages.iter().map(|d| d.to_value()).collect();
+        let c = popout_rs::port::clamp_to_displays(boxed, areas, pages.get(main)?.to_value()).ok()?;
+        let (x, y) = (c["x"].as_f64()?, c["y"].as_f64()?);
+        let i = pages.iter().position(|p| p.holds((x as i64, y as i64)))?;
+        Some((i, x - pages[i].x as f64, y - pages[i].y as f64))
+    });
+    let (i, x, y) = clamped.unwrap_or_else(|| {
+        let on = |c: Rect| monitors.iter().position(|m| m.rect().holds(c.middle()));
+        (console.and_then(on).unwrap_or(main), 0.0, 0.0)
+    });
+    let (left, top, scale) = monitors
+        .get(i)
+        .map_or((120, 120, 1.0), |m| (i64::from(m.x), i64::from(m.y), m.scale));
+    let px = |n: f64| (n * scale).round() as i64;
+    Rect {
+        x: left + px(x),
+        y: top + px(y),
+        width: px(w),
+        height: px(h),
     }
-    (x, y, w, h)
 }
 
 /// `on_new_window` handler for the operator window.
@@ -137,8 +184,15 @@ pub fn on_new_window(
         if !is_popout(url.as_str()) {
             return NewWindowResponse::Deny;
         }
-        let (x, y, w, h) = placed(&app, &features, quiet);
-        let unplaced = features.position().is_none();
+        let monitors = crate::screen::monitors();
+        let want = features.position().map(|p| (p.x, p.y));
+        let size = features.size().map_or((DEFAULT_W, DEFAULT_H), |s| {
+            (s.width.max(MIN_W), s.height.max(MIN_H))
+        });
+        let mut at = placed(&monitors, window_bounds("main"), want, size);
+        if quiet {
+            at = quiet_rect(at, &crate::park::monitor_rects());
+        }
         // The operator page names the window (`?id=`) so it can close it again, see `popout_closed`.
         let id = url
             .query_pairs()
@@ -147,7 +201,7 @@ pub fn on_new_window(
             .filter(|v| is_id(v) && app.get_webview_window(&format!("popout-{v}")).is_none())
             .unwrap_or_else(|| format!("n{}", NEXT_ID.fetch_add(1, Ordering::SeqCst)));
         let label = format!("popout-{id}");
-        let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
+        let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
             &app,
             &label,
             WebviewUrl::External("about:blank".parse().expect("about:blank")),
@@ -155,25 +209,27 @@ pub fn on_new_window(
         .window_features(features)
         .title("Bridgecast")
         .min_inner_size(MIN_W, MIN_H)
-        .inner_size(w, h)
+        // Replaces the position of the `window.open` features, which `tao` cannot take. The window
+        // is shown once it is in its place; a quiet run shows it off every display (`park`).
+        .position(0.0, 0.0)
         .focused(!quiet)
-        .skip_taskbar(quiet);
-        // Always set: it replaces the position of the `window.open` features, which `tao` cannot
-        // take. A quiet run shows the window only once it is off every display (`park`).
-        builder = builder.position(x, y);
-        if quiet {
-            builder = builder.focusable(false).visible(false);
-        } else if unplaced {
-            // Electron centres it; this centres the whole window on the display of `x`, `y`.
-            builder = builder.center();
-        }
+        .focusable(!quiet)
+        .skip_taskbar(quiet)
+        .visible(false);
         match crate::window_setup::building(|| builder.build()) {
             Ok(window) => {
-                if quiet
-                    && crate::park::show_off_screen(&window, tauri::LogicalPosition::new(x, y))
-                        .is_err()
-                {
-                    return NewWindowResponse::Deny;
+                apply_bounds(&window, at);
+                if quiet {
+                    let spot = PhysicalPosition::new(at.x as i32, at.y as i32);
+                    if crate::park::show_off_screen(&window, spot).is_err() {
+                        return NewWindowResponse::Deny;
+                    }
+                } else {
+                    if want.is_none() {
+                        // Electron centres it: the whole window, on the display it is on.
+                        let _ = window.center();
+                    }
+                    let _ = window.show();
                 }
                 close_through_page(&window);
                 #[cfg(windows)]
@@ -249,7 +305,60 @@ pub fn close_all(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::is_popout;
+    use super::*;
+
+    fn monitor(x: i32, y: i32, width: u32, height: u32, scale: f64) -> Monitor {
+        Monitor {
+            name: String::new(),
+            label: String::new(),
+            id: 0,
+            x,
+            y,
+            width,
+            height,
+            scale,
+            primary: (x, y) == (0, 0),
+        }
+    }
+
+    fn rect(x: i64, y: i64, width: i64, height: i64) -> Rect {
+        Rect { x, y, width, height }
+    }
+
+    /// The second display begins, for a page, where the main one ends.
+    #[test]
+    fn a_saved_pop_out_opens_on_the_display_the_page_saw_it_on() {
+        let size = (640.0, 480.0);
+        for (main, second, page_x, at) in [
+            (monitor(0, 0, 1920, 1080, 1.0), monitor(1920, 0, 3840, 2160, 3.0), 2020.0, rect(2220, 150, 1920, 1440)),
+            (monitor(0, 0, 1920, 1080, 1.25), monitor(1920, 0, 1920, 1080, 1.0), 1636.0, rect(2020, 50, 640, 480)),
+            (monitor(0, 0, 3840, 2160, 2.0), monitor(3840, 0, 1920, 1080, 1.0), 2020.0, rect(3940, 50, 640, 480)),
+            (monitor(0, 0, 1920, 1080, 1.5), monitor(-1920, 0, 1920, 1080, 1.0), -1820.0, rect(-1820, 50, 640, 480)),
+        ] {
+            let monitors = [main, second];
+            assert_eq!(placed(&monitors, None, Some((page_x, 50.0)), size), at, "{monitors:?}");
+            // A display that is gone, or a place off every display: inside the main one.
+            for want in [(12000.0, 9000.0), (-9000.0, 50.0)] {
+                let at = placed(&monitors, None, Some(want), size);
+                let main = monitors[0].rect();
+                assert!(
+                    main.holds((at.x, at.y))
+                        && main.holds((at.x + at.width - 1, at.y + at.height - 1)),
+                    "{at:?} {monitors:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_pop_out_without_a_place_starts_on_the_console_s_display() {
+        let monitors = [monitor(0, 0, 1920, 1080, 1.0), monitor(1920, 0, 3840, 2160, 3.0)];
+        let console = Some(rect(2000, 100, 1500, 1200));
+        assert_eq!(
+            placed(&monitors, console, None, (640.0, 480.0)),
+            rect(1920, 0, 1920, 1440)
+        );
+    }
 
     #[test]
     fn only_the_popout_page_is_allowed() {

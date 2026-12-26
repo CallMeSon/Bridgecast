@@ -10,7 +10,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getBackend, launchApp } from './driver/index.mjs'
+import { getBackend, launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -388,7 +388,7 @@ try {
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.waitForSelector('[data-testid=transport]')
     // The tab is selected before the app has answered: wait until the session names the event.
-    await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+    await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
     await sleep(300)
     check('empty event says No slides yet', (await monitorText()).includes('No slides yet'))
     eventId = (await api('getSession')).eventId
@@ -1640,13 +1640,15 @@ try {
         await win.waitForSelector('[data-testid=home]')
         await win.click('[data-testid=home-new]')
         await win.fill('[data-testid=new-event-name]', n)
+        const last = (await api('getSession')).eventId
         await win.press('[data-testid=new-event-name]', 'Enter')
         await win.waitForSelector('[data-testid=transport]')
-        // The app may still name the last event: wait until the session names this one.
-        await win.waitForFunction(async (n) => {
-          const { eventId } = await window.api.getSession()
-          return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
-        }, n)
+        // The app may still name the last event: wait until the session names the new one.
+        await waitForAnswer(
+          win,
+          async (last) => (await window.api.getSession()).eventId !== last,
+          last
+        )
         await sleep(200)
         return { id: (await api('getSession')).eventId }
       }

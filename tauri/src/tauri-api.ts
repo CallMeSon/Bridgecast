@@ -42,6 +42,9 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+const electronOnly = (): Promise<never> =>
+  Promise.reject(new Error('Only the Electron app uses this.'))
+
 /**
  * The network window's sound tap. Electron's main hands the page a MessagePort (which the preload
  * forwards as `window.postMessage('omt:audio-port', ...)`); here the page makes its own channel
@@ -299,7 +302,7 @@ export function installTauriApi(): void {
     clearKv: (eventId) => invoke('kv_clear', { eventId }),
     onImportProgress: (cb) => subscribe('import:progress', cb),
 
-    // Clicker settings (hook daemon ported in phase 1 step 3)
+    // Clicker settings
     clickerStatus: () => invoke('clicker_status'),
     setClicker: (on) => invoke('clicker_set', { on }),
     setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
@@ -319,7 +322,7 @@ export function installTauriApi(): void {
     setWebInteract: (deckId, on) => invoke('web_set_interact', { deckId, on }),
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
     webFrame: (deckId) => invoke('web_frame', { deckId }),
-    webEnded: (deckId) => invoke('web_ended', { deckId }),
+    webEnded: electronOnly,
     webHeld: (deckId) => invoke('web_held', { deckId }),
     openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),
     signOutWeb: () => invoke('web_sign_out'),
@@ -356,8 +359,8 @@ export function installTauriApi(): void {
     webCaptureWarnings: () => invoke('web_capture_warnings'),
     onWebCaptureWarnings: (cb) => subscribe('web:captureWarnings', cb),
 
-    // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
-    slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
+    // Native PowerPoint slideshow and editor
+    slideshowSourceId: electronOnly,
     slideshowCrop: async () => null,
     requestSlideshowAudioPort,
     slideshowNote: () => invoke('slideshow_note'),

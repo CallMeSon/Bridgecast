@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
-import { getBackend, isQuietMode, launchApp } from './driver/index.mjs'
+import { getBackend, isQuietMode, launchApp, waitForAnswer } from './driver/index.mjs'
 import { encodePng, encodeSolidPng, readPngPixels } from './driver/png.mjs'
 import {
   check,
@@ -2648,16 +2648,7 @@ async function videoFileChecks(win) {
 
   const before = await decksNow()
   const beforeErrors = (await errorsNow()).length
-  await win.evaluate(
-    async ([files]) => {
-      const { eventId } = await window.api.getSession()
-      await window.api.importDecks(
-        eventId,
-        files.map((f, i) => ({ id: `e2e-video-file-${i}-${Date.now()}`, path: f }))
-      )
-    },
-    [[mp4, webm, fake, empty]]
-  )
+  await win.setInputFiles('[data-testid=file-input]', [mp4, webm, fake, empty])
   await win.waitForFunction(
     (b) =>
       [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]:not(.busy)')].filter(
@@ -2804,10 +2795,14 @@ async function canvasAndLevelsChecks(win, tally) {
     }
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
     // The tab is selected before the app has answered, so a deck picked now could be refused.
-    await win.waitForFunction(async (n) => {
-      const { eventId } = await window.api.getSession()
-      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
-    }, name)
+    await waitForAnswer(
+      win,
+      async (n) => {
+        const { eventId } = await window.api.getSession()
+        return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+      },
+      name
+    )
   }
 
   // 1. Canvas. Default 1920×1080; an event override applies at once, follows the
@@ -3985,8 +3980,11 @@ try {
   // The missing-MP4 check makes both windows log the failed video (by design),
   // naming that re-imported deck; the same file of any other deck is still an error.
   const missingMp4 = `${missingDeckId}/003.mp4`
+  // The empty video of videoFileChecks has no byte to read.
+  const emptyVideo = 'ERR_REQUEST_RANGE_NOT_SATISFIABLE (blob:'
   const relevant = errors.filter(
-    (e) => !/Electron Security Warning/.test(e) && !e.includes(missingMp4)
+    (e) =>
+      !/Electron Security Warning/.test(e) && !e.includes(missingMp4) && !e.includes(emptyVideo)
   )
   check(
     relevant.length === 0,
@@ -4271,7 +4269,8 @@ try {
     await win.waitForFunction(() => !document.activeElement?.closest('[role=radiogroup]'))
     const before = (await session()).state.index
     await win.keyboard.press('ArrowRight')
-    await win.waitForFunction(
+    await waitForAnswer(
+      win,
       (i) => window.api.getSession().then((s) => s.state.index === i + 1),
       before
     )

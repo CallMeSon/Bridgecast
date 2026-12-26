@@ -9,6 +9,7 @@ pub mod data_safety;
 #[cfg(windows)]
 mod file_paths;
 mod hdmi;
+mod helper;
 mod import;
 mod legacy_storage;
 mod library;
@@ -173,7 +174,18 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
         }
         out
     };
-    hdmi::execute_window_op(app, outcome.op, outcome.allow_close);
+    if let Err(why) = hdmi::execute_window_op(app, outcome.op) {
+        eprintln!("[hdmi] the output window could not be made: {why}");
+        if let Ok(mut st) = state.lock() {
+            st.hdmi.failed_creates += 1;
+            st.hdmi.active_label = None;
+        }
+        // The next plan makes another window, or says that there is none.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(1));
+            RECONCILE_WANTED.store(true, Ordering::SeqCst);
+        });
+    }
     if let Some(status) = outcome.status_changed {
         let _ = app.emit("hdmi:status", &status);
         outputs_maybe_changed(app, state);
@@ -199,7 +211,7 @@ fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
             let now = state
                 .lock()
                 .ok()
-                .map(|st| st.hdmi.displays_for_renderer(&app));
+                .map(|st| st.hdmi.displays_for_renderer());
             if let Some(now) = now
                 && seen.as_ref() != Some(&now)
             {
@@ -300,7 +312,7 @@ pub fn emit_state_and_outputs(
             if let Some(o) = input.as_object_mut() {
                 o.insert("enabled".into(), Value::Bool(true));
             }
-            if let Ok(resolved) = st.hdmi.validate_and_resolve(app, &input)
+            if let Ok(resolved) = st.hdmi.validate_and_resolve(&input)
                 && let Ok(saved) = st.settings.save_hdmi(resolved)
             {
                 st.hdmi.settings = saved["hdmi"].clone();
@@ -1010,9 +1022,9 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
-fn displays_list(app: AppHandle, st: State<'_, ManagedState>) -> Result<Value, String> {
+fn displays_list(st: State<'_, ManagedState>) -> Result<Value, String> {
     let guard = lock_state(&st)?;
-    Ok(Value::Array(guard.hdmi.displays_for_renderer(&app)))
+    Ok(Value::Array(guard.hdmi.displays_for_renderer()))
 }
 
 #[tauri::command]
@@ -1029,10 +1041,11 @@ async fn hdmi_set(
 ) -> Result<Value, String> {
     let saved = {
         let mut guard = lock_state(&st)?;
-        let resolved = guard.hdmi.validate_and_resolve(&app, &hdmi)?;
+        let resolved = guard.hdmi.validate_and_resolve(&hdmi)?;
         let saved = guard.settings.save_hdmi(resolved)?;
         let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
         guard.hdmi.settings = saved["hdmi"].clone();
+        guard.hdmi.failed_creates = 0;
         guard.remember_output(json!({ "hdmi": enabled }));
         saved
     };
@@ -1436,31 +1449,6 @@ fn web_frame(
     Ok(())
 }
 
-/// An active output (or the operator when no output is active) lost its capture of the page.
-#[tauri::command]
-fn web_ended(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    deck_id: String,
-) -> Result<(), String> {
-    let (host, active) = {
-        let guard = lock_state(&st)?;
-        (guard.web.clone(), outputs_active(&guard))
-    };
-    let role = window_role(window.label());
-    let allowed = web_host_rules_rs::port::frame_sender_allowed(
-        role.to_string(),
-        json!({ "hdmi": active.0, "omt": active.1 }),
-    )
-    .ok()
-    .and_then(|v| v.as_bool())
-    .unwrap_or(false);
-    if allowed && let Some(host) = host {
-        host.capture_ended(&deck_id);
-    }
-    Ok(())
-}
-
 /// An output (or operator) reports it paused the live page's stream during HOLD (`HeldAcks`).
 #[tauri::command]
 fn web_held(
@@ -1692,73 +1680,35 @@ async fn web_set_zoom(
 }
 
 #[tauri::command]
-fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, String> {
-    let mut guard = lock_state(&st)?;
-    if let Ok(d) = guard.lib.get_deck(&deck_id)
-        && let Some(u) = d
-            .get("web")
-            .and_then(|w| w.get("url"))
-            .and_then(Value::as_str)
-    {
-        return Ok(u.to_string());
-    }
-    Ok(guard.web_url.clone())
-}
-
-#[tauri::command]
-fn slideshow_source_id(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    _deck_id: String,
-) -> Result<String, String> {
-    if window_role(window.label()) == "prepare" {
-        return Err("This window cannot read the slide show capture.".into());
-    }
-    let guard = lock_state(&st)?;
-    Ok(guard
-        .ppt
-        .as_ref()
-        .and_then(|p| p.session.as_ref())
-        .and_then(|s| s.capture_id.clone().or_else(|| Some(s.window_id.clone())))
-        .unwrap_or_default())
-}
-
-#[tauri::command]
 async fn slideshow_stream_url(
     st: State<'_, ManagedState>,
     deck_id: String,
 ) -> Result<String, String> {
-    let (powerpoint, slideshow, control_port, latest) = {
+    let (powerpoint, slideshow) = {
         let guard = lock_state(&st)?;
-        (
-            guard.powerpoint.clone(),
-            guard.slideshow.clone(),
-            guard.control_port,
-            Arc::clone(&guard.ppt_latest_jpeg),
-        )
+        #[cfg(feature = "e2e")]
+        if let Some(url) = guard.fake_streams.get(&deck_id) {
+            return Ok(url.clone());
+        }
+        (guard.powerpoint.clone(), guard.slideshow.clone())
     };
     let no_picture = "The slide show cannot be captured on this PC yet.";
     // Without a captured frame the layer shows the slide's picture (never black, never desktop).
-    if let Some(pp) = powerpoint {
-        let hwnd = slideshow
-            .and_then(|s| s.capture_window_id(&deck_id))
-            .and_then(|id| id.parse::<isize>().ok())
-            .ok_or(no_picture)?;
-        return tauri::async_runtime::spawn_blocking(move || {
-            pp.frames.ensure(&deck_id, hwnd);
-            if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
-                Ok(pp.frames.url(&deck_id))
-            } else {
-                Err(no_picture.to_string())
-            }
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-    }
-    if !latest.lock().is_ok_and(|g| g.is_some()) {
-        return Err(no_picture.into());
-    }
-    Ok(format!("http://127.0.0.1:{control_port}/ppt-stream"))
+    let pp = powerpoint.ok_or(no_picture)?;
+    let hwnd = slideshow
+        .and_then(|s| s.capture_window_id(&deck_id))
+        .and_then(|id| id.parse::<isize>().ok())
+        .ok_or(no_picture)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        pp.frames.ensure(&deck_id, hwnd);
+        if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
+            Ok(pp.frames.url(&deck_id))
+        } else {
+            Err(no_picture.to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The operator note about PowerPoint's sound (null = none).
@@ -1857,63 +1807,13 @@ fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     })
 }
 
-#[tauri::command]
-fn data_copy_from_electron(
-    app: AppHandle,
-    st: State<'_, ManagedState>,
-    source_dir: Option<String>,
-) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let src = match source_dir.filter(|s| !s.is_empty()) {
-        Some(s) => PathBuf::from(s),
-        None => data_safety::default_electron_data_dir().ok_or_else(|| {
-            "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string()
-        })?,
-    };
-    let dst = guard.data_root.clone();
-    let report = data_safety::copy_from_electron_into_locked(&src, &dst)?;
-    guard.reload_from_disk()?;
-    let prog = guard.program.clone();
-    let settings = guard.settings.get();
-    let _ = app.emit("program:state", &prog);
-    let _ = app.emit("output:settings", &settings);
-    let _ = app.emit("audio:settings", &settings["audio"]);
-    serde_json::to_value(report).map_err(|e| e.to_string())
-}
-
-pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
-    let out_builder =
-        crate::window_setup::set_up(WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into())))
-            .title("Bridgecast HDMI")
-            .inner_size(1920.0, 1080.0)
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .focused(false)
-            .focusable(false)
-            .skip_taskbar(true)
-            .visible(false);
-    let out_win = crate::window_setup::building(|| out_builder.build())
-        .map_err(|e| format!("failed to build output window: {e}"))?;
-    park::show_off_screen(&out_win, tauri::LogicalPosition::new(-2400.0, 0.0))?;
-
-    #[cfg(windows)]
-    if let Ok(h) = out_win.hwnd() {
-        screen::remember(out_win.label(), h.0 as isize);
-        capture::win::make_non_activating(h.0 as isize);
-        capture::win::make_square(h.0 as isize);
-    }
-    Ok(())
-}
-
 /// Stops what holds a port, a key hook, a web page or a PowerPoint show, before this process
 /// ends or hands over to a new one. Returns the updater, which a quit finishes last.
 pub(crate) fn stop_services(
     state: &Arc<Mutex<AppState>>,
 ) -> Option<Arc<updater::UpdateManager>> {
     let (net, clicker, slideshow, powerpoint, updater) =
-        state.lock().ok().map_or((None, None, None, None, None), |mut guard| {
-            guard.ppt = None;
+        state.lock().ok().map_or((None, None, None, None, None), |guard| {
             if let Some(editor) = &guard.editor {
                 editor.dispose();
             }
@@ -2036,14 +1936,10 @@ pub fn run() {
     let media_root_slide = data_root.clone();
     let web_url =
         std::env::var("BRIDGECAST_TAURI_WEB_URL").unwrap_or_else(|_| "about:blank".to_string());
-    let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
     let quiet_operator = std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1");
     park::set_quiet(quiet_operator);
 
-    let initial_state = AppState::new(data_root.clone(), web_url, preferred_port)
+    let initial_state = AppState::new(data_root.clone(), web_url)
         .unwrap_or_else(|err| {
             eprintln!("[library] {err}");
             cannot_start(&format!("{err}\n\nLocation: {}", data_root.display()), 1)
@@ -2054,7 +1950,7 @@ pub fn run() {
     if let Ok(list) = std::env::var("BRIDGECAST_E2E_DISPLAYS")
         && let Ok(Value::Array(displays)) = serde_json::from_str(&list)
     {
-        initial_state.hdmi.fake_displays = Some(hdmi::normalize_fake_displays(displays));
+        initial_state.hdmi.fake_displays = Some(displays);
     }
     hdmi::migrate_display_id(&mut initial_state.settings, &screen::monitors());
     let resumed = resume.is_some();
@@ -2180,7 +2076,6 @@ pub fn run() {
             web_set_interact,
             web_home,
             web_frame,
-            web_ended,
             web_held,
             web_open_prepare,
             web_prepare_closing,
@@ -2189,11 +2084,9 @@ pub fn run() {
             web_outputs,
             web_capture_failed,
             web_capture_warnings,
-            web_deck_url,
             web_stream,
             web_nav_states,
             web_set_zoom,
-            slideshow_source_id,
             slideshow_stream_url,
             slideshow_note,
             slideshow_audio_route,
@@ -2204,7 +2097,6 @@ pub fn run() {
             update_download,
             update_install,
             update_skip,
-            data_copy_from_electron,
         ])
         .setup(move |app| {
             library::watch_staging();
@@ -2216,20 +2108,16 @@ pub fn run() {
             }
             #[cfg(feature = "e2e")]
             {
+                let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
                 let port = control::spawn_control_server(
                     app.handle().clone(),
                     Arc::clone(&state_for_setup),
                     preferred_port,
                 )?;
-                if let Ok(mut guard) = state_for_setup.lock() {
-                    guard.control_port = port;
-                }
                 println!("BRIDGECAST_TAURI_CONTROL_PORT={port}");
-            }
-            #[cfg(not(feature = "e2e"))]
-            {
-                let _ = preferred_port;
-                let _ = &state_for_setup;
             }
 
             let import_tx =

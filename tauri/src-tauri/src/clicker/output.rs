@@ -42,6 +42,7 @@ struct RealDeps {
     kind: HookKind,
     fake: FakeHookControl,
     /// Under test no real shortcut is registered: the operator's keyboard stays theirs.
+    /// `PPT_REAL_SHORTCUTS` (on GitHub, where nobody types) registers them all the same.
     real_shortcuts: bool,
 }
 
@@ -145,7 +146,8 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         focus: Arc::clone(&focus),
         kind,
         fake,
-        real_shortcuts: !under_test,
+        real_shortcuts: !under_test
+            || (cfg!(feature = "e2e") && env_flag("PPT_REAL_SHORTCUTS").is_some()),
     };
     let (actor, handle, rx) = super::new(deps, focus, fake_control);
     let _ = std::thread::Builder::new()

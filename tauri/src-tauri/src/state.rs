@@ -10,13 +10,12 @@ use crate::clicker::ClickerHandle;
 use crate::crash::Handoff;
 use crate::net::controller::NetHandle;
 use crate::slideshow::{SlideShowHandle, fake::FakeEngine};
-use crate::ppt::PptBridge;
 use crate::settings::SettingsStore;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 struct Position {
@@ -75,7 +74,6 @@ pub struct AppState {
     #[cfg(feature = "e2e")]
     pub fake_streams: std::collections::HashMap<String, String>,
     pub web_url: String,
-    pub control_port: u16,
     pub net: Option<NetHandle>,
     pub clicker: Option<ClickerHandle>,
     /// The native slideshow manager; without one no slide show opens and native decks play as images.
@@ -99,15 +97,12 @@ pub struct AppState {
     pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
-    pub ppt: Option<PptBridge>,
-    pub ppt_status: Value,
-    pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
     /// Said once on the console after a crash restart.
     pub recovery_notice: Option<String>,
 }
 
 impl AppState {
-    pub fn new(data_root: PathBuf, web_url: String, control_port: u16) -> Result<Self, String> {
+    pub fn new(data_root: PathBuf, web_url: String) -> Result<Self, String> {
         let lib = Library::new(data_root.clone())?;
         let settings = SettingsStore::new(&data_root);
         let active_event = lib
@@ -137,7 +132,6 @@ impl AppState {
             #[cfg(feature = "e2e")]
             fake_streams: Default::default(),
             web_url,
-            control_port,
             net: None,
             clicker: None,
             slideshow: None,
@@ -150,15 +144,6 @@ impl AppState {
             last_web_outputs: None,
             editor: None,
             updater: None,
-            ppt: None,
-            ppt_status: json!({
-                "decks": {},
-                "resumable": [],
-                "helperError": null,
-                "mirrorWarning": null,
-                "engine": "powerpoint"
-            }),
-            ppt_latest_jpeg: Arc::new(Mutex::new(None)),
             recovery_notice: None,
         };
         st.program = st.normalize(st.program.clone());
@@ -168,28 +153,6 @@ impl AppState {
             .and_then(Value::as_str)
             .map(ToString::to_string);
         Ok(st)
-    }
-
-    pub fn reload_from_disk(&mut self) -> Result<(), String> {
-        self.lib = Library::new(self.data_root.clone())?;
-        self.settings = SettingsStore::new(&self.data_root);
-        self.hdmi.settings = self.settings.get()["hdmi"].clone();
-        self.active_event = self
-            .lib
-            .list_events()
-            .first()
-            .and_then(|e| e.get("id").and_then(Value::as_str))
-            .map(ToString::to_string);
-        self.positions.clear();
-        let mut init_prog = initial_program_state(self.settings.auto_advance());
-        init_prog["webPageSounds"] = self.program["webPageSounds"].clone();
-        self.program = self.normalize(init_prog);
-        self.output_owner = self
-            .program
-            .get("airEvent")
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        Ok(())
     }
 
     pub fn active_decks(&mut self) -> Vec<Value> {
@@ -590,7 +553,18 @@ impl AppState {
                 "This event is on air. Take a slide of another event, then delete it.".into(),
             );
         }
+        let decks: Vec<String> = self
+            .lib
+            .find_event(event_id)
+            .and_then(|e| e["deckIds"].as_array())
+            .map(|ids| ids.iter().filter_map(|id| Some(id.as_str()?.to_string())).collect())
+            .unwrap_or_default();
         self.lib.delete_event(event_id)?;
+        if let Some(editor) = &self.editor {
+            for id in decks.iter().filter(|id| self.lib.event_of_deck(id).is_none()) {
+                editor.forget(id);
+            }
+        }
         self.positions.remove(event_id);
         let mut next = self.program.clone();
         if self.active_event.as_deref() == Some(event_id) {
@@ -795,7 +769,7 @@ mod tests {
     }
 
     fn start(dir: &tempfile::TempDir) -> AppState {
-        AppState::new(dir.path().to_path_buf(), String::new(), 0).expect("state")
+        AppState::new(dir.path().to_path_buf(), String::new()).expect("state")
     }
 
     #[test]
@@ -813,17 +787,6 @@ mod tests {
 
         assert_eq!(after.program["shown"]["file"], json!("001.png"));
         assert_eq!(after.program["webHold"], json!(true));
-    }
-
-    #[test]
-    fn a_reload_from_disk_keeps_that_web_pages_play_by_themselves() {
-        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
-            "slides": [{ "file": "001.png" }] }));
-        let mut st = start(&dir);
-        assert_eq!(st.program["webPageSounds"], json!(false));
-        st.set_web_page_sounds(true);
-        st.reload_from_disk().unwrap();
-        assert_eq!(st.program["webPageSounds"], json!(true));
     }
 
     #[test]

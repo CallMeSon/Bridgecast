@@ -816,7 +816,7 @@
     "missing": "—"
   },
   "AC-032.18": {
-    "tauri": "Covered: `cargo test` `web::tests::capture_ended_holds_only_the_page_on_air`; `cargo test` `web::tests::a_killed_helper_holds_the_page_on_air_and_reopens_it`; `cargo test` `web::supervisor::tests::a_helper_that_stops_answering_holds_the_pages_then_is_replaced`; `tauri/src-tauri/src/web/mod.rs:580`; `tauri/src-tauri/src/web/mod.rs:584`",
+    "tauri": "Covered: `cargo test` `web::tests::a_killed_helper_holds_the_page_on_air_and_reopens_it`; `cargo test` `web::supervisor::tests::a_helper_that_stops_answering_holds_the_pages_then_is_replaced`; `tauri/src-tauri/src/web/mod.rs:580`; `tauri/src-tauri/src/web/mod.rs:584`",
     "missing": "A real page crash"
   },
   "AC-032.19": {

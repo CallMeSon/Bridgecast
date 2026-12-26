@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption } from './select.mjs'
 
@@ -99,7 +99,7 @@ try {
   }
   await thumbInside(true)
   await page.click('[data-testid=settings-global-clicker]')
-  await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
+  await waitForAnswer(page, async () => !(await window.api.getSettings()).globalClicker)
   await page.waitForFunction(
     () =>
       !document
@@ -113,9 +113,9 @@ try {
     'global clicker off is saved'
   )
   await page.click('[data-testid=settings-global-clicker]')
-  await page.waitForFunction(async () => (await window.api.getSettings()).globalClicker)
+  await waitForAnswer(page, async () => (await window.api.getSettings()).globalClicker)
   await page.click('[data-testid=clicker-key-b]')
-  await page.waitForFunction(async () => (await window.api.getSettings()).clickerKeys.includes('b'))
+  await waitForAnswer(page, async () => (await window.api.getSettings()).clickerKeys.includes('b'))
   check(
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).clickerKeys.includes(
       'b'
@@ -123,9 +123,7 @@ try {
     'picked clicker key is saved'
   )
   await page.click('[data-testid=clicker-key-b]')
-  await page.waitForFunction(
-    async () => !(await window.api.getSettings()).clickerKeys.includes('b')
-  )
+  await waitForAnswer(page, async () => !(await window.api.getSettings()).clickerKeys.includes('b'))
   // Sound section: route and device mirror the Sound chip popover.
   await page.waitForSelector('[data-testid=settings-audio-device]')
   check(
@@ -133,7 +131,7 @@ try {
     'Settings route matches the saved route'
   )
   await page.click('[data-testid=settings-audio-route] >> text=Both')
-  await page.waitForFunction(async () => (await window.api.getSettings()).audio.route === 'both')
+  await waitForAnswer(page, async () => (await window.api.getSettings()).audio.route === 'both')
   check(savedAudio().route === 'both', 'route saved from Settings')
   await page.evaluate(() => window.api.patchAudio({ route: 'omt' }))
   await page.reload()
@@ -158,7 +156,8 @@ try {
   await page.getByTestId('settings-monitor-missing').waitFor()
   check(true, 'missing Monitor device warns in Settings')
   await selectOption(monitor, '')
-  await page.waitForFunction(
+  await waitForAnswer(
+    page,
     async () => (await window.api.getSettings()).audio.monitorDeviceId === null
   )
   check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')

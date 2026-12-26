@@ -173,7 +173,9 @@ try {
 
   // Helper missing: the old globalShortcut path, and Settings is told why.
   userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-clicker-missing-'))
-  app = await launch({ PPT_KEY_HOOK_FAKE: 'missing' })
+  // On GitHub nobody types: the Tauri app claims the real shortcuts there.
+  const real = process.env.GITHUB_ACTIONS ? { PPT_REAL_SHORTCUTS: '1' } : {}
+  app = await launch({ PPT_KEY_HOOK_FAKE: 'missing', ...real })
   await goLive()
   await setFocus(false)
   await until(async () => !!(await status()).problem, 'helper reported missing')
@@ -182,6 +184,13 @@ try {
     st.mode === 'shortcut' && (st.active || st.failed.length > 0),
     `missing helper: shortcuts used (${JSON.stringify(st)})`
   )
+  if (app.closeMainWindowAndWait) {
+    const closed = await app.closeMainWindowAndWait(20_000)
+    check(
+      closed.exited && closed.ms < 5000,
+      `the app ends at once with shortcut keys claimed (${closed.ms} ms)`
+    )
+  }
 } finally {
   await app.close()
 }

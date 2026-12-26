@@ -611,6 +611,11 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/refuse-capture', { refuse })
     },
 
+    /** Lets the next `times` windows whose label starts with `label` fail while they are made. */
+    async failWindows(label, times) {
+      await ctrlJson('POST', '/e2e/fail-windows', { label, times })
+    },
+
     async getNetDebug() {
       return ctrlJson('GET', '/e2e/net')
     },
@@ -632,11 +637,11 @@ export async function launchTauriDriver(options = {}) {
         '-Title',
         'Bridgecast'
       ])
-      const deadline = Date.now() + timeoutMs
-      while (child.exitCode === null && Date.now() < deadline) {
+      const t0 = Date.now()
+      while (child.exitCode === null && Date.now() - t0 < timeoutMs) {
         await new Promise((r) => setTimeout(r, 100))
       }
-      return { exited: child.exitCode !== null, code: child.exitCode }
+      return { exited: child.exitCode !== null, code: child.exitCode, ms: Date.now() - t0 }
     },
 
     async quitAndWait(timeoutMs = 10_000) {

@@ -29,3 +29,15 @@ export async function launchApp(options = {}) {
   if (backend === 'tauri') return launchTauriDriver(options)
   return launchElectronDriver(options)
 }
+
+/**
+ * Asks the page until the answer is true. For questions to the app (`window.api`): Playwright's
+ * `waitForFunction` takes the promise of such a question for a yes and never waits.
+ */
+export async function waitForAnswer(page, ask, arg, { timeout = 30_000 } = {}) {
+  const end = Date.now() + timeout
+  while (!(await page.evaluate(ask, arg))) {
+    if (Date.now() > end) throw new Error(`no yes within ${timeout} ms: ${ask}`)
+    await new Promise((r) => setTimeout(r, 50))
+  }
+}

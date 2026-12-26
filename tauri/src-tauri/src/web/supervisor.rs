@@ -49,6 +49,8 @@ struct Live {
 struct Inner {
     opts: SupervisorOptions,
     live: Mutex<Option<Live>>,
+    /// Held from the check for a running helper until the new one is in `live`.
+    starting: Mutex<()>,
     pages: Mutex<HashMap<String, OpenPage>>,
     sink: Mutex<Option<EventSink>>,
     failures: AtomicU32,
@@ -72,6 +74,7 @@ impl Supervisor {
             inner: Arc::new(Inner {
                 opts,
                 live: Mutex::new(None),
+                starting: Mutex::new(()),
                 pages: Mutex::new(HashMap::new()),
                 sink: Mutex::new(None),
                 failures: AtomicU32::new(0),
@@ -107,8 +110,9 @@ impl Inner {
             .and_then(|l| l.as_ref().map(|l| Arc::clone(&l.engine)))
     }
 
-    /// The running helper, started on demand.
+    /// The running helper, started on demand. Decks that open at once share one start.
     fn engine(self: &Arc<Self>) -> Result<Arc<dyn PageEngine>, String> {
+        let _starting = self.starting.lock();
         if self.stopped.load(Ordering::SeqCst) || self.gave_up.load(Ordering::SeqCst) {
             return Err(WEB_ENGINE_FALLBACK.into());
         }
@@ -118,6 +122,7 @@ impl Inner {
         Ok(self.start())
     }
 
+    /// Only under `starting`.
     fn start(self: &Arc<Self>) -> Arc<dyn PageEngine> {
         let engine = (self.opts.create)();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -263,7 +268,7 @@ impl Inner {
 
     /// Starts a helper and opens every page at its last address.
     fn reopen_pages(self: &Arc<Self>) {
-        let engine = self.start();
+        let Ok(engine) = self.engine() else { return };
         let pages: Vec<(String, OpenOptions)> = self
             .pages
             .lock()
@@ -296,6 +301,16 @@ impl Inner {
                 PageEvent::Crashed(id)
             });
         }
+    }
+
+    /// The page in the helper that replaced `old` while `old` was opening it.
+    fn reopened(&self, deck_id: &str, old: &Arc<dyn PageEngine>) -> Option<Opened> {
+        self.wait_restart();
+        let new = self.current().filter(|new| !Arc::ptr_eq(new, old))?;
+        Some(Opened {
+            window_id: new.window_id(deck_id)?,
+            audio_pipe: new.audio_pipe(deck_id),
+        })
     }
 
     fn set_missing(&self, deck_id: &str, missing: bool) {
@@ -360,6 +375,9 @@ impl PageEngine for Supervisor {
         match engine.open(deck_id, o) {
             Ok(r) => Ok(r),
             Err(e) => {
+                if let Some(r) = self.inner.reopened(deck_id, &engine) {
+                    return Ok(r);
+                }
                 // A helper that cannot start at all (missing exe, blocked, no DLL) degrades the
                 // session the same way three crashes do.
                 if e == self.inner.opts.start_failure {
@@ -556,6 +574,8 @@ mod tests {
         /// The level each `open` carried.
         levels: Mutex<Vec<f64>>,
         down: AtomicBool,
+        /// The first helper fails its `open` of the page "slow" once this is set.
+        cut_off: AtomicBool,
     }
 
     impl Stub {
@@ -579,6 +599,13 @@ mod tests {
             let first = !opens.iter().any(|(d, _)| d == deck_id);
             opens.push((deck_id.to_string(), o.url.clone()));
             self.levels.lock().unwrap().push(o.level);
+            drop(opens);
+            if deck_id == "slow" && self.id == 0 {
+                while !self.cut_off.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                return Err("The web page helper is shutting down.".into());
+            }
             // the second helper refuses this page once; it keeps answering
             if deck_id == "broken" && self.id == 1 && first {
                 return Err("The web page helper refused the command.".into());
@@ -661,6 +688,8 @@ mod tests {
         let (m, h, f) = (Arc::clone(&made), Arc::clone(&held), Arc::clone(&fallbacks));
         let sup = Supervisor::new(SupervisorOptions {
             create: Box::new(move || {
+                // A real helper takes a moment to start.
+                thread::sleep(Duration::from_millis(20));
                 let mut made = m.lock().unwrap();
                 let s = Arc::new(Stub {
                     id: made.len(),
@@ -669,6 +698,7 @@ mod tests {
                     opens: Mutex::new(Vec::new()),
                     levels: Mutex::new(Vec::new()),
                     down: AtomicBool::new(false),
+                    cut_off: AtomicBool::new(false),
                 });
                 made.push(Arc::clone(&s));
                 s
@@ -770,6 +800,37 @@ mod tests {
                 == 2
         });
         assert!(r.events.lock().unwrap().contains(&PageEvent::Exited));
+    }
+
+    #[test]
+    fn decks_that_open_at_once_share_one_helper_also_after_a_crash() {
+        let r = rig(3);
+        let open_at_once = |decks: [&str; 4]| {
+            let together = std::sync::Barrier::new(decks.len());
+            thread::scope(|s| {
+                for d in decks {
+                    let (sup, together) = (&r.sup, &together);
+                    s.spawn(move || {
+                        together.wait();
+                        sup.open(d, &opts("https://a.example/")).unwrap();
+                    });
+                }
+            });
+        };
+        let has = |n: usize, d: &str| {
+            let helper = r.made.lock().unwrap().get(n).cloned();
+            helper.is_some_and(|h| h.opens.lock().unwrap().iter().any(|(id, _)| id == d))
+        };
+        open_at_once(["a", "b", "c", "d"]);
+        assert_eq!(r.made.lock().unwrap().len(), 1, "helpers");
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        wait("the dead helper is dropped", || first.down.load(Ordering::SeqCst));
+        open_at_once(["e", "f", "g", "h"]);
+        wait("every deck is in the new helper", || {
+            ["a", "b", "c", "d", "e", "f", "g", "h"].iter().all(|d| has(1, d))
+        });
+        assert_eq!(r.made.lock().unwrap().len(), 2, "one helper replaced the dead one");
     }
 
     #[test]
@@ -919,6 +980,43 @@ mod tests {
         assert_eq!(status.status, "error");
         assert_eq!(status.message.as_deref(), Some(WEB_ENGINE_FALLBACK));
         assert_eq!(status.warning, Some(WEB_ENGINE_FALLBACK));
+    }
+
+    #[test]
+    fn a_page_whose_helper_is_replaced_while_it_opens_ends_ready() {
+        // The failed `open` returns before, between or after the reports of the new helper.
+        for fails_before in 0..3 {
+            let r = rig(3);
+            let host = crate::web::WebHost::new(crate::web::tests::TestDeps::new(), r.sup.clone());
+            host.sync(
+                &[json!({ "id": "slow", "source": "web", "web": { "url": "https://a.example/" } })],
+                None,
+            );
+            let opening = |n: usize| {
+                let helper = r.made.lock().unwrap().get(n).cloned();
+                helper.filter(|h| !h.opens.lock().unwrap().is_empty())
+            };
+            wait("opening", || opening(0).is_some());
+            let first = opening(0).unwrap();
+            first.hung.store(true, Ordering::SeqCst);
+            wait("reopened", || opening(1).is_some());
+            let second = opening(1).unwrap();
+            for (n, status) in [Some("loading"), Some("ready"), None].into_iter().enumerate() {
+                if n == fails_before {
+                    first.cut_off.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(100));
+                }
+                if let Some(status) = status {
+                    second.emit(PageEvent::Status {
+                        deck_id: "slow".into(),
+                        status,
+                        message: None,
+                    });
+                }
+            }
+            host.frame_seen("slow");
+            assert!(host.ready("slow"), "{fails_before}: {:?}", host.statuses());
+        }
     }
 
     #[test]

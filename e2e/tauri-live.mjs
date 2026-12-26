@@ -58,8 +58,8 @@ const fakeDisplays = async (app) => {
 }
 
 /** Waits for `what()` to turn true. (`waitForFunction` does not wait for an async predicate.) */
-const until = async (what) => {
-  for (let i = 0; i < 50; i++) {
+const until = async (what, tries = 50) => {
+  for (let i = 0; i < tries; i++) {
     if (await what()) return true
     await new Promise((r) => setTimeout(r, 100))
   }
@@ -67,7 +67,10 @@ const until = async (what) => {
 }
 
 const waitHdmi = (page, state) =>
-  until(() => page.evaluate(async (s) => (await window.api.getHdmiStatus()).state === s, state))
+  until(
+    () => page.evaluate(async (s) => (await window.api.getHdmiStatus()).state === s, state),
+    100
+  )
 
 const outputWindow = async (app) => (await app.listWindowsByTitle('Bridgecast HDMI'))[0]
 
@@ -325,6 +328,25 @@ try {
     'the dead hidden output window is not left behind'
   )
 
+  // The output window cannot be made: tried again after 1 s, three times, then an error.
+  const setHdmi = (enabled) =>
+    page.evaluate((h) => window.api.setHdmi(h), { enabled, displayId: OUTPUT_ID })
+  await setHdmi(false)
+  await app.failWindows('output-', 2)
+  await setHdmi(true)
+  check(await waitHdmi(page, 'showing'), 'an output window that could not be made is tried again')
+  await setHdmi(false)
+  await app.failWindows('output-', 1000)
+  const made = (await app.getHdmiDebug()).creates
+  await setHdmi(true)
+  check(await waitHdmi(page, 'error'), 'an output window that never comes is an HDMI error')
+  await new Promise((r) => setTimeout(r, 2000))
+  const tries = (await app.getHdmiDebug()).creates - made
+  check(tries === 4, `it is tried four times, not for ever (${tries})`)
+  await app.failWindows('output-', 0)
+  await setHdmi(true)
+  check(await waitHdmi(page, 'showing'), 'turning HDMI on again after the error shows the output')
+
   // Every closed network window leaves the list of windows that take PowerPoint's sound.
   const setOmt = (enabled) =>
     page.evaluate((e) => window.api.setOmt({ enabled: e, name: 'Live', fps: 30 }), enabled)
@@ -344,6 +366,15 @@ try {
   }
   const after = await app.getAudioSinks()
   check(before >= 2 && after === before, `no dead sound sink is left (${before}, then ${after})`)
+  await setOmt(false)
+  await until(async () => (await windows()) === 0)
+
+  // The network window is there, but its capture cannot start: another one is made.
+  await app.failWindows('omt-', 1)
+  await setOmt(true)
+  await new Promise((r) => setTimeout(r, 4000))
+  const nets = (await app.listWindowsByTitle('Bridgecast OMT')).map((w) => w.label)
+  check(nets.length === 1, `a network window that could not start is not left behind (${nets})`)
   await setOmt(false)
 
   const closed = await app.closeMainWindowAndWait()
