@@ -509,7 +509,6 @@ function registerIpc(
       omt: cur.omt.enabled,
       ndi: cur.ndi.enabled
     })
-    let changed = false
     if (change.hdmi !== undefined) {
       // The same checks as the HDMI switch: with no usable display HDMI stays as it is (the
       // header shows it off) and the event keeps its wish for the next time.
@@ -518,7 +517,6 @@ function registerIpc(
       const operatorId = hdmi.operatorDisplayId()
       if (!hdmiSettingsError(input, displays, operatorId)) {
         hdmi.apply(settings.saveHdmi(resolveHdmi(input, displays, operatorId)).hdmi)
-        changed = true
       }
     }
     if (change.omt !== undefined || change.ndi !== undefined) {
@@ -526,9 +524,7 @@ function registerIpc(
       if (change.ndi !== undefined) settings.saveNdi({ ...cur.ndi, enabled: change.ndi })
       const saved = settings.get()
       net.apply({ omt: saved.omt, ndi: saved.ndi })
-      changed = true
     }
-    if (changed) broadcast(Broadcast.outputSettings, settings.get())
   }
   let outputOwner = state.state.airEvent
   handle(Invoke.eventsSelect, (eventId) => {
@@ -1616,6 +1612,8 @@ function registerSlideshowIpc(
 /** settings.json: loaded once, saved atomically on every change. */
 class SettingsStore {
   private settings: Settings
+  /** Told after every save: the console takes output settings from this only. */
+  onSaved?: (s: Settings) => void
 
   constructor(private file: string) {
     this.settings = loadSettings(file)
@@ -1688,6 +1686,7 @@ class SettingsStore {
       throw new Error('Could not save settings. Check free disk space, then try again.')
     }
     this.settings = next
+    this.onSaved?.(next)
     return next
   }
 }
@@ -2257,6 +2256,7 @@ Location: ${root}`
     return
   }
   const settings = new SettingsStore(join(root, 'settings.json'))
+  settings.onSaved = (s) => broadcast(Broadcast.outputSettings, s)
   // Web deck diagnostics: `<userData>/web.log` (helper lifecycle, loads, capture, HOLD).
   setWebLogFile(join(app.getPath('userData'), 'web.log'))
   // The web host needs the state and the state needs the host (ready gate, arrow keys).

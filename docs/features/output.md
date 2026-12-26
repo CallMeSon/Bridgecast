@@ -31,6 +31,8 @@
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"
   - e2e/smoke.mjs › "HDMI output stays on screen through a renderer crash and rebuild"
+  - e2e/tauri-live.mjs › "a late HDMI reply does not put the console behind the saved HDMI switch"
+  - e2e/tauri-live.mjs › "an event during the first read wins over it"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
@@ -129,6 +131,8 @@
   - e2e/network.mjs › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"
   - tauri/src-tauri/src/net/controller.rs
   - e2e/tauri-capture-error.mjs › "the last good picture is still sent"
+  - e2e/tauri-live.mjs › "a late OMT reply does not put the console behind the saved OMT switch"
+  - e2e/tauri-live.mjs › "a name being typed stays when settings arrive"
 - Manual: docs/test-checklist.md › "Output OMT (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 
