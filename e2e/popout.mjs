@@ -1124,13 +1124,7 @@ try {
     await win.evaluate(() => window.api.dispatch({ type: 'prev' }))
     if (hasTone) {
       await app.setWindowStateOf(MAIN_URL, 'restore', { quiet: isQuietMode() })
-      await win.evaluate(
-        async ([f]) => {
-          const { eventId } = await window.api.getSession()
-          await window.api.importDecks(eventId, [{ id: 'tone-1', path: f }])
-        },
-        [tone]
-      )
+      await win.setInputFiles('[data-testid=file-input]', tone)
       await win
         .locator('.deck:not(.busy):not(.err)', { hasText: 'tone' })
         .first()

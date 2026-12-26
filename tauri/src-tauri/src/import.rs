@@ -2,7 +2,7 @@
 //! PowerPoint files (via `scripts/export-pptx.ps1` or the `--features e2e` fake PPTX hook),
 //! and media deck validation (`decks:addMedia`).
 
-use crate::library::{DeckSlideInput, ImportedDeck, StagedDeck, stage_deck, stage_media_deck};
+use crate::library::{DeckSlideInput, ImportedDeck, StagedDeck, stage_deck};
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -357,63 +357,6 @@ pub fn export_for_edit(file: &Path, out_dir: &Path) -> Result<ImportedDeck, Stri
 
 const NO_SLIDES: &str = "No slides were exported. Make sure the file contains slides, then try again.";
 
-const VIDEO_CANNOT_PLAY: &str =
-    "This video cannot be played by Bridgecast. Export it as H.264 MP4 or WebM, then add it again.";
-const VIDEO_EMPTY: &str = "This video file is empty. Choose another file.";
-const VIDEO_UNREADABLE: &str =
-    "Could not read this video file. Check that it still exists, then add it again.";
-
-fn probe_and_grab_video(file: &Path, out_dir: &Path) -> Result<(Vec<u8>, i64, i64, f64), String> {
-    let meta = fs::metadata(file).map_err(|_| VIDEO_UNREADABLE.to_string())?;
-    if !meta.is_file() {
-        return Err(VIDEO_UNREADABLE.into());
-    }
-    if meta.len() == 0 {
-        return Err(VIDEO_EMPTY.into());
-    }
-    fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let poster_path = out_dir.join("poster.png");
-    let ff = Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-v",
-            "error",
-            "-i",
-            &file.to_string_lossy(),
-            "-frames:v",
-            "1",
-            "-f",
-            "image2",
-            &poster_path.to_string_lossy(),
-        ])
-        .output()
-        .map_err(|_| VIDEO_CANNOT_PLAY.to_string())?;
-    if !ff.status.success() || !poster_path.is_file() {
-        return Err(VIDEO_CANNOT_PLAY.into());
-    }
-    let (width, height) = png_size(&poster_path).map_err(|_| VIDEO_CANNOT_PLAY.to_string())?;
-    let png = fs::read(&poster_path).map_err(|_| VIDEO_CANNOT_PLAY.to_string())?;
-
-    let duration = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            &file.to_string_lossy(),
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<f64>().ok())
-        .filter(|d| d.is_finite() && *d > 0.0)
-        .unwrap_or(0.0);
-
-    Ok((png, width, height, duration))
-}
-
 /// Copies a new deck's files with no lock held, then locks only to list it.
 fn add_imported(
     app: &AppHandle,
@@ -473,58 +416,6 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                         )
                     })?;
                     return Ok((deck_id, None));
-                }
-                if is_media_path(&job.path) {
-                    let out_dir =
-                        std::env::temp_dir().join(format!("bridgecast-vid-{}", Uuid::new_v4()));
-                    let res = (|| -> Result<(String, Option<String>), String> {
-                        let (poster, width, height, duration) =
-                            probe_and_grab_video(&job.path, &out_dir)?;
-                        emit_progress(90, "busy", None, None);
-                        let deck_name = job
-                            .path
-                            .file_stem()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("Video")
-                            .to_string();
-                        let deck_id = add_imported(&app, &state, |root| {
-                            if duration > 0.0 {
-                                return stage_media_deck(
-                                    root,
-                                    &job.event_id,
-                                    &deck_name,
-                                    width,
-                                    height,
-                                    &poster,
-                                    &job.path,
-                                    duration,
-                                );
-                            }
-                            let slides = vec![DeckSlideInput {
-                                png_path: out_dir.join("poster.png"),
-                                notes: String::new(),
-                                video_path: Some(job.path.clone()),
-                                clicks: None,
-                                hidden: false,
-                            }];
-                            stage_deck(
-                                root,
-                                &job.event_id,
-                                &deck_name,
-                                "folder",
-                                width,
-                                height,
-                                &slides,
-                                None,
-                                None,
-                                None,
-                                None,
-                            )
-                        })?;
-                        Ok((deck_id, None))
-                    })();
-                    let _ = fs::remove_dir_all(&out_dir);
-                    return res;
                 }
                 if !is_pptx_path(&job.path) {
                     return Err("This file type is not supported. Choose a PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV file.".into());

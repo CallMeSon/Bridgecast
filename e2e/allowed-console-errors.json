@@ -55,6 +55,11 @@
     "reason": "Same deliberate missing video in e2e/smoke.mjs; the player reports the failed file before falling back to the poster."
   },
   {
+    "suites": ["smoke.mjs"],
+    "pattern": "^console\\.error: Failed to load resource: net::ERR_REQUEST_RANGE_NOT_SATISFIABLE \\(blob:",
+    "reason": "e2e/smoke.mjs adds a video file of 0 bytes to check that it is refused with a message."
+  },
+  {
     "suites": ["slide-folder.mjs"],
     "pattern": "^console\\.error: Failed to load resource: net::ERR_\\w+ \\(https://bridgecast-slides\\.example/folder-check\\.txt",
     "reason": "e2e/slide-folder.mjs starts once without the folder mapping, to check that the windows then read over slide://."

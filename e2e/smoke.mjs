@@ -2648,16 +2648,7 @@ async function videoFileChecks(win) {
 
   const before = await decksNow()
   const beforeErrors = (await errorsNow()).length
-  await win.evaluate(
-    async ([files]) => {
-      const { eventId } = await window.api.getSession()
-      await window.api.importDecks(
-        eventId,
-        files.map((f, i) => ({ id: `e2e-video-file-${i}-${Date.now()}`, path: f }))
-      )
-    },
-    [[mp4, webm, fake, empty]]
-  )
+  await win.setInputFiles('[data-testid=file-input]', [mp4, webm, fake, empty])
   await win.waitForFunction(
     (b) =>
       [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]:not(.busy)')].filter(
@@ -3985,8 +3976,11 @@ try {
   // The missing-MP4 check makes both windows log the failed video (by design),
   // naming that re-imported deck; the same file of any other deck is still an error.
   const missingMp4 = `${missingDeckId}/003.mp4`
+  // The empty video of videoFileChecks has no byte to read.
+  const emptyVideo = 'ERR_REQUEST_RANGE_NOT_SATISFIABLE (blob:'
   const relevant = errors.filter(
-    (e) => !/Electron Security Warning/.test(e) && !e.includes(missingMp4)
+    (e) =>
+      !/Electron Security Warning/.test(e) && !e.includes(missingMp4) && !e.includes(emptyVideo)
   )
   check(
     relevant.length === 0,
