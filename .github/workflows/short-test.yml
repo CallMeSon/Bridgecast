@@ -95,6 +95,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The Electron binary is fetched on first use, not by npm ci.
+      - run: node node_modules/electron/install.js
       - uses: actions/download-artifact@v4
         with:
           name: short-test-build
