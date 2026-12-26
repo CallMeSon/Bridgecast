@@ -54,6 +54,7 @@
   - src/main/clicker.test.ts
   - src/shared/clicker.test.ts
   - e2e/clicker.mjs › "off air in the background: keys are not claimed"
+  - e2e/clicker.mjs › "the app ends at once with shortcut keys claimed"
 - Manual: docs/test-checklist.md › "Clicker saat Bridgecast di latar belakang (Windows)"
 - Spec: docs/superpowers/specs/2026-11-29-exclusive-clicker-keys-design.md
 - Changed:
