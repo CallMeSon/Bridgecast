@@ -70,6 +70,8 @@ struct Inner {
     opts: BridgeOptions,
     sink: Mutex<Option<EventSink>>,
     live: Mutex<Option<Arc<Live>>>,
+    /// Held from the check for a running helper until the new one is in `live`.
+    starting: Mutex<()>,
     start_error: Mutex<Option<String>>,
     /// Zoom per open deck, so a `nav` event carries the zoom the page is drawn at.
     zooms: Mutex<HashMap<String, f64>>,
@@ -87,6 +89,7 @@ impl BridgeEngine {
                 opts,
                 sink: Mutex::new(None),
                 live: Mutex::new(None),
+                starting: Mutex::new(()),
                 start_error: Mutex::new(None),
                 zooms: Mutex::new(HashMap::new()),
                 opened: Mutex::new(HashMap::new()),
@@ -146,13 +149,24 @@ impl Inner {
         HELPER_START_FAILED.into()
     }
 
+    /// The running helper, started when there is none. Decks that open at once share one start.
     fn start(self: &Arc<Self>) -> Result<Arc<Live>, String> {
+        let started = {
+            let _starting = self.starting.lock();
+            self.start_helper()
+        };
+        // Told without the lock: the app takes its state for this, and may hold it while it opens.
+        started.map_err(|reason| self.fail_start(&reason))
+    }
+
+    /// Only under `starting`; an error is the reason for the log.
+    fn start_helper(self: &Arc<Self>) -> Result<Arc<Live>, String> {
         if let Some(l) = self.live_now() {
             return Ok(l);
         }
         let exe = &self.opts.exe;
         if !exe.exists() {
-            return Err(self.fail_start(&format!("web helper not found at {}", exe.display())));
+            return Err(format!("web helper not found at {}", exe.display()));
         }
         let live = Arc::new(Live {
             helper: OnceLock::new(),
@@ -187,8 +201,7 @@ impl Inner {
                 on_event: Box::new(on_event),
                 on_exit: Box::new(on_exit),
             }),
-        )
-        .map_err(|e| self.fail_start(&e))?;
+        )?;
         let _ = live.helper.set(helper);
         if let Ok(mut l) = self.live.lock() {
             *l = Some(Arc::clone(&live));
@@ -497,17 +510,21 @@ mod tests {
     /// A stand-in for web-bridge.exe: PowerShell answering the JSON-line protocol.
     const FAKE: &str = r#"
 $log = Join-Path $PSScriptRoot 'log.txt'
+$pages = @{}
+New-Item -Path (Join-Path $PSScriptRoot "started-$PID") -Force | Out-Null
 function Send($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $r = $line | ConvertFrom-Json
   Add-Content -Path $log -Value $line
   switch ($r.cmd) {
     'open' {
+      $pages[$r.deckId] = $true
       Send @{ id = $r.id; ok = $true; windowId = '777'; browserPid = 1; audioPipe = '\\.\pipe\web-audio-fake' }
       Send @{ event = 'status'; deckId = $r.deckId; status = 'loading' }
       Send @{ event = 'nav'; deckId = $r.deckId; url = $r.url; title = 'Fake'; canGoBack = $false; canGoForward = $false; loading = $true; cursor = 'default' }
       Send @{ event = 'status'; deckId = $r.deckId; status = 'ready' }
     }
+    'reload' { Send @{ id = $r.id; ok = $pages.ContainsKey($r.deckId); message = 'The web page is not open.' } }
     'snapshot' { Send @{ id = $r.id; ok = $true; png = 'AAAA' } }
     'ping' { Send @{ id = $r.id; ok = $true; busy = $false } }
     'back' { Send @{ id = $r.id; ok = $false; code = 'nav'; message = 'There is nothing to go back to.' } }
@@ -645,6 +662,34 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         assert_eq!(r.engine.window_id("d1"), None, "the windows went with the helper");
         // A later open starts a new helper.
         assert!(r.engine.open("d1", &opts()).is_ok());
+        r.engine.shutdown();
+    }
+
+    #[test]
+    fn decks_that_open_at_once_share_one_helper_and_all_answer() {
+        let r = rig("at-once");
+        let decks = ["d1", "d2", "d3", "d4"];
+        let together = std::sync::Barrier::new(decks.len());
+        std::thread::scope(|s| {
+            for d in decks {
+                let (engine, together) = (&r.engine, &together);
+                s.spawn(move || {
+                    together.wait();
+                    engine.open(d, &opts()).unwrap();
+                });
+            }
+        });
+        let started = std::fs::read_dir(r.log.parent().unwrap())
+            .unwrap()
+            .filter(|f| {
+                let f = f.as_ref().unwrap().file_name();
+                f.to_string_lossy().starts_with("started-")
+            })
+            .count();
+        assert_eq!(started, 1, "helper processes");
+        for d in decks {
+            r.engine.reload(d).unwrap();
+        }
         r.engine.shutdown();
     }
 

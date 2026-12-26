@@ -49,6 +49,8 @@ struct Live {
 struct Inner {
     opts: SupervisorOptions,
     live: Mutex<Option<Live>>,
+    /// Held from the check for a running helper until the new one is in `live`.
+    starting: Mutex<()>,
     pages: Mutex<HashMap<String, OpenPage>>,
     sink: Mutex<Option<EventSink>>,
     failures: AtomicU32,
@@ -72,6 +74,7 @@ impl Supervisor {
             inner: Arc::new(Inner {
                 opts,
                 live: Mutex::new(None),
+                starting: Mutex::new(()),
                 pages: Mutex::new(HashMap::new()),
                 sink: Mutex::new(None),
                 failures: AtomicU32::new(0),
@@ -107,8 +110,9 @@ impl Inner {
             .and_then(|l| l.as_ref().map(|l| Arc::clone(&l.engine)))
     }
 
-    /// The running helper, started on demand.
+    /// The running helper, started on demand. Decks that open at once share one start.
     fn engine(self: &Arc<Self>) -> Result<Arc<dyn PageEngine>, String> {
+        let _starting = self.starting.lock();
         if self.stopped.load(Ordering::SeqCst) || self.gave_up.load(Ordering::SeqCst) {
             return Err(WEB_ENGINE_FALLBACK.into());
         }
@@ -118,6 +122,7 @@ impl Inner {
         Ok(self.start())
     }
 
+    /// Only under `starting`.
     fn start(self: &Arc<Self>) -> Arc<dyn PageEngine> {
         let engine = (self.opts.create)();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -263,7 +268,7 @@ impl Inner {
 
     /// Starts a helper and opens every page at its last address.
     fn reopen_pages(self: &Arc<Self>) {
-        let engine = self.start();
+        let Ok(engine) = self.engine() else { return };
         let pages: Vec<(String, OpenOptions)> = self
             .pages
             .lock()
@@ -661,6 +666,8 @@ mod tests {
         let (m, h, f) = (Arc::clone(&made), Arc::clone(&held), Arc::clone(&fallbacks));
         let sup = Supervisor::new(SupervisorOptions {
             create: Box::new(move || {
+                // A real helper takes a moment to start.
+                thread::sleep(Duration::from_millis(20));
                 let mut made = m.lock().unwrap();
                 let s = Arc::new(Stub {
                     id: made.len(),
@@ -770,6 +777,37 @@ mod tests {
                 == 2
         });
         assert!(r.events.lock().unwrap().contains(&PageEvent::Exited));
+    }
+
+    #[test]
+    fn decks_that_open_at_once_share_one_helper_also_after_a_crash() {
+        let r = rig(3);
+        let open_at_once = |decks: [&str; 4]| {
+            let together = std::sync::Barrier::new(decks.len());
+            thread::scope(|s| {
+                for d in decks {
+                    let (sup, together) = (&r.sup, &together);
+                    s.spawn(move || {
+                        together.wait();
+                        sup.open(d, &opts("https://a.example/")).unwrap();
+                    });
+                }
+            });
+        };
+        let has = |n: usize, d: &str| {
+            let helper = r.made.lock().unwrap().get(n).cloned();
+            helper.is_some_and(|h| h.opens.lock().unwrap().iter().any(|(id, _)| id == d))
+        };
+        open_at_once(["a", "b", "c", "d"]);
+        assert_eq!(r.made.lock().unwrap().len(), 1, "helpers");
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        wait("the dead helper is dropped", || first.down.load(Ordering::SeqCst));
+        open_at_once(["e", "f", "g", "h"]);
+        wait("every deck is in the new helper", || {
+            ["a", "b", "c", "d", "e", "f", "g", "h"].iter().all(|d| has(1, d))
+        });
+        assert_eq!(r.made.lock().unwrap().len(), 2, "one helper replaced the dead one");
     }
 
     #[test]

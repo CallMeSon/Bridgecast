@@ -54,6 +54,8 @@ struct Inner {
     opts: EngineOptions,
     sinks: Mutex<Vec<Sink>>,
     live: Mutex<Option<Arc<Live>>>,
+    /// Held from the check for a running helper until the new one is in `live`.
+    starting: Mutex<()>,
     start_error: Mutex<Option<String>>,
     sound: Mutex<Option<SessionSound>>,
     audio: Mutex<AudioReport>,
@@ -106,6 +108,7 @@ impl PowerPointEngine {
                 opts,
                 sinks: Mutex::new(Vec::new()),
                 live: Mutex::new(None),
+                starting: Mutex::new(()),
                 start_error: Mutex::new(None),
                 sound: Mutex::new(None),
                 audio: Mutex::new(AudioReport::none()),
@@ -202,15 +205,24 @@ impl Inner {
         HELPER_START_FAILED.into()
     }
 
+    /// The running helper, started when there is none. Decks that open at once share one start.
     fn start(self: &Arc<Self>) -> Result<Arc<Live>, String> {
+        let started = {
+            let _starting = self.starting.lock();
+            self.start_helper()
+        };
+        // Told without the lock: the app takes its state for this, and may hold it while it opens.
+        started.map_err(|reason| self.fail_start(&reason))
+    }
+
+    /// Only under `starting`; an error is the reason for the log.
+    fn start_helper(self: &Arc<Self>) -> Result<Arc<Live>, String> {
         if let Some(l) = self.live_now() {
             return Ok(l);
         }
         let exe = &self.opts.exe;
         if !exe.exists() {
-            return Err(
-                self.fail_start(&format!("slide show helper not found at {}", exe.display()))
-            );
+            return Err(format!("slide show helper not found at {}", exe.display()));
         }
         if !self.restored_at_start.swap(true, Ordering::SeqCst) {
             run_restore_audio(exe.clone());
@@ -249,8 +261,7 @@ impl Inner {
                 on_event: Box::new(on_event),
                 on_exit: Box::new(on_exit),
             }),
-        )
-        .map_err(|e| self.fail_start(&e))?;
+        )?;
         let _ = live.helper.set(helper);
         if let Ok(mut l) = self.live.lock() {
             *l = Some(Arc::clone(&live));
@@ -608,6 +619,7 @@ mod tests {
     const FAKE: &str = r#"
 # Beside the script: each test has its own folder, and tests run side by side.
 $log = Join-Path $PSScriptRoot 'log.txt'
+New-Item -Path (Join-Path $PSScriptRoot "started-$PID") -Force | Out-Null
 function Send($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $r = $line | ConvertFrom-Json
@@ -761,6 +773,38 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         live.request("release", json!({}), Duration::from_secs(5))
             .unwrap();
         opening.join().unwrap().unwrap();
+        r.engine.shutdown().unwrap();
+    }
+
+    #[test]
+    fn decks_that_open_at_once_share_one_helper_and_all_answer() {
+        let r = rig("at-once");
+        let decks = ["d1", "d2", "d3", "d4"];
+        let together = std::sync::Barrier::new(decks.len());
+        let sessions: Vec<_> = thread::scope(|s| {
+            let opening: Vec<_> = decks
+                .iter()
+                .map(|d| {
+                    let (engine, together) = (&r.engine, &together);
+                    s.spawn(move || {
+                        together.wait();
+                        engine.open(d, "f", HD).unwrap()
+                    })
+                })
+                .collect();
+            opening.into_iter().map(|o| o.join().unwrap()).collect()
+        });
+        let started = std::fs::read_dir(r.log.parent().unwrap())
+            .unwrap()
+            .filter(|f| {
+                let f = f.as_ref().unwrap().file_name();
+                f.to_string_lossy().starts_with("started-")
+            })
+            .count();
+        assert_eq!(started, 1, "helper processes");
+        for s in &sessions {
+            s.next().unwrap();
+        }
         r.engine.shutdown().unwrap();
     }
 
