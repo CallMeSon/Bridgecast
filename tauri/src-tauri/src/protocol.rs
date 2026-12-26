@@ -261,6 +261,58 @@ mod tests {
         }
     }
 
+    #[test]
+    fn probe_race() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+        let root = std::env::temp_dir().join(format!("bc-race-{}", Uuid::new_v4()));
+        let deck = root.join("decks").join(ID);
+        std::fs::create_dir_all(&deck).unwrap();
+        image::RgbImage::new(1280, 720).save(deck.join("001.png")).unwrap();
+        let png = std::fs::read(deck.join("001.png")).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let replaced = Arc::new(AtomicU32::new(0));
+        let writer = {
+            let (stop, replaced, deck) = (stop.clone(), replaced.clone(), deck.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let tmp = deck.join("new.tmp");
+                    std::fs::write(&tmp, &png).unwrap();
+                    if let Err(e) = std::fs::rename(&tmp, deck.join("001.png")) {
+                        println!("RENAME {e:?}");
+                    }
+                    let _ = std::fs::remove_file(deck.join("thumbs/001.jpg"));
+                    replaced.fetch_add(1, Ordering::Relaxed);
+                    std::thread::sleep(std::time::Duration::from_millis(3));
+                }
+            })
+        };
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let (mut asked, mut not_found, mut not_opened, mut new_404) = (0u32, 0u32, 0u32, 0u32);
+        let url = format!("/{ID}/thumbs/001.jpg");
+        let mut kinds = std::collections::BTreeMap::new();
+        while std::time::Instant::now() < end {
+            asked += 1;
+            // As before the change: found first, opened second.
+            match resolve_target(&root, &url) {
+                None => not_found += 1,
+                Some(p) => {
+                    if let Err(e) = std::fs::File::open(&p) {
+                        not_opened += 1;
+                        *kinds.entry(format!("{:?} {}", e.kind(), p.ends_with("001.jpg"))).or_insert(0) += 1;
+                    }
+                }
+            }
+            if super::open_target(&root, &url).is_none() {
+                new_404 += 1;
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        writer.join().unwrap();
+        println!("RACE asked {asked} replaced {} | old: not found {not_found}, not opened {not_opened} {kinds:?} | new: 404 {new_404}", replaced.load(Ordering::Relaxed));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_thumbnail_that_cannot_be_opened_is_answered_with_the_full_picture() {
