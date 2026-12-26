@@ -156,11 +156,20 @@ fn error_response(status: StatusCode, msg: &str) -> Response<Vec<u8>> {
         .unwrap_or_else(|_| Response::new(Vec::new()))
 }
 
+fn open_target(media_root: &Path, path_str: &str) -> Option<(PathBuf, File)> {
+    let target = resolve_target(media_root, path_str)?;
+    if let Ok(file) = File::open(&target) {
+        return Some((target, file));
+    }
+    // A new page snapshot can remove the thumbnail after it was found: the full picture then.
+    let picture = is_allowed_thumb_file(target.file_name()?.to_str()?)?;
+    let full = target.parent()?.parent()?.join(picture);
+    let file = File::open(&full).ok()?;
+    Some((full, file))
+}
+
 pub fn handle_slide_request(media_root: &Path, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let Some(file_path) = resolve_target(media_root, req.uri().path()) else {
-        return error_response(StatusCode::NOT_FOUND, "not found");
-    };
-    let Ok(mut file) = File::open(&file_path) else {
+    let Some((file_path, mut file)) = open_target(media_root, req.uri().path()) else {
         return error_response(StatusCode::NOT_FOUND, "not found");
     };
     let Ok(meta) = file.metadata() else {
@@ -250,6 +259,32 @@ mod tests {
         ] {
             assert_eq!(resolve_target(root, &bad), None, "{bad}");
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_thumbnail_that_cannot_be_opened_is_answered_with_the_full_picture() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = std::env::temp_dir().join(format!("bc-thumb-gone-{}", Uuid::new_v4()));
+        let deck = root.join("decks").join(ID);
+        std::fs::create_dir_all(deck.join("thumbs")).unwrap();
+        std::fs::write(deck.join("001.png"), b"picture").unwrap();
+        std::fs::write(deck.join("thumbs/001.jpg"), b"thumbnail").unwrap();
+        // Found, but nobody else may open it: the same as removed between the two steps.
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(deck.join("thumbs/001.jpg"))
+            .unwrap();
+        let req = Request::builder()
+            .uri(format!("http://slide.localhost/{ID}/thumbs/001.jpg"))
+            .body(Vec::new())
+            .unwrap();
+        let res = handle_slide_request(&root, req);
+        assert_eq!(res.body(), b"picture");
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "image/png");
+        drop(held);
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
