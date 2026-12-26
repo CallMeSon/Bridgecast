@@ -33,8 +33,6 @@ pub struct BridgeOptions {
     pub on_start_failure: Box<dyn Fn(&str) + Send + Sync>,
 }
 
-/// Where `web-bridge.exe` is: the build output of the repository (the Tauri app ships no helpers
-/// yet, like `ppt-bridge.exe` and `key-bridge.exe`).
 pub fn find_exe() -> Option<PathBuf> {
     crate::ppt::find_helper_exe("web-bridge", "web-bridge.exe")
 }

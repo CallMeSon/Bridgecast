@@ -22,7 +22,6 @@ pub trait KeyHook: Send {
     fn stop(&mut self);
 }
 
-/// Where `key-bridge.exe` is (the repo build; a packaged build is not wired yet).
 pub fn key_bridge_exe() -> Option<PathBuf> {
     find_helper_exe("key-bridge", "key-bridge.exe")
 }

@@ -1791,7 +1791,6 @@ impl Library {
         Ok(())
     }
 
-    /// Saves a new address of a web deck. `url` must already be cleaned.
     /// Saves a web deck's page zoom (1 is the default and is not stored).
     pub fn set_web_zoom(&mut self, deck_id: &str, zoom: f64) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
@@ -1815,6 +1814,7 @@ impl Library {
         Ok(deck)
     }
 
+    /// Saves a new address of a web deck. `url` must already be cleaned.
     pub fn set_web_url(&mut self, deck_id: &str, url: &str) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
         if deck.get("source").and_then(Value::as_str) != Some("web") {

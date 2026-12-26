@@ -18,7 +18,6 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
-/// Far outside any display, like the HDMI window's warm-up spot.
 /// Parked off every display, so no monitor ever shows it (the picture is captured, not seen).
 const PARK: i32 = -32000;
 

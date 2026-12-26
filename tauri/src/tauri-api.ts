@@ -302,7 +302,7 @@ export function installTauriApi(): void {
     clearKv: (eventId) => invoke('kv_clear', { eventId }),
     onImportProgress: (cb) => subscribe('import:progress', cb),
 
-    // Clicker settings (hook daemon ported in phase 1 step 3)
+    // Clicker settings
     clickerStatus: () => invoke('clicker_status'),
     setClicker: (on) => invoke('clicker_set', { on }),
     setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
@@ -359,7 +359,7 @@ export function installTauriApi(): void {
     webCaptureWarnings: () => invoke('web_capture_warnings'),
     onWebCaptureWarnings: (cb) => subscribe('web:captureWarnings', cb),
 
-    // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
+    // Native PowerPoint slideshow and editor
     slideshowSourceId: electronOnly,
     slideshowCrop: async () => null,
     requestSlideshowAudioPort,
