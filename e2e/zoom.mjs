@@ -113,6 +113,9 @@ async function openOutputs(deckId) {
 
 const ratio = (page) => page.evaluate(() => window.devicePixelRatio)
 
+/** The page closes after its answer: an answer from a page that is already gone never comes. */
+const closeItself = (page) => page.evaluate(() => void setTimeout(() => window.close()))
+
 async function zoomed(page, base, level, what) {
   let got = 0
   const end = Date.now() + 8000
@@ -245,7 +248,7 @@ try {
   await zoom(win, 'in', 2)
   await zoomed(win, base, 1, 'zoomed before the restart')
   // Its panel docks again: the restart below opens its own pop-out.
-  await popout.evaluate(() => window.close())
+  await closeItself(popout)
   await sleep(1000)
   await app.quitAndWait()
 
@@ -260,7 +263,7 @@ try {
     const page = await popoutWithoutPosition()
     const box = await page.evaluate(() => [screenX, screenY, outerWidth])
     check(box[0] + box[2] <= 0, `a quiet run keeps a new pop-out off screen (${box})`)
-    await page.evaluate(() => window.close())
+    await closeItself(page)
   }
   await app.quitAndWait()
 
