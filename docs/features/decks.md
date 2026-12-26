@@ -285,6 +285,7 @@
   - AC-038.17 Given a PDF deck, the menu's "Still images" switch turns Still images on and off (off is Vector). [auto: native › "the Still images switch works both ways"]
 - Code: src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/deck-row.ts, src/renderer/src/components/StatusTag.tsx
 - Tests:
+  - e2e/native.mjs › "a key pressed as the menu opens is not undone"
   - src/renderer/src/components/deck-row.test.ts
   - e2e/smoke.mjs › "Alt+ArrowDown reorders the focused deck"
   - e2e/smoke.mjs › "F2 opens rename, Escape cancels it"
