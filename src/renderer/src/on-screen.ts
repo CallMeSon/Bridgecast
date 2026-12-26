@@ -12,8 +12,11 @@ export interface OutputSeen {
   at: number
 }
 
-/** Each window counts file versions on its own: compare without them. */
-const bare = (url: string): string => url.split('?')[0]
+/**
+ * `<deck>/<file>`. Each window counts file versions on its own, and in the Tauri app one window can
+ * read a slide from the decks folder while another reads it over `slide://`.
+ */
+const bare = (url: string): string => url.split('?')[0].split('/').slice(-2).join('/')
 
 /** True while a live output still has another picture up than one of `wanted`. */
 export function outputsBehind(
