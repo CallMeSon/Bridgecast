@@ -23,6 +23,8 @@
   - AC-013.16 Given HDMI is showing, when its renderer crashes, then the crashed window stays on screen with its last frame until the rebuilt window is ready, so the second display never shows the desktop, and a display event during the restart wait never shows the dead window again. [auto: smoke › "HDMI output stays on screen through a renderer crash and rebuild"]
 - Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx
 - Tests:
+  - e2e/tauri-live.mjs › "a late HDMI reply does not put the console behind the saved HDMI switch"
+  - e2e/tauri-live.mjs › "an event during the first read wins over it"
   - src/main/display-output.test.ts
   - src/main/hdmi-plan.test.ts
   - src/main/park.test.ts
@@ -119,6 +121,8 @@
   - AC-016.21 (Windows) Given Program changes several times quickly and then stops, then the Rust app sends the last picture on OMT and NDI and keeps it. [none]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
+  - e2e/tauri-live.mjs › "a late OMT reply does not put the console behind the saved OMT switch"
+  - e2e/tauri-live.mjs › "a name being typed stays when settings arrive"
   - src/main/omt/sender.test.ts
   - src/main/omt/frame-clock.test.ts
   - src/shared/omt.test.ts

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy01 } from './icons'
-import type { Settings } from '../../../shared/settings'
 import {
   OMT_DROPS,
   OMT_NO_RECEIVERS,
@@ -20,7 +19,6 @@ import { PopStatus } from './ui-v2/patterns/pop-status'
 interface Props {
   omt: OmtSettings
   status: OmtStatus | null
-  onSaved(s: Settings): void
 }
 
 function statusText(omt: OmtSettings, s: OmtStatus | null): string {
@@ -36,7 +34,7 @@ function statusText(omt: OmtSettings, s: OmtStatus | null): string {
  * Changes apply at once; the name is saved on Enter or when the field loses focus.
  * The frame rate is shared with NDI and lives in NetworkSection.
  */
-export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
+export function OmtSection({ omt, status }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState(omt.name)
@@ -61,7 +59,6 @@ export function OmtSection({ omt, status, onSaved }: Props): React.JSX.Element {
     setError(null)
     try {
       const saved = await window.api.setOmt(next)
-      onSaved(saved)
       // Show what main kept (trimmed, or the default name for an empty one).
       setName(saved.omt.name)
     } catch (e) {

@@ -555,6 +555,7 @@ export interface Api {
   setAudio(a: AudioSettings): Promise<Settings>
   patchAudio(patch: Partial<AudioSettings>): Promise<Settings>
   onAudioSettings(cb: (a: AudioSettings) => void): () => void
+  /** The settings as saved, sent after every save of them. */
   onOutputSettings(cb: (s: Settings) => void): () => void
   /** The network output window's resize may have dropped its canvases' pictures: draw them again. */
   onOutputRepaint(cb: () => void): () => void

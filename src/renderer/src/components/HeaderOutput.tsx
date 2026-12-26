@@ -157,42 +157,18 @@ export function HeaderOutput({
   const body = (id: ChipId): React.ReactNode => {
     switch (id) {
       case 'hdmi':
-        return hdmi ? (
-          <HdmiSection
-            hdmi={hdmi}
-            displays={displays}
-            status={out.status}
-            onSaved={(s) => {
-              out.setHdmi(s.hdmi)
-              out.setCanvas(s.canvas)
-            }}
-          />
-        ) : null
+        return hdmi ? <HdmiSection hdmi={hdmi} displays={displays} status={out.status} /> : null
       case 'omt':
         return omt ? (
           <>
-            <OmtSection
-              omt={omt}
-              status={out.omtStatus}
-              onSaved={(s) => {
-                out.setOmt(s.omt)
-                out.setCanvas(s.canvas)
-              }}
-            />
+            <OmtSection omt={omt} status={out.omtStatus} />
             {networkShared()}
           </>
         ) : null
       case 'ndi':
         return ndi ? (
           <>
-            <NdiSection
-              ndi={ndi}
-              status={out.ndiStatus}
-              onSaved={(s) => {
-                out.setNdi(s.ndi)
-                out.setCanvas(s.canvas)
-              }}
-            />
+            <NdiSection ndi={ndi} status={out.ndiStatus} />
             {networkShared()}
           </>
         ) : null
@@ -238,7 +214,7 @@ export function HeaderOutput({
                 networkReceivers={hasConnections(out.omtStatus, out.ndiStatus)}
                 apply={async (c) => {
                   // allowDefault is false: the picker never hands over null here.
-                  if (c) out.setCanvas((await window.api.setDefaultCanvas(c)).canvas)
+                  if (c) await window.api.setDefaultCanvas(c)
                 }}
               />
             )}
@@ -255,11 +231,6 @@ export function HeaderOutput({
         sendContentOnly={sendContentOnly}
         omtStatus={out.omtStatus}
         ndiStatus={out.ndiStatus}
-        onSaved={(s) => {
-          out.setOmt(s.omt)
-          out.setNdi(s.ndi)
-          out.setSendContentOnly(s.sendContentOnly)
-        }}
       />
     ) : null
 

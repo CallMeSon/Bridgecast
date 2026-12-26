@@ -189,6 +189,8 @@ const SAVE_FAILED: &str = "Could not save settings. Check free disk space, then 
 pub struct SettingsStore {
     file: PathBuf,
     current: Value,
+    /// Told after every save: the console takes output settings from this only.
+    pub on_saved: Option<Box<dyn Fn(&Value) + Send>>,
 }
 
 impl SettingsStore {
@@ -199,7 +201,11 @@ impl SettingsStore {
             .and_then(|text| serde_json::from_str::<Value>(&text).ok())
             .map(|v| sanitize_settings(&v))
             .unwrap_or_else(|| sanitize_settings(&json!({})));
-        Self { file, current }
+        Self {
+            file,
+            current,
+            on_saved: None,
+        }
     }
 
     pub fn get(&self) -> Value {
@@ -230,6 +236,9 @@ impl SettingsStore {
             SAVE_FAILED.to_string()
         })?;
         self.current = next;
+        if let Some(told) = &self.on_saved {
+            told(&self.current);
+        }
         Ok(self.current.clone())
     }
 
