@@ -14,6 +14,7 @@ use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState, SlidePart};
 
 use crate::media::SlideMedia;
 use crate::model3d::{Frame3d, Model3dHost};
+use glam::{DAffine2, dvec2};
 
 #[derive(Clone, Debug)]
 pub struct FrameImage {
@@ -36,82 +37,35 @@ impl FrameImage {
     }
 }
 
-/// 2D affine matrix `[a, b, c, d, e, f]`: `x' = a*x + c*y + e`, `y' = b*x + d*y + f`.
-#[derive(Clone, Copy, Debug)]
-struct Affine2([f64; 6]);
+fn translate(x: f64, y: f64) -> DAffine2 {
+    DAffine2::from_translation(dvec2(x, y))
+}
 
-impl Affine2 {
-    fn translate(tx: f64, ty: f64) -> Self {
-        Self([1.0, 0.0, 0.0, 1.0, tx, ty])
-    }
+fn scaling(x: f64, y: f64) -> DAffine2 {
+    DAffine2::from_scale(dvec2(x, y))
+}
 
-    fn scale(sx: f64, sy: f64) -> Self {
-        Self([sx, 0.0, 0.0, sy, 0.0, 0.0])
-    }
+fn apply(m: DAffine2, x: f64, y: f64) -> (f64, f64) {
+    m.transform_point2(dvec2(x, y)).into()
+}
 
-    fn rotate(rad: f64) -> Self {
-        let (s, c) = rad.sin_cos();
-        Self([c, s, -s, c, 0.0, 0.0])
-    }
+fn xfrm_affine(xf: &Xfrm) -> DAffine2 {
+    let (cx, cy) = (xf.w * 0.5, xf.h * 0.5);
+    let flip = |f| if f { -1.0 } else { 1.0 };
+    translate(xf.x + cx, xf.y + cy)
+        * DAffine2::from_angle(xf.rot.to_radians())
+        * scaling(flip(xf.flip_h), flip(xf.flip_v))
+        * translate(-cx, -cy)
+}
 
-    fn mul(self, rhs: Self) -> Self {
-        let [a1, b1, c1, d1, e1, f1] = self.0;
-        let [a2, b2, c2, d2, e2, f2] = rhs.0;
-        Self([
-            a1 * a2 + c1 * b2,
-            b1 * a2 + d1 * b2,
-            a1 * c2 + c1 * d2,
-            b1 * c2 + d1 * d2,
-            a1 * e2 + c1 * f2 + e1,
-            b1 * e2 + d1 * f2 + f1,
-        ])
-    }
+fn group_child_affine(group: &Xfrm, child: &Xfrm) -> DAffine2 {
+    let (cw, ch) = (child.w.abs().max(1e-9), child.h.abs().max(1e-9));
+    xfrm_affine(group) * scaling(group.w / cw, group.h / ch) * translate(-child.x, -child.y)
+}
 
-    fn apply(self, x: f64, y: f64) -> (f64, f64) {
-        let [a, b, c, d, e, f] = self.0;
-        (a * x + c * y + e, b * x + d * y + f)
-    }
-
-    fn inverse(self) -> Option<Self> {
-        let [a, b, c, d, e, f] = self.0;
-        let det = a * d - b * c;
-        if !det.is_finite() || det.abs() < 1e-12 {
-            return None;
-        }
-        let inv = 1.0 / det;
-        Some(Self([
-            d * inv,
-            -b * inv,
-            -c * inv,
-            a * inv,
-            (c * f - d * e) * inv,
-            (b * e - a * f) * inv,
-        ]))
-    }
-
-    fn from_xfrm(xf: &Xfrm) -> Self {
-        let cx = xf.w * 0.5;
-        let cy = xf.h * 0.5;
-        let sx = if xf.flip_h { -1.0 } else { 1.0 };
-        let sy = if xf.flip_v { -1.0 } else { 1.0 };
-        Self::translate(xf.x + cx, xf.y + cy)
-            .mul(Self::rotate(xf.rot.to_radians()))
-            .mul(Self::scale(sx, sy))
-            .mul(Self::translate(-cx, -cy))
-    }
-
-    fn from_group_child(group: &Xfrm, child: &Xfrm) -> Self {
-        let cw = child.w.abs().max(1e-9);
-        let ch = child.h.abs().max(1e-9);
-        Self::from_xfrm(group)
-            .mul(Self::scale(group.w / cw, group.h / ch))
-            .mul(Self::translate(-child.x, -child.y))
-    }
-
-    fn is_axis_aligned_positive(self) -> bool {
-        let [a, b, c, d, _, _] = self.0;
-        b.abs() < 1e-6 && c.abs() < 1e-6 && a > 0.0 && d > 0.0
-    }
+fn is_axis_aligned_positive(m: DAffine2) -> bool {
+    let (x, y) = (m.matrix2.x_axis, m.matrix2.y_axis);
+    x.y.abs() < 1e-6 && y.x.abs() < 1e-6 && x.x > 0.0 && y.y > 0.0
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -293,7 +247,7 @@ impl SlideCache {
 struct LiveEntry {
     id: ShapeId,
     xf: Xfrm,
-    screen_affine: Affine2,
+    screen_affine: DAffine2,
     opacity: f64,
     needs_mask: bool,
     needs_border: bool,
@@ -318,7 +272,7 @@ pub fn render_current(
     let w = width.clamp(1, deckcraft_render::MAX_SIDE);
     let h = height.clamp(1, deckcraft_render::MAX_SIDE);
     let (scale, ox, oy) = fit_transform(pres, w, h);
-    let view = Affine2::translate(ox, oy).mul(Affine2::scale(scale, scale));
+    let view = translate(ox, oy) * scaling(scale, scale);
 
     let t_anim = if show.playing { step_t } else { 0.0 };
     let plays = show.trigger_plays();
@@ -478,7 +432,7 @@ fn collect_z_order_and_live(
     slide_idx: usize,
     shapes: &[Shape],
     rctx: &resolve::Ctx<'_>,
-    parent: Affine2,
+    parent: DAffine2,
     state_fn: &dyn Fn(ShapeId) -> ShapeState,
     media: &mut SlideMedia,
     models: &mut Model3dHost,
@@ -497,7 +451,7 @@ fn collect_z_order_and_live(
         }
         let st = state_fn(s.id);
         let xf = resolve::xfrm(rctx, s);
-        let mut m = parent.mul(Affine2::from_xfrm(&xf));
+        let mut m = parent * xfrm_affine(&xf);
         if st.offset.x != 0.0
             || st.offset.y != 0.0
             || st.scale != (1.0, 1.0)
@@ -505,19 +459,16 @@ fn collect_z_order_and_live(
         {
             let cx = xf.w * 0.5;
             let cy = xf.h * 0.5;
-            let around = Affine2::translate(cx, cy)
-                .mul(Affine2::rotate(st.rotate.to_radians()))
-                .mul(Affine2::scale(st.scale.0, st.scale.1))
-                .mul(Affine2::translate(-cx, -cy));
-            m = parent
-                .mul(Affine2::translate(st.offset.x, st.offset.y))
-                .mul(Affine2::from_xfrm(&xf))
-                .mul(around);
+            let around = translate(cx, cy)
+                * DAffine2::from_angle(st.rotate.to_radians())
+                * scaling(st.scale.0, st.scale.1)
+                * translate(-cx, -cy);
+            m = parent * translate(st.offset.x, st.offset.y) * xfrm_affine(&xf) * around;
         }
 
         if let ShapeKind::Group { children, child } = &s.kind {
             if st.visible && st.opacity > 0.001 {
-                let gm = parent.mul(Affine2::from_group_child(&xf, child));
+                let gm = parent * group_child_affine(&xf, child);
                 collect_z_order_and_live(
                     slide_idx,
                     children,
@@ -546,7 +497,7 @@ fn collect_z_order_and_live(
                 .video_frame_at(s.id, media_t, reuse_live)
                 .map(|(f, crop)| (LivePixels::Video(f), crop))
         } else if models.has_model(slide_idx, s.id) {
-            let (p0, p1, p2) = (m.apply(0.0, 0.0), m.apply(xf.w, 0.0), m.apply(0.0, xf.h));
+            let (p0, p1, p2) = (apply(m, 0.0, 0.0), apply(m, xf.w, 0.0), apply(m, 0.0, xf.h));
             let px_w = (p1.0 - p0.0).hypot(p1.1 - p0.1).round().max(1.0) as u32;
             let px_h = (p2.0 - p0.0).hypot(p2.1 - p0.1).round().max(1.0) as u32;
             models
@@ -558,7 +509,7 @@ fn collect_z_order_and_live(
 
         if let Some((pixels, crop)) = live_hit {
             let plain_rect = matches!(&s.geom, Geom::Preset { name, .. } if name == "rect");
-            let needs_mask = !plain_rect || !m.is_axis_aligned_positive() || st.clip.is_some();
+            let needs_mask = !plain_rect || !is_axis_aligned_positive(m) || st.clip.is_some();
             let (line, _) = resolve::line(rctx, s);
             let has_line = line.fill.as_ref().is_some_and(|f| !f.is_none())
                 && line.width.unwrap_or(1.0) > 0.0;
@@ -873,9 +824,9 @@ fn div_255(x: u16) -> u8 {
 }
 
 fn blit_live_entry(dst: &mut Image, entry: &LiveEntry, mask: Option<&[u8]>) {
-    if entry.screen_affine.is_axis_aligned_positive() && mask.is_none() {
-        let (x0, y0) = entry.screen_affine.apply(0.0, 0.0);
-        let (x1, y1) = entry.screen_affine.apply(entry.xf.w, entry.xf.h);
+    if is_axis_aligned_positive(entry.screen_affine) && mask.is_none() {
+        let (x0, y0) = apply(entry.screen_affine, 0.0, 0.0);
+        let (x1, y1) = apply(entry.screen_affine, entry.xf.w, entry.xf.h);
         let rx = x0.round() as i32;
         let ry = y0.round() as i32;
         let rw = (x1 - x0).round().max(1.0) as i32;
@@ -1008,7 +959,7 @@ fn blit_live_transformed(
     crop: [f64; 4],
     local_w: f64,
     local_h: f64,
-    screen_affine: Affine2,
+    screen_affine: DAffine2,
     opacity: f64,
     mask: Option<&[u8]>,
 ) {
@@ -1019,15 +970,17 @@ fn blit_live_transformed(
     if local_w <= 1e-6 || local_h <= 1e-6 {
         return;
     }
-    let Some(inv) = screen_affine.inverse() else {
+    let det = screen_affine.matrix2.determinant();
+    if !det.is_finite() || det.abs() < 1e-12 {
         return;
-    };
+    }
+    let inv = screen_affine.inverse();
 
     let corners = [
-        screen_affine.apply(0.0, 0.0),
-        screen_affine.apply(local_w, 0.0),
-        screen_affine.apply(0.0, local_h),
-        screen_affine.apply(local_w, local_h),
+        apply(screen_affine, 0.0, 0.0),
+        apply(screen_affine, local_w, 0.0),
+        apply(screen_affine, 0.0, local_h),
+        apply(screen_affine, local_w, local_h),
     ];
     let min_x = corners.iter().map(|c| c.0).fold(f64::INFINITY, f64::min).floor() as i32;
     let min_y = corners.iter().map(|c| c.1).fold(f64::INFINITY, f64::min).floor() as i32;
@@ -1072,7 +1025,7 @@ fn blit_live_transformed(
                 }
                 None => 255u16,
             };
-            let (lx, ly) = inv.apply(dx as f64 + 0.5, py);
+            let (lx, ly) = apply(inv, dx as f64 + 0.5, py);
             let fx = lx / local_w;
             let fy = ly / local_h;
             if !(0.0..=1.0).contains(&fx) || !(0.0..=1.0).contains(&fy) {
