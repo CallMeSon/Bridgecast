@@ -33,6 +33,11 @@ namespace WebBridge
         bool draining;
         /// <summary>busyState: (startMs &lt;&lt; 1) | isLong; 0 when idle. The reader thread reads it for ping.</summary>
         long busyState;
+        /// <summary>
+        /// A cold WebView2 can need more than 20 s for `open`. The app waits 60 s for it, so a stuck
+        /// one is still found (this, then 3 s for a ping) before the app gives up on the page.
+        /// </summary>
+        const long LongCmdMaxMs = 50000;
 
         internal Bridge(string userData) { this.userData = userData; }
 
@@ -72,7 +77,8 @@ namespace WebBridge
             long st = Interlocked.Read(ref busyState);
             long since = st >> 1;
             bool longCmd = (st & 1) != 0;
-            if (!PingPolicy.ShouldAnswer(Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive())) return;
+            if (!PingPolicy.ShouldAnswer(
+                Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive(), LongCmdMaxMs)) return;
             Io.Reply(id, new Dictionary<string, object> { { "busy", since != 0 } });
         }
 
