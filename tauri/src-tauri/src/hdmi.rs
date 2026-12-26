@@ -100,8 +100,8 @@ pub fn migrate_display_id(
 
 /// Enumerates connected OS displays into `ScreenDisplay` objects (`id`, `label`, `width`, `height`,
 /// `primary`, `bounds`) using `displays-rs`.
-/// No `AppHandle` question: this runs under the state lock (see `screen.rs`).
-pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
+/// It asks no `AppHandle`, because it runs under the state lock (see `screen.rs`).
+pub fn real_screen_displays() -> Vec<Value> {
     let monitors = crate::screen::monitors();
     if monitors.is_empty() {
         let fallback_bounds = json!({ "x": 0, "y": 0, "width": 1920, "height": 1080 });
@@ -173,10 +173,6 @@ fn operator_in(displays: &[Value], console: Option<Rect>) -> Option<i64> {
         })
         .and_then(id)
         .or(primary_id)
-}
-
-pub fn normalize_fake_displays(list: Vec<Value>) -> Vec<Value> {
-    list
 }
 
 pub fn display_infos(displays: &[Value], operator_id: Option<i64>) -> Vec<Value> {
@@ -280,12 +276,12 @@ impl HdmiManager {
         true
     }
 
-    pub fn screen_displays(&self, app: &AppHandle) -> Vec<Value> {
+    pub fn screen_displays(&self) -> Vec<Value> {
         #[cfg(feature = "e2e")]
         if let Some(fake) = &self.fake_displays {
             return fake.clone();
         }
-        real_screen_displays(app)
+        real_screen_displays()
     }
 
     pub fn quiet_shift(&self) -> i64 {
@@ -295,8 +291,8 @@ impl HdmiManager {
         quiet_shift_x(&crate::park::monitor_rects(), QUIET_MIN_SPAN)
     }
 
-    pub fn operator_display_id(&self, app: &AppHandle) -> Option<i64> {
-        self.operator_id_in(&self.screen_displays(app))
+    pub fn operator_display_id(&self) -> Option<i64> {
+        self.operator_id_in(&self.screen_displays())
     }
 
     fn operator_id_in(&self, displays: &[Value]) -> Option<i64> {
@@ -304,8 +300,8 @@ impl HdmiManager {
         operator_in(displays, console)
     }
 
-    pub fn displays_for_renderer(&self, app: &AppHandle) -> Vec<Value> {
-        self.renderer_displays(|| self.screen_displays(app))
+    pub fn displays_for_renderer(&self) -> Vec<Value> {
+        self.renderer_displays(|| self.screen_displays())
     }
 
     /// The display watcher calls this every 100 ms under the state lock.
@@ -314,10 +310,10 @@ impl HdmiManager {
         display_infos(&ds, self.operator_id_in(&ds))
     }
 
-    pub fn validate_and_resolve(&self, app: &AppHandle, input: &Value) -> Result<Value, String> {
-        let displays = self.displays_for_renderer(app);
+    pub fn validate_and_resolve(&self, input: &Value) -> Result<Value, String> {
+        let displays = self.displays_for_renderer();
         let op_id = self
-            .operator_display_id(app)
+            .operator_display_id()
             .map(|id| json!(id))
             .unwrap_or(Value::Null);
         if let Some(err) = displays_rs::port::hdmi_settings_error(
@@ -341,7 +337,7 @@ impl HdmiManager {
     /// creation/destruction while callers hold the `AppState` mutex. Call `execute_window_op`
     /// immediately after dropping the lock.
     pub fn plan_reconcile(&mut self, app: &AppHandle) -> ReconcileOutcome {
-        let displays = self.screen_displays(app);
+        let displays = self.screen_displays();
         let op_id = self.operator_id_in(&displays);
         let win = self.active_window(app);
         let exists = win.is_some();
@@ -573,8 +569,8 @@ impl HdmiManager {
             "bounds": bounds,
             "creates": self.creates,
             "plans": self.plans,
-            "displays": self.screen_displays(app),
-            "operatorId": self.operator_display_id(app),
+            "displays": self.screen_displays(),
+            "operatorId": self.operator_display_id(),
         })
     }
 }

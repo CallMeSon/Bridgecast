@@ -218,7 +218,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             );
         }
         ("GET", "/e2e/displays") => {
-            let all = hdmi::real_screen_displays(&app);
+            let all = hdmi::real_screen_displays();
             let primary_disp = all
                 .iter()
                 .find(|d| d.get("primary").and_then(Value::as_bool) == Some(true))
@@ -255,9 +255,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             // Only what Windows would report changes: the app has to notice it by itself.
             {
                 let Ok(mut st) = state.lock() else { return };
-                st.hdmi.fake_displays = list
-                    .as_array()
-                    .map(|arr| hdmi::normalize_fake_displays(arr.clone()));
+                st.hdmi.fake_displays = list.as_array().cloned();
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }

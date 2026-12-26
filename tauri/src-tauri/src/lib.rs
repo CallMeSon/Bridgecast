@@ -210,7 +210,7 @@ fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
             let now = state
                 .lock()
                 .ok()
-                .map(|st| st.hdmi.displays_for_renderer(&app));
+                .map(|st| st.hdmi.displays_for_renderer());
             if let Some(now) = now
                 && seen.as_ref() != Some(&now)
             {
@@ -311,7 +311,7 @@ pub fn emit_state_and_outputs(
             if let Some(o) = input.as_object_mut() {
                 o.insert("enabled".into(), Value::Bool(true));
             }
-            if let Ok(resolved) = st.hdmi.validate_and_resolve(app, &input)
+            if let Ok(resolved) = st.hdmi.validate_and_resolve(&input)
                 && let Ok(saved) = st.settings.save_hdmi(resolved)
             {
                 st.hdmi.settings = saved["hdmi"].clone();
@@ -1022,9 +1022,9 @@ fn app_version() -> String {
 }
 
 #[tauri::command]
-fn displays_list(app: AppHandle, st: State<'_, ManagedState>) -> Result<Value, String> {
+fn displays_list(st: State<'_, ManagedState>) -> Result<Value, String> {
     let guard = lock_state(&st)?;
-    Ok(Value::Array(guard.hdmi.displays_for_renderer(&app)))
+    Ok(Value::Array(guard.hdmi.displays_for_renderer()))
 }
 
 #[tauri::command]
@@ -1041,7 +1041,7 @@ async fn hdmi_set(
 ) -> Result<Value, String> {
     let saved = {
         let mut guard = lock_state(&st)?;
-        let resolved = guard.hdmi.validate_and_resolve(&app, &hdmi)?;
+        let resolved = guard.hdmi.validate_and_resolve(&hdmi)?;
         let saved = guard.settings.save_hdmi(resolved)?;
         let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
         guard.hdmi.settings = saved["hdmi"].clone();
@@ -1936,10 +1936,6 @@ pub fn run() {
     let media_root_slide = data_root.clone();
     let web_url =
         std::env::var("BRIDGECAST_TAURI_WEB_URL").unwrap_or_else(|_| "about:blank".to_string());
-    let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
     let quiet_operator = std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1");
     park::set_quiet(quiet_operator);
 
@@ -1954,7 +1950,7 @@ pub fn run() {
     if let Ok(list) = std::env::var("BRIDGECAST_E2E_DISPLAYS")
         && let Ok(Value::Array(displays)) = serde_json::from_str(&list)
     {
-        initial_state.hdmi.fake_displays = Some(hdmi::normalize_fake_displays(displays));
+        initial_state.hdmi.fake_displays = Some(displays);
     }
     hdmi::migrate_display_id(&mut initial_state.settings, &screen::monitors());
     let resumed = resume.is_some();
@@ -2106,17 +2102,16 @@ pub fn run() {
             library::watch_staging();
             #[cfg(feature = "e2e")]
             {
+                let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
                 let port = control::spawn_control_server(
                     app.handle().clone(),
                     Arc::clone(&state_for_setup),
                     preferred_port,
                 )?;
                 println!("BRIDGECAST_TAURI_CONTROL_PORT={port}");
-            }
-            #[cfg(not(feature = "e2e"))]
-            {
-                let _ = preferred_port;
-                let _ = &state_for_setup;
             }
 
             let import_tx =
