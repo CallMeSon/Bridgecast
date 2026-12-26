@@ -180,7 +180,6 @@ pub fn on_new_window(
                     return NewWindowResponse::Deny;
                 }
                 close_through_page(&window);
-                crate::zoom::apply(&window);
                 #[cfg(windows)]
                 crate::renderer_watch::watch(&window, || {});
                 follow_operator_colour(&app, &window);

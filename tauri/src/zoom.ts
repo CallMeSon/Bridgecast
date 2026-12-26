@@ -1,7 +1,7 @@
 // Electron's hidden View menu, for the console and its pop-outs: Ctrl+Shift+=, Ctrl+- and Ctrl+0,
 // half a zoom level a step (factor 1.2^level, 25% to 500%), kept after a restart.
 import { invoke } from '@tauri-apps/api/core'
-import { listenOperatorWindows } from '../../src/renderer/src/operator-windows'
+import { listenOperatorWindows, operatorWindows } from '../../src/renderer/src/operator-windows'
 
 const KEY = 'bridgecast.zoomLevel'
 const MIN = Math.log(0.25) / Math.log(1.2)
@@ -12,7 +12,10 @@ export function installZoom(): void {
   const apply = (): void => {
     void invoke('ui_zoom', { factor: 1.2 ** level }).catch(console.error)
   }
-  if (level) apply()
+  // Now for the console, and again for each pop-out the dock adds.
+  operatorWindows.each(() => {
+    if (level) apply()
+  })
   listenOperatorWindows(
     'keydown',
     (e) => {

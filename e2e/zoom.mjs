@@ -167,6 +167,26 @@ async function popoutWithoutPosition() {
 }
 
 try {
+  // First: once a quiet launch has started the screen guard, it kills any window on a display.
+  if (!isQuietMode() || process.env.GITHUB_ACTIONS) {
+    await launch(false)
+    const area = await win.evaluate(() => [
+      screen.availLeft,
+      screen.availTop,
+      screen.availWidth,
+      screen.availHeight
+    ])
+    const page = await popoutWithoutPosition()
+    const [x, y, w, h] = await page.evaluate(() => [screenX, screenY, outerWidth, outerHeight])
+    const off = [x + w / 2 - (area[0] + area[2] / 2), y + h / 2 - (area[1] + area[3] / 2)]
+    check(
+      Math.abs(off[0]) <= 20 && Math.abs(off[1]) <= 20,
+      `a pop-out with no saved position is centred (off by ${off}; box ${[x, y, w, h]}, area ${area})`
+    )
+    await app.quitAndWait()
+  } else {
+    console.log('skip - centring of a new pop-out (re-run with --show-windows)')
+  }
   await launch(isQuietMode())
   const base = await ratio(win)
   const deckId = await win.evaluate(async (url) => {
@@ -243,24 +263,6 @@ try {
   }
   await app.quitAndWait()
 
-  if (!isQuietMode() || process.env.GITHUB_ACTIONS) {
-    await launch(false)
-    const area = await win.evaluate(() => [
-      screen.availLeft,
-      screen.availTop,
-      screen.availWidth,
-      screen.availHeight
-    ])
-    const page = await popoutWithoutPosition()
-    const [x, y, w, h] = await page.evaluate(() => [screenX, screenY, outerWidth, outerHeight])
-    const off = [x + w / 2 - (area[0] + area[2] / 2), y + h / 2 - (area[1] + area[3] / 2)]
-    check(
-      Math.abs(off[0]) <= 20 && Math.abs(off[1]) <= 20,
-      `a pop-out with no saved position is centred (off by ${off}; box ${[x, y, w, h]}, area ${area})`
-    )
-  } else {
-    console.log('skip - centring of a new pop-out (re-run with --show-windows)')
-  }
   check(errors.length === 0, `no page errors ${errors.join(' | ')}`)
 } catch (e) {
   console.error(e)
