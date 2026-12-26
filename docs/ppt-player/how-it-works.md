@@ -36,8 +36,7 @@ own 3D renderer drew.
 
 The transition effects are DeckCraft's (`transition_frame`: which part of which picture goes where).
 `src/transition.rs` draws them on all cores, because DeckCraft's own compositor runs on one core and
-is too slow at 1920x1080. Morph, and a kind DeckCraft does not know, plays as a fade. The backdrop of
-Zoom In is the new slide, not DeckCraft's black, so that only "through black" shows black.
+is too slow at 1920x1080. Morph, and a kind DeckCraft does not know, plays as a fade.
 
 ## How sound is decoded
 

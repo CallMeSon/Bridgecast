@@ -42,9 +42,6 @@ pub(crate) fn compose(old: &Image, new: &Image, area: Area, kind: &str, option: 
     if area.w == 0 || area.h == 0 || old.pixels.len() != new.pixels.len() {
         return out;
     }
-    // DeckCraft's Zoom In has a black backdrop around the two pictures, as measured on
-    // PowerPoint. Only "through black" may show black here, so the new slide stands behind.
-    let backdrop = if kind == "zoom" && option != "out" && option != "rotate" { Some(new) } else { None };
     let layers = transition_frame(kind, option, progress, area.w as f64 / area.h as f64);
     let threads = usize::from(crate::render::render_threads().max(1));
     let band_rows = area.h.div_ceil(threads);
@@ -62,7 +59,7 @@ pub(crate) fn compose(old: &Image, new: &Image, area: Area, kind: &str, option: 
                     let tex = match layer.source.whole() {
                         Some(Source::Old) => Tex::Frame(old),
                         Some(Source::New) => Tex::Frame(new),
-                        Some(Source::Black) => backdrop.map_or(Tex::Solid([0; 3]), Tex::Frame),
+                        Some(Source::Black) => Tex::Solid([0; 3]),
                         Some(Source::White) => Tex::Solid([255; 3]),
                         _ => continue,
                     };
@@ -296,7 +293,10 @@ mod tests {
                     assert_eq!(frame.pixels, new.pixels, "{kind} t=1 is the new slide");
                 }
                 let dark = frame.pixels.chunks_exact(4).filter(|p| p[0] < 30 && p[2] < 30).count();
-                assert_eq!(dark, 0, "{kind} t={t} shows black");
+                // Zoom In has black around the two pictures, as PowerPoint does.
+                if kind != "zoom" {
+                    assert_eq!(dark, 0, "{kind} t={t} shows black");
+                }
             }
         }
     }
@@ -345,10 +345,6 @@ mod tests {
         for entry in deckcraft_model::anim::TRANSITIONS {
             let (kind, options) = (entry.0, entry.4);
             for option in options.iter().copied().chain([""]) {
-                // Differs on purpose: see the backdrop in `compose`.
-                if kind == "zoom" && option != "out" && option != "rotate" {
-                    continue;
-                }
                 for t in [0.3, 0.7] {
                     let ours = compose(&old, &new, FULL, kind, option, t);
                     let theirs = deckcraft_render::composite_transition(Some(&old), &new, None, &transition_layers(kind, option, t));
