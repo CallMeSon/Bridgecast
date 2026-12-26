@@ -97,7 +97,9 @@ export async function launchTauriDriver(options = {}) {
   const wvUserData = path.join(os.tmpdir(), `bridgecast-wv2-${dirKey}`)
   fs.mkdirSync(wvUserData, { recursive: true })
 
-  const browserArgs = [`--remote-debugging-port=${cdpPort}`]
+  // The runner turns animations off, and the app reads that at its first render: asking after
+  // the page has loaded (emulateMedia) is too late for rows and the thumb already on screen.
+  const browserArgs = [`--remote-debugging-port=${cdpPort}`, '--force-prefers-no-reduced-motion']
   if (quiet) browserArgs.push('--mute-audio', NO_KEYBOARD_TOOLTIPS)
 
   const childEnv = {
@@ -237,8 +239,22 @@ export async function launchTauriDriver(options = {}) {
       }
     }
   }
+  const targetIds = new WeakMap()
+  async function targetIdOf(ctx, page) {
+    if (targetIds.has(page)) return targetIds.get(page)
+    try {
+      const session = await ctx.newCDPSession(page)
+      const info = await session.send('Target.getTargetInfo')
+      await session.detach().catch(() => {})
+      targetIds.set(page, info.targetInfo.targetId)
+      return info.targetInfo.targetId
+    } catch {
+      return null
+    }
+  }
   const wirePage = (page) => {
     pickFromDisk(page)
+    if (page.context() === context) void targetIdOf(context, page)
     if (quiet && !focusAttached.has(page)) {
       focusAttached.add(page)
       void attachFocusEmulation(page)
@@ -259,29 +275,24 @@ export async function launchTauriDriver(options = {}) {
 
   // WebView2 never reports a page opened by `window.open` (a pop-out) to a CDP client that was
   // already connected: it is in /json/list, but Playwright's context never gets it. A fresh
-  // connection does list it, so the watcher adopts such pages from a new connection.
+  // connection does list it, so the watcher adopts such pages from a new connection. Only those:
+  // every connection gets every page's events, and one opened for a window that the first
+  // connection was about to list doubles them, until clicks time out.
   const adopted = new Map() // targetId -> { page, browser }
-  const targetIds = new WeakMap()
-  async function targetIdOf(ctx, page) {
-    if (targetIds.has(page)) return targetIds.get(page)
-    try {
-      const session = await ctx.newCDPSession(page)
-      const info = await session.send('Target.getTargetInfo')
-      await session.detach().catch(() => {})
-      targetIds.set(page, info.targetInfo.targetId)
-      return info.targetInfo.targetId
-    } catch {
-      return null
-    }
-  }
   let watching = false
   async function adoptMissingPages() {
     if (watching || closing || quitting) return
     watching = true
     try {
       const list = await fetch(`http://127.0.0.1:${cdpPort}/json/list`).then((r) => r.json())
-      const ids = list.filter((t) => t.type === 'page').map((t) => t.id)
-      for (const [id, a] of adopted) if (a.page.isClosed() || !ids.includes(id)) adopted.delete(id)
+      const popouts = list.filter((t) => t.type === 'page' && t.url.includes('/popout.html'))
+      const ids = popouts.map((t) => t.id)
+      for (const [id, a] of adopted) {
+        if (!a.page.isClosed() && ids.includes(id)) continue
+        adopted.delete(id)
+        if (![...adopted.values()].some((b) => b.browser === a.browser))
+          await a.browser.close().catch(() => {})
+      }
       const known = new Set(adopted.keys())
       for (const p of context.pages()) {
         const id = await targetIdOf(context, p)
@@ -294,7 +305,8 @@ export async function launchTauriDriver(options = {}) {
       for (const p of ctx?.pages() ?? []) {
         const id = await targetIdOf(ctx, p)
         // A popup starts as about:blank and is replaced once it navigates: wait for the real page.
-        if (!id || known.has(id) || p.url() === 'about:blank') continue
+        // A pop-out still on about:blank is not listed as one yet: the next tick takes it.
+        if (!id || known.has(id) || !ids.includes(id) || p.url() === 'about:blank') continue
         adopted.set(id, { page: p, browser: extra })
         took = true
         wirePage(p)
@@ -309,7 +321,16 @@ export async function launchTauriDriver(options = {}) {
   }
   const watcher = setInterval(() => void adoptMissingPages(), 300)
   watcher.unref()
-  const allPages = () => [...context.pages(), ...[...adopted.values()].map((a) => a.page)]
+  // A window the watcher adopted can reach the first connection late: it is listed once.
+  // A page whose renderer the suite killed stays listed until its window goes, and a screenshot of
+  // it throws: the app answers with a new window.
+  const crashed = new WeakSet()
+  const allPages = () => {
+    const own = context.pages()
+    const ids = new Set(own.map((p) => targetIds.get(p)))
+    const extra = [...adopted].filter(([id]) => !ids.has(id)).map(([, a]) => a.page)
+    return [...own, ...extra].filter((p) => !crashed.has(p))
+  }
 
   const ctrlBase = `http://127.0.0.1:${ctrlPort}`
   async function ctrlJson(method, route, body) {
@@ -428,13 +449,23 @@ export async function launchTauriDriver(options = {}) {
       if (closing) return
       closing = true
       clearInterval(watcher)
-      try {
-        await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
-        await browser.close().catch(() => {})
-        const deadline = Date.now() + 3000
+      const gone = async () => {
+        const deadline = Date.now() + 5000
         while (child.exitCode === null && Date.now() < deadline) {
           await new Promise((r) => setTimeout(r, 100))
         }
+        return child.exitCode !== null
+      }
+      try {
+        // Close the console as the operator does: only then do its pages get `beforeunload`,
+        // which saves what was changed a moment ago. `/quit` is for an app without that window.
+        const closed = await ctrlJson('POST', '/e2e/window/close', { label: 'main' }).then(
+          () => gone(),
+          () => false
+        )
+        if (!closed) await fetch(`${ctrlBase}/quit`, { method: 'POST' }).catch(() => {})
+        await browser.close().catch(() => {})
+        await gone()
       } finally {
         killAndCleanup()
       }
@@ -482,6 +513,25 @@ export async function launchTauriDriver(options = {}) {
       return page.screenshot({ type: 'png' })
     },
 
+    // Every picture the window shows until `stop()`, as PNGs. A screenshot waits for the page and
+    // can take longer than a whole fade; these come from the compositor.
+    async castWindow(title) {
+      const page = await findPage(title)
+      if (!page) throw new Error(`no window "${title}" to record`)
+      const cdp = await page.context().newCDPSession(page)
+      const frames = []
+      cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
+        frames.push(Buffer.from(data, 'base64'))
+        cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+      })
+      await cdp.send('Page.startScreencast', { format: 'png' })
+      return async () => {
+        await cdp.send('Page.stopScreencast')
+        await cdp.detach()
+        return frames
+      }
+    },
+
     async sampleWindowPixels(title, points, refW, refH, opts = {}) {
       const png = await this.captureWindowPng(title)
       if (!png) return null
@@ -498,10 +548,22 @@ export async function launchTauriDriver(options = {}) {
     async sampleWindowLuminanceLoop(excludeTitle, points, iw, ih, ms) {
       const op = await this.firstWindow()
       const out = []
+      // Only the box around the points is captured: a whole window is too slow to sample often.
+      const xs = points.map(([px]) => px)
+      const ys = points.map(([, py]) => py)
+      const x = Math.floor(Math.min(...xs))
+      const y = Math.floor(Math.min(...ys))
+      const clip = {
+        x,
+        y,
+        width: Math.ceil(Math.max(...xs)) - x + 1,
+        height: Math.ceil(Math.max(...ys)) - y + 1
+      }
+      const inside = points.map(([px, py]) => [px - x, py - y])
       const end = Date.now() + ms
       while (Date.now() < end) {
-        const png = await op.screenshot({ type: 'png' })
-        const sampled = samplePngBuffer(png, points, iw, ih)
+        const png = await op.screenshot({ type: 'png', clip, scale: 'css' })
+        const sampled = samplePngBuffer(png, inside, clip.width, clip.height)
         if (sampled) {
           const lums = sampled.px.map(([r, g, b]) => Math.max(r, g, b))
           out.push(Math.max(...lums))
@@ -517,6 +579,7 @@ export async function launchTauriDriver(options = {}) {
       const cdp = await page.context().newCDPSession(page)
       // The answer never comes: the target is gone.
       cdp.send('Page.crash').catch(() => {})
+      crashed.add(page)
     },
 
     async getDisplays() {
@@ -541,6 +604,11 @@ export async function launchTauriDriver(options = {}) {
 
     async webFrame(deckId) {
       await ctrlJson('POST', '/e2e/web-frame', { deckId })
+    },
+
+    /** Refuses every capture of the network window until it is called with false. */
+    async refuseCapture(refuse) {
+      await ctrlJson('POST', '/e2e/refuse-capture', { refuse })
     },
 
     async getNetDebug() {
@@ -598,6 +666,11 @@ export async function launchTauriDriver(options = {}) {
 
     async setFakeDisplays(list) {
       await ctrlJson('POST', '/e2e/fake-displays', { displays: list ?? null })
+    },
+
+    /** Per window label: does WebView2 take what Windows drags over it. */
+    async getExternalDrop() {
+      return ctrlJson('GET', '/e2e/external-drop')
     },
 
     async getQuietInfo() {

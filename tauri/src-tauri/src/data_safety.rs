@@ -334,6 +334,16 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
         ));
     }
 
+    // The app's own start-up rule: a list it would not start on is not copied. Its text is not
+    // shown, it tells the reader to delete the file.
+    if crate::library::Library::load_events(src).is_err() {
+        return Err(format!(
+            "The event list in \"{}\" is damaged and cannot be read. Nothing was copied. Restore \
+             events.json from a backup, then copy again.",
+            src.display()
+        ));
+    }
+
     fs::create_dir_all(dst)
         .map_err(|e| format!("failed to create destination \"{}\": {e}", dst.display()))?;
 
@@ -351,9 +361,13 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
 
     // Read Electron's Chromium Local Storage strictly read-only (via temp copy) and persist the
     // 13 UI keys as plain JSON inside the Tauri folder so WebView2 applies them once on startup.
-    let storage_entries = legacy_storage::read_electron_storage(src);
+    let mut storage_entries = legacy_storage::read_electron_storage(src);
     let imported_storage_keys = storage_entries.len();
     if !storage_entries.is_empty() {
+        storage_entries.insert(
+            legacy_storage::COPY_ID_KEY.into(),
+            uuid::Uuid::new_v4().to_string(),
+        );
         let out_path = dst.join(IMPORTED_STORAGE_FILE);
         let text = serde_json::to_string_pretty(&storage_entries)
             .map_err(|e| format!("failed to serialize imported storage: {e}"))?;
@@ -493,6 +507,35 @@ mod tests {
         copy_from_electron(&src, &dst).expect("the copy runs again");
         assert_eq!(fs::read_to_string(dst.join("events.json")).unwrap(), events);
         assert_eq!(fs::read(dst.join("decks").join("d1").join("001.png")).unwrap(), b"png");
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
+    }
+
+    /// A list the app would not start on must not be copied: the half-made folder would then refuse
+    /// the good copy.
+    #[test]
+    fn a_damaged_source_event_list_is_refused_and_nothing_is_copied() {
+        let src = tmp_dir("bc-bad-src");
+        fs::create_dir_all(src.join("decks").join("d1")).unwrap();
+        fs::write(src.join("decks").join("d1").join("001.png"), b"png").unwrap();
+        fs::write(src.join("settings.json"), "{}").unwrap();
+        let dst = tmp_dir("bc-bad-dst");
+        for text in [r#"[{"id":"e1","name":"Cut off"#, "", "{}"] {
+            fs::write(src.join("events.json"), text).unwrap();
+            let err = copy_from_electron(&src, &dst).unwrap_err();
+            assert_eq!(
+                err,
+                format!(
+                    "The event list in \"{}\" is damaged and cannot be read. Nothing was copied. \
+                     Restore events.json from a backup, then copy again.",
+                    src.display()
+                )
+            );
+            assert_eq!(fs::read_dir(&dst).unwrap().count(), 0, "{text:?}");
+        }
+        // restored from a backup, the same folder takes the copy
+        fs::write(src.join("events.json"), r#"[{"id":"e1","name":"Show"}]"#).unwrap();
+        copy_from_electron(&src, &dst).expect("the good copy runs");
         let _ = fs::remove_dir_all(&src);
         let _ = fs::remove_dir_all(&dst);
     }

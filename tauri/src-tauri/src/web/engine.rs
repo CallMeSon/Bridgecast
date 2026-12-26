@@ -31,6 +31,8 @@ pub struct OpenOptions {
     pub live: bool,
     pub x: i64,
     pub y: i64,
+    /// Deck level times master, at most 1: the page's own sound plays at it.
+    pub level: f64,
 }
 
 /// What a helper window is called by the outside: its handle (decimal, like ppt-bridge's) and the
@@ -113,6 +115,8 @@ pub trait PageEngine: Send + Sync {
     fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String>;
     /// Mutes the page's own playback on this PC (its sound reaches the outputs through the pipe).
     fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String>;
+    /// The level (0 to 1) the page's own playback has on this PC.
+    fn set_level(&self, deck_id: &str, level: f64) -> Result<(), String>;
     /// The deck went on or off the output (a page on air may not open a window).
     fn set_live(&self, deck_id: &str, live: bool);
     fn sign_out(&self, profile: &str) -> Result<(), String>;
@@ -311,11 +315,23 @@ impl PageEngine for FakeEngine {
     fn snapshot(&self, _deck_id: &str) -> Result<Option<String>, String> {
         #[cfg(test)]
         return Ok(self.png.lock().ok().and_then(|p| p.clone()));
-        #[cfg(not(test))]
+        // The test build can say what the page shows.
+        #[cfg(all(not(test), feature = "e2e"))]
+        return Ok(std::env::var_os("BRIDGECAST_E2E_WEB_SNAPSHOT")
+            .and_then(|path| std::fs::read(path).ok())
+            .map(|png| {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.encode(png)
+            }));
+        #[cfg(not(any(test, feature = "e2e")))]
         Ok(None)
     }
 
     fn set_muted(&self, _deck_id: &str, _muted: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_level(&self, _deck_id: &str, _level: f64) -> Result<(), String> {
         Ok(())
     }
 

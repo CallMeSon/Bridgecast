@@ -57,6 +57,7 @@ describe('initialState', () => {
       autoAdvance: false,
       take: 0,
       webHold: false,
+      webPageSounds: false,
       airEvent: null,
       canvas: { width: 1920, height: 1080, origin: 'default' },
       zoom: ZOOM_OFF
@@ -956,6 +957,7 @@ describe('offAir', () => {
       black: false,
       kv: false,
       webHold: false,
+      webPageSounds: false,
       deckId: 'A',
       index: 2,
       take: 5

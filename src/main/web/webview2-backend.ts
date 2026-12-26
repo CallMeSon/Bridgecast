@@ -37,6 +37,7 @@ interface WebView2BackendOptions {
 }
 
 interface PageState {
+  /** Empty until the helper answers `open`. */
   windowId: string
   audioPipe: string | null
   canvas: PageSize
@@ -44,6 +45,7 @@ interface PageState {
   /** What the helper was last told; undefined = not told yet. */
   live?: boolean
   muted?: boolean
+  level?: number
 }
 
 /**
@@ -113,22 +115,39 @@ export class WebView2PageBackend implements PageBackend {
 
   async open(
     deckId: string,
-    o: { url: string; canvas: PageSize; zoom: number; profile: string; live?: boolean }
+    o: {
+      url: string
+      canvas: PageSize
+      zoom: number
+      profile: string
+      live?: boolean
+      level?: number
+    }
   ): Promise<void> {
     const at = this.opts.parkAt?.(o.canvas)
-    const r = await this.engine.open(deckId, {
-      ...o,
-      live: o.live ?? false,
-      ...(at ? { x: at.x, y: at.y } : {})
-    })
+    // Listed before the helper answers: a quick page reports `ready` before the reply to `open`.
+    const page: PageState = { windowId: '', audioPipe: null, canvas: o.canvas }
+    this.pages.set(deckId, page)
+    let r: Awaited<ReturnType<WebPageEngine['open']>>
+    try {
+      r = await this.engine.open(deckId, {
+        ...o,
+        live: o.live ?? false,
+        // Never heard before main has said what it may sound like (`setMuted`).
+        muted: true,
+        ...(at ? { x: at.x, y: at.y } : {})
+      })
+    } catch (e) {
+      if (this.pages.get(deckId) === page) this.pages.delete(deckId)
+      throw e
+    }
     webLog(
       `${deckId} helper window ${r.windowId}${r.audioPipe ? ` pipe ${r.audioPipe}` : ' (no audio pipe)'}`
     )
-    this.pages.set(deckId, {
-      windowId: r.windowId,
-      audioPipe: r.audioPipe,
-      canvas: o.canvas
-    })
+    // Closed (or opened again) meanwhile: this answer is for a page that is gone.
+    if (this.pages.get(deckId) !== page) return
+    page.windowId = r.windowId
+    page.audioPipe = r.audioPipe
   }
 
   /** The page may still be opening when the first capture id is asked for (operator preview). */
@@ -136,10 +155,11 @@ export class WebView2PageBackend implements PageBackend {
     const until = Date.now() + ms
     while (Date.now() < until) {
       const p = this.pages.get(deckId)
-      if (p) return p
+      if (p?.windowId) return p
       await new Promise((r) => setTimeout(r, 50))
     }
-    return this.pages.get(deckId) ?? null
+    const p = this.pages.get(deckId)
+    return p?.windowId ? p : null
   }
 
   async load(deckId: string, url: string): Promise<void> {
@@ -166,7 +186,8 @@ export class WebView2PageBackend implements PageBackend {
 
   setLive(deckId: string, live: boolean): void {
     const p = this.pages.get(deckId)
-    if (!p || p.live === live) return
+    // The helper has no page to tell until `open` is answered.
+    if (!p?.windowId || p.live === live) return
     p.live = live
     this.engine.setLive(deckId, live)
   }
@@ -278,10 +299,17 @@ export class WebView2PageBackend implements PageBackend {
 
   setMuted(deckId: string, muted: boolean): void {
     const p = this.pages.get(deckId)
-    if (!p || p.muted === muted) return
+    if (!p?.windowId || p.muted === muted) return
     p.muted = muted
     // A failed request is sent again with the next change of the Program.
     void this.engine.setMuted(deckId, muted).catch(() => (p.muted = undefined))
+  }
+
+  setLevel(deckId: string, level: number): void {
+    const p = this.pages.get(deckId)
+    if (!p?.windowId || p.level === level) return
+    p.level = level
+    void this.engine.setLevel(deckId, level).catch(() => (p.level = undefined))
   }
 
   /** After the supervisor restarted the helper: the pages have new windows and pipes. */
@@ -291,9 +319,10 @@ export class WebView2PageBackend implements PageBackend {
       if (!p) continue
       p.windowId = r.windowId
       p.audioPipe = r.audioPipe
-      // The new helper process knows neither.
+      // The new helper process has not been told any of these.
       p.live = undefined
       p.muted = undefined
+      p.level = undefined
     }
   }
 

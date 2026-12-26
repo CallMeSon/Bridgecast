@@ -95,6 +95,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Mixer Event')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Mixer Event' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
   const importOne = async (file, name) => {
     await win.evaluate(
       async ([f, id]) => {

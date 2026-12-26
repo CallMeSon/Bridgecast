@@ -32,7 +32,8 @@ import { FakeEngine } from './slideshow/fake-engine'
 import { SlideShowManager } from './slideshow/manager'
 import type { SlideShowEngine } from './slideshow/engine'
 import { PowerPointEngine, bridgeExePath, type BridgeChild } from './slideshow/powerpoint-engine'
-import { SlideSound } from './slideshow/audio-pipe'
+import { SlideSound, webPageSound } from './slideshow/audio-pipe'
+import { DEFAULT_DECK_AUDIO, pptSessionSound } from '../shared/audio-levels'
 import { LibreOfficeEngine, loBridgePath } from './slideshow/libreoffice-engine'
 import { PulseSink } from './slideshow/pulse-sink'
 import { slideshowSourceId } from './slideshow/capture'
@@ -508,7 +509,6 @@ function registerIpc(
       omt: cur.omt.enabled,
       ndi: cur.ndi.enabled
     })
-    let changed = false
     if (change.hdmi !== undefined) {
       // The same checks as the HDMI switch: with no usable display HDMI stays as it is (the
       // header shows it off) and the event keeps its wish for the next time.
@@ -517,7 +517,6 @@ function registerIpc(
       const operatorId = hdmi.operatorDisplayId()
       if (!hdmiSettingsError(input, displays, operatorId)) {
         hdmi.apply(settings.saveHdmi(resolveHdmi(input, displays, operatorId)).hdmi)
-        changed = true
       }
     }
     if (change.omt !== undefined || change.ndi !== undefined) {
@@ -525,9 +524,7 @@ function registerIpc(
       if (change.ndi !== undefined) settings.saveNdi({ ...cur.ndi, enabled: change.ndi })
       const saved = settings.get()
       net.apply({ omt: saved.omt, ndi: saved.ndi })
-      changed = true
     }
-    if (changed) broadcast(Broadcast.outputSettings, settings.get())
   }
   let outputOwner = state.state.airEvent
   handle(Invoke.eventsSelect, (eventId) => {
@@ -1010,6 +1007,8 @@ function registerIpc(
     assertString(deckId, 'Deck ID')
     const deck = lib.setDeckAudio(eventId, deckId, audio)
     state.refresh()
+    // A deck off air changes nothing in the Program: its page is told here.
+    web.onAudioChanged()
     return deck
   })
   handle(Invoke.eventsSetCanvas, (eventId, canvas) => {
@@ -1173,6 +1172,7 @@ function registerIpc(
     const saved = settings.saveAudio(sanitizeAudio(input))
     broadcast(Broadcast.audioSettings, saved.audio)
     slideShow.syncSound()
+    web.onAudioChanged()
     return saved
   })
 
@@ -1181,6 +1181,7 @@ function registerIpc(
     const saved = settings.saveAudio(mergeAudio(settings.get().audio, patch))
     broadcast(Broadcast.audioSettings, saved.audio)
     slideShow.syncSound()
+    web.onAudioChanged()
     return saved
   })
 
@@ -1299,6 +1300,8 @@ function createWebPageBackend(o: {
   onHold: (deckId: string) => void
   /** The helper gave up: main switches this session to the Electron backend. */
   onFallback: (message: string) => void
+  /** A restarted helper opened the pages again. */
+  onReopened: () => void
   /** A one-line operator notice (e.g. WebView2 missing) shown while it lasts. */
   onNote: (message: string) => void
   devUrl?: string
@@ -1366,7 +1369,10 @@ function createWebPageBackend(o: {
         canvas.width
       )
   })
-  supervisor.onPagesReopened = (pages) => backend.applyReopened(pages)
+  supervisor.onPagesReopened = (pages) => {
+    backend.applyReopened(pages)
+    o.onReopened()
+  }
   if (o.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptWebEngine', {
       configurable: true,
@@ -1606,6 +1612,8 @@ function registerSlideshowIpc(
 /** settings.json: loaded once, saved atomically on every change. */
 class SettingsStore {
   private settings: Settings
+  /** Told after every save: the console takes output settings from this only. */
+  onSaved?: (s: Settings) => void
 
   constructor(private file: string) {
     this.settings = loadSettings(file)
@@ -1678,6 +1686,7 @@ class SettingsStore {
       throw new Error('Could not save settings. Check free disk space, then try again.')
     }
     this.settings = next
+    this.onSaved?.(next)
     return next
   }
 }
@@ -2247,6 +2256,7 @@ Location: ${root}`
     return
   }
   const settings = new SettingsStore(join(root, 'settings.json'))
+  settings.onSaved = (s) => broadcast(Broadcast.outputSettings, s)
   // Web deck diagnostics: `<userData>/web.log` (helper lifecycle, loads, capture, HOLD).
   setWebLogFile(join(app.getPath('userData'), 'web.log'))
   // The web host needs the state and the state needs the host (ready gate, arrow keys).
@@ -2446,8 +2456,11 @@ Location: ${root}`
       onHold: (deckId) => {
         if (isLiveWeb(deckId)) state.setWebHold(true)
       },
+      onReopened: () => webHost?.onAudioChanged(),
       onFallback: (message) => {
         console.warn('[web]', message)
+        // The built-in browser's pages are muted: our copy is their only sound.
+        state.setWebPageSounds(false)
         // Never black, never desktop: the open pages move to the built-in browser.
         chromeActive = false
         broadcast(Broadcast.webChromeStatus, webChrome.status())
@@ -2463,16 +2476,31 @@ Location: ${root}`
   )
   webHost = host
   web = host
+  const pagesSound = webChoice.kind === 'webview2'
+  state.setWebPageSounds(pagesSound)
+  // Deck volume times master: the deck on air by what is shown, the others by the library.
+  const pageLevel = (deckId: string): number => {
+    const shown = state.state.shown
+    const audio =
+      shown?.web?.deckId === deckId
+        ? shown.audio
+        : state.decks().find((d) => d.id === deckId)?.audio
+    return pptSessionSound(audio ?? DEFAULT_DECK_AUDIO, settings.get().audio, false).volume
+  }
+  if (pagesSound) host.levelOf = pageLevel
   isWebPage = (wc) => host.owns(wc)
-  // Web page sound: the deck on air reads the helper's pipe (web-bridge) through the same
-  // output gain as PowerPoint; only that page is left unmuted on this PC, and Black/KV
-  // silence it (which also silences the pipe, as the picture is covered).
+  // Web page sound: the deck on air reads the helper's pipe (web-bridge) for the outputs that
+  // need a copy. A WebView2 page also plays by itself on this PC, so only the deck on air is
+  // unmuted, and Black, KV and Mute silence it (which also silences the pipe).
   const syncWebSound = (): void => {
     const s = state.state
     const live = s.shown?.web?.deckId ?? null
     slideShow.sound.setWebPipe(live ? host.audioPipe(live) : null)
+    const { muted } = webPageSound(s, settings.get().audio)
     for (const { deckId } of host.statuses()) {
-      host.setMuted(deckId, !(deckId === live && !s.black && !kvOnAir(s)))
+      // The level first: a page is never unmuted at an old one.
+      if (pagesSound) host.setLevel(deckId, pageLevel(deckId))
+      host.setMuted(deckId, deckId !== live || muted)
     }
   }
   host.onAudioChanged = syncWebSound

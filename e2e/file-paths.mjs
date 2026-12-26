@@ -61,7 +61,18 @@ await installConsoleGuard(app)
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
+  // The drags below are CDP's and go straight into the page. A drag from Explorer, or a panel or
+  // deck dragged by hand, comes through Windows.
+  const takesDrops = async (where) => {
+    const windows = await app.getExternalDrop()
+    check(
+      Object.keys(windows).some((l) => l.startsWith(where)) && Object.values(windows).every(Boolean),
+      `Windows drags reach the ${where} window`,
+      JSON.stringify(windows)
+    )
+  }
   if (TAURI) {
+    await takesDrops('main')
     await app.setFakePptxImport({
       png: path.join(root, 'fixtures/journey/kv.jpg'),
       msg: 'file-paths: simulated PowerPoint export'
@@ -72,6 +83,11 @@ try {
     await win.fill('[data-testid=new-event-name]', name)
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+    // The app may still name the last event: wait until the session names this one.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, name)
     return (await win.evaluate(() => window.api.getSession())).eventId
   }
   const eventId = await newEvent('File paths')
@@ -163,6 +179,11 @@ try {
     await win.locator('[data-testid=new-event-list]').waitFor({ timeout: 10_000 })
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: route }).waitFor()
+    // The app may still name the last event: wait until the session names this one.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, route)
     const id = (await win.evaluate(() => window.api.getSession())).eventId
     await imported(route, [deck], id)
   }
@@ -197,6 +218,7 @@ try {
   ])
   await pop.locator('.deck').first().waitFor()
   await sleep(600) // the console notices a new pop-out within 150 ms
+  if (TAURI) await takesDrops('popout')
   await drop(pop, '.deck', [clip('by-popout-drop.mp4')])
   await imported('pop-out drag and drop, video', ['by-popout-drop'])
   if (TAURI) check(await noBrowserMenu(pop), 'pop-out: no browser right-click menu')

@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { HdmiStatus } from '../../../shared/ipc'
 import type { Canvas } from '../../../shared/canvas'
 import type { DisplayInfo } from '../../../shared/displays'
-import type { AudioSettings, HdmiSettings, HeaderButtonId } from '../../../shared/settings'
+import type {
+  AudioSettings,
+  HdmiSettings,
+  HeaderButtonId,
+  Settings
+} from '../../../shared/settings'
 import type { NdiSettings, NetStatus, OmtSettings } from '../../../shared/omt'
 import { useNdiStatus, useOmtStatus } from '../omt'
 
@@ -21,99 +26,87 @@ export interface OutputSettingsState {
   displays: DisplayInfo[]
   omtStatus: NetStatus | null
   ndiStatus: NetStatus | null
-  setHdmi(v: HdmiSettings): void
-  setAudio(v: AudioSettings): void
-  setCanvas(v: Canvas): void
-  setOmt(v: OmtSettings): void
-  setNdi(v: NdiSettings): void
-  setSendContentOnly(v: boolean): void
   /** Read the saved settings and the screens again (main may re-save the HDMI display id). */
   reload(): void
 }
 
+/** The saved settings and the screens, as far as they are known. */
+type Shown = Partial<Settings & { displays: DisplayInfo[] }>
+
+const NO_HIDDEN: HeaderButtonId[] = []
+const NO_DISPLAYS: DisplayInfo[] = []
+
 /**
  * Output settings and live status (HDMI, audio, canvas, OMT, NDI), loaded once for the
  * header indicators and the Output and Network sections of the right panel.
+ *
+ * A save's answer is never written here: Tauri does not order it against events, so an older answer
+ * could replace a newer value and stay. Events bring every change, and they win over a read that was
+ * on its way when they came.
  */
 export function useOutputSettings(): OutputSettingsState {
   const api = window.api
-  const [headerHidden, setHidden] = useState<HeaderButtonId[]>([])
-  const [hdmi, setHdmi] = useState<HdmiSettings | null>(null)
-  const [audio, setAudio] = useState<AudioSettings | null>(null)
-  const [canvas, setCanvas] = useState<Canvas | null>(null)
-  const [omt, setOmt] = useState<OmtSettings | null>(null)
-  const [ndi, setNdi] = useState<NdiSettings | null>(null)
-  const [sendContentOnly, setSendContentOnly] = useState<boolean | null>(null)
+  const [shown, setShown] = useState<Shown>({})
   const [status, setStatus] = useState<HdmiStatus | null>(null)
-  const [displays, setDisplays] = useState<DisplayInfo[]>([])
   const omtStatus = useOmtStatus()
   const ndiStatus = useNdiStatus()
+  // For each read still on its way: what came since it started.
+  const reads = useRef(new Set<Shown>())
+
+  const take = useCallback((news: Shown) => {
+    reads.current.forEach((since) => Object.assign(since, news))
+    setShown((cur) => ({ ...cur, ...news }))
+  }, [])
+
+  const read = useCallback(<T>(answer: Promise<T>, values: (a: T) => Shown) => {
+    const since: Shown = {}
+    reads.current.add(since)
+    void answer
+      .then((a) => setShown((cur) => ({ ...cur, ...values(a), ...since })))
+      .finally(() => reads.current.delete(since))
+  }, [])
+
+  const reload = useCallback(() => {
+    read(api.getSettings(), (s) => s)
+    read(api.listDisplays(), (displays) => ({ displays }))
+  }, [api, read])
 
   useEffect(() => {
     const offs = [
       api.onHdmiStatus(setStatus),
-      api.onDisplaysChanged(setDisplays),
-      api.onAudioSettings(setAudio),
-      // Main switched an output by itself (an event's saved outputs took over).
-      api.onOutputSettings((s) => {
-        setHdmi(s.hdmi)
-        setOmt(s.omt)
-        setNdi(s.ndi)
-      })
+      api.onDisplaysChanged((displays) => take({ displays })),
+      api.onAudioSettings((audio) => take({ audio })),
+      api.onOutputSettings(({ hdmi, canvas, omt, ndi, sendContentOnly }) =>
+        take({ hdmi, canvas, omt, ndi, sendContentOnly })
+      )
     ]
-    api.getSettings().then((s) => {
-      setHidden(s.headerHidden)
-      setHdmi(s.hdmi)
-      setAudio((cur) => cur ?? s.audio)
-      setCanvas(s.canvas)
-      setOmt(s.omt)
-      setNdi(s.ndi)
-      setSendContentOnly(s.sendContentOnly)
-    })
+    reload()
     // A status pushed before this resolves is newer; keep it.
     api.getHdmiStatus().then((s) => setStatus((cur) => cur ?? s))
-    api.listDisplays().then(setDisplays)
     return () => offs.forEach((off) => off())
-  }, [api])
-
-  const reload = useCallback(() => {
-    api.getSettings().then((s) => {
-      setHdmi(s.hdmi)
-      setCanvas(s.canvas)
-      setOmt(s.omt)
-      setNdi(s.ndi)
-      setSendContentOnly(s.sendContentOnly)
-    })
-    api.listDisplays().then(setDisplays)
-  }, [api])
+  }, [api, take, reload])
 
   const setHeaderHidden = useCallback(
-    (v: HeaderButtonId[]) => {
-      setHidden(v)
-      void api.setHeaderHidden(v)
+    (headerHidden: HeaderButtonId[]) => {
+      take({ headerHidden })
+      void api.setHeaderHidden(headerHidden)
     },
-    [api]
+    [api, take]
   )
 
   return {
-    headerHidden,
+    headerHidden: shown.headerHidden ?? NO_HIDDEN,
     setHeaderHidden,
-    hdmi,
-    audio,
-    canvas,
-    omt,
-    ndi,
-    sendContentOnly,
+    hdmi: shown.hdmi ?? null,
+    audio: shown.audio ?? null,
+    canvas: shown.canvas ?? null,
+    omt: shown.omt ?? null,
+    ndi: shown.ndi ?? null,
+    sendContentOnly: shown.sendContentOnly ?? null,
     status,
-    displays,
+    displays: shown.displays ?? NO_DISPLAYS,
     omtStatus,
     ndiStatus,
-    setHdmi,
-    setAudio,
-    setCanvas,
-    setOmt,
-    setNdi,
-    setSendContentOnly,
     reload
   }
 }

@@ -14,7 +14,7 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
 
@@ -25,6 +25,22 @@ const PARK: i32 = -32000;
 enum Cmd {
     Resize(u32, u32),
     Invalidate,
+}
+
+/// How long the window may go without a picture before the outputs report an error. The slowest
+/// start seen took 0.33 s, and a refusal is tried again every 0.3 s.
+const NO_PICTURE_LIMIT: Duration = Duration::from_secs(3);
+
+/// Set by a test: the window is refused, as some Windows builds do.
+#[cfg(feature = "e2e")]
+pub static REFUSE_CAPTURE: AtomicBool = AtomicBool::new(false);
+
+fn start_capture(hwnd: isize) -> Result<WgcSession, String> {
+    #[cfg(feature = "e2e")]
+    if REFUSE_CAPTURE.load(Ordering::SeqCst) {
+        return Err("refused by the test".into());
+    }
+    WgcSession::start(hwnd)
 }
 
 type LastFrame = Arc<Mutex<Option<(u32, u32, Arc<Vec<u8>>)>>>;
@@ -56,10 +72,10 @@ impl TauriNetWindow {
         fps: u32,
     ) -> Result<Self, String> {
         let label = label_for(seq);
-        let win = crate::window_setup::set_up(WebviewWindowBuilder::new(
+        let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(
             app,
             &label,
-            WebviewUrl::App("index.html#/output?role=omt".into()),
+            crate::window_setup::blank(),
         ))
         .title("Bridgecast OMT")
         .inner_size(f64::from(size.width), f64::from(size.height))
@@ -69,9 +85,9 @@ impl TauriNetWindow {
         .focused(false)
         .focusable(false)
         .skip_taskbar(true)
-        .visible(false)
-        .build()
-        .map_err(|e| format!("could not create the network window: {e}"))?;
+        .visible(false);
+        let win = crate::window_setup::open_page(builder, "index.html#/output?role=omt")
+            .map_err(|e| format!("could not create the network window: {e}"))?;
         // Physical pixels: the picture must be exactly the Canvas size at any display scale.
         let _ = win.set_size(PhysicalSize::new(size.width, size.height));
         crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK))?;
@@ -134,6 +150,8 @@ fn capture_loop(
         let _ = events.send(Event::Window { seq, ev });
     };
     let mut session: Option<WgcSession> = None;
+    // Since when there is no picture; `None` while there is one or once the outputs were told.
+    let mut missing_since = Some(Instant::now());
     let mut dirty = false;
     let mut last_sent = Instant::now() - Duration::from_secs(1);
     while !stop.load(Ordering::SeqCst) {
@@ -142,6 +160,7 @@ fn capture_loop(
                 Ok(Cmd::Resize(w, h)) => {
                     // A WGC frame pool keeps its size: start a new session at the new one.
                     session = None;
+                    missing_since.get_or_insert_with(Instant::now);
                     let _ = win.set_size(PhysicalSize::new(w, h));
                     let _ = win.set_position(PhysicalPosition::new(PARK, PARK));
                     std::thread::sleep(Duration::from_millis(150));
@@ -154,8 +173,16 @@ fn capture_loop(
                 Err(TryRecvError::Disconnected) => return,
             }
         }
+        #[cfg(feature = "e2e")]
+        if REFUSE_CAPTURE.load(Ordering::SeqCst) && session.take().is_some() {
+            missing_since = Some(Instant::now());
+        }
+        if missing_since.is_some_and(|t| t.elapsed() >= NO_PICTURE_LIMIT) {
+            missing_since = None;
+            send(WinEvent::CaptureFailed);
+        }
         if session.is_none() {
-            match WgcSession::start(hwnd) {
+            match start_capture(hwnd) {
                 Ok(s) => session = Some(s),
                 Err(e) => {
                     eprintln!("[net] window capture could not start: {e}");
@@ -171,12 +198,14 @@ fn capture_loop(
                 if let Ok(mut l) = last.lock() {
                     *l = Some((w as u32, h as u32, Arc::new(bgra)));
                 }
+                missing_since = None;
                 dirty = true;
             }
             Ok(None) => {}
             Err(e) => {
                 eprintln!("[net] window capture failed, restarting it: {e}");
                 session = None;
+                missing_since = Some(Instant::now());
                 std::thread::sleep(Duration::from_millis(300));
             }
         }
@@ -217,7 +246,7 @@ impl NetWindow for TauriNetWindow {
     fn destroy(&self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(win) = self.app.get_webview_window(&self.label) {
-            let _ = win.destroy();
+            crate::window_setup::destroy_when_built(win);
         }
     }
 }

@@ -133,7 +133,8 @@ namespace WebBridge
 
         async Task Execute(Req r)
         {
-            bool isLong = r.Cmd == "open" || r.Cmd == "signOut";
+            // setLevel waits for the browser to take a script: seconds on a cold start, not a hang.
+            bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
             Interlocked.Exchange(ref busyState, ((Clock.ElapsedMilliseconds + 1) << 1) | (isLong ? 1L : 0L));
             try
             {
@@ -169,6 +170,7 @@ namespace WebBridge
                     Need(a).Input(Io.Obj(a, "ev") ?? throw new BridgeException("args", "input needs ev."));
                     return null;
                 case "setMuted": Need(a).SetMuted(Io.Bool(a, "muted", false)); return null;
+                case "setLevel": await Need(a).SetLevel(Io.Num(a, "level", -1)); return null;
                 case "snapshot":
                     return new Dictionary<string, object> { { "png", await Need(a).SnapshotPng() } };
                 case "signOut": await SignOut(Io.Str(a, "profile", "default")); return null;
@@ -202,7 +204,10 @@ namespace WebBridge
 
             if (pages.ContainsKey(deckId)) CloseSession(deckId);
             var env = await Environment(profile);
-            var page = await PageWindow.OpenAsync(deckId, url, (int)x, (int)y, (int)w, (int)h, zoom, live, env);
+            bool muted = Io.Bool(a, "muted", false);
+            double? level = a.ContainsKey("level") ? Io.Num(a, "level", -1) : (double?)null;
+            var page = await PageWindow.OpenAsync(
+                deckId, url, (int)x, (int)y, (int)w, (int)h, zoom, live, muted, level, env);
             pages[deckId] = page;
             pageProfile[deckId] = profile;
 

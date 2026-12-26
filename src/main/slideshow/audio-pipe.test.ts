@@ -9,6 +9,7 @@ import {
   SlideSound,
   sessionSound,
   soundWanted,
+  webPageSound,
   webSoundWanted,
   type PipeSocket,
   type PortLike
@@ -520,5 +521,33 @@ describe('webSoundWanted', () => {
     expect(webSoundWanted(st({ kv: true, kvUrl: 'slide://kv/k.png' }))).toBe(false)
     expect(webSoundWanted(st({ kv: true, kvUrl: null }))).toBe(true)
     expect(webSoundWanted(st({ frozen: true }))).toBe(true)
+  })
+})
+
+describe('webPageSound', () => {
+  const on = (over: Partial<ProgramState> = {}, audio = { volume: 100, muted: false }): ProgramState =>
+    ({
+      ...initialState,
+      shown: { deckId: 'w', index: 0, file: '001.png', web: { deckId: 'w' }, audio },
+      ...over
+    }) as ProgramState
+  const master = { ...DEFAULT_AUDIO, masterVolume: 50 }
+  it('is the deck level times the master, audible while the page is on air and Freeze', () => {
+    expect(webPageSound(on({}, { volume: 50, muted: false }), master)).toEqual({
+      volume: 0.25,
+      muted: false
+    })
+    expect(webPageSound(on({ frozen: true }), master).muted).toBe(false)
+  })
+  it('is silent for deck or master Mute, volume 0, Black and the KV', () => {
+    const silent = [
+      webPageSound(on({}, { volume: 100, muted: true }), master),
+      webPageSound(on(), { ...master, muted: true }),
+      webPageSound(on({}, { volume: 0, muted: false }), master),
+      webPageSound(on(), { ...master, masterVolume: 0 }),
+      webPageSound(on({ black: true }), master),
+      webPageSound(on({ kv: true, kvUrl: 'slide://kv/k.png' }), master)
+    ]
+    expect(silent.map((s) => s.muted)).toEqual(silent.map(() => true))
   })
 })

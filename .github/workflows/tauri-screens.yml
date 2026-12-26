@@ -1,0 +1,151 @@
+# Electron against Tauri, measured on the same commit: e2e/compare-*.mjs, one job per tool, each with
+# its report as an artifact. tauri.yml runs the Tauri suites. A tool that could not do its work
+# turns its job red; a difference between the apps does not.
+# Fakes stand in for PowerPoint, OMT, NDI and the displays. The runner has no GPU or sound device.
+# The push trigger is for its own branch. A commit message with [long] runs the long run for 60
+# minutes per app instead of one.
+name: Tauri compare
+
+on:
+  push:
+    branches: [CallMeSon/tauri-compare]
+    paths:
+      - .github/workflows/tauri-screens.yml
+      - e2e/**
+      - tauri/**
+      - src/**
+  workflow_dispatch:
+
+concurrency:
+  group: tauri-compare-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Electron, and a release build of Tauri that the test driver can attach to (the e2e feature adds
+  # a local control server, so it is never shipped).
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-release
+          key: tauri-release-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: npm run build
+      # The Rust build embeds the built frontend.
+      - run: npm run build
+        working-directory: tauri
+      - run: cargo build --release --features e2e
+        working-directory: tauri/src-tauri
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apps
+          retention-days: 7
+          path: |
+            out
+            target-release/release/bridgecast-tauri.exe
+
+  compare:
+    needs: build
+    name: ${{ matrix.tool }}
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: screens }
+          - { tool: show, args: --fixtures }
+          - { tool: latency, args: --fixtures }
+          - { tool: restart }
+          - { tool: memory, args: --fixtures }
+          - { tool: longrun }
+    env:
+      BRIDGECAST_TAURI_BIN: ${{ github.workspace }}\target-release\release\bridgecast-tauri.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+          path: .
+      - name: ffmpeg
+        run: if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      - run: npm ci
+      - name: Compare
+        env:
+          LONG: ${{ matrix.tool == 'longrun' && contains(github.event.head_commit.message, '[long]') && '--minutes=60' || '' }}
+        shell: bash
+        run: node e2e/compare-${{ matrix.tool }}.mjs ${{ matrix.args }} $LONG --out=compare-out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: compare-${{ matrix.tool }}
+          path: compare-out
+
+  # A data folder filled by a real old Electron release, copied by the release build of Tauri.
+  move:
+    needs: build
+    name: move ${{ matrix.version }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [0.5.1, 0.6.1]
+    env:
+      BRIDGECAST_TAURI_BIN: ${{ github.workspace }}\target-release\release\bridgecast-tauri.exe
+      # Where the app finds web-bridge.exe when it is not installed.
+      BRIDGECAST_NATIVE_ROOT: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ matrix.version }}
+          path: old-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+          path: .
+      - run: npm ci
+      - run: npm run build:web-bridge:win
+      - name: Build the old app
+        working-directory: old-app
+        run: |
+          npm ci
+          npm run build
+      - name: A disk too small for the copy
+        run: |
+          "create vdisk file=$env:RUNNER_TEMP\small.vhdx maximum=64 type=expandable", 'attach vdisk',
+            'create partition primary', 'format fs=ntfs quick', 'assign letter=V' |
+            Set-Content -Encoding ascii disk.txt
+          diskpart /s disk.txt
+      - run: node e2e/compare-move.mjs --self-check
+      - run: node e2e/compare-move.mjs --old=old-app --small=V:\ --out=compare-out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: compare-move-${{ matrix.version }}
+          path: compare-out

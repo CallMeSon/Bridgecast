@@ -606,7 +606,8 @@ mod tests {
 
     /// A stand-in for ppt-bridge.exe: PowerShell answering the JSON-line protocol.
     const FAKE: &str = r#"
-$log = $env:FAKE_PPT_LOG
+# Beside the script: each test has its own folder, and tests run side by side.
+$log = Join-Path $PSScriptRoot 'log.txt'
 function Send($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $r = $line | ConvertFrom-Json
@@ -645,8 +646,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let log = dir.join("log.txt");
         let _ = std::fs::remove_file(&log);
         std::fs::write(&log, "").unwrap();
-        // SAFETY: set before the helper starts, in a test that owns the variable.
-        unsafe { std::env::set_var("FAKE_PPT_LOG", &log) };
         let (atx, audio) = channel();
         let atx = Mutex::new(atx);
         let engine = PowerPointEngine::new(EngineOptions {
@@ -768,7 +767,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     #[test]
     fn a_refused_command_comes_back_as_its_message() {
         let r = rig("refuse");
-        let live = r.engine.inner.start().unwrap();
+        // As the app does, open first: the 5 s below must not include starting PowerShell.
+        r.engine.open("warm", "f", HD).unwrap();
+        let live = r.engine.inner.live_now().unwrap();
         let err = live
             .request("bad", json!({}), Duration::from_secs(5))
             .unwrap_err();

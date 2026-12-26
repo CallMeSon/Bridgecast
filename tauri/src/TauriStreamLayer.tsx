@@ -46,6 +46,9 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     else setAgain((n) => n + 1)
   }, [])
 
+  // A stream has given a picture, which may still be held back (see `onPicture`).
+  const arrived = useRef(false)
+
   const hold = (): void => {
     const from = stream.current
     const to = canvas.current
@@ -60,6 +63,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     // Without `src` the request ends; a left one holds one of WebView2's six per host.
     if (!el) {
       stream.current?.removeAttribute('src')
+      arrived.current = false
       setLive(false)
     }
     stream.current = el
@@ -134,16 +138,21 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     if (paused) {
       hold()
       latest.current.onPaused?.()
-    } else if (stale.current) {
-      stale.current = false
-      setAgain((n) => n + 1)
-    } else setStill(false)
+    } else {
+      if (arrived.current) setLive(true)
+      if (stale.current) {
+        stale.current = false
+        setAgain((n) => n + 1)
+      } else setStill(false)
+    }
   }, [paused])
 
   const onPicture = (): void => {
-    setLive(true)
+    arrived.current = true
+    // A layer that starts on HOLD or Freeze (as after a crash) has no held frame: the first one
+    // of a new stream is a loading page or an earlier slide, so the poster stays.
     if (!paused) setStill(false)
-    else if (!still) hold()
+    if (!paused || still) setLive(true)
     ready()
     onFrame?.()
     onFailed?.(false)
@@ -165,6 +174,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
           title={label ?? 'Web deck'}
           onLoad={onPicture}
           style={{
+            visibility: paused && !live ? 'hidden' : undefined,
             position: 'absolute',
             inset: 0,
             border: 'none',
@@ -180,6 +190,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
           src={url}
           alt=""
           draggable={false}
+          style={paused && !live ? { visibility: 'hidden' } : undefined}
           onLoad={onPicture}
           onError={() => {
             setFailed(true)

@@ -14,6 +14,10 @@
 //
 // On Tauri (`node e2e/driver/run-tauri.mjs journey-show`) the PowerPoint export is simulated,
 // so no PowerPoint runs, and the web page matrix is skipped: it needs a real page.
+//
+// e2e/compare-show.mjs sets JOURNEY_FACTS=<file> to record what each step showed, and
+// JOURNEY_FAKE_PPT=1 to simulate the PowerPoint export on Electron too.
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -30,8 +34,13 @@ const REAL_DIR =
   (process.argv.includes('--real-media') ? 'C:/bridgecast-test-media' : null)
 const real = REAL_DIR !== null
 const TAURI = getBackend() === 'tauri'
-// Where an output's deck files come from: Tauri serves the `slide` scheme over http.
+const FACTS = process.env.JOURNEY_FACTS
+const FAKE_PPT = TAURI || process.env.JOURNEY_FAKE_PPT === '1'
+const facts = []
+// Where an output's key visual comes from (Tauri serves the `slide` scheme over http), and its
+// deck files, which the Tauri app reads from the decks folder itself.
 const SLIDE = TAURI ? 'http://slide.localhost/' : 'slide://'
+const DECK_FILES = TAURI ? 'https://bridgecast-slides.example/' : 'slide://'
 const fixtureDir = path.join(root, 'fixtures/journey')
 const media = {
   ppt: real ? path.join(REAL_DIR, 'PPT test.pptx') : path.join(root, 'fixtures/sample-12.pptx'),
@@ -74,6 +83,7 @@ const app = await launchApp({
     PPT_WEB_BACKEND: 'electron',
     PPT_SKIP_HOME: '1',
     PPT_SKIP_TOUR: '1',
+    ...(process.env.JOURNEY_FAKE_PPT === '1' ? { PPT_ENGINE_FAKE: '1' } : {}),
     ELECTRON_RENDERER_URL: ''
   }
 })
@@ -83,7 +93,7 @@ let failed = true
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
-  if (TAURI) {
+  if (FAKE_PPT) {
     await app.setFakePptxImport({
       png: path.join(fixtureDir, 'kv.jpg'),
       msg: 'journey: simulated PowerPoint export'
@@ -96,8 +106,24 @@ try {
   const state = async () => (await session()).state
   const tallyText = async () => (await win.getByTestId('tally').textContent()).trim()
   /** A show key: focus leaves any control first (shortcuts are ignored in inputs/buttons). */
+  let keyAt = 0
   const key = async (k) => {
     await win.evaluate(() => document.activeElement?.blur())
+    if (FACTS) {
+      // Time from the key to the frame that shows the first change of the HDMI page's content.
+      // Some attribute is rewritten all the time, so compare the markup, not just "a mutation
+      // happened".
+      await app.evalInWindow(
+        HDMI_TITLE,
+        `(() => { window.__obs?.disconnect(); window.__first = 0
+          const before = document.body.innerHTML
+          window.__obs = new MutationObserver(() => { if (document.body.innerHTML === before) return
+            window.__obs.disconnect()
+            requestAnimationFrame(() => requestAnimationFrame(() => (window.__first = Date.now()))) })
+          window.__obs.observe(document.body, { subtree: true, childList: true, attributes: true }) })()`
+      )
+      keyAt = Date.now()
+    }
     await win.keyboard.press(k)
   }
 
@@ -272,6 +298,64 @@ try {
    * black) on both.
    */
   async function verifyStep(name, want = {}) {
+    await checkStep(name, want)
+    if (FACTS) await recordFacts(name)
+  }
+
+  /** What the operator and the audience get after a step; written after every step. */
+  async function recordFacts(name) {
+    const changed = keyAt ? await windowJs(HDMI_TITLE, 'window.__first || 0') : 0
+    const keyToPictureMs = changed ? changed - keyAt : null
+    keyAt = 0
+    const s = await state()
+    const hdmi = await windowState(HDMI_TITLE)
+    const omt = (await app.getOmtDebug())?.frames?.targets?.find((t) => t.id === 'omt')?.last
+    const droppedFrames = await windowJs(
+      HDMI_TITLE,
+      `[...document.querySelectorAll('video')].reduce((n, v) => n + v.getVideoPlaybackQuality().droppedVideoFrames, 0)`
+    )
+    // The level moves: take the highest of a second of readings. A video may start silent (the
+    // owner's is for 6 s), so wait up to 8 s for the first sound.
+    let soundLevel = 0
+    let soundState = null
+    const maxReads = real && hdmi?.top?.kind === 'video' && !s.black ? 80 : 10
+    for (let i = 0; i < maxReads && !(i >= 10 && soundLevel > 0); i++) {
+      const m = await win.evaluate(() => {
+        const el = document.querySelector('[data-testid=audio-meter]')
+        return el && { level: Number(el.getAttribute('aria-valuenow')), state: el.dataset.state }
+      })
+      soundLevel = Math.max(soundLevel, m?.level ?? 0)
+      soundState = m?.state === 'live' ? 'live' : (soundState ?? m?.state ?? null)
+      await sleep(100)
+    }
+    const frame = await HDMI.dumpFrame(GRID)
+    facts.push({
+      step: name,
+      index: s.shown?.index ?? null,
+      file: s.shown?.file ?? null,
+      playback: s.shown?.playback ?? null,
+      black: s.black,
+      kv: s.kv,
+      frozen: s.frozen,
+      tally: await tallyText(),
+      hdmiSize: hdmi ? `${hdmi.window.w}x${hdmi.window.h}` : null,
+      topLayer: hdmi?.top?.kind ?? null,
+      pictureSize: hdmi?.geom ? hdmi.geom.nat.join('x') : null,
+      fit: hdmi?.geom?.objectFit ?? null,
+      omtSize: omt ? `${omt.width}x${omt.height}` : null,
+      keyToPictureMs,
+      droppedFrames,
+      soundLevel,
+      soundState,
+      frameHash: frame
+        ? createHash('sha1').update(JSON.stringify(frame.px.map((p) => p.map((c) => c >> 4)))).digest('hex').slice(0, 10)
+        : null,
+      pixels: frame?.px ?? null
+    })
+    fs.writeFileSync(FACTS, JSON.stringify(facts))
+  }
+
+  async function checkStep(name, want = {}) {
     const end = Date.now() + 10_000
     let s = await state()
     while (!matches(s, want)) {
@@ -311,14 +395,14 @@ try {
         // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
         if (vector)
           return (
-            st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+            st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
           )
-        return !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+        return !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
       }
       const sameTop = (h, o) => h.top?.kind === o.top?.kind && h.top?.src === o.top?.src
       // A vector PDF draws a canvas; a page that takes too long falls back to its PNG poster.
       const pdfTop = (st) =>
-        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+        st.top?.kind === 'canvas' || !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
       for (;;) {
         ;[hdmi, omt] = await Promise.all([windowState(HDMI_TITLE), windowState(OMT_TITLE)])
         // Both show the expected layer, and the same one (their renderers may lag differently).
@@ -363,7 +447,7 @@ try {
           [hdmi, omt].every(
             (st) =>
               st.top?.kind === 'canvas' ||
-              !!st.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`)
+              !!st.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`)
           )),
       `${name}: HDMI and OMT show the same layer (${JSON.stringify(hdmi.top)} = ${JSON.stringify(omt.top)})`
     )
@@ -397,7 +481,7 @@ try {
       )
     } else {
       check(
-        hdmi.top?.src?.startsWith(`${SLIDE}${s.shown?.deckId}/`),
+        hdmi.top?.src?.startsWith(`${DECK_FILES}${s.shown?.deckId}/`),
         `${name}: the top layer is the shown slide (${hdmi.top?.src})`
       )
     }
@@ -423,6 +507,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Journey Show')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Journey Show' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
   const eventId = (await session()).eventId
   check(!!eventId, 'journey: the event is open')
   await verifyStep('journey: a new event starts at STANDBY', { standby: true, tally: 'STANDBY' })
@@ -653,6 +739,9 @@ try {
   // Every non-web deck in Fit, Fill and Stretch on every canvas (the default up to the
   // limits), then a web page on every canvas: its viewport, the captured frame sizes and
   // a CSS media query layout that switches at 2000 px.
+  // Skipped when recording facts: it records none, and its 4K and 8K canvases take gigabytes.
+  // (The block is not indented, to keep the diff small.)
+  if (!FACTS) {
   await win.evaluate(() => window.api.setNetworkContentOnly(false))
   const ALL_CANVASES = [
     { width: 1920, height: 1080 },
@@ -758,7 +847,7 @@ try {
       img.src = src
       await img.decode()
       return img.naturalWidth / img.naturalHeight
-    }, `${SLIDE}${deck.id}/${deck.slides[0].file}`)
+    }, `${DECK_FILES}${deck.id}/${deck.slides[0].file}`)
 
   /**
    * Waits until both outputs show `deckId` with the fit applied, and returns their states.
@@ -1101,6 +1190,7 @@ try {
       server.close()
       server.closeAllConnections?.()
     }
+  }
   }
 
   // --- Off air ---

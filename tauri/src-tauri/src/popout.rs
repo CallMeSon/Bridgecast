@@ -5,6 +5,7 @@
 //! document, so the window has no IPC capability (see `capabilities/default.json`).
 
 use crate::hdmi::{HdmiManager, Rect};
+use crate::slideshow::sound::PcmFanout;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -97,7 +98,11 @@ fn placed(app: &AppHandle, features: &NewWindowFeatures, quiet: bool) -> (f64, f
     let h = size.map_or(DEFAULT_H, |s| s.height).max(MIN_H);
     let displays = HdmiManager::real_display_rects(app);
     let want = features.position().map(|p| (p.x, p.y));
-    let (mut x, mut y) = want.unwrap_or((120.0, 120.0));
+    // With no saved position the window is centred on the console's display, so start there.
+    let console = || {
+        crate::screen::window("main").map(|m| (f64::from(m.x) / m.scale, f64::from(m.y) / m.scale))
+    };
+    let (mut x, mut y) = want.or_else(console).unwrap_or((120.0, 120.0));
     if let Some(primary) = displays.first() {
         let areas: Vec<Value> = displays.iter().map(|d| d.to_value()).collect();
         let boxed = json!({ "x": x, "y": y, "width": w, "height": h });
@@ -133,6 +138,7 @@ pub fn on_new_window(
             return NewWindowResponse::Deny;
         }
         let (x, y, w, h) = placed(&app, &features, quiet);
+        let unplaced = features.position().is_none();
         // The operator page names the window (`?id=`) so it can close it again, see `popout_closed`.
         let id = url
             .query_pairs()
@@ -157,8 +163,11 @@ pub fn on_new_window(
         builder = builder.position(x, y);
         if quiet {
             builder = builder.focusable(false).visible(false);
+        } else if unplaced {
+            // Electron centres it; this centres the whole window on the display of `x`, `y`.
+            builder = builder.center();
         }
-        match builder.build() {
+        match crate::window_setup::building(|| builder.build()) {
             Ok(window) => {
                 if quiet
                     && crate::park::show_off_screen(&window, tauri::LogicalPosition::new(x, y))
@@ -167,6 +176,8 @@ pub fn on_new_window(
                     return NewWindowResponse::Deny;
                 }
                 close_through_page(&window);
+                #[cfg(windows)]
+                crate::renderer_watch::watch(&window, || {});
                 follow_operator_colour(&app, &window);
                 #[cfg(windows)]
                 if quiet && let Ok(h) = window.hwnd() {
@@ -179,10 +190,11 @@ pub fn on_new_window(
     }
 }
 
-/// The OS closes a pop-out (its X): the opener only learns of it (`window.closed`, which dockview
-/// polls to dock the panel back) when the page closes itself, so ask the page to do that and
-/// destroy the window a moment later.
-fn close_through_page(window: &tauri::WebviewWindow) {
+/// The OS closes the console or a pop-out (its X): WebView2 runs the page's unload handlers
+/// reliably only when the page closes itself, so ask it to and destroy the window a moment later.
+/// The handlers save a layout changed a moment ago, and tell dockview (which polls
+/// `window.closed`) to dock a pop-out's panel back.
+pub(crate) fn close_through_page(window: &tauri::WebviewWindow) {
     let asked = Arc::new(AtomicBool::new(false));
     let win = window.clone();
     window.on_window_event(move |event| {
@@ -191,11 +203,20 @@ fn close_through_page(window: &tauri::WebviewWindow) {
                 return;
             }
             api.prevent_close();
-            let _ = win.eval("window.close()");
+            // Gone for the operator at once, as in Electron.
+            let _ = win.hide();
             let win = win.clone();
             std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(300));
-                let _ = win.destroy();
+                // A sound block on its way as the page unloads fails its fetch and the page logs
+                // "data not found": stop this window's sound and let that block arrive first.
+                if win
+                    .try_state::<Arc<PcmFanout>>()
+                    .is_some_and(|f| f.remove(win.label()))
+                {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let _ = win.eval("window.close()");
+                crate::window_setup::destroy_later(win);
             });
         }
     });
@@ -211,7 +232,9 @@ pub fn closed(app: &AppHandle, id: &str) {
     if is_id(id)
         && let Some(win) = app.get_webview_window(&format!("popout-{id}"))
     {
-        let _ = win.destroy();
+        // Gone for the operator at once. This often arrives while the next pop-out is opening.
+        let _ = win.hide();
+        crate::window_setup::destroy_later(win);
     }
 }
 
@@ -219,7 +242,7 @@ pub fn closed(app: &AppHandle, id: &str) {
 pub fn close_all(app: &AppHandle) {
     for (label, win) in app.webview_windows() {
         if label.starts_with("popout-") {
-            let _ = win.destroy();
+            crate::window_setup::destroy_when_built(win);
         }
     }
 }

@@ -6,8 +6,10 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, Runtime, WebviewWindowBuilder};
+use tauri::{Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 /// WebView2 takes one argument list per profile, so every window gets this one. It replaces wry's
 /// own list, repeated here (the first two entries), and adds what keeps a minimised or covered
@@ -31,18 +33,89 @@ pub fn set_data_root(data_root: &Path) {
     let _ = PROFILE.set(data_root.join("webview2"));
 }
 
+fn browser_args() -> String {
+    // WebView2 ignores its own override variable in an elevated process, as on GitHub's runners,
+    // and the test build's debug port comes in through it.
+    #[cfg(feature = "e2e")]
+    if let Ok(extra) = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") {
+        return format!("{BROWSER_ARGS} {extra}");
+    }
+    BROWSER_ARGS.to_string()
+}
+
 pub fn set_up<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let builder = builder
-        .additional_browser_args(BROWSER_ARGS)
+        .additional_browser_args(&browser_args())
         .browser_accelerator_keys(false)
+        // Tauri's own drop handler replaces WebView2's: with it no HTML5 drag works and no file
+        // can be dropped.
+        .disable_drag_drop_handler()
         .on_navigation(|url| url.scheme() == "about" || crate::popout::is_app_origin(url))
         .on_new_window(|_, _| NewWindowResponse::Deny);
     match PROFILE.get() {
         Some(dir) => builder.data_directory(dir.clone()),
         None => builder,
     }
+}
+
+/// Windows being built right now.
+static BUILDING: AtomicUsize = AtomicUsize::new(0);
+
+/// Runs a window build, so that [`destroy_later`] waits for it.
+pub fn building<T>(build: impl FnOnce() -> T) -> T {
+    BUILDING.fetch_add(1, Ordering::SeqCst);
+    let built = build();
+    BUILDING.fetch_sub(1, Ordering::SeqCst);
+    built
+}
+
+/// Destroys a window, never while another is being built: the runtime holds its WebView2 lock
+/// through a build, WebView2 handles window messages meanwhile, and a window destroyed then takes
+/// the same lock, which freezes the app for good (tauri-runtime-wry 2.14.0). Every window goes
+/// through here. It leaves the screen at once; its label stays taken until the destroy runs.
+pub fn destroy_when_built<R: Runtime>(window: WebviewWindow<R>) {
+    let _ = window.hide();
+    let app = window.app_handle().clone();
+    // Asked on the main thread, so no build there can start between the question and the destroy.
+    let _ = app.run_on_main_thread(move || {
+        if BUILDING.load(Ordering::SeqCst) == 0 {
+            let _ = window.destroy();
+            return;
+        }
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            destroy_when_built(window);
+        });
+    });
+}
+
+/// [`destroy_when_built`] a moment from now, for a close that may come with a `window.open`.
+pub fn destroy_later<R: Runtime>(window: WebviewWindow<R>) {
+    std::thread::spawn(move || {
+        // Long enough for the `window.open` to have started building.
+        std::thread::sleep(Duration::from_millis(300));
+        destroy_when_built(window);
+    });
+}
+
+/// What a window that shows the deck files is built on; [`open_page`] then takes it to its page.
+pub fn blank() -> WebviewUrl {
+    WebviewUrl::External("about:blank".parse().expect("about:blank"))
+}
+
+/// Builds a window made on [`blank`] and takes it to `page` of the app. The folder mapping
+/// (`slide_folder.rs`) is queued while the window is built, so it is set before this navigation.
+/// A window built on its page can load it first, and a mapping set later does not reach it.
+pub fn open_page<R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'_, R, M>,
+    page: &str,
+) -> tauri::Result<WebviewWindow<R>> {
+    let window = building(|| builder.build())?;
+    let url = format!("{}/{page}", crate::permissions::app_origin());
+    window.navigate(url.parse().expect("app page"))?;
+    Ok(window)
 }
 
 #[cfg(test)]

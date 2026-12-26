@@ -51,7 +51,9 @@ function createOmtWindow(
           sandbox: false,
           offscreen: { deviceScaleFactor: 1 },
           backgroundThrottling: false,
-          spellcheck: false
+          spellcheck: false,
+          // Never zoomed with the console.
+          zoomMode: 'isolated'
         }
       },
       () => screen.getAllDisplays().map((d) => d.bounds)

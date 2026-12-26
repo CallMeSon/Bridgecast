@@ -1,6 +1,7 @@
 // Same legacy build and bundled worker as the importer (see ../import/pdf.ts).
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import { SLIDE_IN_PARTS } from '../../../shared/ipc'
 import type { DeckFit } from '../../../shared/canvas'
 import type { Zoom } from '../../../shared/zoom'
 import { pdfRenderSize, pdfZoomPlan } from '../pdf-render'
@@ -16,7 +17,9 @@ const KEEP_DECODED = 2
 export interface PdfEntry {
   url: string
   refs: number
-  task: pdfjs.PDFDocumentLoadingTask
+  /** Stops the read when the last layer goes away. */
+  stop: AbortController
+  task: Promise<pdfjs.PDFDocumentLoadingTask>
   doc: Promise<pdfjs.PDFDocumentProxy>
   /** Rendered pages by `page:width x height`, oldest first. */
   pages: Map<string, PageJob>
@@ -37,17 +40,75 @@ interface PageJob {
 
 const entries = new Map<string, PdfEntry>()
 
+/**
+ * Gives pdf.js the file in the 2 MB answers of the Tauri slide handler: what the page on air needs at
+ * once, the rest in the background.
+ */
+async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFDataRangeTransport> {
+  const PART = 2 * 1024 * 1024
+  const ask = async (init: RequestInit): Promise<Response> => {
+    const res = await fetch(url, { ...init, signal })
+    if (!res.ok) throw new Error(`The PDF could not be read (${res.status})`)
+    return res
+  }
+  // Every ask has an end: the mapped decks folder answers an open one with the whole file.
+  const get = (from: number, end = Infinity): Promise<Response> =>
+    ask({ headers: { Range: `bytes=${from}-${Math.min(end, from + PART - 1)}` } })
+  const read = async (from: number, end?: number): Promise<Uint8Array> =>
+    new Uint8Array(await (await get(from, end)).arrayBuffer())
+  const head = await get(0)
+  const first = new Uint8Array(await head.arrayBuffer())
+  // The mapped folder does not show the page Content-Range, so there the size takes a HEAD.
+  const total = Number(
+    head.headers.get('Content-Range')?.split('/')[1] ??
+      (await ask({ method: 'HEAD' })).headers.get('Content-Length')
+  )
+  const source = new pdfjs.PDFDataRangeTransport(total, first)
+  const readNeeded = async (begin: number, end: number): Promise<void> => {
+    const part = new Uint8Array(end - begin)
+    for (let at = 0; at < part.length;) {
+      const bytes = await read(begin + at, end - 1)
+      part.set(bytes, at)
+      at += bytes.length
+    }
+    source.onDataRange(begin, part)
+  }
+  const readRest = async (at: number): Promise<void> => {
+    while (at < total) {
+      const bytes = await read(at)
+      at += bytes.length
+      source.onDataProgressiveRead(bytes)
+    }
+    source.onDataProgressiveDone()
+  }
+  // A page that misses a part stays on its PNG; the others are drawn.
+  const lost = (e: unknown): void => {
+    if (!signal.aborted) console.error(`[pdf] a part of ${url} could not be read:`, e)
+  }
+  source.requestDataRange = (begin, end) => void readNeeded(begin, end).catch(lost)
+  void readRest(first.length).catch(lost)
+  return source
+}
+
 /** One loaded document per URL (deck); every `acquirePdf` needs a matching `releasePdf`. */
 export function acquirePdf(url: string): PdfEntry {
   let e = entries.get(url)
   if (!e) {
-    // pdf.js draws on software canvases unless asked: an image-heavy page takes about 5x longer.
-    const task = pdfjs.getDocument({ url, enableHWA: true })
+    const stop = new AbortController()
+    const open = (
+      source: { url: string } | { range: pdfjs.PDFDataRangeTransport }
+    ): pdfjs.PDFDocumentLoadingTask =>
+      // pdf.js draws on software canvases unless asked: an image-heavy page takes about 5x longer.
+      pdfjs.getDocument({ ...source, enableHWA: true })
+    const task = SLIDE_IN_PARTS
+      ? readInParts(url, stop.signal).then((range) => open({ range }))
+      : Promise.resolve(open({ url }))
     e = {
       url,
       refs: 0,
+      stop,
       task,
-      doc: task.promise,
+      doc: task.then((t) => t.promise),
       pages: new Map(),
       renders: new Set(),
       decoded: [],
@@ -70,7 +131,8 @@ export function releasePdf(e: PdfEntry): void {
   e.renders.clear()
   for (const p of e.pages.values()) void p.canvas.then(freePdfCanvas, () => undefined)
   e.pages.clear()
-  void e.task.destroy().catch(() => undefined)
+  e.stop.abort()
+  void e.task.then((t) => t.destroy()).catch(() => undefined)
 }
 
 /**

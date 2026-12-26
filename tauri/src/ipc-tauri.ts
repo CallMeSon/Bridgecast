@@ -7,8 +7,24 @@ const SLIDE_ORIGIN =
     ? 'http://slide.localhost'
     : 'slide://localhost'
 
+export const SLIDE_IN_PARTS = true
+
+// Deck files come from the decks folder itself (`slide_folder.rs`), once this window has read the
+// check file from it. A window that cannot keeps `slide://`.
+const FOLDER = 'https://bridgecast-slides.example'
+const DECK_ORIGIN =
+  SLIDE_ORIGIN === 'http://slide.localhost'
+    ? await fetch(`${FOLDER}/folder-check.txt`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(1000)
+      }).then(
+        (r) => (r.ok ? FOLDER : SLIDE_ORIGIN),
+        () => SLIDE_ORIGIN
+      )
+    : SLIDE_ORIGIN
+
 export function slideUrl(deckId: string, file: string): string {
-  return `${SLIDE_ORIGIN}/${deckId}/${file}`
+  return `${DECK_ORIGIN}/${deckId}/${file}`
 }
 
 export function thumbUrl(deckId: string, file: string): string {

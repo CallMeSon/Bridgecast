@@ -30,7 +30,6 @@ interface Props {
   reduceMotion: boolean
   onReduceMotion(on: boolean): void
   audio: AudioSettings | null
-  onAudioSaved(a: AudioSettings): void
   /** Settings > About: shows the first-run tour again. */
   onReplayTour(): void
   /** Only given on Linux (LibreOffice engine). */
@@ -193,7 +192,7 @@ export function SettingsDialog(p: Props): React.JSX.Element {
             <WebChromeSection />
           </div>
           <div className="flex min-w-0 flex-col gap-5">
-            <SoundSection audio={p.audio} onSaved={p.onAudioSaved} />
+            <SoundSection audio={p.audio} />
             {p.importFormat && (
               <>
                 <hr className="m-0 border-0 border-t border-secondary" />

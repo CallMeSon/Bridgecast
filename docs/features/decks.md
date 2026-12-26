@@ -29,6 +29,7 @@
   - AC-022.20 Given a deck imported with a non-fatal warning (for example missing fonts from LibreOffice), a quiet inline notice (warning icon, short text with the missing fonts and full install advice as tooltip/description, and a close X button naming the deck) appears directly under that deck's name and details inside its row or card with no extra row below the list and no pill, badge or popover; it survives view and event switches until closed (closing never takes the deck live and moves focus to the deck row), and it does not return after an app restart even when never closed. [auto: smoke › "import warnings do not return after an app restart, even when never closed"]
 - Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/shared/fonts.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/file-drop.ts, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
 - Tests:
+  - e2e/tauri-live.mjs › "an older deck list does not hide a newer import"
   - src/main/import-queue.test.ts
   - src/renderer/src/components/file-drop.test.ts
   - src/main/import/pptx.test.ts
@@ -70,11 +71,13 @@
   - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.13 (Windows) Given the slide show changes several times quickly and then stops, then every output ends on the last picture and keeps it; in the Rust app the output window has it within 200 ms of the last change. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
   - src/main/slideshow/walk.test.ts
   - src/main/slideshow/powerpoint-engine.test.ts
+  - tauri/src-tauri/src/slideshow/frames.rs
   - e2e/native.mjs › "the native deck chip says Native · Ready"
   - e2e/native.mjs › "take puts the native deck live"
   - e2e/native.mjs › "the 4th Next moves to slide 2 (new take)"
@@ -152,6 +155,8 @@
   - src/renderer/src/pdf-render.test.ts
   - src/renderer/src/components/pdf-page.test.ts
   - src/renderer/src/components/pdf-doc.test.ts
+  - src/renderer/src/components/pdf-read.test.ts
+  - tauri/src-tauri/src/protocol.rs
   - e2e/native.mjs › "a vector deck renders a <canvas> layer on the output"
   - e2e/native.mjs › "a broken source.pdf shows the slide PNG (not black)"
   - e2e/native.mjs › "broken PDF page with broken poster keeps the previous picture (no black frame)"
@@ -261,7 +266,7 @@
 - Status: active
 - Area: operator / Decks panel
 - Acceptance:
-  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists Rename…, Move up, Move down, Add section above, Sound…, Display mode and Remove deck…; every non-web deck also gets Playback (its valid modes), and a PowerPoint deck gets Edit in PowerPoint and Revert to imported file (disabled until the deck is edited). [auto: smoke › "deck menu has an accessible name"]
+  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists, in order: for a web deck Prepare…, Edit URL and Reload; Rename…, Sound…, Add section above; one "Move" row with the buttons Move up and Move down; for a PowerPoint deck Edit in PowerPoint and Revert to imported file (disabled until the deck is edited); for every deck but a web deck one "Display mode" row (Fit, Fill, Stretch); then how it plays: a "Still images" switch when the deck can be Vector or Still images, one "Playback" row (Native, Vector, Still) when it has three modes, nothing when Still images is all it can do; and Remove deck… last. [auto: smoke › "deck menu has an accessible name"]
   - AC-038.2 Given the first deck, Move up is disabled in its menu (still focusable so its state is readable). [auto: smoke › "Move up is disabled on the first deck"]
   - AC-038.3 Given a menu Move down, the deck moves one place and focus stays on the moved deck. [auto: smoke › "menu move keeps focus on the moved deck"]
   - AC-038.4 Given focus on a deck, Alt+ArrowDown moves it one place down, keeps focus, and never acts as Next or Prev. [auto: smoke › "Alt+ArrowDown reorders the focused deck"]
@@ -275,11 +280,18 @@
   - AC-038.12 Given a name over 120 characters, it is refused with "Deck name is too long. Use 120 characters or fewer."; control characters are refused with "Deck name contains unsupported characters. Retype the name." [none]
   - AC-038.13 Given the deck menu, Rename… opens the same rename row, and a saved rename changes only the name (slides untouched). [auto: smoke › "rename from the deck menu saves the new name, slides untouched"]
   - AC-038.14 Given a drag reorder of decks, the output and the slide position do not change. [auto: smoke › "reordering decks does not change the output or position"]
+  - AC-038.15 Given the deck menu, ↑ and ↓ step through its rows and ← and → through the choices inside a row; moving chooses nothing and leaves the output as it is; Enter or Space chooses, closes the menu and returns focus to the deck. [auto: native › "left and right alone change nothing, also on the output"]
+  - AC-038.16 Given the last deck, Move down is disabled in its menu (still focusable so its state is readable). [auto: native › "Move down is disabled on the last deck"]
+  - AC-038.17 Given a PDF deck, the menu's "Still images" switch turns Still images on and off (off is Vector). [auto: native › "the Still images switch works both ways"]
 - Code: src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/deck-row.ts, src/renderer/src/components/StatusTag.tsx
 - Tests:
+  - e2e/native.mjs › "a key pressed as the menu opens is not undone"
+  - e2e/native.mjs › "the first item has the focus before the next frame"
   - src/renderer/src/components/deck-row.test.ts
   - e2e/smoke.mjs › "Alt+ArrowDown reorders the focused deck"
   - e2e/smoke.mjs › "F2 opens rename, Escape cancels it"
   - e2e/smoke.mjs › "an empty name is refused with a message"
 - Manual: docs/test-checklist.md › "Library dan event"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-24 (owner): the deck menu is shorter: Sound… moves up, Move up and Move down share one row, Display mode and Playback are one row each (a switch for Vector or Still images), and their group headings are gone
