@@ -177,6 +177,7 @@ try {
       screen.availHeight
     ])
     const page = await popoutWithoutPosition()
+    // Electron's page reports the window, Tauri's its own area below the title bar: 20 px of slack.
     const [x, y, w, h] = await page.evaluate(() => [screenX, screenY, outerWidth, outerHeight])
     const off = [x + w / 2 - (area[0] + area[2] / 2), y + h / 2 - (area[1] + area[3] / 2)]
     check(

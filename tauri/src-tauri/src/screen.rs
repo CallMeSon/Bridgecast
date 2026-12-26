@@ -50,12 +50,6 @@ pub fn window(label: &str) -> Option<WindowRect> {
     win::rect(hwnd)
 }
 
-/// The work area (without the taskbar) of the display a remembered window is on, in DIP.
-pub fn work_area(label: &str) -> Option<(f64, f64, f64, f64)> {
-    let hwnd = *HANDLES.lock().ok()?.get(label)?;
-    win::work_area(hwnd)
-}
-
 /// Every monitor, in the order Windows lists them (the order Tauri uses).
 pub fn monitors() -> Vec<Monitor> {
     win::monitors()
@@ -83,8 +77,7 @@ mod win {
     };
     use windows::Win32::Foundation::{HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{
-        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-        MONITORINFOEXW, MonitorFromWindow,
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
     };
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
@@ -226,28 +219,6 @@ mod win {
         Some(out)
     }
 
-    pub fn work_area(hwnd: isize) -> Option<(f64, f64, f64, f64)> {
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        let (mut dpi, mut dpi_y) = (96, 96);
-        // SAFETY: a stale handle gives the nearest display, and `info` has its size set.
-        unsafe {
-            let monitor = MonitorFromWindow(HWND(hwnd as *mut _), MONITOR_DEFAULTTONEAREST);
-            GetMonitorInfoW(monitor, &mut info).ok().ok()?;
-            let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
-        }
-        let scale = f64::from(dpi) / 96.0;
-        let r = info.rcWork;
-        Some((
-            (f64::from(r.left) / scale).round(),
-            (f64::from(r.top) / scale).round(),
-            (f64::from(r.right - r.left) / scale).round(),
-            (f64::from(r.bottom - r.top) / scale).round(),
-        ))
-    }
-
     pub fn rect(hwnd: isize) -> Option<WindowRect> {
         let handle = HWND(hwnd as *mut _);
         let (mut outer, mut inner) = (RECT::default(), RECT::default());
@@ -287,10 +258,6 @@ mod win {
     }
 
     pub fn rect(_hwnd: isize) -> Option<WindowRect> {
-        None
-    }
-
-    pub fn work_area(_hwnd: isize) -> Option<(f64, f64, f64, f64)> {
         None
     }
 }
