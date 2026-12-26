@@ -688,6 +688,7 @@ pub fn write_value(w: &mut Writer, v: &Value, schema: &Schema) -> Result<(), Str
             }
         }
         Schema::Obj(fields) => {
+            // Added by hand to rust-anything's file: a marker is no object, JSON carries it instead.
             if marker(v, "$undefined").is_some()
                 || marker(v, "$num").is_some()
                 || marker(v, "$utf16").is_some()

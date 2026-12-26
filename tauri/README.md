@@ -18,6 +18,10 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   every git worktree, so worktrees reuse compiled dependencies. Cargo finds this file from the
   current folder upwards: run `cargo` from inside `tauri/`, or set `CARGO_TARGET_DIR`.
 - `crates/program-rs/`: Rust port of `src/shared/program.ts` (made and gated with rust-anything).
+- `crates/js-support/`: `js.rs`, `utf16.rs` and `wire.rs`, once for every port. After
+  `rust-anything bridge` or `refresh`, delete those three files from the port's `src/`, put
+  `pub use js_support::{js, utf16, wire};` in place of their `pub mod` lines in its `lib.rs`, and
+  add `js-support = { path = "../js-support" }` to its `Cargo.toml`.
 - `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
   with byte ranges; `slide_folder.rs` maps the decks folder into the app's windows so that they
   read slides, videos and PDFs straight from disk, which is far faster; a window that cannot read
