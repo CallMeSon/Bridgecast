@@ -8,16 +8,20 @@
 // writes a 30 s main-process CPU profile after each idle measurement.
 // Renderer MB here grows with every take: Playwright enables the DevTools Network domain, so Blink
 // keeps response bodies. It is not an app leak (docs/superpowers/notes/2026-11-29-performance-pass.md).
+// On Tauri (`node e2e/driver/run-tauri.mjs soak`) the counters come from each page's CDP session,
+// the memory of the whole process tree is printed before and after, and the parts that read
+// Electron's main process (deck.json reads, per-process tables, idle) are not run.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const TAURI = getBackend() === 'tauri'
 const MINUTES = Number(process.env.SOAK_MINUTES ?? 0)
 const IDLE_S = Number(process.env.SOAK_IDLE ?? 0)
 const TAKES = 100
@@ -50,7 +54,7 @@ for (const c of clips) {
   check(r.status === 0, `ffmpeg made ${path.basename(c)} ${r.stderr ?? ''}`)
 }
 
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: tmp('soak-user-'),
     PPT_OUTPUT_DUMP: tmp('soak-dump-'),
@@ -67,8 +71,42 @@ await installConsoleGuard(app)
 const errors = []
 
 /** Per-process memory/CPU and per-window DOM counters; `gc` collects garbage first. */
-const sample = (gc = true) =>
-  app.evaluate(async ({ app: a, webContents }, doGc) => {
+const sample = (gc = true) => (TAURI ? samplePages(gc) : sampleElectron(gc))
+
+/** The DOM counters of every page, through its own CDP session. */
+const sessions = new Map()
+async function samplePages(gc) {
+  const wins = []
+  for (const page of app.windows()) {
+    let cdp = sessions.get(page)
+    if (!cdp) sessions.set(page, (cdp = await page.context().newCDPSession(page)))
+    if (gc) {
+      await cdp.send('HeapProfiler.collectGarbage')
+      await cdp.send('HeapProfiler.collectGarbage')
+    }
+    const dom = await cdp.send('Memory.getDOMCounters')
+    const heap = await cdp.send('Runtime.getHeapUsage')
+    wins.push({
+      name: page.url().replace(/^https?:\/\/[^/]+\//, ''),
+      id: wins.length,
+      nodes: dom.nodes,
+      listeners: dom.jsEventListeners,
+      heapMb: heap.usedSize / 1048576
+    })
+  }
+  return { wins, procs: [] }
+}
+
+/** Private MB of the Tauri app and every process under it (WebView2 included). */
+function treeMb() {
+  const ps = `$all = Get-CimInstance Win32_Process; $ids = @($all | ? Name -eq 'bridgecast-tauri.exe' | % ProcessId)
+for ($i = 0; $i -lt $ids.Count; $i++) { $ids += @($all | ? { $_.ParentProcessId -eq $ids[$i] -and $ids -notcontains $_.ProcessId } | % ProcessId) }
+[int](($all | ? { $ids -contains $_.ProcessId } | Measure-Object PrivatePageCount -Sum).Sum / 1MB)`
+  return spawnSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8' }).stdout.trim()
+}
+
+const sampleElectron = (gc) =>
+  app.raw.evaluate(async ({ app: a, webContents }, doGc) => {
     const procs = a.getAppMetrics()
     const wins = []
     for (const wc of webContents.getAllWebContents()) {
@@ -115,14 +153,9 @@ try {
   await win.waitForSelector('.app')
 
   // HDMI on a simulated second display, then OMT + NDI (offscreen window).
-  const p = await app.evaluate(({ screen }) => {
-    const d = screen.getPrimaryDisplay()
-    return { id: d.id, label: d.label, bounds: d.bounds }
-  })
+  const p = (await app.getDisplays()).primaryDisplay
   const b = p.bounds
-  await app.evaluate(
-    (_e, l) => globalThis.__pptHdmiFakeDisplays(l),
-    [
+  await app.setFakeDisplays([
       {
         id: p.id,
         label: p.label || 'Display 1',
@@ -139,8 +172,7 @@ try {
         primary: false,
         bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
       }
-    ]
-  )
+  ])
   await win.click('.newbtn')
   await win.fill('[data-testid=new-event-name]', 'Soak')
   await win.press('[data-testid=new-event-name]', 'Enter')
@@ -182,17 +214,16 @@ try {
   }
   /** Every window that shows video must be playing one now, or the takes prove nothing. */
   const checkPlaying = async () => {
-    const playing = await app.evaluate(async ({ webContents }) => {
-      const out = []
-      for (const wc of webContents.getAllWebContents()) {
-        out.push(
-          await wc.executeJavaScript(
-            `[...document.querySelectorAll('.output-layer video, .pgm-layer video')].some((v) => v.currentTime > 0)`
-          )
-        )
-      }
-      return out
-    })
+    const js = `[...document.querySelectorAll('.output-layer video, .pgm-layer video')].some((v) => v.currentTime > 0)`
+    const playing = TAURI
+      ? await Promise.all(app.windows().map((page) => page.evaluate(js)))
+      : await app.raw.evaluate(async ({ webContents }, code) => {
+          const out = []
+          for (const wc of webContents.getAllWebContents()) {
+            out.push(await wc.executeJavaScript(code))
+          }
+          return out
+        }, js)
     check(
       playing.length >= 3 && playing.every(Boolean),
       `video plays in all ${playing.length} windows`
@@ -206,7 +237,8 @@ try {
   async function checkProgramCost() {
     await deck('sample').click()
     await sleep(1000)
-    const reads = () => app.evaluate(() => globalThis.__pptLibrary.deckReads)
+    // The read counter lives in Electron's main process.
+    const reads = () => (TAURI ? 0 : app.raw.evaluate(() => globalThis.__pptLibrary.deckReads))
     const measure = async (name, n, act) => {
       await win.evaluate(() => (window.__pptRenders = {}))
       const r0 = await reads()
@@ -217,7 +249,8 @@ try {
       await sleep(500)
       const renders = await win.evaluate(() => window.__pptRenders)
       const r = (await reads()) - r0
-      console.log(`  ${n} ${name}: renders ${JSON.stringify(renders)}, deck.json reads ${r}`)
+      console.log(`  ${n} ${name}: renders ${JSON.stringify(renders)}`)
+      if (!TAURI) console.log(`    deck.json reads ${r}`)
       return { renders, reads: r }
     }
     const button = (label) => win.getByRole('button', { name: label, exact: true })
@@ -240,7 +273,11 @@ try {
     for (const part of ['library', 'strip', 'next']) {
       check((zoom.renders[part] ?? 0) <= 3, `${part} does not re-render for zoom`)
     }
-    check(zoom.reads + pan.reads + next.reads === 0, 'Program changes read no deck.json from disk')
+    if (!TAURI)
+      check(
+        zoom.reads + pan.reads + next.reads === 0,
+        'Program changes read no deck.json from disk'
+      )
   }
 
   /** CPU per process over IDLE_S with a static slide on air; counts of what main keeps alive. */
@@ -266,7 +303,7 @@ try {
         `  ${w.name} #${w.id}: nodes ${w.nodes}, listeners ${w.listeners}, JS heap ${w.heapMb.toFixed(1)} MB, embedder ${w.embedderMb.toFixed(1)} MB, backing ${w.backingMb.toFixed(1)} MB, private ${gc.procs.find((x) => x.pid === w.pid)?.mb.toFixed(0)} MB`
       )
     }
-    const main = await app.evaluate(() => {
+    const main = await app.raw.evaluate(() => {
       const count = {}
       for (const r of process.getActiveResourcesInfo()) count[r] = (count[r] ?? 0) + 1
       const mb = (n) => Math.round(n / 1048576)
@@ -281,7 +318,7 @@ try {
       `  main: heap ${main.heapMb} MB, external ${main.externalMb} MB, resources ${JSON.stringify(main.count)}`
     )
     if (!process.env.SOAK_PROFILE) return
-    const profile = await app.evaluate(async () => {
+    const profile = await app.raw.evaluate(async () => {
       const { Session } = process.getBuiltinModule('node:inspector')
       const session = new Session()
       session.connect()
@@ -300,7 +337,9 @@ try {
     )
   }
 
-  if (IDLE_S && !MINUTES) {
+  if (TAURI && (IDLE_S || MINUTES)) {
+    check(false, 'idle and long soak modes read Electron process metrics: not on Tauri')
+  } else if (IDLE_S && !MINUTES) {
     await idle('static')
   } else if (!MINUTES) {
     await checkProgramCost()
@@ -308,10 +347,12 @@ try {
     await checkPlaying()
     await sleep(1000)
     const before = await sample()
+    const mb0 = TAURI ? treeMb() : null
     for (let i = 0; i < TAKES; i++) await take()
     await checkPlaying()
     await sleep(1000)
     const after = await sample()
+    if (TAURI) console.log(`private MB of the whole process tree: ${mb0} -> ${treeMb()}`)
     check(before.wins.length >= 3, 'operator, HDMI and offscreen windows are measured')
     console.log(`\nper ${TAKES} video takes (after forced GC):`)
     for (const proc of after.procs) {

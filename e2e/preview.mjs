@@ -217,7 +217,10 @@ try {
     'a fresh start has Live selected'
   )
 
+  const { take } = await program()
   await deckRow('Alpha').click()
+  // The click reaches the app in its own time: a goto that got there first would be undone by it.
+  await waitProgram((s) => s.take > take, 'the click puts Alpha on air')
   await dispatch({ type: 'goto', index: 1 })
   let st = await waitProgram((s) => s.shown?.index === 1, 'Alpha slide 2 is on air')
   const take0 = st.take

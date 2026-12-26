@@ -4,6 +4,7 @@ import {
   DEFAULT_DECK_AUDIO,
   MASTER_VOLUME_MAX,
   boostBlocked,
+  boostOnly,
   deckVolumeMax,
   effectiveGain,
   pptLevelControl,
@@ -21,6 +22,12 @@ describe('boostBlocked', () => {
     expect(boostBlocked('pipe')).toBe(false)
     expect(boostBlocked('monitor')).toBe(false)
     expect(boostBlocked('none')).toBe(false)
+  })
+})
+
+describe('boostOnly', () => {
+  it('adds only the part above 100% to a copy that already carries the level', () => {
+    expect([0, 0.1, 1, 4].map(boostOnly)).toEqual([0, 1, 1, 4])
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "name": "bridgecast-tauri",
-  "version": "0.1.0",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
   "description": "Bridgecast on Tauri 2 with a Rust core, reusing the React renderer (migration in progress)",

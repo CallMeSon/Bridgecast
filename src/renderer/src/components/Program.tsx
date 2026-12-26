@@ -15,10 +15,12 @@ import { claimKeys, useWebInteract, type WebInteractHandlers } from '../use-web-
 import { AlertTriangle, CursorClick01 } from './icons'
 import type { LiveDeckTarget } from './live-deck-sound'
 import { MediaBar } from './MediaBar'
-import { audienceNote, standbyCard } from './program-copy'
+import { audienceNote, PICTURE_LATE_MS, standbyCard, takenPictures } from './program-copy'
 import { EndCard } from './Slide'
 import { SlideLayers, type StreamOptions } from './SlideLayers'
 import { TransportBar } from './TransportBar'
+import { useWarmSlides } from '../warm'
+import { useOutputsBehind } from '../on-screen'
 import { headerPress, headerPressStart } from './ui-v2/bridgecast/header-press'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
@@ -109,6 +111,24 @@ export function Program({
   const t = tally(state)
   const shown = state.shown
   const media = outputSource(state, posterVersion)
+  useWarmSlides(state, (id) => (id === shown?.deckId ? posterVersion : 0))
+  // The label follows the picture: which still is on this monitor, against the one taken.
+  const wanted = takenPictures(media)
+  const wantedKey = wanted[0] ?? null
+  const [seen, setSeen] = useState<string | null>(null)
+  const outputsLate = useOutputsBehind(wanted)
+  const pending =
+    t === 'live' && wantedKey !== null && (!wanted.includes(seen ?? '') || outputsLate)
+  // The slide the audience was last known to see (null: a stream, or nothing yet).
+  const [aired, setAired] = useState<number | null>(null)
+  const onAir = wantedKey === null ? null : (shown?.index ?? 0)
+  if (t === 'live' && !pending && aired !== onAir) setAired(onAir)
+  const [late, setLate] = useState<string | null>(null)
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setLate(wantedKey), PICTURE_LATE_MS)
+    return () => clearTimeout(timer)
+  }, [pending, wantedKey])
   const liveWeb = shown?.web?.deckId ?? null
   // Only the live slide zooms; the KV and STANDBY stay whole (and the controls rest).
   const zoomOn = zoomApplies(state)
@@ -271,6 +291,9 @@ export function Program({
                       stream={stream}
                       zoom={zoomOn ? state.zoom : undefined}
                       onLoadError={setSlideError}
+                      onShown={(_key, m) => {
+                        if (m && wanted.includes(m.url)) setSeen(m.url)
+                      }}
                       fallback={<EndCard title={standby.title} sub={standby.sub} />}
                       imgAttrs={(_key, url) => ({
                         alt:
@@ -374,11 +397,20 @@ export function Program({
         className={cx(
           'pgm-meta flex flex-none items-center gap-3 text-xs whitespace-nowrap text-tertiary tabular-nums',
           compact ? 'px-3 pt-2' : 'px-4 pt-3',
+          // The video player has its own line on top: the zoom group keeps the same space below.
+          state.media && (compact ? 'pb-2' : 'pb-3'),
           preview && 'hidden'
         )}
       >
         <div className="pgm-status flex h-5 min-w-0 flex-1 flex-wrap gap-x-3 overflow-hidden">
-          <span className="note">{audienceNote(state, t, deck?.source === 'web')}</span>
+          <span className="note">
+            {audienceNote(
+              state,
+              t,
+              deck?.source === 'web',
+              pending ? { index: aired, late: late === wantedKey } : undefined
+            )}
+          </span>
           {stepLabel && (
             <span className="stp" data-testid="step-label">
               {stepLabel}

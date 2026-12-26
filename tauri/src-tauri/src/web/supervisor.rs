@@ -1,7 +1,8 @@
 //! Keeps the web-bridge helper alive (port of `web-engine-supervisor.ts`): pings it, and when it
 //! hangs or dies it holds the pages on air, starts a new helper in the background and reopens
-//! every page at its last address. After `max_failures` restarts it gives up: the pages stay
-//! closed, never black, never desktop.
+//! every page at its last address. After `max_failures` restarts in a short time it gives up: the
+//! pages show an error and keep their last picture, never black, never desktop, until Reload or a
+//! new address starts it again.
 //!
 //! It is itself the `PageEngine` the host uses, so the host keeps one stable reference while the
 //! helper process behind it is replaced.
@@ -12,10 +13,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Copy for the operator when the helper has been restarted too many times.
-pub const WEB_ENGINE_FALLBACK: &str = "The web page helper keeps stopping. Web pages show their last snapshot until the app is restarted.";
+pub const WEB_ENGINE_FALLBACK: &str = "The web page helper keeps stopping, so this page is showing its last picture. Press Reload to try again.";
 
 pub struct SupervisorOptions {
     /// Starts a fresh helper (a new `BridgeEngine`).
@@ -27,6 +28,8 @@ pub struct SupervisorOptions {
     pub ping: Duration,
     /// Give up after this many helper restarts.
     pub max_failures: u32,
+    /// The count starts again once the helper has answered pings for this long.
+    pub healthy_after: Duration,
     /// The text of a start failure (`BridgeEngine`'s), which gives up at once.
     pub start_failure: &'static str,
 }
@@ -35,6 +38,8 @@ struct OpenPage {
     options: OpenOptions,
     /// Last address asked for (a navigate updates it, so a restart reopens there).
     url: String,
+    /// A new helper refused to open it, so it does not have the page.
+    missing: bool,
 }
 
 struct Live {
@@ -44,9 +49,14 @@ struct Live {
 struct Inner {
     opts: SupervisorOptions,
     live: Mutex<Option<Live>>,
+    /// Held from the check for a running helper until the new one is in `live`.
+    starting: Mutex<()>,
     pages: Mutex<HashMap<String, OpenPage>>,
     sink: Mutex<Option<EventSink>>,
     failures: AtomicU32,
+    /// When the helper last died or hung.
+    last_trouble: Mutex<Instant>,
+    gave_up: AtomicBool,
     generation: AtomicU64,
     stopped: AtomicBool,
     restarting: Mutex<bool>,
@@ -64,9 +74,12 @@ impl Supervisor {
             inner: Arc::new(Inner {
                 opts,
                 live: Mutex::new(None),
+                starting: Mutex::new(()),
                 pages: Mutex::new(HashMap::new()),
                 sink: Mutex::new(None),
                 failures: AtomicU32::new(0),
+                last_trouble: Mutex::new(Instant::now()),
+                gave_up: AtomicBool::new(false),
                 generation: AtomicU64::new(0),
                 stopped: AtomicBool::new(false),
                 restarting: Mutex::new(false),
@@ -78,7 +91,7 @@ impl Supervisor {
 
     /// True once the supervisor gave up.
     pub fn gave_up(&self) -> bool {
-        self.inner.stopped.load(Ordering::SeqCst)
+        self.inner.gave_up.load(Ordering::SeqCst)
     }
 }
 
@@ -97,9 +110,10 @@ impl Inner {
             .and_then(|l| l.as_ref().map(|l| Arc::clone(&l.engine)))
     }
 
-    /// The running helper, started on demand.
+    /// The running helper, started on demand. Decks that open at once share one start.
     fn engine(self: &Arc<Self>) -> Result<Arc<dyn PageEngine>, String> {
-        if self.stopped.load(Ordering::SeqCst) {
+        let _starting = self.starting.lock();
+        if self.stopped.load(Ordering::SeqCst) || self.gave_up.load(Ordering::SeqCst) {
             return Err(WEB_ENGINE_FALLBACK.into());
         }
         if let Some(e) = self.current() {
@@ -108,6 +122,7 @@ impl Inner {
         Ok(self.start())
     }
 
+    /// Only under `starting`.
     fn start(self: &Arc<Self>) -> Arc<dyn PageEngine> {
         let engine = (self.opts.create)();
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -156,6 +171,12 @@ impl Inner {
         let Some(engine) = self.current() else { return };
         if engine.ping().is_err() {
             self.restart(true);
+        } else if self
+            .last_trouble
+            .lock()
+            .is_ok_and(|t| t.elapsed() >= self.opts.healthy_after)
+        {
+            self.failures.store(0, Ordering::SeqCst);
         }
     }
 
@@ -170,24 +191,32 @@ impl Inner {
         }
     }
 
+    /// True when this caller now does the restart; others wait in `wait_restart`.
+    fn begin_restart(&self) -> bool {
+        let Ok(mut r) = self.restarting.lock() else {
+            return false;
+        };
+        !std::mem::replace(&mut *r, true)
+    }
+
+    fn end_restart(&self) {
+        if let Ok(mut r) = self.restarting.lock() {
+            *r = false;
+        }
+        self.restarted.notify_all();
+    }
+
     /// The helper hung or died: hold what is on air, replace it, reopen the pages.
     fn restart(self: &Arc<Self>, hung: bool) {
-        if self.stopped.load(Ordering::SeqCst) {
+        if self.stopped.load(Ordering::SeqCst)
+            || self.gave_up.load(Ordering::SeqCst)
+            || !self.begin_restart()
+        {
             return;
         }
-        {
-            let Ok(mut r) = self.restarting.lock() else { return };
-            if *r {
-                return;
-            }
-            *r = true;
+        if let Ok(mut t) = self.last_trouble.lock() {
+            *t = Instant::now();
         }
-        let done = || {
-            if let Ok(mut r) = self.restarting.lock() {
-                *r = false;
-            }
-            self.restarted.notify_all();
-        };
         if hung {
             let decks: Vec<String> = self
                 .pages
@@ -198,23 +227,48 @@ impl Inner {
                 (self.opts.on_hold)(id);
             }
         }
+        self.drop_helper();
+        if !self.stopped.load(Ordering::SeqCst) {
+            if self.failures.fetch_add(1, Ordering::SeqCst) + 1 > self.opts.max_failures {
+                self.give_up();
+            } else {
+                self.reopen_pages();
+            }
+        }
+        self.end_restart();
+    }
+
+    /// Reload or a new address after giving up: count from zero and start a new helper. True when
+    /// it did, so the pages are already loading their latest address.
+    fn revive(self: &Arc<Self>) -> bool {
+        if !self.gave_up.load(Ordering::SeqCst)
+            || self.stopped.load(Ordering::SeqCst)
+            || !self.begin_restart()
+        {
+            return false;
+        }
+        self.failures.store(0, Ordering::SeqCst);
+        if let Ok(mut t) = self.last_trouble.lock() {
+            *t = Instant::now();
+        }
+        self.gave_up.store(false, Ordering::SeqCst);
+        self.reopen_pages();
+        self.end_restart();
+        true
+    }
+
+    fn drop_helper(&self) {
         let old = self.live.lock().ok().and_then(|mut l| l.take());
         if let Some(old) = old {
             // Events of the old helper stop counting before it is shut down.
             self.generation.fetch_add(1, Ordering::SeqCst);
             old.engine.shutdown();
         }
-        if self.stopped.load(Ordering::SeqCst) {
-            done();
-            return;
-        }
-        let failures = self.failures.fetch_add(1, Ordering::SeqCst) + 1;
-        if failures > self.opts.max_failures {
-            self.give_up();
-            done();
-            return;
-        }
-        let engine = self.start();
+    }
+
+    /// Starts a helper and opens every page at its last address.
+    fn reopen_pages(self: &Arc<Self>) {
+        let Ok(engine) = self.engine() else { return };
         let pages: Vec<(String, OpenOptions)> = self
             .pages
             .lock()
@@ -233,21 +287,63 @@ impl Inner {
             })
             .unwrap_or_default();
         for (id, o) in pages {
-            if engine.open(&id, &o).is_err() {
-                // The new helper did not come up: the failure counter above limits the retries.
+            let opened = engine.open(&id, &o).is_ok();
+            if !opened && (!engine.running() || engine.ping().is_err()) {
+                // The new helper did not come up: Reload tries again.
                 self.give_up();
                 break;
             }
-            self.emit(PageEvent::Reopened(id));
+            self.set_missing(&id, !opened);
+            // A helper that still answers refused this page only; the others go on.
+            self.emit(if opened {
+                PageEvent::Reopened(id)
+            } else {
+                PageEvent::Crashed(id)
+            });
         }
-        done();
+    }
+
+    /// The page in the helper that replaced `old` while `old` was opening it.
+    fn reopened(&self, deck_id: &str, old: &Arc<dyn PageEngine>) -> Option<Opened> {
+        self.wait_restart();
+        let new = self.current().filter(|new| !Arc::ptr_eq(new, old))?;
+        Some(Opened {
+            window_id: new.window_id(deck_id)?,
+            audio_pipe: new.audio_pipe(deck_id),
+        })
+    }
+
+    fn set_missing(&self, deck_id: &str, missing: bool) {
+        if let Ok(mut p) = self.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.missing = missing;
+        }
+    }
+
+    /// Reload or a new address for a page the helper does not have: open it.
+    fn open_missing(self: &Arc<Self>, deck_id: &str) -> Option<Result<(), String>> {
+        let o = {
+            let pages = self.pages.lock().ok()?;
+            let page = pages.get(deck_id).filter(|p| p.missing)?;
+            OpenOptions {
+                url: page.url.clone(),
+                ..page.options.clone()
+            }
+        };
+        Some(self.engine().and_then(|e| e.open(deck_id, &o)).map(|_| {
+            self.set_missing(deck_id, false);
+            self.emit(PageEvent::Reopened(deck_id.to_string()));
+        }))
     }
 
     /// Stop trying and tell the app.
     fn give_up(&self) {
-        if self.stopped.swap(true, Ordering::SeqCst) {
+        if self.gave_up.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.drop_helper();
+        self.emit(PageEvent::GaveUp(WEB_ENGINE_FALLBACK));
         (self.opts.on_fallback)(WEB_ENGINE_FALLBACK);
     }
 }
@@ -270,6 +366,7 @@ impl PageEngine for Supervisor {
                 OpenPage {
                     options: o.clone(),
                     url: o.url.clone(),
+                    missing: false,
                 },
             );
         }
@@ -278,6 +375,9 @@ impl PageEngine for Supervisor {
         match engine.open(deck_id, o) {
             Ok(r) => Ok(r),
             Err(e) => {
+                if let Some(r) = self.inner.reopened(deck_id, &engine) {
+                    return Ok(r);
+                }
                 // A helper that cannot start at all (missing exe, blocked, no DLL) degrades the
                 // session the same way three crashes do.
                 if e == self.inner.opts.start_failure {
@@ -294,12 +394,24 @@ impl PageEngine for Supervisor {
         {
             page.url = url.to_string();
         }
+        if self.inner.revive() {
+            return Ok(());
+        }
         self.inner.wait_restart();
+        if let Some(done) = self.inner.open_missing(deck_id) {
+            return done;
+        }
         self.inner.engine()?.navigate(deck_id, url)
     }
 
     fn reload(&self, deck_id: &str) -> Result<(), String> {
+        if self.inner.revive() {
+            return Ok(());
+        }
         self.inner.wait_restart();
+        if let Some(done) = self.inner.open_missing(deck_id) {
+            return done;
+        }
         self.inner.engine()?.reload(deck_id)
     }
 
@@ -356,6 +468,19 @@ impl PageEngine for Supervisor {
     fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String> {
         match self.inner.current() {
             Some(e) => e.set_muted(deck_id, muted),
+            None => Ok(()),
+        }
+    }
+
+    fn set_level(&self, deck_id: &str, level: f64) -> Result<(), String> {
+        // A restarted helper opens the page at this level again.
+        if let Ok(mut p) = self.inner.pages.lock()
+            && let Some(page) = p.get_mut(deck_id)
+        {
+            page.options.level = level;
+        }
+        match self.inner.current() {
+            Some(e) => e.set_level(deck_id, level),
             None => Ok(()),
         }
     }
@@ -446,7 +571,11 @@ mod tests {
         sink: Mutex<Option<EventSink>>,
         hung: AtomicBool,
         opens: Mutex<Vec<(String, String)>>,
+        /// The level each `open` carried.
+        levels: Mutex<Vec<f64>>,
         down: AtomicBool,
+        /// The first helper fails its `open` of the page "slow" once this is set.
+        cut_off: AtomicBool,
     }
 
     impl Stub {
@@ -466,10 +595,21 @@ mod tests {
             !self.down.load(Ordering::SeqCst)
         }
         fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
-            self.opens
-                .lock()
-                .unwrap()
-                .push((deck_id.to_string(), o.url.clone()));
+            let mut opens = self.opens.lock().unwrap();
+            let first = !opens.iter().any(|(d, _)| d == deck_id);
+            opens.push((deck_id.to_string(), o.url.clone()));
+            self.levels.lock().unwrap().push(o.level);
+            drop(opens);
+            if deck_id == "slow" && self.id == 0 {
+                while !self.cut_off.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                return Err("The web page helper is shutting down.".into());
+            }
+            // the second helper refuses this page once; it keeps answering
+            if deck_id == "broken" && self.id == 1 && first {
+                return Err("The web page helper refused the command.".into());
+            }
             Ok(Opened {
                 window_id: format!("{}{}", 100 + self.id, deck_id.len()),
                 audio_pipe: Some(format!("pipe-{}-{deck_id}", self.id)),
@@ -499,6 +639,9 @@ mod tests {
             Ok(None)
         }
         fn set_muted(&self, _d: &str, _m: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_level(&self, _d: &str, _l: f64) -> Result<(), String> {
             Ok(())
         }
         fn set_live(&self, _d: &str, _l: bool) {}
@@ -535,19 +678,27 @@ mod tests {
     }
 
     fn rig(max_failures: u32) -> Rig {
+        rig_healthy(max_failures, Duration::from_secs(300))
+    }
+
+    fn rig_healthy(max_failures: u32, healthy_after: Duration) -> Rig {
         let made: Arc<Mutex<Vec<Arc<Stub>>>> = Arc::new(Mutex::new(Vec::new()));
         let held = Arc::new(Mutex::new(Vec::new()));
         let fallbacks = Arc::new(AtomicUsize::new(0));
         let (m, h, f) = (Arc::clone(&made), Arc::clone(&held), Arc::clone(&fallbacks));
         let sup = Supervisor::new(SupervisorOptions {
             create: Box::new(move || {
+                // A real helper takes a moment to start.
+                thread::sleep(Duration::from_millis(20));
                 let mut made = m.lock().unwrap();
                 let s = Arc::new(Stub {
                     id: made.len(),
                     sink: Mutex::new(None),
                     hung: AtomicBool::new(false),
                     opens: Mutex::new(Vec::new()),
+                    levels: Mutex::new(Vec::new()),
                     down: AtomicBool::new(false),
+                    cut_off: AtomicBool::new(false),
                 });
                 made.push(Arc::clone(&s));
                 s
@@ -558,6 +709,7 @@ mod tests {
             }),
             ping: Duration::from_millis(30),
             max_failures,
+            healthy_after,
             start_failure: "start failed",
         });
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -582,6 +734,7 @@ mod tests {
             live: false,
             x: -5000,
             y: 0,
+            level: 1.0,
         }
     }
 
@@ -593,6 +746,23 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         panic!("timed out: {what}");
+    }
+
+    #[test]
+    fn a_restarted_helper_opens_the_page_at_the_level_it_was_last_told() {
+        let r = rig(3);
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        r.sup.set_level("a", 0.25).unwrap();
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        wait("page reopened", || {
+            r.made
+                .lock()
+                .unwrap()
+                .get(1)
+                .is_some_and(|s| !s.levels.lock().unwrap().is_empty())
+        });
+        assert_eq!(*r.made.lock().unwrap()[1].levels.lock().unwrap(), vec![0.25]);
     }
 
     #[test]
@@ -633,6 +803,62 @@ mod tests {
     }
 
     #[test]
+    fn decks_that_open_at_once_share_one_helper_also_after_a_crash() {
+        let r = rig(3);
+        let open_at_once = |decks: [&str; 4]| {
+            let together = std::sync::Barrier::new(decks.len());
+            thread::scope(|s| {
+                for d in decks {
+                    let (sup, together) = (&r.sup, &together);
+                    s.spawn(move || {
+                        together.wait();
+                        sup.open(d, &opts("https://a.example/")).unwrap();
+                    });
+                }
+            });
+        };
+        let has = |n: usize, d: &str| {
+            let helper = r.made.lock().unwrap().get(n).cloned();
+            helper.is_some_and(|h| h.opens.lock().unwrap().iter().any(|(id, _)| id == d))
+        };
+        open_at_once(["a", "b", "c", "d"]);
+        assert_eq!(r.made.lock().unwrap().len(), 1, "helpers");
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        wait("the dead helper is dropped", || first.down.load(Ordering::SeqCst));
+        open_at_once(["e", "f", "g", "h"]);
+        wait("every deck is in the new helper", || {
+            ["a", "b", "c", "d", "e", "f", "g", "h"].iter().all(|d| has(1, d))
+        });
+        assert_eq!(r.made.lock().unwrap().len(), 2, "one helper replaced the dead one");
+    }
+
+    #[test]
+    fn a_page_that_cannot_reopen_does_not_take_the_others_down() {
+        let r = rig(3);
+        for id in ["a", "broken", "c"] {
+            r.sup.open(id, &opts("https://a.example/")).unwrap();
+        }
+        let first = r.made.lock().unwrap()[0].clone();
+        first.emit(PageEvent::Exited);
+        let told = |want: PageEvent| r.events.lock().unwrap().contains(&want);
+        wait("settled", || {
+            r.sup.gave_up()
+                || ["a", "c"]
+                    .iter()
+                    .all(|d| told(PageEvent::Reopened((*d).into())))
+                    && told(PageEvent::Crashed("broken".into()))
+        });
+        assert!(!r.sup.gave_up() && r.fallbacks.load(Ordering::SeqCst) == 0);
+        // the helper does not have that page: Reload opens it instead
+        r.sup.reload("broken").unwrap();
+        assert!(told(PageEvent::Reopened("broken".into())));
+        let second = r.made.lock().unwrap()[1].clone();
+        let tries = second.opens.lock().unwrap();
+        assert_eq!(tries.iter().filter(|(d, _)| d == "broken").count(), 2);
+    }
+
+    #[test]
     fn a_helper_that_stops_answering_holds_the_pages_then_is_replaced() {
         let r = rig(3);
         r.sup.open("a", &opts("https://a.example/")).unwrap();
@@ -670,6 +896,129 @@ mod tests {
         assert!(!r.sup.running());
     }
 
+    /// Lets the newest helper die and waits for what the supervisor does about it.
+    fn die(r: &Rig) {
+        let n = r.made.lock().unwrap().len();
+        wait("page open", || {
+            !r.made.lock().unwrap()[n - 1].opens.lock().unwrap().is_empty()
+        });
+        let h = r.made.lock().unwrap()[n - 1].clone();
+        h.emit(PageEvent::Exited);
+        wait("replaced or given up", || {
+            r.sup.gave_up() || r.made.lock().unwrap().len() == n + 1
+        });
+    }
+
+    #[test]
+    fn failures_hours_apart_do_not_add_up() {
+        let r = rig_healthy(3, Duration::from_millis(200));
+        r.sup.open("a", &opts("https://a.example/")).unwrap();
+        for _ in 0..6 {
+            die(&r);
+            thread::sleep(Duration::from_millis(400));
+        }
+        assert!(!r.sup.gave_up());
+    }
+
+    #[test]
+    fn reload_or_a_new_address_brings_back_a_helper_that_was_given_up() {
+        for edit_url in [false, true] {
+            let r = rig(1);
+            r.sup.open("a", &opts("https://a.example/")).unwrap();
+            die(&r);
+            die(&r);
+            wait("gave up", || r.sup.gave_up());
+            let expected = if edit_url {
+                r.sup.navigate("a", "https://a.example/new").unwrap();
+                "https://a.example/new"
+            } else {
+                r.sup.reload("a").unwrap();
+                "https://a.example/"
+            };
+            assert!(!r.sup.gave_up());
+            assert!(r.sup.running());
+            let last = r.made.lock().unwrap().last().unwrap().clone();
+            assert_eq!(
+                *last.opens.lock().unwrap(),
+                vec![("a".to_string(), expected.to_string())]
+            );
+            // The count started again: one more death is replaced.
+            die(&r);
+            assert!(!r.sup.gave_up());
+        }
+    }
+
+    #[test]
+    fn a_given_up_page_shows_the_error_and_is_not_ready() {
+        let r = rig(1);
+        let deps = crate::web::tests::TestDeps::new();
+        let host = crate::web::WebHost::new(deps, r.sup.clone());
+        host.sync(
+            &[json!({ "id": "a", "source": "web", "web": { "url": "https://a.example/" } })],
+            None,
+        );
+        wait("first helper", || r.made.lock().unwrap().len() == 1);
+        die(&r);
+        // A hang on the last count: the helper is shut down with no page event of its own.
+        wait("reopened", || {
+            !r.made.lock().unwrap()[1].opens.lock().unwrap().is_empty()
+        });
+        let h = r.made.lock().unwrap()[1].clone();
+        for status in ["loading", "ready"] {
+            h.emit(PageEvent::Status {
+                deck_id: "a".into(),
+                status,
+                message: None,
+            });
+        }
+        host.frame_seen("a");
+        assert!(host.ready("a"));
+        h.hung.store(true, Ordering::SeqCst);
+        wait("gave up", || r.sup.gave_up());
+        wait("page in error", || !host.ready("a"));
+        let status = &host.statuses()[0];
+        assert_eq!(status.status, "error");
+        assert_eq!(status.message.as_deref(), Some(WEB_ENGINE_FALLBACK));
+        assert_eq!(status.warning, Some(WEB_ENGINE_FALLBACK));
+    }
+
+    #[test]
+    fn a_page_whose_helper_is_replaced_while_it_opens_ends_ready() {
+        // The failed `open` returns before, between or after the reports of the new helper.
+        for fails_before in 0..3 {
+            let r = rig(3);
+            let host = crate::web::WebHost::new(crate::web::tests::TestDeps::new(), r.sup.clone());
+            host.sync(
+                &[json!({ "id": "slow", "source": "web", "web": { "url": "https://a.example/" } })],
+                None,
+            );
+            let opening = |n: usize| {
+                let helper = r.made.lock().unwrap().get(n).cloned();
+                helper.filter(|h| !h.opens.lock().unwrap().is_empty())
+            };
+            wait("opening", || opening(0).is_some());
+            let first = opening(0).unwrap();
+            first.hung.store(true, Ordering::SeqCst);
+            wait("reopened", || opening(1).is_some());
+            let second = opening(1).unwrap();
+            for (n, status) in [Some("loading"), Some("ready"), None].into_iter().enumerate() {
+                if n == fails_before {
+                    first.cut_off.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(100));
+                }
+                if let Some(status) = status {
+                    second.emit(PageEvent::Status {
+                        deck_id: "slow".into(),
+                        status,
+                        message: None,
+                    });
+                }
+            }
+            host.frame_seen("slow");
+            assert!(host.ready("slow"), "{fails_before}: {:?}", host.statuses());
+        }
+    }
+
     #[test]
     fn a_helper_that_cannot_start_gives_up_at_once() {
         let made = Arc::new(AtomicUsize::new(0));
@@ -694,6 +1043,7 @@ mod tests {
             fn input(&self, _d: &str, _e: &Value) {}
             fn snapshot(&self, _d: &str) -> Result<Option<String>, String> { Ok(None) }
             fn set_muted(&self, _d: &str, _m: bool) -> Result<(), String> { Ok(()) }
+            fn set_level(&self, _d: &str, _l: f64) -> Result<(), String> { Ok(()) }
             fn set_live(&self, _d: &str, _l: bool) {}
             fn sign_out(&self, _p: &str) -> Result<(), String> { Ok(()) }
             fn close(&self, _d: &str) -> Result<(), String> { Ok(()) }
@@ -713,6 +1063,7 @@ mod tests {
             }),
             ping: Duration::from_millis(30),
             max_failures: 3,
+            healthy_after: Duration::from_secs(300),
             start_failure: "start failed",
         });
         assert!(sup.open("a", &opts("https://a.example/")).is_err());

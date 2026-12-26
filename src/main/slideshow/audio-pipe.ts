@@ -245,6 +245,16 @@ export function sessionSound(s: ProgramState, audio: AudioSettings): PptSessionS
   return pptSessionSound(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio, !soundWanted(s))
 }
 
+/**
+ * The web page on air as it must sound on this PC. A WebView2 page plays by itself, as
+ * PowerPoint does, so it follows the same level and Mute; volume 0 mutes it.
+ */
+export function webPageSound(s: ProgramState, audio: AudioSettings): PptSessionSound {
+  const covered = !webSoundWanted(s)
+  const sound = pptSessionSound(s.shown?.audio ?? DEFAULT_DECK_AUDIO, audio, covered)
+  return { volume: sound.volume, muted: sound.muted || sound.volume === 0 }
+}
+
 /** What the engine reports about PowerPoint's sound route (see PowerPointEngine.onAudio). */
 interface EngineAudio {
   /** `monitor`: LibreOffice plays into a private sink the output window captures (no pipe here). */

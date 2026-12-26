@@ -10,7 +10,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { getBackend, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -46,12 +46,14 @@ function check(name, cond, detail = '') {
   }
 }
 
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layout-dump-')),
     PPT_OMT_FAKE: '1',
     PPT_NDI_FAKE: '1',
+    // A quiet Tauri run never opens a real page helper; Electron draws the page itself.
+    ...(getBackend() === 'tauri' ? { PPT_ENGINE_FAKE: '1' } : {}),
     ELECTRON_RENDERER_URL: ''
   }
 })
@@ -74,18 +76,16 @@ const api = (fn, ...a) => win.evaluate(([f, args]) => window.api[f](...args), [f
 
 /** Sizes the operator window's content area and reads the size back; a mismatch aborts the run. */
 async function setSize(w, h) {
-  await app.evaluate(
-    ({ BrowserWindow }, [cw, ch]) => {
-      const b = BrowserWindow.getAllWindows().find(
-        (x) =>
-          x.getTitle().startsWith('Bridgecast') && !x.getTitle().includes('HDMI') && x.isVisible()
-      )
-      b.setContentSize(cw, ch)
-    },
-    [w, h]
-  )
+  const read = () => win.evaluate(() => [innerWidth, innerHeight])
+  await app.setWindowSize('operator', w, h)
   await sleep(350)
-  const real = await win.evaluate(() => [innerWidth, innerHeight])
+  let real = await read()
+  if (real[0] !== w || real[1] !== h) {
+    // An off-screen Electron window on Windows can come out larger by its frame: ask that much less.
+    await app.setWindowSize('operator', 2 * w - real[0], 2 * h - real[1])
+    await sleep(350)
+    real = await read()
+  }
   if (real[0] !== w || real[1] !== h) {
     throw new FatalSize(`window is ${real[0]}x${real[1]}, asked ${w}x${h}`)
   }
@@ -196,7 +196,8 @@ const measure = () => {
       .filter((e) => e.scrollWidth > e.clientWidth)
       .map((e) => `${e.className} ${e.scrollWidth}>${e.clientWidth}`),
     badIcons: [...document.querySelectorAll('button svg')]
-      .filter(visible)
+      // The 8 px status dot of a live tab is a mark, not a button icon.
+      .filter((e) => visible(e) && e.getAttribute('viewBox') !== '0 0 8 8')
       .map((e) => ({
         r: e.getBoundingClientRect(),
         t:
@@ -386,6 +387,8 @@ try {
     await win.fill('[data-testid=new-event-name]', 'Annual Leadership Summit 2026')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.waitForSelector('[data-testid=transport]')
+    // The tab is selected before the app has answered: wait until the session names the event.
+    await win.waitForFunction(async () => (await window.api.getSession()).eventId)
     await sleep(300)
     check('empty event says No slides yet', (await monitorText()).includes('No slides yet'))
     eventId = (await api('getSession')).eventId
@@ -402,6 +405,8 @@ try {
     const web = await api('addWebDeck', eventId, `${base}/`, 'Live Poll Page')
     webId = web.id
     await sleep(2500)
+    // The fake helper draws nothing: its page is ready once the test hands it a frame.
+    if (getBackend() === 'tauri') await app.webFrame(webId)
     let decks = await api('listDecks', eventId)
     decks = decks.decks ?? decks
     const pdf = decks.find((d) => d.slides?.length === 3 && d.source !== 'web')
@@ -458,9 +463,11 @@ try {
       await win.mouse.up()
       await sleep(250)
       const got = Math.round(await stageWidth())
-      if (Math.abs(got - target) > 3) {
+      // The dividers stop at a Program group of 480 px (AC-043.28), a column of 472 px.
+      const want = Math.max(target, 472)
+      if (Math.abs(got - want) > 3) {
         failed++
-        console.log(`FAIL - Program column reached ${target}px (got ${got}px)`)
+        console.log(`FAIL - Program column reached ${want}px for ${target}px (got ${got}px)`)
         continue
       }
       const m = await win.evaluate(measure)
@@ -838,11 +845,17 @@ try {
         const tag = row.querySelector('.stag')
         const more = row.parentElement.querySelector('.deck-more')
         const b = tag?.getBoundingClientRect()
+        const probe = document.createElement('i')
+        probe.style.color = 'var(--color-text-tertiary)'
+        document.body.append(probe)
+        const tertiary = getComputedStyle(probe).color
+        probe.remove()
         const at = b ? document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2) : null
         return {
           tag: !!tag && getComputedStyle(tag).visibility !== 'hidden' && b.width > 0,
           uncovered: !!at && (at === tag || tag.contains(at)),
-          more: parseFloat(getComputedStyle(more).opacity)
+          more: parseFloat(getComputedStyle(more).opacity),
+          resting: getComputedStyle(more).color === tertiary
         }
       }, id)
     await win
@@ -852,8 +865,8 @@ try {
       .hover()
     const rest = await rowState(pdfId)
     check(
-      'deck row: the menu button is faintly visible at rest (opacity between 0.3 and 0.8)',
-      rest.more >= 0.3 && rest.more <= 0.8,
+      'deck row: the menu button is visible at rest, in tertiary text',
+      rest.more === 1 && rest.resting,
       JSON.stringify(rest)
     )
     await win.locator(`.deck[data-deck-id="${pdfId}"]`).hover()
@@ -1438,7 +1451,7 @@ try {
     const geometry = async (where) => {
       const g = await win.evaluate((sel) => {
         const t = document.querySelector('[data-testid=tab-overflow]')?.getBoundingClientRect()
-        const m = document.querySelector('.tab-menu')?.getBoundingClientRect()
+        const m = document.querySelector('[data-testid=tab-menu]')?.getBoundingClientRect()
         const items = [...document.querySelectorAll(sel)]
         const covered = items.filter((it) => {
           const r = it.getBoundingClientRect()
@@ -1464,16 +1477,20 @@ try {
       try {
         await geometry('console')
         const before = await prog()
-        await win
-          .locator(itemSel)
-          .filter({ hasText: 'Event 6' })
-          .first()
-          .evaluate((e) => e.focus())
+        const focusSix = () =>
+          win
+            .locator(itemSel)
+            .filter({ hasText: 'Event 6' })
+            .first()
+            .evaluate((e) => e.focus())
+        await focusSix()
         for (const k of ['b', 'ArrowRight', 'ArrowLeft', 'f', 'k', 'PageDown']) {
           await win.keyboard.press(k)
         }
         await sleep(150)
         check('keys in the tab menu do not act on the Program', (await prog()) === before)
+        // PageDown moves the focus within the menu.
+        await focusSix()
         await win.keyboard.press('Space')
         await sleep(300)
         check(
@@ -1481,6 +1498,24 @@ try {
           (await selectedTab()) === 'Event 6' && (await prog()) === before,
           `"${await selectedTab()}"`
         )
+        const closed = async () => (await win.locator('[data-testid=tab-menu]').count()) === 0
+        check('Space on a tab menu item closes the menu', await closed())
+        for (const [how, choose] of [
+          [
+            'Enter',
+            async () => {
+              await focusSix()
+              await win.keyboard.press('Enter')
+            }
+          ],
+          ['a click', () => win.locator(itemSel).filter({ hasText: 'Event 6' }).first().click()]
+        ]) {
+          await trigger.click({ timeout: SHORT_WAIT })
+          await win.locator(itemSel).first().waitFor({ timeout: SHORT_WAIT })
+          await choose()
+          await sleep(300)
+          check(`${how} on a tab menu item closes the menu`, await closed())
+        }
         // Resize with the menu open: closes it, throws nothing.
         const errs = pageErrors.length
         await trigger.click({ timeout: SHORT_WAIT })
@@ -1489,12 +1524,14 @@ try {
         await sleep(300)
         check(
           'resize closes the tab menu without a page error',
-          pageErrors.length === errs && (await win.locator('.tab-menu').count()) === 0,
+          pageErrors.length === errs && (await win.locator('[data-testid=tab-menu]').count()) === 0,
           `${pageErrors.length - errs} new error(s)`
         )
         await setSize(1280, 720)
         await sleep(300)
-        // The same on Home, where the page paints over the header.
+        // The same on Home, where the page paints over the header. Home's header has so few
+        // controls that eight tabs fit down to 1024: only the smallest window cuts one off.
+        await setSize(800, 640)
         await win.click('[data-testid=home-btn]')
         await win.waitForSelector('[data-testid=home]')
         await trigger.click({ timeout: SHORT_WAIT })
@@ -1502,6 +1539,7 @@ try {
         await geometry('Home')
         await win.keyboard.press('Escape')
         await sleep(200)
+        await setSize(1280, 720)
         await win.locator('.evtabs [role=tab]').first().click({ timeout: SHORT_WAIT })
         await sleep(300)
         await trigger.click({ timeout: SHORT_WAIT })
@@ -1604,6 +1642,11 @@ try {
         await win.fill('[data-testid=new-event-name]', n)
         await win.press('[data-testid=new-event-name]', 'Enter')
         await win.waitForSelector('[data-testid=transport]')
+        // The app may still name the last event: wait until the session names this one.
+        await win.waitForFunction(async (n) => {
+          const { eventId } = await window.api.getSession()
+          return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+        }, n)
         await sleep(200)
         return { id: (await api('getSession')).eventId }
       }

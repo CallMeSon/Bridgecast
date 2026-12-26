@@ -94,7 +94,6 @@ async function waitPopouts(n, ms = 8000) {
 async function opening(fn) {
   const [page] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), fn()])
   page.setDefaultTimeout(5000)
-  await page.waitForLoadState('domcontentloaded')
   await page.waitForFunction(
     () => document.querySelector('.dv-groupview, .dv-render-overlay'),
     null,
@@ -145,6 +144,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Pop-out')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Pop-out' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
   await win.evaluate(
     async (p) => {
       const { eventId } = await window.api.getSession()
@@ -1051,7 +1052,7 @@ try {
     } while (master1 !== 60 && Date.now() - t0 < 4000)
     console.log(`  (master saved after ${Date.now() - t0} ms)`)
     check('the fader works from the pop-out', master1 === 60, `${master0} -> ${master1}`)
-    // The wheel over a fader works in the pop-out's own window: +5 a notch, and no scroll.
+    // The wheel over a fader works in the pop-out's own window: +1 a notch, and no scroll.
     const fb = await fader.locator('xpath=ancestor::*[@class="mfader"]').boundingBox()
     await pop.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2)
     await pop.mouse.wheel(0, 100)
@@ -1060,10 +1061,10 @@ try {
     do {
       await sleep(100)
       master3 = (await win.evaluate(() => window.api.getSettings())).audio.masterVolume
-    } while (master3 !== 55 && Date.now() - t1 < 4000)
+    } while (master3 !== 59 && Date.now() - t1 < 4000)
     check(
-      'the wheel over the fader lowers the level by 5 in the pop-out',
-      master3 === 55,
+      'the wheel over the fader lowers the level by 1 in the pop-out',
+      master3 === 59,
       `${master3}`
     )
     await fader.fill('60')
@@ -1123,13 +1124,7 @@ try {
     await win.evaluate(() => window.api.dispatch({ type: 'prev' }))
     if (hasTone) {
       await app.setWindowStateOf(MAIN_URL, 'restore', { quiet: isQuietMode() })
-      await win.evaluate(
-        async ([f]) => {
-          const { eventId } = await window.api.getSession()
-          await window.api.importDecks(eventId, [{ id: 'tone-1', path: f }])
-        },
-        [tone]
-      )
+      await win.setInputFiles('[data-testid=file-input]', tone)
       await win
         .locator('.deck:not(.busy):not(.err)', { hasText: 'tone' })
         .first()
@@ -1332,8 +1327,8 @@ try {
     await sleep(300)
     const mainBg = await win.evaluate(() => getComputedStyle(document.body).backgroundColor)
     const pop = await popOut('notes')
-    // TAURI_GAP [F-025/popout]: a window's native background colour is not readable or set yet.
-    const native = TAURI ? null : await app.getBackgroundColorOf(POPOUT_URL)
+    await sleep(300)
+    const native = await app.getBackgroundColorOf(POPOUT_URL)
     const hex = (c) =>
       '#' +
       c
@@ -1341,16 +1336,12 @@ try {
         .slice(0, 3)
         .map((n) => Number(n).toString(16).padStart(2, '0'))
         .join('')
-    if (native === null) {
-      console.log('skip - window colour is the main window page colour (TAURI_GAP [F-025/popout])')
-    } else {
-      check(
-        'window colour is the main window page colour',
-        native.toLowerCase().replace(/^#ff/, '#') === hex(mainBg) ||
-          native.toLowerCase() === hex(mainBg),
-        `${native} vs ${mainBg}`
-      )
-    }
+    check(
+      'window colour is the main window page colour',
+      native?.toLowerCase().replace(/^#ff/, '#') === hex(mainBg) ||
+        native?.toLowerCase() === hex(mainBg),
+      `${native} vs ${mainBg}`
+    )
     check(
       'the pop-out document is light',
       (await pop.evaluate(() => document.documentElement.dataset.theme)) === 'light'
@@ -1499,17 +1490,25 @@ try {
   })
 
   await section('quit with a pop-out, relaunch x3, position kept', async () => {
-    if (isQuietMode()) {
+    // Electron reopens a pop-out at its on-screen place. A quiet Tauri run parks every pop-out off
+    // screen, so it can check the reopening and the size, not the position.
+    const quiet = isQuietMode()
+    if (quiet && !TAURI) {
       console.log(
         'skip - quit with a pop-out, relaunch x3, position kept (places pop-out at on-screen coordinates; re-run with --show-windows)'
       )
       await quit()
       return
     }
+    if (quiet) {
+      console.log(
+        'skip - pop-out position kept after relaunch (a quiet run parks it off screen; re-run with --show-windows)'
+      )
+    }
     await win.evaluate(() => window.__dock.preset('default'))
     await sleep(500)
     await popOut('notes')
-    await app.setBoundsOf(POPOUT_URL, { x: 210, y: 140, width: 520, height: 420 })
+    if (!quiet) await app.setBoundsOf(POPOUT_URL, { x: 210, y: 140, width: 520, height: 420 })
     await sleep(1200)
     let want = await bounds()
     await quit()
@@ -1526,10 +1525,9 @@ try {
       const got = await bounds()
       const near = (a, b) => Math.abs(a - b) <= 2
       check(
-        `cycle ${cycle}: size and position kept (±2px)`,
+        `cycle ${cycle}: ${quiet ? 'size' : 'size and position'} kept (±2px)`,
         !!got &&
-          near(got.x, want.x) &&
-          near(got.y, want.y) &&
+          (quiet || (near(got.x, want.x) && near(got.y, want.y))) &&
           near(got.width, want.width) &&
           near(got.height, want.height),
         `${JSON.stringify(want)} vs ${JSON.stringify(got)}`
@@ -1662,6 +1660,8 @@ try {
     await win.fill('[data-testid=new-event-name]', 'Motion')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Motion' }).waitFor()
+    // The tab is selected before the app has answered: wait until the session names the event.
+    await win.waitForFunction(async () => (await window.api.getSession()).eventId)
     await win.evaluate(
       async (p) => {
         const { eventId } = await window.api.getSession()

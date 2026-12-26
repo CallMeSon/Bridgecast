@@ -4,20 +4,37 @@ mod capture;
 mod clicker;
 #[cfg(feature = "e2e")]
 mod control;
+mod crash;
 pub mod data_safety;
+#[cfg(windows)]
+mod file_paths;
 mod hdmi;
+mod helper;
 mod import;
 mod legacy_storage;
 mod library;
 mod net;
+mod operator;
+mod park;
+#[cfg(windows)]
+mod permissions;
+mod screen;
 mod popout;
 mod ppt;
 mod protocol;
+#[cfg(windows)]
+mod renderer_watch;
 mod settings;
+#[cfg(windows)]
+mod slide_folder;
 mod slideshow;
+#[cfg(windows)]
+mod startup;
 mod state;
 mod updater;
 mod web;
+mod window_setup;
+mod zoom;
 
 use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
@@ -26,6 +43,7 @@ use crate::net::controller::WinEvent;
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -112,7 +130,38 @@ pub fn outputs_maybe_changed(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     }
 }
 
+/// The HDMI output's renderer died. The dead window stays as cover while a new one is built
+/// (`scheduleRestart` in `src/main/display-output.ts`).
+fn hdmi_renderer_gone(app: &AppHandle, label: &str) {
+    let Some(st) = app.try_state::<ManagedState>() else {
+        return;
+    };
+    let ours = |s: &mut AppState| {
+        (s.hdmi.active_label.as_deref() == Some(label) && s.hdmi.begin_crash_recovery())
+            .then(|| s.hdmi.cover_label.as_deref() == Some(label))
+    };
+    if let Some(covering) = st.0.lock().ok().and_then(|mut s| ours(&mut s)) {
+        eprintln!("[hdmi] renderer stopped; recreating it");
+        std::thread::sleep(std::time::Duration::from_millis(1000));
+        // A window that was not on screen covers nothing, and nothing else would destroy it.
+        // Not before the wait: destroyed right after its renderer died, it can take the WebView2
+        // browser process, and so every window, down with it.
+        if !covering && let Some(dead) = app.get_webview_window(label) {
+            window_setup::destroy_when_built(dead);
+        }
+        run_hdmi_reconcile(app, &st.0);
+    }
+}
+
 pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
+    // The windows are dead: none is built, shown or moved again in this process.
+    if crash::crashing() {
+        return;
+    }
+    // A plan and its window work are one step, or a plan made later could be run first. Never
+    // taken on the main thread (window creation waits for it) or under the state lock.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock();
     let outcome = {
         let Ok(mut st) = state.lock() else { return };
         let out = st.hdmi.plan_reconcile(app);
@@ -125,11 +174,56 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
         }
         out
     };
-    hdmi::execute_window_op(app, outcome.op, outcome.allow_close);
+    if let Err(why) = hdmi::execute_window_op(app, outcome.op) {
+        eprintln!("[hdmi] the output window could not be made: {why}");
+        if let Ok(mut st) = state.lock() {
+            st.hdmi.failed_creates += 1;
+            st.hdmi.active_label = None;
+        }
+        // The next plan makes another window, or says that there is none.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(1));
+            RECONCILE_WANTED.store(true, Ordering::SeqCst);
+        });
+    }
     if let Some(status) = outcome.status_changed {
         let _ = app.emit("hdmi:status", &status);
         outputs_maybe_changed(app, state);
     }
+    // A native show moves with the output window.
+    slideshow::stage::update();
+    if let Ok((data_root, hdmi)) = state
+        .lock()
+        .map(|st| (st.data_root.clone(), st.hdmi.status.clone()))
+    {
+        crash::output_is_up(&data_root, &hdmi);
+    }
+}
+
+/// The `screen` events of Electron's `HdmiOutput`. Tauri passes on no display change, so the
+/// displays, and the one the operator window is on, are read several times a second. The first
+/// reading places the output at startup.
+fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
+    std::thread::spawn(move || {
+        let mut seen = None;
+        loop {
+            // The list marks the operator's display, so a moved window is a change too.
+            let now = state
+                .lock()
+                .ok()
+                .map(|st| st.hdmi.displays_for_renderer());
+            if let Some(now) = now
+                && seen.as_ref() != Some(&now)
+            {
+                let _ = app.emit("displays:changed", &now);
+                run_hdmi_reconcile(&app, &state);
+                seen = Some(now);
+            } else if RECONCILE_WANTED.swap(false, Ordering::SeqCst) {
+                run_hdmi_reconcile(&app, &state);
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    });
 }
 
 /// Keeps one page per web deck of the open event (and the page on air) open.
@@ -140,6 +234,10 @@ pub fn sync_web(st: &mut AppState) {
         .as_str()
         .map(ToString::to_string);
     web.sync(&decks, shown.as_deref());
+    let canvas = &st.program["canvas"];
+    if let (Some(w), Some(h)) = (canvas["width"].as_i64(), canvas["height"].as_i64()) {
+        web.set_canvas(w, h);
+    }
 }
 
 /// The pages' own sound follows the program: only the page on air is unmuted on this PC, and its
@@ -149,14 +247,16 @@ pub fn sync_web_sound(st: &mut AppState) {
     let live = st.program["shown"]["web"]["deckId"]
         .as_str()
         .map(ToString::to_string);
-    let covered = st.program["black"].as_bool() == Some(true)
-        || program_rs::port::kv_on_air(st.program.clone()).unwrap_or(false);
-    web.apply_sound(live.as_deref(), covered);
+    let muted = slideshow::sound::web_page_muted(&st.program, &st.settings.get()["audio"]);
+    web.apply_sound(live.as_deref(), muted);
     if let Some(pp) = &st.powerpoint {
         pp.sound
             .set_web_pipe(live.as_deref().and_then(|d| web.audio_pipe(d)));
     }
 }
+
+/// The open event changed what the HDMI output should do (`watch_displays` acts on it).
+static RECONCILE_WANTED: AtomicBool = AtomicBool::new(false);
 
 pub fn emit_state_and_outputs(
     app: &AppHandle,
@@ -164,11 +264,11 @@ pub fn emit_state_and_outputs(
     prog: &Value,
     changed: bool,
     new_owner: Option<String>,
-) -> Option<hdmi::ReconcileOutcome> {
+) {
     sync_web(st);
     sync_web_sound(st);
     if !changed {
-        return None;
+        return;
     }
     let _ = app.emit("program:state", prog);
     // The Canvas may differ (event override, machine default), and what is on air decides the
@@ -212,7 +312,7 @@ pub fn emit_state_and_outputs(
             if let Some(o) = input.as_object_mut() {
                 o.insert("enabled".into(), Value::Bool(true));
             }
-            if let Ok(resolved) = st.hdmi.validate_and_resolve(app, &input)
+            if let Ok(resolved) = st.hdmi.validate_and_resolve(&input)
                 && let Ok(saved) = st.settings.save_hdmi(resolved)
             {
                 st.hdmi.settings = saved["hdmi"].clone();
@@ -220,33 +320,10 @@ pub fn emit_state_and_outputs(
             }
         }
         if changed {
-            let out = st.hdmi.plan_reconcile(app);
-            if let Some(tid) = out.retarget_id {
-                let mut h = st.settings.get()["hdmi"].clone();
-                if let Some(o) = h.as_object_mut() {
-                    o.insert("displayId".into(), json!(tid));
-                }
-                let _ = st.settings.save_hdmi(h);
-            }
+            // The caller holds the state lock: the display thread does the window work.
+            RECONCILE_WANTED.store(true, Ordering::SeqCst);
             sync_network(st);
-            let _ = app.emit("output:settings", &st.settings.get());
-            return Some(out);
         }
-    }
-    None
-}
-
-pub fn finish_reconcile(app: &AppHandle, outcome: Option<hdmi::ReconcileOutcome>) {
-    if let Some(out) = outcome {
-        hdmi::execute_window_op(app, out.op, out.allow_close);
-        if let Some(status) = out.status_changed {
-            let _ = app.emit("hdmi:status", &status);
-            if let Some(st) = app.try_state::<ManagedState>() {
-                outputs_maybe_changed(app, &st.0);
-            }
-        }
-        // The output window may have come, moved or gone.
-        slideshow::stage::update();
     }
 }
 
@@ -272,14 +349,13 @@ async fn events_select(
     st: State<'_, ManagedState>,
     event_id: String,
 ) -> Result<Value, String> {
-    let (prog, out) = {
+    let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.set_event(&event_id)?;
         let _ = guard.lib.touch_event(&event_id, now_ms());
-        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-        (prog, out)
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        prog
     };
-    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -319,13 +395,12 @@ async fn events_delete(
     st: State<'_, ManagedState>,
     event_id: String,
 ) -> Result<Value, String> {
-    let (prog, out) = {
+    let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.remove_event(&event_id)?;
-        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-        (prog, out)
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        prog
     };
-    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -390,7 +465,8 @@ fn decks_import(
     Ok(())
 }
 
-#[tauri::command]
+/// `async`: the video is copied on a worker thread, with no lock held.
+#[tauri::command(async)]
 fn decks_add_media(
     app: AppHandle,
     st: State<'_, ManagedState>,
@@ -457,13 +533,22 @@ fn decks_add_media(
                 .to_string()
         });
 
+    let root = library_root(&st, &event_id)?;
+    let staged = library::stage_media_deck(
+        &root, &event_id, &name, width, height, &poster, &path, duration,
+    )?;
     let mut guard = lock_state(&st)?;
-    let deck = guard
-        .lib
-        .add_media_deck(&event_id, &name, width, height, &poster, &path, duration)?;
+    let deck = guard.lib.register(staged)?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
+}
+
+/// The library folder, to copy a new deck into with no lock held. Fails for an unknown event.
+fn library_root(st: &State<'_, ManagedState>, event_id: &str) -> Result<PathBuf, String> {
+    let mut guard = lock_state(st)?;
+    let _ = guard.lib.get_decks(event_id)?;
+    Ok(guard.lib.root().to_path_buf())
 }
 
 #[tauri::command]
@@ -477,7 +562,8 @@ fn decks_stage_page(
     guard.staging.add(batch, &bytes)
 }
 
-#[tauri::command]
+/// `async`: the pages and the PDF are copied on a worker thread, with no lock held.
+#[tauri::command(async)]
 fn decks_add_rendered(
     app: AppHandle,
     st: State<'_, ManagedState>,
@@ -519,9 +605,9 @@ fn decks_add_rendered(
         .and_then(Value::as_str)
         .map(ToString::to_string);
 
-    let mut guard = lock_state(&st)?;
+    let root = library_root(&st, &event_id)?;
     let (staged_dir, staged_files, pages) = if let Some(batch_id) = staged_batch {
-        let (dir, files) = guard.staging.take(&batch_id)?;
+        let (dir, files) = lock_state(&st)?.staging.take(&batch_id)?;
         (Some(dir), Some(files), Vec::new())
     } else {
         let raw_pages = payload
@@ -544,7 +630,8 @@ fn decks_add_rendered(
         (None, None, decoded)
     };
 
-    let res = guard.lib.add_rendered_deck(
+    let staged = library::stage_rendered_deck(
+        &root,
         &event_id,
         &name,
         source,
@@ -558,7 +645,8 @@ fn decks_add_rendered(
     if let Some(dir) = staged_dir {
         let _ = std::fs::remove_dir_all(dir);
     }
-    let deck = res?;
+    let mut guard = lock_state(&st)?;
+    let deck = guard.lib.register(staged?)?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     Ok(deck)
@@ -599,13 +687,13 @@ fn decks_remove(
     deck_id: String,
 ) -> Result<(), String> {
     let mut guard = lock_state(&st)?;
-    guard.lib.remove_deck(&event_id, &deck_id)?;
+    let folder = guard.lib.remove_deck(&event_id, &deck_id)?;
     if let Some(editor) = &guard.editor {
         editor.forget(&deck_id);
     }
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-    Ok(())
+    folder
 }
 
 fn deck_editor(st: &State<'_, ManagedState>) -> Result<Arc<slideshow::editor::DeckEditor>, String> {
@@ -865,13 +953,12 @@ async fn program_dispatch(
         }
         return Ok(prog);
     }
-    let (prog, out) = {
+    let prog = {
         let mut guard = lock_state(&st)?;
         let (prog, changed, new_owner) = guard.dispatch(action)?;
-        let out = emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-        (prog, out)
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        prog
     };
-    finish_reconcile(&app, out);
     Ok(prog)
 }
 
@@ -882,17 +969,17 @@ fn settings_get(st: State<'_, ManagedState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-fn clicker_status(clicker: State<'_, clicker::ClickerHandle>) -> Value {
+async fn clicker_status(clicker: State<'_, clicker::ClickerHandle>) -> Result<Value, String> {
     let status = clicker.status();
-    if status.is_null() {
+    Ok(if status.is_null() {
         clicker.sync_wait()
     } else {
         status
-    }
+    })
 }
 
 #[tauri::command]
-fn clicker_set(
+async fn clicker_set(
     st: State<'_, ManagedState>,
     clicker: State<'_, clicker::ClickerHandle>,
     on: bool,
@@ -906,7 +993,7 @@ fn clicker_set(
 }
 
 #[tauri::command]
-fn clicker_set_keys(
+async fn clicker_set_keys(
     st: State<'_, ManagedState>,
     clicker: State<'_, clicker::ClickerHandle>,
     keys: Value,
@@ -921,15 +1008,23 @@ fn clicker_set_keys(
     Ok(clicker.sync_wait())
 }
 
+/// The notice of a crash restart, for the console's notice area (`onDeckEditError`).
+#[tauri::command]
+fn recovery_notice(st: State<'_, ManagedState>) -> Result<Option<Value>, String> {
+    Ok(lock_state(&st)?
+        .take_recovery_notice()
+        .map(|message| json!({ "deckId": "", "message": message })))
+}
+
 #[tauri::command]
 fn app_version() -> String {
     concat!(env!("CARGO_PKG_VERSION"), "-tauri").to_string()
 }
 
 #[tauri::command]
-fn displays_list(app: AppHandle, st: State<'_, ManagedState>) -> Result<Value, String> {
+fn displays_list(st: State<'_, ManagedState>) -> Result<Value, String> {
     let guard = lock_state(&st)?;
-    Ok(Value::Array(guard.hdmi.displays_for_renderer(&app)))
+    Ok(Value::Array(guard.hdmi.displays_for_renderer()))
 }
 
 #[tauri::command]
@@ -946,10 +1041,11 @@ async fn hdmi_set(
 ) -> Result<Value, String> {
     let saved = {
         let mut guard = lock_state(&st)?;
-        let resolved = guard.hdmi.validate_and_resolve(&app, &hdmi)?;
+        let resolved = guard.hdmi.validate_and_resolve(&hdmi)?;
         let saved = guard.settings.save_hdmi(resolved)?;
         let enabled = saved["hdmi"]["enabled"].as_bool().unwrap_or(false);
         guard.hdmi.settings = saved["hdmi"].clone();
+        guard.hdmi.failed_creates = 0;
         guard.remember_output(json!({ "hdmi": enabled }));
         saved
     };
@@ -965,6 +1061,7 @@ fn audio_set(app: AppHandle, st: State<'_, ManagedState>, audio: Value) -> Resul
     if let Some(pp) = &guard.powerpoint {
         pp.sound.program(&guard.program, &saved["audio"]);
     }
+    sync_web_sound(&mut guard);
     Ok(saved)
 }
 
@@ -976,6 +1073,7 @@ fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Res
     if let Some(pp) = &guard.powerpoint {
         pp.sound.program(&guard.program, &saved["audio"]);
     }
+    sync_web_sound(&mut guard);
     Ok(saved)
 }
 
@@ -983,7 +1081,7 @@ fn audio_patch(app: AppHandle, st: State<'_, ManagedState>, patch: Value) -> Res
 #[tauri::command]
 fn omt_audio(
     window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
+    net: State<'_, net::controller::NetHandle>,
     request: tauri::ipc::Request<'_>,
 ) -> Result<(), String> {
     let Some(seq) = net::window::seq_of_label(window.label()) else {
@@ -1002,10 +1100,8 @@ fn omt_audio(
         .chunks_exact(4)
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect();
-    let net = lock_state(&st)?.net.clone();
-    if let Some(net) = net {
-        net.window_event(seq, WinEvent::Audio { data, samples });
-    }
+    // No application lock: the sound must not wait while the app is busy.
+    net.window_event(seq, WinEvent::Audio { data, samples });
     Ok(())
 }
 
@@ -1042,6 +1138,9 @@ async fn output_ready(
     }
     {
         let mut guard = lock_state(&st)?;
+        if guard.hdmi.active_label.as_deref() != Some(window.label()) {
+            return Ok(());
+        }
         guard.hdmi.ready = true;
     }
     run_hdmi_reconcile(&app, &st.0);
@@ -1190,6 +1289,11 @@ fn web_add(
         .add_web_deck(&event_id, &name, &url, width, height, &png)?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+    if given.is_empty()
+        && let (Some(web), Some(id)) = (&guard.web, deck["id"].as_str())
+    {
+        web.name_from_title(id);
+    }
     Ok(deck)
 }
 
@@ -1345,31 +1449,6 @@ fn web_frame(
     Ok(())
 }
 
-/// An active output (or the operator when no output is active) lost its capture of the page.
-#[tauri::command]
-fn web_ended(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    deck_id: String,
-) -> Result<(), String> {
-    let (host, active) = {
-        let guard = lock_state(&st)?;
-        (guard.web.clone(), outputs_active(&guard))
-    };
-    let role = window_role(window.label());
-    let allowed = web_host_rules_rs::port::frame_sender_allowed(
-        role.to_string(),
-        json!({ "hdmi": active.0, "omt": active.1 }),
-    )
-    .ok()
-    .and_then(|v| v.as_bool())
-    .unwrap_or(false);
-    if allowed && let Some(host) = host {
-        host.capture_ended(&deck_id);
-    }
-    Ok(())
-}
-
 /// An output (or operator) reports it paused the live page's stream during HOLD (`HeldAcks`).
 #[tauri::command]
 fn web_held(
@@ -1520,6 +1599,10 @@ fn web_capture_warnings(st: State<'_, ManagedState>) -> Result<Value, String> {
 async fn web_stream(st: State<'_, ManagedState>, deck_id: String) -> Result<Value, String> {
     let (web, frames, page_url) = {
         let mut guard = lock_state(&st)?;
+        #[cfg(feature = "e2e")]
+        if let Some(url) = guard.fake_streams.get(&deck_id) {
+            return Ok(json!({ "kind": "frames", "url": url }));
+        }
         let page_url = guard
             .lib
             .get_deck(&deck_id)
@@ -1597,73 +1680,35 @@ async fn web_set_zoom(
 }
 
 #[tauri::command]
-fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, String> {
-    let mut guard = lock_state(&st)?;
-    if let Ok(d) = guard.lib.get_deck(&deck_id)
-        && let Some(u) = d
-            .get("web")
-            .and_then(|w| w.get("url"))
-            .and_then(Value::as_str)
-    {
-        return Ok(u.to_string());
-    }
-    Ok(guard.web_url.clone())
-}
-
-#[tauri::command]
-fn slideshow_source_id(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    _deck_id: String,
-) -> Result<String, String> {
-    if window_role(window.label()) == "prepare" {
-        return Err("This window cannot read the slide show capture.".into());
-    }
-    let guard = lock_state(&st)?;
-    Ok(guard
-        .ppt
-        .as_ref()
-        .and_then(|p| p.session.as_ref())
-        .and_then(|s| s.capture_id.clone().or_else(|| Some(s.window_id.clone())))
-        .unwrap_or_default())
-}
-
-#[tauri::command]
 async fn slideshow_stream_url(
     st: State<'_, ManagedState>,
     deck_id: String,
 ) -> Result<String, String> {
-    let (powerpoint, slideshow, control_port, latest) = {
+    let (powerpoint, slideshow) = {
         let guard = lock_state(&st)?;
-        (
-            guard.powerpoint.clone(),
-            guard.slideshow.clone(),
-            guard.control_port,
-            Arc::clone(&guard.ppt_latest_jpeg),
-        )
+        #[cfg(feature = "e2e")]
+        if let Some(url) = guard.fake_streams.get(&deck_id) {
+            return Ok(url.clone());
+        }
+        (guard.powerpoint.clone(), guard.slideshow.clone())
     };
     let no_picture = "The slide show cannot be captured on this PC yet.";
     // Without a captured frame the layer shows the slide's picture (never black, never desktop).
-    if let Some(pp) = powerpoint {
-        let hwnd = slideshow
-            .and_then(|s| s.capture_window_id(&deck_id))
-            .and_then(|id| id.parse::<isize>().ok())
-            .ok_or(no_picture)?;
-        return tauri::async_runtime::spawn_blocking(move || {
-            pp.frames.ensure(&deck_id, hwnd);
-            if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
-                Ok(pp.frames.url(&deck_id))
-            } else {
-                Err(no_picture.to_string())
-            }
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-    }
-    if !latest.lock().is_ok_and(|g| g.is_some()) {
-        return Err(no_picture.into());
-    }
-    Ok(format!("http://127.0.0.1:{control_port}/ppt-stream"))
+    let pp = powerpoint.ok_or(no_picture)?;
+    let hwnd = slideshow
+        .and_then(|s| s.capture_window_id(&deck_id))
+        .and_then(|id| id.parse::<isize>().ok())
+        .ok_or(no_picture)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        pp.frames.ensure(&deck_id, hwnd);
+        if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
+            Ok(pp.frames.url(&deck_id))
+        } else {
+            Err(no_picture.to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The operator note about PowerPoint's sound (null = none).
@@ -1685,13 +1730,10 @@ fn slideshow_audio_route(st: State<'_, ManagedState>) -> Result<String, String> 
 #[tauri::command]
 fn slideshow_audio_subscribe(
     window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
+    fanout: State<'_, Arc<slideshow::sound::PcmFanout>>,
     on_block: tauri::ipc::Channel<tauri::ipc::InvokeResponseBody>,
 ) -> Result<(), String> {
-    let Some(pp) = lock_state(&st)?.powerpoint.clone() else {
-        return Ok(());
-    };
-    pp.sound.fanout().add(
+    fanout.add(
         window.label(),
         Box::new(move |block| {
             on_block
@@ -1704,63 +1746,53 @@ fn slideshow_audio_subscribe(
 
 fn updater_of(
     st: &State<'_, ManagedState>,
-) -> Result<(Option<Arc<updater::UpdateManager>>, Option<String>), String> {
-    let guard = lock_state(st)?;
-    Ok((
-        guard.updater.clone(),
-        guard.updater_disabled_reason.clone(),
-    ))
+) -> Result<Option<Arc<updater::UpdateManager>>, String> {
+    Ok(lock_state(st)?.updater.clone())
 }
 
-fn update_status_of(
-    u: &Option<Arc<updater::UpdateManager>>,
-    disabled_reason: Option<&str>,
-) -> Value {
-    u.as_ref().map_or_else(
-        || match disabled_reason {
-            Some(reason) => json!({ "kind": "unsupported", "reason": reason }),
-            None => json!({ "kind": "unsupported" }),
-        },
-        |u| u.status(),
-    )
+/// Why updates are off goes to the log only (`updater::init`): Electron's status carries no
+/// reason, and Settings prints whatever reason it is given.
+fn update_status_of(u: &Option<Arc<updater::UpdateManager>>) -> Value {
+    u.as_ref()
+        .map_or_else(|| json!({ "kind": "unsupported" }), |u| u.status())
 }
 
 #[tauri::command]
 fn update_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let (u, reason) = updater_of(&st)?;
-    Ok(update_status_of(&u, reason.as_deref()))
+    let u = updater_of(&st)?;
+    Ok(update_status_of(&u))
 }
 
 #[tauri::command]
 async fn update_check(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let (u, reason) = updater_of(&st)?;
+    let u = updater_of(&st)?;
     if let Some(m) = u.clone() {
         let _ = tauri::async_runtime::spawn_blocking(move || m.check(true)).await;
     }
-    Ok(update_status_of(&u, reason.as_deref()))
+    Ok(update_status_of(&u))
 }
 
 #[tauri::command]
 async fn update_download(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let (u, reason) = updater_of(&st)?;
+    let u = updater_of(&st)?;
     if let Some(m) = u.clone() {
         let _ = tauri::async_runtime::spawn_blocking(move || m.download()).await;
     }
-    Ok(update_status_of(&u, reason.as_deref()))
+    Ok(update_status_of(&u))
 }
 
 #[tauri::command]
 fn update_install(st: State<'_, ManagedState>) -> Result<bool, String> {
-    Ok(updater_of(&st)?.0.is_some_and(|m| m.install()))
+    Ok(updater_of(&st)?.is_some_and(|m| m.install()))
 }
 
 #[tauri::command]
 fn update_skip(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let (u, reason) = updater_of(&st)?;
+    let u = updater_of(&st)?;
     if let Some(m) = &u {
         m.skip();
     }
-    Ok(update_status_of(&u, reason.as_deref()))
+    Ok(update_status_of(&u))
 }
 
 #[tauri::command]
@@ -1775,55 +1807,68 @@ fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     })
 }
 
-#[tauri::command]
-fn data_copy_from_electron(
-    app: AppHandle,
-    st: State<'_, ManagedState>,
-    source_dir: Option<String>,
-) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let src = match source_dir.filter(|s| !s.is_empty()) {
-        Some(s) => PathBuf::from(s),
-        None => data_safety::default_electron_data_dir().ok_or_else(|| {
-            "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string()
-        })?,
-    };
-    let dst = guard.data_root.clone();
-    let report = data_safety::copy_from_electron_into_locked(&src, &dst)?;
-    guard.reload_from_disk()?;
-    let prog = guard.program.clone();
-    let settings = guard.settings.get();
-    let _ = app.emit("program:state", &prog);
-    let _ = app.emit("output:settings", &settings);
-    let _ = app.emit("audio:settings", &settings["audio"]);
-    serde_json::to_value(report).map_err(|e| e.to_string())
+/// Stops what holds a port, a key hook, a web page or a PowerPoint show, before this process
+/// ends or hands over to a new one. Returns the updater, which a quit finishes last.
+pub(crate) fn stop_services(
+    state: &Arc<Mutex<AppState>>,
+) -> Option<Arc<updater::UpdateManager>> {
+    let (net, clicker, slideshow, powerpoint, updater) =
+        state.lock().ok().map_or((None, None, None, None, None), |guard| {
+            if let Some(editor) = &guard.editor {
+                editor.dispose();
+            }
+            if let Some(u) = &guard.updater {
+                u.prepare_quit();
+            }
+            if let Some(w) = &guard.web {
+                w.shutdown();
+            }
+            (
+                guard.net.clone(),
+                guard.clicker.clone(),
+                guard.slideshow.clone(),
+                guard.powerpoint.clone(),
+                guard.updater.clone(),
+            )
+        });
+    if let Some(pp) = powerpoint {
+        // PowerPoint's own volume goes back to what it was before the helper ends.
+        let _ = pp.engine.set_sound(None);
+        pp.sound.dispose();
+        pp.frames.release_all();
+    }
+    if let Some(slideshow) = slideshow {
+        slideshow.shutdown();
+    }
+    if let Some(clicker) = clicker {
+        clicker.shutdown();
+    }
+    if let Some(net) = net {
+        net.shutdown();
+    }
+    updater
 }
 
-pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
-    let out_win =
-        WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into()))
-            .title("Bridgecast HDMI")
-            .inner_size(1920.0, 1080.0)
-            .position(-2400.0, 0.0)
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .focused(false)
-            .skip_taskbar(true)
-            .visible(true)
-            .build()
-            .map_err(|e| format!("failed to build output window: {e}"))?;
-
+/// Ends a start that cannot go on: the reason in a message box, never in a quiet test run.
+fn cannot_start(reason: &str, code: i32) -> ! {
     #[cfg(windows)]
-    if let Ok(h) = out_win.hwnd() {
-        capture::win::make_non_activating(h.0 as isize);
-        capture::win::make_square(h.0 as isize);
+    if std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() != Ok("1") {
+        startup::error_box(reason);
     }
-    Ok(())
+    std::process::exit(code)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First: it changes the environment, which no other thread may be reading.
+    let resume = crash::take_handoff();
+    // The tests' slow PC: a restarted app that needs this long to get going.
+    #[cfg(feature = "e2e")]
+    if resume.is_some()
+        && let Ok(Ok(ms)) = std::env::var("BRIDGECAST_E2E_SLOW_RESTART_MS").map(|v| v.parse())
+    {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
     let cli = data_safety::parse_cli_args(std::env::args());
     let data_root = data_safety::resolve_data_root(&cli);
 
@@ -1838,44 +1883,81 @@ pub fn run() {
                 std::process::exit(1);
             }
         };
-        match data_safety::copy_from_electron(&src, &data_root) {
-            Ok(report) => {
-                println!(
+        let running = format!(
+            "Copying your events from \"{}\". A large library takes a few minutes; leave both apps closed until the next message.",
+            src.display()
+        );
+        #[cfg(windows)]
+        let copied = startup::while_running(&running, || {
+            data_safety::copy_from_electron(&src, &data_root)
+        });
+        #[cfg(not(windows))]
+        let copied = data_safety::copy_from_electron(&src, &data_root);
+        let (text, code) = match copied {
+            Ok(report) => (
+                format!(
                     "Copied {} files ({} bytes, {} UI storage keys) from \"{}\" into \"{}\".",
                     report.copied_files,
                     report.copied_bytes,
                     report.imported_storage_keys,
                     report.source,
                     report.destination
-                );
-                std::process::exit(0);
-            }
-            Err(err) => {
-                eprintln!("{err}");
-                std::process::exit(1);
-            }
+                ),
+                0,
+            ),
+            Err(err) => (err, 1),
+        };
+        if code == 0 {
+            println!("{text}");
+        } else {
+            eprintln!("{text}");
         }
+        #[cfg(windows)]
+        startup::notice(&text, code == 0);
+        std::process::exit(code);
     }
 
-    let mut data_lock = match data_safety::DataDirLock::acquire(&data_root) {
-        Ok(lock) => Some(lock),
+    let data_lock = match data_safety::DataDirLock::acquire(&data_root) {
+        Ok(lock) => lock,
         Err(err) => {
             eprintln!("{err}");
-            std::process::exit(2);
+            // Another start of this app on the same folder: show that one instead.
+            #[cfg(windows)]
+            if startup::show_running(&data_root) {
+                std::process::exit(2);
+            }
+            cannot_start(&err, 2);
         }
     };
+    if let Ok(mut held) = crash::DATA_LOCK.lock() {
+        *held = Some(data_lock);
+    }
 
     let media_root_slide = data_root.clone();
     let web_url =
         std::env::var("BRIDGECAST_TAURI_WEB_URL").unwrap_or_else(|_| "about:blank".to_string());
-    let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0);
     let quiet_operator = std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1");
+    park::set_quiet(quiet_operator);
 
-    let initial_state = AppState::new(data_root.clone(), web_url, preferred_port)
-        .expect("failed to initialize Bridgecast library");
+    let initial_state = AppState::new(data_root.clone(), web_url)
+        .unwrap_or_else(|err| {
+            eprintln!("[library] {err}");
+            cannot_start(&format!("{err}\n\nLocation: {}", data_root.display()), 1)
+        });
+    let mut initial_state = initial_state;
+    // The tests' made-up displays, so that a restarted app has them from its first moment.
+    #[cfg(feature = "e2e")]
+    if let Ok(list) = std::env::var("BRIDGECAST_E2E_DISPLAYS")
+        && let Ok(Value::Array(displays)) = serde_json::from_str(&list)
+    {
+        initial_state.hdmi.fake_displays = Some(displays);
+    }
+    hdmi::migrate_display_id(&mut initial_state.settings, &screen::monitors());
+    let resumed = resume.is_some();
+    let pages = resume.as_ref().map(|h| h.pages.clone()).unwrap_or_default();
+    if let Some(handoff) = &resume {
+        crash::resume(&mut initial_state, handoff);
+    }
     let shared_state = Arc::new(Mutex::new(initial_state));
     if let Ok(mut g) = shared_state.lock() {
         g.quiet = quiet_operator;
@@ -1883,13 +1965,23 @@ pub fn run() {
     }
     let state_for_setup = Arc::clone(&shared_state);
     let state_for_exit = Arc::clone(&shared_state);
+    window_setup::set_data_root(&data_root);
     let data_root_setup = data_root;
 
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(slide_folder::plugin(media_root_slide.join("decks")));
+    let app = builder
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ManagedState(shared_state))
         .on_window_event(|window, event| {
+            // A closed window takes no more sound: a send to its channel would still succeed.
+            if matches!(event, tauri::WindowEvent::Destroyed)
+                && let Some(fanout) = window.try_state::<Arc<slideshow::sound::PcmFanout>>()
+            {
+                fanout.remove(window.label());
+            }
             // The clicker keys are claimed only while no Bridgecast window has focus.
             let Some(clicker) = window.try_state::<clicker::ClickerHandle>() else {
                 return;
@@ -1906,8 +1998,12 @@ pub fn run() {
                 _ => {}
             }
         })
-        .register_uri_scheme_protocol("slide", move |_ctx, request| {
-            protocol::handle_slide_request(&media_root_slide, request)
+        // Off the main thread: a video or a large PDF read there holds up every window.
+        .register_asynchronous_uri_scheme_protocol("slide", move |_ctx, request, responder| {
+            let root = media_root_slide.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(protocol::handle_slide_request(&root, request));
+            });
         })
         .invoke_handler(tauri::generate_handler![
             popout_closed,
@@ -1951,6 +2047,7 @@ pub fn run() {
             clicker_status,
             clicker_set,
             clicker_set_keys,
+            recovery_notice,
             app_version,
             displays_list,
             hdmi_get_status,
@@ -1975,10 +2072,10 @@ pub fn run() {
             web_nav,
             web_stop,
             web_input,
+            zoom::ui_zoom,
             web_set_interact,
             web_home,
             web_frame,
-            web_ended,
             web_held,
             web_open_prepare,
             web_prepare_closing,
@@ -1987,11 +2084,9 @@ pub fn run() {
             web_outputs,
             web_capture_failed,
             web_capture_warnings,
-            web_deck_url,
             web_stream,
             web_nav_states,
             web_set_zoom,
-            slideshow_source_id,
             slideshow_stream_url,
             slideshow_note,
             slideshow_audio_route,
@@ -2002,25 +2097,27 @@ pub fn run() {
             update_download,
             update_install,
             update_skip,
-            data_copy_from_electron,
         ])
         .setup(move |app| {
+            library::watch_staging();
+            if let Ok(mut guard) = state_for_setup.lock() {
+                let handle = app.handle().clone();
+                guard.settings.on_saved = Some(Box::new(move |settings| {
+                    let _ = handle.emit("output:settings", settings);
+                }));
+            }
             #[cfg(feature = "e2e")]
             {
+                let preferred_port: u16 = std::env::var("BRIDGECAST_TAURI_CONTROL_PORT")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(0);
                 let port = control::spawn_control_server(
                     app.handle().clone(),
                     Arc::clone(&state_for_setup),
                     preferred_port,
                 )?;
-                if let Ok(mut guard) = state_for_setup.lock() {
-                    guard.control_port = port;
-                }
                 println!("BRIDGECAST_TAURI_CONTROL_PORT={port}");
-            }
-            #[cfg(not(feature = "e2e"))]
-            {
-                let _ = preferred_port;
-                let _ = &state_for_setup;
             }
 
             let import_tx =
@@ -2034,22 +2131,34 @@ pub fn run() {
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.net = Some(net_handle.clone());
             }
+            app.manage(net_handle.clone());
             net_handle.start();
 
-            let clicker_handle = clicker::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            let clicker_handle = clicker::output::spawn(
+                app.handle(),
+                &state_for_setup,
+                debug_dump || std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1"),
+            );
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.clicker = Some(clicker_handle.clone());
             }
             app.manage(clicker_handle);
 
-            let (updater_mgr, updater_disabled_reason) =
-                updater::spawn(app.handle(), &state_for_setup);
+            let (updater_mgr, _) = updater::spawn(app.handle(), &state_for_setup);
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.updater = updater_mgr;
-                guard.updater_disabled_reason = updater_disabled_reason;
             }
 
-            if let Some(spawned) = slideshow::output::spawn(app.handle(), &state_for_setup, debug_dump) {
+            let spawned = slideshow::output::spawn(app.handle(), &state_for_setup, debug_dump);
+            // The windows that take PowerPoint's sound. Its own state: a closing window is
+            // dropped from it without the application lock.
+            app.manage(
+                spawned
+                    .as_ref()
+                    .and_then(|s| s.powerpoint.as_ref())
+                    .map_or_else(Default::default, |p| Arc::clone(p.sound.fanout())),
+            );
+            if let Some(spawned) = spawned {
                 if let Ok(mut guard) = state_for_setup.lock() {
                     guard.slideshow = Some(spawned.handle.clone());
                     guard.engine_fake = spawned.fake;
@@ -2066,13 +2175,24 @@ pub fn run() {
             if let Some(spawned) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
                 && let Ok(mut guard) = state_for_setup.lock()
             {
+                spawned.host.reopen_at(pages);
+                // The real helper's pages play on this PC by themselves: no window adds a copy.
+                guard.set_web_page_sounds(spawned.host.real());
                 guard.web = Some(spawned.host);
                 guard.web_frames = spawned.frames;
                 sync_web(&mut guard);
             }
 
-            let skip_home = std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
-            let skip_tour = std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
+            // What is on air again decides the sound, the clicker keys and the slide shows.
+            if resumed && let Ok(mut guard) = state_for_setup.lock() {
+                let program = guard.program.clone();
+                emit_state_and_outputs(app.handle(), &mut guard, &program, true, None);
+            }
+
+            // A restart after a crash goes back to the console, not to Home.
+            let skip_home = resumed || std::env::var("PPT_SKIP_HOME").as_deref() == Ok("1");
+            let skip_tour = resumed
+                || std::env::var("PPT_SKIP_TOUR").as_deref() == Ok("1")
                 || std::env::var("PPT_OUTPUT_DUMP").is_ok_and(|v| !v.is_empty());
             let mut query_parts = Vec::new();
             if skip_home {
@@ -2090,46 +2210,72 @@ pub fn run() {
                 format!("index.html#/?{}", query_parts.join("&"))
             };
             let mut main_builder =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::App(main_url.into()))
+                crate::window_setup::set_up(WebviewWindowBuilder::new(app, "main", WebviewUrl::App(main_url.into())))
                     .title("Bridgecast")
-                    .inner_size(1280.0, 800.0)
                     .resizable(true)
+                    .background_color(operator::BACKGROUND)
                     .focused(!quiet_operator)
+                    .focusable(!quiet_operator)
                     .skip_taskbar(quiet_operator)
-                    .visible(true)
+                    // Shown once it has Electron's size and place, or, in a quiet run, once it
+                    // is off every display (`park`).
+                    .visible(false)
                     .on_new_window(popout::on_new_window(app.handle().clone(), quiet_operator));
-            if std::env::var("WEBVIEW2_USER_DATA_FOLDER").is_err() {
-                main_builder = main_builder.data_directory(data_root_setup.join("webview2"));
-            }
             if let Some(script) = legacy_storage::migration_init_script(&data_root_setup) {
                 main_builder = main_builder.initialization_script(&script);
-            }
-            if quiet_operator {
-                let real = hdmi::HdmiManager::real_display_rects(app.handle());
-                let shift = hdmi::quiet_shift_x(&real, 4096);
-                main_builder = main_builder.position(shift as f64, 0.0);
             }
             let main_win = main_builder
                 .build()
                 .map_err(|e| format!("failed to build main window: {e}"))?;
+            #[cfg(windows)]
+            file_paths::listen(&main_win);
+            #[cfg(windows)]
+            permissions::grant_sound_devices(&main_win);
+            // For the browser process: its death reaches every webview, this one is always there.
+            #[cfg(windows)]
+            renderer_watch::watch(&main_win, || {});
+            #[cfg(windows)]
+            {
+                let app = app.handle().clone();
+                startup::on_second_start(&data_root_setup, move || {
+                    if quiet_operator {
+                        return;
+                    }
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.unminimize();
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
+                });
+            }
+            operator::size_like_electron(&main_win)
+                .map_err(|e| format!("failed to size main window: {e}"))?;
+            popout::close_through_page(&main_win);
             let app_for_popouts = app.handle().clone();
             main_win.on_window_event(move |event| {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     popout::close_all(&app_for_popouts);
                     web::prepare::close_all(&app_for_popouts);
+                    // The output windows refuse to close, so Tauri would never quit by itself.
+                    app_for_popouts.exit(0);
                 }
             });
+            if let Ok(h) = main_win.hwnd() {
+                screen::remember(main_win.label(), h.0 as isize);
+            }
             if quiet_operator {
+                let shift = hdmi::quiet_shift_x(&park::monitor_rects(), 4096);
+                park::show_off_screen(&main_win, tauri::PhysicalPosition::new(shift as i32, 0))?;
                 #[cfg(windows)]
                 if let Ok(h) = main_win.hwnd() {
                     capture::win::make_non_activating(h.0 as isize);
                 }
+            } else {
+                main_win
+                    .show()
+                    .map_err(|e| format!("failed to show main window: {e}"))?;
             }
-            let app_for_hdmi = app.handle().clone();
-            let state_for_hdmi = Arc::clone(&state_for_setup);
-            std::thread::spawn(move || {
-                run_hdmi_reconcile(&app_for_hdmi, &state_for_hdmi);
-            });
+            watch_displays(app.handle().clone(), Arc::clone(&state_for_setup));
 
             Ok(())
         })
@@ -2138,42 +2284,8 @@ pub fn run() {
 
     app.run(move |_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            let (net, clicker, slideshow, powerpoint, updater) =
-                state_for_exit.lock().ok().map_or((None, None, None, None, None), |mut guard| {
-                    guard.ppt = None;
-                    if let Some(editor) = &guard.editor {
-                        editor.dispose();
-                    }
-                    if let Some(u) = &guard.updater {
-                        u.prepare_quit();
-                    }
-                    if let Some(w) = &guard.web {
-                        w.shutdown();
-                    }
-                    (
-                        guard.net.clone(),
-                        guard.clicker.clone(),
-                        guard.slideshow.clone(),
-                        guard.powerpoint.clone(),
-                        guard.updater.clone(),
-                    )
-                });
-            if let Some(pp) = powerpoint {
-                // PowerPoint's own volume goes back to what it was before the helper ends.
-                let _ = pp.engine.set_sound(None);
-                pp.sound.dispose();
-                pp.frames.release_all();
-            }
-            if let Some(slideshow) = slideshow {
-                slideshow.shutdown();
-            }
-            if let Some(clicker) = clicker {
-                clicker.shutdown();
-            }
-            if let Some(net) = net {
-                net.shutdown();
-            }
-            let _ = data_lock.take();
+            let updater = stop_services(&state_for_exit);
+            crash::release_data_lock();
             // Last: on Windows the installer ends the process, so every cleanup above is done.
             if let Some(u) = updater {
                 u.finish_quit();

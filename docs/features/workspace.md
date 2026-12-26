@@ -286,6 +286,7 @@
   - src/main/popout-policy.test.ts
   - src/renderer/src/operator-windows.test.ts
   - src/renderer/src/dock/window-safety.test.ts
+  - tauri/src-tauri/src/popout.rs
   - e2e/popout.mjs › "Program group: header hidden, no tab, no buttons"
 - Manual: docs/test-checklist.md › "UI library: pop-out, skala dan sentuh (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md

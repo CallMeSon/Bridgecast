@@ -5,6 +5,7 @@
 import { _electron as electron } from 'playwright'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { guardScreen, NO_KEYBOARD_TOOLTIPS, suppressTooltips } from './driver/screen-guard.mjs'
 import { linuxArgs } from './launch-args.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -68,10 +69,15 @@ export async function launchElectron(options = {}) {
     ...env,
     PPT_QUIET_E2E: quiet ? '1' : '0'
   }
+  const extra = quiet ? [NO_KEYBOARD_TOOLTIPS] : []
   const launchOpts = executablePath
-    ? { executablePath, args: [...linuxArgs, ...args], env: mergedEnv }
-    : { args: [...args, ...linuxArgs, root], cwd, env: mergedEnv }
+    ? { executablePath, args: [...linuxArgs, ...extra, ...args], env: mergedEnv }
+    : { args: [...extra, ...args, ...linuxArgs, root], cwd, env: mergedEnv }
+  if (quiet) await guardScreen()
   const app = await electron.launch(launchOpts)
-  if (quiet) attachFocusEmulation(app)
+  if (quiet) {
+    attachFocusEmulation(app)
+    await suppressTooltips(app.context())
+  }
   return app
 }

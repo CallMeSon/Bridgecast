@@ -1,128 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { decideCustomCommit } from './canvas-picker'
+import { customProposal } from './canvas-picker'
 
-describe('decideCustomCommit', () => {
+describe('customProposal', () => {
   const hd = { width: 1920, height: 1080 }
 
-  it('does nothing when width or height is empty (keeps the missing-field hint)', () => {
-    expect(
-      decideCustomCommit({ width: '', height: '', value: null, inFlight: null, trigger: 'choose' })
-    ).toEqual({ kind: 'noop' })
-    expect(
-      decideCustomCommit({
-        width: '2000',
-        height: '',
-        value: null,
-        inFlight: null,
-        trigger: 'blur'
-      })
-    ).toEqual({ kind: 'noop' })
-    expect(
-      decideCustomCommit({
-        width: '',
-        height: '1000',
-        value: hd,
-        inFlight: null,
-        trigger: 'enter'
-      })
-    ).toEqual({ kind: 'noop' })
+  it('waits for both fields', () => {
+    expect(customProposal('', '', hd)).toEqual({ kind: 'empty' })
+    expect(customProposal('2000', '', hd)).toEqual({ kind: 'empty' })
+    expect(customProposal('', '1000', null)).toEqual({ kind: 'empty' })
   })
 
-  it('rejects out-of-range sizes as invalid', () => {
-    expect(
-      decideCustomCommit({ width: '10', height: '10', value: hd, inFlight: null, trigger: 'enter' })
-    ).toEqual({ kind: 'invalid' })
-    expect(
-      decideCustomCommit({
-        width: '7680',
-        height: '4320',
-        value: hd,
-        inFlight: null,
-        trigger: 'choose'
-      })
-    ).toEqual({ kind: 'invalid' })
+  it('proposes a new size, rounding odd sides down', () => {
+    expect(customProposal('2000', '1000', hd)).toEqual({
+      kind: 'change',
+      canvas: { width: 2000, height: 1000 },
+      rounded: false
+    })
+    expect(customProposal('2001', '1001', hd)).toEqual({
+      kind: 'change',
+      canvas: { width: 2000, height: 1000 },
+      rounded: true
+    })
+    // No event override yet: choosing the size in force by default is still a change.
+    expect(customProposal('1920', '1080', null).kind).toBe('change')
   })
 
-  it('applies a valid size on enter, choose and blur, rounding odd sides down', () => {
-    expect(
-      decideCustomCommit({
-        width: '2000',
-        height: '1000',
-        value: hd,
-        inFlight: null,
-        trigger: 'choose'
-      })
-    ).toEqual({ kind: 'apply', canvas: { width: 2000, height: 1000 }, rounded: false })
-    expect(
-      decideCustomCommit({
-        width: '2001',
-        height: '1001',
-        value: hd,
-        inFlight: null,
-        trigger: 'enter'
-      })
-    ).toEqual({ kind: 'apply', canvas: { width: 2000, height: 1000 }, rounded: true })
-    expect(
-      decideCustomCommit({
-        width: '1920',
-        height: '1080',
-        value: null,
-        inFlight: null,
-        trigger: 'choose'
-      })
-    ).toEqual({ kind: 'apply', canvas: hd, rounded: false })
+  it('proposes nothing when the size is already in force', () => {
+    expect(customProposal('1920', '1080', hd)).toEqual({ kind: 'same', canvas: hd, rounded: false })
+    expect(customProposal('1921', '1081', hd)).toEqual({ kind: 'same', canvas: hd, rounded: true })
   })
 
-  it('rounds without saving when the rounded size already matches value', () => {
-    expect(
-      decideCustomCommit({
-        width: '1921',
-        height: '1081',
-        value: hd,
-        inFlight: null,
-        trigger: 'enter'
-      })
-    ).toEqual({ kind: 'round-only', canvas: hd })
-    expect(
-      decideCustomCommit({
-        width: '1920',
-        height: '1080',
-        value: hd,
-        inFlight: null,
-        trigger: 'enter'
-      })
-    ).toEqual({ kind: 'noop' })
-  })
-
-  it('retries on Enter or choosing Custom after a failed save, while blur skips a duplicate in-flight save', () => {
-    const target = { width: 2000, height: 1000 }
-    // A previous save was sent (inFlight === target) but failed so value is still hd.
-    expect(
-      decideCustomCommit({
-        width: '2000',
-        height: '1000',
-        value: hd,
-        inFlight: target,
-        trigger: 'enter'
-      })
-    ).toEqual({ kind: 'apply', canvas: target, rounded: false })
-    expect(
-      decideCustomCommit({
-        width: '2000',
-        height: '1000',
-        value: hd,
-        inFlight: target,
-        trigger: 'choose'
-      })
-    ).toEqual({ kind: 'apply', canvas: target, rounded: false })
-    expect(
-      decideCustomCommit({
-        width: '2000',
-        height: '1000',
-        value: hd,
-        inFlight: target,
-        trigger: 'blur'
-      })
-    ).toEqual({ kind: 'noop' })
+  it('names a too-large size at once and a too-small one only when the typing is over', () => {
+    expect(customProposal('10', '10', hd)).toEqual({ kind: 'invalid', now: false })
+    // "144" is on the way to 1440.
+    expect(customProposal('2560', '144', hd)).toEqual({ kind: 'invalid', now: false })
+    expect(customProposal('7680', '4320', hd)).toEqual({ kind: 'invalid', now: true })
+    expect(customProposal('9000', '', hd)).toEqual({ kind: 'invalid', now: true })
   })
 })

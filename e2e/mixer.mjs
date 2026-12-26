@@ -7,7 +7,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
@@ -36,7 +36,7 @@ check(r.status === 0, `ffmpeg made tone.mp4 ${r.stderr ?? ''}`)
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-mixer-'))
 const shots = process.env.MIXER_SHOTS
-const app = await launchElectron({
+const app = await launchApp({
   env: {
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-mixer-dump-')),
@@ -49,25 +49,20 @@ const app = await launchElectron({
 await installConsoleGuard(app)
 try {
   // Console warnings and errors of every window, to prove the limiter path logs nothing.
-  await app.evaluate(({ app: a }) => {
-    globalThis.__mixerLog = []
-    a.on('web-contents-created', (_e, wc) => {
-      wc.on('console-message', (_ev, level, message) => {
-        if (level >= 2) globalThis.__mixerLog.push(message)
-      })
+  const mixerLog = []
+  const watch = (page) =>
+    page.on('console', (m) => {
+      if (m.type() === 'warning' || m.type() === 'error') mixerLog.push(m.text())
     })
-  })
+  app.windows().forEach(watch)
+  app.on('window', watch)
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
 
   // --- Output on a simulated second display ---
-  const fakeDisplays = (list) => app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
-  const p = await app.evaluate(({ screen }) => {
-    const d = screen.getPrimaryDisplay()
-    return { id: d.id, label: d.label, bounds: d.bounds }
-  })
+  const p = (await app.getDisplays()).primaryDisplay
   const b = p.bounds
-  await fakeDisplays([
+  await app.setFakeDisplays([
     {
       id: p.id,
       label: p.label || 'Display 1',
@@ -100,6 +95,12 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Mixer Event')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Mixer Event' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+  const deckBtn = (name) =>
+    win.locator('.deck:not(.busy):not(.err)', {
+      has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })
+    })
   const importOne = async (file, name) => {
     await win.evaluate(
       async ([f, id]) => {
@@ -108,20 +109,13 @@ try {
       },
       [file, `e2e-mixer-${name}-${Date.now()}`]
     )
-    await win
-      .locator('.deck:not(.busy):not(.err)', {
-        has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })
-      })
-      .waitFor({ timeout: 60_000 })
+    await deckBtn(name).waitFor({ timeout: 60_000 })
   }
-  await importOne(tone, 'tone')
+  await win.setInputFiles('[data-testid=file-input]', tone)
+  await deckBtn('tone').waitFor({ timeout: 60_000 })
   await importOne(path.join(root, 'fixtures/video-deck'), 'video-deck')
   await win.setInputFiles('[data-testid=file-input]', path.join(root, 'fixtures/sample-4x3.pdf'))
   await win.locator('.deck .meta', { hasText: '2 slides' }).waitFor({ timeout: 60_000 })
-  const deckBtn = (name) =>
-    win.locator('.deck:not(.busy):not(.err)', {
-      has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })
-    })
   const listDecks = () =>
     win.evaluate(async () => {
       const { eventId } = await window.api.getSession()
@@ -170,14 +164,38 @@ try {
     check(now === onAir, `${what} leaves the Program unchanged (${onAir} -> ${now})`)
   }
 
+  // --- The thumb and its 4px focus ring stay clear of the number field at both ends ---
+  const clearance = () =>
+    win.evaluate(() =>
+      [...document.querySelectorAll('.mfader')].map((row) => {
+        const input = row.querySelector('input[type=range]')
+        // React Aria: the input sits in a hidden box inside the thumb.
+        const t = input.parentElement.parentElement.getBoundingClientRect()
+        const n = row.querySelector('.level-num').getBoundingClientRect()
+        const gap = Math.max(n.left - t.right, t.left - n.right, n.top - t.bottom, t.top - n.bottom)
+        return Math.floor(gap) - 4
+      })
+    )
+  for (const v of ['0', '400']) {
+    await toneFader.fill(v)
+    await sleep(300)
+    const gaps = await clearance()
+    check(Math.min(...gaps) >= 0, `fader thumb and ring stay clear of the field at ${v} (${gaps})`)
+  }
+
   // --- A deck fader to 250 saves after the debounce; the field; the gear popover follows ---
   await toneFader.fill('250')
   await sleep(400)
   check((await savedVolume(toneId)) === 250, 'a fader at 250 saves audio.volume 250')
   const toneNum = toneStrip.getByTestId('mixer-deck-fader-num')
+  // The field selects its text again one frame after a click: type only after that frame.
+  const clickNum = async () => {
+    await toneNum.click()
+    await win.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())))
+  }
   check((await toneNum.inputValue()) === '250', 'field says 250')
   check((await toneStrip.locator('.mfader-db').innerText()).includes('+8 dB'), 'readout says +8 dB')
-  await toneNum.click()
+  await clickNum()
   check(
     await toneNum.evaluate((el) => el.selectionStart === 0 && el.selectionEnd === el.value.length),
     'clicking the fader number selects its text'
@@ -193,7 +211,7 @@ try {
     await win.evaluate(() => document.activeElement?.dataset.testid !== 'mixer-deck-fader-num'),
     'focus leaves the fader field after Enter'
   )
-  await toneNum.click()
+  await clickNum()
   await win.keyboard.type('90')
   await win.keyboard.press('Escape')
   await sleep(400)
@@ -201,7 +219,7 @@ try {
     (await savedVolume(toneId)) === 180 && (await toneNum.inputValue()) === '180',
     'Escape restores the fader level'
   )
-  await toneNum.click()
+  await clickNum()
   await win.keyboard.type('250')
   await win.keyboard.press('Enter')
   await sleep(400)
@@ -269,11 +287,7 @@ try {
   await toneStrip.getByTestId('mixer-deck-mute').click()
   await sleep(400)
   // The bar shows the Mute button inline only when it is wide enough (else it sits in a popover).
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()
-      .find((x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI'))
-      ?.setContentSize(1920, 1000)
-  })
+  await app.setWindowSize('operator', 1920, 1000)
   await sleep(800)
   const transportMute = win.getByTestId('transport-mute')
   await mixer.getByTestId('mixer-mute').click()
@@ -395,8 +409,7 @@ try {
     await mixer.screenshot({ path: path.join(shots, 'audio-narrow.png') })
   }
 
-  const log = await app.evaluate(() => globalThis.__mixerLog)
-  const bad = log.filter((m) => /audio|limiter|worklet/i.test(m))
+  const bad = mixerLog.filter((m) => /audio|limiter|worklet/i.test(m))
   check(bad.length === 0, `no audio warnings or errors logged (${bad.join(' | ')})`)
   console.log('PASS')
 } finally {

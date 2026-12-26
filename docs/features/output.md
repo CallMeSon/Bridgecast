@@ -23,14 +23,18 @@
   - AC-013.16 Given HDMI is showing, when its renderer crashes, then the crashed window stays on screen with its last frame until the rebuilt window is ready, so the second display never shows the desktop, and a display event during the restart wait never shows the dead window again. [auto: smoke › "HDMI output stays on screen through a renderer crash and rebuild"]
 - Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx
 - Tests:
+  - e2e/tauri-live.mjs › "a late HDMI reply does not put the console behind the saved HDMI switch"
+  - e2e/tauri-live.mjs › "an event during the first read wins over it"
   - src/main/display-output.test.ts
   - src/main/hdmi-plan.test.ts
   - src/main/park.test.ts
   - src/shared/displays.test.ts
+  - tauri/src-tauri/src/hdmi.rs
   - e2e/smoke.mjs › "main refuses the primary display"
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"
   - e2e/smoke.mjs › "HDMI output stays on screen through a renderer crash and rebuild"
+  - e2e/tauri-live.mjs › "an output window that never comes is an HDMI error"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
@@ -45,12 +49,14 @@
   - AC-014.3 Given the on-air event has its own canvas, when the operator views another event, then the output keeps the on-air event's canvas, also while the Black button is on over a live slide. [auto: smoke › "viewing another event keeps the on-air event canvas"]
   - AC-014.4 Given an event override, when it is removed with "Use default", then the output returns to the machine canvas. [auto: smoke › "event canvas removed (Use default): the output is 1920x1080 again"]
   - AC-014.5 Given a width or height outside 320–7680 px or a total over 3840×2160 px, when it is saved, then main refuses it with exactly "Use a width and height from 320 to 7680 pixels, at most 3840×2160 in total." and the old canvas stays. [auto: smoke › "a 10x10 machine canvas is refused with the exact message"]
-  - AC-014.6 Given the canvas picker, then it offers Full HD 1920×1080, 2K QHD 2560×1440, 4K UHD 3840×2160, HD 1280×720, Match HDMI display and a Width/Height pair; Match HDMI display is disabled with "Connect the HDMI display first." without a display, or "This display is larger than 3840×2160 in total. Use Custom instead." when the display is over the budget; an odd or fractional size is rounded down to even sides and the picker says "Sizes are rounded down to even numbers: W×H." [manual: test-checklist › "Canvas dan Fit"]
-  - AC-014.7 Given a canvas change while the tally is not STANDBY or BLACK, or while OMT/NDI receivers are connected, then it asks first: "Changing the canvas changes what the audience sees. Change it now?" when the tally is not STANDBY or BLACK, "Receivers will lose the network picture for about a second. Change it now?" with receivers only, and both sentences when both apply; Cancel changes nothing. [none]
+  - AC-014.6 Given the canvas picker, then it offers Full HD 1920×1080, 2K QHD 2560×1440, 4K UHD 3840×2160, HD 1280×720, Match HDMI display and a Width/Height pair; Match HDMI display is disabled with "Connect the HDMI display first." without a display, or "This display is larger than 3840×2160 in total. Use Custom instead." when the display is over the budget; an odd or fractional size is rounded down to even sides and the picker says so before anything is saved ("Sizes are rounded down to even numbers." in the pop-up, or "Sizes are rounded down to even numbers: W×H." when the rounded size is already in force). [manual: test-checklist › "Canvas dan Fit"]
+  - AC-014.7 Given a canvas change while the tally is not STANDBY or BLACK, or while OMT/NDI receivers are connected, then it asks first: "Changing the canvas changes what the audience sees. Change it now?" when the tally is not STANDBY or BLACK, "Receivers will lose the network picture for about a second. Change it now?" with receivers only, and both sentences when both apply; Cancel changes nothing; a custom size shows the warning inside its own pop-up (AC-014.12) and asks only once. [none]
   - AC-014.8 Given a settings file written before the canvas existed, or with an invalid canvas, when Bridgecast starts, then the canvas is 1920×1080 and no deck is lost. [none]
   - AC-014.9 Given the operator is viewing an event that is not on air, when that event's canvas is changed, then no live-canvas confirm is shown, but the receivers question still appears when OMT/NDI receivers are connected. [none]
   - AC-014.10 Given nothing is on the output (STANDBY, also after another event was on air), when a canvas is picked for the viewed event or another event is opened, then Program and every output take that event's canvas at once, without a take; the air event and its saved outputs still change only at a take. OMT/NDI receivers see the picture restart when the size differs. [auto: smoke › "STANDBY: the canvas picked for the viewed event reaches the output without a take"]
   - AC-014.11 Given a canvas change was saved, then a toast says "Canvas changed to W×H" with the size now in force (Use default shows the machine size), or "Canvas for <event> set to W×H" when another event is on air so Program did not change; a failed save shows its error and no toast. [auto: smoke › "the canvas change shows a toast with the real size"]
+  - AC-014.12 Given a canvas picker, when Custom size is chosen while another choice is in force, then Width and Height are empty with the focus in Width and nothing is applied; a custom size already in force shows its values and keeps them. [auto: smoke › "Custom size starts with empty fields and the focus in Width"]
+  - AC-014.13 Given both fields hold a valid size that differs from the canvas in force, then a pop-up below the fields asks "Change canvas to W×H?" with Change canvas and Cancel, without taking the focus; only Change canvas or Enter saves it, Cancel or Escape returns to the canvas in force, and leaving the fields applies nothing. [auto: smoke › "a valid custom size asks in a pop-up and leaves the focus in the field"]
 - Code: src/shared/canvas.ts, src/main/state.ts, src/renderer/src/components/CanvasPicker.tsx, src/renderer/src/components/EventCanvasDialog.tsx, src/renderer/src/components/HeaderOutput.tsx, src/renderer/src/components/CanvasToastHost.tsx, src/renderer/src/canvas-picker.ts, src/renderer/src/canvas-toast.ts, src/renderer/src/canvas-repaint.ts
 - Tests:
   - src/shared/canvas.test.ts
@@ -66,6 +72,7 @@
 - Changed:
   - 2026-12-15 (owner): at STANDBY the output follows the viewed event's canvas at once without a take; the header Canvas chip edits the open event's canvas (machine default only when no event is open); a toast confirms every saved canvas change (naming the event when another event is on air); choosing Custom applies at once when both fields hold a valid size (issue #98)
   - 2026-12-16 (owner): 2K QHD 2560×1440 added to the canvas presets between Full HD and 4K UHD (issue #98)
+  - 2026-12-23 (owner): a custom size starts empty and is applied only after the pop-up's Change canvas or Enter; replaces "choosing Custom applies at once" and apply on leaving the fields
 
 ### F-015 Fit, Fill and Stretch
 - Status: active
@@ -112,15 +119,23 @@
   - AC-016.17 Given OMT is turned on for the first time on Windows, then the firewall asks to allow Bridgecast. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
   - AC-016.19 Given "Send content only" is on and a 16:9 PowerPoint deck plays on a 3840×1080 canvas, then OMT and NDI send the 1920×1080 slide rectangle without black bars; when off, they send the whole 3840×1080 canvas. [auto: network › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"]
+  - AC-016.20 (Windows) Given Windows does not let the Rust app capture the OMT picture for 3 seconds, then OMT is an error, "OMT could not start: Windows refused to capture the output. Turn OMT off and on." ("OMT stopped: …" once a picture was sent), never running; the last good picture is still sent, HDMI is untouched, and the error clears when the picture comes back. [none]
+  - AC-016.21 (Windows) Given Program changes several times quickly and then stops, then the Rust app sends the last picture on OMT and NDI and keeps it. [none]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
+  - e2e/tauri-live.mjs › "a late OMT reply does not put the console behind the saved OMT switch"
+  - e2e/tauri-live.mjs › "a name being typed stays when settings arrive"
   - src/main/omt/sender.test.ts
   - src/main/omt/frame-clock.test.ts
   - src/shared/omt.test.ts
+  - tauri/src-tauri/src/capture.rs
   - e2e/network.mjs › "OMT frames reach the sender and turn non-black after output:ready"
   - e2e/network.mjs › "after the renderer crash the sender keeps sending"
   - e2e/network.mjs › "OMT reports an error without its library"
   - e2e/network.mjs › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"
+  - tauri/src-tauri/src/net/controller.rs
+  - e2e/tauri-capture-error.mjs › "the last good picture is still sent"
+  - e2e/tauri-live.mjs › "a network window that could not start is not left behind"
 - Manual: docs/test-checklist.md › "Output OMT (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 
@@ -138,6 +153,7 @@
   - AC-017.8 Given the NDI Runtime is missing, then OMT stays running: NDI never stops the other output. [auto: network › "NDI missing: OMT stays running"]
   - AC-017.9 (Windows) Given the NDI Runtime is not installed, when the installer runs, then it downloads and installs it, and if the download fails the app says the runtime is not installed. [manual: test-checklist › "Installer Windows: NDI Runtime"]
   - AC-017.10 (Windows) Given a real NDI receiver on the LAN, then vMix, OBS (DistroAV) and NDI Monitor see the source "HOSTNAME (NAME)" undistorted on a 1920×1080 and a 3840×1080 canvas. [manual: test-checklist › "Output NDI (network)"]
+  - AC-017.11 (Windows) Given Windows does not let the Rust app capture the NDI picture for 3 seconds, then NDI is an error with the same text and rules as OMT (AC-016.20), naming NDI. [none]
 - Code: src/main/ndi, src/main/net, src/renderer/src/components/NdiSection.tsx
 - Tests:
   - src/main/ndi/binding.test.ts
@@ -145,6 +161,7 @@
   - e2e/network.mjs › "NDI frames carry the same content as OMT"
   - e2e/network.mjs › "NDI off: the NDI target no longer receives frames (destroyed)"
   - e2e/network.mjs › "frame rate 60: both targets restarted and every new frame reports fps 60"
+  - e2e/tauri-capture-error.mjs › "the error clears by itself when the picture comes"
 - Manual: docs/test-checklist.md › "Output NDI (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 - Changed:

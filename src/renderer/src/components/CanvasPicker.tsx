@@ -12,7 +12,7 @@ import {
 } from '../../../shared/canvas'
 import type { DisplayInfo } from '../../../shared/displays'
 import { canvasChangeConfirm } from '../../../shared/omt'
-import { decideCustomCommit, sameCanvas, type CustomCommitTrigger } from '../canvas-picker'
+import { customProposal, sameCanvas } from '../canvas-picker'
 import { showCanvasToast } from '../canvas-toast'
 import { errorMessage } from '../model'
 import { RadioButtonBase } from './ui-v2/base/radio-buttons/radio-buttons'
@@ -20,6 +20,7 @@ import { Button } from './ui-v2/base/buttons/button'
 import { InputBase } from './ui-v2/base/input/input'
 import { HintText } from './ui-v2/base/input/hint-text'
 import { PopStatus } from './ui-v2/patterns/pop-status'
+import { Popover, PopoverContent } from './ui/popover'
 
 interface PickerProps {
   /** The canvas in force; null = "Use default" (an event without an override). */
@@ -29,6 +30,10 @@ interface PickerProps {
   /** The HDMI target display, or null when none is connected. */
   hdmiDisplay: DisplayInfo | null
   onChange(c: Canvas | null): void
+  /** A confirmed custom size. The pop-up at the fields already asked, so do not ask again. */
+  onCustom?(c: Canvas): void
+  /** Shown in that pop-up when the change needs a warning (on air, or receivers connected). */
+  warning?: string | null
 }
 
 const size = (c: Canvas): string => `${c.width}×${c.height}`
@@ -49,15 +54,17 @@ interface Option {
  * ask to confirm a change of what the audience sees), plus a Width and Height
  * pair for a custom size. The chosen button carries a check mark and weight,
  * not colour; when the canvas is none of them, the pair is labelled "current".
- * Custom sizes apply on Enter, on choosing Custom, or when focus leaves the group;
- * the hint asks for what is missing.
+ * A custom size is never applied on its own: once both fields hold a new valid size, a pop-up
+ * below them asks, and only Change canvas or Enter saves it. Cancel or Escape goes back.
  * The "Canvas changed to" toast confirms every saved change (see CanvasSetting).
  */
 export function CanvasPicker({
   value,
   allowDefault,
   hdmiDisplay,
-  onChange
+  onChange,
+  onCustom = onChange,
+  warning = null
 }: PickerProps): React.JSX.Element {
   const id = useId()
   const match = displayCanvas(hdmiDisplay)
@@ -93,60 +100,77 @@ export function CanvasPicker({
   // Picked before its size is typed: nothing is applied yet, but it reads as chosen.
   const checked = customPicked ? 'custom' : current
 
-  const baseW = value ? String(value.width) : ''
-  const baseH = value ? String(value.height) : ''
+  // The fields show a size only when a custom one is in force; otherwise they start empty.
+  const baseW = current === 'custom' && value ? String(value.width) : ''
+  const baseH = current === 'custom' && value ? String(value.height) : ''
   const [base, setBase] = useState(`${baseW}x${baseH}`)
   const [w, setW] = useState(baseW)
   const [h, setH] = useState(baseH)
-  const [invalid, setInvalid] = useState(false)
-  const [rounded, setRounded] = useState(false)
-  const [focused, setFocused] = useState(false)
-  // The custom size last sent: once the value matches it, it is confirmed as applied.
+  // Enter was pressed or focus left the pair: a too-small size is now worth naming.
+  const [attempted, setAttempted] = useState(false)
+  // The custom size last sent: the pop-up stays closed for it.
   const [sent, setSent] = useState<Canvas | null>(null)
-  // The applied value changed (here or elsewhere): the fields show it, the error goes.
+  const fields = useRef<HTMLDivElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+
+  const clear = (): void => {
+    setW(baseW)
+    setH(baseH)
+    setAttempted(false)
+    setSent(null)
+  }
+  // The applied value changed (here or elsewhere): the fields show it.
   if (base !== `${baseW}x${baseH}`) {
     setBase(`${baseW}x${baseH}`)
     setW(baseW)
     setH(baseH)
-    setInvalid(false)
+    setAttempted(false)
   }
 
   const choose = (o: Option): void => {
     setCustomPicked(false)
-    setSent(null)
+    clear()
     if (!sameCanvas(o.canvas, value)) onChange(o.canvas)
   }
 
-  const commit = (trigger: CustomCommitTrigger): void => {
-    const res = decideCustomCommit({ width: w, height: h, value, inFlight: sent, trigger })
-    if (res.kind === 'noop') return
-    if (res.kind === 'invalid') {
-      setInvalid(true)
-      return
-    }
-    setInvalid(false)
-    setW(String(res.canvas.width))
-    setH(String(res.canvas.height))
-    setRounded(res.kind === 'round-only' ? true : res.rounded)
-    setSent(res.canvas)
-    if (res.kind === 'apply') onChange(res.canvas)
+  const proposal = customProposal(w, h, value)
+  const dirty = w !== baseW || h !== baseH
+  const ask = dirty && proposal.kind === 'change' && !sameCanvas(proposal.canvas, sent)
+  const invalid = dirty && proposal.kind === 'invalid' && (proposal.now || attempted)
+
+  const widthInput = (): HTMLInputElement | null => fields.current?.querySelector('input') ?? null
+
+  const confirm = (): void => {
+    // Not `ask`: after a failed save the pop-up is closed, and Enter must still retry.
+    if (!dirty || proposal.kind !== 'change') return
+    setSent(proposal.canvas)
+    // The pop-up closes with the click: keep the keyboard in the fields.
+    if (popup.current?.contains(popup.current.ownerDocument.activeElement)) widthInput()?.focus()
+    onCustom(proposal.canvas)
   }
 
-  const dirty = w !== baseW || h !== baseH
-  const applied = !dirty && !!sent && sameCanvas(sent, value)
-  const status = invalid
-    ? null
-    : checked === 'custom' && (!w || !h)
-      ? { id: 'canvas-custom-hint', text: 'Fill in both width and height.' }
-      : applied
-        ? rounded
+  const cancel = (): void => {
+    setCustomPicked(false)
+    clear()
+    // Back on the choice in force.
+    const root = fields.current?.closest('.canvas-picker')
+    const to =
+      current === 'custom'
+        ? widthInput()
+        : root?.querySelector<HTMLElement>(`[data-testid="canvas-opt-${current}"]`)
+    to?.focus()
+  }
+
+  const status =
+    checked !== 'custom' || invalid || ask
+      ? null
+      : !w || !h
+        ? { id: 'canvas-custom-hint', text: 'Fill in both width and height.' }
+        : dirty && proposal.kind === 'same' && proposal.rounded
           ? {
               id: 'canvas-rounded',
-              text: `Sizes are rounded down to even numbers: ${size(sent)}.`
+              text: `Sizes are rounded down to even numbers: ${size(proposal.canvas)}.`
             }
-          : null
-        : checked === 'custom' && (focused || dirty)
-          ? { id: 'canvas-changing', text: `Changing canvas to ${w}×${h}…` }
           : null
 
   const errorId = `${id}-error`
@@ -186,9 +210,16 @@ export function CanvasPicker({
         className="canvas-custom"
         role="group"
         aria-labelledby={`${id}-custom`}
+        // While a size is waiting for an answer, Escape cancels it and leaves the menu open.
+        data-no-shortcuts={ask ? '' : undefined}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || !ask) return
+          e.preventDefault()
+          e.stopPropagation()
+          cancel()
+        }}
         onBlur={(e) => {
-          if (e.currentTarget.contains(e.relatedTarget)) return
-          commit('blur')
+          if (!e.currentTarget.contains(e.relatedTarget)) setAttempted(true)
         }}
       >
         <button
@@ -198,8 +229,9 @@ export function CanvasPicker({
           aria-pressed={checked === 'custom'}
           data-testid="canvas-opt-custom"
           onClick={() => {
+            if (checked !== 'custom') clear()
             setCustomPicked(true)
-            commit('choose')
+            widthInput()?.focus()
           }}
         >
           <RadioButtonBase className="chk" isSelected={checked === 'custom'} />
@@ -207,7 +239,7 @@ export function CanvasPicker({
             Custom size{current === 'custom' ? ' (current)' : ''}
           </span>
         </button>
-        <div className="canvas-custom-row">
+        <div className="canvas-custom-row" ref={fields}>
           {(
             [
               ['Width', w, setW],
@@ -222,29 +254,20 @@ export function CanvasPicker({
                 type="number"
                 inputMode="numeric"
                 value={text}
-                placeholder={i === 0 ? '1920' : '1080'}
                 aria-invalid={invalid || undefined}
                 aria-describedby={invalid ? errorId : status ? statusId : undefined}
                 data-testid={`canvas-${label.toLowerCase()}`}
-                onFocus={() => {
-                  setCustomPicked(true)
-                  setFocused(true)
-                }}
+                onFocus={() => setCustomPicked(true)}
                 onChange={(e) => {
                   set(e.target.value)
                   setSent(null)
-                  setInvalid(false)
+                  setAttempted(false)
                 }}
                 onKeyDown={(e) => {
                   if (e.key !== 'Enter') return
                   e.preventDefault()
-                  commit('enter')
-                }}
-                // Tabbing from Width to Height stays in the pair; leaving the Custom group commits.
-                onBlur={(e) => {
-                  if (e.currentTarget.closest('.canvas-custom-row')?.contains(e.relatedTarget))
-                    return
-                  setFocused(false)
+                  setAttempted(true)
+                  confirm()
                 }}
               />
             </div>
@@ -253,6 +276,47 @@ export function CanvasPicker({
             px
           </span>
         </div>
+        {/* Below the fields, never over them; the focus stays where the operator types. */}
+        <Popover
+          open={ask}
+          onOpenChange={(open, why) => !open && why !== 'outside' && why !== 'focus' && cancel()}
+        >
+          <PopoverContent
+            anchor={fields}
+            side="bottom"
+            align="start"
+            size="form"
+            className="w-72 gap-2 p-3"
+            aria-label="Confirm canvas size"
+          >
+            {ask && (
+              <div ref={popup} className="flex flex-col gap-2" data-testid="canvas-custom-confirm">
+                <p className="m-0 text-sm font-semibold text-primary">
+                  Change canvas to <span className="tabular-nums">{size(proposal.canvas)}</span>?
+                </p>
+                {proposal.rounded && (
+                  <p className="m-0 text-xs text-tertiary">
+                    Sizes are rounded down to even numbers.
+                  </p>
+                )}
+                {warning && <p className="m-0 text-xs text-secondary">{warning}</p>}
+                <div className="flex justify-end gap-2">
+                  <Button color="secondary" size="sm" onClick={cancel}>
+                    Cancel
+                  </Button>
+                  <Button
+                    color={warning ? 'primary-destructive' : 'primary'}
+                    size="sm"
+                    data-testid="canvas-custom-yes"
+                    onClick={confirm}
+                  >
+                    Change canvas
+                  </Button>
+                </div>
+              </div>
+            )}
+          </PopoverContent>
+        </Popover>
       </div>
       {/* Always mounted, so a screen reader hears what appears in it. */}
       <div aria-live="polite" className={status ? undefined : 'sr-only'}>
@@ -339,6 +403,14 @@ export function CanvasSetting({
   useEffect(() => {
     if (settled > 0) focusPicker()
   }, [settled])
+  // The saved size can arrive after the save answered: the focus follows it to its option.
+  const inForce = picker.value ? size(picker.value) : ''
+  useEffect(() => {
+    const at = box.current?.ownerDocument.activeElement
+    if (settled > 0 && at?.classList.contains('canvas-opt') && box.current?.contains(at)) {
+      focusPicker()
+    }
+  }, [settled, inForce])
 
   const run = async (c: Canvas | null): Promise<void> => {
     setError(null)
@@ -368,6 +440,9 @@ export function CanvasSetting({
             if (confirm) setPending({ canvas: c })
             else void run(c)
           }}
+          onCustom={(c) => void run(c)}
+          // The pop-up asks already: the warning only says what will happen.
+          warning={canvasChangeConfirm(onAir, networkReceivers)?.replace(' Change it now?', '')}
         />
       </div>
       {pending && (

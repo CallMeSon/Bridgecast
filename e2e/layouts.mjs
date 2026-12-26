@@ -6,12 +6,13 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isQuietMode, launchElectron } from './launch.mjs'
+import { getBackend, isQuietMode, launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const POPOUT_URL = 'app://bridgecast/popout.html'
+const ORIGIN = getBackend() === 'tauri' ? 'http://tauri.localhost' : 'app://bridgecast'
+const POPOUT_URL = `${ORIGIN}/popout.html`
 const shots = process.env.LAYOUT_SHOTS
 
 let failed = 0
@@ -44,7 +45,7 @@ let src = null
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layouts-'))
 
 async function launch(userData) {
-  app = await launchElectron({
+  app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-layouts-dump-')),
@@ -69,16 +70,7 @@ async function launch(userData) {
   if (shots) await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
 }
 async function resize(w, h) {
-  await app.evaluate(
-    ({ BrowserWindow }, [cw, ch]) => {
-      BrowserWindow.getAllWindows()
-        .find(
-          (x) => x.webContents.getURL().includes('index.html') && !x.getTitle().includes('HDMI')
-        )
-        .setContentSize(cw, ch)
-    },
-    [w, h]
-  )
+  await app.setWindowSize('operator', w, h)
   await sleep(700)
 }
 /** A screenshot once the menu or dialog has finished its fade. */
@@ -116,15 +108,10 @@ const popOut = async (id, title) => {
     app.waitForEvent('window', { timeout: 8000 }),
     win.getByRole('button', { name: `Pop out ${title}`, exact: true }).click()
   ])
-  await page.waitForLoadState('domcontentloaded')
   await sleep(600)
   return page
 }
-const popBounds = () =>
-  app.evaluate(({ BrowserWindow }, url) => {
-    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().startsWith(url))
-    return w ? w.getBounds() : null
-  }, POPOUT_URL)
+const popBounds = async () => (await app.nativeWindows(POPOUT_URL))[0]?.bounds ?? null
 
 const live = () => win.evaluate(() => window.__dock.api().toJSON())
 const ids = () =>
@@ -745,7 +732,7 @@ try {
       await win.evaluate((id) => window.__dock.switchTo(id), farId)
       await waitPopouts(1, 10000)
       const b = popouts().length ? await popBounds() : null
-      const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+      const area = (await app.getDisplays()).primaryDisplay.workArea
       check(
         'the pop-out opens inside the primary work area',
         !!b &&

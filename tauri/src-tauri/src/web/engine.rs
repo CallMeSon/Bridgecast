@@ -31,6 +31,8 @@ pub struct OpenOptions {
     pub live: bool,
     pub x: i64,
     pub y: i64,
+    /// Deck level times master, at most 1: the page's own sound plays at it.
+    pub level: f64,
 }
 
 /// What a helper window is called by the outside: its handle (decimal, like ppt-bridge's) and the
@@ -81,6 +83,8 @@ pub enum PageEvent {
     },
     /// The page stopped (renderer crash).
     Crashed(String),
+    /// The helper will not be restarted any more: every page stopped, with this text.
+    GaveUp(&'static str),
     /// The page did not answer for a while.
     Hung(String),
     /// The helper is gone: every page stopped.
@@ -111,6 +115,8 @@ pub trait PageEngine: Send + Sync {
     fn snapshot(&self, deck_id: &str) -> Result<Option<String>, String>;
     /// Mutes the page's own playback on this PC (its sound reaches the outputs through the pipe).
     fn set_muted(&self, deck_id: &str, muted: bool) -> Result<(), String>;
+    /// The level (0 to 1) the page's own playback has on this PC.
+    fn set_level(&self, deck_id: &str, level: f64) -> Result<(), String>;
     /// The deck went on or off the output (a page on air may not open a window).
     fn set_live(&self, deck_id: &str, live: bool);
     fn sign_out(&self, profile: &str) -> Result<(), String>;
@@ -142,6 +148,12 @@ pub struct FakeEngine {
     pages: Mutex<HashMap<String, String>>,
     /// Every input event a page was sent (tests read them).
     inputs: Mutex<Vec<(String, Value)>>,
+    /// The last size each page was told.
+    #[cfg(test)]
+    pub sizes: Mutex<HashMap<String, (i64, i64)>>,
+    /// Scripted page snapshot (base64 PNG).
+    #[cfg(test)]
+    pub png: Mutex<Option<String>>,
     sink: Mutex<Option<EventSink>>,
     me: Weak<FakeEngine>,
 }
@@ -154,6 +166,10 @@ impl FakeEngine {
             kills: AtomicU64::new(0),
             pages: Mutex::new(HashMap::new()),
             inputs: Mutex::new(Vec::new()),
+            #[cfg(test)]
+            sizes: Mutex::new(HashMap::new()),
+            #[cfg(test)]
+            png: Mutex::new(None),
             sink: Mutex::new(None),
             me: me.clone(),
         })
@@ -162,6 +178,26 @@ impl FakeEngine {
     #[cfg(test)]
     pub fn inputs(&self) -> Vec<(String, Value)> {
         self.inputs.lock().map(|i| i.clone()).unwrap_or_default()
+    }
+
+    /// Like a browser: the title is known before the load ends.
+    fn nav_of(&self, deck_id: &str) {
+        let url = self
+            .pages
+            .lock()
+            .ok()
+            .and_then(|p| p.get(deck_id).cloned())
+            .unwrap_or_default();
+        self.emit(PageEvent::Nav(NavState {
+            deck_id: deck_id.to_string(),
+            url,
+            title: "Bridge Page".into(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: true,
+            zoom: 1.0,
+            cursor: "default".into(),
+        }));
     }
 
     fn emit(&self, ev: PageEvent) {
@@ -190,6 +226,7 @@ impl FakeEngine {
                 return;
             }
             me.status(&deck, "loading");
+            me.nav_of(&deck);
             me.status(&deck, "ready");
         });
     }
@@ -258,8 +295,15 @@ impl PageEngine for FakeEngine {
         self.guard()
     }
 
-    fn resize(&self, _deck_id: &str, _width: i64, _height: i64) -> Result<(), String> {
-        self.guard()
+    fn resize(&self, deck_id: &str, width: i64, height: i64) -> Result<(), String> {
+        self.guard()?;
+        #[cfg(test)]
+        if let Ok(mut s) = self.sizes.lock() {
+            s.insert(deck_id.to_string(), (width, height));
+        }
+        #[cfg(not(test))]
+        let _ = (deck_id, width, height);
+        Ok(())
     }
 
     fn input(&self, deck_id: &str, ev: &Value) {
@@ -269,10 +313,25 @@ impl PageEngine for FakeEngine {
     }
 
     fn snapshot(&self, _deck_id: &str) -> Result<Option<String>, String> {
+        #[cfg(test)]
+        return Ok(self.png.lock().ok().and_then(|p| p.clone()));
+        // The test build can say what the page shows.
+        #[cfg(all(not(test), feature = "e2e"))]
+        return Ok(std::env::var_os("BRIDGECAST_E2E_WEB_SNAPSHOT")
+            .and_then(|path| std::fs::read(path).ok())
+            .map(|png| {
+                use base64::Engine as _;
+                base64::engine::general_purpose::STANDARD.encode(png)
+            }));
+        #[cfg(not(any(test, feature = "e2e")))]
         Ok(None)
     }
 
     fn set_muted(&self, _deck_id: &str, _muted: bool) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn set_level(&self, _deck_id: &str, _level: f64) -> Result<(), String> {
         Ok(())
     }
 
@@ -337,9 +396,19 @@ impl PageEngine for FakeEngine {
     }
 
     fn info(&self) -> Value {
+        let inputs: Vec<Value> = self
+            .inputs
+            .lock()
+            .map(|i| {
+                i.iter()
+                    .map(|(deck_id, ev)| json!({ "deckId": deck_id, "ev": ev }))
+                    .collect()
+            })
+            .unwrap_or_default();
         json!({
             "ready": self.running(),
-            "kills": self.kills.load(Ordering::SeqCst)
+            "kills": self.kills.load(Ordering::SeqCst),
+            "inputs": inputs
         })
     }
 }

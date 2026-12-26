@@ -34,8 +34,8 @@
     [manual: test-checklist › "Kontrol suara live"]
   - AC-018.11 Given the transport level is above 100, then its tooltip reads
     "Above 100% boosts the sound and can distort loud parts." [auto-blocked: #14]
-  - AC-018.12 Given the mouse wheel over a level, then one notch changes it by 5 (1 with
-    Shift), up is louder, and Ctrl+wheel changes nothing. [auto-blocked: #14]
+  - AC-018.12 Given the mouse wheel over a level, then one notch changes it by 1, with or
+    without Shift and whatever the Windows lines-per-scroll setting, up is louder, and Ctrl+wheel changes nothing. [auto-blocked: #14]
   - AC-018.13 Given the level number, when the operator types a percentage, then Enter or
     leaving applies it rounded and clamped (0 to 400 for a deck, 0 to 100 for master), Escape or
     invalid text restores the old value, and Enter or Escape leaves the field.
@@ -80,6 +80,7 @@
   - 2026-12-11 the transport bar drops its sound controls for a PowerPoint deck and shows one note (owner request)
   - 2026-12-11 sound controls that do not fit on the transport row collapse into the Sound popover (#89, owner request)
   - 2026-12-18 (Windows) PowerPoint deck and master volume (0 to 100) and Mute control PowerPoint's Windows audio session, with restore on off air and quit; controls re-enabled on Windows (approved by owner, Orca item 28)
+  - 2026-12-23 one wheel notch changes a level by 1 (was 5, 1 with Shift), approved by owner
 
 
 ### F-019 Sound devices and routes
@@ -144,6 +145,31 @@
     copy. [none]
   - AC-019.20 (Windows) Given the same, then an output window adds its copy only when its audio
     device is not the PC's default device, so the sound is not doubled. [none]
+  - AC-019.21 (Windows) Given a WebView2 web page on air, then the page plays by itself on the PC's
+    default device, output and operator windows add their copy only for a device that is not the
+    default, and OMT/NDI keep the captured copy.
+    [auto: web-sound › "route Local: the page on air is heard once"]
+    [auto: web-sound › "route Both: heard once and sent to the network"]
+  - AC-019.22 (Windows) Given the same and route Network, then the page is still heard on this PC.
+    [auto: web-sound › "route Network: sent to the network, still heard on this PC"]
+  - AC-019.23 (Windows) Given a WebView2 web page on air, then deck volume times master sets the
+    page's own level up to 100%, in every frame, for media elements and Web Audio, while it plays
+    and after a navigation, a reload or a restart of the web helper; the page still reads the
+    volume it set itself. [auto: web-sound › "deck volume 10 % plays and sends 10 %"]
+    [auto: web-sound › "a media element follows the level over its own volume"]
+    [auto: web-sound › "a media element in a cross-origin frame follows the level"]
+    [auto: web-sound › "a media element routed through Web Audio is scaled once"]
+    [auto: web-sound › "a detached element that plays by itself follows the level"]
+    [auto: web-sound › "the level changes while the page plays"]
+    [auto: web-sound › "a reload keeps the level"]
+    [auto: web-sound › "a restarted helper keeps the level and one copy"]
+  - AC-019.24 (Windows) Given the same, then the network gets the level once (25% sends 25%), and
+    only the part above 100% is added for the network or another audio device; this PC's default
+    device never goes above 100% for a web page.
+    [auto: web-sound › "route Both at 25 % sends exactly 25 %"]
+    [auto: web-sound › "deck volume 400 % plays at 100 % and sends 400 %"]
+  - AC-019.25 (Windows) Given a page whose player sits in a closed declarative shadow root, then
+    the level does not reach it; Mute, Black and KV still silence it (known limit). [none]
 - Code: src/renderer/src/components/SoundSection.tsx, src/renderer/src/components/AudioDevicePicker.tsx, src/renderer/src/components/AudioSection.tsx, src/renderer/src/audio.ts, src/renderer/src/use-monitor-sound.ts
 - Tests:
   - src/renderer/src/audio.test.ts
@@ -151,12 +177,17 @@
   - e2e/smoke.mjs › "a saved audio device that is gone shows the warning in the HDMI section"
   - e2e/network.mjs › "HDMI showing: exactly one window plays locally (HDMI), the HDMI window never taps"
   - e2e/network.mjs › "route OMT: nobody plays locally, the OMT window taps"
+  - e2e/web-sound.mjs › "route Both: heard once and sent to the network"
+  - e2e/tauri-live.mjs › "a late sound reply does not put the console behind the saved sound"
 - Manual: docs/test-checklist.md › "Program sound meter and operator Monitor (Windows)"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
 - Changed:
   - 2026-11-27 Monitor device added
   - 2026-12-11 no second copy of PowerPoint's sound on the default device or in the operator window
   - 2026-12-18 (Windows) PowerPoint loopback capture follows PowerPoint's session volume and mute; no monitoring copy on the default device or operator window (approved by owner, Orca item 28)
+  - 2026-12-24 (owner) a WebView2 web page on air gets no second copy on the default device (#62, #208)
+  - 2026-12-24 (owner) deck volume times master sets a WebView2 page's own level, at most 100% on
+    the PC
 
 
 ### F-020 Audio mixer and level meter
@@ -177,8 +208,7 @@
   - AC-020.5 Given a fader number with a typed value, then Escape restores the saved level.
     [auto-blocked: #24]
   - AC-020.6 Given a focused fader, then PageUp and PageDown step 10 and the arrows step 1
-    without stepping the Program; the wheel steps it like every volume control (5 per notch,
-    1 with Shift). [auto-blocked: #24]
+    without stepping the Program; the wheel steps it like every volume control (1 per notch). [auto-blocked: #24]
   - AC-020.7 Given a deck fader, then a double-click resets it to 100. [auto-blocked: #24]
   - AC-020.8 Given the Master fader, then it tops at 100 and saves masterVolume.
     [auto-blocked: #24]
@@ -201,7 +231,8 @@
     clicked or the on-air deck changes. [auto-blocked: #24]
   - AC-020.15 Given a native deck whose sound bypasses Web Audio (fallback or device route),
     then its strip says "Boost above 100% does not apply to this deck right now." and the sound
-    is capped at 100% (the fader still reaches 400).
+    is capped at 100% (the fader still reaches 400). (Windows) A web deck's strip says the same
+    while its page plays itself on the default device and route Local leaves no copy to boost.
     [manual: test-checklist › "Audio Mixer and limiter (Windows)"]
   - AC-020.16 Given a deck strip's gear, then it opens the deck sound popover and leaves the
     Program unchanged. [auto-blocked: #24]
@@ -219,3 +250,4 @@
 - Changed:
   - 2026-12-11 PowerPoint strips and, while one is live, the master controls disabled
   - 2026-12-18 (Windows) PowerPoint mixer strips (0 to 100) and master fader/Mute re-enabled; Monitor stays disabled (approved by owner, Orca item 28)
+  - 2026-12-24 (owner) (Windows) a web deck's strip shows the boost note when the boost is heard nowhere

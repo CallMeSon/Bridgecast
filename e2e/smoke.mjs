@@ -28,8 +28,10 @@ const frameDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-frames-'))
 const W = 1920
 const H = 1080
 const HDMI_TITLE = 'Bridgecast HDMI'
-const SLIDE_SCHEME =
-  getBackend() === 'tauri' && process.platform === 'win32' ? 'http://slide.localhost/' : 'slide://'
+const TAURI_WINDOWS = getBackend() === 'tauri' && process.platform === 'win32'
+const SLIDE_SCHEME = TAURI_WINDOWS ? 'http://slide.localhost/' : 'slide://'
+// Deck files: the Tauri app reads them from the decks folder itself.
+const DECK_FILES = TAURI_WINDOWS ? 'https://bridgecast-slides.example/' : 'slide://'
 
 const launchOptions = {
   env: {
@@ -44,7 +46,7 @@ await installConsoleGuard(app)
 /** The app relaunched on the same user data by the restart check. */
 let app2 = null
 // Program frames of the HDMI window, sampled from its own compositor.
-const { dumpFrame, waitFrame } = frameTools({
+const { dumpFrame, waitFrame, framesDuring } = frameTools({
   app,
   title: HDMI_TITLE,
   width: W,
@@ -255,8 +257,12 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       (d) => [...d.files].map((f) => window.api.pathForFile(f)),
       dt
     )
+    // Tauri answers with a token for the path, and '' for a file that is not on disk; the imports
+    // below prove each token leads to the right file.
     check(
-      JSON.stringify(resolved) === JSON.stringify(dropList),
+      getBackend() === 'tauri'
+        ? resolved.every((p) => p.startsWith('bcpath:'))
+        : JSON.stringify(resolved) === JSON.stringify(dropList),
       `dropped files are path-backed like an Explorer drop (pathForFile: ${JSON.stringify(resolved)})`
     )
     check(
@@ -364,10 +370,12 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     await win.getByTestId('deck-menu').getByRole('menuitem', { name: 'Remove deck…' }).click()
     await win.getByTestId('confirm-remove').getByRole('button', { name: 'Remove' }).click()
     await folderDeck.waitFor({ state: 'detached' })
-    check(
-      !fs.existsSync(path.join(userData, 'decks', folderDeckId)),
-      'removing the folder deck deletes its PNGs and MP4s'
-    )
+    await win.waitForFunction(() => !!document.activeElement?.closest('[data-deck-id]'))
+    check(true, 'after Remove the focus moves to a neighbouring deck row')
+    // The row leaves the list before the app has deleted the files.
+    const folderDir = path.join(userData, 'decks', folderDeckId)
+    for (let i = 0; i < 100 && fs.existsSync(folderDir); i++) await win.waitForTimeout(100)
+    check(!fs.existsSync(folderDir), 'removing the folder deck deletes its PNGs and MP4s')
 
     check((await tally.textContent()) === 'LIVE', 'dropping files does not change the output')
     await errRow.click()
@@ -410,7 +418,9 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       t1.map((t) => t.file).join() === '002.png,001.png,003.png' &&
         t1[0].role === 'live' &&
         t1.every(
-          (t) => t.src === `${SLIDE_SCHEME}${deckId}/thumbs/${t.file.replace('.png', '.jpg')}` && t.loaded
+          (t) =>
+            t.src === `${SLIDE_SCHEME}${deckId}/thumbs/${t.file.replace('.png', '.jpg')}` &&
+            t.loaded
         ),
       `thumbnails after: ${JSON.stringify(t1.map((t) => [t.file, t.role, t.src]))}`
     )
@@ -422,11 +432,12 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     )
     const programSrc = await win.locator('.screen img').getAttribute('src')
     check(
-      programSrc === `${SLIDE_SCHEME}${deckId}/${t1[0].file}` && (await tally.textContent()) === 'LIVE',
+      programSrc === `${DECK_FILES}${deckId}/${t1[0].file}` &&
+        (await tally.textContent()) === 'LIVE',
       `Program shows the same image as the live thumbnail (${programSrc})`
     )
     // The card swaps layers: wait until its top (last) image is the expected one.
-    const wantNext = `${SLIDE_SCHEME}${deckId}/${t1[1].file}`
+    const wantNext = `${DECK_FILES}${deckId}/${t1[1].file}`
     await win.waitForFunction(
       (src) => [...document.querySelectorAll('.next-card img')].pop()?.getAttribute('src') === src,
       wantNext
@@ -513,18 +524,23 @@ async function dragAndDropChecks(win, tally, pos, cap) {
       'reordering decks does not change the output or position'
     )
 
-    // Delete the live deck: right-click → "Remove deck…" → inline confirmation.
+    // Delete the live deck: right-click → "Remove deck…" → modal question.
     await sample.click({ button: 'right' })
     await win.getByTestId('deck-menu').getByRole('menuitem', { name: 'Remove deck…' }).click()
     const confirm = win.getByTestId('confirm-remove')
     await confirm.waitFor()
     check(
-      (await confirm.textContent()).includes('Remove this deck?'),
-      'inline confirmation "Remove this deck?" (no modal)'
+      (await confirm.textContent()).includes('Remove this deck?') &&
+        (await confirm.getAttribute('role')) === 'alertdialog',
+      'Remove deck asks in a modal "Remove this deck?"'
     )
+    const onCancel = () => win.evaluate(() => document.activeElement?.textContent === 'Cancel')
+    check(await onCancel(), 'the modal starts on Cancel')
     await confirm.screenshot({ path: path.join(path.dirname(shot), 'task-9-confirm.png') })
-    await confirm.getByRole('button', { name: 'Cancel' }).click()
-    await sample.waitFor()
+    await win.keyboard.press('Escape')
+    await confirm.waitFor({ state: 'detached' })
+    await win.waitForFunction(() => !!document.activeElement?.closest('[data-deck-id]'))
+    check(true, 'Escape closes the modal and the focus returns to the deck row')
     check((await tally.textContent()) === 'LIVE', 'Cancel keeps the deck and the output')
     await sample.click({ button: 'right' })
     await win.getByRole('menuitem', { name: 'Remove deck…' }).click()
@@ -823,13 +839,13 @@ async function behaviourChecks(win, tally, pos) {
           (e) => e.dataset.deckId
         )
       )
-    // Sets a frame sampler that notes whether any deck row or the thumb was off its place.
+    // Notes whether any deck row or the thumb was ever written off its place. It looks at every
+    // style write, not once a frame: a slow runner can draw no frame between two writes.
     const sample = () =>
       win.evaluate(() => {
         window.__sawRowMove = false
         window.__sawThumbMove = false
-        let n = 0
-        const tick = () => {
+        const look = () => {
           for (const r of document.querySelectorAll('[data-testid=decks] .deck-row')) {
             const t = getComputedStyle(r).transform
             if (t && t !== 'none' && t !== 'matrix(1, 0, 0, 1, 0, 0)') window.__sawRowMove = true
@@ -843,9 +859,14 @@ async function behaviourChecks(win, tally, pos) {
             Math.abs(thumb.getBoundingClientRect().left - on.getBoundingClientRect().left) > 1
           )
             window.__sawThumbMove = true
-          if (++n < 60) requestAnimationFrame(tick)
         }
-        requestAnimationFrame(tick)
+        window.__sampler?.disconnect()
+        window.__sampler = new MutationObserver(look)
+        window.__sampler.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['style']
+        })
       })
     const moveTwice = async (key, ids) => {
       const steps = Math.min(2, ids.length - 1)
@@ -967,9 +988,9 @@ async function behaviourChecks(win, tally, pos) {
     'Move up is disabled on the first deck'
   )
   // The disabled Move up is a stop too (it stays focusable, so its state is readable).
-  const onMoveDown = async () =>
-    /Move down/.test(await win.evaluate(() => document.activeElement?.textContent))
-  for (let i = 0; i < 4 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
+  const onMoveDown = () =>
+    win.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Move down')
+  for (let i = 0; i < 6 && !(await onMoveDown()); i++) await win.keyboard.press('ArrowDown')
   check(await onMoveDown(), 'ArrowDown goes down the menu to Move down')
   await dmenu.getByRole('menuitem', { name: /Move down/ }).click()
   await win.waitForFunction((id) => {
@@ -1279,6 +1300,7 @@ async function hdmiChecks(win) {
 
   if (real.all.length === 1) {
     console.log('  HDMI branch: single display (no second screen connected)')
+    console.log('skip - real second-display HDMI checks (needs a second display connected)')
     check((await msg.textContent()) === NO_SECOND, `one display: "${await msg.textContent()}"`)
     // aria-disabled (not disabled): a real click still lands, so force it like a user would.
     await sw.click({ force: true })
@@ -1869,8 +1891,13 @@ async function simulatedHdmiChecks(win, real) {
       bounds: corner(640, 360, 100)
     }
     await fake([fakePrimary, bigger])
-    await sleep(300)
-    const [w4] = await hdmiWindows()
+    // The app has to notice the change by itself: give it a few seconds.
+    let w4
+    for (let i = 0; i < 50; i++) {
+      await sleep(100)
+      ;[w4] = await hdmiWindows()
+      if (w4 && nearBounds(w4.bounds, expectedBounds(bigger.bounds))) break
+    }
     check(
       w4.visible &&
         nearBounds(w4.bounds, expectedBounds(bigger.bounds)) &&
@@ -2102,6 +2129,25 @@ async function videoChecks(win, tally) {
   console.log(
     `  audio outputs: ${realDevs.length} real device(s); labels ${unnamed.length === 0 ? 'readable' : `EMPTY for ${unnamed.length}`}: ${JSON.stringify(realDevs)}`
   )
+  // An empty list is right only on a PC without a sound device. WebView2 gives devices no id and
+  // no name until the page may use them, so ask Windows what it has.
+  if (getBackend() === 'tauri') {
+    const granted = await win.evaluate(() =>
+      navigator.permissions.query({ name: 'microphone' }).then((p) => p.state)
+    )
+    check(granted === 'granted', `the app's pages may name and use sound devices (${granted})`)
+    const present = Number(
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        "@(Get-PnpDevice -Class AudioEndpoint -Status OK -ErrorAction SilentlyContinue | Where-Object InstanceId -like '*{0.0.0.*').Count"
+      ]).toString()
+    )
+    check(
+      present === 0 || (realDevs.length > 0 && unnamed.length === 0),
+      `every sound device can be chosen by name (Windows has ${present}, listed ${realDevs.length})`
+    )
+  }
   // Closing the device list with Escape can close the popover too on a slow machine: reopen it.
   await openOutputPopover(win, 'sound')
   const muteSw = apop.getByTestId('audio-mute')
@@ -2192,7 +2238,13 @@ async function videoChecks(win, tally) {
   // A saved device that is not connected: warning in the section, default sink on the output.
   await win.evaluate(() => window.api.setAudio({ deviceId: 'gone-device', muted: false }))
   const missing = apop.getByTestId('audio-missing')
-  await missing.waitFor()
+  await missing.waitFor().catch(async (e) => {
+    // Seen twice on GitHub with no cause in the log: say whether the popover was still open.
+    console.log(
+      `  sound popover open: ${await apop.isVisible()}, saved ${JSON.stringify(savedAudio())}`
+    )
+    throw e
+  })
   check(
     (await missing.textContent()) ===
       `The saved audio device is not connected. Sound plays on the ${process.platform === 'win32' ? 'Windows' : 'system'} default device.`,
@@ -2333,18 +2385,24 @@ async function videoChecks(win, tally) {
   await waitPos('03 / 05')
   await win.waitForTimeout(400)
   const held3 = await hdmiJs(
-    `[...document.querySelectorAll('.output-layer')].map((l) => [l.dataset.state, l.querySelector('video,img')?.getAttribute('src')])`
+    `[...document.querySelectorAll('.output-layer')].map((l) => {
+      const v = l.querySelector('video')
+      const i = l.querySelector('img')
+      return [l.dataset.state, v?.getAttribute('src') ?? '', i?.complete && i.naturalWidth > 0 ? i.getAttribute('src') : '', !!v?.paused]
+    })`
   )
-  const stillBlue = await dumpFrame([[960, 540]])
   check(
-    held3.some(([st, src]) => st === 'pending' && src?.endsWith('/003.mp4')) &&
-      near(stillBlue.px[0], BLUE),
-    `slide 3's video is held pending, slide 2 stays on the output (${JSON.stringify(held3)})`
+    held3.some(
+      ([st, video, still, paused]) =>
+        st !== 'pending' && video.endsWith('/003.mp4') && still.includes('/003.png') && paused
+    ),
+    `slide 3's video is still loading: the output shows its still, nothing plays (${JSON.stringify(held3)})`
   )
   await win.keyboard.press('ArrowRight')
   await waitPos('04 / 05')
   await waitFrame(V_SWEEP, (px) => px.some(isMagenta), 'slide 4 (magenta) after the pending one')
-  await win.waitForTimeout(200)
+  // Slide 3's still stays underneath until slide 4's video has presented its first frame.
+  await win.waitForTimeout(800)
   const hold = await hdmiJs(`(() => {
     const h = window.__hold
     h.on = false
@@ -2354,7 +2412,6 @@ async function videoChecks(win, tally) {
   })()`)
   check(
     hold.created === 1 &&
-      hold.shown === 0 &&
       hold.playing === 0 &&
       hold.removed.length === 1 &&
       (hold.removed[0].src === null
@@ -2591,16 +2648,7 @@ async function videoFileChecks(win) {
 
   const before = await decksNow()
   const beforeErrors = (await errorsNow()).length
-  await win.evaluate(
-    async ([files]) => {
-      const { eventId } = await window.api.getSession()
-      await window.api.importDecks(
-        eventId,
-        files.map((f, i) => ({ id: `e2e-video-file-${i}-${Date.now()}`, path: f }))
-      )
-    },
-    [[mp4, webm, fake, empty]]
-  )
+  await win.setInputFiles('[data-testid=file-input]', [mp4, webm, fake, empty])
   await win.waitForFunction(
     (b) =>
       [...document.querySelectorAll('[data-testid=decks] .deck[data-deck-id]:not(.busy)')].filter(
@@ -2746,6 +2794,11 @@ async function canvasAndLevelsChecks(win, tally) {
       await win.getByTestId('home-card').filter({ hasText: name }).first().click({ timeout: 4000 })
     }
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
+    // The tab is selected before the app has answered, so a deck picked now could be refused.
+    await win.waitForFunction(async (n) => {
+      const { eventId } = await window.api.getSession()
+      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+    }, name)
   }
 
   // 1. Canvas. Default 1920×1080; an event override applies at once, follows the
@@ -2824,26 +2877,48 @@ async function canvasAndLevelsChecks(win, tally) {
     await canvasToast.innerText()
   )
   await waitOut(OUT_CANVAS, '3840x2160', 'the picked size reaches the output without a take')
-  // Custom: missing width or height keeps the hint; valid width and height apply at once.
+  // Custom: empty fields, then a pop-up asks; nothing is applied without Change canvas or Enter.
   await win.getByTestId('canvas-opt-default').click()
   await waitOut(OUT_CANVAS, '1920x1080', 'Use default returns to the machine canvas')
   await win.getByTestId('canvas-opt-custom').click()
   await win.getByTestId('canvas-custom-hint').waitFor({ timeout: 4000 })
-  await win.getByTestId('canvas-width').fill('2000')
-  await win.getByTestId('canvas-opt-custom').click()
+  const width = win.getByTestId('canvas-width')
+  const height = win.getByTestId('canvas-height')
+  const ask = win.getByTestId('canvas-custom-confirm')
+  check(
+    (await width.inputValue()) === '' &&
+      (await height.inputValue()) === '' &&
+      (await width.evaluate((e) => e === document.activeElement)),
+    'Custom size starts with empty fields and the focus in Width'
+  )
+  await width.fill('2000')
   check(
     (await win.getByTestId('canvas-custom-hint').innerText()).includes(
       'Fill in both width and height.'
-    ),
+    ) && (await ask.count()) === 0,
     'Custom keeps the hint until both width and height are filled'
   )
-  await win.getByTestId('canvas-height').fill('1000')
-  await win.getByTestId('canvas-opt-custom').click()
-  await waitOut(
-    OUT_CANVAS,
-    '2000x1000',
-    'Custom applies at once when both fields hold a valid size'
+  await height.fill('1000')
+  await ask.waitFor({ timeout: 4000 })
+  check(
+    (await ask.innerText()).includes('Change canvas to 2000×1000?') &&
+      (await height.evaluate((e) => e === document.activeElement)),
+    'a valid custom size asks in a pop-up and leaves the focus in the field'
   )
+  await win.keyboard.press('Escape')
+  await ask.waitFor({ state: 'detached' })
+  check(
+    (await width.inputValue()) === '' &&
+      (await win.getByTestId('event-canvas-dialog').count()) === 1 &&
+      (await win.evaluate(() => window.api.getSession())).state.canvas.width === 1920,
+    'Escape drops the custom size and keeps the canvas in force'
+  )
+  await win.getByTestId('canvas-opt-custom').click()
+  await width.fill('2000')
+  await height.fill('1000')
+  await ask.waitFor({ timeout: 4000 })
+  await win.getByTestId('canvas-custom-yes').click()
+  await waitOut(OUT_CANVAS, '2000x1000', 'Change canvas applies the custom size')
   await win.waitForFunction(
     () =>
       document
@@ -2852,7 +2927,28 @@ async function canvasAndLevelsChecks(win, tally) {
     null,
     { timeout: 4000 }
   )
-  check(true, 'Custom applies at once and shows the toast with the real size')
+  check(true, 'Change canvas applies the custom size and shows the toast with the real size')
+  await win.getByTestId('canvas-opt-custom').click()
+  check(
+    (await width.inputValue()) === '2000' && (await height.inputValue()) === '1000',
+    'Custom size keeps the values of the custom size in force'
+  )
+  await width.fill('1601')
+  await ask.waitFor({ timeout: 4000 })
+  check(
+    (await ask.innerText()).includes('Change canvas to 1600×1000?') &&
+      (await ask.innerText()).includes('rounded down to even numbers'),
+    'an odd custom size says how it is rounded before the confirm'
+  )
+  await width.press('Enter')
+  await waitOut(OUT_CANVAS, '1600x1000', 'Enter applies the custom size')
+  // The output can hold the size before this window has it.
+  await win.waitForFunction(
+    () => document.querySelector('[data-testid=canvas-width]')?.value === '1600',
+    null,
+    { timeout: 4000 }
+  )
+  check(true, 'Enter does the same as Change canvas')
   await win.keyboard.press('Escape')
   await win.getByTestId('event-canvas-dialog').waitFor({ state: 'detached' })
   // Header Canvas chip on a new 1920x1080 event at STANDBY: picking 4K updates Program and
@@ -3506,17 +3602,11 @@ try {
         ?.textContent === 'Fade'
   )
   // Sample where the left bar will be while the fade runs: blue slide 2 → black.
-  const t0 = Date.now()
-  await deck43.click()
-  const seen = []
-  while (Date.now() - t0 < 1000) {
-    const f = await dumpFrame([[100, 540]])
-    if (f) seen.push([Date.now() - t0, f.px[0][0]])
-  }
-  const mid = seen.filter(([, r]) => r > 20 && r < 215)
+  const seen = await framesDuring(() => deck43.click(), [[100, 540]], 1000)
+  const mid = seen.map(([p]) => p[0]).filter((r) => r > 20 && r < 215)
   check(
     mid.length > 0,
-    `Fade shows intermediate frames (${mid.length} of ${seen.length} samples mid-way: ${JSON.stringify(mid.slice(0, 6))})`
+    `Fade shows intermediate frames (${mid.length} of ${seen.length} frames mid-way: ${JSON.stringify(mid.slice(0, 6))})`
   )
   const f43 = await waitFrame(
     [...BARS, ...INSIDE_43, CENTRE],
@@ -3886,8 +3976,11 @@ try {
   // The missing-MP4 check makes both windows log the failed video (by design),
   // naming that re-imported deck; the same file of any other deck is still an error.
   const missingMp4 = `${missingDeckId}/003.mp4`
+  // The empty video of videoFileChecks has no byte to read.
+  const emptyVideo = 'ERR_REQUEST_RANGE_NOT_SATISFIABLE (blob:'
   const relevant = errors.filter(
-    (e) => !/Electron Security Warning/.test(e) && !e.includes(missingMp4)
+    (e) =>
+      !/Electron Security Warning/.test(e) && !e.includes(missingMp4) && !e.includes(emptyVideo)
   )
   check(
     relevant.length === 0,

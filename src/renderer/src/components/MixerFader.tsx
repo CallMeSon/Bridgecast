@@ -29,7 +29,7 @@ interface Props {
 /**
  * A vertical fader on the ui-v2 `Fader` (a real input[type=range] inside the thumb). Arrows
  * step 1; PageUp/PageDown step 10 through `faderStep` (never a tenth of the range, 40 on 0-400);
- * the wheel over the strip sets the level (5 per notch, 1 with Shift). The level is a field
+ * the wheel over the strip sets the level (1 per notch). The level is a field
  * under the rail: click selects it, Enter or blur applies, Escape restores.
  */
 export function MixerFader({

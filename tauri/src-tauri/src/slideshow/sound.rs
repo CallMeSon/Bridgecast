@@ -59,6 +59,23 @@ pub fn web_sound_wanted(program: &Value) -> bool {
     audio_pipe_rs::port::web_sound_wanted(program.clone()).unwrap_or(false)
 }
 
+/// The level a web page plays at: deck volume times master, at most 1 (the volume of
+/// `pptSessionSound`). `deck` is a deck's `audio`; without one it is 100 %.
+pub fn page_level(deck: &Value, audio: &Value) -> f64 {
+    let part = |v: &Value| v.as_f64().unwrap_or(100.0) / 100.0;
+    (part(&deck["volume"]) * part(&audio["masterVolume"])).clamp(0.0, 1.0)
+}
+
+/// Whether the web page on air must be silent on this PC: covered by Black or a KV, muted by the
+/// deck or the master, or at level 0 (`webPageSound` of `audio-pipe.ts`).
+pub fn web_page_muted(program: &Value, audio: &Value) -> bool {
+    let deck = &program["shown"]["audio"];
+    !web_sound_wanted(program)
+        || deck["muted"].as_bool() == Some(true)
+        || audio["muted"].as_bool() == Some(true)
+        || page_level(deck, audio) == 0.0
+}
+
 /// Deck level times master (at most 1), muted when either is muted or Black/KV covers the slide.
 /// `None` when no native slide is shown: the session goes back to what it was.
 /// The rule is `sessionSound` of `audio-pipe.ts` (`audio-pipe-rs`, gated against the TS).
@@ -160,10 +177,14 @@ impl PcmFanout {
         }
     }
 
-    pub fn remove(&self, window: &str) {
-        if let Ok(mut s) = self.sinks.lock() {
-            s.retain(|(w, _)| w != window);
-        }
+    /// True when the window had a sink.
+    pub fn remove(&self, window: &str) -> bool {
+        let Ok(mut s) = self.sinks.lock() else {
+            return false;
+        };
+        let before = s.len();
+        s.retain(|(w, _)| w != window);
+        s.len() < before
     }
 
     pub fn set_wanted(&self, wanted: bool) {
@@ -502,6 +523,45 @@ mod tests {
     }
 
     #[test]
+    fn a_web_page_is_muted_off_air_covered_muted_or_at_level_zero() {
+        let web = |volume: f64, muted: bool| {
+            json!({
+                "shown": { "web": { "deckId": "a" },
+                           "audio": { "volume": volume, "muted": muted } },
+                "black": false, "kv": false, "kvUrl": "k"
+            })
+        };
+        let on = json!({ "masterVolume": 100, "muted": false });
+        assert!(!web_page_muted(&web(100.0, false), &on));
+        let mut off_air = web(100.0, false);
+        off_air["shown"] = Value::Null;
+        off_air["kvUrl"] = Value::Null;
+        assert!(web_page_muted(&off_air, &on));
+        for cover in ["black", "kv"] {
+            let mut covered = web(100.0, false);
+            covered[cover] = json!(true);
+            assert!(web_page_muted(&covered, &on), "{cover}");
+        }
+        assert!(web_page_muted(&web(100.0, true), &on), "deck Mute");
+        assert!(web_page_muted(&web(0.0, false), &on), "deck volume 0");
+        let muted = json!({ "masterVolume": 100, "muted": true });
+        assert!(web_page_muted(&web(100.0, false), &muted), "master Mute");
+        let silent = json!({ "masterVolume": 0, "muted": false });
+        assert!(
+            web_page_muted(&web(100.0, false), &silent),
+            "master volume 0"
+        );
+    }
+
+    #[test]
+    fn a_web_page_plays_at_deck_times_master_at_most_one() {
+        let half = json!({ "masterVolume": 50 });
+        assert!((page_level(&json!({ "volume": 50 }), &half) - 0.25).abs() < 1e-9);
+        assert!((page_level(&json!({ "volume": 400 }), &half) - 1.0).abs() < 1e-9);
+        assert!((page_level(&Value::Null, &half) - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
     fn session_sound_is_deck_times_master_capped() {
         let a = json!({ "masterVolume": 50, "muted": false });
         let s = session_sound(&native(80.0, false), &a).unwrap();
@@ -591,6 +651,8 @@ mod tests {
         assert_eq!(f.len(), 1, "a sink that failed is removed");
         f.add("a", Box::new(|_| true));
         assert_eq!(f.len(), 1, "a new sink replaces the old one of its window");
+        assert!(f.remove("a"), "the window had a sink");
+        assert!(!f.remove("a"), "and has none now");
     }
 
     #[test]

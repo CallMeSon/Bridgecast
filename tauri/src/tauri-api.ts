@@ -1,10 +1,12 @@
-import { Channel, invoke as rawInvoke } from '@tauri-apps/api/core'
+import { invoke as rawInvoke, transformCallback } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { Api, BroadcastMap } from '../../src/shared/ipc'
+import { inOrder } from '../../src/shared/in-order'
+import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
 import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
+import { installZoom } from './zoom'
 
 /** Tauri rejects with a plain string; wrap into an Error so callers can read `err.message` like Electron IPC. */
 function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -40,6 +42,9 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+const electronOnly = (): Promise<never> =>
+  Promise.reject(new Error('Only the Electron app uses this.'))
+
 /**
  * The network window's sound tap. Electron's main hands the page a MessagePort (which the preload
  * forwards as `window.postMessage('omt:audio-port', ...)`); here the page makes its own channel
@@ -66,16 +71,29 @@ function requestOmtAudioPort(): void {
  * PowerPoint's sound for this window. Electron's main hands each window a MessagePort; here the
  * core streams 10 ms blocks of planar float32 bytes over a Tauri channel and the page forwards them
  * through its own port, so the sound path (`useSlideshowSound`) stays the same.
+ *
+ * The receiving end is not Tauri's `Channel`: a block this big is fetched by the page, a fetch can
+ * fail, and `Channel` then holds every later block for ever.
  */
 function requestSlideshowAudioPort(): void {
   const ch = new MessageChannel()
-  const blocks = new Channel<ArrayBuffer>()
-  blocks.onmessage = (buf) => {
+  const push = inOrder((buf: ArrayBuffer) => {
     const data = new Float32Array(buf)
     ch.port2.postMessage({ data, samples: data.length / 2 })
-  }
+  })
+  const id = transformCallback((m: { index: number; message: ArrayBuffer; end?: boolean }) => {
+    if (!m.end) return push(m.index, m.message)
+    // The core dropped the channel: this window's sink was replaced, so what is still on its way
+    // is not wanted.
+    const tauri = window as unknown as {
+      __TAURI_INTERNALS__: { unregisterCallback(id: number): void }
+    }
+    tauri.__TAURI_INTERNALS__.unregisterCallback(id)
+  })
   window.postMessage('slideshow:audio-port', '*', [ch.port1])
-  void rawInvoke('slideshow_audio_subscribe', { onBlock: blocks }).catch(() => ch.port2.close())
+  void rawInvoke('slideshow_audio_subscribe', { onBlock: `__CHANNEL__:${id}` }).catch(() =>
+    ch.port2.close()
+  )
 }
 
 const noop = (): void => undefined
@@ -97,6 +115,9 @@ const defaultSettings = (): Settings => ({
   updates: { skippedVersion: null }
 })
 
+/** Electron shows no menu on a right-click; WebView2 would offer Reload, Print and Save as. */
+const noBrowserMenu = (e: Event): void => e.preventDefault()
+
 /**
  * WebView2 closes a pop-out's page when the opener calls `window.close()` (dockview docking a
  * panel back) but leaves the native window open. Name each pop-out so the core can close it.
@@ -111,7 +132,8 @@ function installPopoutCloseSync(): void {
     const w = open(u.toString(), target, features)
     if (w) {
       const timer = window.setInterval(() => {
-        if (!w.closed) return
+        // Again each time: the pop-out's own document replaces the first `about:blank` one.
+        if (!w.closed) return void w.addEventListener('contextmenu', noBrowserMenu)
         window.clearInterval(timer)
         void invoke('popout_closed', { id })
       }, 150)
@@ -120,8 +142,65 @@ function installPopoutCloseSync(): void {
   }) as typeof window.open
 }
 
+/**
+ * WebView2 gives a page no file paths, so `pathForFile` posts the `File` to the core
+ * (`file_paths.rs`), which answers with its path. It must answer at once, so it hands out a token
+ * that the calls taking a path swap for the answer.
+ */
+const pathByToken = new Map<string, Promise<string>>()
+const waiting = new Map<number, (path: string) => void>()
+let asked = 0
+
+/** The path behind a `pathForFile` token; any other string is a path already. */
+const realPath = async (path: string): Promise<string> => (await pathByToken.get(path)) ?? path
+
+/** '' for a `File` that is not on disk, as Electron's `webUtils.getPathForFile` answers. */
+function pathForFile(file: File): string {
+  const view = (
+    window as unknown as {
+      chrome?: { webview?: { postMessageWithAdditionalObjects?(m: unknown, o: unknown[]): void } }
+    }
+  ).chrome?.webview
+  const id = ++asked
+  try {
+    // A JSON string: see `request_id` in `file_paths.rs`.
+    view!.postMessageWithAdditionalObjects!(JSON.stringify(`bc-file:${id}`), [file])
+  } catch {
+    return ''
+  }
+  const token = `bcpath:${id}`
+  pathByToken.set(
+    token,
+    new Promise((resolve) => {
+      waiting.set(id, resolve)
+      // No answer must not leave an import busy for ever.
+      window.setTimeout(() => resolve(''), 5000)
+    })
+  )
+  return token
+}
+
+function installFilePaths(): void {
+  ;(window as unknown as { __bcFilePath: (id: number, path: string) => void }).__bcFilePath = (
+    id,
+    path
+  ) => {
+    waiting.get(id)?.(path)
+    waiting.delete(id)
+  }
+  // Tauri's IPC also receives each request and reports that it is not a command.
+  const report = console.error.bind(console)
+  console.error = (...args: unknown[]) => {
+    if (!String(args[0]).includes('string "bc-file:')) report(...args)
+  }
+}
+
 export function installTauriApi(): void {
   installPopoutCloseSync()
+  // Not captured: the app's own right-click menus run first.
+  window.addEventListener('contextmenu', noBrowserMenu)
+  installFilePaths()
+  if (!/^#\/(output|prepare)/.test(window.location.hash)) installZoom()
   // Prepare window: WebView2's `window.close()` closes the JS page but leaves the native window,
   // and navigation/reload must drop any Interact switch owned by this Prepare window (AC-033.48).
   if (window.location.hash.startsWith('#/prepare')) {
@@ -141,13 +220,6 @@ export function installTauriApi(): void {
     const origEnumerate = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices)
     navigator.mediaDevices.enumerateDevices = async () =>
       (await origEnumerate()).filter((d) => !(d.kind === 'audiooutput' && d.deviceId === ''))
-  }
-
-  const filePathMap = new Map<string, string>()
-  ;(
-    window as unknown as { __tauriRegisterFilePaths?: (entries: [string, string][]) => void }
-  ).__tauriRegisterFilePaths = (entries) => {
-    for (const [key, fullPath] of entries) filePathMap.set(key, fullPath)
   }
 
   const api: Api = {
@@ -199,11 +271,12 @@ export function installTauriApi(): void {
 
     // Library mutations, sections, KV, rendered PDF/image import
     stagePage: (batch, png) => invoke('decks_stage_page', { batch, png: bytesToBase64(png) }),
-    addRendered: (eventId, payload) =>
+    addRendered: async (eventId, payload) =>
       invoke('decks_add_rendered', {
         eventId,
         payload: {
           ...payload,
+          sourcePath: payload.sourcePath && (await realPath(payload.sourcePath)),
           pages: payload.pages.map(bytesToBase64)
         }
       }),
@@ -225,11 +298,11 @@ export function installTauriApi(): void {
     setDefaultCanvas: (canvas) => invoke('canvas_set_default', { canvas }),
     setImportFormat: (format) => invoke('import_set_format', { format }),
     setHeaderHidden: (hidden) => invoke('header_set_hidden', { hidden }),
-    setKv: (eventId, path) => invoke('kv_set', { eventId, path }),
+    setKv: async (eventId, path) => invoke('kv_set', { eventId, path: await realPath(path) }),
     clearKv: (eventId) => invoke('kv_clear', { eventId }),
     onImportProgress: (cb) => subscribe('import:progress', cb),
 
-    // Clicker settings (hook daemon ported in phase 1 step 3)
+    // Clicker settings
     clickerStatus: () => invoke('clicker_status'),
     setClicker: (on) => invoke('clicker_set', { on }),
     setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
@@ -249,7 +322,7 @@ export function installTauriApi(): void {
     setWebInteract: (deckId, on) => invoke('web_set_interact', { deckId, on }),
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
     webFrame: (deckId) => invoke('web_frame', { deckId }),
-    webEnded: (deckId) => invoke('web_ended', { deckId }),
+    webEnded: electronOnly,
     webHeld: (deckId) => invoke('web_held', { deckId }),
     openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),
     signOutWeb: () => invoke('web_sign_out'),
@@ -286,8 +359,8 @@ export function installTauriApi(): void {
     webCaptureWarnings: () => invoke('web_capture_warnings'),
     onWebCaptureWarnings: (cb) => subscribe('web:captureWarnings', cb),
 
-    // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
-    slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
+    // Native PowerPoint slideshow and editor
+    slideshowSourceId: electronOnly,
     slideshowCrop: async () => null,
     requestSlideshowAudioPort,
     slideshowNote: () => invoke('slideshow_note'),
@@ -296,15 +369,22 @@ export function installTauriApi(): void {
     onSlideshowAudioRoute: (cb) => subscribe('slideshow:audioRoute', cb),
     slideshowStatus: () => invoke('slideshow_status'),
     onSlideshowStatus: (cb) => subscribe('slideshow:status', cb),
-    importDecks: (eventId, files) => invoke('decks_import', { eventId, files }),
+    importDecks: async (eventId, files) =>
+      invoke('decks_import', {
+        eventId,
+        files: await Promise.all(
+          files.map(async (f) => ({ ...f, path: await realPath(f.path) }))
+        )
+      }),
     convertPptx: async () => {
       throw new Error('macOS convertPptx is not supported on Windows')
     },
-    addMedia: (eventId, payload) =>
+    addMedia: async (eventId, payload) =>
       invoke('decks_add_media', {
         eventId,
         payload: {
           ...payload,
+          path: await realPath(payload.path),
           poster: bytesToBase64(payload.poster)
         }
       }),
@@ -315,7 +395,13 @@ export function installTauriApi(): void {
     revertDeck: (deckId) => invoke('deck_revert', { deckId }),
     isDeckEdited: (deckId) => invoke('deck_is_edited', { deckId }),
     onDeckPending: (cb) => subscribe('deck:pending', cb),
-    onDeckEditError: (cb) => subscribe('deck:editError', cb),
+    // Also says that the app has just recovered from a crash, in the same notice area.
+    onDeckEditError: (cb) => {
+      void invoke<DeckEditErrorEvent | null>('recovery_notice')
+        .then((notice) => notice && cb(notice))
+        .catch(noop)
+      return subscribe('deck:editError', cb)
+    },
 
     // Updater
     getUpdateStatus: () => invoke('update_status'),
@@ -324,8 +410,7 @@ export function installTauriApi(): void {
     installUpdate: () => invoke('update_install'),
     skipUpdate: () => invoke('update_skip'),
     onUpdateStatus: (cb) => subscribe('update:status', cb),
-    pathForFile: (file) =>
-      filePathMap.get(`${file.name}:${file.size}`) ?? filePathMap.get(file.name) ?? file.name
+    pathForFile
   }
 
   ;(window as unknown as { api: Api }).api = api

@@ -7,15 +7,15 @@ use crate::import::FakePptxImport;
 use crate::import::ImportJob;
 use crate::library::{Library, PageStaging, now_ms};
 use crate::clicker::ClickerHandle;
+use crate::crash::Handoff;
 use crate::net::controller::NetHandle;
 use crate::slideshow::{SlideShowHandle, fake::FakeEngine};
-use crate::ppt::PptBridge;
 use crate::settings::SettingsStore;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 struct Position {
@@ -47,6 +47,7 @@ pub fn initial_program_state(auto_advance: bool) -> Value {
         "autoAdvance": auto_advance,
         "take": 0,
         "webHold": false,
+        "webPageSounds": false,
         "canvas": { "width": 1920, "height": 1080, "origin": "default" },
         "airEvent": null,
         "zoom": { "scale": 1, "cx": 0.5, "cy": 0.5 }
@@ -69,8 +70,10 @@ pub struct AppState {
     pub dispatch_error: Option<String>,
     #[cfg(feature = "e2e")]
     pub fake_pptx_import: Option<FakePptxImport>,
+    /// Where a deck's captured frames come from when a test makes them itself.
+    #[cfg(feature = "e2e")]
+    pub fake_streams: std::collections::HashMap<String, String>,
     pub web_url: String,
-    pub control_port: u16,
     pub net: Option<NetHandle>,
     pub clicker: Option<ClickerHandle>,
     /// The native slideshow manager; without one no slide show opens and native decks play as images.
@@ -94,15 +97,12 @@ pub struct AppState {
     pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
-    /// Clear reason shown when updates are turned off (e.g. no signing public key configured).
-    pub updater_disabled_reason: Option<String>,
-    pub ppt: Option<PptBridge>,
-    pub ppt_status: Value,
-    pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
+    /// Said once on the console after a crash restart.
+    pub recovery_notice: Option<String>,
 }
 
 impl AppState {
-    pub fn new(data_root: PathBuf, web_url: String, control_port: u16) -> Result<Self, String> {
+    pub fn new(data_root: PathBuf, web_url: String) -> Result<Self, String> {
         let lib = Library::new(data_root.clone())?;
         let settings = SettingsStore::new(&data_root);
         let active_event = lib
@@ -129,8 +129,9 @@ impl AppState {
             dispatch_error: None,
             #[cfg(feature = "e2e")]
             fake_pptx_import: None,
+            #[cfg(feature = "e2e")]
+            fake_streams: Default::default(),
             web_url,
-            control_port,
             net: None,
             clicker: None,
             slideshow: None,
@@ -143,16 +144,7 @@ impl AppState {
             last_web_outputs: None,
             editor: None,
             updater: None,
-            updater_disabled_reason: None,
-            ppt: None,
-            ppt_status: json!({
-                "decks": {},
-                "resumable": [],
-                "helperError": null,
-                "mirrorWarning": null,
-                "engine": "powerpoint"
-            }),
-            ppt_latest_jpeg: Arc::new(Mutex::new(None)),
+            recovery_notice: None,
         };
         st.program = st.normalize(st.program.clone());
         st.output_owner = st
@@ -161,27 +153,6 @@ impl AppState {
             .and_then(Value::as_str)
             .map(ToString::to_string);
         Ok(st)
-    }
-
-    pub fn reload_from_disk(&mut self) -> Result<(), String> {
-        self.lib = Library::new(self.data_root.clone())?;
-        self.settings = SettingsStore::new(&self.data_root);
-        self.hdmi.settings = self.settings.get()["hdmi"].clone();
-        self.active_event = self
-            .lib
-            .list_events()
-            .first()
-            .and_then(|e| e.get("id").and_then(Value::as_str))
-            .map(ToString::to_string);
-        self.positions.clear();
-        let init_prog = initial_program_state(self.settings.auto_advance());
-        self.program = self.normalize(init_prog);
-        self.output_owner = self
-            .program
-            .get("airEvent")
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        Ok(())
     }
 
     pub fn active_decks(&mut self) -> Vec<Value> {
@@ -355,6 +326,21 @@ impl AppState {
         let action_type = action.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         let decks = self.active_decks();
         let sections = self.active_sections();
+        // A live web page owns Next/Prev: one press is one arrow key, the position never moves.
+        // With Interact on, no arrow key is sent (the reducer keeps the state as it is).
+        if let Some(key) = program_rs::port::web_key(
+            self.program.clone(),
+            Value::Array(decks.clone()),
+            action.clone(),
+        )? && let Some(deck_id) = self.program["shown"]["deckId"].as_str()
+            // `web_key` already proved the deck is the web deck on air.
+            && !self.web.as_ref().is_some_and(|w| w.interact_on(deck_id))
+        {
+            if let Some(web) = &self.web {
+                web.key(deck_id, &key);
+            }
+            return Ok((self.program.clone(), false, None));
+        }
         let next = program_rs::port::reduce(
             self.program.clone(),
             action,
@@ -421,6 +407,12 @@ impl AppState {
         }
         let normalized = self.apply_air(next);
         Ok(self.commit(normalized))
+    }
+
+    /// Web pages play on this PC by themselves (`webPageSounds`): set once, when the pages' host
+    /// starts.
+    pub fn set_web_page_sounds(&mut self, on: bool) {
+        self.program["webPageSounds"] = Value::Bool(on);
     }
 
     /// HOLD: the live web page failed; the output keeps its last good frame. Only the web host
@@ -561,7 +553,18 @@ impl AppState {
                 "This event is on air. Take a slide of another event, then delete it.".into(),
             );
         }
+        let decks: Vec<String> = self
+            .lib
+            .find_event(event_id)
+            .and_then(|e| e["deckIds"].as_array())
+            .map(|ids| ids.iter().filter_map(|id| Some(id.as_str()?.to_string())).collect())
+            .unwrap_or_default();
         self.lib.delete_event(event_id)?;
+        if let Some(editor) = &self.editor {
+            for id in decks.iter().filter(|id| self.lib.event_of_deck(id).is_none()) {
+                editor.forget(id);
+            }
+        }
         self.positions.remove(event_id);
         let mut next = self.program.clone();
         if self.active_event.as_deref() == Some(event_id) {
@@ -669,10 +672,152 @@ impl AppState {
         changed.then(|| self.settings.get())
     }
 
+    /// What a restart needs to put the same thing on air (`crash.rs` fills in the rest). Outputs,
+    /// sound and canvas are settings, which are on disk already.
+    pub fn handoff(&self) -> Handoff {
+        Handoff {
+            event: self.active_event.clone(),
+            positions: self
+                .positions
+                .iter()
+                .map(|(event, p)| (event.clone(), p.deck_id.clone(), p.index))
+                .collect(),
+            program: self.program.clone(),
+            pages: self.web.as_ref().map(|w| w.addresses()).unwrap_or_default(),
+            ..Handoff::default()
+        }
+    }
+
+    /// Takes over what a crashed process had on air. Whatever no longer exists (an event, a deck,
+    /// a key visual) is left out and the rest comes back.
+    pub fn resume(&mut self, handoff: &Handoff) {
+        if let Some(event) = &handoff.event
+            && self.lib.find_event(event).is_some()
+        {
+            self.active_event = Some(event.clone());
+        }
+        self.positions = handoff
+            .positions
+            .iter()
+            .map(|(event, deck_id, index)| {
+                let position = Position {
+                    deck_id: deck_id.clone(),
+                    index: *index,
+                };
+                (event.clone(), position)
+            })
+            .collect();
+        if handoff.program.is_object() {
+            let mut program = handoff.program.clone();
+            // The clock runs on from where the crash left it.
+            if program["media"]["playing"] == true {
+                program["media"]["since"] = json!(now_ms());
+            }
+            let frozen = program["frozen"] == true;
+            let mut program = self.normalize(program);
+            // `normalize` checks the operator position without `shown`, and so lets go of a
+            // freeze. Here the held slide is what has to come back.
+            if frozen && !program["shown"].is_null() && !program["deckId"].is_null() {
+                program["frozen"] = json!(true);
+            }
+            // A page that is loading again is not for the audience: it waits on HOLD, with the
+            // picture taken at the crash, until the operator presses Resume web.
+            if !program["shown"]["web"].is_null() {
+                program["webHold"] = json!(true);
+            }
+            self.program = program;
+            self.output_owner = self
+                .program
+                .get("airEvent")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+        }
+        self.recovery_notice =
+            Some("Bridgecast recovered from a crash. Check the output and the sound.".into());
+    }
+
+    /// The notice of a crash restart, once: a reloaded console does not say it again.
+    pub fn take_recovery_notice(&mut self) -> Option<String> {
+        self.recovery_notice.take()
+    }
+
     pub fn session_payload(&self) -> Value {
         json!({
             "eventId": self.active_event,
             "state": self.program
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EVENT: &str = "44444444-4444-4444-8444-444444444444";
+    const DECK: &str = "11111111-1111-4111-8111-111111111111";
+
+    /// A data folder with one event holding one deck of this shape.
+    fn one_deck(mut meta: Value) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let folder = dir.path().join("decks").join(DECK);
+        std::fs::create_dir_all(&folder).expect("deck folder");
+        meta["id"] = json!(DECK);
+        std::fs::write(folder.join("deck.json"), meta.to_string()).expect("deck");
+        let events = json!([{ "id": EVENT, "name": "E", "deckIds": [DECK] }]);
+        std::fs::write(dir.path().join("events.json"), events.to_string()).expect("events");
+        dir
+    }
+
+    fn start(dir: &tempfile::TempDir) -> AppState {
+        AppState::new(dir.path().to_path_buf(), String::new()).expect("state")
+    }
+
+    #[test]
+    fn a_crash_restart_brings_a_web_page_back_on_hold() {
+        let dir = one_deck(json!({ "name": "W", "source": "web", "width": 960, "height": 540,
+            "web": { "url": "https://a.example/" }, "slides": [{ "file": "001.png" }] }));
+        // A take needs a page that is ready, so the handoff of a page on air is written here.
+        let mut on_air = start(&dir).handoff();
+        on_air.program["shown"] = json!({ "deckId": DECK, "index": 0, "file": "001.png",
+            "web": { "deckId": DECK } });
+        on_air.program["airEvent"] = json!(EVENT);
+
+        let mut after = start(&dir);
+        after.resume(&on_air);
+
+        assert_eq!(after.program["shown"]["file"], json!("001.png"));
+        assert_eq!(after.program["webHold"], json!(true));
+    }
+
+    #[test]
+    fn the_recovery_notice_is_said_once() {
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
+            "slides": [{ "file": "001.png" }] }));
+        let mut after = start(&dir);
+        after.resume(&start(&dir).handoff());
+
+        assert!(after.take_recovery_notice().is_some());
+        assert_eq!(after.take_recovery_notice(), None, "a reloaded console repeats it");
+    }
+
+    #[test]
+    fn a_crash_restart_keeps_the_picture_frozen() {
+        let slides = json!([{ "file": "001.png" }, { "file": "002.png" }]);
+        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
+            "slides": slides }));
+        let mut before = start(&dir);
+        for action in [
+            json!({ "type": "take", "deckId": DECK, "file": "001.png" }),
+            json!({ "type": "toggleFreeze" }),
+            json!({ "type": "next" }),
+        ] {
+            before.dispatch(action).expect("dispatch");
+        }
+        let mut after = start(&dir);
+        after.resume(&before.handoff());
+
+        assert_eq!(after.program["frozen"], json!(true));
+        assert_eq!(after.program["shown"]["file"], json!("001.png"));
+        assert_eq!(after.program["index"], json!(1));
     }
 }

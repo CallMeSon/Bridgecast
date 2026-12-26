@@ -43,6 +43,12 @@ try {
     'focus on close'
   )
   check(/\d/.test(await page.textContent('.about-line')), 'version shown')
+  // This build has no update engine: About says nothing about updates.
+  const aboutText = await page.locator('section[aria-labelledby=set-about]').innerText()
+  check(
+    (await page.locator('.about-update-status').count()) === 0,
+    `no update text while updates are off (${JSON.stringify(aboutText)})`
+  )
   await page.click('[data-testid=accent-violet]')
   check((await attr('accent')) === 'violet', 'accent violet applied')
   await page.click('[data-testid=settings-theme] >> text=Light')
@@ -204,6 +210,12 @@ try {
   const size = await app.getWindowSize(page, { outer: true })
   await app.setWindowSize(page, 1180, 640, { outer: true })
   await page.waitForFunction(() => window.innerHeight <= 640)
+  // The dialog's height follows a value React Aria writes after the resize, a render later.
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector('[data-testid=settings-dialog]')
+    const h = getComputedStyle(dialog).getPropertyValue('--visual-viewport-height')
+    return parseFloat(h) <= 640
+  })
   const fit = await page.evaluate(() => {
     const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
     const body = document.querySelector('[data-testid=settings-dialog] .set-body')

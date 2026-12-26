@@ -32,7 +32,7 @@ Requests (the reply carries the same `id`):
 
 | cmd | fields | reply |
 | --- | --- | --- |
-| `open` | `deckId, url, width, height, x, y, profile, zoom` | `{windowId, browserPid, audioPipe?}` |
+| `open` | `deckId, url, width, height, x, y, profile, zoom, muted?, level?` | `{windowId, browserPid, audioPipe?}` |
 | `navigate` | `deckId, url` | `{}` |
 | `reload` | `deckId` | `{}` |
 | `back` | `deckId` | `{}` |
@@ -41,11 +41,12 @@ Requests (the reply carries the same `id`):
 | `resize` | `deckId, width, height` | `{}` |
 | `input` | `deckId, ev` (a `PrepareInput` shape) | `{}` |
 | `setMuted` | `deckId, muted` | `{}` |
+| `setLevel` | `deckId, level` (0 to 1) | `{}` (the page's own playback and its capture; `level.js`) |
 | `setLive` | `deckId, live` | `{}` (a page on air may not open a window) |
 | `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor) |
 | `signOut` | `profile` | `{}` |
 | `close` | `deckId` | `{}` |
-| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs |
+| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open` runs for more than 50 s, or `signOut` or `setLevel` for more than 20 s |
 
 Replies are `{id, ok:true, ...}` or `{id, ok:false, code, message}`.
 

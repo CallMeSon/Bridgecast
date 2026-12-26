@@ -70,7 +70,7 @@ impl ManagerDeps for RealDeps {
     }
 
     fn dispatch(&self, action: Value) {
-        let out = {
+        {
             let Ok(mut st) = self.state.lock() else {
                 return;
             };
@@ -79,7 +79,6 @@ impl ManagerDeps for RealDeps {
             };
             crate::emit_state_and_outputs(&self.app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(&self.app, out);
     }
 
     fn file_of(&self, deck_id: &str) -> String {
@@ -96,16 +95,19 @@ impl ManagerDeps for RealDeps {
     }
 
     fn screen_size(&self) -> Size {
-        self.app.primary_monitor().ok().flatten().map_or(
-            Size {
-                width: 1920,
-                height: 1080,
-            },
-            |m| Size {
-                width: i64::from(m.size().width),
-                height: i64::from(m.size().height),
-            },
-        )
+        crate::screen::monitors()
+            .into_iter()
+            .find(|m| m.primary)
+            .map_or(
+                Size {
+                    width: 1920,
+                    height: 1080,
+                },
+                |m| Size {
+                    width: i64::from(m.width),
+                    height: i64::from(m.height),
+                },
+            )
     }
 
     fn status_changed(&self) {
@@ -150,18 +152,14 @@ pub struct Spawned {
 /// `ShowStage`: PowerPoint lays a show out wrongly (grey strip on top, black bars on the sides)
 /// when it opens on no display, and the output display may be a fake one in tests. The stage
 /// then moves the live show under the output window.
-fn layout_for(app: &AppHandle, canvas: Size) -> Layout {
-    let monitors = app.available_monitors().unwrap_or_default();
+fn layout_for(canvas: Size) -> Layout {
+    let monitors = crate::screen::monitors();
     let displays: Vec<(i64, i64)> = monitors
         .iter()
-        .map(|m| (i64::from(m.position().x), i64::from(m.position().y)))
+        .map(|m| (i64::from(m.x), i64::from(m.y)))
         .collect();
     let mirror = park_at(&displays, canvas.width);
-    let scale = app
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .map_or(1.0, |m| m.scale_factor());
+    let scale = monitors.iter().find(|m| m.primary).map_or(1.0, |m| m.scale);
     Layout {
         dpi: scale * 96.0,
         show: (0, 0),
@@ -170,8 +168,8 @@ fn layout_for(app: &AppHandle, canvas: Size) -> Layout {
 }
 
 /// Where a show window sits while it is not on the output display (see `layout_for`).
-pub fn parked_show(app: &AppHandle, canvas: Size) -> (i64, i64) {
-    layout_for(app, canvas).show
+pub fn parked_show(canvas: Size) -> (i64, i64) {
+    layout_for(canvas).show
 }
 
 /// An off-screen parking spot: left of all displays with a 200 px gap (`park-rs`, gated).
@@ -213,14 +211,13 @@ fn spawn_real(
     );
     let _ = sound_cell.set(Arc::clone(&sound));
 
-    let layout_app = app.clone();
     let status_deps = Arc::downgrade(deps);
     let audio_cell = Arc::clone(&sound_cell);
     let release = Arc::clone(&frames);
     let engine = PowerPointEngine::new(EngineOptions {
         exe,
         args: Vec::new(),
-        layout: Box::new(move |canvas| layout_for(&layout_app, canvas)),
+        layout: Box::new(layout_for),
         on_start_failure: Box::new(move |_| {
             if let Some(d) = status_deps.upgrade() {
                 d.status_changed();

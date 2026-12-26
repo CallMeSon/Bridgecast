@@ -2,12 +2,13 @@
 //! schema-compatible with Electron's `src/main/library.ts`.
 
 use crate::settings::write_json_atomic;
+use base64::{DecodeError, Engine as _, engine::general_purpose::STANDARD};
 use image::imageops::FilterType;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const DECK_NAME_MAX: usize = 120;
@@ -100,11 +101,6 @@ pub fn sanitize_deck_audio(raw: &Value) -> Value {
     json!({ "volume": volume, "muted": muted })
 }
 
-fn is_page_zoom(v: f64) -> bool {
-    const ZOOMS: [f64; 7] = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5];
-    ZOOMS.iter().any(|&z| (z - v).abs() < 1e-9)
-}
-
 fn can_native(deck: &Map<String, Value>) -> bool {
     deck.get("source").and_then(Value::as_str) == Some("pptx")
 }
@@ -114,6 +110,16 @@ fn is_playback(v: Option<&Value>) -> Option<&str> {
         Some(s @ ("native" | "vector" | "images")) => Some(s),
         _ => None,
     }
+}
+
+fn write_thumbnails_later(thumbs: Vec<(PathBuf, PathBuf)>) {
+    std::thread::spawn(move || {
+        for (src, dst) in thumbs {
+            if !dst.exists() && src.exists() {
+                let _ = write_thumbnail(&src, &dst);
+            }
+        }
+    });
 }
 
 pub fn write_thumbnail(src: &Path, dest: &Path) -> Result<(), String> {
@@ -126,8 +132,12 @@ pub fn write_thumbnail(src: &Path, dest: &Path) -> Result<(), String> {
         img
     };
     let rgb = small.to_rgb8();
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    // Only the `thumbs` folder itself: a late thumbnail must not bring back a deleted deck.
+    if let Some(parent) = dest.parent()
+        && let Err(e) = fs::create_dir(parent)
+        && e.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(e.to_string());
     }
     let tmp = dest.with_file_name(format!(
         "{}.{}.tmp",
@@ -164,42 +174,48 @@ pub fn decode_bytes(v: &Value) -> Result<Vec<u8>, String> {
     let Some(s) = v.as_str() else {
         return Err("expected base64 string or byte array".into());
     };
-    decode_base64(s)
+    STANDARD.decode(s).map_err(|e| match e {
+        DecodeError::InvalidByte(..) => "invalid base64 character".to_string(),
+        _ => "invalid base64 length".to_string(),
+    })
 }
 
-fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
-    let bytes: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
-    if !bytes.len().is_multiple_of(4) {
-        return Err("invalid base64 length".into());
-    }
-    let val = |b: u8| -> Result<u8, String> {
-        match b {
-            b'A'..=b'Z' => Ok(b - b'A'),
-            b'a'..=b'z' => Ok(b - b'a' + 26),
-            b'0'..=b'9' => Ok(b - b'0' + 52),
-            b'+' => Ok(62),
-            b'/' => Ok(63),
-            _ => Err("invalid base64 character".into()),
-        }
+/// A renderer import that stops sending pages is cleaned up after this long without a page.
+const STAGING_IDLE: Duration = Duration::from_secs(10 * 60);
+/// More pages than any real deck: a bound on what one batch may write to disk.
+const MAX_PAGES: usize = 5000;
+const STAGING_PREFIX: &str = "bridgecast-stage-";
+
+/// Removes the page folders of unfinished imports under `temp`, this run's and earlier ones'.
+fn remove_idle_staging(temp: &Path, idle: Duration) {
+    let Ok(entries) = fs::read_dir(temp) else {
+        return;
     };
-    let mut out = Vec::with_capacity((bytes.len() / 4) * 3);
-    for chunk in bytes.chunks_exact(4) {
-        let a = val(chunk[0])?;
-        let b = val(chunk[1])?;
-        out.push((a << 2) | (b >> 4));
-        if chunk[2] != b'=' {
-            let c = val(chunk[2])?;
-            out.push((b << 4) | (c >> 2));
-            if chunk[3] != b'=' {
-                let d = val(chunk[3])?;
-                out.push((c << 6) | d);
-            }
+    for entry in entries.flatten() {
+        // Only `bridgecast-stage-<uuid>` folders as `PageStaging::add` names them.
+        let ours = entry.file_name().to_str().is_some_and(|name| {
+            name.strip_prefix(STAGING_PREFIX)
+                .is_some_and(|id| Uuid::parse_str(id).is_ok_and(|u| u.to_string() == id))
+        });
+        if !ours || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        // A folder's write time moves with every page added to it.
+        let written = entry.metadata().and_then(|m| m.modified());
+        if written.is_ok_and(|t| t.elapsed().is_ok_and(|age| age >= idle)) {
+            let _ = fs::remove_dir_all(entry.path());
         }
     }
-    Ok(out)
+}
+
+/// Looks for idle page folders now and then every minute, for as long as the app runs.
+pub fn watch_staging() {
+    std::thread::spawn(|| {
+        loop {
+            remove_idle_staging(&std::env::temp_dir(), STAGING_IDLE);
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    });
 }
 
 pub struct PageStaging {
@@ -215,7 +231,7 @@ impl PageStaging {
 
     pub fn add(&mut self, batch: Option<String>, png: &[u8]) -> Result<String, String> {
         let id = match batch {
-            Some(existing) if self.batches.contains_key(&existing) => existing,
+            Some(existing) if self.batches.get(&existing).is_some_and(|b| b.0.is_dir()) => existing,
             Some(_) => {
                 return Err(
                     "The page staging batch was not found. Try importing the file again.".into(),
@@ -223,7 +239,7 @@ impl PageStaging {
             }
             None => {
                 let new_id = Uuid::new_v4().to_string();
-                let dir = std::env::temp_dir().join(format!("bridgecast-stage-{new_id}"));
+                let dir = std::env::temp_dir().join(format!("{STAGING_PREFIX}{new_id}"));
                 fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 self.batches.insert(new_id.clone(), (dir, Vec::new()));
                 new_id
@@ -233,6 +249,9 @@ impl PageStaging {
             .batches
             .get_mut(&id)
             .ok_or_else(|| "staging batch missing".to_string())?;
+        if pages.len() >= MAX_PAGES {
+            return Err("The import result is not valid. Try importing the file again.".into());
+        }
         let path = dir.join(slide_name(pages.len(), "png"));
         fs::write(&path, png).map_err(|e| e.to_string())?;
         pages.push(path);
@@ -365,6 +384,241 @@ pub fn stage_replacement(dir: &Path, imported: &ImportedDeck) -> Result<StagedRe
     Ok(staged)
 }
 
+/// One deck file copy. The e2e build can slow it down, to stand in for a large file on a slow disk.
+fn copy_file(from: impl AsRef<Path>, to: impl AsRef<Path>) -> std::io::Result<u64> {
+    #[cfg(feature = "e2e")]
+    if let Some(ms) = std::env::var("BRIDGECAST_E2E_SLOW_COPY_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
+    fs::copy(from, to)
+}
+
+/// A new deck folder that is filled with no lock on the library, so a long copy holds up nothing.
+/// `Library::register` lists it in its event. A folder that is never registered is removed.
+pub struct StagedDeck {
+    event_id: String,
+    id: String,
+    dir: PathBuf,
+    deck: Value,
+    thumbs: Vec<(PathBuf, PathBuf)>,
+    registered: bool,
+}
+
+impl StagedDeck {
+    fn new(root: &Path, event_id: &str) -> Result<Self, String> {
+        let id = Uuid::new_v4().to_string();
+        let dir = root.join("decks").join(&id);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(Self {
+            event_id: event_id.to_string(),
+            id,
+            dir,
+            deck: Value::Null,
+            thumbs: Vec::new(),
+            registered: false,
+        })
+    }
+}
+
+impl Drop for StagedDeck {
+    fn drop(&mut self) {
+        if !self.registered {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+}
+
+/// A PDF or image deck from rendered pages.
+#[allow(clippy::too_many_arguments)]
+pub fn stage_rendered_deck(
+    root: &Path,
+    event_id: &str,
+    name: &str,
+    source: &str,
+    width: i64,
+    height: i64,
+    pages: Vec<Vec<u8>>,
+    staged_files: Option<Vec<PathBuf>>,
+    notes: &[String],
+    source_path: Option<&str>,
+) -> Result<StagedDeck, String> {
+    let mut staged = StagedDeck::new(root, event_id)?;
+    let (id, dir) = (staged.id.clone(), staged.dir.clone());
+
+    let mut slides = Vec::new();
+    if let Some(files) = staged_files {
+        for (i, src_png) in files.iter().enumerate() {
+            let file = slide_name(i, "png");
+            let dst = dir.join(&file);
+            copy_file(src_png, &dst).map_err(|e| e.to_string())?;
+            staged.thumbs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
+            let note = notes.get(i).cloned().unwrap_or_default();
+            slides.push(json!({ "file": file, "notes": note }));
+        }
+    } else {
+        for (i, png) in pages.iter().enumerate() {
+            let file = slide_name(i, "png");
+            let dst = dir.join(&file);
+            fs::write(&dst, png).map_err(|e| e.to_string())?;
+            staged.thumbs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
+            let note = notes.get(i).cloned().unwrap_or_default();
+            slides.push(json!({ "file": file, "notes": note }));
+        }
+    }
+
+    let mut playback: Option<&str> = None;
+    if source == "pdf"
+        && let Some(sp) = source_path
+    {
+        let p = Path::new(sp);
+        let is_pdf = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
+        if p.is_absolute() && is_pdf && p.is_file() {
+            copy_file(p, dir.join("original.pdf")).map_err(|e| e.to_string())?;
+            copy_file(p, dir.join("source.pdf")).map_err(|e| e.to_string())?;
+            playback = Some("vector");
+        }
+    }
+
+    let mut deck = Map::new();
+    deck.insert("id".into(), Value::String(id.clone()));
+    deck.insert("name".into(), Value::String(name.to_string()));
+    deck.insert("source".into(), Value::String(source.to_string()));
+    deck.insert("width".into(), json!(width));
+    deck.insert("height".into(), json!(height));
+    deck.insert("slides".into(), Value::Array(slides));
+    deck.insert("eventId".into(), Value::String(event_id.to_string()));
+    if let Some(pb) = playback {
+        deck.insert("playback".into(), Value::String(pb.to_string()));
+    }
+    staged.deck = Value::Object(deck);
+    Ok(staged)
+}
+
+/// A folder or PowerPoint deck whose slide PNGs (and optional videos / source / PDF) are on disk.
+#[allow(clippy::too_many_arguments)]
+pub fn stage_deck(
+    root: &Path,
+    event_id: &str,
+    name: &str,
+    source: &str,
+    width: i64,
+    height: i64,
+    slides_in: &[DeckSlideInput],
+    source_path: Option<&Path>,
+    pdf_path: Option<&Path>,
+    playback: Option<&str>,
+    is_static: Option<bool>,
+) -> Result<StagedDeck, String> {
+    let mut staged = StagedDeck::new(root, event_id)?;
+    let (id, dir) = (staged.id.clone(), staged.dir.clone());
+
+    let mut slides = Vec::with_capacity(slides_in.len());
+    for (i, s) in slides_in.iter().enumerate() {
+        let file = slide_name(i, "png");
+        let dst = dir.join(&file);
+        copy_file(&s.png_path, &dst).map_err(|e| e.to_string())?;
+        staged.thumbs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
+        let mut sm = Map::new();
+        sm.insert("file".into(), Value::String(file));
+        sm.insert("notes".into(), Value::String(s.notes.clone()));
+        if let Some(c) = s.clicks
+            && c > 0
+        {
+            sm.insert("clicks".into(), json!(c));
+        }
+        if s.hidden {
+            sm.insert("hidden".into(), Value::Bool(true));
+        }
+        if let Some(vp) = &s.video_path {
+            let vfile = slide_name(i, "mp4");
+            copy_file(vp, dir.join(&vfile)).map_err(|e| e.to_string())?;
+            sm.insert("video".into(), Value::String(vfile));
+        }
+        slides.push(Value::Object(sm));
+    }
+    if let Some(sp) = source_path
+        && sp.is_file()
+    {
+        let ext = sp
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .unwrap_or_else(|| "pptx".into());
+        copy_file(sp, dir.join(format!("original.{ext}"))).map_err(|e| e.to_string())?;
+        copy_file(sp, dir.join(format!("source.{ext}"))).map_err(|e| e.to_string())?;
+    }
+    if let Some(pp) = pdf_path
+        && pp.is_file()
+    {
+        copy_file(pp, dir.join("source.pdf")).map_err(|e| e.to_string())?;
+    }
+    let mut deck = Map::new();
+    deck.insert("id".into(), Value::String(id.clone()));
+    deck.insert("name".into(), Value::String(name.to_string()));
+    deck.insert("source".into(), Value::String(source.to_string()));
+    deck.insert("width".into(), json!(width));
+    deck.insert("height".into(), json!(height));
+    deck.insert("slides".into(), Value::Array(slides));
+    deck.insert("eventId".into(), Value::String(event_id.to_string()));
+    if let Some(pb) = playback {
+        deck.insert("playback".into(), Value::String(pb.to_string()));
+    }
+    if let Some(st) = is_static {
+        deck.insert("importStatic".into(), Value::Bool(st));
+    }
+    staged.deck = Value::Object(deck);
+    Ok(staged)
+}
+
+/// A one-slide media deck (video file + poster PNG + duration).
+#[allow(clippy::too_many_arguments)]
+pub fn stage_media_deck(
+    root: &Path,
+    event_id: &str,
+    name: &str,
+    width: i64,
+    height: i64,
+    poster_bytes: &[u8],
+    video_path: &Path,
+    duration: f64,
+) -> Result<StagedDeck, String> {
+    let ext = video_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(ext.as_str(), "mp4" | "m4v" | "mov" | "webm" | "mkv" | "ogv") {
+        return Err("This file type is not supported. Choose an MP4, M4V, MOV, WebM, MKV or OGV video.".into());
+    }
+    let mut staged = StagedDeck::new(root, event_id)?;
+    let (id, dir) = (staged.id.clone(), staged.dir.clone());
+
+    let file = slide_name(0, "png");
+    let video = slide_name(0, &ext);
+    let poster_dst = dir.join(&file);
+    fs::write(&poster_dst, poster_bytes).map_err(|e| e.to_string())?;
+    copy_file(video_path, dir.join(&video)).map_err(|e| e.to_string())?;
+    staged.deck = json!({
+        "id": id,
+        "name": name,
+        "source": "media",
+        "width": width,
+        "height": height,
+        "slides": [{ "file": file, "notes": "", "video": video, "duration": duration }],
+        "eventId": event_id
+    });
+    staged
+        .thumbs
+        .push((poster_dst, dir.join("thumbs").join(thumb_file_name(&file))));
+    Ok(staged)
+}
+
 pub struct Library {
     root: PathBuf,
     events: Vec<Value>,
@@ -425,7 +679,7 @@ impl Library {
         Ok(self.root.join("kv").join(event_id))
     }
 
-    fn load_events(root: &Path) -> Result<Vec<Value>, String> {
+    pub(crate) fn load_events(root: &Path) -> Result<Vec<Value>, String> {
         let file = root.join("events.json");
         if !file.exists() {
             return Ok(Vec::new());
@@ -687,8 +941,8 @@ impl Library {
                 let mut clean_web = Map::new();
                 clean_web.insert("url".into(), Value::String(url.to_string()));
                 if let Some(z) = wo.get("zoom").and_then(Value::as_f64)
-                    && is_page_zoom(z)
-                    && (z - 1.0).abs() > 1e-9
+                    && web_rs::port::is_page_zoom(json!(z)).unwrap_or(false)
+                    && z != 1.0
                 {
                     clean_web.insert("zoom".into(), json!(z));
                 }
@@ -1217,7 +1471,13 @@ impl Library {
         self.save_events().is_ok()
     }
 
-    pub fn remove_deck(&mut self, event_id: &str, deck_id: &str) -> Result<(), String> {
+    /// The outer error means nothing changed. The inner one comes after the event is saved: the
+    /// deck is out of it, but its folder is still on disk.
+    pub fn remove_deck(
+        &mut self,
+        event_id: &str,
+        deck_id: &str,
+    ) -> Result<Result<(), String>, String> {
         let idx = self.find_event_idx(event_id)?;
         let pos = self.events[idx]
             .get("deckIds")
@@ -1248,10 +1508,13 @@ impl Library {
             return Err(e);
         }
         self.deck_cache.remove(deck_id);
-        if let Ok(dir) = self.deck_dir(deck_id) {
-            let _ = fs::remove_dir_all(dir);
-        }
-        Ok(())
+        let folder = match self.deck_dir(deck_id).map(fs::remove_dir_all) {
+            Ok(Err(e)) if e.kind() != std::io::ErrorKind::NotFound => Err(format!(
+                "The deck was removed, but its files could not be deleted. Close any program that has them open. ({e})"
+            )),
+            _ => Ok(()),
+        };
+        Ok(folder)
     }
 
     pub fn set_kv(&mut self, event_id: &str, src_path: &str) -> Result<Value, String> {
@@ -1351,7 +1614,26 @@ impl Library {
         }
     }
 
-    /// Adds a rendered PDF or image deck from in-memory PNG pages or staged files on disk.
+    /// Lists a staged deck in its event. Only this part of an import needs the library lock.
+    pub fn register(&mut self, mut staged: StagedDeck) -> Result<Value, String> {
+        let ev_idx = self.find_event_idx(&staged.event_id)?;
+        self.write_deck(&staged.deck)?;
+        let id = staged.id.clone();
+        if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+            ids.push(Value::String(id.clone()));
+        }
+        if let Err(e) = self.save_events() {
+            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
+                ids.retain(|x| x.as_str() != Some(id.as_str()));
+            }
+            return Err(e);
+        }
+        staged.registered = true;
+        write_thumbnails_later(std::mem::take(&mut staged.thumbs));
+        Ok(std::mem::take(&mut staged.deck))
+    }
+
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub fn add_rendered_deck(
         &mut self,
@@ -1366,91 +1648,22 @@ impl Library {
         source_path: Option<&str>,
     ) -> Result<Value, String> {
         let _ = self.find_event_idx(event_id)?;
-        let id = Uuid::new_v4().to_string();
-        let dir = self.deck_dir(&id)?;
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let res = (|| -> Result<Value, String> {
-            let mut slides = Vec::new();
-            let mut thumb_pairs: Vec<(PathBuf, PathBuf)> = Vec::new();
-            if let Some(staged) = staged_files {
-                for (i, src_png) in staged.iter().enumerate() {
-                    let file = slide_name(i, "png");
-                    let dst = dir.join(&file);
-                    fs::copy(src_png, &dst).map_err(|e| e.to_string())?;
-                    thumb_pairs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
-                    let note = notes.get(i).cloned().unwrap_or_default();
-                    slides.push(json!({ "file": file, "notes": note }));
-                }
-            } else {
-                for (i, png) in pages.iter().enumerate() {
-                    let file = slide_name(i, "png");
-                    let dst = dir.join(&file);
-                    fs::write(&dst, png).map_err(|e| e.to_string())?;
-                    thumb_pairs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
-                    let note = notes.get(i).cloned().unwrap_or_default();
-                    slides.push(json!({ "file": file, "notes": note }));
-                }
-            }
-
-            let mut playback: Option<&str> = None;
-            if source == "pdf"
-                && let Some(sp) = source_path
-            {
-                let p = Path::new(sp);
-                let is_pdf = p
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| e.eq_ignore_ascii_case("pdf"));
-                if p.is_absolute() && is_pdf && p.is_file() {
-                    fs::copy(p, dir.join("original.pdf")).map_err(|e| e.to_string())?;
-                    fs::copy(p, dir.join("source.pdf")).map_err(|e| e.to_string())?;
-                    playback = Some("vector");
-                }
-            }
-
-            let mut deck = Map::new();
-            deck.insert("id".into(), Value::String(id.clone()));
-            deck.insert("name".into(), Value::String(name.to_string()));
-            deck.insert("source".into(), Value::String(source.to_string()));
-            deck.insert("width".into(), json!(width));
-            deck.insert("height".into(), json!(height));
-            deck.insert("slides".into(), Value::Array(slides));
-            deck.insert("eventId".into(), Value::String(event_id.to_string()));
-            if let Some(pb) = playback {
-                deck.insert("playback".into(), Value::String(pb.to_string()));
-            }
-            let deck_val = Value::Object(deck);
-            self.write_deck(&deck_val)?;
-
-            let ev_idx = self.find_event_idx(event_id)?;
-            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
-                ids.push(Value::String(id.clone()));
-            }
-            if let Err(e) = self.save_events() {
-                if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
-                    ids.retain(|x| x.as_str() != Some(id.as_str()));
-                }
-                return Err(e);
-            }
-
-            // Generate thumbnails asynchronously in the background.
-            std::thread::spawn(move || {
-                for (src, dst) in thumb_pairs {
-                    if !dst.exists() && src.exists() {
-                        let _ = write_thumbnail(&src, &dst);
-                    }
-                }
-            });
-
-            Ok(deck_val)
-        })();
-        if res.is_err() {
-            let _ = fs::remove_dir_all(&dir);
-        }
-        res
+        let staged = stage_rendered_deck(
+            &self.root,
+            event_id,
+            name,
+            source,
+            width,
+            height,
+            pages,
+            staged_files,
+            notes,
+            source_path,
+        )?;
+        self.register(staged)
     }
 
-    /// Adds a folder or PowerPoint deck whose slide PNGs (and optional videos / source / PDF) are on disk.
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub fn add_deck(
         &mut self,
@@ -1466,94 +1679,23 @@ impl Library {
         is_static: Option<bool>,
     ) -> Result<Value, String> {
         let _ = self.find_event_idx(event_id)?;
-        let id = Uuid::new_v4().to_string();
-        let dir = self.deck_dir(&id)?;
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let res = (|| -> Result<Value, String> {
-            let mut slides = Vec::with_capacity(slides_in.len());
-            let mut thumb_pairs = Vec::with_capacity(slides_in.len());
-            for (i, s) in slides_in.iter().enumerate() {
-                let file = slide_name(i, "png");
-                let dst = dir.join(&file);
-                fs::copy(&s.png_path, &dst).map_err(|e| e.to_string())?;
-                thumb_pairs.push((dst, dir.join("thumbs").join(thumb_file_name(&file))));
-                let mut sm = Map::new();
-                sm.insert("file".into(), Value::String(file));
-                sm.insert("notes".into(), Value::String(s.notes.clone()));
-                if let Some(c) = s.clicks
-                    && c > 0
-                {
-                    sm.insert("clicks".into(), json!(c));
-                }
-                if s.hidden {
-                    sm.insert("hidden".into(), Value::Bool(true));
-                }
-                if let Some(vp) = &s.video_path {
-                    let vfile = slide_name(i, "mp4");
-                    fs::copy(vp, dir.join(&vfile)).map_err(|e| e.to_string())?;
-                    sm.insert("video".into(), Value::String(vfile));
-                }
-                slides.push(Value::Object(sm));
-            }
-            if let Some(sp) = source_path
-                && sp.is_file()
-            {
-                let ext = sp
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .map(|s| s.to_ascii_lowercase())
-                    .unwrap_or_else(|| "pptx".into());
-                fs::copy(sp, dir.join(format!("original.{ext}"))).map_err(|e| e.to_string())?;
-                fs::copy(sp, dir.join(format!("source.{ext}"))).map_err(|e| e.to_string())?;
-            }
-            if let Some(pp) = pdf_path
-                && pp.is_file()
-            {
-                fs::copy(pp, dir.join("source.pdf")).map_err(|e| e.to_string())?;
-            }
-            let mut deck = Map::new();
-            deck.insert("id".into(), Value::String(id.clone()));
-            deck.insert("name".into(), Value::String(name.to_string()));
-            deck.insert("source".into(), Value::String(source.to_string()));
-            deck.insert("width".into(), json!(width));
-            deck.insert("height".into(), json!(height));
-            deck.insert("slides".into(), Value::Array(slides));
-            deck.insert("eventId".into(), Value::String(event_id.to_string()));
-            if let Some(pb) = playback {
-                deck.insert("playback".into(), Value::String(pb.to_string()));
-            }
-            if let Some(st) = is_static {
-                deck.insert("importStatic".into(), Value::Bool(st));
-            }
-            let deck_val = Value::Object(deck);
-            self.write_deck(&deck_val)?;
-
-            let ev_idx = self.find_event_idx(event_id)?;
-            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
-                ids.push(Value::String(id.clone()));
-            }
-            if let Err(e) = self.save_events() {
-                if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
-                    ids.retain(|x| x.as_str() != Some(id.as_str()));
-                }
-                return Err(e);
-            }
-            std::thread::spawn(move || {
-                for (src, dst) in thumb_pairs {
-                    if !dst.exists() && src.exists() {
-                        let _ = write_thumbnail(&src, &dst);
-                    }
-                }
-            });
-            Ok(deck_val)
-        })();
-        if res.is_err() {
-            let _ = fs::remove_dir_all(&dir);
-        }
-        res
+        let staged = stage_deck(
+            &self.root,
+            event_id,
+            name,
+            source,
+            width,
+            height,
+            slides_in,
+            source_path,
+            pdf_path,
+            playback,
+            is_static,
+        )?;
+        self.register(staged)
     }
 
-    /// Adds a one-slide media deck (video file + poster PNG + duration).
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub fn add_media_deck(
         &mut self,
@@ -1565,56 +1707,18 @@ impl Library {
         video_path: &Path,
         duration: f64,
     ) -> Result<Value, String> {
-        let ext = video_path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|s| s.to_ascii_lowercase())
-            .unwrap_or_default();
-        if !matches!(ext.as_str(), "mp4" | "m4v" | "mov" | "webm" | "mkv" | "ogv") {
-            return Err("This file type is not supported. Choose an MP4, M4V, MOV, WebM, MKV or OGV video.".into());
-        }
         let _ = self.find_event_idx(event_id)?;
-        let id = Uuid::new_v4().to_string();
-        let dir = self.deck_dir(&id)?;
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let res = (|| -> Result<Value, String> {
-            let file = slide_name(0, "png");
-            let video = slide_name(0, &ext);
-            let poster_dst = dir.join(&file);
-            fs::write(&poster_dst, poster_bytes).map_err(|e| e.to_string())?;
-            fs::copy(video_path, dir.join(&video)).map_err(|e| e.to_string())?;
-            let deck = json!({
-                "id": id,
-                "name": name,
-                "source": "media",
-                "width": width,
-                "height": height,
-                "slides": [{ "file": file, "notes": "", "video": video, "duration": duration }],
-                "eventId": event_id
-            });
-            self.write_deck(&deck)?;
-            let ev_idx = self.find_event_idx(event_id)?;
-            if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
-                ids.push(Value::String(id.clone()));
-            }
-            if let Err(e) = self.save_events() {
-                if let Some(Value::Array(ids)) = self.events[ev_idx].get_mut("deckIds") {
-                    ids.retain(|x| x.as_str() != Some(id.as_str()));
-                }
-                return Err(e);
-            }
-            let thumb_dst = dir.join("thumbs").join(thumb_file_name(&file));
-            std::thread::spawn(move || {
-                if !thumb_dst.exists() && poster_dst.exists() {
-                    let _ = write_thumbnail(&poster_dst, &thumb_dst);
-                }
-            });
-            Ok(deck)
-        })();
-        if res.is_err() {
-            let _ = fs::remove_dir_all(&dir);
-        }
-        res
+        let staged = stage_media_deck(
+            &self.root,
+            event_id,
+            name,
+            width,
+            height,
+            poster_bytes,
+            video_path,
+            duration,
+        )?;
+        self.register(staged)
     }
 
     /// A web deck: one placeholder picture (replaced by a snapshot of the page once it loads)
@@ -1664,7 +1768,24 @@ impl Library {
         res
     }
 
-    /// Saves a new address of a web deck. `url` must already be cleaned.
+    /// Replaces a web deck's picture with a snapshot of its page (`updateWebSnapshot`).
+    pub fn update_web_snapshot(&mut self, deck_id: &str, png: &[u8]) -> Result<(), String> {
+        let deck = self.get_deck(deck_id)?;
+        if deck.get("source").and_then(Value::as_str) != Some("web") {
+            return Err("This deck is not a web page. Choose a web deck from the list.".into());
+        }
+        let file = slide_name(0, "png");
+        let dir = self.deck_dir(deck_id)?;
+        let tmp = dir.join(format!("{file}.{}.tmp", Uuid::new_v4()));
+        if let Err(e) = fs::write(&tmp, png).and_then(|()| fs::rename(&tmp, dir.join(&file))) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        // The next request makes a new thumbnail.
+        let _ = fs::remove_file(dir.join("thumbs").join(thumb_file_name(&file)));
+        Ok(())
+    }
+
     /// Saves a web deck's page zoom (1 is the default and is not stored).
     pub fn set_web_zoom(&mut self, deck_id: &str, zoom: f64) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
@@ -1688,6 +1809,7 @@ impl Library {
         Ok(deck)
     }
 
+    /// Saves a new address of a web deck. `url` must already be cleaned.
     pub fn set_web_url(&mut self, deck_id: &str, url: &str) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
         if deck.get("source").and_then(Value::as_str) != Some("web") {
@@ -1906,19 +2028,13 @@ impl Library {
             let _ = fs::remove_dir_all(&backup);
         }
         res?;
-        let thumbs: Vec<(PathBuf, PathBuf)> = staged
+        let thumbs = staged
             .slides
             .iter()
             .filter_map(|s| s.get("file").and_then(Value::as_str))
             .map(|f| (dir.join(f), dir.join("thumbs").join(thumb_file_name(f))))
             .collect();
-        std::thread::spawn(move || {
-            for (src, dst) in thumbs {
-                if !dst.exists() && src.exists() {
-                    let _ = write_thumbnail(&src, &dst);
-                }
-            }
-        });
+        write_thumbnails_later(thumbs);
         Ok(deck)
     }
 }
@@ -1926,6 +2042,99 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_page_zoom_of_the_list_is_kept_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("bc-lib-zoom-{}", Uuid::new_v4()));
+        let mut lib = Library::new(dir.clone()).unwrap();
+        let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
+        let deck = lib
+            .add_web_deck(ev["id"].as_str().unwrap(), "Page", "https://example.com/", 1920, 1080, &[1])
+            .unwrap();
+        let id = deck["id"].as_str().unwrap();
+        for zoom in [0.5, 0.75, 0.9, 1.1, 1.25, 1.5, 2.0] {
+            lib.set_web_zoom(id, zoom).unwrap();
+            let read = Library::new(dir.clone()).unwrap().get_deck(id).unwrap();
+            assert_eq!(read["web"]["zoom"], json!(zoom));
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_deck_folder_that_cannot_be_deleted_is_reported() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("bc-lib-held-{}", Uuid::new_v4()));
+        let mut lib = Library::new(dir.clone()).unwrap();
+        let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
+        let ev_id = ev["id"].as_str().unwrap().to_string();
+        let deck = lib
+            .add_rendered_deck(&ev_id, "Intro", "pdf", 16, 9, vec![vec![1]], None, &[], None)
+            .unwrap();
+        let deck_id = deck["id"].as_str().unwrap().to_string();
+        // A file of the test's own: the thumbnail thread may have a slide open.
+        let file = dir.join("decks").join(&deck_id).join("held");
+        fs::write(&file, b"x").unwrap();
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&file)
+            .unwrap();
+
+        let folder = lib.remove_deck(&ev_id, &deck_id).unwrap();
+
+        assert!(folder.unwrap_err().starts_with("The deck was removed, but"));
+        assert_eq!(lib.list_events()[0]["deckIds"], json!([]));
+        drop(held);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unfinished_page_folders_are_removed_and_capped() {
+        let temp = std::env::temp_dir().join(format!("bc-lib-staging-{}", Uuid::new_v4()));
+        let ours = temp.join(format!("{STAGING_PREFIX}{}", Uuid::new_v4()));
+        let others = [
+            temp.join(format!("bridgecast-imp-{}", Uuid::new_v4())),
+            temp.join(format!("{STAGING_PREFIX}notes")),
+            temp.join(format!("{STAGING_PREFIX}{}-mine", Uuid::new_v4())),
+        ];
+        for dir in others.iter().chain([&ours]) {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("001.png"), [1]).unwrap();
+        }
+
+        remove_idle_staging(&temp, STAGING_IDLE);
+        assert!(ours.is_dir(), "a folder in use stays");
+        remove_idle_staging(&temp, Duration::ZERO);
+        assert!(!ours.exists());
+        assert!(others.iter().all(|dir| dir.is_dir()));
+        let _ = fs::remove_dir_all(&temp);
+
+        let mut staging = PageStaging::new();
+        let batch = staging.add(None, &[1]).unwrap();
+        let (dir, pages) = staging.batches.get_mut(&batch).unwrap();
+        let dir = dir.clone();
+        pages.resize(MAX_PAGES, PathBuf::new());
+        assert!(staging.add(Some(batch.clone()), &[1]).is_err());
+        // Its folder removed: the batch is gone too.
+        fs::remove_dir_all(&dir).unwrap();
+        let gone = staging.add(Some(batch), &[1]).unwrap_err();
+        assert!(gone.starts_with("The page staging batch was not found."));
+    }
+
+    #[test]
+    fn a_late_thumbnail_does_not_bring_back_a_deleted_deck() {
+        let dir = std::env::temp_dir().join(format!("bc-lib-late-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("001.png");
+        image::RgbImage::new(16, 9).save(&src).unwrap();
+        let deck = dir.join("deck");
+
+        assert!(write_thumbnail(&src, &deck.join("thumbs").join("001.jpg")).is_err());
+
+        assert!(!deck.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn empty_folder_starts_with_zero_events() {
@@ -2113,6 +2322,26 @@ mod tests {
         assert!(fresh);
         assert_eq!(fs::read_to_string(&again).unwrap(), "v1");
         assert!(!dir.join("edit.stale").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_copy_that_fails_or_has_no_event_to_go_to_leaves_no_folder() {
+        let root = tmp("bc-lib-staged");
+        let mut lib = Library::new(root.clone()).unwrap();
+        let folders = || fs::read_dir(root.join("decks")).map_or(0, |d| d.count());
+        let video = root.join("clip.mp4");
+        // the source is not there, as when a USB stick is pulled
+        assert!(stage_media_deck(&root, "e", "v", 1, 1, &[1], &video, 1.0).is_err());
+        assert_eq!(folders(), 0);
+        fs::write(&video, b"video").unwrap();
+        let gone = Uuid::new_v4().to_string();
+        let staged = stage_media_deck(&root, &gone, "v", 1, 1, &[1], &video, 1.0).unwrap();
+        assert_eq!(folders(), 1);
+        let before = fs::read_to_string(root.join("events.json")).ok();
+        assert!(lib.register(staged).is_err());
+        assert_eq!(folders(), 0);
+        assert_eq!(fs::read_to_string(root.join("events.json")).ok(), before);
         let _ = fs::remove_dir_all(&root);
     }
 

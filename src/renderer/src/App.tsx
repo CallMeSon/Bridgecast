@@ -272,10 +272,19 @@ function App({
     [upsertImport]
   )
 
-  const reloadDecks = useCallback(
+  // Reads can end out of order (several imports at once), so only the newest read sets its list.
+  const deckReads = useRef(0)
+  const eventReads = useRef(0)
+
+  /** Reads an event's decks. The returned call shows them, unless a newer read has started. */
+  const readDecks = useCallback(
     async (id: string | null) => {
+      // A read for an event that is no longer open must not cancel the open event's read.
+      if (eventRef.current !== id) return () => {}
+      const read = ++deckReads.current
       const list = id ? await api.listDecks(id) : []
-      if (eventRef.current === id) {
+      return () => {
+        if (read !== deckReads.current || eventRef.current !== id) return
         setDecks(list)
         setDecksEventId(id)
       }
@@ -283,21 +292,25 @@ function App({
     [api]
   )
 
+  const reloadDecks = useCallback(async (id: string | null) => (await readDecks(id))(), [readDecks])
+
+  const reloadEvents = useCallback(async () => {
+    const read = ++eventReads.current
+    const evs = await api.listEvents()
+    if (read === eventReads.current) setEvents(evs)
+  }, [api])
+
   /** Authoritative decks and events (sections live on the event) after a failed or finished change. */
   const reloadAll = useCallback(
     async (id: string) => {
       try {
-        const [list, evs] = await Promise.all([api.listDecks(id), api.listEvents()])
-        if (eventRef.current === id) {
-          setDecks(list)
-          setDecksEventId(id)
-        }
-        setEvents(evs)
+        const [show] = await Promise.all([readDecks(id), reloadEvents()])
+        show()
       } catch (e) {
         reportError('Decks', e)
       }
     },
-    [api, reportError]
+    [readDecks, reloadEvents, reportError]
   )
 
   // Puts a deck found on disk back at the end of its event, then refreshes the library.
@@ -322,11 +335,21 @@ function App({
 
   // Initial load and main-process subscriptions.
   useEffect(() => {
-    const offState = api.onProgramState(setProgram)
-    const offUpdate = api.onUpdateStatus(setUpdate)
+    let fresh = true
+    const offState = api.onProgramState((s) => {
+      fresh = false // a broadcast is newer than the initial fetch
+      setProgram(s)
+    })
+    // After the first read the event is the only source: the Tauri app does not order an answer
+    // against it, so a late answer would put an older status back.
+    let updated = false
+    const offUpdate = api.onUpdateStatus((s) => {
+      updated = true
+      setUpdate(s)
+    })
     api
       .getUpdateStatus()
-      .then(setUpdate)
+      .then((s) => updated || setUpdate(s))
       .catch(() => undefined)
     const offProgress = api.onImportProgress((p) => {
       upsertImport(p)
@@ -361,7 +384,7 @@ function App({
           : []
       )
       tabsLoaded.current = true
-      setProgram(session.state)
+      if (fresh) setProgram(session.state)
       await reloadDecks(session.eventId)
       api
         .orphanDecks()
@@ -403,6 +426,15 @@ function App({
     (on: boolean) => previewCtl.run({ type: on ? 'enter' : 'exit' }),
     [previewCtl]
   )
+  // Memoized: a new object on every render would break memo(Library).
+  const libraryPreview = useMemo(
+    () => ({
+      deckId: previewing?.deckId ?? null,
+      available: decks.some((d) => d.slides.length > 0),
+      onChange: setPreview
+    }),
+    [previewing, decks, setPreview]
+  )
   const [infoVisible, setInfoVisible] = useState(false)
   const selectDeck = useCallback(
     (deckId: string) =>
@@ -437,28 +469,21 @@ function App({
     [steady]
   )
   const outputAudio = output.audio
-  const setOutputAudio = output.setAudio
   // Transport sound button: mute the output through a one-field patch (no stale write).
   const toggleMute = useCallback(() => {
     if (!outputAudio) return
     api.patchAudio({ muted: !outputAudio.muted }).then(
-      (s) => {
-        setOutputAudio(s.audio)
-        setActionError(null)
-      },
+      () => setActionError(null),
       (e) => setActionError(errorMessage(e))
     )
-  }, [api, outputAudio, setOutputAudio])
+  }, [api, outputAudio])
   const toggleMonitor = useCallback(() => {
     if (!outputAudio) return
     api.patchAudio({ monitor: !outputAudio.monitor }).then(
-      (s) => {
-        setOutputAudio(s.audio)
-        setActionError(null)
-      },
+      () => setActionError(null),
       (e) => setActionError(errorMessage(e))
     )
-  }, [api, outputAudio, setOutputAudio])
+  }, [api, outputAudio])
   const monitorSound = useMonitorSound(
     program,
     outputAudio,
@@ -538,18 +563,16 @@ function App({
         setView('console')
         setOpenIds((ids) => openTab(ids, id, [id, airRef.current]))
         setImports((xs) => xs.filter((x) => x.status === 'busy'))
-        const list = await api.listDecks(id)
-        const s = await api.selectEvent(id)
-        if (eventRef.current === id) {
-          setDecks(list)
-          setDecksEventId(id)
-        }
-        setProgram(s)
+        const show = await readDecks(id)
+        // The new state arrives through onProgramState. The reply is not ordered against it
+        // (Tauri), so setting it too could put the console behind the Program.
+        await api.selectEvent(id)
+        show()
       } catch (e) {
         reportError('Event', e)
       }
     },
-    [api, reportError]
+    [api, readDecks, reportError]
   )
 
   // Closing a tab removes the tab only: the output never changes. Closing the current tab
@@ -589,10 +612,9 @@ function App({
     async (id: string) => {
       try {
         const name = events.find((e) => e.id === id)?.name ?? 'the event'
-        const s = await api.deleteEvent(id)
-        setProgram(s)
+        await api.deleteEvent(id)
         setOpenIds((ids) => ids.filter((x) => x !== id))
-        setEvents(await api.listEvents())
+        await reloadEvents()
         // The deleted event was the current one: follow main's choice.
         if (eventRef.current === id) {
           const next = (await api.getSession()).eventId
@@ -605,7 +627,7 @@ function App({
         announce(errorMessage(e))
       }
     },
-    [api, announce, events, reloadDecks]
+    [api, announce, events, reloadDecks, reloadEvents]
   )
 
   // Home: summaries are read when it opens and again when decks change under it.
@@ -927,11 +949,11 @@ function App({
   const createEvent = useCallback(
     async (name: string, files: File[] = [], options: NewEventOptions = {}) => {
       const ev = await api.createEvent(name, options)
-      setEvents(await api.listEvents())
+      await reloadEvents()
       await selectEvent(ev.id)
       if (files.length && eventRef.current === ev.id) importFiles(files)
     },
-    [api, selectEvent, importFiles]
+    [api, reloadEvents, selectEvent, importFiles]
   )
 
   // Reorder and delete: the list moves at once (optimistic), main persists it,
@@ -1396,7 +1418,7 @@ function App({
     [deck, events, eventId, steady, setDeckFit, replaceEvent]
   )
   const onAirDeckId = program.shown?.deckId ?? null
-  const { out: soundOut, local: soundLocal, auto: soundAuto } = monitorSound
+  const { out: soundOut, local: soundLocal, auto: soundAuto, webBoostBlocked } = monitorSound
   // The deck on air decides; with nothing on air, the selected one.
   const pptSound = pptOwnsSound((program.shown ?? deck)?.playback, navigator.platform)
   // Memoised like the other panel bodies: a zoom or slide change leaves the mixer alone.
@@ -1408,14 +1430,11 @@ function App({
       muted: outputAudio?.muted ?? null,
       monitor: outputAudio?.monitor ?? null,
       pptSound,
-      sound: { out: soundOut, local: soundLocal, auto: soundAuto },
+      sound: { out: soundOut, local: soundLocal, auto: soundAuto, webBoostBlocked },
       audioRoute,
       onDeckAudio: setDeckAudio,
       onMasterVolume: (masterVolume) => {
-        api.patchAudio({ masterVolume }).then(
-          (s) => setOutputAudio(s.audio),
-          (e) => reportError('Master volume', e)
-        )
+        api.patchAudio({ masterVolume }).catch((e) => reportError('Master volume', e))
       },
       onToggleMute: toggleMute,
       onToggleMonitor: toggleMonitor
@@ -1428,10 +1447,10 @@ function App({
       soundOut,
       soundLocal,
       soundAuto,
+      webBoostBlocked,
       audioRoute,
       pptSound,
       setDeckAudio,
-      setOutputAudio,
       reportError,
       toggleMute,
       toggleMonitor
@@ -1453,10 +1472,7 @@ function App({
   const runUpdatePrimary = (): void => {
     const action = updateUi.banner?.primary?.action
     if (action === 'download' || action === 'retry') {
-      api
-        .downloadUpdate()
-        .then(setUpdate)
-        .catch(() => undefined)
+      api.downloadUpdate().catch(() => undefined)
     } else if (action === 'install') {
       void api.installUpdate()
     }
@@ -1466,10 +1482,7 @@ function App({
   }
   const skipUpdate = (): void => {
     api.skipUpdate().then(
-      (s) => {
-        setUpdate(s)
-        setBannerDismissedFor(null)
-      },
+      () => setBannerDismissedFor(null),
       () => undefined
     )
   }
@@ -1537,11 +1550,7 @@ function App({
       onClearKv: clearKv,
       onToggleKv: toggleKv,
       onSelectDeck: selectDeck,
-      preview: {
-        deckId: previewing?.deckId ?? null,
-        available: decks.some((d) => d.slides.length > 0),
-        onChange: setPreview
-      },
+      preview: libraryPreview,
       onDismissImport: dismissImport,
       deckWarnings,
       onDismissWarning: dismissDeckWarning,
@@ -1716,7 +1725,6 @@ function App({
         reduceMotion={reduceMotion}
         onReduceMotion={chooseReduceMotion}
         audio={outputAudio}
-        onAudioSaved={setOutputAudio}
         importFormat={
           slideshow.status.engine === 'libreoffice'
             ? { value: importFormat, onChange: changeImportFormat }

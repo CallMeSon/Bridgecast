@@ -198,6 +198,9 @@ export class WebEngineSupervisor implements WebPageEngine {
     try {
       return await this.engine().open(deckId, o)
     } catch (e) {
+      // The helper was replaced while it opened this page: the new one opened it too.
+      const reopened = (await this.restarting)?.get(deckId)
+      if (reopened) return reopened
       // A helper that cannot start at all (missing exe, blocked, no DLL) must degrade the
       // session to the Electron backend, the same way three crashes do.
       if ((e as { code?: string }).code === 'start') this.giveUp()
@@ -263,6 +266,13 @@ export class WebEngineSupervisor implements WebPageEngine {
 
   async setMuted(deckId: string, muted: boolean): Promise<void> {
     await this.live?.setMuted(deckId, muted)
+  }
+
+  async setLevel(deckId: string, level: number): Promise<void> {
+    // A restarted helper opens the page at this level again.
+    const page = this.pages.get(deckId)
+    if (page) page.options = { ...page.options, level }
+    await this.live?.setLevel(deckId, level)
   }
 
   async snapshot(deckId: string): Promise<string | null> {

@@ -7,11 +7,12 @@ use super::engine::{FakeEngine, NavState, PageEngine};
 use super::supervisor::{Supervisor, SupervisorOptions};
 use super::{HeldAcks, PageStatus, WebDeps, WebHost};
 use crate::slideshow::frames::FrameHub;
+use crate::slideshow::sound::page_level;
 use crate::state::AppState;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 /// How long a freshly opened page may take to deliver its first captured frame.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
@@ -36,7 +37,7 @@ impl RealDeps {
     }
 
     fn hold_deck(app: &AppHandle, state: &Arc<Mutex<AppState>>, deck_id: &str) {
-        let out = {
+        {
             let Ok(mut st) = state.lock() else {
                 return;
             };
@@ -46,7 +47,6 @@ impl RealDeps {
             let (prog, changed, new_owner) = st.set_web_hold(true);
             crate::emit_state_and_outputs(app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(app, out);
     }
 }
 
@@ -76,14 +76,13 @@ impl WebDeps for RealDeps {
     }
 
     fn hold(&self) {
-        let out = {
+        {
             let Ok(mut st) = self.state.lock() else {
                 return;
             };
             let (prog, changed, new_owner) = st.set_web_hold(true);
             crate::emit_state_and_outputs(&self.app, &mut st, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(&self.app, out);
     }
 
     fn wait_held(&self, deck_id: &str) {
@@ -105,6 +104,43 @@ impl WebDeps for RealDeps {
         })
     }
 
+    fn name_deck(&self, deck_id: &str, name: &str) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        let Some(event_id) = st.lib.event_of_deck(deck_id) else {
+            return;
+        };
+        if let Err(e) = st.lib.rename_deck(&event_id, deck_id, name) {
+            eprintln!("[web] deck could not be named after the page: {e}");
+        }
+    }
+
+    fn save_snapshot(&self, deck_id: &str, png: &[u8]) {
+        let Ok(mut st) = self.state.lock() else {
+            return;
+        };
+        if let Err(e) = st.lib.update_web_snapshot(deck_id, png) {
+            eprintln!("[web] page snapshot not saved: {e}");
+        }
+    }
+
+    fn level(&self, deck_id: &str) -> f64 {
+        self.state.lock().map_or(0.0, |mut st| {
+            // The deck on air by what is shown, the others by the library.
+            let shown = &st.program["shown"];
+            let deck = if shown["web"]["deckId"].as_str() == Some(deck_id) {
+                shown["audio"].clone()
+            } else {
+                st.active_decks()
+                    .iter()
+                    .find(|d| d["id"] == deck_id)
+                    .map_or(Value::Null, |d| d["audio"].clone())
+            };
+            page_level(&deck, &st.settings.get()["audio"])
+        })
+    }
+
     fn status_changed(&self, s: &PageStatus) {
         let _ = self.app.emit("web:status", s.to_value());
     }
@@ -112,12 +148,9 @@ impl WebDeps for RealDeps {
     /// Left of every display, so the mouse pointer can never be inside the page window (Windows
     /// capture paints the pointer into the frame).
     fn park(&self, width: i64) -> (i64, i64) {
-        let displays: Vec<(i64, i64)> = self
-            .app
-            .available_monitors()
-            .unwrap_or_default()
+        let displays: Vec<(i64, i64)> = crate::screen::monitors()
             .iter()
-            .map(|m| (i64::from(m.position().x), i64::from(m.position().y)))
+            .map(|m| (i64::from(m.x), i64::from(m.y)))
             .collect();
         crate::slideshow::output::park_at(&displays, width)
     }
@@ -183,11 +216,8 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         (FakeEngine::new(), None)
     } else {
         let exe = find_exe()?;
-        let user_data = app
-            .path()
-            .app_data_dir()
-            .ok()
-            .map(|d| d.join("web-profile"))?;
+        // Inside the data folder, as Electron keeps it: Tauri writes nowhere else.
+        let user_data = state.lock().ok()?.data_root.join("web-profile");
         let frames = FrameHub::start().ok()?;
         frames.start_idle_reaper(IDLE_CAPTURE_RELEASE, IDLE_REAPER_POLL);
         let app_hold = app.clone();
@@ -205,6 +235,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
             on_fallback: Box::new(|m| eprintln!("[web] {m}")),
             ping: Duration::from_millis(1000),
             max_failures: 3,
+            healthy_after: Duration::from_secs(300),
             start_failure: HELPER_START_FAILED,
         });
         (sup, Some(frames))

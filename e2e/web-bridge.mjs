@@ -75,28 +75,77 @@ async function main() {
     await win.fill('[data-testid=new-event-name]', 'Web Bridge Event')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Web Bridge Event' }).waitFor()
-    const eventId = (await session()).eventId
-    const deck = await win.evaluate(([e, u]) => window.api.addWebDeck(e, u), [
-      eventId,
-      `${base}/deck`
-    ])
+    // The tab is selected before the app has answered, so the session may still name no event.
+    const eventId = await waitFor(async () => (await session()).eventId, 'the event is selected')
+    const deck = await win.evaluate(
+      ([e, u]) => window.api.addWebDeck(e, u),
+      [eventId, `${base}/deck`]
+    )
     check(deck.source === 'web', 'web deck added')
 
     await waitFor(async () => (await web())[deck.id]?.status === 'loading', 'page loading')
     await app.webFrame(deck.id)
     await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'page ready')
+    await waitFor(
+      async () =>
+        (await win.evaluate((e) => window.api.listDecks(e), eventId)).some(
+          (d) => d.id === deck.id && d.name === 'Bridge Page'
+        ),
+      'deck named after the page'
+    )
+    check(true, 'a web deck added without a name takes the page title')
 
     let st = await dispatch({ type: 'selectDeck', deckId: deck.id })
     check(st.shown?.web?.deckId === deck.id, 'the deck goes on air')
 
     // Interact: the operator's clicks reach a page on air only while Interact is on.
-    const click = { kind: 'mouse', type: 'mouseDown', x: 0.5, y: 0.5, button: 'left', clickCount: 1 }
+    const click = {
+      kind: 'mouse',
+      type: 'mouseDown',
+      x: 0.5,
+      y: 0.5,
+      button: 'left',
+      clickCount: 1
+    }
     const send = () => win.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])
     check((await send()) === false, 'Interact off: input is refused while the page is on air')
     await win.evaluate((d) => window.api.setWebInteract(d, true), deck.id)
     check((await send()) === true, 'Interact on: input reaches the page on air')
     await win.evaluate((d) => window.api.setWebInteract(d, false), deck.id)
     check((await send()) === false, 'Interact off again: input is refused')
+
+    // Next/Prev on a live page: one arrow key down and up per press; the position and take stay.
+    // Only the Tauri fake helper reports its inputs; Electron's keys are covered by web.mjs.
+    if (eng.inputs) {
+      const keysSent = async () =>
+        ((await engine()).inputs ?? [])
+          .filter((i) => i.deckId === deck.id && i.ev?.kind === 'key')
+          .map((i) => `${i.ev.type}:${i.ev.keyCode}`)
+      const before = await keysSent()
+      st = await dispatch({ type: 'next' })
+      st = await dispatch({ type: 'next' })
+      st = await dispatch({ type: 'prev' })
+      const sentNow = (await keysSent()).slice(before.length)
+      check(
+        sentNow.join() ===
+          'keyDown:ArrowRight,keyUp:ArrowRight,keyDown:ArrowRight,keyUp:ArrowRight,keyDown:ArrowLeft,keyUp:ArrowLeft',
+        `Next, Next, Prev send exactly one key down and up each (${sentNow.join()})`
+      )
+      check(
+        st.shown?.web?.deckId === deck.id && st.deckId === deck.id && st.index === 0,
+        'Next/Prev on a live web page never move the deck position or the take'
+      )
+      // Interact on: the operator works in the page, so Next/Prev send no arrow key.
+      await win.evaluate((d) => window.api.setWebInteract(d, true), deck.id)
+      await dispatch({ type: 'next' })
+      check(
+        (await keysSent()).length === before.length + sentNow.length,
+        'Interact on: Next sends no arrow key to the page'
+      )
+      await win.evaluate((d) => window.api.setWebInteract(d, false), deck.id)
+    } else {
+      console.log('skip - Next/Prev key forwarding (this fake helper does not report inputs)')
+    }
 
     // Outputs and capture warnings IPC.
     const outs = await win.evaluate(() => window.api.webOutputs())
@@ -106,15 +155,17 @@ async function main() {
 
     // Prepare window: opens once, drives only its own deck, never opens the ready gate,
     // and drops Interact when closed.
-    const deck2 = await win.evaluate(([e, u]) => window.api.addWebDeck(e, u), [
-      eventId,
-      `${base}/second`
-    ])
+    const deck2 = await win.evaluate(
+      ([e, u]) => window.api.addWebDeck(e, u),
+      [eventId, `${base}/second`]
+    )
     await waitFor(async () => (await web())[deck2.id]?.status === 'loading', 'second page loading')
     await win.evaluate((d) => window.api.openPrepare(d), deck.id)
     const prep = await waitFor(
       async () =>
-        app.windows().find((p) => p.url().includes(`#/prepare?deck=${encodeURIComponent(deck.id)}`)),
+        app
+          .windows()
+          .find((p) => p.url().includes(`#/prepare?deck=${encodeURIComponent(deck.id)}`)),
       'Prepare window opened'
     )
     await prep.waitForSelector('.prepare')
@@ -127,7 +178,10 @@ async function main() {
     check(prepCount === 1, 'opening Prepare again reuses the existing window')
     await prep.evaluate((d) => window.api.webFrame(d), deck2.id)
     await sleep(200)
-    check((await web())[deck2.id]?.status === 'loading', 'Prepare window never opens the ready gate')
+    check(
+      (await web())[deck2.id]?.status === 'loading',
+      'Prepare window never opens the ready gate'
+    )
     check(
       (await prep.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])) === false,
       'Prepare input refused on air while Interact is off'
@@ -172,7 +226,12 @@ async function main() {
       const d = await web()
       return d && d[deck.id] ? d[deck.id] : null
     }, 'the page is reopened')
-    console.log('page after the helper died:', JSON.stringify(dbg), 'engine:', JSON.stringify(await engine()))
+    console.log(
+      'page after the helper died:',
+      JSON.stringify(dbg),
+      'engine:',
+      JSON.stringify(await engine())
+    )
     check(dbg.status === 'loading' || dbg.status === 'ready', 'the page was reopened')
 
     const again = await engine()

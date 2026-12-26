@@ -367,6 +367,38 @@ describe('layer-reveal: failure paths and operator warning', () => {
     expect(posterBad.shown).toEqual([])
   })
 
+  it('a slow video goes on screen with its still, then starts when it has loaded', () => {
+    const base = stepLayerReveal(initialLayerReveal(), {
+      type: 'add',
+      spec: video(1),
+      fade: false,
+      now: 0
+    }).state
+    const k = base.layers[0].key
+    const standin = stepLayerReveal(base, { type: 'standin', key: k, now: 150 })
+    expect(standin.state.layers[0]).toMatchObject({ ready: true, standin: true })
+    expect(standin.startVideo).toBeUndefined()
+    expect(standin.shown).toHaveLength(1)
+    const loaded = stepLayerReveal(standin.state, { type: 'ready', key: k, now: 900 })
+    expect(loaded.startVideo?.key).toBe(k)
+    expect(loaded.changed).toBe(true)
+    // A second load event starts nothing again, and a video already loading keeps its still.
+    expect(stepLayerReveal(loaded.state, { type: 'ready', key: k, now: 910 }).startVideo).toBe(
+      undefined
+    )
+    const superseded = stepLayerReveal(standin.state, {
+      type: 'add',
+      spec: img(2),
+      fade: false,
+      now: 500
+    }).state
+    expect(
+      stepLayerReveal(superseded, { type: 'ready', key: k, now: 600 }).startVideo
+    ).toBeUndefined()
+    const stuck = stepLayerReveal(standin.state, { type: 'videoFailed', key: k })
+    expect(stuck.releaseVideo).toBe(k)
+  })
+
   it('video failing after ready stays on screen with poster and ignores late failed/ready events', () => {
     const base = withGoodPicture(img(1), 0)
     const added = stepLayerReveal(base, { type: 'add', spec: video(2), fade: false, now: 500 })

@@ -3,6 +3,7 @@
 # Decks
 
 ### F-022 Import and library
+
 - Status: active
 - Area: decks / import
 - Acceptance:
@@ -14,7 +15,7 @@
   - AC-022.6 Given an unsupported file (for example .txt), an error row shows its name, the meta "Unsupported" and the message "Only PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV files can be imported."; no deck is created. [auto: smoke › "unsupported file shows an error row"]
   - AC-022.7 Given an error row, clicking it removes the row. [auto: smoke › "clicking the error row removes it"]
   - AC-022.8 Given files from outside are dragged over the console, only the zone under them is highlighted: the deck area of the Decks panel (a drop adds decks) or the Key visual block (a drop sets the Key visual and imports no deck); anywhere else nothing is highlighted and a drop does nothing. There is no whole-window overlay (Home keeps its own). A drag that carries no files (a deck or slide reorder) never shows a zone. [auto: smoke › "a drop on Key visual does not import a deck"]
-  - AC-022.9 Given the deck menu of a deck, Remove deck… shows an inline confirmation (no modal) headed "Remove this deck?" with "<name> · <n> slides. This cannot be undone." and the buttons Remove and Cancel. [auto: smoke › "inline confirmation "Remove this deck?" (no modal)"]
+  - AC-022.9 Given the deck menu of a deck, Remove deck… opens a modal (alert dialog) headed "Remove this deck?" with "<name> · <n> slides. This cannot be undone." and the buttons Cancel and Remove; focus starts on Cancel, Escape cancels, and focus returns to the deck row, or after Remove to the next row. [auto: smoke › "Remove deck asks in a modal "Remove this deck?""]
   - AC-022.10 Given that confirmation, Cancel closes it and keeps the deck and the output unchanged. [auto: smoke › "Cancel keeps the deck and the output"]
   - AC-022.11 Given the live deck, removing it leaves the tally STANDBY and the Program shows the standby card ("Standby") with no image; it never shows another slide. [auto: smoke › "Program shows the standby card, no image"]
   - AC-022.12 Given a removed deck, its folder is deleted from disk. [auto: smoke › "deleted deck folder is removed from disk"]
@@ -28,6 +29,7 @@
   - AC-022.20 Given a deck imported with a non-fatal warning (for example missing fonts from LibreOffice), a quiet inline notice (warning icon, short text with the missing fonts and full install advice as tooltip/description, and a close X button naming the deck) appears directly under that deck's name and details inside its row or card with no extra row below the list and no pill, badge or popover; it survives view and event switches until closed (closing never takes the deck live and moves focus to the deck row), and it does not return after an app restart even when never closed. [auto: smoke › "import warnings do not return after an app restart, even when never closed"]
 - Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/shared/fonts.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/file-drop.ts, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
 - Tests:
+  - e2e/tauri-live.mjs › "an older deck list does not hide a newer import"
   - src/main/import-queue.test.ts
   - src/renderer/src/components/file-drop.test.ts
   - src/main/import/pptx.test.ts
@@ -43,15 +45,17 @@
   - e2e/smoke.mjs › "the deck grid card keeps the inline warning notice after switching views"
   - e2e/smoke.mjs › "closing the warning removes it without taking the deck live and focuses the deck row"
   - e2e/smoke.mjs › "import warnings do not return after an app restart, even when never closed"
-  - e2e/smoke.mjs › "inline confirmation "Remove this deck?" (no modal)"
+  - e2e/smoke.mjs › "Remove deck asks in a modal "Remove this deck?""
   - e2e/smoke.mjs › "rename from the deck menu saves the new name, slides untouched"
 - Manual: docs/test-checklist.md › "Impor"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-16 (owner): show the import warning once as a quiet inline notice under the deck row or card (no pill, badge or popover, not saved to deck.json, gone after restart); failed imports keep their own error row (issue #99)
   - 2026-12-17 (owner): no whole-window drop zone in the console; files drop on the Decks panel's deck area or on the Key visual block, and nowhere else
+  - 2026-12-23 (owner): Remove deck asks in a modal instead of replacing the deck row
 
 ### F-023 Native PowerPoint slide show
+
 - Status: windows-only
 - Area: decks / playback
 - Acceptance:
@@ -67,11 +71,14 @@
   - AC-023.10 Given the slide show window cannot be listed for capture, the output shows the slide's PNG and never a screen or another window. [none]
   - AC-023.11 (Windows) Given Bridgecast closes or the helper hangs, no POWERPNT.EXE is killed: the helper ends and any PowerPoint the operator opened stays. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
   - AC-023.12 (Windows) Given a native slide at step 0 that has an animation that starts by itself, one Back shows the previous shown slide and stays there, with every click built when the show has been through it. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
+  - AC-023.13 (Windows) Given the slide show changes several times quickly and then stops, then every output ends on the last picture and keeps it; in the Rust app the output window has it within 200 ms of the last change. [manual: test-checklist › "Putar PPT asli (native slideshow)"]
 - Code: src/main/slideshow, native/ppt-bridge, src/renderer/src/slideshow.ts, src/renderer/src/slideshow-sound.ts, src/renderer/src/components/StreamLayer.tsx, src/renderer/src/components/NativeNotices.tsx
 - Tests:
   - src/main/slideshow/manager.test.ts
   - src/main/slideshow/walk.test.ts
   - src/main/slideshow/powerpoint-engine.test.ts
+  - tauri/src-tauri/src/slideshow/frames.rs
+  - e2e/tauri-stream.mjs › "a slide show that can be captured again is live by itself"
   - e2e/native.mjs › "the native deck chip says Native · Ready"
   - e2e/native.mjs › "take puts the native deck live"
   - e2e/native.mjs › "the 4th Next moves to slide 2 (new take)"
@@ -82,8 +89,8 @@
   - 2026-12-05 cursor-free capture through a mirror window (plan 2026-12-05-ppt-mirror-capture.md)
   - 2026-12-11 Bridgecast's own copy of the slide show sound and its controls limited (F-018, F-019)
 
-
 ### F-024 PowerPoint fallback (never black, never desktop)
+
 - Status: windows-only
 - Area: decks / playback
 - Acceptance:
@@ -106,6 +113,7 @@
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 
 ### F-025 Edit in PowerPoint and Revert
+
 - Status: windows-only
 - Area: decks / deck menu
 - Acceptance:
@@ -128,6 +136,7 @@
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 
 ### F-026 Vector and still playback
+
 - Status: active
 - Area: decks / playback
 - Acceptance:
@@ -135,22 +144,31 @@
   - AC-026.2 Given a deck with no saved playback value, it plays as Still images (its PNGs). [none]
   - AC-026.3 The deck row chip reads "Vector", "Still images", or for a native deck "Native · Opening…", "Native · Ready" or "Native · Fallback". [none]
   - AC-026.4 Given a vector page that cannot be drawn (a broken source.pdf), the layer shows that slide's PNG poster instead, never black; the other pages stay vector. [auto: native › "a broken source.pdf shows the slide PNG (not black)"]
-  - AC-026.5 Given a page that takes more than 3000 ms to draw (PDF_PENDING_MS), the poster takes over. [none]
-  - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache, and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
+  - AC-026.5 Given a vector page is taken, the slide's PNG is on screen at once and the drawn page replaces it in the same place and size (Fit, Fill, Stretch). Drawing starts 120 ms after the take (VECTOR_DELAY_MS), so a page passed by quickly is never drawn, and has no time limit. A zoom redraw has no time limit either: the soft picture stays until the sharp one arrives or the zoom changes. [none]
+  - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache (given up when another page is asked for), and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
   - AC-026.7 Given a PDF or any other non-PowerPoint deck, Native is never offered: only pptx decks can play native, and PDF is never Native. [none]
   - AC-026.8 Given a vector PDF page that cannot be drawn, the previous picture stays until the fallback PNG has decoded; if that PNG also fails, the previous picture stays and the operator is alerted. [auto: native › "broken PDF page with broken poster keeps the previous picture (no black frame)"]
-- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/shared/playback.ts
+  - AC-026.9 Given any still deck, each window showing Program keeps decoded ahead the slide on air, three in the direction of travel, one behind and the first slide of the next and previous deck (at most 32 megapixels, about 128 MB per window). [none]
+- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
 - Tests:
+  - src/renderer/src/warm.test.ts
   - src/shared/playback.test.ts
   - src/renderer/src/pdf-render.test.ts
   - src/renderer/src/components/pdf-page.test.ts
+  - src/renderer/src/components/pdf-doc.test.ts
+  - src/renderer/src/components/pdf-read.test.ts
+  - tauri/src-tauri/src/protocol.rs
   - e2e/native.mjs › "a vector deck renders a <canvas> layer on the output"
   - e2e/native.mjs › "a broken source.pdf shows the slide PNG (not black)"
   - e2e/native.mjs › "broken PDF page with broken poster keeps the previous picture (no black frame)"
 - Manual: docs/test-checklist.md › "Impor"
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
+- Changed:
+  - 2026-12-23: a slow page no longer stays on its poster, and a slow zoom redraw is no longer dropped (owner feedback: soft PDF when zoomed).
+  - 2026-12-23: a take shows the slide's PNG at once and the vector page replaces it; neighbour slides are decoded ahead (owner: the picture came late after Next).
 
 ### F-027 PowerPoint on macOS
+
 - Status: active
 - Area: decks / macOS
 - Acceptance:
@@ -172,6 +190,7 @@
   - 2026-11-26 PowerPoint export and Native playback on macOS added
 
 ### F-028 PowerPoint decks on Linux (LibreOffice)
+
 - Status: active
 - Area: decks / Linux
 - Acceptance:
@@ -191,6 +210,7 @@
 - Spec: docs/superpowers/specs/2026-10-27-libreoffice-linux-design.md
 
 ### F-029 Video slides and video files
+
 - Status: active
 - Area: decks / video
 - Acceptance:
@@ -204,7 +224,7 @@
   - AC-029.8 Given a media deck is on air, the operator shows the MediaBar (play/pause, restart, time, seek, loop) and the output <video> has no controls; another video deck keeps it, a non-media deck or Off air removes it. [auto-blocked: #14]
   - AC-029.9 Given the MediaBar, Play resumes every output, a seek moves them to the same position, ArrowRight on the seek slider moves 1 s, and Loop keeps the video looping. [auto-blocked: #14]
   - AC-029.10 Given a video slide on air, changing the deck or master volume changes the output gain (deck 50 × master 50 gives 0.25) without replaying the video: the same <video> and take stay. [auto: smoke › "deck 50 x master 50: output gain 0.25"]
-  - AC-029.11 Given a video that is not ready, it is never shown: after 3000 ms the poster shows and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
+  - AC-029.11 Given a taken video that has no frame after 150 ms, its still (the poster) is on screen until the video plays over it; after 3000 ms without a frame the video is given up, the poster stays and nothing plays. [auto: smoke › "a video stuck pending for 3 s shows its poster, nothing plays ("]
   - AC-029.12 Given rapid Next over a video slide, it is never shown (the superseded video is paused and removed). [auto: smoke › "rapid Next over a video slide never shows it ("]
   - AC-029.13 Given a Fade from one video slide to another, no black frame appears. [auto: smoke › "fade video to video never shows black ("]
   - AC-029.14 Given a video slide whose MP4 is missing, its poster shows. [auto: smoke › "missing MP4 shows the poster ("]
@@ -222,8 +242,10 @@
 - Spec: docs/superpowers/specs/2026-10-09-video-slides-design.md
 - Changed:
   - 2026-11-17 direct video file import (spec 2026-11-17-video-file-import-design.md)
+  - 2026-12-23 a slow video shows its still at once instead of keeping the previous slide (AC-029.11; owner: every take shows the right slide at once).
 
 ### F-030 Image slides
+
 - Status: active
 - Area: decks / import
 - Acceptance:
@@ -241,10 +263,11 @@
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 
 ### F-038 Deck menu, rename and order
+
 - Status: active
 - Area: operator / Decks panel
 - Acceptance:
-  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists Rename…, Move up, Move down, Add section above, Sound…, Display mode and Remove deck…; every non-web deck also gets Playback (its valid modes), and a PowerPoint deck gets Edit in PowerPoint and Revert to imported file (disabled until the deck is edited). [auto: smoke › "deck menu has an accessible name"]
+  - AC-038.1 Given a deck row, its menu (right-click, Shift+F10 or the three-dots button) is labelled "Deck menu" and lists, in order: for a web deck Prepare…, Edit URL and Reload; Rename…, Sound…, Add section above; one "Move" row with the buttons Move up and Move down; for a PowerPoint deck Edit in PowerPoint and Revert to imported file (disabled until the deck is edited); for every deck but a web deck one "Display mode" row (Fit, Fill, Stretch); then how it plays: a "Still images" switch when the deck can be Vector or Still images, one "Playback" row (Native, Vector, Still) when it has three modes, nothing when Still images is all it can do; and Remove deck… last. [auto: smoke › "deck menu has an accessible name"]
   - AC-038.2 Given the first deck, Move up is disabled in its menu (still focusable so its state is readable). [auto: smoke › "Move up is disabled on the first deck"]
   - AC-038.3 Given a menu Move down, the deck moves one place and focus stays on the moved deck. [auto: smoke › "menu move keeps focus on the moved deck"]
   - AC-038.4 Given focus on a deck, Alt+ArrowDown moves it one place down, keeps focus, and never acts as Next or Prev. [auto: smoke › "Alt+ArrowDown reorders the focused deck"]
@@ -258,11 +281,18 @@
   - AC-038.12 Given a name over 120 characters, it is refused with "Deck name is too long. Use 120 characters or fewer."; control characters are refused with "Deck name contains unsupported characters. Retype the name." [none]
   - AC-038.13 Given the deck menu, Rename… opens the same rename row, and a saved rename changes only the name (slides untouched). [auto: smoke › "rename from the deck menu saves the new name, slides untouched"]
   - AC-038.14 Given a drag reorder of decks, the output and the slide position do not change. [auto: smoke › "reordering decks does not change the output or position"]
+  - AC-038.15 Given the deck menu, ↑ and ↓ step through its rows and ← and → through the choices inside a row; moving chooses nothing and leaves the output as it is; Enter or Space chooses, closes the menu and returns focus to the deck. [auto: native › "left and right alone change nothing, also on the output"]
+  - AC-038.16 Given the last deck, Move down is disabled in its menu (still focusable so its state is readable). [auto: native › "Move down is disabled on the last deck"]
+  - AC-038.17 Given a PDF deck, the menu's "Still images" switch turns Still images on and off (off is Vector). [auto: native › "the Still images switch works both ways"]
 - Code: src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/deck-row.ts, src/renderer/src/components/StatusTag.tsx
 - Tests:
+  - e2e/native.mjs › "a key pressed as the menu opens is not undone"
+  - e2e/native.mjs › "the first item has the focus before the next frame"
   - src/renderer/src/components/deck-row.test.ts
   - e2e/smoke.mjs › "Alt+ArrowDown reorders the focused deck"
   - e2e/smoke.mjs › "F2 opens rename, Escape cancels it"
   - e2e/smoke.mjs › "an empty name is refused with a message"
 - Manual: docs/test-checklist.md › "Library dan event"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-24 (owner): the deck menu is shorter: Sound… moves up, Move up and Move down share one row, Display mode and Playback are one row each (a switch for Vector or Still images), and their group headings are gone

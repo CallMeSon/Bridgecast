@@ -62,6 +62,37 @@ describe('pdf-doc', () => {
     expect(getDocument).toHaveBeenCalledTimes(2)
   })
 
+  it('loads with hardware canvases and cleans up only pages older than the last two', async () => {
+    const pages = new Map<number, { cleanup: ReturnType<typeof vi.fn> }>()
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 20,
+        getPage: (n: number) => {
+          const p = pages.get(n) ?? {
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
+            cleanup: vi.fn()
+          }
+          pages.set(n, p)
+          return Promise.resolve(p)
+        }
+      })
+    }))
+    const e = acquirePdf('slide://f/source.pdf')
+    expect(getDocument).toHaveBeenCalledWith({ url: 'slide://f/source.pdf', enableHWA: true })
+    await renderPdfPage(e, 1, stage, 'fit', 1)
+    await renderPdfPage(e, 2, stage, 'fit', 1)
+    expect(pages.get(1)!.cleanup).not.toHaveBeenCalled()
+    await renderPdfPage(e, 3, stage, 'fit', 1)
+    expect(pages.get(1)!.cleanup).toHaveBeenCalledTimes(1)
+    expect(pages.get(2)!.cleanup).not.toHaveBeenCalled()
+    releasePdf(e)
+  })
+
   it('keeps at most 4 rendered pages, freeing the oldest', async () => {
     const e = acquirePdf('slide://e/source.pdf')
     const pages: HTMLCanvasElement[] = []
@@ -115,6 +146,32 @@ describe('pdf-doc', () => {
     finish()
     await ok
     dropPdfPage(e, 2, stage, 'fit', 1)
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(e.pages.size).toBe(1)
+    releasePdf(e)
+  })
+
+  it('asking for a page gives up a render ahead of any other page', async () => {
+    const cancel = vi.fn()
+    getDocument.mockImplementation(() => ({
+      destroy,
+      promise: Promise.resolve({
+        numPages: 20,
+        getPage: () =>
+          Promise.resolve({
+            getViewport: ({ scale }: { scale: number }) => ({
+              width: 100 * scale,
+              height: 50 * scale
+            }),
+            render: () => ({ promise: new Promise<void>(() => undefined), cancel }),
+            cleanup: vi.fn()
+          })
+      })
+    }))
+    const e = acquirePdf('slide://g/source.pdf')
+    void renderPdfPage(e, 2, stage, 'fit', 1, true)
+    await flushPromises()
+    void renderPdfPage(e, 7, stage, 'fit', 1)
     expect(cancel).toHaveBeenCalledTimes(1)
     expect(e.pages.size).toBe(1)
     releasePdf(e)
