@@ -212,6 +212,36 @@ fn edit_copies_source_opens_it_and_starts_watching() {
     ed.dispose();
 }
 
+/// A watcher left behind keeps the deleted folder open and exports a later save into nothing.
+#[test]
+fn deleting_an_event_stops_the_edits_of_its_decks_only() {
+    let (f, ed) = setup();
+    let ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
+    let root = f.dir.join("data");
+    for id in ids {
+        let folder = root.join("decks").join(id);
+        fs::create_dir_all(&folder).unwrap();
+        let deck = format!(r#"{{"id":"{id}","name":"D","source":"pptx","slides":[]}}"#);
+        fs::write(folder.join("deck.json"), deck).unwrap();
+    }
+    let events = format!(
+        r#"[{{"id":"e1","name":"1","deckIds":["{}"]}},{{"id":"e2","name":"2","deckIds":["{}"]}}]"#,
+        ids[0], ids[1]
+    );
+    fs::write(root.join("events.json"), events).unwrap();
+    let ed = Arc::new(ed);
+    let mut st = crate::state::AppState::new(root, String::new(), 0).unwrap();
+    st.editor = Some(Arc::clone(&ed));
+    for id in ids {
+        ed.edit(id).unwrap();
+    }
+    st.remove_event("e1").unwrap();
+    assert_eq!(f.st().stopped, 1, "the edit of the deleted event's deck");
+    st.remove_event("e2").unwrap();
+    assert_eq!(f.st().stopped, 2);
+    ed.dispose();
+}
+
 #[test]
 fn a_deck_that_is_not_a_powerpoint_deck_cannot_be_edited() {
     let (f, ed) = setup();

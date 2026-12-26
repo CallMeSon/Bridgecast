@@ -590,7 +590,18 @@ impl AppState {
                 "This event is on air. Take a slide of another event, then delete it.".into(),
             );
         }
+        let decks: Vec<String> = self
+            .lib
+            .find_event(event_id)
+            .and_then(|e| e["deckIds"].as_array())
+            .map(|ids| ids.iter().filter_map(|id| Some(id.as_str()?.to_string())).collect())
+            .unwrap_or_default();
         self.lib.delete_event(event_id)?;
+        if let Some(editor) = &self.editor {
+            for id in decks.iter().filter(|id| self.lib.event_of_deck(id).is_none()) {
+                editor.forget(id);
+            }
+        }
         self.positions.remove(event_id);
         let mut next = self.program.clone();
         if self.active_event.as_deref() == Some(event_id) {
