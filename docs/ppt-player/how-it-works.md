@@ -26,13 +26,25 @@ lost device, or for a model this player cannot draw, the file's stored still pic
 deck report names the reason. The light strength is fitted to that still picture, which PowerPoint's
 own 3D renderer drew.
 
-## How PowerPoint's slide show reacts to clicks
+## Presses, slides and transitions
 
-1. Entering a slide plays its `p:transition`, then runs any `WithPrevious` / `AfterPrevious` effects (and auto-playing media) automatically.
-2. **Next (Space / Right / clicker Next)** finishes a currently playing animation step, otherwise starts the next `clickEffect` step in `mainSeq` (such as a `playFrom(0.0)` video cue), otherwise advances to the next non-hidden slide.
-3. **Click on an interactive shape** (such as a video) runs its `interactiveSeq` (e.g. `togglePause` pauses and resumes playback without advancing the slide).
-4. **Back (Left / clicker Prev)** undoes the previous click step, or moves to the previous slide in its built state (skipping auto-first steps so Back never gets stuck on a slide).
-5. **Goto** jumps directly to a slide index.
+1. **Next** (Space, Right, clicker) finishes a playing animation, else starts the next click step, else goes to the next slide that is not hidden. A slide with "advance on mouse click" off only runs its animations.
+2. A slide with an "After" time advances by itself once that time has passed and its animations have ended. The host asks with `auto_advance` on every picture.
+3. Going forward to a slide plays that slide's `p:transition`: from the last picture shown (video and 3D model held still) to the new slide before any animation. Its video, sound and animations start when it ends. A press during it ends it and counts as the next press. **Back** and **goto** have no transition.
+4. **Back** undoes the last click step, else shows the previous visible slide as it was left. **Goto** also reaches hidden slides.
+5. A click on a shape with its own sequence (a video's pause) runs it without advancing.
+
+The transition effects are DeckCraft's (`transition_frame`: which part of which picture goes where).
+`src/transition.rs` draws them on all cores, because DeckCraft's own compositor runs on one core and
+is too slow at 1920x1080. Morph, and a kind DeckCraft does not know, plays as a fade. The backdrop of
+Zoom In is the new slide, not DeckCraft's black, so that only "through black" shows black.
+
+## How sound is decoded
+
+`src/audio_stream.rs` decodes with `symphonia` in a background thread, a few seconds ahead of the
+play position. A sound up to 12 MB of samples stays in memory whole. A longer one keeps a window and
+its first 10 seconds, so a loop or restart goes on without a gap. Jumping back further decodes again
+from the start, so positions stay exact to the sample.
 
 ## How Bridgecast plays PowerPoint today vs the new player
 
