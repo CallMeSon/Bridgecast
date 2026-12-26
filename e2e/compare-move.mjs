@@ -5,6 +5,7 @@
 // Run: node e2e/compare-move.mjs --old=<built checkout of the old tag> [--out=<dir>]
 //        [--small=<folder on a disk too small for the copy>] [--video-mb=1500]
 // Tauri needs `npm run build:tauri:e2e` first (or BRIDGECAST_TAURI_BIN). Windows.
+// Run it on a CI runner: v0.5.1 has no quiet mode, so its windows show on the screen.
 // Self-check: node e2e/compare-move.mjs --self-check
 import * as assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
@@ -17,6 +18,7 @@ import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { arg, fakeEnv, guardMemory, newEvent, outDir, showOnOutput, table } from './compare-lib.mjs'
 import { launchApp } from './driver/index.mjs'
+import { guardScreen } from './driver/screen-guard.mjs'
 import { resolveTauriBinary } from './driver/tauri.mjs'
 import { frameTools, grid, notBlack, sleep } from './frames.mjs'
 
@@ -273,10 +275,19 @@ async function main() {
     const view = {}
     for (const name of names) {
       await openEvent(win, name)
-      await sleep(1000)
-      view[name] = await win.$$eval('.decks [data-deck-id], .decks [data-section-id]', (els) =>
-        els.map((e) => e.dataset.deckId ?? `section ${e.dataset.sectionId}`)
-      )
+      // Until the rail shows this event's decks, not the ones of the event before.
+      const own = await win.evaluate(async (n) => {
+        const event = (await window.api.listEvents()).find((e) => e.name === n)
+        return (await window.api.listDecks(event.id)).map((d) => d.id)
+      }, name)
+      for (let i = 0; i < 100; i++) {
+        await sleep(200)
+        view[name] = await win.$$eval('.decks [data-deck-id], .decks [data-section-id]', (els) =>
+          els.map((e) => e.dataset.deckId ?? `section ${e.dataset.sectionId}`)
+        )
+        const decks = view[name].filter((row) => !row.startsWith('section '))
+        if (decks.length === own.length && decks.every((id) => own.includes(id))) break
+      }
     }
     return view
   }
@@ -533,8 +544,20 @@ async function main() {
       const saved = (s) => JSON.parse(s.storage['dock-layouts'] ?? '{"layouts":[]}')
       none(differences(saved(before), saved(after)), 'differences in the saved layouts')
       const atStart = await popouts(app, popoutCount)
-      assert.equal(atStart, popoutCount, `pop-out windows at start: ${atStart}`)
-      return `layout "${LAYOUT_NAME}" stored; ${atStart} pop-out window at start`
+      if (atStart === popoutCount) {
+        return `layout "${LAYOUT_NAME}" stored; ${atStart} pop-out window at start`
+      }
+      // Say which stored values differ, and whether the saved layout brings the window back.
+      const keys = Object.keys(before.storage).filter((k) => before.storage[k] !== after.storage[k])
+      const { id } = saved(after).layouts.find((l) => l.name === LAYOUT_NAME)
+      await win.locator('[data-testid=view-chip]').click()
+      await win.locator('[data-testid=layout-select] button').click()
+      await win.locator(`[role=option][data-layout="${id}"]`).click()
+      const chosen = await popouts(app, popoutCount)
+      if (await win.getByTestId('layout-done').count()) await win.getByTestId('layout-done').click()
+      throw new Error(
+        `pop-out windows at start: ${atStart}, in the old app ${popoutCount}; stored values that differ: ${keys.join(', ')}; after choosing "${LAYOUT_NAME}" in the View menu: ${chosen}`
+      )
     })
     return rust
   }
@@ -727,6 +750,10 @@ async function main() {
     none(changed, 'files changed')
     return `${oldFiles.size} files the same after all copies and runs`
   })
+
+  // The driver's screen guard kills any window on a display, and v0.5.1 cannot hide its own.
+  // Every Rust run is over by now.
+  ;(await guardScreen()).stop()
 
   try {
     running = await launchOld()
