@@ -272,10 +272,19 @@ function App({
     [upsertImport]
   )
 
-  const reloadDecks = useCallback(
+  // Reads can end out of order (several imports at once), so only the newest read sets its list.
+  const deckReads = useRef(0)
+  const eventReads = useRef(0)
+
+  /** Reads an event's decks. The returned call shows them, unless a newer read has started. */
+  const readDecks = useCallback(
     async (id: string | null) => {
+      // A read for an event that is no longer open must not cancel the open event's read.
+      if (eventRef.current !== id) return () => {}
+      const read = ++deckReads.current
       const list = id ? await api.listDecks(id) : []
-      if (eventRef.current === id) {
+      return () => {
+        if (read !== deckReads.current || eventRef.current !== id) return
         setDecks(list)
         setDecksEventId(id)
       }
@@ -283,21 +292,25 @@ function App({
     [api]
   )
 
+  const reloadDecks = useCallback(async (id: string | null) => (await readDecks(id))(), [readDecks])
+
+  const reloadEvents = useCallback(async () => {
+    const read = ++eventReads.current
+    const evs = await api.listEvents()
+    if (read === eventReads.current) setEvents(evs)
+  }, [api])
+
   /** Authoritative decks and events (sections live on the event) after a failed or finished change. */
   const reloadAll = useCallback(
     async (id: string) => {
       try {
-        const [list, evs] = await Promise.all([api.listDecks(id), api.listEvents()])
-        if (eventRef.current === id) {
-          setDecks(list)
-          setDecksEventId(id)
-        }
-        setEvents(evs)
+        const [show] = await Promise.all([readDecks(id), reloadEvents()])
+        show()
       } catch (e) {
         reportError('Decks', e)
       }
     },
-    [api, reportError]
+    [readDecks, reloadEvents, reportError]
   )
 
   // Puts a deck found on disk back at the end of its event, then refreshes the library.
@@ -327,10 +340,16 @@ function App({
       fresh = false // a broadcast is newer than the initial fetch
       setProgram(s)
     })
-    const offUpdate = api.onUpdateStatus(setUpdate)
+    // After the first read the event is the only source: the Tauri app does not order an answer
+    // against it, so a late answer would put an older status back.
+    let updated = false
+    const offUpdate = api.onUpdateStatus((s) => {
+      updated = true
+      setUpdate(s)
+    })
     api
       .getUpdateStatus()
-      .then(setUpdate)
+      .then((s) => updated || setUpdate(s))
       .catch(() => undefined)
     const offProgress = api.onImportProgress((p) => {
       upsertImport(p)
@@ -544,19 +563,16 @@ function App({
         setView('console')
         setOpenIds((ids) => openTab(ids, id, [id, airRef.current]))
         setImports((xs) => xs.filter((x) => x.status === 'busy'))
-        const list = await api.listDecks(id)
+        const show = await readDecks(id)
         // The new state arrives through onProgramState. The reply is not ordered against it
         // (Tauri), so setting it too could put the console behind the Program.
         await api.selectEvent(id)
-        if (eventRef.current === id) {
-          setDecks(list)
-          setDecksEventId(id)
-        }
+        show()
       } catch (e) {
         reportError('Event', e)
       }
     },
-    [api, reportError]
+    [api, readDecks, reportError]
   )
 
   // Closing a tab removes the tab only: the output never changes. Closing the current tab
@@ -598,7 +614,7 @@ function App({
         const name = events.find((e) => e.id === id)?.name ?? 'the event'
         await api.deleteEvent(id)
         setOpenIds((ids) => ids.filter((x) => x !== id))
-        setEvents(await api.listEvents())
+        await reloadEvents()
         // The deleted event was the current one: follow main's choice.
         if (eventRef.current === id) {
           const next = (await api.getSession()).eventId
@@ -611,7 +627,7 @@ function App({
         announce(errorMessage(e))
       }
     },
-    [api, announce, events, reloadDecks]
+    [api, announce, events, reloadDecks, reloadEvents]
   )
 
   // Home: summaries are read when it opens and again when decks change under it.
@@ -933,11 +949,11 @@ function App({
   const createEvent = useCallback(
     async (name: string, files: File[] = [], options: NewEventOptions = {}) => {
       const ev = await api.createEvent(name, options)
-      setEvents(await api.listEvents())
+      await reloadEvents()
       await selectEvent(ev.id)
       if (files.length && eventRef.current === ev.id) importFiles(files)
     },
-    [api, selectEvent, importFiles]
+    [api, reloadEvents, selectEvent, importFiles]
   )
 
   // Reorder and delete: the list moves at once (optimistic), main persists it,
@@ -1456,10 +1472,7 @@ function App({
   const runUpdatePrimary = (): void => {
     const action = updateUi.banner?.primary?.action
     if (action === 'download' || action === 'retry') {
-      api
-        .downloadUpdate()
-        .then(setUpdate)
-        .catch(() => undefined)
+      api.downloadUpdate().catch(() => undefined)
     } else if (action === 'install') {
       void api.installUpdate()
     }
@@ -1469,10 +1482,7 @@ function App({
   }
   const skipUpdate = (): void => {
     api.skipUpdate().then(
-      (s) => {
-        setUpdate(s)
-        setBannerDismissedFor(null)
-      },
+      () => setBannerDismissedFor(null),
       () => undefined
     )
   }

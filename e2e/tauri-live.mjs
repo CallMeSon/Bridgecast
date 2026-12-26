@@ -218,6 +218,49 @@ try {
   await page.evaluate(() => window.api.setNetworkContentOnly(true))
   await page.keyboard.press('Escape')
 
+  // The clicker switch: on by default, turned off here and on again before the answer arrives.
+  await page.click('button.gear')
+  const settings = page.getByTestId('settings-dialog')
+  await holdAnswer('setClicker')
+  await settings.getByTestId('settings-global-clicker').click()
+  await page.waitForFunction(() => window.__releaseAnswer)
+  await page.evaluate(() => window.api.setClicker(true))
+  await releaseAnswer()
+  const clickerOn = await switchedOn(settings, 'settings-global-clicker')
+  check(
+    clickerOn,
+    `a late clicker reply does not put the console behind the saved clicker switch (on: ${clickerOn})`
+  )
+  await page.keyboard.press('Escape')
+
+  // Two imports that end close together each read the deck list. The first answer is held back
+  // until the second deck is listed: the older read must not take it away.
+  const deckRows = () => page.locator('.decks [data-deck-id]').count()
+  const importFolder = (id) =>
+    page.evaluate(
+      async ([job, dir]) => {
+        const { eventId } = await window.api.getSession()
+        await window.api.importDecks(eventId, [{ id: job, path: dir }])
+      },
+      [id, path.resolve('fixtures/video-deck')]
+    )
+  // One deck first: the first deck of an event also makes the slide warm-up read the list, and
+  // the answer held below must be the console's.
+  await importFolder('two-0')
+  await until(async () => (await deckRows()) === 1)
+  const decksBefore = await deckRows()
+  await holdAnswer('listDecks')
+  await importFolder('two-1')
+  await page.waitForFunction(() => window.__releaseAnswer)
+  await importFolder('two-2')
+  await until(async () => (await deckRows()) === decksBefore + 2)
+  await releaseAnswer()
+  const decksAfter = await deckRows()
+  check(
+    decksAfter === decksBefore + 2,
+    `an older deck list does not hide a newer import (${decksBefore} decks, then ${decksAfter})`
+  )
+
   // An event that comes while the first read is on its way is newer than the read.
   await page.addInitScript(() => {
     if (!sessionStorage.getItem('hold-first-read')) return
