@@ -38,6 +38,9 @@ struct ProbeReport {
     /// Longest wait for a 3D model to be prepared; the still picture shows during it.
     model_load_ms: f64,
     slides_60fps: Vec<SlidePlaybackStats>,
+    transitions: Vec<TransitionStats>,
+    /// Decoded sound held after the last slide with sound was measured.
+    peak_audio_memory_bytes: usize,
     wav: Option<WavSummary>,
     total_cpu_pct_one_core: Option<f64>,
     total_cpu_pct_all_cores: Option<f64>,
@@ -71,6 +74,56 @@ struct SlidePlaybackStats {
     distinct_frames: usize,
     cpu_pct_one_core: Option<f64>,
     cpu_pct_all_cores: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct TransitionStats {
+    slide: usize,
+    secs: f64,
+    frames: usize,
+    /// Includes drawing the new slide at step 0.
+    first_frame_ms: f64,
+    /// The frames after the first.
+    median_ms: f64,
+    p95_ms: f64,
+    max_ms: f64,
+    over_16_7ms: usize,
+    over_33_3ms: usize,
+}
+
+/// Renders the running transition at 60 fps.
+fn play_transition(player: &mut Player, args: &Args, slide: usize, paced: bool) -> Option<TransitionStats> {
+    let secs = player.transition_secs();
+    let frames = (secs * TARGET_FPS).ceil() as usize;
+    let start = Instant::now();
+    let mut times_ms = Vec::with_capacity(frames);
+    for f in 0..frames {
+        let t = f as f64 / TARGET_FPS;
+        if paced && let Some(wait) = Duration::from_secs_f64(t).checked_sub(start.elapsed()) {
+            std::thread::sleep(wait);
+        }
+        let tf = Instant::now();
+        let frame = player.render_frame(t, args.width, args.height);
+        times_ms.push(tf.elapsed().as_secs_f64() * 1000.0);
+        if f == frames / 2 {
+            let _ = std::fs::write(args.out.join(format!("slide-{slide:02}-transition-mid.png")), frame.to_png());
+        }
+    }
+    let first_frame_ms = *times_ms.first()?;
+    let mut rest = times_ms.split_off(1);
+    rest.sort_by(|a, b| a.total_cmp(b));
+    let at = |q: f64| rest.get(((rest.len() as f64 * q).ceil() as usize).saturating_sub(1)).copied().unwrap_or(0.0);
+    Some(TransitionStats {
+        slide,
+        secs,
+        frames,
+        first_frame_ms,
+        median_ms: at(0.5),
+        p95_ms: at(0.95),
+        max_ms: at(1.0),
+        over_16_7ms: rest.iter().filter(|&&t| t > 16.7).count(),
+        over_33_3ms: rest.iter().filter(|&&t| t > 33.3).count(),
+    })
 }
 
 #[derive(Serialize)]
@@ -150,6 +203,8 @@ fn run() -> Result<(), String> {
 
     let mut slides_60fps = Vec::new();
     let mut wav_summary: Option<WavSummary> = None;
+    let mut transitions = Vec::new();
+    let mut peak_audio_memory_bytes = 0usize;
     let mut peak_gpu_memory_bytes = player.gpu_memory_bytes();
 
     let paced = args.bench_frames.is_none();
@@ -169,11 +224,15 @@ fn run() -> Result<(), String> {
         let slide_has_3d = deck.slides.get(slide_idx).is_some_and(|s| s.has_3d);
 
         let slide_cpu_start = process_cpu_secs();
+
+        // The slide's own clock starts after its transition.
+        let lead = player.transition_secs();
+        transitions.extend(play_transition(&mut player, &args, slide_num, paced));
         let slide_wall_start = Instant::now();
 
         // First picture immediately upon entering the slide.
         let t0 = Instant::now();
-        let first_frame = player.render_frame(0.0, args.width, args.height);
+        let first_frame = player.render_frame(lead, args.width, args.height);
         let first_frame_ms = t0.elapsed().as_secs_f64() * 1000.0;
         peak_gpu_memory_bytes = peak_gpu_memory_bytes.max(player.gpu_memory_bytes());
 
@@ -219,11 +278,13 @@ fn run() -> Result<(), String> {
                 step_origin_frame = f;
             }
             let step_t = (f - step_origin_frame) as f64 / TARGET_FPS;
+            let at = if next_click_idx == 0 { lead + step_t } else { step_t };
             let tf = Instant::now();
-            let frame = player.render_frame(step_t, args.width, args.height);
+            let frame = player.render_frame(at, args.width, args.height);
             let dt_ms = tf.elapsed().as_secs_f64() * 1000.0;
             times_ms.push(dt_ms);
             peak_gpu_memory_bytes = peak_gpu_memory_bytes.max(player.gpu_memory_bytes());
+            peak_audio_memory_bytes = peak_audio_memory_bytes.max(player.audio_memory_bytes());
 
             let sig = sample_signature(&frame);
             if sig != prev_sig {
@@ -259,6 +320,9 @@ fn run() -> Result<(), String> {
 
         // Capture a 10 s WAV sample on the first slide that produces non-silent audio.
         if wav_summary.is_none() && paced {
+            // Sound is decoded a few seconds ahead of what is asked for.
+            player.audio_at(0.0, 10.0, 48_000);
+            std::thread::sleep(Duration::from_millis(500));
             let slice = player.audio_at(0.0, 10.0, 48_000);
             let level = rms(&slice.samples);
             if level > 1e-5 {
@@ -343,6 +407,8 @@ fn run() -> Result<(), String> {
         cache_mismatch_total,
         model_load_ms,
         slides_60fps,
+        transitions,
+        peak_audio_memory_bytes,
         wav: wav_summary,
         total_cpu_pct_one_core: total_cpu_pct,
         total_cpu_pct_all_cores: total_cpu_pct.map(|c| c / logical_cpus as f64),
@@ -392,8 +458,10 @@ fn check_presses_and_cache(
         model_load_ms = model_load_ms.max(load.elapsed().as_secs_f64() * 1000.0);
         let sample_times: &[f64] = if pos.playing_step { &[0.0, 0.25] } else { &[0.0] };
         for &t in sample_times {
-            let cached = player.render_frame(t, width, height);
-            let uncached = player.render_frame_uncached(t, width, height);
+            // Past a transition: the slide itself is checked.
+            let at = t + player.transition_secs();
+            let cached = player.render_frame(at, width, height);
+            let uncached = player.render_frame_uncached(at, width, height);
             let diff = diff_pixels(&cached.to_straight_rgba(), &uncached.to_straight_rgba());
             checks.push(CacheCheck {
                 slide: slide_num,

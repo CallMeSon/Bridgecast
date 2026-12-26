@@ -4,10 +4,12 @@
 //! a minimal playback interface: open a file, list unsupported items before a show, step through
 //! slides and clicks, render a frame at any timestamp and size, and pull synchronized PCM audio.
 
+mod audio_stream;
 mod inspect;
 mod media;
 mod model3d;
 mod render;
+mod transition;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -84,6 +86,18 @@ pub struct AudioSlice {
     pub samples: Vec<f32>,
 }
 
+/// A slide transition that is playing.
+struct Running {
+    kind: String,
+    option: String,
+    /// The last picture shown before it.
+    from: FrameImage,
+    /// The new slide at step 0, drawn with the first picture of the transition.
+    to: Option<FrameImage>,
+    /// The latest time asked for.
+    seen: f64,
+}
+
 pub struct Player {
     pres: Arc<Presentation>,
     show: ShowState,
@@ -98,6 +112,12 @@ pub struct Player {
     unsupported: Vec<UnsupportedItem>,
     lost_slides: Vec<String>,
     import_warnings: Vec<String>,
+    /// Seconds of the current step clock taken by the transition: the slide's own clock starts
+    /// after them.
+    lead: f64,
+    running: Option<Running>,
+    /// Kept only while the next slide has a transition.
+    last_frame: Option<FrameImage>,
 }
 
 impl Player {
@@ -148,6 +168,9 @@ impl Player {
             unsupported,
             lost_slides,
             import_warnings,
+            lead: 0.0,
+            running: None,
+            last_frame: None,
         };
         player.enter_current_slide(0.0);
         Ok(player)
@@ -200,19 +223,105 @@ impl Player {
         }
     }
 
+    /// A press. During a transition it ends it at once and then counts as the next press. On a
+    /// slide that does not advance on click, it only runs animations.
     pub fn next(&mut self) -> StepOutcome {
+        self.end_transition();
+        self.advance(true)
+    }
+
+    /// Advances a slide whose time is up and whose animations have ended (the slide's "After"
+    /// timing). Call it with every frame's `time_secs`; anything but `None` starts the step clock
+    /// again, as after `next`.
+    pub fn auto_advance(&mut self, time_secs: f64) -> StepOutcome {
+        let Some(after) = self.show.advance_after(&self.pres) else {
+            return StepOutcome::None;
+        };
+        let t = time_secs - self.lead;
+        // NaN and the transition both wait.
+        if !(t >= 0.0)
+            || (self.show.playing && t < self.timeline.step_duration(self.show.step))
+            || self.step_clock_origin + t < after
+        {
+            return StepOutcome::None;
+        }
+        self.running = None;
+        self.last_step_t = self.last_step_t.max(t);
+        self.advance(false)
+    }
+
+    /// Length of the transition that is playing, 0 without one.
+    pub fn transition_secs(&self) -> f64 {
+        if self.running.is_some() { self.lead } else { 0.0 }
+    }
+
+    /// Bytes of decoded sound held.
+    pub fn audio_memory_bytes(&self) -> usize {
+        self.media.audio_memory_bytes()
+    }
+
+    fn advance(&mut self, click: bool) -> StepOutcome {
         let prev_slide = self.show.slide;
+        let mut finished = ShowAction::None;
         if self.show.playing {
             // Complete an active step (auto-start or click-started) so Next never requires an
             // extra press to acknowledge an animation that already started.
-            self.show.step_done(&self.pres);
+            finished = self.show.step_done(&self.pres);
+        }
+        let on_click = self
+            .pres
+            .slides
+            .get(prev_slide)
+            .and_then(|s| s.transition.as_ref())
+            .is_none_or(|t| t.advance_on_click);
+        if click && !on_click && !self.show.ended && self.show.step >= self.timeline.steps() {
+            self.after_nav(prev_slide, finished);
+            return finished.into();
         }
         let action = self.show.next(&self.pres);
         self.after_nav(prev_slide, action);
+        if let ShowAction::Slide(_) = action {
+            self.start_transition();
+        }
+        // A picture of a slide left behind must not start a later transition.
+        if self.show.slide != prev_slide {
+            self.last_frame = None;
+        }
         action.into()
     }
 
+    fn start_transition(&mut self) {
+        let Some(t) = self.pres.slides.get(self.show.slide).and_then(|s| s.transition.as_ref()) else {
+            return;
+        };
+        if !has_transition(t) {
+            return;
+        }
+        let Some(from) = self.last_frame.take() else {
+            return;
+        };
+        self.lead = f64::from(t.duration_ms) / 1000.0;
+        self.running = Some(Running {
+            kind: t.kind.clone(),
+            option: t.option.clone(),
+            from,
+            to: None,
+            seen: 0.0,
+        });
+    }
+
+    /// Cuts a running transition short: the new slide's clock starts where it was last seen, and
+    /// its finished picture is what the next transition starts from.
+    fn end_transition(&mut self) {
+        if let Some(run) = self.running.take() {
+            self.lead = run.seen;
+            self.last_frame = run.to;
+        }
+    }
+
     pub fn back(&mut self) -> StepOutcome {
+        self.end_transition();
+        self.last_frame = None;
         let prev_slide = self.show.slide;
         let action = self.show.prev(&self.pres);
         self.after_nav(prev_slide, action);
@@ -220,6 +329,8 @@ impl Player {
     }
 
     pub fn goto(&mut self, slide: usize) -> StepOutcome {
+        self.end_transition();
+        self.last_frame = None;
         let prev_slide = self.show.slide;
         let action = self.show.goto(&self.pres, slide);
         self.after_nav(prev_slide, action);
@@ -229,7 +340,7 @@ impl Player {
     /// Triggers an interactive click on `shape_id` at `at_time` seconds on the current step clock
     /// (e.g. `togglePause` on a video). Never blocks waiting for the decoder.
     pub fn click_shape(&mut self, shape_id: u32, at_time: f64) -> bool {
-        let slide_t = self.slide_time(at_time);
+        let slide_t = self.slide_time((at_time - self.lead).max(0.0));
         let id = ShapeId(shape_id);
         let Some(slide) = self.pres.slides.get(self.show.slide) else {
             return false;
@@ -258,7 +369,56 @@ impl Player {
     /// the next slide's backdrop in the background.
     pub fn render_frame(&mut self, time_secs: f64, width: u32, height: u32) -> FrameImage {
         let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
-        let media_t = self.slide_time(t);
+        if let Some(frame) = self.transition_frame(t, width, height) {
+            return frame;
+        }
+        let t = (t - self.lead).max(0.0);
+        let frame = self.draw(t, width, height);
+        let next = self.show.peek_next(&self.pres);
+        if next
+            .and_then(|i| self.pres.slides.get(i))
+            .and_then(|s| s.transition.as_ref())
+            .is_some_and(has_transition)
+        {
+            match &mut self.last_frame {
+                Some(last) => last.clone_from(&frame),
+                None => self.last_frame = Some(frame.clone()),
+            }
+        }
+        frame
+    }
+
+    /// The picture of the running transition at `t`, `None` once it is over.
+    fn transition_frame(&mut self, t: f64, width: u32, height: u32) -> Option<FrameImage> {
+        let mut run = self.running.take()?;
+        if t >= self.lead || run.from.width != width || run.from.height != height {
+            return None;
+        }
+        run.seen = t;
+        if run.to.is_none() {
+            run.to = Some(self.draw(0.0, width, height));
+        }
+        let to = run.to.as_ref()?;
+        let frame = FrameImage {
+            width,
+            height,
+            image: transition::compose(
+                &run.from.image,
+                &to.image,
+                render::slide_area(&self.pres, width, height),
+                &run.kind,
+                &run.option,
+                t / self.lead,
+            ),
+        };
+        self.running = Some(run);
+        Some(frame)
+    }
+
+    /// The current slide at `t` seconds of its own step clock.
+    fn draw(&mut self, t: f64, width: u32, height: u32) -> FrameImage {
+        let media_t = self.step_clock_origin + t;
+        self.last_step_t = self.last_step_t.max(t);
         self.fire_step_media_cues(t);
         let next_slide = self.show.peek_next(&self.pres);
         self.models.prepare_near(self.show.slide, next_slide);
@@ -284,6 +444,10 @@ impl Player {
     /// verification.
     pub fn render_frame_uncached(&mut self, time_secs: f64, width: u32, height: u32) -> FrameImage {
         let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        if let Some(frame) = self.transition_frame(t, width, height) {
+            return frame;
+        }
+        let t = (t - self.lead).max(0.0);
         let media_t = self.slide_time(t);
         self.fire_step_media_cues(t);
         render::render_current(
@@ -306,10 +470,17 @@ impl Player {
     pub fn audio_at(&mut self, start_secs: f64, duration_secs: f64, sample_rate: u32) -> AudioSlice {
         let start = if start_secs.is_finite() { start_secs.max(0.0) } else { 0.0 };
         let dur = if duration_secs.is_finite() { duration_secs.max(0.0) } else { 0.0 };
-        self.fire_step_media_cues(start + dur);
-        let slide_start = self.step_clock_origin + start;
-        let samples = self.media.mix_window(slide_start, dur, sample_rate.max(1));
-        AudioSlice { sample_rate: sample_rate.max(1), channels: 2, samples }
+        let rate = sample_rate.max(1);
+        // Silent until the transition is over.
+        let quiet = (self.lead - start).clamp(0.0, dur);
+        let start = (start - self.lead).max(0.0);
+        let mut samples = vec![0.0; (quiet * f64::from(rate)).round() as usize * 2];
+        if dur > quiet {
+            self.fire_step_media_cues(start + dur - quiet);
+            let slide_start = self.step_clock_origin + start;
+            samples.extend(self.media.mix_window(slide_start, dur - quiet, rate));
+        }
+        AudioSlice { sample_rate: rate, channels: 2, samples }
     }
 
     fn slide_time(&mut self, step_t: f64) -> f64 {
@@ -322,6 +493,7 @@ impl Player {
         if self.show.ended {
             self.step_clock_origin = 0.0;
             self.last_step_t = 0.0;
+            self.lead = 0.0;
             self.media.stop_all();
             self.models.release_all();
             self.cache.clear_current();
@@ -332,16 +504,22 @@ impl Player {
                 if self.show.slide != prev_slide || self.show.step == 0 {
                     self.step_clock_origin = 0.0;
                     self.last_step_t = 0.0;
+                    self.lead = 0.0;
                     self.timeline = build_timeline(&self.pres, self.show.slide);
                     let next = self.show.peek_next(&self.pres);
                     self.cache.on_slide_change(&self.pres, self.show.slide, next);
                     self.models.prepare_near(self.show.slide, next);
                     self.enter_current_slide(0.0);
+                } else {
+                    self.step_clock_origin += self.last_step_t;
+                    self.last_step_t = 0.0;
+                    self.lead = 0.0;
                 }
             }
             ShowAction::PlayStep(step) => {
                 self.step_clock_origin += self.last_step_t;
                 self.last_step_t = 0.0;
+                self.lead = 0.0;
                 let cues = self.timeline.media_cues(step, f64::NEG_INFINITY, 0.0);
                 self.run_cues(&cues, self.step_clock_origin);
             }
@@ -352,6 +530,7 @@ impl Player {
             ShowAction::StepBack(_) => {
                 self.step_clock_origin = 0.0;
                 self.last_step_t = 0.0;
+                self.lead = 0.0;
                 self.media.stop_all();
                 self.enter_current_slide(0.0);
             }
@@ -401,6 +580,12 @@ impl Player {
             );
         }
     }
+}
+
+/// A plain Cut, or a transition without a length, shows the new slide at once.
+fn has_transition(t: &deckcraft_model::anim::Transition) -> bool {
+    let instant = t.kind == "cut" && t.option != "throughBlack";
+    !matches!(t.kind.as_str(), "" | "none") && !instant && t.duration_ms > 0
 }
 
 fn load_embedded_fonts(pres: &Presentation) {

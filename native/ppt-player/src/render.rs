@@ -715,7 +715,20 @@ fn fit_transform(pres: &Presentation, w: u32, h: u32) -> (f64, f64, f64) {
     (scale, ox, oy)
 }
 
-fn render_threads() -> u16 {
+/// The pixels of a frame that the slide covers.
+pub(crate) fn slide_area(pres: &Presentation, w: u32, h: u32) -> crate::transition::Area {
+    let (scale, ox, oy) = fit_transform(pres, w, h);
+    let (x, y) = (ox.max(0.0) as usize, oy.max(0.0) as usize);
+    let fit = |size: f64, room: usize| ((size * scale).round() as usize).min(room);
+    crate::transition::Area {
+        x,
+        y,
+        w: fit(pres.slide_size.width, (w as usize).saturating_sub(x)),
+        h: fit(pres.slide_size.height, (h as usize).saturating_sub(y)),
+    }
+}
+
+pub(crate) fn render_threads() -> u16 {
     std::thread::available_parallelism()
         .map(|n| n.get().min(8) as u16)
         .unwrap_or(0)
