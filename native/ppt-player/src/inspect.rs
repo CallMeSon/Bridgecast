@@ -235,6 +235,20 @@ pub fn find_unsupported(
                             });
                         } else if !item.data.is_empty() {
                             let container = deckcraft_media::Container::sniff(&item.data);
+                            // Opus is decoded whole and cut off after about 12 minutes.
+                            if deckcraft_media::probe(&item.data).is_ok_and(|i| {
+                                i.duration() > 700.0
+                                    && i.audio.as_ref().is_some_and(|a| a.codec.to_ascii_lowercase().contains("opus"))
+                            }) {
+                                out.push(UnsupportedItem {
+                                    slide: slide_num,
+                                    kind: "long_sound".into(),
+                                    detail: format!(
+                                        "'{}' goes silent after about 12 minutes",
+                                        item.name
+                                    ),
+                                });
+                            }
                             if matches!(
                                 container,
                                 deckcraft_media::Container::Asf | deckcraft_media::Container::Unknown
@@ -266,6 +280,19 @@ pub fn find_unsupported(
             continue;
         }
         out.push(item.clone());
+    }
+
+    for (idx, slide) in pres.slides.iter().enumerate() {
+        if let Some(t) = &slide.transition
+            && !matches!(t.kind.as_str(), "" | "none")
+            && (t.kind == "morph" || !deckcraft_model::anim::TRANSITIONS.iter().any(|x| x.0 == t.kind))
+        {
+            out.push(UnsupportedItem {
+                slide: idx + 1,
+                kind: "transition".into(),
+                detail: format!("'{}' plays as a fade", t.kind),
+            });
+        }
     }
 
     for font in collect_font_usage(pres) {

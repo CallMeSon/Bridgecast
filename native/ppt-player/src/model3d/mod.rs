@@ -72,6 +72,14 @@ fn issue(slide_idx: usize, reason: &str) -> UnsupportedItem {
     }
 }
 
+/// Metal and roughness textures of the metallic-roughness workflow are not drawn.
+fn ignores_metal_textures(doc: &gltf::Document) -> bool {
+    doc.materials().any(|m| {
+        m.pbr_specular_glossiness().is_none()
+            && m.pbr_metallic_roughness().metallic_roughness_texture().is_some()
+    })
+}
+
 impl Model3dHost {
     pub fn new(pptx: &[u8], mode: GpuMode) -> Self {
         let mut host = Self::default();
@@ -90,10 +98,17 @@ impl Model3dHost {
                 let gltf = gltf::Gltf::from_slice(&spec.glb)
                     .map_err(|e| format!("the 3D model cannot be read: {e}"))?;
                 pose::check(&gltf.document)?;
-                Ok(spec)
+                Ok((spec, ignores_metal_textures(&gltf.document)))
             });
             match usable {
-                Ok(spec) => {
+                Ok((spec, plain)) => {
+                    if plain {
+                        host.issues.push(UnsupportedItem {
+                            slide: model.slide_idx + 1,
+                            kind: "model3d".into(),
+                            detail: "shown without metal and gloss".into(),
+                        });
+                    }
                     let slot = Slot { spec, state: State::Unloaded, last_frame: None };
                     host.slots.insert((model.slide_idx, model.shape_id), slot);
                 }
