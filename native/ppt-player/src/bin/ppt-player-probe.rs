@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use ppt_player::{DeckReport, Player, StepOutcome};
+use ppt_player::{DeckReport, GpuInfo, Player, StepOutcome};
 use serde::Serialize;
 
 const TARGET_FPS: f64 = 60.0;
@@ -28,6 +28,7 @@ struct ProbeReport {
     file_name: String,
     os: String,
     logical_cpus: usize,
+    gpu: Option<GpuInfo>,
     width: u32,
     height: u32,
     deck: DeckReport,
@@ -40,6 +41,8 @@ struct ProbeReport {
     total_cpu_pct_all_cores: Option<f64>,
     peak_rss_bytes: Option<u64>,
     peak_rss_mb: Option<f64>,
+    peak_gpu_memory_bytes: u64,
+    peak_gpu_memory_mb: f64,
 }
 
 #[derive(Serialize)]
@@ -145,13 +148,14 @@ fn run() -> Result<(), String> {
 
     let mut slides_60fps = Vec::new();
     let mut wav_summary: Option<WavSummary> = None;
+    let mut peak_gpu_memory_bytes = player.gpu_memory_bytes();
 
     let paced = args.bench_frames.is_none();
     let frames_per_slide = args
         .bench_frames
         .unwrap_or_else(|| (args.seconds_per_slide * TARGET_FPS).round().max(1.0) as usize);
 
-    // Walk slides strictly in show order using next() so prefetched backdrops are exercised.
+    // Walk slides strictly in show order using next() so prefetched backdrops and 3D models are exercised.
     loop {
         let pos = player.position();
         if pos.ended {
@@ -160,6 +164,7 @@ fn run() -> Result<(), String> {
         let slide_idx = pos.slide;
         let slide_num = slide_idx + 1;
         let click_steps = pos.steps;
+        let slide_has_3d = deck.slides.get(slide_idx).is_some_and(|s| s.has_3d);
 
         let slide_cpu_start = process_cpu_secs();
         let slide_wall_start = Instant::now();
@@ -168,11 +173,25 @@ fn run() -> Result<(), String> {
         let t0 = Instant::now();
         let first_frame = player.render_frame(0.0, args.width, args.height);
         let first_frame_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        peak_gpu_memory_bytes = peak_gpu_memory_bytes.max(player.gpu_memory_bytes());
 
         let mut prev_sig = sample_signature(&first_frame);
         let mut times_ms = Vec::with_capacity(frames_per_slide);
         times_ms.push(first_frame_ms);
         let mut distinct_frames = 1usize;
+
+        // Capture key 3D pose snapshots in memory and encode PNGs after the timed 60 fps loop.
+        let snap_targets: &[f64] = if slide_has_3d && paced {
+            &[0.0, 1.6, 3.3, 5.0, 6.6]
+        } else {
+            &[]
+        };
+        let mut snaps: Vec<(f64, ppt_player::FrameImage)> = Vec::new();
+        let mut next_snap_idx = 0usize;
+        if snap_targets.first() == Some(&0.0) {
+            snaps.push((0.0, first_frame.clone()));
+            next_snap_idx = 1;
+        }
 
         // If the slide has click steps (e.g. Slide 2 video), fire them cleanly across the slide's
         // show window (on a 1-click slide, press immediately after the initial poster frame so the
@@ -187,7 +206,7 @@ fn run() -> Result<(), String> {
         };
         let mut next_click_idx = 0usize;
         let mut step_origin_frame = 0usize;
-        let mut saved_mid_png = false;
+        let mut mid_frame: Option<ppt_player::FrameImage> = None;
 
         for f in 1..frames_per_slide {
             if paced {
@@ -207,17 +226,38 @@ fn run() -> Result<(), String> {
             let frame = player.render_frame(step_t, args.width, args.height);
             let dt_ms = tf.elapsed().as_secs_f64() * 1000.0;
             times_ms.push(dt_ms);
+            peak_gpu_memory_bytes = peak_gpu_memory_bytes.max(player.gpu_memory_bytes());
 
             let sig = sample_signature(&frame);
             if sig != prev_sig {
                 distinct_frames += 1;
                 prev_sig = sig;
             }
-            if !saved_mid_png && f == frames_per_slide / 2 {
-                let png_name = format!("slide-{slide_num:02}-play-mid.png");
-                let _ = std::fs::write(args.out.join(png_name), frame.to_png());
-                saved_mid_png = true;
+            if mid_frame.is_none() && f == frames_per_slide / 2 {
+                mid_frame = Some(frame.clone());
             }
+            if let Some(&st) = snap_targets.get(next_snap_idx)
+                && step_t + 0.001 >= st
+            {
+                snaps.push((st, frame));
+                next_snap_idx += 1;
+            }
+        }
+
+        let slide_wall_secs = slide_wall_start.elapsed().as_secs_f64().max(1e-6);
+        let slide_cpu_pct = match (slide_cpu_start, process_cpu_secs()) {
+            (Some(a), Some(b)) => Some(((b - a).max(0.0) / slide_wall_secs) * 100.0),
+            _ => None,
+        };
+
+        if let Some(frame) = mid_frame {
+            let png_name = format!("slide-{slide_num:02}-play-mid.png");
+            let _ = std::fs::write(args.out.join(png_name), frame.to_png());
+        }
+        for (st, frame) in snaps {
+            let ms = (st * 1000.0).round() as u32;
+            let png_name = format!("slide-{slide_num:02}-t-{ms:04}ms.png");
+            let _ = std::fs::write(args.out.join(png_name), frame.to_png());
         }
 
         // Capture a 10 s WAV sample on the first slide that produces non-silent audio.
@@ -239,12 +279,6 @@ fn run() -> Result<(), String> {
                 });
             }
         }
-
-        let slide_wall_secs = slide_wall_start.elapsed().as_secs_f64().max(1e-6);
-        let slide_cpu_pct = match (slide_cpu_start, process_cpu_secs()) {
-            (Some(a), Some(b)) => Some(((b - a).max(0.0) / slide_wall_secs) * 100.0),
-            _ => None,
-        };
 
         let mut sorted = times_ms.clone();
         sorted.sort_by(|a, b| a.total_cmp(b));
@@ -303,6 +337,7 @@ fn run() -> Result<(), String> {
             .unwrap_or_default(),
         os: std::env::consts::OS.into(),
         logical_cpus,
+        gpu: player.gpu_info().cloned(),
         width: args.width,
         height: args.height,
         deck,
@@ -315,6 +350,8 @@ fn run() -> Result<(), String> {
         total_cpu_pct_all_cores: total_cpu_pct.map(|c| c / logical_cpus as f64),
         peak_rss_bytes: rss,
         peak_rss_mb: rss.map(|b| b as f64 / (1024.0 * 1024.0)),
+        peak_gpu_memory_bytes,
+        peak_gpu_memory_mb: peak_gpu_memory_bytes as f64 / (1024.0 * 1024.0),
     };
 
     let json = serde_json::to_string_pretty(&report).map_err(|e| format!("serialize report: {e}"))?;

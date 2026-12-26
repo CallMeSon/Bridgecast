@@ -7,6 +7,8 @@ use deckcraft_fonts::FontDb;
 use deckcraft_model::{Presentation, Shape, ShapeKind};
 use serde::Serialize;
 
+use crate::model3d::{GpuInfo, Model3dHost, Model3dIssue};
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnsupportedItem {
     /// 1-based slide number (0 for deck-level warnings).
@@ -31,6 +33,7 @@ pub struct SlideSummary {
     /// Number of manual click steps (auto-start animations excluded).
     pub steps: usize,
     pub transition: Option<String>,
+    pub has_3d: bool,
     pub kinds: BTreeMap<String, usize>,
     pub animations: Vec<String>,
     pub media_codecs: Vec<String>,
@@ -41,6 +44,7 @@ pub struct DeckReport {
     pub slide_count: usize,
     pub width_pt: u32,
     pub height_pt: u32,
+    pub gpu: Option<GpuInfo>,
     pub kinds_found: BTreeMap<String, usize>,
     pub slides: Vec<SlideSummary>,
     pub fonts: Vec<FontUsage>,
@@ -149,6 +153,8 @@ pub fn strip_model3d_fallback_animations(pres: &mut Presentation, scan: &RawPptx
 pub fn find_unsupported(
     pres: &Presentation,
     scan: &RawPptxScan,
+    models: &Model3dHost,
+    model_issues: &[Model3dIssue],
     lost_slides: &[String],
     import_warnings: &[String],
 ) -> Vec<UnsupportedItem> {
@@ -169,12 +175,32 @@ pub fn find_unsupported(
         });
     }
 
+    let mut reported_model_slides = BTreeSet::new();
+    for issue in model_issues {
+        reported_model_slides.insert(issue.slide);
+        out.push(UnsupportedItem {
+            slide: issue.slide,
+            kind: issue.kind.clone(),
+            detail: issue.detail.clone(),
+        });
+    }
+
+    let mut handled_3d_slides = BTreeSet::new();
+    for (idx, ids) in &scan.model3d_shape_ids {
+        if ids.iter().any(|&id| models.has_model(*idx, deckcraft_model::ShapeId(id))) {
+            handled_3d_slides.insert(*idx + 1);
+        }
+    }
+
     let mut model3d_slides = BTreeSet::new();
     for (idx, slide) in pres.slides.iter().enumerate() {
         let slide_num = idx + 1;
         deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
             match &shape.kind {
                 ShapeKind::Model3d { poster, .. } => {
+                    if models.has_model(idx, shape.id) || reported_model_slides.contains(&slide_num) {
+                        return;
+                    }
                     model3d_slides.insert(slide_num);
                     let fallback = if poster.is_some() {
                         "shows fallback picture only"
@@ -228,7 +254,11 @@ pub fn find_unsupported(
     }
 
     for item in &scan.xml_unsupported {
-        if item.kind == "model3d" && model3d_slides.contains(&item.slide) {
+        if (item.kind == "model3d" || item.kind == "model3d_animation")
+            && (handled_3d_slides.contains(&item.slide)
+                || reported_model_slides.contains(&item.slide)
+                || model3d_slides.contains(&item.slide))
+        {
             continue;
         }
         out.push(item.clone());
@@ -252,6 +282,7 @@ pub fn find_unsupported(
 
 pub fn build_report(
     pres: &Presentation,
+    models: &Model3dHost,
     unsupported: &[UnsupportedItem],
     lost_slides: &[String],
     import_warnings: &[String],
@@ -262,7 +293,11 @@ pub fn build_report(
     for (idx, slide) in pres.slides.iter().enumerate() {
         let mut slide_kinds: BTreeMap<String, usize> = BTreeMap::new();
         let mut media_codecs = Vec::new();
+        let mut has_3d = false;
         deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
+            if models.has_model(idx, shape.id) {
+                has_3d = true;
+            }
             let kind = shape.kind_name().to_string();
             *slide_kinds.entry(kind.clone()).or_insert(0) += 1;
             *kinds_found.entry(kind).or_insert(0) += 1;
@@ -306,6 +341,7 @@ pub fn build_report(
             hidden: slide.hidden,
             steps: click_steps,
             transition: slide.transition.as_ref().map(|t| t.kind.clone()),
+            has_3d,
             kinds: slide_kinds,
             animations,
             media_codecs,
@@ -316,6 +352,7 @@ pub fn build_report(
         slide_count: pres.slides.len(),
         width_pt: pres.slide_size.width.round() as u32,
         height_pt: pres.slide_size.height.round() as u32,
+        gpu: models.gpu_info().cloned(),
         kinds_found,
         slides,
         fonts: collect_font_usage(pres),

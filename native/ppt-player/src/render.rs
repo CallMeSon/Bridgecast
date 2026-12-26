@@ -13,6 +13,7 @@ use deckcraft_model::{
 use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState, SlidePart};
 
 use crate::media::SlideMedia;
+use crate::model3d::{Frame3d, Model3dHost};
 
 #[derive(Clone, Debug)]
 pub struct FrameImage {
@@ -159,9 +160,43 @@ struct LiveDecor {
     border: Option<Image>,
 }
 
+#[derive(Clone)]
+enum LivePixels {
+    Video(Arc<deckcraft_media::Frame>),
+    Model3d(Arc<Frame3d>),
+}
+
+impl LivePixels {
+    fn dims(&self) -> (u32, u32) {
+        match self {
+            LivePixels::Video(f) => (f.width, f.height),
+            LivePixels::Model3d(f) => (f.width, f.height),
+        }
+    }
+
+    fn rgba(&self) -> &[u8] {
+        match self {
+            LivePixels::Video(f) => &f.rgba,
+            LivePixels::Model3d(f) => &f.rgba,
+        }
+    }
+
+    fn is_opaque(&self) -> bool {
+        matches!(self, LivePixels::Video(_))
+    }
+
+    fn ptr_eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (LivePixels::Video(a), LivePixels::Video(b)) => Arc::ptr_eq(a, b),
+            (LivePixels::Model3d(a), LivePixels::Model3d(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
 struct CachedLiveOutput {
     key: CompositeKey,
-    frames: Vec<(u32, Arc<deckcraft_media::Frame>)>,
+    frames: Vec<(u32, LivePixels)>,
     image: Image,
 }
 
@@ -255,14 +290,14 @@ impl SlideCache {
     }
 }
 
-struct LiveVideoEntry {
+struct LiveEntry {
     id: ShapeId,
     xf: Xfrm,
     screen_affine: Affine2,
     opacity: f64,
     needs_mask: bool,
     needs_border: bool,
-    frame: Arc<deckcraft_media::Frame>,
+    pixels: LivePixels,
     crop: [f64; 4],
 }
 
@@ -272,6 +307,7 @@ pub fn render_current(
     show: &ShowState,
     timeline: &Timeline,
     media: &mut SlideMedia,
+    models: &mut Model3dHost,
     cache: Option<&mut SlideCache>,
     next_slide: Option<usize>,
     step_t: f64,
@@ -303,31 +339,33 @@ pub fn render_current(
         st
     };
 
-    let reuse_video = cache.is_none();
+    let reuse_live = cache.is_none();
     let mut leaf_order: Vec<ShapeId> = Vec::new();
-    let mut active_videos: Vec<LiveVideoEntry> = Vec::new();
+    let mut active_live: Vec<LiveEntry> = Vec::new();
 
     if let Some(slide) = pres.slides.get(show.slide)
         && let Some(rctx) = resolve::Ctx::for_slide(pres, slide)
     {
-        collect_z_order_and_videos(
+        collect_z_order_and_live(
+            show.slide,
             &slide.shapes,
             &rctx,
             view,
             &state_fn,
             media,
+            models,
             media_t,
-            reuse_video,
+            reuse_live,
             0,
             &mut leaf_order,
-            &mut active_videos,
+            &mut active_live,
         );
     }
 
     let bkey = BackdropKey { slide: show.slide, width: w, height: h };
     let has_2d = has_any_2d_animation(pres, show.slide);
     let moving_2d = has_2d && has_moving_2d_animation(pres, show, timeline, t_anim);
-    let live_ids: Vec<u32> = active_videos.iter().map(|v| v.id.0).collect();
+    let live_ids: Vec<u32> = active_live.iter().map(|v| v.id.0).collect();
     let ckey = CompositeKey {
         backdrop: bkey,
         step: if has_2d { show.step } else { 0 },
@@ -341,21 +379,21 @@ pub fn render_current(
         live_ids,
     };
 
-    let video_frames: Vec<(u32, Arc<deckcraft_media::Frame>)> = active_videos
+    let live_frames: Vec<(u32, LivePixels)> = active_live
         .iter()
-        .map(|v| (v.id.0, Arc::clone(&v.frame)))
+        .map(|v| (v.id.0, v.pixels.clone()))
         .collect();
 
     let image = match cache {
         Some(cache) => {
-            if !video_frames.is_empty()
+            if !live_frames.is_empty()
                 && cache.live_output.as_ref().is_some_and(|v| {
                     v.key == ckey
-                        && v.frames.len() == video_frames.len()
+                        && v.frames.len() == live_frames.len()
                         && v.frames
                             .iter()
-                            .zip(&video_frames)
-                            .all(|((a_id, a_f), (b_id, b_f))| a_id == b_id && Arc::ptr_eq(a_f, b_f))
+                            .zip(&live_frames)
+                            .all(|((a_id, a_f), (b_id, b_f))| a_id == b_id && a_f.ptr_eq(b_f))
                 })
             {
                 let out = cache.live_output.as_ref().unwrap().image.clone();
@@ -373,7 +411,7 @@ pub fn render_current(
                     show.slide,
                     &backdrop,
                     &leaf_order,
-                    &active_videos,
+                    &active_live,
                     w,
                     h,
                     scale,
@@ -388,7 +426,7 @@ pub fn render_current(
                         live_decor: built.1,
                     });
                 } else {
-                    let out = assemble_bands(&built.0, &built.1, &active_videos);
+                    let out = assemble_bands(&built.0, &built.1, &active_live);
                     if let Some(next) = next_slide {
                         cache.ensure_prefetch(
                             pres,
@@ -400,11 +438,11 @@ pub fn render_current(
             }
 
             let cached = cache.bands.as_ref().unwrap();
-            let out = assemble_bands(&cached.bands, &cached.live_decor, &active_videos);
-            if !active_videos.is_empty() && !moving_2d {
+            let out = assemble_bands(&cached.bands, &cached.live_decor, &active_live);
+            if !active_live.is_empty() && !moving_2d {
                 cache.live_output = Some(CachedLiveOutput {
                     key: ckey,
-                    frames: video_frames,
+                    frames: live_frames,
                     image: out.clone(),
                 });
             }
@@ -420,7 +458,7 @@ pub fn render_current(
                 show.slide,
                 &backdrop,
                 &leaf_order,
-                &active_videos,
+                &active_live,
                 w,
                 h,
                 scale,
@@ -428,7 +466,7 @@ pub fn render_current(
                 oy,
                 &state_fn,
             );
-            assemble_bands(&bands, &decor, &active_videos)
+            assemble_bands(&bands, &decor, &active_live)
         }
     };
 
@@ -436,17 +474,19 @@ pub fn render_current(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn collect_z_order_and_videos(
+fn collect_z_order_and_live(
+    slide_idx: usize,
     shapes: &[Shape],
     rctx: &resolve::Ctx<'_>,
     parent: Affine2,
     state_fn: &dyn Fn(ShapeId) -> ShapeState,
     media: &mut SlideMedia,
+    models: &mut Model3dHost,
     media_t: f64,
-    reuse_video: bool,
+    reuse_live: bool,
     depth: usize,
     leaf_order: &mut Vec<ShapeId>,
-    active_videos: &mut Vec<LiveVideoEntry>,
+    active_live: &mut Vec<LiveEntry>,
 ) {
     if depth > 32 {
         return;
@@ -478,43 +518,59 @@ fn collect_z_order_and_videos(
         if let ShapeKind::Group { children, child } = &s.kind {
             if st.visible && st.opacity > 0.001 {
                 let gm = parent.mul(Affine2::from_group_child(&xf, child));
-                collect_z_order_and_videos(
+                collect_z_order_and_live(
+                    slide_idx,
                     children,
                     rctx,
                     gm,
                     state_fn,
                     media,
+                    models,
                     media_t,
-                    reuse_video,
+                    reuse_live,
                     depth + 1,
                     leaf_order,
-                    active_videos,
+                    active_live,
                 );
             }
             continue;
         }
 
         leaf_order.push(s.id);
-        if matches!(&s.kind, ShapeKind::Media(c) if c.video)
-            && st.visible
-            && st.opacity > 0.001
-            && let Some((frame, crop)) = media.video_frame_at(s.id, media_t, reuse_video)
-        {
+        if !st.visible || st.opacity <= 0.001 {
+            continue;
+        }
+
+        let live_hit: Option<(LivePixels, [f64; 4])> = if matches!(&s.kind, ShapeKind::Media(c) if c.video) {
+            media
+                .video_frame_at(s.id, media_t, reuse_live)
+                .map(|(f, crop)| (LivePixels::Video(f), crop))
+        } else if models.has_model(slide_idx, s.id) {
+            let (p0, p1, p2) = (m.apply(0.0, 0.0), m.apply(xf.w, 0.0), m.apply(0.0, xf.h));
+            let px_w = (p1.0 - p0.0).hypot(p1.1 - p0.1).round().max(1.0) as u32;
+            let px_h = (p2.0 - p0.0).hypot(p2.1 - p0.1).round().max(1.0) as u32;
+            models
+                .frame_at(slide_idx, s.id, media_t, px_w, px_h, reuse_live)
+                .map(|f| (LivePixels::Model3d(f), [0.0; 4]))
+        } else {
+            None
+        };
+
+        if let Some((pixels, crop)) = live_hit {
             let plain_rect = matches!(&s.geom, Geom::Preset { name, .. } if name == "rect");
-            let needs_mask =
-                !plain_rect || !m.is_axis_aligned_positive() || st.clip.is_some();
+            let needs_mask = !plain_rect || !m.is_axis_aligned_positive() || st.clip.is_some();
             let (line, _) = resolve::line(rctx, s);
             let has_line = line.fill.as_ref().is_some_and(|f| !f.is_none())
                 && line.width.unwrap_or(1.0) > 0.0;
             let has_text = s.text.as_ref().is_some_and(|t| !t.is_empty());
-            active_videos.push(LiveVideoEntry {
+            active_live.push(LiveEntry {
                 id: s.id,
                 xf,
                 screen_affine: m,
                 opacity: st.opacity,
                 needs_mask,
                 needs_border: has_line || has_text,
-                frame,
+                pixels,
                 crop,
             });
         }
@@ -527,7 +583,7 @@ fn build_bands(
     slide_idx: usize,
     backdrop: &Image,
     leaf_order: &[ShapeId],
-    live: &[LiveVideoEntry],
+    live: &[LiveEntry],
     w: u32,
     h: u32,
     scale: f64,
@@ -600,12 +656,12 @@ fn build_bands(
 fn assemble_bands(
     bands: &[Option<Image>],
     decor: &[LiveDecor],
-    live: &[LiveVideoEntry],
+    live: &[LiveEntry],
 ) -> Image {
     let mut out = bands[0].as_ref().expect("band 0 always present").clone();
     for (i, entry) in live.iter().enumerate() {
         let mask = decor.get(i).and_then(|d| d.mask.as_deref());
-        blit_video_entry(&mut out, entry, mask);
+        blit_live_entry(&mut out, entry, mask);
         if let Some(border) = decor.get(i).and_then(|d| d.border.as_ref()) {
             composite_over_in_place(&mut out, border);
         }
@@ -816,7 +872,7 @@ fn div_255(x: u16) -> u8 {
     ((x + 128 + ((x + 128) >> 8)) >> 8) as u8
 }
 
-fn blit_video_entry(dst: &mut Image, entry: &LiveVideoEntry, mask: Option<&[u8]>) {
+fn blit_live_entry(dst: &mut Image, entry: &LiveEntry, mask: Option<&[u8]>) {
     if entry.screen_affine.is_axis_aligned_positive() && mask.is_none() {
         let (x0, y0) = entry.screen_affine.apply(0.0, 0.0);
         let (x1, y1) = entry.screen_affine.apply(entry.xf.w, entry.xf.h);
@@ -824,11 +880,11 @@ fn blit_video_entry(dst: &mut Image, entry: &LiveVideoEntry, mask: Option<&[u8]>
         let ry = y0.round() as i32;
         let rw = (x1 - x0).round().max(1.0) as i32;
         let rh = (y1 - y0).round().max(1.0) as i32;
-        blit_video_axis_aligned(dst, &entry.frame, entry.crop, (rx, ry, rw, rh), entry.opacity);
+        blit_live_axis_aligned(dst, &entry.pixels, entry.crop, (rx, ry, rw, rh), entry.opacity);
     } else {
-        blit_video_transformed(
+        blit_live_transformed(
             dst,
-            &entry.frame,
+            &entry.pixels,
             entry.crop,
             entry.xf.w,
             entry.xf.h,
@@ -839,15 +895,17 @@ fn blit_video_entry(dst: &mut Image, entry: &LiveVideoEntry, mask: Option<&[u8]>
     }
 }
 
-/// Fast 8-bit fixed-point bilinear blit for axis-aligned rectangular opaque video frames.
-fn blit_video_axis_aligned(
+/// Fast 8-bit fixed-point bilinear blit for axis-aligned rectangular live frames (opaque video
+/// or straight-alpha transparent 3D frames).
+fn blit_live_axis_aligned(
     dst: &mut Image,
-    src: &deckcraft_media::Frame,
+    src: &LivePixels,
     crop: [f64; 4],
     rect: (i32, i32, i32, i32),
     opacity: f64,
 ) {
-    if src.width == 0 || src.height == 0 || dst.width == 0 || dst.height == 0 {
+    let (sw_u32, sh_u32) = src.dims();
+    if sw_u32 == 0 || sh_u32 == 0 || dst.width == 0 || dst.height == 0 {
         return;
     }
     let (rx, ry, rw, rh) = rect;
@@ -869,8 +927,8 @@ fn blit_video_axis_aligned(
         return;
     }
 
-    let src_w = src.width as usize;
-    let src_h = src.height as usize;
+    let src_w = sw_u32 as usize;
+    let src_h = sh_u32 as usize;
     let dst_w = dst.width as usize;
     let max_x = (src_w - 1) as f64;
     let max_y = (src_h - 1) as f64;
@@ -887,9 +945,9 @@ fn blit_video_axis_aligned(
     }
 
     let alpha_u = (opacity.clamp(0.0, 1.0) * 255.0).round() as u16;
-    let opaque = alpha_u >= 255;
-    let inv_alpha = 255 - alpha_u;
-    let src_rgba = &src.rgba;
+    let src_opaque = src.is_opaque();
+    let opaque_fast = src_opaque && alpha_u >= 255;
+    let src_rgba = src.rgba();
 
     for dy in y_start..y_end {
         let fy = (dy - ry) as f64 / rh as f64;
@@ -911,14 +969,27 @@ fn blit_video_axis_aligned(
             let o11 = row1 + x1_off;
             let di = dst_row + col * 4;
 
+            let a = if src_opaque {
+                alpha_u
+            } else {
+                let top_a = src_rgba[o00 + 3] as u32 * iwx + src_rgba[o10 + 3] as u32 * wx;
+                let bot_a = src_rgba[o01 + 3] as u32 * iwx + src_rgba[o11 + 3] as u32 * wx;
+                let sa = ((top_a * iwy + bot_a * wy + 32_768) >> 16) as u16;
+                if sa == 0 {
+                    continue;
+                }
+                div_255(sa * alpha_u) as u16
+            };
+            let inv_a = 255 - a;
+
             for c in 0..3 {
                 let top = src_rgba[o00 + c] as u32 * iwx + src_rgba[o10 + c] as u32 * wx;
                 let bot = src_rgba[o01 + c] as u32 * iwx + src_rgba[o11 + c] as u32 * wx;
                 let val = ((top * iwy + bot * wy + 32_768) >> 16) as u8;
-                dst.pixels[di + c] = if opaque {
+                dst.pixels[di + c] = if opaque_fast || a >= 255 {
                     val
                 } else {
-                    div_255(val as u16 * alpha_u + dst.pixels[di + c] as u16 * inv_alpha)
+                    div_255(val as u16 * a + dst.pixels[di + c] as u16 * inv_a)
                 };
             }
             dst.pixels[di + 3] = 255;
@@ -927,11 +998,11 @@ fn blit_video_axis_aligned(
 }
 
 /// General transformed & shape-masked bilinear blit (supports rotation, flip, rounded/ellipse/custom
-/// clip masks, and animation transforms).
+/// clip masks, transparent 3D layers, and animation transforms).
 #[allow(clippy::too_many_arguments)]
-fn blit_video_transformed(
+fn blit_live_transformed(
     dst: &mut Image,
-    src: &deckcraft_media::Frame,
+    src: &LivePixels,
     crop: [f64; 4],
     local_w: f64,
     local_h: f64,
@@ -939,7 +1010,8 @@ fn blit_video_transformed(
     opacity: f64,
     mask: Option<&[u8]>,
 ) {
-    if src.width == 0 || src.height == 0 || dst.width == 0 || dst.height == 0 {
+    let (sw_u32, sh_u32) = src.dims();
+    if sw_u32 == 0 || sh_u32 == 0 || dst.width == 0 || dst.height == 0 {
         return;
     }
     if local_w <= 1e-6 || local_h <= 1e-6 {
@@ -974,13 +1046,14 @@ fn blit_video_transformed(
     let u_span = (1.0 - cr).clamp(u0 + 0.01, 1.0) - u0;
     let v_span = (1.0 - cb).clamp(v0 + 0.01, 1.0) - v0;
 
-    let src_w = src.width as usize;
-    let src_h = src.height as usize;
+    let src_w = sw_u32 as usize;
+    let src_h = sh_u32 as usize;
     let dst_w = dst.width as usize;
     let smax_x = (src_w - 1) as f64;
     let smax_y = (src_h - 1) as f64;
     let op_u = (opacity.clamp(0.0, 1.0) * 255.0).round() as u16;
-    let src_rgba = &src.rgba;
+    let src_opaque = src.is_opaque();
+    let src_rgba = src.rgba();
 
     for dy in y_start..y_end {
         let py = dy as f64 + 0.5;
@@ -1022,7 +1095,18 @@ fn blit_video_transformed(
             let o01 = row1 + x0 * 4;
             let o11 = row1 + x1 * 4;
 
-            let a = div_255(mask_a * op_u) as u16;
+            let base_a = div_255(mask_a * op_u) as u16;
+            let a = if src_opaque {
+                base_a
+            } else {
+                let top_a = src_rgba[o00 + 3] as u32 * iwx + src_rgba[o10 + 3] as u32 * wx;
+                let bot_a = src_rgba[o01 + 3] as u32 * iwx + src_rgba[o11 + 3] as u32 * wx;
+                let sa = ((top_a * iwy + bot_a * wy + 32_768) >> 16) as u16;
+                if sa == 0 {
+                    continue;
+                }
+                div_255(sa * base_a) as u16
+            };
             let inv_a = 255 - a;
             let di = p_idx * 4;
             for c in 0..3 {

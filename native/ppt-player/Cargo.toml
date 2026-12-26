@@ -29,6 +29,11 @@ craft-opc = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30ab
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Owner-approved 3D playback crates (Step 3: 2026-12-26).
+gltf = { version = "1.4", features = ["import", "KHR_materials_pbrSpecularGlossiness"] }
+wgpu = "30"
+glam = "0.29"
+
 [patch.crates-io]
 # Required by deckcraft-fonts (epaint_default_fonts 0.37 lives in storytold's egui fork).
 epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "07c20531f89717e461c0f387dd1f9649553f9321" }
