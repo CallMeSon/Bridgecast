@@ -5,6 +5,7 @@
 //! median, p95, slowest, counts over 16.7 ms and 33.3 ms, CPU use and peak RSS), and writes PNGs,
 //! an optional WAV sample, and `report.json`. No window, no audio playback, no network.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,8 @@ struct Args {
     seconds_per_slide: f64,
     /// Short unpaced frame count (used by CI's `--bench 3` smoke step).
     bench_frames: Option<usize>,
+    /// Write the timed show to standard output instead of measuring, with this wait per press.
+    timeline: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -91,6 +94,49 @@ struct TransitionStats {
     over_33_3ms: usize,
 }
 
+#[derive(Serialize)]
+struct SlideStart {
+    slide: usize,
+    frame: usize,
+}
+
+/// Plays the show by its own timings on one 60 fps clock, as PowerPoint writes a video of it, and
+/// writes every frame as raw RGBA to standard output. A slide without an "After" time is pressed
+/// every `slide_secs`. `<out>/timeline.json` says at which frame each slide starts.
+fn write_timeline(args: &Args, slide_secs: f64) -> Result<(), String> {
+    let mut player = Player::open(&args.file).map_err(|e| e.to_string())?;
+    let mut out = std::io::stdout().lock();
+    let mut starts = vec![SlideStart { slide: player.position().slide + 1, frame: 0 }];
+    player.finish_loading();
+    let mut t = 0.0;
+    // Half an hour: a deck that never ends must not fill the disk.
+    for frame in 0..(1800.0 * TARGET_FPS) as usize {
+        let mut outcome = player.auto_advance(t);
+        if outcome == StepOutcome::None
+            && player.advance_after_secs().is_none()
+            && t >= slide_secs + player.transition_secs()
+        {
+            outcome = player.next();
+        }
+        match outcome {
+            StepOutcome::End | StepOutcome::Exit => break,
+            StepOutcome::Slide(slide) => {
+                t = 0.0;
+                player.finish_loading();
+                starts.push(SlideStart { slide: slide + 1, frame });
+            }
+            StepOutcome::PlayStep(_) => t = 0.0,
+            _ => {}
+        }
+        let picture = player.render_frame(t, args.width, args.height);
+        out.write_all(&picture.to_straight_rgba())
+            .map_err(|e| format!("write frame: {e}"))?;
+        t += 1.0 / TARGET_FPS;
+    }
+    let json = serde_json::to_vec(&starts).map_err(|e| e.to_string())?;
+    std::fs::write(args.out.join("timeline.json"), json).map_err(|e| format!("write timeline: {e}"))
+}
+
 /// Renders the running transition at 60 fps.
 fn play_transition(player: &mut Player, args: &Args, slide: usize, paced: bool) -> Option<TransitionStats> {
     let secs = player.transition_secs();
@@ -147,6 +193,7 @@ fn parse_args() -> Result<Args, String> {
     let mut height = 1080u32;
     let mut seconds_per_slide = 10.0f64;
     let mut bench_frames: Option<usize> = None;
+    let mut timeline: Option<f64> = None;
 
     let mut i = 0;
     while i < raw.len() {
@@ -162,6 +209,7 @@ fn parse_args() -> Result<Args, String> {
             "--width" => width = next(&mut i, "--width")?.parse().map_err(|e| format!("bad --width: {e}"))?,
             "--height" => height = next(&mut i, "--height")?.parse().map_err(|e| format!("bad --height: {e}"))?,
             "--seconds" => seconds_per_slide = next(&mut i, "--seconds")?.parse().map_err(|e| format!("bad --seconds: {e}"))?,
+            "--timeline" => timeline = Some(next(&mut i, "--timeline")?.parse().map_err(|e| format!("bad --timeline: {e}"))?),
             "--bench" => bench_frames = Some(next(&mut i, "--bench")?.parse().map_err(|e| format!("bad --bench: {e}"))?),
             other if !other.starts_with("--") && file.is_none() => file = Some(PathBuf::from(other)),
             other => return Err(format!("unknown argument: {other}")),
@@ -176,6 +224,7 @@ fn parse_args() -> Result<Args, String> {
         height,
         seconds_per_slide,
         bench_frames,
+        timeline,
     })
 }
 
@@ -189,6 +238,10 @@ fn main() {
 fn run() -> Result<(), String> {
     let args = parse_args()?;
     std::fs::create_dir_all(&args.out).map_err(|e| format!("create out dir: {e}"))?;
+
+    if let Some(slide_secs) = args.timeline {
+        return write_timeline(&args, slide_secs);
+    }
 
     let logical_cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
 

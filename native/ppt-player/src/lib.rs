@@ -249,6 +249,11 @@ impl Player {
         self.advance()
     }
 
+    /// The current slide's "After" time in seconds, `None` when it waits for a press.
+    pub fn advance_after_secs(&self) -> Option<f64> {
+        self.show.advance_after(&self.pres)
+    }
+
     /// Length of the transition that is playing, 0 without one.
     pub fn transition_secs(&self) -> f64 {
         if self.running.is_some() { self.lead } else { 0.0 }

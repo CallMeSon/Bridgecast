@@ -58,7 +58,17 @@ jobs:
 
       - name: Test on fixtures
         shell: bash
+        env:
+          PPT_DECK_OUT: ${{ runner.temp }}/compare-deck.pptx
         run: cargo test --locked --release --manifest-path native/ppt-player/Cargo.toml -- --nocapture
+
+      - name: Upload comparison deck
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppt-player-compare-deck
+          path: ${{ runner.temp }}/compare-deck.pptx
+          if-no-files-found: error
 
       - name: Smoke run probe on fixture
         shell: bash
