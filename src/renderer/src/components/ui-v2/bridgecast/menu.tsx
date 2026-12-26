@@ -92,16 +92,27 @@ export function MenuShell({
     if (!win) return
     let frame = 0
     let tries = 60
-    const enter = (): void => {
+    const enter = (): boolean => {
       const first = el!.querySelector<HTMLElement>(
         byKeyboard ? '[role^=menuitem]:not([aria-disabled=true])' : '[role=menu]'
       )
       first?.focus()
-      if (first && el!.ownerDocument.activeElement === first) return
-      if (--tries > 0) frame = win.requestAnimationFrame(enter)
+      return !!first && el!.ownerDocument.activeElement === first
     }
-    enter()
-    return () => win.cancelAnimationFrame(frame)
+    // The items come a render after the box. Take them as they arrive: by the next frame a key
+    // may already have been pressed with the focus on nothing.
+    const items = new win.MutationObserver(() => enter() && stop())
+    const stop = (): void => {
+      items.disconnect()
+      win.cancelAnimationFrame(frame)
+    }
+    const retry = (): void => {
+      if (enter()) stop()
+      else if (--tries > 0) frame = win.requestAnimationFrame(retry)
+    }
+    items.observe(el!, { childList: true, subtree: true })
+    retry()
+    return stop
   }, [byKeyboard])
   const back = useRef(returnTo)
   useEffect(() => {
@@ -178,7 +189,9 @@ export function MenuList({
         {...name}
         {...BOX}
         className="min-h-0"
-        autoFocus={byKeyboard ? 'first' : true}
+        // From the keyboard MenuShell has already focused the first item. React Aria's own
+        // autofocus runs after that and would take the focus back over a key pressed meanwhile.
+        autoFocus={!byKeyboard}
         onClose={onClose}
       >
         {children}
