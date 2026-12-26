@@ -63,6 +63,12 @@ struct CachedComposite {
     image: Image,
 }
 
+struct CachedVideoOutput {
+    key: CompositeKey,
+    frames: Vec<(u32, Arc<deckcraft_media::Frame>)>,
+    image: Image,
+}
+
 /// Single owner of cached backdrops, next-slide background prefetch, and settled slide composites.
 /// Lives inside one `Player`, so a new file always starts with an empty cache.
 #[derive(Default)]
@@ -71,24 +77,39 @@ pub struct SlideCache {
     backdrop: Option<CachedBackdrop>,
     prefetch: Option<PendingBackdrop>,
     composite: Option<CachedComposite>,
+    video_output: Option<CachedVideoOutput>,
 }
 
 impl SlideCache {
     pub fn clear_current(&mut self) {
         self.backdrop = None;
         self.composite = None;
+        self.video_output = None;
         self.prefetch = None;
     }
 
     pub fn on_slide_change(&mut self, pres: &Arc<Presentation>, slide: usize, next_slide: Option<usize>) {
-        // Drop any composite from the previous slide immediately so an old slide can never show.
+        // Drop composites from the previous slide immediately so an old slide can never show.
         self.composite = None;
+        self.video_output = None;
         if let Some((w, h)) = self.last_size {
             let cur_key = BackdropKey { slide, width: w, height: h };
-            if self.backdrop.as_ref().is_some_and(|b| b.key != cur_key) {
-                self.backdrop = None;
+            if self.backdrop.as_ref().is_none_or(|b| b.key != cur_key) {
+                if self.prefetch.as_ref().is_some_and(|p| p.key == cur_key) {
+                    if let Ok(img) = self.prefetch.as_ref().unwrap().rx.try_recv() {
+                        self.prefetch = None;
+                        self.backdrop = Some(CachedBackdrop { key: cur_key, image: img });
+                    } else {
+                        // Prefetch for this slide is still in flight: keep it so backdrop_for()
+                        // receives it instead of discarding it and rendering twice.
+                        self.backdrop = None;
+                        return;
+                    }
+                } else {
+                    self.backdrop = None;
+                    self.prefetch = None;
+                }
             }
-            // If next_slide is known and not already in flight, start preparing it now.
             if let Some(next) = next_slide {
                 self.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
             }
@@ -100,8 +121,9 @@ impl SlideCache {
         if self.backdrop.as_ref().is_some_and(|b| b.key == key) {
             return &self.backdrop.as_ref().unwrap().image;
         }
-        // Size or slide changed: invalidate stale composite.
+        // Size or slide changed: invalidate stale composites.
         self.composite = None;
+        self.video_output = None;
         let image = if self.prefetch.as_ref().is_some_and(|p| p.key == key) {
             let pending = self.prefetch.take().unwrap();
             pending.rx.recv().unwrap_or_else(|_| render_backdrop(pres, key))
@@ -169,42 +191,24 @@ pub fn render_current(
     };
 
     let bkey = BackdropKey { slide: show.slide, width: w, height: h };
-    let moving_2d = has_moving_2d_animation(pres, show, timeline, t_anim);
+    let has_2d = has_any_2d_animation(pres, show.slide);
+    let moving_2d = has_2d && has_moving_2d_animation(pres, show, timeline, t_anim);
     let ckey = CompositeKey {
         backdrop: bkey,
-        step: show.step,
-        playing: show.playing,
+        step: if has_2d { show.step } else { 0 },
+        playing: if has_2d { show.playing } else { false },
         anim_t_bits: moving_2d.then(|| t_anim.to_bits()),
-        trigger_sig: plays.iter().map(|p| (p.trigger.0, p.step, p.t.to_bits())).collect(),
+        trigger_sig: if has_2d {
+            plays.iter().map(|p| (p.trigger.0, p.step, p.t.to_bits())).collect()
+        } else {
+            Vec::new()
+        },
     };
     let reuse_video = cache.is_none();
 
-    let mut image = match cache {
-        Some(cache) => {
-            let hit = cache.composite.as_ref().is_some_and(|c| c.key == ckey);
-            let out = if hit {
-                cache.composite.as_ref().unwrap().image.clone()
-            } else {
-                let backdrop = cache.backdrop_for(pres, bkey).clone();
-                let content = render_content(pres, show.slide, w, h, scale, ox, oy, &state_fn);
-                let combined = composite_over(&backdrop, &content);
-                if !moving_2d {
-                    cache.composite = Some(CachedComposite { key: ckey, image: combined.clone() });
-                }
-                combined
-            };
-            if let Some(next) = next_slide {
-                cache.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
-            }
-            out
-        }
-        None => {
-            let backdrop = render_backdrop(pres, bkey);
-            let content = render_content(pres, show.slide, w, h, scale, ox, oy, &state_fn);
-            composite_over(&backdrop, &content)
-        }
-    };
-
+    // Collect active video shapes and their current decoded frames once so both cache lookup and
+    // blitting see the exact same frame pointers.
+    let mut active_videos = Vec::new();
     if let Some(slide) = pres.slides.get(show.slide)
         && let Some(rctx) = resolve::Ctx::for_slide(pres, slide)
     {
@@ -220,16 +224,87 @@ pub fn render_current(
         });
         for (id, xf, opacity) in video_shapes {
             if let Some((frame, crop)) = media.video_frame_at(id, step_t, reuse_video) {
-                let dst_x = (ox + xf.x * scale).round() as i32;
-                let dst_y = (oy + xf.y * scale).round() as i32;
-                let dst_w = (xf.w * scale).round().max(1.0) as i32;
-                let dst_h = (xf.h * scale).round().max(1.0) as i32;
-                blit_video_frame(&mut image, &frame, crop, (dst_x, dst_y, dst_w, dst_h), opacity);
+                active_videos.push((id.0, xf, opacity, frame, crop));
             }
         }
     }
+    let video_frames: Vec<(u32, Arc<deckcraft_media::Frame>)> = active_videos
+        .iter()
+        .map(|(id, _, _, frame, _)| (*id, Arc::clone(frame)))
+        .collect();
+
+    let image = match cache {
+        Some(cache) => {
+            if !video_frames.is_empty()
+                && cache.video_output.as_ref().is_some_and(|v| {
+                    v.key == ckey
+                        && v.frames.len() == video_frames.len()
+                        && v.frames
+                            .iter()
+                            .zip(&video_frames)
+                            .all(|((a_id, a_f), (b_id, b_f))| a_id == b_id && Arc::ptr_eq(a_f, b_f))
+                })
+            {
+                let out = cache.video_output.as_ref().unwrap().image.clone();
+                if let Some(next) = next_slide {
+                    cache.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
+                }
+                return FrameImage { width: out.width, height: out.height, image: out };
+            }
+
+            let hit = cache.composite.as_ref().is_some_and(|c| c.key == ckey);
+            let mut out = if hit {
+                cache.composite.as_ref().unwrap().image.clone()
+            } else {
+                let backdrop = cache.backdrop_for(pres, bkey).clone();
+                let content = render_content(pres, show.slide, w, h, scale, ox, oy, &state_fn);
+                let combined = composite_over(&backdrop, &content);
+                if !moving_2d {
+                    cache.composite = Some(CachedComposite { key: ckey.clone(), image: combined.clone() });
+                }
+                combined
+            };
+            if !active_videos.is_empty() {
+                blit_active_videos(&mut out, &active_videos, scale, ox, oy);
+                if !moving_2d {
+                    cache.video_output = Some(CachedVideoOutput {
+                        key: ckey,
+                        frames: video_frames,
+                        image: out.clone(),
+                    });
+                }
+            }
+            if let Some(next) = next_slide {
+                cache.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
+            }
+            out
+        }
+        None => {
+            let backdrop = render_backdrop(pres, bkey);
+            let content = render_content(pres, show.slide, w, h, scale, ox, oy, &state_fn);
+            let mut out = composite_over(&backdrop, &content);
+            blit_active_videos(&mut out, &active_videos, scale, ox, oy);
+            out
+        }
+    };
 
     FrameImage { width: image.width, height: image.height, image }
+}
+
+fn blit_active_videos(
+    out: &mut Image,
+    active_videos: &[(u32, deckcraft_model::Xfrm, f64, Arc<deckcraft_media::Frame>, [f64; 4])],
+    scale: f64,
+    ox: f64,
+    oy: f64,
+) {
+    for &(_, xf, opacity, ref frame, crop) in active_videos {
+        let dst_x = (ox + xf.x * scale).round() as i32;
+        let dst_y = (oy + xf.y * scale).round() as i32;
+        let dst_w = (xf.w * scale).round().max(1.0) as i32;
+        let dst_h = (xf.h * scale).round().max(1.0) as i32;
+        blit_video_frame(out, frame, crop, (dst_x, dst_y, dst_w, dst_h), opacity);
+    }
 }
 
 fn fit_transform(pres: &Presentation, w: u32, h: u32) -> (f64, f64, f64) {
@@ -281,6 +356,12 @@ fn render_content(
         ..Default::default()
     };
     deckcraft_render::render_slide_part(pres, slide, SlidePart::Content, &opts)
+}
+
+fn has_any_2d_animation(pres: &Presentation, slide_idx: usize) -> bool {
+    pres.slides
+        .get(slide_idx)
+        .is_some_and(|s| s.animations.iter().any(|a| a.class != AnimClass::Media))
 }
 
 fn has_moving_2d_animation(

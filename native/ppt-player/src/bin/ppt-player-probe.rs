@@ -220,9 +220,9 @@ fn run() -> Result<(), String> {
             }
         }
 
-        // Capture a 5 s WAV sample on the first slide that produces non-silent audio.
+        // Capture a 10 s WAV sample on the first slide that produces non-silent audio.
         if wav_summary.is_none() && paced {
-            let slice = player.audio_at(0.0, 5.0, 48_000);
+            let slice = player.audio_at(0.0, 10.0, 48_000);
             let level = rms(&slice.samples);
             if level > 1e-5 {
                 let wav_name = format!("slide-{slide_num:02}-audio.wav");
@@ -232,7 +232,7 @@ fn run() -> Result<(), String> {
                 wav_summary = Some(WavSummary {
                     file: wav_name,
                     slide: slide_num,
-                    duration_secs: 5.0,
+                    duration_secs: 10.0,
                     sample_rate: slice.sample_rate,
                     channels: slice.channels,
                     rms: level,

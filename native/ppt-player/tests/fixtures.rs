@@ -175,11 +175,18 @@ fn cached_and_uncached_frames_are_equal_for_every_slide_and_step() {
                 }
                 let times: &[f64] = if pos.playing_step { &[0.0, 0.25, 1.0] } else { &[0.0] };
                 for &t in times {
-                    let cached = player.render_frame(t, w, h).to_straight_rgba();
+                    let cached_first = player.render_frame(t, w, h).to_straight_rgba();
+                    let cached_second = player.render_frame(t, w, h).to_straight_rgba();
                     let uncached = player.render_frame_uncached(t, w, h).to_straight_rgba();
                     assert_eq!(
-                        cached, uncached,
+                        cached_first, uncached,
                         "{name} slide {} step {} t={t} size={w}x{h}: cached != uncached",
+                        pos.slide + 1,
+                        pos.step
+                    );
+                    assert_eq!(
+                        cached_second, uncached,
+                        "{name} slide {} step {} t={t} size={w}x{h}: repeated cached != uncached",
                         pos.slide + 1,
                         pos.step
                     );
