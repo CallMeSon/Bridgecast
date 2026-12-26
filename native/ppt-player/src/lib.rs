@@ -574,9 +574,9 @@ mod model3d_tests {
                 "doubleSided": true,
                 "extensions": {
                     "KHR_materials_pbrSpecularGlossiness": {
-                        "diffuseFactor": [1.0, 0.12, 0.12, 1.0],
+                        "diffuseFactor": [1.0, 0.0, 0.0, 1.0],
                         "diffuseTexture": { "index": 0 },
-                        "specularFactor": [0.2, 0.2, 0.2],
+                        "specularFactor": [0.0, 0.0, 0.0],
                         "glossinessFactor": 0.5
                     }
                 }
