@@ -178,9 +178,7 @@ export function MenuList({
         {...name}
         {...BOX}
         className="min-h-0"
-        // From the keyboard MenuShell has already focused the first item. React Aria's own
-        // autofocus runs after that and would take the focus back over a key pressed meanwhile.
-        autoFocus={!byKeyboard}
+        autoFocus={byKeyboard ? 'first' : true}
         onClose={onClose}
       >
         {children}

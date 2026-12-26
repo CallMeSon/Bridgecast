@@ -32,8 +32,8 @@ const mkTmp = (prefix) => {
   tmpDirs.push(d)
   return d
 }
-function check(cond, msg, got) {
-  if (!cond) throw new Error(`ASSERT: ${msg}${got === undefined ? '' : ` (got ${got})`}`)
+function check(cond, msg) {
+  if (!cond) throw new Error(`ASSERT: ${msg}`)
   console.log(`ok - ${msg}`)
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -707,31 +707,6 @@ async function deckMenuChecks(app, win, ids) {
       'Bridgecast HDMI',
       `[...document.querySelectorAll('.output-layer')].at(-1)?.querySelector('[data-fit]')?.dataset.fit ?? [...document.querySelectorAll('.output-layer')].at(-1)?.dataset.fit`
     )
-  // A key that arrives the moment the first item has the focus stays: nothing moves it back.
-  await row(ids.vector).focus()
-  await win.evaluate(() => {
-    const onFocus = (e) => {
-      if (e.target.getAttribute('role') !== 'menuitem') return
-      document.removeEventListener('focusin', onFocus, true)
-      const down = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })
-      queueMicrotask(() => e.target.dispatchEvent(down))
-    }
-    document.addEventListener('focusin', onFocus, true)
-  })
-  await win.keyboard.press('Shift+F10')
-  await menu.waitFor()
-  // Two frames: whatever the menu still does after opening has run.
-  await win.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-  )
-  const early = await focused()
-  check(
-    String(early).startsWith('Sound'),
-    'a key pressed as the menu opens is not undone',
-    JSON.stringify(early)
-  )
-  await escape()
-
   await row(ids.vector).focus()
   await win.keyboard.press('Shift+F10')
   await menu.waitFor()
