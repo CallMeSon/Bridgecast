@@ -73,14 +73,7 @@ impl ActiveMedia {
     }
 
     fn audio_pcm(&self) -> Option<Arc<Pcm>> {
-        let slot = self.audio.as_ref()?;
-        // Wait only on explicit PCM extraction if the background audio decode is still finishing.
-        let mut waited = 0u32;
-        while slot.get().is_none() && waited < 5_000 {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            waited += 1;
-        }
-        slot.get()?.as_ref().ok().cloned()
+        self.audio.as_ref()?.get()?.as_ref().ok().cloned()
     }
 }
 
