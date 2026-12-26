@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const DECK_NAME_MAX: usize = 120;
@@ -206,6 +206,44 @@ fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// A renderer import that stops sending pages is cleaned up after this long without a page.
+const STAGING_IDLE: Duration = Duration::from_secs(10 * 60);
+/// More pages than any real deck: a bound on what one batch may write to disk.
+const MAX_PAGES: usize = 5000;
+const STAGING_PREFIX: &str = "bridgecast-stage-";
+
+/// Removes the page folders of unfinished imports under `temp`, this run's and earlier ones'.
+fn remove_idle_staging(temp: &Path, idle: Duration) {
+    let Ok(entries) = fs::read_dir(temp) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        // Only `bridgecast-stage-<uuid>` folders as `PageStaging::add` names them.
+        let ours = entry.file_name().to_str().is_some_and(|name| {
+            name.strip_prefix(STAGING_PREFIX)
+                .is_some_and(|id| Uuid::parse_str(id).is_ok_and(|u| u.to_string() == id))
+        });
+        if !ours || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        // A folder's write time moves with every page added to it.
+        let written = entry.metadata().and_then(|m| m.modified());
+        if written.is_ok_and(|t| t.elapsed().is_ok_and(|age| age >= idle)) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Looks for idle page folders now and then every minute, for as long as the app runs.
+pub fn watch_staging() {
+    std::thread::spawn(|| {
+        loop {
+            remove_idle_staging(&std::env::temp_dir(), STAGING_IDLE);
+            std::thread::sleep(Duration::from_secs(60));
+        }
+    });
+}
+
 pub struct PageStaging {
     batches: HashMap<String, (PathBuf, Vec<PathBuf>)>,
 }
@@ -219,7 +257,7 @@ impl PageStaging {
 
     pub fn add(&mut self, batch: Option<String>, png: &[u8]) -> Result<String, String> {
         let id = match batch {
-            Some(existing) if self.batches.contains_key(&existing) => existing,
+            Some(existing) if self.batches.get(&existing).is_some_and(|b| b.0.is_dir()) => existing,
             Some(_) => {
                 return Err(
                     "The page staging batch was not found. Try importing the file again.".into(),
@@ -227,7 +265,7 @@ impl PageStaging {
             }
             None => {
                 let new_id = Uuid::new_v4().to_string();
-                let dir = std::env::temp_dir().join(format!("bridgecast-stage-{new_id}"));
+                let dir = std::env::temp_dir().join(format!("{STAGING_PREFIX}{new_id}"));
                 fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 self.batches.insert(new_id.clone(), (dir, Vec::new()));
                 new_id
@@ -237,6 +275,9 @@ impl PageStaging {
             .batches
             .get_mut(&id)
             .ok_or_else(|| "staging batch missing".to_string())?;
+        if pages.len() >= MAX_PAGES {
+            return Err("The import result is not valid. Try importing the file again.".into());
+        }
         let path = dir.join(slide_name(pages.len(), "png"));
         fs::write(&path, png).map_err(|e| e.to_string())?;
         pages.push(path);
@@ -2069,6 +2110,39 @@ mod tests {
         assert_eq!(lib.list_events()[0]["deckIds"], json!([]));
         drop(held);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unfinished_page_folders_are_removed_and_capped() {
+        let temp = std::env::temp_dir().join(format!("bc-lib-staging-{}", Uuid::new_v4()));
+        let ours = temp.join(format!("{STAGING_PREFIX}{}", Uuid::new_v4()));
+        let others = [
+            temp.join(format!("bridgecast-imp-{}", Uuid::new_v4())),
+            temp.join(format!("{STAGING_PREFIX}notes")),
+            temp.join(format!("{STAGING_PREFIX}{}-mine", Uuid::new_v4())),
+        ];
+        for dir in others.iter().chain([&ours]) {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("001.png"), [1]).unwrap();
+        }
+
+        remove_idle_staging(&temp, STAGING_IDLE);
+        assert!(ours.is_dir(), "a folder in use stays");
+        remove_idle_staging(&temp, Duration::ZERO);
+        assert!(!ours.exists());
+        assert!(others.iter().all(|dir| dir.is_dir()));
+        let _ = fs::remove_dir_all(&temp);
+
+        let mut staging = PageStaging::new();
+        let batch = staging.add(None, &[1]).unwrap();
+        let (dir, pages) = staging.batches.get_mut(&batch).unwrap();
+        let dir = dir.clone();
+        pages.resize(MAX_PAGES, PathBuf::new());
+        assert!(staging.add(Some(batch.clone()), &[1]).is_err());
+        // Its folder removed: the batch is gone too.
+        fs::remove_dir_all(&dir).unwrap();
+        let gone = staging.add(Some(batch), &[1]).unwrap_err();
+        assert!(gone.starts_with("The page staging batch was not found."));
     }
 
     #[test]

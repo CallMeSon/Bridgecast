@@ -2208,6 +2208,7 @@ pub fn run() {
             data_copy_from_electron,
         ])
         .setup(move |app| {
+            library::watch_staging();
             #[cfg(feature = "e2e")]
             {
                 let port = control::spawn_control_server(
