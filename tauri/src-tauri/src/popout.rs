@@ -98,7 +98,11 @@ fn placed(app: &AppHandle, features: &NewWindowFeatures, quiet: bool) -> (f64, f
     let h = size.map_or(DEFAULT_H, |s| s.height).max(MIN_H);
     let displays = HdmiManager::real_display_rects(app);
     let want = features.position().map(|p| (p.x, p.y));
-    let (mut x, mut y) = want.unwrap_or((120.0, 120.0));
+    // With no saved position the window is centred on the console's display, so start there.
+    let console = || {
+        crate::screen::window("main").map(|m| (f64::from(m.x) / m.scale, f64::from(m.y) / m.scale))
+    };
+    let (mut x, mut y) = want.or_else(console).unwrap_or((120.0, 120.0));
     if let Some(primary) = displays.first() {
         let areas: Vec<Value> = displays.iter().map(|d| d.to_value()).collect();
         let boxed = json!({ "x": x, "y": y, "width": w, "height": h });
@@ -134,6 +138,7 @@ pub fn on_new_window(
             return NewWindowResponse::Deny;
         }
         let (x, y, w, h) = placed(&app, &features, quiet);
+        let unplaced = features.position().is_none();
         // The operator page names the window (`?id=`) so it can close it again, see `popout_closed`.
         let id = url
             .query_pairs()
@@ -158,6 +163,9 @@ pub fn on_new_window(
         builder = builder.position(x, y);
         if quiet {
             builder = builder.focusable(false).visible(false);
+        } else if unplaced {
+            // Electron centres it; this centres the whole window on the display of `x`, `y`.
+            builder = builder.center();
         }
         match crate::window_setup::building(|| builder.build()) {
             Ok(window) => {

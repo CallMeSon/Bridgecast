@@ -375,10 +375,7 @@ async function dragAndDropChecks(win, tally, pos, cap) {
     // The row leaves the list before the app has deleted the files.
     const folderDir = path.join(userData, 'decks', folderDeckId)
     for (let i = 0; i < 100 && fs.existsSync(folderDir); i++) await win.waitForTimeout(100)
-    check(
-      !fs.existsSync(folderDir),
-      'removing the folder deck deletes its PNGs and MP4s'
-    )
+    check(!fs.existsSync(folderDir), 'removing the folder deck deletes its PNGs and MP4s')
 
     check((await tally.textContent()) === 'LIVE', 'dropping files does not change the output')
     await errRow.click()
@@ -2241,7 +2238,13 @@ async function videoChecks(win, tally) {
   // A saved device that is not connected: warning in the section, default sink on the output.
   await win.evaluate(() => window.api.setAudio({ deviceId: 'gone-device', muted: false }))
   const missing = apop.getByTestId('audio-missing')
-  await missing.waitFor()
+  await missing.waitFor().catch(async (e) => {
+    // Seen twice on GitHub with no cause in the log: say whether the popover was still open.
+    console.log(
+      `  sound popover open: ${await apop.isVisible()}, saved ${JSON.stringify(savedAudio())}`
+    )
+    throw e
+  })
   check(
     (await missing.textContent()) ===
       `The saved audio device is not connected. Sound plays on the ${process.platform === 'win32' ? 'Windows' : 'system'} default device.`,

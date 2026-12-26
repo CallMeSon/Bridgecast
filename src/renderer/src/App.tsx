@@ -407,6 +407,15 @@ function App({
     (on: boolean) => previewCtl.run({ type: on ? 'enter' : 'exit' }),
     [previewCtl]
   )
+  // Memoized: a new object on every render would break memo(Library).
+  const libraryPreview = useMemo(
+    () => ({
+      deckId: previewing?.deckId ?? null,
+      available: decks.some((d) => d.slides.length > 0),
+      onChange: setPreview
+    }),
+    [previewing, decks, setPreview]
+  )
   const [infoVisible, setInfoVisible] = useState(false)
   const selectDeck = useCallback(
     (deckId: string) =>
@@ -1542,11 +1551,7 @@ function App({
       onClearKv: clearKv,
       onToggleKv: toggleKv,
       onSelectDeck: selectDeck,
-      preview: {
-        deckId: previewing?.deckId ?? null,
-        available: decks.some((d) => d.slides.length > 0),
-        onChange: setPreview
-      },
+      preview: libraryPreview,
       onDismissImport: dismissImport,
       deckWarnings,
       onDismissWarning: dismissDeckWarning,

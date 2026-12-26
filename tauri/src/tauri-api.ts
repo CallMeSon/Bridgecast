@@ -6,6 +6,7 @@ import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
 import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
+import { installZoom } from './zoom'
 
 /** Tauri rejects with a plain string; wrap into an Error so callers can read `err.message` like Electron IPC. */
 function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -196,6 +197,7 @@ export function installTauriApi(): void {
   // Not captured: the app's own right-click menus run first.
   window.addEventListener('contextmenu', noBrowserMenu)
   installFilePaths()
+  if (!/^#\/(output|prepare)/.test(window.location.hash)) installZoom()
   // Prepare window: WebView2's `window.close()` closes the JS page but leaves the native window,
   // and navigation/reload must drop any Interact switch owned by this Prepare window (AC-033.48).
   if (window.location.hash.startsWith('#/prepare')) {

@@ -33,6 +33,7 @@ mod state;
 mod updater;
 mod web;
 mod window_setup;
+mod zoom;
 
 use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
@@ -2176,6 +2177,7 @@ pub fn run() {
             web_nav,
             web_stop,
             web_input,
+            zoom::ui_zoom,
             web_set_interact,
             web_home,
             web_frame,
@@ -2206,6 +2208,7 @@ pub fn run() {
             data_copy_from_electron,
         ])
         .setup(move |app| {
+            library::watch_staging();
             #[cfg(feature = "e2e")]
             {
                 let port = control::spawn_control_server(
