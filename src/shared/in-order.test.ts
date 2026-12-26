@@ -5,7 +5,7 @@ describe('inOrder', () => {
   it('keeps the order, goes on past a lost block and holds no more than the limit', () => {
     const out: number[] = []
     const push = inOrder<number>((b) => out.push(b), 2)
-    const send = (...indexes: number[]) => indexes.forEach((i) => push(i, i))
+    const send = (...indexes: number[]): void => indexes.forEach((i) => push(i, i))
 
     send(0, 1)
     expect(out).toEqual([0, 1])
