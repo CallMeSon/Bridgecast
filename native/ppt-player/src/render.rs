@@ -932,12 +932,14 @@ fn blit_live_axis_aligned(
     let dst_w = dst.width as usize;
     let max_x = (src_w - 1) as f64;
     let max_y = (src_h - 1) as f64;
+    // Pixel centres on both sides, so a frame as large as its box is copied 1:1.
+    let source = |unit: f64, len: usize, max: f64| (unit * len as f64 - 0.5).clamp(0.0, max);
 
     let cols = (x_end - x_start) as usize;
     let mut x_map: Vec<(usize, usize, u32)> = Vec::with_capacity(cols);
     for dx in x_start..x_end {
-        let fx = (dx - rx) as f64 / rw as f64;
-        let sx = ((u0 + fx * (u1 - u0)) * max_x).clamp(0.0, max_x);
+        let fx = ((dx - rx) as f64 + 0.5) / rw as f64;
+        let sx = source(u0 + fx * (u1 - u0), src_w, max_x);
         let x0 = sx.floor() as usize;
         let x1 = (x0 + 1).min(src_w - 1);
         let wx = ((sx - x0 as f64) * 256.0).round() as u32;
@@ -950,8 +952,8 @@ fn blit_live_axis_aligned(
     let src_rgba = src.rgba();
 
     for dy in y_start..y_end {
-        let fy = (dy - ry) as f64 / rh as f64;
-        let sy = ((v0 + fy * (v1 - v0)) * max_y).clamp(0.0, max_y);
+        let fy = ((dy - ry) as f64 + 0.5) / rh as f64;
+        let sy = source(v0 + fy * (v1 - v0), src_h, max_y);
         let y0 = sy.floor() as usize;
         let y1 = (y0 + 1).min(src_h - 1);
         let wy = ((sy - y0 as f64) * 256.0).round() as u32;
@@ -1077,8 +1079,8 @@ fn blit_live_transformed(
                 continue;
             }
 
-            let sx = ((u0 + fx * u_span) * smax_x).clamp(0.0, smax_x);
-            let sy = ((v0 + fy * v_span) * smax_y).clamp(0.0, smax_y);
+            let sx = ((u0 + fx * u_span) * src_w as f64 - 0.5).clamp(0.0, smax_x);
+            let sy = ((v0 + fy * v_span) * src_h as f64 - 0.5).clamp(0.0, smax_y);
             let x0 = sx.floor() as usize;
             let y0 = sy.floor() as usize;
             let x1 = (x0 + 1).min(src_w - 1);
