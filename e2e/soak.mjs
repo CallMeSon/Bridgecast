@@ -342,7 +342,6 @@ try {
   } else if (IDLE_S && !MINUTES) {
     await idle('static')
   } else if (!MINUTES) {
-    // Library re-renders on zoom today, on Electron too: Tauri goes straight to the leak takes.
     await checkProgramCost()
     for (let i = 0; i < WARMUP; i++) await take()
     await checkPlaying()
