@@ -442,6 +442,38 @@ async function main() {
       assert.equal(decks.length, 4, 'four decks in Move A')
       assert.ok(before.storage['dock-layouts']?.includes(LAYOUT_NAME), 'the saved layout')
       assert.equal(popoutCount, 1, 'one pop-out window')
+      // What the old app was told is what it saved: an equal copy of defaults would prove nothing.
+      const s = before.settings
+      const a = before.events.find((e) => e.id === ids.a)
+      const audio = (id) => decks.find((d) => d.id === id).audio
+      assert.deepEqual(
+        {
+          names: decks.map((d) => d.name),
+          levels: [audio(ids.video), audio(ids.pdf)],
+          canvas: [s.canvas, a.canvas],
+          network: [s.omt.name, s.ndi.name, s.omt.fps, s.sendContentOnly],
+          clicker: [s.clickerKeys, s.globalClicker],
+          sound: [s.audio.masterVolume, s.audio.muted, s.audio.route, s.audio.monitor],
+          hidden: s.headerHidden,
+          kv: !!a.kv
+        },
+        {
+          names: ['Live scores', 'Agenda', 'Sponsor pictures', 'Opening film'],
+          levels: [
+            { volume: 60, muted: false },
+            { volume: 150, muted: true }
+          ],
+          canvas: [
+            { width: 1280, height: 720 },
+            { width: 1440, height: 1080 }
+          ],
+          network: ['Stage OMT', 'Stage NDI', 60, false],
+          clicker: [['pagedown', 'pageup', 'b'], true],
+          sound: [70, true, 'both', true],
+          hidden: ['ndi', 'canvas'],
+          kv: true
+        }
+      )
       return `${decks.map((d) => `${d.name} (${d.source}, ${d.playback ?? 'images'})`).join(', ')}; sections ${(before.events.find((e) => e.id === ids.a).sections ?? []).map((s) => s.name).join(', ')}; storage keys ${Object.keys(before.storage).join(', ')}`
     })
 
