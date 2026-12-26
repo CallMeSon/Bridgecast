@@ -2,6 +2,7 @@
 //! schema-compatible with Electron's `src/main/library.ts`.
 
 use crate::settings::write_json_atomic;
+use base64::{DecodeError, Engine as _, engine::general_purpose::STANDARD};
 use image::imageops::FilterType;
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
@@ -168,42 +169,10 @@ pub fn decode_bytes(v: &Value) -> Result<Vec<u8>, String> {
     let Some(s) = v.as_str() else {
         return Err("expected base64 string or byte array".into());
     };
-    decode_base64(s)
-}
-
-fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
-    let bytes: Vec<u8> = input
-        .bytes()
-        .filter(|b| !b.is_ascii_whitespace())
-        .collect();
-    if !bytes.len().is_multiple_of(4) {
-        return Err("invalid base64 length".into());
-    }
-    let val = |b: u8| -> Result<u8, String> {
-        match b {
-            b'A'..=b'Z' => Ok(b - b'A'),
-            b'a'..=b'z' => Ok(b - b'a' + 26),
-            b'0'..=b'9' => Ok(b - b'0' + 52),
-            b'+' => Ok(62),
-            b'/' => Ok(63),
-            _ => Err("invalid base64 character".into()),
-        }
-    };
-    let mut out = Vec::with_capacity((bytes.len() / 4) * 3);
-    for chunk in bytes.chunks_exact(4) {
-        let a = val(chunk[0])?;
-        let b = val(chunk[1])?;
-        out.push((a << 2) | (b >> 4));
-        if chunk[2] != b'=' {
-            let c = val(chunk[2])?;
-            out.push((b << 4) | (c >> 2));
-            if chunk[3] != b'=' {
-                let d = val(chunk[3])?;
-                out.push((c << 6) | d);
-            }
-        }
-    }
-    Ok(out)
+    STANDARD.decode(s).map_err(|e| match e {
+        DecodeError::InvalidByte(..) => "invalid base64 character".to_string(),
+        _ => "invalid base64 length".to_string(),
+    })
 }
 
 /// A renderer import that stops sending pages is cleaned up after this long without a page.
