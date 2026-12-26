@@ -178,7 +178,6 @@
   - e2e/network.mjs › "HDMI showing: exactly one window plays locally (HDMI), the HDMI window never taps"
   - e2e/network.mjs › "route OMT: nobody plays locally, the OMT window taps"
   - e2e/web-sound.mjs › "route Both: heard once and sent to the network"
-  - e2e/tauri-live.mjs › "a late sound reply does not put the console behind the saved sound"
 - Manual: docs/test-checklist.md › "Program sound meter and operator Monitor (Windows)"
 - Spec: docs/superpowers/specs/2026-10-27-canvas-audio-levels-design.md
 - Changed:

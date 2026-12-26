@@ -172,9 +172,7 @@ impl AppState {
 
     pub fn reload_from_disk(&mut self) -> Result<(), String> {
         self.lib = Library::new(self.data_root.clone())?;
-        let on_saved = self.settings.on_saved.take();
         self.settings = SettingsStore::new(&self.data_root);
-        self.settings.on_saved = on_saved;
         self.hdmi.settings = self.settings.get()["hdmi"].clone();
         self.active_event = self
             .lib

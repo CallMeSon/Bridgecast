@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy01 } from './icons'
+import type { Settings } from '../../../shared/settings'
 import { NDI_COPY, ndiBadge, type NdiSettings, type NdiStatus } from '../../../shared/omt'
 import { errorMessage } from '../model'
 import { useNoReceiversHint } from '../omt'
@@ -11,6 +12,7 @@ import { PopStatus } from './ui-v2/patterns/pop-status'
 interface Props {
   ndi: NdiSettings
   status: NdiStatus | null
+  onSaved(s: Settings): void
 }
 
 function statusText(ndi: NdiSettings, s: NdiStatus | null): string {
@@ -26,7 +28,7 @@ function statusText(ndi: NdiSettings, s: NdiStatus | null): string {
  * Changes apply at once; the name is saved on Enter or when the field loses focus.
  * The frame rate is shared with NDI and lives in NetworkSection.
  */
-export function NdiSection({ ndi, status }: Props): React.JSX.Element {
+export function NdiSection({ ndi, status, onSaved }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [name, setName] = useState(ndi.name)
@@ -51,6 +53,7 @@ export function NdiSection({ ndi, status }: Props): React.JSX.Element {
     setError(null)
     try {
       const saved = await window.api.setNdi(next)
+      onSaved(saved)
       // Show what main kept (trimmed, or the default name for an empty one).
       setName(saved.ndi.name)
     } catch (e) {

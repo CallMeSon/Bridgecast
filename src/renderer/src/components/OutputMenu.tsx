@@ -179,6 +179,11 @@ export function OutputMenu({
       sendContentOnly={sendContentOnly}
       omtStatus={out.omtStatus}
       ndiStatus={out.ndiStatus}
+      onSaved={(s) => {
+        out.setOmt(s.omt)
+        out.setNdi(s.ndi)
+        out.setSendContentOnly(s.sendContentOnly)
+      }}
     />
   )
 
@@ -200,7 +205,15 @@ export function OutputMenu({
           )
         },
         'HDMI output',
-        <HdmiSection hdmi={hdmi} displays={displays} status={out.status} />
+        <HdmiSection
+          hdmi={hdmi}
+          displays={displays}
+          status={out.status}
+          onSaved={(s) => {
+            out.setHdmi(s.hdmi)
+            out.setCanvas(s.canvas)
+          }}
+        />
       )}
       {slot(
         'omt',
@@ -218,7 +231,14 @@ export function OutputMenu({
         },
         'OMT output',
         <>
-          <OmtSection omt={omt} status={out.omtStatus} />
+          <OmtSection
+            omt={omt}
+            status={out.omtStatus}
+            onSaved={(s) => {
+              out.setOmt(s.omt)
+              out.setCanvas(s.canvas)
+            }}
+          />
           {shared}
         </>
       )}
@@ -238,7 +258,14 @@ export function OutputMenu({
         },
         'NDI output',
         <>
-          <NdiSection ndi={ndi} status={out.ndiStatus} />
+          <NdiSection
+            ndi={ndi}
+            status={out.ndiStatus}
+            onSaved={(s) => {
+              out.setNdi(s.ndi)
+              out.setCanvas(s.canvas)
+            }}
+          />
           {shared}
         </>
       )}
@@ -285,7 +312,7 @@ export function OutputMenu({
             networkReceivers={hasConnections(out.omtStatus, out.ndiStatus)}
             apply={async (c) => {
               // allowDefault is false: the picker never hands over null here.
-              if (c) await window.api.setDefaultCanvas(c)
+              if (c) out.setCanvas((await window.api.setDefaultCanvas(c)).canvas)
             }}
           />
         </section>
