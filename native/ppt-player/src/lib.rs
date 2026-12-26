@@ -11,11 +11,10 @@ mod render;
 mod wav;
 
 use std::path::Path;
-use std::sync::Arc;
 
 use deckcraft_anim::{ShowAction, ShowState, Timeline};
 use deckcraft_fonts::FontDb;
-use deckcraft_model::{AnimClass, Presentation, ShapeId, Slide, resolve};
+use deckcraft_model::{AnimClass, Presentation, ShapeId, resolve};
 
 pub use inspect::{DeckReport, FontUsage, SlideSummary, TextBlockLines, UnsupportedItem};
 pub use media::MediaPlayState;
@@ -365,8 +364,4 @@ fn build_timeline(pres: &Presentation, slide_idx: usize) -> Timeline {
             Some(resolve::xfrm(ctx, sh))
         },
     )
-}
-
-pub(crate) fn slide_arc(pres: &Presentation, index: usize) -> Option<&Arc<Slide>> {
-    pres.slides.get(index)
 }

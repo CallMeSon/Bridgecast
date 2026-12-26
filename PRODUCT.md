@@ -26,6 +26,9 @@ A release is a version whose Windows and Linux artifacts are attached to the sam
 (`node scripts/release.mjs --check X.Y.Z`). macOS builds are attached when they pass; a missing
 macOS build never blocks a release.
 
+**Planned:** A built-in Rust `.pptx` player (`docs/ppt-player/`) to play PowerPoint decks on Linux,
+macOS and Windows without PowerPoint or LibreOffice (Windows keeps real PowerPoint available).
+
 ## Users
 
 Ranked: the second persona sets the safety bar, the first sets the speed bar.

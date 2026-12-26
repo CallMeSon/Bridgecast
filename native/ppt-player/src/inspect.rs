@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deckcraft_fonts::FontDb;
-use deckcraft_model::{Presentation, Shape, ShapeKind, Slide, resolve};
+use deckcraft_model::{Presentation, Shape, ShapeKind, resolve};
 use deckcraft_text::{NoFields, Opts};
 use serde::Serialize;
 
@@ -413,13 +413,12 @@ pub fn slide_text_lines(pres: &Presentation, slide_idx: usize) -> Vec<TextBlockL
         return Vec::new();
     };
     let mut out = Vec::new();
-    collect_text_lines(&rctx, slide, &slide.shapes, &mut out);
+    collect_text_lines(&rctx, &slide.shapes, &mut out);
     out
 }
 
 fn collect_text_lines(
     rctx: &resolve::Ctx,
-    _slide: &Slide,
     shapes: &[Shape],
     out: &mut Vec<TextBlockLines>,
 ) {

@@ -81,7 +81,7 @@ pub fn render_current(
 
     let mut image = deckcraft_render::render_slide(pres, show.slide, &opts);
 
-    if let Some(slide) = crate::slide_arc(pres, show.slide)
+    if let Some(slide) = pres.slides.get(show.slide)
         && let Some(rctx) = resolve::Ctx::for_slide(pres, slide)
     {
         let mut video_shapes = Vec::new();
