@@ -148,12 +148,14 @@ impl GpuContext {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: None,
             force_fallback_adapter: false,
+            ..Default::default()
         }))
         .or_else(|_| {
             block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
                 compatible_surface: None,
                 force_fallback_adapter: true,
+                ..Default::default()
             }))
         })
         .map_err(|e| format!("no usable graphics device available: {e}"))?;
@@ -289,7 +291,7 @@ impl GpuContext {
                     module: &shader,
                     entry_point: Some("vs_main"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[wgpu::VertexBufferLayout {
+                    buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: 80,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &[
@@ -300,7 +302,7 @@ impl GpuContext {
                             wgpu::VertexAttribute { format: wgpu::VertexFormat::Uint32x4, offset: 48, shader_location: 4 },
                             wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 64, shader_location: 5 },
                         ],
-                    }],
+                    })],
                 },
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
@@ -784,7 +786,7 @@ impl Model3dHost {
 
 fn prepare_model(gpu: &GpuContext, spec: Model3dSpec) -> Result<PreparedModel, String> {
     let (doc, buffers, images) =
-        gltf::import_slice(&spec.glb_bytes).map_err(|e| format!("gltf import: {e}"))?;
+        gltf::import_slice(spec.glb_bytes.as_slice()).map_err(|e| format!("gltf import: {e}"))?;
 
     let mut nodes: Vec<NodeRest> = doc
         .nodes()
@@ -1403,7 +1405,10 @@ fn render_model_frame(
     }
 
     let rgba = {
-        let mapped = slice.get_mapped_range();
+        let Ok(mapped) = slice.get_mapped_range() else {
+            target.readback.unmap();
+            return None;
+        };
         let row_bytes = (target.width * 4) as usize;
         let stride = target.bytes_per_row as usize;
         let mut out = vec![0u8; row_bytes * target.height as usize];

@@ -632,7 +632,9 @@ mod model3d_tests {
         let layout = pres.slides[0].layout;
         {
             let s = Arc::make_mut(&mut pres.slides[0]);
-            s.background = Some(Fill::solid(ColorRef::rgb(Rgba::rgb(30, 210, 40))));
+            s.background = Some(deckcraft_model::Background::Fill {
+                fill: Fill::solid(ColorRef::rgb(Rgba::rgb(30, 210, 40))),
+            });
             // Yellow shape stacked above the 3D placeholder (injected before it in slide1.xml).
             s.shapes.push(Shape {
                 id: ShapeId(51),
