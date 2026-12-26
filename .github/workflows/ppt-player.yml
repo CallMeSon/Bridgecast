@@ -1,0 +1,103 @@
+name: PPT Player
+
+on:
+  push:
+    paths:
+      - 'native/ppt-player/**'
+      - '.github/workflows/ppt-player.yml'
+  pull_request:
+    paths:
+      - 'native/ppt-player/**'
+      - '.github/workflows/ppt-player.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ppt-player-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: ppt-player-probe-windows
+            bin: ppt-player-probe.exe
+          - os: ubuntu-latest
+            artifact: ppt-player-probe-linux
+            bin: ppt-player-probe
+          - os: macos-latest
+            artifact: ppt-player-probe-macos
+            bin: ppt-player-probe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/ppt-player
+
+      - name: Test on fixtures
+        shell: bash
+        run: |
+          LOCK_FLAG=""
+          if [ -f native/ppt-player/Cargo.lock ]; then LOCK_FLAG="--locked"; fi
+          cargo test --release $LOCK_FLAG --manifest-path native/ppt-player/Cargo.toml -- --nocapture
+
+      - name: Build probe
+        shell: bash
+        run: |
+          LOCK_FLAG=""
+          if [ -f native/ppt-player/Cargo.lock ]; then LOCK_FLAG="--locked"; fi
+          cargo build --release $LOCK_FLAG --bin ppt-player-probe --manifest-path native/ppt-player/Cargo.toml
+
+      - name: Smoke run probe on fixture
+        shell: bash
+        run: |
+          ./native/ppt-player/target/release/${{ matrix.bin }} fixtures/sample-anim.pptx --out "$RUNNER_TEMP/probe-smoke" --width 640 --height 360 --bench 3
+          test -f "$RUNNER_TEMP/probe-smoke/report.json"
+          cat "$RUNNER_TEMP/probe-smoke/report.json"
+
+      - name: Dependency license summary
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          cargo metadata --format-version 1 --manifest-path native/ppt-player/Cargo.toml | python3 -c '
+          import sys, json
+          from collections import defaultdict
+          meta = json.load(sys.stdin)
+          by_lic = defaultdict(list)
+          for p in meta["packages"]:
+              lic = p.get("license") or "(none / file)"
+              by_lic[lic].append(f"{p[\"name\"]} {p[\"version\"]}")
+          for lic, pkgs in sorted(by_lic.items()):
+              print(f"{lic}: {len(pkgs)} crates")
+              if not any(tok in lic for tok in ("MIT", "Apache-2.0", "BSD", "ISC", "Zlib", "Unicode-3.0", "BSL-1.0", "CC0-1.0", "Unlicense")):
+                  for pkg in pkgs:
+                      print(f"  NON-PERMISSIVE: {pkg}")
+              elif "MPL" in lic or "LGPL" in lic or "GPL" in lic or "CDLA" in lic:
+                  for pkg in pkgs:
+                      print(f"  NOTICE: {pkg}")
+          '
+
+      - name: Upload probe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: native/ppt-player/target/release/${{ matrix.bin }}
+          if-no-files-found: error
+
+      - name: Upload generated Cargo.lock
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppt-player-cargo-lock
+          path: native/ppt-player/Cargo.lock
+          if-no-files-found: error
