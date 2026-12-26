@@ -29,6 +29,7 @@
   - AC-022.20 Given a deck imported with a non-fatal warning (for example missing fonts from LibreOffice), a quiet inline notice (warning icon, short text with the missing fonts and full install advice as tooltip/description, and a close X button naming the deck) appears directly under that deck's name and details inside its row or card with no extra row below the list and no pill, badge or popover; it survives view and event switches until closed (closing never takes the deck live and moves focus to the deck row), and it does not return after an app restart even when never closed. [auto: smoke › "import warnings do not return after an app restart, even when never closed"]
 - Code: src/main/import, src/main/import-queue.ts, src/main/library.ts, src/shared/fonts.ts, src/renderer/src/import, src/renderer/src/components/Library.tsx, src/renderer/src/components/DeckPanel.tsx, src/renderer/src/components/DropOverlay.tsx, src/renderer/src/components/file-drop.ts, src/renderer/src/components/ImportFormat.tsx, src/renderer/src/components/deck-row.ts
 - Tests:
+  - e2e/tauri-live.mjs › "an older deck list does not hide a newer import"
   - src/main/import-queue.test.ts
   - src/renderer/src/components/file-drop.test.ts
   - src/main/import/pptx.test.ts
