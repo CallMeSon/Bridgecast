@@ -121,7 +121,8 @@ impl Player {
 
         let raw_scan = inspect::scan_raw_pptx(bytes);
         inspect::strip_model3d_fallback_animations(&mut pres, &raw_scan);
-        let (models, model_issues) = model3d::Model3dHost::new(bytes, gpu_mode);
+        let mut models = model3d::Model3dHost::new(bytes, gpu_mode);
+        let model_issues = models.take_issues();
         let unsupported = inspect::find_unsupported(
             &pres,
             &raw_scan,
@@ -167,6 +168,7 @@ impl Player {
     /// Blocks until the 3D models being prepared are ready. For the probe, never during a show.
     pub fn finish_loading(&mut self) {
         self.models.finish_loading();
+        self.unsupported.extend(self.models.take_issues());
     }
 
     pub fn report(&self) -> DeckReport {
@@ -260,7 +262,7 @@ impl Player {
         self.fire_step_media_cues(t);
         let next_slide = self.show.peek_next(&self.pres);
         self.models.prepare_near(self.show.slide, next_slide);
-        render::render_current(
+        let frame = render::render_current(
             &self.pres,
             &self.show,
             &self.timeline,
@@ -272,7 +274,10 @@ impl Player {
             media_t,
             width,
             height,
-        )
+        );
+        // A device lost mid-show, or a model that failed to prepare.
+        self.unsupported.extend(self.models.take_issues());
+        frame
     }
 
     /// Renders the exact same frame without reading or writing the cache, for cache equivalence
@@ -749,10 +754,10 @@ mod model3d_tests {
         };
         let (cx0, n0) = red_centroid_x(&f0).unwrap_or_else(|| {
             panic!(
-                "red 3D quad must render at t=0.0; center={:?} left={:?} status={}",
+                "red 3D quad must render at t=0.0; center={:?} left={:?} report={:?}",
                 f0.pixel(240, 135),
                 f0.pixel(185, 135),
-                player.models.debug_status()
+                player.unsupported()
             )
         });
 
@@ -844,6 +849,11 @@ mod model3d_tests {
         );
         live.models.simulate_device_loss();
         let recovered = live.render_frame(0.3, 480, 270);
+        assert!(
+            live.unsupported().iter().any(|u| u.kind == "model3d" && u.detail.contains("lost")),
+            "the report must say the device was lost: {:?}",
+            live.unsupported()
+        );
         let rec_px = recovered.pixel(240, 135);
         assert!(
             rec_px[2] > 180 && rec_px[0] < 80 && rec_px[1] < 100,

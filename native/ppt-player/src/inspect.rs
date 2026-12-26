@@ -7,7 +7,7 @@ use deckcraft_fonts::FontDb;
 use deckcraft_model::{Presentation, Shape, ShapeKind};
 use serde::Serialize;
 
-use crate::model3d::{GpuInfo, Model3dHost, Model3dIssue};
+use crate::model3d::{GpuInfo, Model3dHost};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnsupportedItem {
@@ -61,11 +61,15 @@ pub struct RawPptxScan {
     pub xml_unsupported: Vec<UnsupportedItem>,
 }
 
-pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
-    let mut scan = RawPptxScan::default();
+/// Calls `visit` with every slide's parsed XML, in show order, together with the package and the
+/// slide's part name. A package or slide that cannot be read is skipped; the importer reports it.
+pub(crate) fn visit_slides(
+    bytes: &[u8],
+    mut visit: impl FnMut(usize, &mut craft_opc::LazyPackage<'_>, &str, &deckcraft_pptx::XmlEl),
+) {
     let limits = craft_opc::Limits::new(20_000, 128 << 20, 512 << 20);
     let Ok(mut pkg) = craft_opc::LazyPackage::open(bytes, &limits) else {
-        return scan;
+        return;
     };
     let root_rels = pkg.rels("").unwrap_or_default();
     let pres_path = root_rels
@@ -73,24 +77,29 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
         .map(|r| r.target.clone())
         .unwrap_or_else(|| "ppt/presentation.xml".into());
     let Ok(Some(pres_bytes)) = pkg.read_limited(&pres_path, 16 << 20) else {
-        return scan;
+        return;
     };
     let Ok(pres_doc) = deckcraft_pptx::parse_xml(&pres_bytes) else {
-        return scan;
+        return;
     };
     let pres_rels = pkg.rels(&pres_path).unwrap_or_default();
     let Some(list) = pres_doc.root.child("sldIdLst") else {
-        return scan;
+        return;
     };
 
     for (idx, sld_id) in list.children_named("sldId").enumerate() {
-        let slide_num = idx + 1;
         let Some(rid) = sld_id.attr("r:id").or_else(|| sld_id.attr("id")) else { continue };
         let Some(target) = pres_rels.target(rid).map(str::to_string) else { continue };
         let Ok(Some(slide_bytes)) = pkg.read_limited(&target, 16 << 20) else { continue };
         let Ok(slide_doc) = deckcraft_pptx::parse_xml(&slide_bytes) else { continue };
+        visit(idx, &mut pkg, &target, &slide_doc.root);
+    }
+}
 
-        let root = &slide_doc.root;
+pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
+    let mut scan = RawPptxScan::default();
+    visit_slides(bytes, |idx, _, _, root| {
+        let slide_num = idx + 1;
         let mut shape_ids = HashSet::new();
         collect_am3d_shape_ids(root, &mut shape_ids, 0);
         collect_embedded_anim_targets(root, &mut shape_ids, 0);
@@ -118,8 +127,7 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
         if !shape_ids.is_empty() {
             scan.model3d_shape_ids.insert(idx, shape_ids);
         }
-    }
-
+    });
     scan
 }
 
@@ -154,7 +162,7 @@ pub fn find_unsupported(
     pres: &Presentation,
     scan: &RawPptxScan,
     models: &Model3dHost,
-    model_issues: &[Model3dIssue],
+    model_issues: &[UnsupportedItem],
     lost_slides: &[String],
     import_warnings: &[String],
 ) -> Vec<UnsupportedItem> {
@@ -178,11 +186,7 @@ pub fn find_unsupported(
     let mut reported_model_slides = BTreeSet::new();
     for issue in model_issues {
         reported_model_slides.insert(issue.slide);
-        out.push(UnsupportedItem {
-            slide: issue.slide,
-            kind: issue.kind.clone(),
-            detail: issue.detail.clone(),
-        });
+        out.push(issue.clone());
     }
 
     let mut handled_3d_slides = BTreeSet::new();

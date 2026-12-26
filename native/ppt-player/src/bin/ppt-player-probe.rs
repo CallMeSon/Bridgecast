@@ -35,6 +35,8 @@ struct ProbeReport {
     press_sequence: Vec<String>,
     cache_checks: Vec<CacheCheck>,
     cache_mismatch_total: usize,
+    /// Longest wait for a 3D model to be prepared; the still picture shows during it.
+    model_load_ms: f64,
     slides_60fps: Vec<SlidePlaybackStats>,
     wav: Option<WavSummary>,
     total_cpu_pct_one_core: Option<f64>,
@@ -138,7 +140,7 @@ fn run() -> Result<(), String> {
     let logical_cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
 
     // 1. Walk exact press sequence and verify cached == uncached on every slide and step.
-    let (deck, press_sequence, cache_checks) = check_presses_and_cache(&args.file, &args.out, args.width, args.height)?;
+    let (deck, press_sequence, cache_checks, model_load_ms) = check_presses_and_cache(&args.file, &args.out, args.width, args.height)?;
     let cache_mismatch_total: usize = cache_checks.iter().map(|c| c.diff_pixels).sum();
 
     // 2. Fresh player for real-order 60 fps playback measurement (exercises next-slide prefetch).
@@ -339,6 +341,7 @@ fn run() -> Result<(), String> {
         press_sequence,
         cache_checks,
         cache_mismatch_total,
+        model_load_ms,
         slides_60fps,
         wav: wav_summary,
         total_cpu_pct_one_core: total_cpu_pct,
@@ -363,8 +366,9 @@ fn check_presses_and_cache(
     out_dir: &Path,
     width: u32,
     height: u32,
-) -> Result<(DeckReport, Vec<String>, Vec<CacheCheck>), String> {
+) -> Result<(DeckReport, Vec<String>, Vec<CacheCheck>, f64), String> {
     let mut player = Player::open(file).map_err(|e| e.to_string())?;
+    let mut model_load_ms = 0.0f64;
     let deck = player.report();
     let mut presses = Vec::new();
     let mut checks = Vec::new();
@@ -383,7 +387,9 @@ fn check_presses_and_cache(
         }
         let slide_num = pos.slide + 1;
         // Both renders and the step PNG must see the live model, not the still picture.
+        let load = Instant::now();
         player.finish_loading();
+        model_load_ms = model_load_ms.max(load.elapsed().as_secs_f64() * 1000.0);
         let sample_times: &[f64] = if pos.playing_step { &[0.0, 0.25] } else { &[0.0] };
         for &t in sample_times {
             let cached = player.render_frame(t, width, height);
@@ -420,7 +426,7 @@ fn check_presses_and_cache(
         }
     }
 
-    Ok((deck, presses, checks))
+    Ok((deck, presses, checks, model_load_ms))
 }
 
 fn sample_signature(frame: &ppt_player::FrameImage) -> Vec<[u8; 4]> {
