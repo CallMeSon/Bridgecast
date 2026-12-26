@@ -611,6 +611,11 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/refuse-capture', { refuse })
     },
 
+    /** Lets the next `times` windows whose label starts with `label` fail while they are made. */
+    async failWindows(label, times) {
+      await ctrlJson('POST', '/e2e/fail-windows', { label, times })
+    },
+
     async getNetDebug() {
       return ctrlJson('GET', '/e2e/net')
     },

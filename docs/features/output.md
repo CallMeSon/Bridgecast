@@ -130,6 +130,7 @@
   - e2e/network.mjs › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"
   - tauri/src-tauri/src/net/controller.rs
   - e2e/tauri-capture-error.mjs › "the last good picture is still sent"
+  - e2e/tauri-live.mjs › "a network window that could not start is not left behind"
 - Manual: docs/test-checklist.md › "Output OMT (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 

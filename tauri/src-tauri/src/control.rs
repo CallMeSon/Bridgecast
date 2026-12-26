@@ -200,6 +200,14 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             );
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        ("POST", "/e2e/fail-windows") => {
+            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
+            if let Ok(mut f) = crate::window_setup::FAULT.lock() {
+                let label = body["label"].as_str().unwrap_or_default().to_string();
+                *f = (label, body["times"].as_u64().unwrap_or(0));
+            }
+            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+        }
         ("GET", "/e2e/net") => {
             let net = state.lock().ok().and_then(|st| st.net.clone());
             let body = net

@@ -58,8 +58,8 @@ const fakeDisplays = async (app) => {
 }
 
 /** Waits for `what()` to turn true. (`waitForFunction` does not wait for an async predicate.) */
-const until = async (what) => {
-  for (let i = 0; i < 50; i++) {
+const until = async (what, tries = 50) => {
+  for (let i = 0; i < tries; i++) {
     if (await what()) return true
     await new Promise((r) => setTimeout(r, 100))
   }
@@ -170,6 +170,15 @@ try {
   }
   const after = await app.getAudioSinks()
   check(before >= 2 && after === before, `no dead sound sink is left (${before}, then ${after})`)
+  await setOmt(false)
+  await until(async () => (await windows()) === 0)
+
+  // The network window is there, but its capture cannot start: another one is made.
+  await app.failWindows('omt-', 1)
+  await setOmt(true)
+  await new Promise((r) => setTimeout(r, 4000))
+  const nets = (await app.listWindowsByTitle('Bridgecast OMT')).map((w) => w.label)
+  check(nets.length === 1, `a network window that could not start is not left behind (${nets})`)
   await setOmt(false)
 
   const closed = await app.closeMainWindowAndWait()

@@ -88,9 +88,27 @@ impl TauriNetWindow {
         .visible(false);
         let win = crate::window_setup::open_page(builder, "index.html#/output?role=omt")
             .map_err(|e| format!("could not create the network window: {e}"))?;
+        let started = Self::start(app, label, win.clone(), seq, events, size, fps);
+        if started.is_err() {
+            // The controller makes another one; this one would stay for good.
+            crate::window_setup::destroy_when_built(win);
+        }
+        started
+    }
+
+    fn start(
+        app: &AppHandle,
+        label: String,
+        win: WebviewWindow,
+        seq: u64,
+        events: Sender<Event>,
+        size: Size,
+        fps: u32,
+    ) -> Result<Self, String> {
         // Physical pixels: the picture must be exactly the Canvas size at any display scale.
         let _ = win.set_size(PhysicalSize::new(size.width, size.height));
         crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK))?;
+        crate::window_setup::test_fault(&label)?;
         let hwnd = win.hwnd().map_err(|e| e.to_string())?.0 as isize;
         make_non_activating(hwnd);
         make_square(hwnd);

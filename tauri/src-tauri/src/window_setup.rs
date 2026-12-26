@@ -100,6 +100,24 @@ pub fn destroy_later<R: Runtime>(window: WebviewWindow<R>) {
     });
 }
 
+/// The start of a label, and how many more windows with it a test lets fail.
+#[cfg(feature = "e2e")]
+pub static FAULT: std::sync::Mutex<(String, u64)> = std::sync::Mutex::new((String::new(), 0));
+
+/// Fails for as many windows as a test asked for (`/e2e/fail-windows`), never in the app.
+pub fn test_fault(label: &str) -> Result<(), String> {
+    #[cfg(feature = "e2e")]
+    if let Ok(mut f) = FAULT.lock()
+        && f.1 > 0
+        && label.starts_with(&f.0)
+    {
+        f.1 -= 1;
+        return Err(format!("the test refused window '{label}'"));
+    }
+    let _ = label;
+    Ok(())
+}
+
 /// What a window that shows the deck files is built on; [`open_page`] then takes it to its page.
 pub fn blank() -> WebviewUrl {
     WebviewUrl::External("about:blank".parse().expect("about:blank"))
