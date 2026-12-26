@@ -198,6 +198,9 @@ export class WebEngineSupervisor implements WebPageEngine {
     try {
       return await this.engine().open(deckId, o)
     } catch (e) {
+      // The helper was replaced while it opened this page: the new one opened it too.
+      const reopened = (await this.restarting)?.get(deckId)
+      if (reopened) return reopened
       // A helper that cannot start at all (missing exe, blocked, no DLL) must degrade the
       // session to the Electron backend, the same way three crashes do.
       if ((e as { code?: string }).code === 'start') this.giveUp()

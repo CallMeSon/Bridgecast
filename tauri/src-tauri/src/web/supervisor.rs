@@ -303,6 +303,16 @@ impl Inner {
         }
     }
 
+    /// The page in the helper that replaced `old` while `old` was opening it.
+    fn reopened(&self, deck_id: &str, old: &Arc<dyn PageEngine>) -> Option<Opened> {
+        self.wait_restart();
+        let new = self.current().filter(|new| !Arc::ptr_eq(new, old))?;
+        Some(Opened {
+            window_id: new.window_id(deck_id)?,
+            audio_pipe: new.audio_pipe(deck_id),
+        })
+    }
+
     fn set_missing(&self, deck_id: &str, missing: bool) {
         if let Ok(mut p) = self.pages.lock()
             && let Some(page) = p.get_mut(deck_id)
@@ -365,6 +375,9 @@ impl PageEngine for Supervisor {
         match engine.open(deck_id, o) {
             Ok(r) => Ok(r),
             Err(e) => {
+                if let Some(r) = self.inner.reopened(deck_id, &engine) {
+                    return Ok(r);
+                }
                 // A helper that cannot start at all (missing exe, blocked, no DLL) degrades the
                 // session the same way three crashes do.
                 if e == self.inner.opts.start_failure {
@@ -561,6 +574,8 @@ mod tests {
         /// The level each `open` carried.
         levels: Mutex<Vec<f64>>,
         down: AtomicBool,
+        /// The first helper fails its `open` of the page "slow" once this is set.
+        cut_off: AtomicBool,
     }
 
     impl Stub {
@@ -584,6 +599,13 @@ mod tests {
             let first = !opens.iter().any(|(d, _)| d == deck_id);
             opens.push((deck_id.to_string(), o.url.clone()));
             self.levels.lock().unwrap().push(o.level);
+            drop(opens);
+            if deck_id == "slow" && self.id == 0 {
+                while !self.cut_off.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                return Err("The web page helper is shutting down.".into());
+            }
             // the second helper refuses this page once; it keeps answering
             if deck_id == "broken" && self.id == 1 && first {
                 return Err("The web page helper refused the command.".into());
@@ -676,6 +698,7 @@ mod tests {
                     opens: Mutex::new(Vec::new()),
                     levels: Mutex::new(Vec::new()),
                     down: AtomicBool::new(false),
+                    cut_off: AtomicBool::new(false),
                 });
                 made.push(Arc::clone(&s));
                 s
@@ -957,6 +980,43 @@ mod tests {
         assert_eq!(status.status, "error");
         assert_eq!(status.message.as_deref(), Some(WEB_ENGINE_FALLBACK));
         assert_eq!(status.warning, Some(WEB_ENGINE_FALLBACK));
+    }
+
+    #[test]
+    fn a_page_whose_helper_is_replaced_while_it_opens_ends_ready() {
+        // The failed `open` returns before, between or after the reports of the new helper.
+        for fails_before in 0..3 {
+            let r = rig(3);
+            let host = crate::web::WebHost::new(crate::web::tests::TestDeps::new(), r.sup.clone());
+            host.sync(
+                &[json!({ "id": "slow", "source": "web", "web": { "url": "https://a.example/" } })],
+                None,
+            );
+            let opening = |n: usize| {
+                let helper = r.made.lock().unwrap().get(n).cloned();
+                helper.filter(|h| !h.opens.lock().unwrap().is_empty())
+            };
+            wait("opening", || opening(0).is_some());
+            let first = opening(0).unwrap();
+            first.hung.store(true, Ordering::SeqCst);
+            wait("reopened", || opening(1).is_some());
+            let second = opening(1).unwrap();
+            for (n, status) in [Some("loading"), Some("ready"), None].into_iter().enumerate() {
+                if n == fails_before {
+                    first.cut_off.store(true, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(100));
+                }
+                if let Some(status) = status {
+                    second.emit(PageEvent::Status {
+                        deck_id: "slow".into(),
+                        status,
+                        message: None,
+                    });
+                }
+            }
+            host.frame_seen("slow");
+            assert!(host.ready("slow"), "{fails_before}: {:?}", host.statuses());
+        }
     }
 
     #[test]
