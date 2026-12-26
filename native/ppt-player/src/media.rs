@@ -1,0 +1,325 @@
+//! Threaded slide media playback using DeckCraft's `VideoFeed` and background audio decoding.
+//!
+//! Starting, pausing, resuming and leaving a slide never block waiting for a decoder. Until the
+//! first decoded video frame arrives, callers receive `None` so the slide's poster image stays on
+//! screen (never an unauthored black frame).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock};
+
+use deckcraft_media::{ClipParams, Frame, Pcm, VideoFeed};
+use deckcraft_model::{MediaClip, Presentation, ShapeId, ShapeKind};
+
+type AudioSlot = Arc<OnceLock<Result<Arc<Pcm>, String>>>;
+
+enum PlayClock {
+    Playing { started_at: f64, base_media_t: f64 },
+    Paused { media_t: f64 },
+}
+
+struct ActiveMedia {
+    clip: MediaClip,
+    duration: f64,
+    clock: PlayClock,
+    video: Option<VideoFeed>,
+    /// Last `(media_t, frame)` returned so `render_frame_uncached` at the same timestamp sees the
+    /// exact same decoded frame (or `None` poster state) without racing the decoder worker.
+    last_video: Option<(f64, Option<Arc<Frame>>)>,
+    audio: Option<AudioSlot>,
+}
+
+impl ActiveMedia {
+    fn params(&self) -> ClipParams {
+        ClipParams::from_ms(
+            self.clip.trim_start_ms,
+            self.clip.trim_end_ms,
+            self.clip.fade_in_ms,
+            self.clip.fade_out_ms,
+            self.clip.volume,
+        )
+    }
+
+    fn effective_duration(&self) -> f64 {
+        if self.duration > 0.0 {
+            return self.duration;
+        }
+        if let Some(Ok(pcm)) = self.audio.as_ref().and_then(|s| s.get()) {
+            return pcm.duration();
+        }
+        0.0
+    }
+
+    fn media_time_at(&self, step_t: f64) -> f64 {
+        let dur = self.effective_duration();
+        let (start, end) = self.params().range(dur);
+        let raw = match self.clock {
+            PlayClock::Paused { media_t } => media_t,
+            PlayClock::Playing { started_at, base_media_t } => {
+                base_media_t + (step_t - started_at).max(0.0)
+            }
+        };
+        if !end.is_finite() || end <= start {
+            return raw.max(start);
+        }
+        if raw >= end {
+            if self.clip.loop_play {
+                start + ((raw - start) % (end - start))
+            } else {
+                end
+            }
+        } else {
+            raw.max(start)
+        }
+    }
+
+    fn audio_pcm(&self) -> Option<Arc<Pcm>> {
+        self.audio.as_ref()?.get()?.as_ref().ok().cloned()
+    }
+}
+
+#[derive(Default)]
+pub struct SlideMedia {
+    active: HashMap<ShapeId, ActiveMedia>,
+    fired_cues: HashSet<usize>,
+}
+
+impl SlideMedia {
+    pub fn stop_all(&mut self) {
+        self.active.clear();
+        self.fired_cues.clear();
+    }
+
+    pub fn enter_slide(&mut self, pres: &Presentation, slide_idx: usize, at_time: f64) {
+        self.active.clear();
+        self.fired_cues.clear();
+        let Some(slide) = pres.slides.get(slide_idx) else { return };
+        let mut clips = Vec::new();
+        deckcraft_model::walk(&slide.shapes, &mut |s, _| {
+            if let ShapeKind::Media(clip) = &s.kind
+                && clip.autoplay
+            {
+                clips.push((s.id, clip.clone()));
+            }
+        });
+        for (id, clip) in clips {
+            self.start_clip(pres, id, &clip, at_time, None);
+        }
+    }
+
+    pub fn has_media_on_slide(&self, pres: &Presentation, slide_idx: usize, id: ShapeId) -> bool {
+        find_clip(pres, slide_idx, id).is_some()
+    }
+
+    pub fn apply_cue_once(
+        &mut self,
+        pres: &Presentation,
+        slide_idx: usize,
+        anim_index: usize,
+        id: ShapeId,
+        effect: &str,
+        at_time: f64,
+    ) {
+        if !self.fired_cues.insert(anim_index) {
+            return;
+        }
+        self.apply_cue(pres, slide_idx, id, effect, at_time);
+    }
+
+    pub fn apply_cue(
+        &mut self,
+        pres: &Presentation,
+        slide_idx: usize,
+        id: ShapeId,
+        effect: &str,
+        at_time: f64,
+    ) {
+        let Some(clip) = find_clip(pres, slide_idx, id) else { return };
+        match effect {
+            "pause" => {
+                if let Some(m) = self.active.get_mut(&id) {
+                    let cur = m.media_time_at(at_time);
+                    m.clock = match m.clock {
+                        PlayClock::Playing { .. } => PlayClock::Paused { media_t: cur },
+                        PlayClock::Paused { media_t } => PlayClock::Playing {
+                            started_at: at_time,
+                            base_media_t: media_t,
+                        },
+                    };
+                } else {
+                    self.start_clip(pres, id, &clip, at_time, None);
+                }
+            }
+            "stop" => {
+                self.active.remove(&id);
+            }
+            _ => {
+                if let Some(m) = self.active.get(&id)
+                    && matches!(m.clock, PlayClock::Playing { .. })
+                {
+                    return;
+                }
+                self.start_clip(pres, id, &clip, at_time, Some(0.0));
+            }
+        }
+    }
+
+    fn start_clip(
+        &mut self,
+        pres: &Presentation,
+        id: ShapeId,
+        clip: &MediaClip,
+        at_time: f64,
+        from: Option<f64>,
+    ) {
+        let Some(item) = pres.media(clip.media) else { return };
+        if item.data.is_empty() {
+            return;
+        }
+        let duration = if clip.duration_ms > 0 {
+            clip.duration_ms as f64 / 1000.0
+        } else {
+            deckcraft_media::probe(&item.data).map(|i| i.duration()).unwrap_or(0.0)
+        };
+        let params = ClipParams::from_ms(
+            clip.trim_start_ms,
+            clip.trim_end_ms,
+            clip.fade_in_ms,
+            clip.fade_out_ms,
+            clip.volume,
+        );
+        let start = from.unwrap_or_else(|| params.range(duration).0);
+        let mut video = if clip.video { VideoFeed::new(item.data.clone()).ok() } else { None };
+        if let Some(feed) = video.as_mut()
+            && start > 0.0
+        {
+            feed.seek(start);
+        }
+
+        let audio = if clip.volume > 0.0 {
+            let slot: AudioSlot = Arc::new(OnceLock::new());
+            let slot_bg = Arc::clone(&slot);
+            let bytes = item.data.clone();
+            let _ = std::thread::Builder::new()
+                .name("ppt-player-audio-decode".into())
+                .spawn(move || {
+                    let _ = slot_bg.set(
+                        deckcraft_media::audio::decode(&bytes)
+                            .map(Arc::new)
+                            .map_err(|e| e.to_string()),
+                    );
+                });
+            Some(slot)
+        } else {
+            None
+        };
+
+        self.active.insert(
+            id,
+            ActiveMedia {
+                clip: clip.clone(),
+                duration,
+                clock: PlayClock::Playing {
+                    started_at: at_time,
+                    base_media_t: start,
+                },
+                video,
+                last_video: None,
+                audio,
+            },
+        );
+    }
+
+    /// Non-blocking query for the decoded video frame due at `step_t`. Returns `None` while the
+    /// worker thread has not produced the first frame yet (caller keeps the poster on screen).
+    /// When `reuse_last` is true (uncached cache-equivalence check), repeats the exact `Option`
+    /// observed at `media_t` so async decoder arrival cannot cause a spurious diff.
+    pub fn video_frame_at(
+        &mut self,
+        id: ShapeId,
+        step_t: f64,
+        reuse_last: bool,
+    ) -> Option<(Arc<Frame>, [f64; 4])> {
+        let m = self.active.get_mut(&id)?;
+        let media_t = m.media_time_at(step_t);
+        let crop = m.clip.crop;
+        if reuse_last
+            && let Some((last_t, frame)) = &m.last_video
+            && (*last_t - media_t).abs() < 1e-9
+        {
+            return frame.as_ref().map(|f| (Arc::clone(f), crop));
+        }
+        let frame = m.video.as_mut()?.frame_at(media_t);
+        m.last_video = Some((media_t, frame.clone()));
+        frame.map(|f| (f, crop))
+    }
+
+    /// Mixes stereo interleaved f32 samples for `[start_secs, start_secs + duration_secs)`.
+    pub fn mix_window(&mut self, start_secs: f64, duration_secs: f64, rate: u32) -> Vec<f32> {
+        let frames = (duration_secs * rate as f64).round().max(0.0) as usize;
+        let mut out = vec![0.0f32; frames * 2];
+        if frames == 0 {
+            return out;
+        }
+        let dt = 1.0 / rate as f64;
+        for m in self.active.values() {
+            let PlayClock::Playing { started_at, base_media_t } = m.clock else {
+                continue;
+            };
+            if m.clip.volume <= 0.0 {
+                continue;
+            }
+            let Some(pcm) = m.audio_pcm() else { continue };
+            let dur = m.effective_duration();
+            let params = m.params();
+            let (trim_start, trim_end) = params.range(dur);
+            let src_ch = pcm.channels.max(1) as usize;
+            let n_src = pcm.frames();
+            for f in 0..frames {
+                let step_t = start_secs + f as f64 * dt;
+                if step_t < started_at {
+                    continue;
+                }
+                let mut t = base_media_t + (step_t - started_at);
+                if trim_end.is_finite() && t >= trim_end {
+                    if m.clip.loop_play && trim_end > trim_start + 1e-3 {
+                        t = trim_start + ((t - trim_start) % (trim_end - trim_start));
+                    } else {
+                        break;
+                    }
+                }
+                if t < trim_start {
+                    continue;
+                }
+                let gain = params.gain(t, dur);
+                if gain <= 0.0 {
+                    continue;
+                }
+                let x = t * pcm.rate as f64;
+                let k = x as usize;
+                if k >= n_src {
+                    continue;
+                }
+                let frac = (x - k as f64) as f32;
+                for c in 0..2 {
+                    let sc = if src_ch == 1 { 0 } else { c.min(src_ch - 1) };
+                    let a = pcm.at(k, sc);
+                    let b = if k + 1 < n_src { pcm.at(k + 1, sc) } else { a };
+                    out[f * 2 + c] += (a + (b - a) * frac) * gain;
+                }
+            }
+        }
+        for s in &mut out {
+            *s = s.clamp(-1.0, 1.0);
+        }
+        out
+    }
+}
+
+fn find_clip(pres: &Presentation, slide_idx: usize, id: ShapeId) -> Option<MediaClip> {
+    let slide = pres.slides.get(slide_idx)?;
+    let shape = slide.shape(id)?;
+    match &shape.kind {
+        ShapeKind::Media(clip) => Some(clip.clone()),
+        _ => None,
+    }
+}

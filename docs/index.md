@@ -28,6 +28,9 @@ how its pieces fit together. Product behaviour is not repeated here:
 | Work on OMT or NDI                  | [subsystems/network-output.md](subsystems/network-output.md)         |
 | Work on web decks                   | [subsystems/web-decks.md](subsystems/web-decks.md)                   |
 | Work on native PowerPoint playback  | [subsystems/native-slideshow.md](subsystems/native-slideshow.md)     |
+| Read PPT player requirements (planned) | [ppt-player/requirements.md](ppt-player/requirements.md)          |
+| Understand how PPT player works (planned) | [ppt-player/how-it-works.md](ppt-player/how-it-works.md)       |
+| Read the DeckCraft go/no-go decision | [ppt-player/decision.md](ppt-player/decision.md)                    |
 | Work on imports and the library     | [subsystems/import-and-library.md](subsystems/import-and-library.md) |
 | Work on sound                       | [subsystems/audio.md](subsystems/audio.md)                           |
 | Work on the operator console        | [subsystems/operator-ui.md](subsystems/operator-ui.md)               |

@@ -1,0 +1,500 @@
+//! Pre-show inspection: unsupported items (from both the DeckCraft model and raw PPTX XML),
+//! 3D fallback animation stripping, and deck summary reporting.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use deckcraft_fonts::FontDb;
+use deckcraft_model::{Presentation, Shape, ShapeKind};
+use serde::Serialize;
+
+use crate::model3d::{GpuInfo, Model3dHost, Model3dIssue};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UnsupportedItem {
+    /// 1-based slide number (0 for deck-level warnings).
+    pub slide: usize,
+    pub kind: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FontUsage {
+    pub requested: String,
+    pub installed: bool,
+    pub embedded: bool,
+    pub resolved_family: String,
+    pub resolved_style: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SlideSummary {
+    pub slide: usize,
+    pub hidden: bool,
+    /// Number of manual click steps (auto-start animations excluded).
+    pub steps: usize,
+    pub transition: Option<String>,
+    pub has_3d: bool,
+    pub kinds: BTreeMap<String, usize>,
+    pub animations: Vec<String>,
+    pub media_codecs: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DeckReport {
+    pub slide_count: usize,
+    pub width_pt: u32,
+    pub height_pt: u32,
+    pub gpu: Option<GpuInfo>,
+    pub kinds_found: BTreeMap<String, usize>,
+    pub slides: Vec<SlideSummary>,
+    pub fonts: Vec<FontUsage>,
+    pub unsupported: Vec<UnsupportedItem>,
+    pub lost_slides: Vec<String>,
+    pub import_warnings: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct RawPptxScan {
+    /// 0-based slide index -> shape IDs that came from an `am3d:model3d` fallback or `embedAnim`.
+    pub model3d_shape_ids: HashMap<usize, HashSet<u32>>,
+    /// Raw XML unsupported notices: (1-based slide, kind, detail).
+    pub xml_unsupported: Vec<UnsupportedItem>,
+}
+
+pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
+    let mut scan = RawPptxScan::default();
+    let limits = craft_opc::Limits::new(20_000, 128 << 20, 512 << 20);
+    let Ok(mut pkg) = craft_opc::LazyPackage::open(bytes, &limits) else {
+        return scan;
+    };
+    let root_rels = pkg.rels("").unwrap_or_default();
+    let pres_path = root_rels
+        .first("officeDocument")
+        .map(|r| r.target.clone())
+        .unwrap_or_else(|| "ppt/presentation.xml".into());
+    let Ok(Some(pres_bytes)) = pkg.read_limited(&pres_path, 16 << 20) else {
+        return scan;
+    };
+    let Ok(pres_doc) = deckcraft_pptx::parse_xml(&pres_bytes) else {
+        return scan;
+    };
+    let pres_rels = pkg.rels(&pres_path).unwrap_or_default();
+    let Some(list) = pres_doc.root.child("sldIdLst") else {
+        return scan;
+    };
+
+    for (idx, sld_id) in list.children_named("sldId").enumerate() {
+        let slide_num = idx + 1;
+        let Some(rid) = sld_id.attr("r:id").or_else(|| sld_id.attr("id")) else { continue };
+        let Some(target) = pres_rels.target(rid).map(str::to_string) else { continue };
+        let Ok(Some(slide_bytes)) = pkg.read_limited(&target, 16 << 20) else { continue };
+        let Ok(slide_doc) = deckcraft_pptx::parse_xml(&slide_bytes) else { continue };
+
+        let root = &slide_doc.root;
+        let mut shape_ids = HashSet::new();
+        collect_am3d_shape_ids(root, &mut shape_ids, 0);
+        collect_embedded_anim_targets(root, &mut shape_ids, 0);
+
+        if has_tag_recursive(root, "model3d", 0) {
+            let has_fallback = has_tag_recursive(root, "Fallback", 0);
+            let note = if has_fallback {
+                "PowerPoint am3d:model3d fell back to static raster image"
+            } else {
+                "PowerPoint am3d:model3d has no fallback image"
+            };
+            scan.xml_unsupported.push(UnsupportedItem {
+                slide: slide_num,
+                kind: "model3d".into(),
+                detail: note.into(),
+            });
+        }
+        if has_tag_recursive(root, "embedAnim", 0) {
+            scan.xml_unsupported.push(UnsupportedItem {
+                slide: slide_num,
+                kind: "model3d_animation".into(),
+                detail: "3D embedded animation (a3danim:embedAnim) is not supported".into(),
+            });
+        }
+        if !shape_ids.is_empty() {
+            scan.model3d_shape_ids.insert(idx, shape_ids);
+        }
+    }
+
+    scan
+}
+
+/// Removes bogus 2D fallback animations (such as `Emphasis:pulse` from `presetID="100"`) that
+/// `craft-pptx` attaches to the static fallback picture of a 3D model, so the still picture stays
+/// still until real 3D playback is added.
+pub fn strip_model3d_fallback_animations(pres: &mut Presentation, scan: &RawPptxScan) {
+    for (idx, slide_arc) in pres.slides.iter_mut().enumerate() {
+        let mut ids = scan.model3d_shape_ids.get(&idx).cloned().unwrap_or_default();
+        deckcraft_model::walk(&slide_arc.shapes, &mut |s, _| {
+            if matches!(s.kind, ShapeKind::Model3d { .. }) {
+                ids.insert(s.id.0);
+            }
+        });
+        if ids.is_empty() {
+            continue;
+        }
+        let has_bogus = slide_arc
+            .animations
+            .iter()
+            .any(|a| ids.contains(&a.shape.0) && (a.preset_id == Some(100) || a.effect == "pulse"));
+        if has_bogus {
+            let slide = std::sync::Arc::make_mut(slide_arc);
+            slide
+                .animations
+                .retain(|a| !(ids.contains(&a.shape.0) && (a.preset_id == Some(100) || a.effect == "pulse")));
+        }
+    }
+}
+
+pub fn find_unsupported(
+    pres: &Presentation,
+    scan: &RawPptxScan,
+    models: &Model3dHost,
+    model_issues: &[Model3dIssue],
+    lost_slides: &[String],
+    import_warnings: &[String],
+) -> Vec<UnsupportedItem> {
+    let mut out = Vec::new();
+
+    for lost in lost_slides {
+        out.push(UnsupportedItem {
+            slide: 0,
+            kind: "lost_slide".into(),
+            detail: lost.clone(),
+        });
+    }
+    for warn in import_warnings {
+        out.push(UnsupportedItem {
+            slide: 0,
+            kind: "import_warning".into(),
+            detail: warn.clone(),
+        });
+    }
+
+    let mut reported_model_slides = BTreeSet::new();
+    for issue in model_issues {
+        reported_model_slides.insert(issue.slide);
+        out.push(UnsupportedItem {
+            slide: issue.slide,
+            kind: issue.kind.clone(),
+            detail: issue.detail.clone(),
+        });
+    }
+
+    let mut handled_3d_slides = BTreeSet::new();
+    for (idx, ids) in &scan.model3d_shape_ids {
+        if ids.iter().any(|&id| models.has_model(*idx, deckcraft_model::ShapeId(id))) {
+            handled_3d_slides.insert(*idx + 1);
+        }
+    }
+
+    let mut model3d_slides = BTreeSet::new();
+    for (idx, slide) in pres.slides.iter().enumerate() {
+        let slide_num = idx + 1;
+        deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
+            match &shape.kind {
+                ShapeKind::Model3d { poster, .. } => {
+                    if models.has_model(idx, shape.id) || reported_model_slides.contains(&slide_num) {
+                        return;
+                    }
+                    model3d_slides.insert(slide_num);
+                    let fallback = if poster.is_some() {
+                        "shows fallback picture only"
+                    } else {
+                        "no fallback picture"
+                    };
+                    out.push(UnsupportedItem {
+                        slide: slide_num,
+                        kind: "model3d".into(),
+                        detail: format!("3D model '{}' ({fallback})", shape.name),
+                    });
+                }
+                ShapeKind::Opaque { label, preview, .. } => {
+                    let fallback = if preview.is_some() { "preview picture only" } else { "not drawn" };
+                    out.push(UnsupportedItem {
+                        slide: slide_num,
+                        kind: "opaque_object".into(),
+                        detail: format!("unmodeled object '{}' ({label}, {fallback})", shape.name),
+                    });
+                }
+                ShapeKind::Media(clip) => {
+                    if let Some(item) = pres.media(clip.media) {
+                        if let Some(link) = &item.link {
+                            out.push(UnsupportedItem {
+                                slide: slide_num,
+                                kind: "external_media".into(),
+                                detail: format!("linked media not embedded ({link})"),
+                            });
+                        } else if !item.data.is_empty() {
+                            let container = deckcraft_media::Container::sniff(&item.data);
+                            if matches!(
+                                container,
+                                deckcraft_media::Container::Asf | deckcraft_media::Container::Unknown
+                            ) {
+                                out.push(UnsupportedItem {
+                                    slide: slide_num,
+                                    kind: "unsupported_media".into(),
+                                    detail: format!(
+                                        "media '{}' has unsupported container {}",
+                                        item.name,
+                                        container.name()
+                                    ),
+                                });
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        });
+    }
+
+    for item in &scan.xml_unsupported {
+        if (item.kind == "model3d" || item.kind == "model3d_animation")
+            && (handled_3d_slides.contains(&item.slide)
+                || reported_model_slides.contains(&item.slide)
+                || model3d_slides.contains(&item.slide))
+        {
+            continue;
+        }
+        out.push(item.clone());
+    }
+
+    for font in collect_font_usage(pres) {
+        if !font.installed && !font.embedded {
+            out.push(UnsupportedItem {
+                slide: 0,
+                kind: "missing_font".into(),
+                detail: format!(
+                    "'{}' is not installed or embedded (substitutes '{}')",
+                    font.requested, font.resolved_family
+                ),
+            });
+        }
+    }
+
+    out
+}
+
+pub fn build_report(
+    pres: &Presentation,
+    models: &Model3dHost,
+    unsupported: &[UnsupportedItem],
+    lost_slides: &[String],
+    import_warnings: &[String],
+) -> DeckReport {
+    let mut kinds_found: BTreeMap<String, usize> = BTreeMap::new();
+    let mut slides = Vec::with_capacity(pres.slides.len());
+
+    for (idx, slide) in pres.slides.iter().enumerate() {
+        let mut slide_kinds: BTreeMap<String, usize> = BTreeMap::new();
+        let mut media_codecs = Vec::new();
+        let mut has_3d = false;
+        deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
+            if models.has_model(idx, shape.id) {
+                has_3d = true;
+            }
+            let kind = shape.kind_name().to_string();
+            *slide_kinds.entry(kind.clone()).or_insert(0) += 1;
+            *kinds_found.entry(kind).or_insert(0) += 1;
+            if let ShapeKind::Media(clip) = &shape.kind
+                && let Some(item) = pres.media(clip.media)
+                && let Ok(info) = deckcraft_media::probe(&item.data)
+            {
+                let mut desc = format!("{} ({:.2}s)", info.container, info.duration());
+                if let Some(v) = &info.video {
+                    desc.push_str(&format!(" video={} {}x{}", v.codec, v.width, v.height));
+                }
+                if let Some(a) = &info.audio {
+                    desc.push_str(&format!(
+                        " audio={} {}Hz {}ch",
+                        a.codec, a.sample_rate, a.channels
+                    ));
+                }
+                media_codecs.push(desc);
+            }
+        });
+
+        let tl = crate::build_timeline(pres, idx);
+        let click_steps = tl.steps().saturating_sub(usize::from(tl.step_is_auto(0)));
+        let animations = slide
+            .animations
+            .iter()
+            .map(|a| {
+                let trig = a
+                    .trigger
+                    .map(|t| format!(" trigger=shape:{}", t.0))
+                    .unwrap_or_default();
+                format!(
+                    "{:?}:{} start={:?} shape={}{}",
+                    a.class, a.effect, a.start, a.shape.0, trig
+                )
+            })
+            .collect();
+
+        slides.push(SlideSummary {
+            slide: idx + 1,
+            hidden: slide.hidden,
+            steps: click_steps,
+            transition: slide.transition.as_ref().map(|t| t.kind.clone()),
+            has_3d,
+            kinds: slide_kinds,
+            animations,
+            media_codecs,
+        });
+    }
+
+    DeckReport {
+        slide_count: pres.slides.len(),
+        width_pt: pres.slide_size.width.round() as u32,
+        height_pt: pres.slide_size.height.round() as u32,
+        gpu: models.gpu_info().cloned(),
+        kinds_found,
+        slides,
+        fonts: collect_font_usage(pres),
+        unsupported: unsupported.to_vec(),
+        lost_slides: lost_slides.to_vec(),
+        import_warnings: import_warnings.to_vec(),
+    }
+}
+
+fn collect_am3d_shape_ids(el: &deckcraft_pptx::XmlEl, out: &mut HashSet<u32>, depth: usize) {
+    if depth > 64 {
+        return;
+    }
+    if el.local() == "AlternateContent" && has_tag_recursive(el, "model3d", 0) {
+        collect_cnvpr_ids(el, out, 0);
+        return;
+    }
+    for child in el.elements() {
+        collect_am3d_shape_ids(child, out, depth + 1);
+    }
+}
+
+fn collect_cnvpr_ids(el: &deckcraft_pptx::XmlEl, out: &mut HashSet<u32>, depth: usize) {
+    if depth > 32 {
+        return;
+    }
+    if el.local() == "cNvPr"
+        && let Some(id) = el.attr("id").and_then(|s| s.parse::<u32>().ok())
+    {
+        out.insert(id);
+    }
+    for child in el.elements() {
+        collect_cnvpr_ids(child, out, depth + 1);
+    }
+}
+
+/// Finds `spTgt/@spid` targeted by a 3D embedded animation (`<p:attrName>embedded*</p:attrName>`).
+fn collect_embedded_anim_targets(el: &deckcraft_pptx::XmlEl, out: &mut HashSet<u32>, depth: usize) {
+    if depth > 64 {
+        return;
+    }
+    if el.local() == "cBhvr" && has_embedded_attr_name(el, 0) {
+        collect_sptgt_ids(el, out, 0);
+        return;
+    }
+    for child in el.elements() {
+        collect_embedded_anim_targets(child, out, depth + 1);
+    }
+}
+
+fn has_embedded_attr_name(el: &deckcraft_pptx::XmlEl, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    if el.local() == "attrName" {
+        return el.to_xml().contains("embedded");
+    }
+    el.elements().any(|c| has_embedded_attr_name(c, depth + 1))
+}
+
+fn collect_sptgt_ids(el: &deckcraft_pptx::XmlEl, out: &mut HashSet<u32>, depth: usize) {
+    if depth > 16 {
+        return;
+    }
+    if el.local() == "spTgt"
+        && let Some(id) = el.attr("spid").and_then(|s| s.parse::<u32>().ok())
+    {
+        out.insert(id);
+    }
+    for child in el.elements() {
+        collect_sptgt_ids(child, out, depth + 1);
+    }
+}
+
+fn has_tag_recursive(el: &deckcraft_pptx::XmlEl, local_name: &str, depth: usize) -> bool {
+    if depth > 64 {
+        return false;
+    }
+    if el.local() == local_name {
+        return true;
+    }
+    el.elements().any(|child| has_tag_recursive(child, local_name, depth + 1))
+}
+
+fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
+    let mut families = BTreeSet::new();
+    for master in &pres.masters {
+        push_font(&mut families, &master.theme.fonts.major.latin);
+        push_font(&mut families, &master.theme.fonts.minor.latin);
+        collect_shapes_fonts(&master.shapes, &mut families);
+        for layout in &master.layouts {
+            collect_shapes_fonts(&layout.shapes, &mut families);
+        }
+    }
+    for slide in &pres.slides {
+        collect_shapes_fonts(&slide.shapes, &mut families);
+    }
+
+    let embedded_set: BTreeSet<String> = pres
+        .embedded_fonts
+        .iter()
+        .map(|f| f.typeface.to_ascii_lowercase())
+        .collect();
+    let db = FontDb::global();
+
+    families
+        .into_iter()
+        .map(|requested| {
+            let embedded = embedded_set.contains(&requested.to_ascii_lowercase());
+            let installed = db.has_family(&requested);
+            let face = db.document_face(&requested, "Regular");
+            FontUsage {
+                requested,
+                installed,
+                embedded,
+                resolved_family: face.family.clone(),
+                resolved_style: face.style.clone(),
+            }
+        })
+        .collect()
+}
+
+fn push_font(set: &mut BTreeSet<String>, name: &str) {
+    let trimmed = name.trim();
+    if !trimmed.is_empty() && !trimmed.starts_with('+') {
+        set.insert(trimmed.to_string());
+    }
+}
+
+fn collect_shapes_fonts(shapes: &[Shape], out: &mut BTreeSet<String>) {
+    deckcraft_model::walk(shapes, &mut |s, _| {
+        if let Some(body) = &s.text {
+            for p in &body.paragraphs {
+                if let Some(f) = &p.def_props.font {
+                    push_font(out, f);
+                }
+                for r in &p.runs {
+                    if let Some(f) = &r.props.font {
+                        push_font(out, f);
+                    }
+                }
+            }
+        }
+    });
+}

@@ -8,7 +8,7 @@ sibling `*.test.ts`; tests are not listed one by one.
 | Path         | What it is                                                                                                                                                                                |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`       | The application (main, preload, renderer, shared)                                                                                                                                         |
-| `native/`    | Native helpers: `ppt-bridge` (C#), `web-bridge` (C#), `key-bridge` (C#), `web-bridge-linux` (Node + Python), `lo-bridge` (Python), `mac-ppt-bridge` (Swift), `clicker-spike` (experiment) |
+| `native/`    | Native helpers: `ppt-bridge` (C#), `web-bridge` (C#), `key-bridge` (C#), `web-bridge-linux` (Node + Python), `lo-bridge` (Python), `mac-ppt-bridge` (Swift), `ppt-player` (Rust prototype), `clicker-spike` (experiment) |
 | `e2e/`       | Playwright scripts that drive the built Electron app                                                                                                                                      |
 | `scripts/`   | Build, release and helper scripts (`release.mjs`, `check-features.mjs`, `build-*.sh`, `export-pptx.ps1`, …)                                                                               |
 | `resources/` | Icons, brand files, OMT license/README folders (`resources/omt/win`, `linux`)                                                                                                             |
@@ -243,6 +243,7 @@ in [PRODUCT.md](../PRODUCT.md)); it is not on `main`.
 | `key-bridge`       | C# net48     | Windows        | Keyboard hook for the background clicker                          |
 | `lo-bridge`        | Python 3     | Linux          | Drives LibreOffice Impress and PowerPoint import                  |
 | `mac-ppt-bridge`   | Swift        | macOS 13+      | Drives PowerPoint for Mac, ScreenCaptureKit sound                 |
+| `ppt-player`       | Rust         | Cross-platform | Planned built-in `.pptx` player prototype (DeckCraft crates)      |
 
 Every folder above except `web-bridge-linux` has its own README with build steps and protocol.
 
