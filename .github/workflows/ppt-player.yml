@@ -69,23 +69,24 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
-          cargo metadata --format-version 1 --manifest-path native/ppt-player/Cargo.toml | python3 -c '
+          cargo metadata --format-version 1 --manifest-path native/ppt-player/Cargo.toml | python3 - <<'PY'
           import sys, json
           from collections import defaultdict
           meta = json.load(sys.stdin)
           by_lic = defaultdict(list)
           for p in meta["packages"]:
               lic = p.get("license") or "(none / file)"
-              by_lic[lic].append(f"{p[\"name\"]} {p[\"version\"]}")
+              by_lic[lic].append(f'{p["name"]} {p["version"]}')
+          permissive = ("MIT", "Apache-2.0", "BSD", "ISC", "Zlib", "Unicode-3.0", "BSL-1.0", "CC0-1.0", "Unlicense", "0BSD")
           for lic, pkgs in sorted(by_lic.items()):
               print(f"{lic}: {len(pkgs)} crates")
-              if not any(tok in lic for tok in ("MIT", "Apache-2.0", "BSD", "ISC", "Zlib", "Unicode-3.0", "BSL-1.0", "CC0-1.0", "Unlicense")):
+              if not any(tok in lic for tok in permissive):
                   for pkg in pkgs:
                       print(f"  NON-PERMISSIVE: {pkg}")
-              elif "MPL" in lic or "LGPL" in lic or "GPL" in lic or "CDLA" in lic:
+              elif any(tok in lic for tok in ("MPL", "LGPL", "GPL", "CDLA")):
                   for pkg in pkgs:
                       print(f"  NOTICE: {pkg}")
-          '
+          PY
 
       - name: Upload probe artifact
         uses: actions/upload-artifact@v4
