@@ -100,3 +100,49 @@ jobs:
         with:
           name: compare-${{ matrix.tool }}
           path: compare-out
+
+  # A data folder filled by a real old Electron release, copied by the release build of Tauri.
+  move:
+    needs: build
+    name: move ${{ matrix.version }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [0.5.1, 0.6.1]
+    env:
+      BRIDGECAST_TAURI_BIN: ${{ github.workspace }}\target-release\release\bridgecast-tauri.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ matrix.version }}
+          path: old-app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: apps
+          path: .
+      - run: npm ci
+      - name: Build the old app
+        working-directory: old-app
+        run: |
+          npm ci
+          npm run build
+      - name: A disk too small for the copy
+        run: |
+          "create vdisk file=$env:RUNNER_TEMP\small.vhdx maximum=64 type=expandable", 'attach vdisk',
+            'create partition primary', 'format fs=ntfs quick', 'assign letter=V' |
+            Set-Content -Encoding ascii disk.txt
+          diskpart /s disk.txt
+      - run: node e2e/compare-move.mjs --self-check
+      - run: node e2e/compare-move.mjs --old=old-app --small=V:\ --out=compare-out
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: compare-move-${{ matrix.version }}
+          path: compare-out
