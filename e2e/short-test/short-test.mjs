@@ -347,7 +347,9 @@ async function takeWeb(win, eventId, url, name) {
 // ---------- point 3 and 4: the second display, a web page, YouTube
 
 async function display(monitors) {
-  const second = monitors.find((m) => !m.primary) ?? (dry ? monitors[0] : null)
+  // GitHub has one screen, and the app refuses its main screen as output: the dry run uses a
+  // pretend display beside it and reads the output page instead of the screen.
+  const second = dry ? { primary: false } : monitors.find((m) => !m.primary)
   const why = !normalStart ? 'the run was asked without normal starts' : 'no second display'
   if (!normalStart || !second) {
     for (const what of ['output fills the second display', 'web page with sound and YouTube']) {
@@ -380,10 +382,15 @@ async function display(monitors) {
 
 async function displayOn(backend, app, win, { second, pages, magenta, pictures, check }) {
   let shots = 0
-  /** The pixels of the second display, as the screen shows them. */
+  /** The pixels of the second display, as the screen shows them (dry: of the output page). */
   const screen = async (name) => {
     const file = path.join(pictures, `${backend}-${++shots}-${name}.png`)
-    await probe.ask('shot', { x: second.x, y: second.y, w: second.w, h: second.h, file })
+    if (dry) {
+      const shot = await app.sampleWindowPixels(HDMI, [[1, 1]], 2, 2, { savePng: true })
+      fs.writeFileSync(file, shot.png)
+    } else {
+      await probe.ask('shot', { x: second.x, y: second.y, w: second.w, h: second.h, file })
+    }
     return decodePng(fs.readFileSync(file))
   }
   const share = (img, test) => {
@@ -400,12 +407,23 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
   const { event, decks } = await newEventWith(win, [fixture('sample.pdf')])
   await win.evaluate(([e, p]) => window.api.setKv(e, p), [event.id, magenta])
   await patchAudio(win, { masterVolume: 40, muted: false })
-  const displays = await win.evaluate(() => window.api.listDisplays())
-  const target = displays.find((d) => !d.primary) ?? displays[0]
+  let targetId
+  if (dry) {
+    const { x, y, width } = (await app.getDisplays()).primaryDisplay.bounds
+    await showOnOutput(app, win)
+    Object.assign(second, { x: x + width, y, w: 1920, h: 1080, scale: 100 })
+    targetId = 515151
+    // So that the screen capture itself runs at least once on GitHub.
+    const [main] = await probe.ask('monitors')
+    await probe.ask('shot', { ...main, file: path.join(pictures, `${backend}-main-screen.png`) })
+  } else {
+    const displays = await win.evaluate(() => window.api.listDisplays())
+    targetId = displays.find((d) => !d.primary).id
+  }
   const enable = (enabled) =>
     win.evaluate(
       ([on, id]) => window.api.setHdmi({ enabled: on, displayId: id }),
-      [enabled, target.id]
+      [enabled, targetId]
     )
   const showing = () =>
     until(
@@ -938,5 +956,9 @@ async function main() {
 }
 
 const code = await main()
-console.log(`\n${minutes().toFixed(1)} minutes. Report: ${path.join(out, 'result.md')}`)
+console.log(
+  flag('check')
+    ? '\nNothing was started.'
+    : `\n${minutes().toFixed(1)} minutes. Report: ${path.join(out, 'result.md')}`
+)
 process.exit(code)
