@@ -33,7 +33,9 @@ All renders, sound slices and raw reports stay outside the repo.
 | 2 | 180 s MP4 (click-start) | 27.5 | 1.3 | 10.5 | 27.5 | 3 | 0 | 68% / 5.6% |
 | 3 | 3D model, 58 k vertices, live | 22.4 | 5.0 | 5.5 | 22.4 | 1 | 0 | 28% / 2.4% |
 
-- Peak memory `544 MB` resident, `75 MB` graphics memory for the model and its targets.
+- The table is one run. Over three runs of one day, slide 3's median was `4.4-6.1 ms` and its p95
+  `4.9-7.0 ms`; slide 2 had `0-4` frames over `33.3 ms`. The PC was in use.
+- Peak memory `498-544 MB` resident, `75 MB` graphics memory for the model and its targets.
 - The model is prepared in the background in about `240 ms`; the still picture shows until then.
 - Slide 1's first frame is the cold open: the size is unknown before it and Ion's master shadow
   renders on one thread.
