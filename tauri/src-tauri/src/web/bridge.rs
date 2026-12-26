@@ -7,23 +7,28 @@
 //! the app (the helper owns its environment).
 
 use super::engine::{EventSink, HELPER_STOPPED, NavState, OpenOptions, Opened, PageEngine, PageEvent};
-use crate::ppt::{HelperCallbacks, JsonLineHelper};
+use crate::helper::{self, HelperOwner, HelperTexts};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub const HELPER_START_FAILED: &str =
     "The web page helper could not start. Reinstall Bridgecast. Showing the last snapshot.";
+static TEXTS: HelperTexts = HelperTexts {
+    name: "web-bridge",
+    not_found: "web helper not found",
+    start_failed: HELPER_START_FAILED,
+    stopped: HELPER_STOPPED,
+    refused: "The web page helper refused the command.",
+};
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 const MOVE_TIMEOUT: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(3);
 /// A page snapshot is a PNG of the whole canvas; it can take a moment.
 const SNAPSHOT_TIMEOUT: Duration = Duration::from_secs(15);
-const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 
 pub struct BridgeOptions {
     pub exe: PathBuf,
@@ -37,40 +42,11 @@ pub fn find_exe() -> Option<PathBuf> {
     crate::ppt::find_helper_exe("web-bridge", "web-bridge.exe")
 }
 
-struct Live {
-    helper: OnceLock<JsonLineHelper>,
-    stopping: AtomicBool,
-    exited: AtomicBool,
-    /// The helper wrote something: a later exit is not a failed start.
-    heard: AtomicBool,
-}
-
-impl Live {
-    fn request(&self, cmd: &str, body: Value, timeout: Duration) -> Result<Value, String> {
-        if self.exited.load(Ordering::SeqCst) {
-            return Err(HELPER_STOPPED.into());
-        }
-        let helper = self.helper.get().ok_or("The web page helper is not running.")?;
-        let reply = helper.request(cmd, body, timeout)?;
-        self.heard.store(true, Ordering::SeqCst);
-        if reply.get("ok").and_then(Value::as_bool) == Some(true) {
-            return Ok(reply);
-        }
-        Err(reply
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("The web page helper refused the command.")
-            .to_string())
-    }
-}
+type Live = helper::Live<()>;
 
 struct Inner {
-    opts: BridgeOptions,
+    helper: Arc<HelperOwner<()>>,
     sink: Mutex<Option<EventSink>>,
-    live: Mutex<Option<Arc<Live>>>,
-    /// Held from the check for a running helper until the new one is in `live`.
-    starting: Mutex<()>,
-    start_error: Mutex<Option<String>>,
     /// Zoom per open deck, so a `nav` event carries the zoom the page is drawn at.
     zooms: Mutex<HashMap<String, f64>>,
     opened: Mutex<HashMap<String, Opened>>,
@@ -84,11 +60,8 @@ impl BridgeEngine {
     pub fn new(opts: BridgeOptions) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(Inner {
-                opts,
+                helper: HelperOwner::new(&TEXTS, opts.exe, opts.args, opts.on_start_failure),
                 sink: Mutex::new(None),
-                live: Mutex::new(None),
-                starting: Mutex::new(()),
-                start_error: Mutex::new(None),
                 zooms: Mutex::new(HashMap::new()),
                 opened: Mutex::new(HashMap::new()),
             }),
@@ -97,22 +70,21 @@ impl BridgeEngine {
 
     /// The start failure the operator sees, until a later open works.
     pub fn helper_error(&self) -> Option<String> {
-        self.inner.start_error.lock().ok().and_then(|e| e.clone())
+        self.inner.helper.error()
     }
 
     fn live(&self) -> Result<Arc<Live>, String> {
         self.inner
-            .live_now()
+            .helper
+            .live()
             .ok_or_else(|| HELPER_STOPPED.to_string())
     }
 
     /// Not waited for: a stuck page must not hold the operator's click, key or Stop.
     fn post(&self, cmd: &str, deck_id: &str, mut args: Value) {
         args["deckId"] = json!(deck_id);
-        if let Ok(live) = self.live()
-            && let Some(helper) = live.helper.get()
-        {
-            let _ = helper.post(cmd, args);
+        if let Ok(live) = self.live() {
+            live.post(cmd, args);
         }
     }
 
@@ -123,14 +95,6 @@ impl BridgeEngine {
 }
 
 impl Inner {
-    fn live_now(&self) -> Option<Arc<Live>> {
-        self.live
-            .lock()
-            .ok()
-            .and_then(|l| l.clone())
-            .filter(|l| !l.exited.load(Ordering::SeqCst))
-    }
-
     fn emit(&self, ev: PageEvent) {
         let sink = self.sink.lock().ok().and_then(|s| s.clone());
         if let Some(s) = sink {
@@ -138,108 +102,40 @@ impl Inner {
         }
     }
 
-    fn fail_start(&self, reason: &str) -> String {
-        eprintln!("[web-bridge] start failed: {reason}");
-        if let Ok(mut e) = self.start_error.lock() {
-            *e = Some(HELPER_START_FAILED.into());
-        }
-        (self.opts.on_start_failure)(HELPER_START_FAILED);
-        HELPER_START_FAILED.into()
-    }
-
-    /// The running helper, started when there is none. Decks that open at once share one start.
     fn start(self: &Arc<Self>) -> Result<Arc<Live>, String> {
-        let started = {
-            let _starting = self.starting.lock();
-            self.start_helper()
-        };
-        // Told without the lock: the app takes its state for this, and may hold it while it opens.
-        started.map_err(|reason| self.fail_start(&reason))
-    }
-
-    /// Only under `starting`; an error is the reason for the log.
-    fn start_helper(self: &Arc<Self>) -> Result<Arc<Live>, String> {
-        if let Some(l) = self.live_now() {
-            return Ok(l);
-        }
-        let exe = &self.opts.exe;
-        if !exe.exists() {
-            return Err(format!("web helper not found at {}", exe.display()));
-        }
-        let live = Arc::new(Live {
-            helper: OnceLock::new(),
-            stopping: AtomicBool::new(false),
-            exited: AtomicBool::new(false),
-            heard: AtomicBool::new(false),
-        });
-        let on_event = {
-            let (me, live) = (Arc::downgrade(self), Arc::clone(&live));
-            move |ev: Value| {
-                live.heard.store(true, Ordering::SeqCst);
-                if let Some(me) = Weak::upgrade(&me) {
-                    me.on_bridge_event(&live, &ev);
+        let (on_event, on_gone) = (Arc::downgrade(self), Arc::downgrade(self));
+        self.helper.start(
+            move |_, ev| {
+                if let Some(me) = on_event.upgrade() {
+                    me.on_bridge_event(ev);
                 }
-            }
-        };
-        let on_exit = {
-            let (me, live) = (Arc::downgrade(self), Arc::clone(&live));
-            move || {
-                if let Some(me) = Weak::upgrade(&me) {
-                    let start_failure =
-                        !live.heard.load(Ordering::SeqCst) && !live.stopping.load(Ordering::SeqCst);
-                    me.gone(&live, start_failure);
-                }
-            }
-        };
-        let args: Vec<&str> = self.opts.args.iter().map(String::as_str).collect();
-        let helper = JsonLineHelper::spawn(
-            exe,
-            &args,
-            HelperCallbacks {
-                on_event: Box::new(on_event),
-                on_exit: Box::new(on_exit),
             },
-        )?;
-        let _ = live.helper.set(helper);
-        if let Ok(mut l) = self.live.lock() {
-            *l = Some(Arc::clone(&live));
-        }
-        Ok(live)
+            move |_, crashed| {
+                if let Some(me) = on_gone.upgrade() {
+                    me.forget_pages();
+                    if crashed {
+                        me.emit(PageEvent::Exited);
+                    }
+                }
+            },
+        )
     }
 
-    /// The helper process ended.
-    fn gone(&self, live: &Arc<Live>, start_failure: bool) {
-        if live.exited.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        if let Ok(mut l) = self.live.lock()
-            && l.as_ref().is_some_and(|c| Arc::ptr_eq(c, live))
-        {
-            *l = None;
-        }
+    fn forget_pages(&self) {
         if let Ok(mut z) = self.zooms.lock() {
             z.clear();
         }
         if let Ok(mut o) = self.opened.lock() {
             o.clear();
         }
-        if start_failure {
-            self.fail_start("the helper ended before it answered");
-            return;
-        }
-        if !live.stopping.load(Ordering::SeqCst) {
-            eprintln!("[web-bridge] helper exited");
-            self.emit(PageEvent::Exited);
-        }
     }
 
-    fn on_bridge_event(&self, live: &Arc<Live>, ev: &Value) {
+    fn on_bridge_event(&self, ev: &Value) {
         let deck = ev
             .get("deckId")
             .and_then(Value::as_str)
             .map(ToString::to_string);
         match ev.get("event").and_then(Value::as_str) {
-            Some("exited") => self.gone(live, false),
             Some("nav") => {
                 if let Some(s) = self.nav_state(ev) {
                     self.emit(PageEvent::Nav(s));
@@ -312,7 +208,7 @@ impl PageEngine for BridgeEngine {
     }
 
     fn running(&self) -> bool {
-        self.inner.live_now().is_some()
+        self.inner.helper.live().is_some()
     }
 
     fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
@@ -351,9 +247,7 @@ impl PageEngine for BridgeEngine {
                 .and_then(Value::as_str)
                 .map(ToString::to_string),
         };
-        if let Ok(mut e) = self.inner.start_error.lock() {
-            *e = None;
-        }
+        self.inner.helper.clear_error();
         if let Ok(mut z) = self.inner.zooms.lock() {
             z.insert(deck_id.to_string(), o.zoom);
         }
@@ -440,7 +334,7 @@ impl PageEngine for BridgeEngine {
 
     fn ping(&self) -> Result<(), String> {
         // Nothing runs: nothing can hang.
-        let Some(live) = self.inner.live_now() else {
+        let Some(live) = self.inner.helper.live() else {
             return Ok(());
         };
         live.request("ping", json!({}), PING_TIMEOUT).map(|_| ())
@@ -449,22 +343,11 @@ impl PageEngine for BridgeEngine {
     /// Ends the helper: closing stdin makes it close its WebView2 windows and browser processes.
     /// After the wait only the helper process is killed.
     fn shutdown(&self) {
-        let live = self.inner.live.lock().ok().and_then(|mut l| l.take());
-        if let Ok(mut z) = self.inner.zooms.lock() {
-            z.clear();
+        let live = self.inner.helper.take();
+        self.inner.forget_pages();
+        if let Some(live) = live {
+            live.stop();
         }
-        if let Ok(mut o) = self.inner.opened.lock() {
-            o.clear();
-        }
-        let Some(live) = live else { return };
-        if live.exited.load(Ordering::SeqCst) {
-            return;
-        }
-        live.stopping.store(true, Ordering::SeqCst);
-        if let Some(h) = live.helper.get() {
-            h.shutdown_within(SHUTDOWN_WAIT);
-        }
-        live.exited.store(true, Ordering::SeqCst);
     }
 
     fn window_id(&self, deck_id: &str) -> Option<String> {
@@ -488,10 +371,8 @@ impl PageEngine for BridgeEngine {
     }
 
     fn kill(&self) {
-        if let Some(live) = self.inner.live_now()
-            && let Some(h) = live.helper.get()
-        {
-            h.kill_now();
+        if let Some(live) = self.inner.helper.live() {
+            live.kill();
         }
     }
 

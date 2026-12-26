@@ -9,6 +9,7 @@ pub mod data_safety;
 #[cfg(windows)]
 mod file_paths;
 mod hdmi;
+mod helper;
 mod import;
 mod legacy_storage;
 mod library;
