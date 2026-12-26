@@ -4,14 +4,18 @@
 //!
 //! Never modifies or locks Electron's LevelDB: copies the folder to a temporary directory first,
 //! reads the keys for `app://bridgecast` (with `file://` fallback), cleans up the temp copy, and
-//! returns a small `initialization_script` that populates only keys not already present in Tauri's
-//! own WebView2 `localStorage`.
+//! returns a small `initialization_script` that writes them into Tauri's own WebView2
+//! `localStorage` once for each copy.
 
 use rusty_leveldb::{DB, LdbIterator, Options};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use uuid::Uuid;
+
+/// The entry of the imported file that names the copy which wrote it. It is not a setting: it never
+/// goes into the page's storage.
+pub const COPY_ID_KEY: &str = "copy-id";
 
 const RENDERER_KEYS: [&str; 16] = [
     "dock-layouts",
@@ -122,16 +126,16 @@ pub fn read_electron_storage(data_root: &Path) -> BTreeMap<String, String> {
     read_electron_leveldb(&leveldb_dir)
 }
 
-/// Builds a one-time `initialization_script` that copies saved layouts and UI preferences into
-/// WebView2's `localStorage` without overwriting keys Tauri already saved and without writing any
-/// marker file into `data_root`.
+/// Builds an `initialization_script` that writes saved layouts and UI preferences over those in
+/// WebView2's `localStorage`, once for each copy, without writing any marker file into `data_root`.
+/// The page keeps the copy's id, so later changes made in Tauri stay.
 ///
 /// Prefers `<data_root>/tauri-imported-storage.json` (created by `--copy-from-electron`), and
 /// falls back to reading `<data_root>/Local Storage/leveldb` read-only when Tauri is explicitly
 /// pointed at a copy of an Electron folder.
 pub fn migration_init_script(data_root: &Path) -> Option<String> {
     let imported_file = data_root.join(crate::data_safety::IMPORTED_STORAGE_FILE);
-    let entries: BTreeMap<String, String> = if imported_file.is_file() {
+    let mut entries: BTreeMap<String, String> = if imported_file.is_file() {
         fs::read_to_string(&imported_file)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
@@ -139,12 +143,15 @@ pub fn migration_init_script(data_root: &Path) -> Option<String> {
     } else {
         read_electron_storage(data_root)
     };
+    // A file of an earlier build has no id, and that build's script kept `1`.
+    let id = entries.remove(COPY_ID_KEY).unwrap_or_else(|| "1".into());
     if entries.is_empty() {
         return None;
     }
+    let id = serde_json::to_string(&id).ok()?;
     let payload = serde_json::to_string(&entries).ok()?;
     Some(format!(
-        "(function(){{try{{if(localStorage.getItem('__bridgecast_tauri_ls_migrated'))return;var d={payload};for(var k in d){{if(localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}}localStorage.setItem('__bridgecast_tauri_ls_migrated','1');}}catch(_e){{}}}})();"
+        "(function(){{try{{var m='__bridgecast_tauri_ls_migrated',id={id};if(localStorage.getItem(m)===id)return;var d={payload};for(var k in d)localStorage.setItem(k,d[k]);localStorage.setItem(m,id);}}catch(_e){{}}}})();"
     ))
 }
 
@@ -181,6 +188,90 @@ mod tests {
         assert!(!dir.join("tauri-ls-migrated").exists());
         let entries: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(entries.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    const MARKER: &str = "__bridgecast_tauri_ls_migrated";
+
+    type Page = BTreeMap<String, String>;
+
+    fn page(entries: &[(&str, &str)]) -> Page {
+        entries
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    /// Runs the start-up script on a page's storage, as each load of the console does.
+    fn start(data_root: &Path, stored: &mut Page) {
+        let script = migration_init_script(data_root).expect("script generated");
+        let program = format!(
+            "const s=new Map(Object.entries({}));globalThis.localStorage={{getItem:k=>s.has(k)?s.get(k):null,setItem:(k,v)=>s.set(k,String(v))}};{script}process.stdout.write(JSON.stringify(Object.fromEntries(s)))",
+            serde_json::to_string(stored).unwrap()
+        );
+        let out = std::process::Command::new("node")
+            .args(["-e", &program])
+            .output()
+            .expect("node runs");
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        *stored = serde_json::from_slice(&out.stdout).unwrap();
+    }
+
+    fn folder_with_import(text: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("bc-ls-start-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(crate::data_safety::IMPORTED_STORAGE_FILE), text).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_copy_made_after_the_app_was_opened_replaces_what_it_saved() {
+        let root = std::env::temp_dir().join(format!("bc-ls-copy-{}", Uuid::new_v4()));
+        let (src, dst) = (root.join("electron"), root.join("tauri"));
+        let level = src.join("Local Storage").join("leveldb");
+        fs::create_dir_all(&level).unwrap();
+        let mut db = DB::open(&level, Options::default()).unwrap();
+        db.put(b"_app://bridgecast\0\x01dock-working", b"\x01popped out")
+            .unwrap();
+        db.close().unwrap();
+        drop(db);
+        crate::data_safety::copy_from_electron(&src, &dst).expect("copy succeeds");
+        // what the app had saved when it was opened before the copy
+        let mut stored = page(&[("dock-working", "docked"), ("theme", "light")]);
+        start(&dst, &mut stored);
+        assert_eq!(stored["dock-working"], "popped out");
+        assert_eq!(stored["theme"], "light", "a value the old app never saved stays");
+        assert!(!stored.contains_key(COPY_ID_KEY), "the id is not a setting");
+        let id = stored[MARKER].clone();
+        assert!(Uuid::parse_str(&id).is_ok(), "{id}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_layout_changed_after_the_copy_survives_every_restart() {
+        let dir = folder_with_import(r#"{"dock-working":"old","copy-id":"first"}"#);
+        let mut stored = Page::new();
+        start(&dir, &mut stored);
+        assert_eq!(stored, page(&[("dock-working", "old"), (MARKER, "first")]));
+        stored.insert("dock-working".into(), "changed".into());
+        // the same id twice more
+        start(&dir, &mut stored);
+        start(&dir, &mut stored);
+        assert_eq!(stored["dock-working"], "changed");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_without_an_id_leaves_an_already_copied_folder_alone() {
+        let dir = folder_with_import(r#"{"dock-working":"old"}"#);
+        // the earlier build applied it and kept `1`
+        let mut stored = page(&[("dock-working", "changed"), (MARKER, "1")]);
+        start(&dir, &mut stored);
+        assert_eq!(stored["dock-working"], "changed");
+        // copied by the earlier build, not opened yet
+        let mut fresh = Page::new();
+        start(&dir, &mut fresh);
+        assert_eq!(fresh, page(&[("dock-working", "old"), (MARKER, "1")]));
         let _ = fs::remove_dir_all(&dir);
     }
 
