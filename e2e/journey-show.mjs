@@ -19,7 +19,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getBackend, launchApp } from './driver/index.mjs'
+import { getBackend, launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { check, frameTools, grid, isBlack, notBlack, recorderSrc, sleep } from './frames.mjs'
 import { selectOption, waitForOption } from './select.mjs'
@@ -147,9 +147,12 @@ try {
   {
     const pop = await openPopover('omt')
     await pop.getByTestId('omt-switch').click()
-    await win.waitForFunction(() => window.api.getOmtStatus().then((s) => s.state === 'running'), null, {
-      timeout: 15_000
-    })
+    await waitForAnswer(
+      win,
+      () => window.api.getOmtStatus().then((s) => s.state === 'running'),
+      null,
+      { timeout: 15_000 }
+    )
     await win.keyboard.press('Escape')
     check(true, 'journey: OMT sender running')
   }
@@ -427,7 +430,7 @@ try {
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Journey Show' }).waitFor()
   // The tab is selected before the app has answered: wait until the session names the event.
-  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+  await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
   const eventId = (await session()).eventId
   check(!!eventId, 'journey: the event is open')
   await verifyStep('journey: a new event starts at STANDBY', { standby: true, tally: 'STANDBY' })
@@ -524,7 +527,8 @@ try {
   if (ppt.slides.length < 2) {
     nav = pdf
     await win.locator(`.deck[data-deck-id="${pdf.id}"]`).click()
-    await win.waitForFunction(
+    await waitForAnswer(
+      win,
       ([id, i]) =>
         window.api.getSession().then((x) => x.state.shown?.deckId === id && x.state.shown?.index === i),
       [pdf.id, 0]
@@ -877,7 +881,8 @@ try {
 
   // Canvas changes on a live video first (no black frame, no replay), then the matrix.
   await win.locator(`.deck[data-deck-id="${video.id}"]`).click()
-  await win.waitForFunction(
+  await waitForAnswer(
+    win,
     ([id, i]) =>
       window.api.getSession().then((s) => s.state.shown?.deckId === id && s.state.shown?.index === i),
     [video.id, 0]
@@ -898,7 +903,8 @@ try {
       ['image', image]
     ]) {
       await win.locator(`.deck[data-deck-id="${deck.id}"]`).click()
-      await win.waitForFunction(
+      await waitForAnswer(
+        win,
         ([id, i]) =>
           window.api
             .getSession()
@@ -1041,7 +1047,8 @@ try {
           check(st?.status === 'ready', `matrix: ${want} the web page is ready (${st?.status})`)
         }
         await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), webDeck.id)
-        await win.waitForFunction(
+        await waitForAnswer(
+          win,
           (id) =>
             window.api.getSession().then((s) => s.state.shown?.deckId === id && !s.state.webHold),
           webDeck.id

@@ -7,7 +7,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
@@ -96,7 +96,7 @@ try {
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Mixer Event' }).waitFor()
   // The tab is selected before the app has answered: wait until the session names the event.
-  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+  await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
   const deckBtn = (name) =>
     win.locator('.deck:not(.busy):not(.err)', {
       has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })

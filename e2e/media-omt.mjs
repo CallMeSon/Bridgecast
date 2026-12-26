@@ -8,7 +8,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const OMT_TITLE = 'Bridgecast OMT'
@@ -79,6 +79,9 @@ async function scenario(omtOn) {
     await win.fill('[data-testid=new-event-name]', 'Omt Media')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Omt Media' }).waitFor()
+    // The tab is selected before the app has answered, and the opening event then sets the outputs
+    // to its own choice (off): wait until the session names the event.
+    await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
     if (omtOn)
       await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Bridgecast', fps: 30 }))
     await win.evaluate(() =>
