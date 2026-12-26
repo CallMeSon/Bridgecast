@@ -1,0 +1,942 @@
+// The short test on the owner's PC: what GitHub cannot show (real files, real PowerPoint, the real
+// second display), the normal app (Electron) beside the Rust app (Tauri). Run it through run.ps1,
+// which can stop it. Writes result.md after every point, so a stopped run still leaves one.
+import { spawn, spawnSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
+import * as fs from 'node:fs'
+import * as http from 'node:http'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import * as readline from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { launchApp } from '../driver/index.mjs'
+import { decodePng, encodePng, encodeSolidPng } from '../driver/png.mjs'
+import { sleep } from '../frames.mjs'
+import { arg, diffImages, showOnOutput, strayApps, table } from '../compare-lib.mjs'
+import { carried, changedFiles, hashes } from '../compare-move.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(here, '../..')
+const flag = (name) => process.argv.includes(`--${name}`)
+const dry = flag('dry')
+const normalStart = !flag('no-normal-start')
+const out = path.resolve(arg('out') ?? path.dirname(root))
+const work = path.join(out, 'work')
+const media = process.env.BRIDGECAST_TEST_MEDIA ?? 'C:/bridgecast-test-media'
+const fixture = (f) => path.join(root, 'fixtures', f)
+const MEDIA = dry
+  ? { deck: null, pdf: fixture('sample.pdf'), picture: fixture('journey/kv.jpg') }
+  : {
+      deck: path.join(media, 'PPT test.pptx'),
+      pdf: path.join(media, 'PDF test.pdf'),
+      picture: path.join(media, 'KV test.jpg')
+    }
+const YOUTUBE = 'https://www.youtube.com/watch?v=aqz-KE-bpKQ'
+const OLD = path.join(process.env.APPDATA ?? '', 'bridgecast')
+const HDMI = 'Bridgecast HDMI'
+const APPS = ['electron', 'tauri']
+const NAMES = { electron: 'normal', tauri: 'Rust', both: 'both' }
+const LIMIT_MINUTES = 20
+const began = Date.now()
+const startedAt = new Date().toISOString()
+const minutes = () => (Date.now() - began) / 60_000
+
+// ---------- results
+
+const results = []
+const extra = []
+function report(point, app, what, ok, note = '') {
+  results.push({ point, app, what, ok, note })
+  const word = ok === null ? 'NOT TESTED' : ok ? 'pass' : 'FAIL'
+  console.log(`${word} - [${point}] ${NAMES[app]}: ${what}${note ? ` (${note})` : ''}`)
+  writeResult()
+}
+function writeResult() {
+  const rows = results.map((r) => [
+    r.point,
+    NAMES[r.app],
+    r.what,
+    r.ok === null ? 'not tested' : r.ok ? 'pass' : '**FAIL**',
+    r.note.replaceAll('|', '/')
+  ])
+  const failed = results.filter((r) => r.ok === false).length
+  fs.writeFileSync(
+    path.join(out, 'result.md'),
+    [
+      `# Short test, ${startedAt}${dry ? ' (dry run)' : ''}`,
+      `${minutes().toFixed(1)} minutes so far. ${failed} failed, ${results.filter((r) => r.ok === null).length} not tested.`,
+      table(['point', 'app', 'what', 'result', 'note'], rows),
+      ...extra
+    ].join('\n\n') + '\n'
+  )
+}
+
+// ---------- Windows: monitors, windows, screen pixels, speaker level
+
+function startProbe() {
+  const child = spawn(
+    'powershell',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(here, 'probe.ps1')],
+    { stdio: ['pipe', 'pipe', 'inherit'] }
+  )
+  const waiting = []
+  readline.createInterface({ input: child.stdout }).on('line', (line) => waiting.shift()?.(line))
+  child.on('exit', () => waiting.splice(0).forEach((done) => done('{"ok":false,"error":"gone"}')))
+  const ask = (cmd, more = {}) =>
+    new Promise((resolve, reject) => {
+      waiting.push((line) => {
+        const a = JSON.parse(line)
+        if (a.ok) resolve(a.value)
+        else reject(new Error(`probe ${cmd}: ${a.error}`))
+      })
+      child.stdin.write(`${JSON.stringify({ cmd, ...more })}\n`)
+    })
+  return { ask, stop: () => child.stdin.end() }
+}
+let probe
+
+const processNames = () => spawnSync('tasklist', ['/NH'], { encoding: 'utf8' }).stdout.toLowerCase()
+const pptOpen = () => processNames().includes('powerpnt.exe')
+
+// ---------- preflight: opens nothing
+
+async function preflight() {
+  const need = {
+    'normal app build': path.join(root, 'out/main/index.js'),
+    'Rust app build': path.join(root, 'bridgecast-tauri.exe'),
+    'PowerPoint helper': path.join(root, 'native/ppt-bridge/bin/Release/net48/ppt-bridge.exe'),
+    'web page helper': path.join(root, 'native/web-bridge/bin/Release/net48/web-bridge.exe'),
+    Electron: path.join(root, 'node_modules/electron/dist/electron.exe'),
+    'large PDF': MEDIA.pdf,
+    picture: MEDIA.picture,
+    ...(MEDIA.deck && { 'PowerPoint deck': MEDIA.deck }),
+    'deck with animations': fixture('sample-anim.pptx')
+  }
+  const missing = Object.entries(need).filter(([, file]) => !fs.existsSync(file))
+  for (const [what, file] of Object.entries(need)) {
+    const size = fs.existsSync(file) ? `${(fs.statSync(file).size / 1e6).toFixed(1)} MB` : 'MISSING'
+    console.log(`${what}: ${size}  ${file}`)
+  }
+  const monitors = await probe.ask('monitors')
+  for (const m of monitors) {
+    console.log(
+      `display ${m.w}x${m.h} at ${m.x},${m.y}, ${m.scale}%${m.primary ? ', primary' : ''}`
+    )
+  }
+  if (monitors.length < 2)
+    console.log('NOTE: no second display: the output part will not be tested')
+  let version = null
+  for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)']]) {
+    const exe = path.join(base ?? '', 'Microsoft Office/root/Office16/POWERPNT.EXE')
+    if (!fs.existsSync(exe)) continue
+    version = spawnSync(
+      'powershell',
+      ['-NoProfile', '-Command', `(Get-Item '${exe}').VersionInfo.ProductVersion`],
+      { encoding: 'utf8' }
+    ).stdout.trim()
+  }
+  console.log(`PowerPoint: ${version ?? 'NOT FOUND'}`)
+  const studio = path.join(
+    process.env.ProgramFiles ?? '',
+    'NDI/NDI 6 Tools/Studio Monitor/Application.Network.StudioMonitor.x64.exe'
+  )
+  console.log(`NDI Studio Monitor: ${fs.existsSync(studio) ? 'present' : 'not installed'}`)
+  console.log('OMT / NDI test receiver in this repo: none')
+  if (fs.existsSync(OLD)) console.log(`old data to copy from: ${OLD}`)
+  console.log(`free memory: ${(os.freemem() / 2 ** 30).toFixed(1)} GB`)
+  const blockers = []
+  if (pptOpen()) blockers.push('PowerPoint is open: close it')
+  if (/bridgecast/.test(processNames())) blockers.push('Bridgecast is open: close it')
+  if (!dry && version === null) blockers.push('PowerPoint was not found')
+  if (missing.length) blockers.push(`missing: ${missing.map(([what]) => what).join(', ')}`)
+  if (os.freemem() < 4 * 2 ** 30) blockers.push('less than 4 GB of memory free')
+  for (const b of blockers) console.log(`CANNOT START: ${b}`)
+  return { monitors, blockers }
+}
+
+// ---------- starting an app
+
+const startedPowerPoint = []
+/**
+ * One app on its own data folder. Always under PPT_OUTPUT_DUMP: the app then claims no key of the
+ * PC and sends nothing to OMT or NDI. `quiet` keeps every window off screen and mutes it.
+ */
+async function withApp(backend, { data, quiet = true, env = {} }, use) {
+  const app = await launchApp({
+    backend,
+    quiet,
+    env: {
+      PPT_SHARE_USER_DATA: data,
+      PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(work, 'dump-')),
+      PPT_OMT_FAKE: '1',
+      PPT_NDI_FAKE: '1',
+      PPT_SKIP_HOME: '1',
+      PPT_SKIP_TOUR: '1',
+      ELECTRON_RENDERER_URL: '',
+      ...env
+    }
+  })
+  try {
+    const win = await app.firstWindow()
+    await win.waitForSelector('.app')
+    return await use(app, win)
+  } finally {
+    await app.close().catch(() => undefined)
+    await sleep(2000)
+    strayApps()
+    const left = await probe.ask('endPowerPoint', { since: startedAt })
+    if (left.length) startedPowerPoint.push(...left)
+  }
+}
+const dataDir = (name) => fs.mkdtempSync(path.join(work, `${name}-`))
+
+async function until(read, what, seconds = 60) {
+  const end = Date.now() + seconds * 1000
+  for (;;) {
+    const value = await read()
+    if (value) return value
+    if (Date.now() > end) throw new Error(`no ${what} after ${seconds} s`)
+    await sleep(200)
+  }
+}
+
+async function newEventWith(win, files) {
+  const event = await win.evaluate(() => window.api.createEvent('Short test'))
+  await win.evaluate((id) => window.api.selectEvent(id), event.id)
+  const list = () => win.evaluate((id) => window.api.listDecks(id), event.id)
+  for (const [n, file] of files.entries()) {
+    await win.evaluate(
+      ([e, id, p]) => window.api.importDecks(e, [{ id, path: p }]),
+      [event.id, randomUUID(), path.resolve(file)]
+    )
+    await until(
+      async () => (await list()).filter((d) => d.slides.length).length > n,
+      `import of ${path.basename(file)}`,
+      240
+    )
+  }
+  return { event, decks: await list(), list }
+}
+
+const dispatch = (win, action) => win.evaluate((a) => window.api.dispatch(a), action)
+const session = async (win) => (await win.evaluate(() => window.api.getSession())).state
+const patchAudio = (win, patch) => win.evaluate((p) => window.api.patchAudio(p), patch)
+
+// ---------- frames per second that reach the output
+
+async function framesPerSecond(app, ms = 6000) {
+  const url = await app.evalInWindow(
+    HDMI,
+    `document.querySelector('.stream-layer img[src^="http://127.0.0.1"]')?.src ?? null`
+  )
+  if (!url) {
+    // The normal app: a <video>, which tells each new frame.
+    return app.evalInWindow(
+      HDMI,
+      `new Promise((done) => {
+        const video = [...document.querySelectorAll('.stream-layer video')].at(-1)
+        if (!video) return done(null)
+        let n = 0
+        const next = () => { n++; video.requestVideoFrameCallback(next) }
+        video.requestVideoFrameCallback(next)
+        setTimeout(() => done((n * 1000) / ${ms}), ${ms})
+      })`
+    )
+  }
+  // The Rust app: a stream of JPEG pictures. Count those that differ from the one before.
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), ms)
+  let held = Buffer.alloc(0)
+  let last = ''
+  let count = 0
+  try {
+    const response = await fetch(url, { signal: stop.signal })
+    for await (const chunk of response.body) {
+      held = Buffer.concat([held, chunk])
+      for (let end; (end = held.indexOf('--frame', 7)) >= 0; held = held.subarray(end)) {
+        const hash = createHash('sha1').update(held.subarray(0, end)).digest('hex')
+        if (hash !== last) count++
+        last = hash
+      }
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') throw e
+  } finally {
+    clearTimeout(timer)
+  }
+  return (count * 1000) / ms
+}
+
+// ---------- a local web page that moves and sounds
+
+function toneWav(seconds = 2, rate = 48_000) {
+  const samples = seconds * rate
+  const wav = Buffer.alloc(44 + samples * 2)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + samples * 2, 4)
+  wav.write('WAVEfmt ', 8)
+  for (const [at, value] of [
+    [16, 16],
+    [24, rate],
+    [28, rate * 2],
+    [40, samples * 2]
+  ])
+    wav.writeUInt32LE(value, at)
+  for (const [at, value] of [
+    [20, 1],
+    [22, 1],
+    [32, 2],
+    [34, 16]
+  ])
+    wav.writeUInt16LE(value, at)
+  wav.write('data', 36)
+  for (let i = 0; i < samples; i++) {
+    wav.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 440 * i) / rate) * 8000), 44 + i * 2)
+  }
+  return wav
+}
+
+const PAGE = `<!doctype html><title>moving</title><body style="margin:0;background:#123">
+<canvas width="1280" height="720" style="width:100vw;height:100vh"></canvas>SOUND<script>
+const g = document.querySelector('canvas').getContext('2d')
+let n = 0
+const draw = () => {
+  g.fillStyle = '#123'; g.fillRect(0, 0, 1280, 720)
+  g.fillStyle = '#fc0'; g.fillRect((n++ * 7) % 1180, 200, 100, 300)
+  requestAnimationFrame(draw)
+}
+draw()
+</script>`
+
+async function localPages() {
+  const wav = toneWav()
+  const server = http.createServer((req, res) => {
+    if (req.url === '/tone.wav') {
+      res.writeHead(200, { 'Content-Type': 'audio/wav' }).end(wav)
+    } else {
+      const sound = req.url === '/sound' ? '<audio autoplay loop src="/tone.wav"></audio>' : ''
+      res.writeHead(200, { 'Content-Type': 'text/html' }).end(PAGE.replace('SOUND', sound))
+    }
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
+}
+
+async function takeWeb(win, eventId, url, name) {
+  const deck = await win.evaluate(
+    ([e, u, n]) => window.api.addWebDeck(e, u, n),
+    [eventId, url, name]
+  )
+  await until(
+    () =>
+      win.evaluate(
+        async (id) =>
+          Object.values(await window.api.webStatuses()).some(
+            (s) => s.deckId === id && s.status === 'ready'
+          ),
+        deck.id
+      ),
+    `ready page ${name}`,
+    45
+  )
+  await dispatch(win, { type: 'selectDeck', deckId: deck.id })
+  if ((await session(win)).shown?.web?.deckId !== deck.id) await dispatch(win, { type: 'take' })
+  return deck
+}
+
+// ---------- point 3 and 4: the second display, a web page, YouTube
+
+async function display(monitors) {
+  const second = monitors.find((m) => !m.primary) ?? (dry ? monitors[0] : null)
+  const why = !normalStart ? 'the run was asked without normal starts' : 'no second display'
+  if (!normalStart || !second) {
+    for (const what of ['output fills the second display', 'web page with sound and YouTube']) {
+      report(3, 'both', what, null, why)
+    }
+    return
+  }
+  const pages = await localPages()
+  const magenta = path.join(work, 'magenta.png')
+  fs.writeFileSync(magenta, encodeSolidPng(1920, 1080, [255, 0, 255]))
+  const pictures = path.join(work, 'pictures')
+  fs.mkdirSync(pictures, { recursive: true })
+  try {
+    for (const backend of APPS) {
+      const check = (what, ok, note) => report(3, backend, what, ok, note)
+      try {
+        await withApp(
+          backend,
+          { data: dataDir(`display-${backend}`), quiet: false, env: { PPT_WEB_REAL: '1' } },
+          (app, win) => displayOn(backend, app, win, { second, pages, magenta, pictures, check })
+        )
+      } catch (e) {
+        check('second display part finished', false, String(e.message ?? e).split('\n')[0])
+      }
+    }
+  } finally {
+    pages.close()
+  }
+}
+
+async function displayOn(backend, app, win, { second, pages, magenta, pictures, check }) {
+  let shots = 0
+  /** The pixels of the second display, as the screen shows them. */
+  const screen = async (name) => {
+    const file = path.join(pictures, `${backend}-${++shots}-${name}.png`)
+    await probe.ask('shot', { x: second.x, y: second.y, w: second.w, h: second.h, file })
+    return decodePng(fs.readFileSync(file))
+  }
+  const share = (img, test) => {
+    let n = 0
+    for (let i = 0; i < img.data.length; i += 4) {
+      if (test(img.data[i], img.data[i + 1], img.data[i + 2])) n++
+    }
+    return n / (img.data.length / 4)
+  }
+  const isMagenta = (r, g, b) => r > 240 && g < 15 && b > 240
+  const differ = (a, b) => diffImages(a, b).share
+  const onOutput = async () => (await probe.ask('windows')).find((w) => w.title === HDMI) ?? null
+
+  const { event, decks } = await newEventWith(win, [fixture('sample.pdf')])
+  await win.evaluate(([e, p]) => window.api.setKv(e, p), [event.id, magenta])
+  await patchAudio(win, { masterVolume: 40, muted: false })
+  const displays = await win.evaluate(() => window.api.listDisplays())
+  const target = displays.find((d) => !d.primary) ?? displays[0]
+  const enable = (enabled) =>
+    win.evaluate(
+      ([on, id]) => window.api.setHdmi({ enabled: on, displayId: id }),
+      [enabled, target.id]
+    )
+  const showing = () =>
+    until(
+      async () => (await win.evaluate(() => window.api.getHdmiStatus())).state === 'showing',
+      'output on the display',
+      20
+    )
+  await enable(true)
+  await showing()
+  await dispatch(win, { type: 'selectDeck', deckId: decks[0].id })
+  await sleep(2000)
+
+  const w = await onOutput()
+  const exact =
+    !!w &&
+    Math.abs(w.x - second.x) <= 1 &&
+    Math.abs(w.y - second.y) <= 1 &&
+    Math.abs(w.w - second.w) <= 2 &&
+    Math.abs(w.h - second.h) <= 2
+  check(
+    'output window is exactly the second display',
+    exact,
+    `window ${w ? `${w.w}x${w.h} at ${w.x},${w.y}` : 'none'}; display ${second.w}x${second.h} at ${second.x},${second.y}, scaling ${second.scale}%`
+  )
+
+  await dispatch(win, { type: 'toggleKv' })
+  await sleep(1500)
+  const kv = await screen('kv')
+  const filled = share(kv, isMagenta)
+  const corners = [
+    [0, 0],
+    [kv.width - 1, 0],
+    [0, kv.height - 1],
+    [kv.width - 1, kv.height - 1]
+  ].every(([x, y]) => {
+    const i = (y * kv.width + x) * 4
+    return isMagenta(kv.data[i], kv.data[i + 1], kv.data[i + 2])
+  })
+  check('KV fills the whole display', filled > 0.995, `${(filled * 100).toFixed(1)}% KV colour`)
+  check('square corners', corners)
+  await dispatch(win, { type: 'toggleKv' })
+  await dispatch(win, { type: 'toggleBlack' })
+  await sleep(1500)
+  const black = share(await screen('black'), (r, g, b) => r <= 8 && g <= 8 && b <= 8)
+  check('Black is black on the whole display', black > 0.999, `${(black * 100).toFixed(1)}%`)
+  await dispatch(win, { type: 'toggleBlack' })
+  await sleep(1500)
+
+  const first = await screen('slide')
+  await dispatch(win, { type: 'toggleFreeze' })
+  await dispatch(win, { type: 'next' })
+  await sleep(1500)
+  const frozen = differ(first, await screen('frozen'))
+  await dispatch(win, { type: 'toggleFreeze' })
+  await sleep(1500)
+  const released = differ(first, await screen('released'))
+  check(
+    'Freeze holds the picture, and releases it',
+    frozen < 0.001 && released > 0.01,
+    `changed while frozen ${(frozen * 100).toFixed(1)}%, after ${(released * 100).toFixed(1)}%`
+  )
+
+  await enable(false)
+  await sleep(1500)
+  const gone = !(await onOutput())
+  await enable(true)
+  await showing()
+  await sleep(2000)
+  const back = await onOutput()
+  check(
+    'output off, then on again',
+    gone && !!back && Math.abs(back.x - second.x) <= 1 && Math.abs(back.w - second.w) <= 2,
+    `off: ${gone ? 'window gone' : 'window still there'}; on: ${back ? 'back on the display' : 'missing'}`
+  )
+
+  // ---- the web page: sound, Mute, volume
+  const speaker = () => probe.ask('peak', { ms: 2000 })
+  const before = await speaker()
+  const quietPc = before >= 0 && before < 0.003
+  const noSound =
+    before < 0 ? 'this PC has no speaker' : `something else is playing (level ${before.toFixed(3)})`
+  await takeWeb(win, event.id, `${pages.url}/sound`, 'Tone')
+  await sleep(4000)
+  const a = await screen('web-a')
+  await sleep(700)
+  const moving = differ(a, await screen('web-b'))
+  check(
+    'web page is on the display and moves',
+    moving > 0.005,
+    `${(moving * 100).toFixed(1)}% changed`
+  )
+  if (!quietPc) {
+    check('web sound, Mute and volume', null, noSound)
+  } else {
+    const at40 = await speaker()
+    await patchAudio(win, { masterVolume: 10 })
+    await sleep(1000)
+    const at10 = await speaker()
+    await patchAudio(win, { muted: true })
+    await sleep(1000)
+    const muted = await speaker()
+    await patchAudio(win, { muted: false, masterVolume: 15 })
+    check('web page is heard', at40 > 0.005, `level ${at40.toFixed(3)}`)
+    check(
+      'volume follows',
+      at10 > 0 && at10 < at40 * 0.6,
+      `40%: ${at40.toFixed(3)}, 10%: ${at10.toFixed(3)}`
+    )
+    // Silence under Mute also says there is no second, unruled path: the sound is heard once.
+    check('Mute silences it (no second sound path)', muted < 0.003, `level ${muted.toFixed(3)}`)
+  }
+
+  // ---- YouTube (point 4: it can be heard only in a normal start, so it is in this block)
+  await patchAudio(win, { masterVolume: 15, muted: false })
+  try {
+    await takeWeb(win, event.id, YOUTUBE, 'YouTube')
+    await sleep(8000)
+    const one = await screen('youtube-a')
+    await sleep(1500)
+    const moves = differ(one, await screen('youtube-b'))
+    report(
+      4,
+      backend,
+      'YouTube picture moves on the display',
+      moves > 0.02,
+      `${(moves * 100).toFixed(1)}% changed`
+    )
+    if (!quietPc) {
+      report(4, backend, 'YouTube sound and Mute', null, noSound)
+    } else {
+      const heard = await probe.ask('peak', { ms: 5000 })
+      await patchAudio(win, { muted: true })
+      await sleep(1000)
+      const muted = await speaker()
+      await patchAudio(win, { muted: false })
+      report(4, backend, 'YouTube is heard', heard > 0.003, `level ${heard.toFixed(3)}`)
+      report(4, backend, 'YouTube follows Mute', muted < 0.003, `level ${muted.toFixed(3)}`)
+    }
+  } catch (e) {
+    report(4, backend, 'YouTube', false, String(e.message ?? e).split('\n')[0])
+  }
+  await dispatch(win, { type: 'offAir' })
+}
+
+// ---------- point 1: real PowerPoint
+
+/** One key each: the same list for both apps and both decks. */
+const walk = (slides) => [
+  ...Array(6).fill({ type: 'next' }),
+  { type: 'prev' },
+  { type: 'goto', index: slides - 2 },
+  { type: 'prev' },
+  'five quick Next',
+  { type: 'goto', index: 0 }
+]
+
+async function powerpointOn(backend, app, win) {
+  const files = dry ? [MEDIA.pdf] : [MEDIA.deck, fixture('sample-anim.pptx')]
+  const { decks } = await newEventWith(win, files)
+  await patchAudio(win, { masterVolume: 15, muted: false })
+  await showOnOutput(app, win)
+  const facts = []
+  for (const [n, deck] of decks.entries()) {
+    const name = dry ? 'PDF' : n === 0 ? "the owner's deck" : 'the deck with animations'
+    if (!dry) {
+      report(1, backend, `${name} opens in real PowerPoint`, deck.playback === 'native')
+      await until(
+        async () =>
+          (await win.evaluate(() => window.api.slideshowStatus())).decks[deck.id] === 'ready',
+        'PowerPoint ready',
+        120
+      )
+    }
+    await dispatch(win, { type: 'selectDeck', deckId: deck.id })
+    if ((await session(win)).shown?.deckId !== deck.id) await dispatch(win, { type: 'take' })
+    await sleep(3000)
+    const shot = async () =>
+      (await app.sampleWindowPixels(HDMI, [[1, 1]], 2, 2, { savePng: true })).png
+    let measured = false
+    for (const [i, action] of [null, ...walk(deck.slides.length)].entries()) {
+      if (action === 'five quick Next') {
+        for (let k = 0; k < 5; k++) {
+          await dispatch(win, { type: 'next' })
+          await sleep(120)
+        }
+      } else if (action) {
+        await dispatch(win, action)
+      }
+      await sleep(1800)
+      const state = await session(win)
+      const png = await shot()
+      await sleep(600)
+      const moving = diffImages(decodePng(png), decodePng(await shot())).share > 0.002
+      if (moving && n === 0 && !measured && !dry) {
+        measured = true
+        const meter = await win
+          .locator('[data-testid=audio-meter]')
+          .first()
+          .getAttribute('data-state')
+          .catch(() => null)
+        const route = await win.evaluate(() => window.api.slideshowAudioRoute())
+        const fps = await framesPerSecond(app)
+        report(
+          1,
+          backend,
+          `${name}: a video on the slide plays, with sound`,
+          meter !== null && meter !== 'silent' && meter !== 'muted',
+          `meter ${meter}, sound route ${route}`
+        )
+        extra.push(
+          `PowerPoint, ${NAMES[backend]} app, moving slide of ${name}: ${fps === null ? 'not counted' : `${fps.toFixed(1)} pictures a second`} (a 25 or 30 picture video cannot show more).`
+        )
+      }
+      const image = decodePng(png)
+      facts.push({
+        deck: name,
+        step: i,
+        key: action === null ? 'take' : typeof action === 'string' ? action : action.type,
+        at: `slide ${(state.shown?.index ?? -1) + 1}, click ${state.shown?.step ?? 0}`,
+        index: state.shown?.index,
+        goto: action?.type === 'goto' ? action.index : null,
+        black: image.data.every((v, k) => k % 4 === 3 || v < 8),
+        moving,
+        image
+      })
+    }
+    if (n === 0 && !dry && !measured) {
+      report(1, backend, `${name}: a video on the slide plays, with sound`, false, 'nothing moved')
+    }
+  }
+  await dispatch(win, { type: 'offAir' })
+  return facts
+}
+
+async function powerpoint() {
+  const facts = {}
+  const env = dry ? { PPT_ENGINE_FAKE: '1' } : { PPT_ENGINE_REAL: '1' }
+  for (const backend of APPS) {
+    try {
+      facts[backend] = await withApp(
+        backend,
+        { data: dataDir(`ppt-${backend}`), env },
+        (app, win) => powerpointOn(backend, app, win)
+      )
+    } catch (e) {
+      report(1, backend, 'PowerPoint part finished', false, String(e.message ?? e).split('\n')[0])
+    }
+  }
+  const { electron, tauri } = facts
+  if (!electron || !tauri) return
+  for (const name of new Set(electron.map((f) => f.deck))) {
+    const pairs = electron
+      .filter((f) => f.deck === name)
+      .map((f) => [f, tauri.find((t) => t.deck === name && t.step === f.step)])
+    const where = pairs.filter(([e, t]) => e.at !== t?.at)
+    report(
+      1,
+      'both',
+      `${name}: same slide and click after every key (${pairs.length} keys)`,
+      !where.length,
+      where.map(([e, t]) => `${e.key} ${e.step}: normal ${e.at}, Rust ${t?.at}`).join('; ')
+    )
+    const jumps = pairs.flat().filter((f) => f && f.goto !== null && f.index !== f.goto)
+    report(1, 'both', `${name}: a jump lands on the asked slide`, !jumps.length)
+    const still = pairs.filter(([e, t]) => t && !e.moving && !t.moving)
+    const worst = Math.max(0, ...still.map(([e, t]) => diffImages(e.image, t.image)?.share ?? 1))
+    report(
+      1,
+      'both',
+      `${name}: same picture on the output (${still.length} still pictures)`,
+      still.length > 0 && worst < 0.05,
+      `most different pair: ${(worst * 100).toFixed(1)}% of pixels`
+    )
+    report(1, 'both', `${name}: the output is never black`, !pairs.flat().some((f) => f?.black))
+  }
+}
+
+// ---------- point 2: slide speed
+
+/** A picture of 25 MB: noise does not compress. */
+function bigPicture(file, width = 3500, height = 2400) {
+  const pixels = Buffer.alloc(width * height * 3)
+  let seed = 1
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) | 0
+    pixels[i] = seed >>> 16
+  }
+  fs.writeFileSync(file, encodePng(width, height, pixels, 3))
+}
+
+async function speed() {
+  const big = path.join(work, 'picture-25MB.png')
+  if (!fs.existsSync(big)) bigPicture(big)
+  const dir = dataDir('speed')
+  const run = spawnSync(
+    'node',
+    [
+      path.join(root, 'e2e/compare-latency.mjs'),
+      `--files=${[MEDIA.pdf, MEDIA.picture, big].join(path.delimiter)}`,
+      `--out=${dir}`
+    ],
+    { stdio: 'inherit', timeout: 6 * 60_000 }
+  )
+  const all = path.join(dir, 'latency-all.json')
+  if (!fs.existsSync(all))
+    return report(2, 'both', 'slide times measured', false, `exit ${run.status}`)
+  extra.push(fs.readFileSync(path.join(dir, 'latency.md'), 'utf8').replace(/^# /, '## '))
+  const times = JSON.parse(fs.readFileSync(all, 'utf8'))
+  report(2, 'both', 'slide times measured in both apps', run.status === 0)
+  const median = (list) => {
+    const v = list
+      .map((x) => x.picture)
+      .filter((n) => n !== null)
+      .sort((a, b) => a - b)
+    return v.length ? v[Math.floor(v.length / 2)] : null
+  }
+  const slower = []
+  for (const { name, list } of times.electron ?? []) {
+    const normal = median(list)
+    const rust = median(times.tauri?.find((c) => c.name === name)?.list ?? [])
+    if (normal === null || rust === null) continue
+    if (rust > normal * 1.5 && rust - normal > 100) slower.push(`${name}: ${normal} to ${rust} ms`)
+  }
+  report(
+    2,
+    'both',
+    'the Rust app is not clearly slower (over 1.5 times and 100 ms)',
+    !slower.length,
+    slower.join('; ')
+  )
+
+  const pages = await localPages()
+  const rates = {}
+  try {
+    for (const backend of APPS) {
+      try {
+        rates[backend] = await withApp(
+          backend,
+          { data: dataDir(`web-${backend}`), env: { PPT_WEB_REAL: '1' } },
+          async (app, win) => {
+            const { event } = await newEventWith(win, [])
+            await showOnOutput(app, win)
+            await takeWeb(win, event.id, pages.url, 'Moving')
+            await sleep(4000)
+            return framesPerSecond(app)
+          }
+        )
+      } catch (e) {
+        report(
+          2,
+          backend,
+          'web page pictures a second',
+          false,
+          String(e.message ?? e).split('\n')[0]
+        )
+      }
+    }
+  } finally {
+    pages.close()
+  }
+  for (const [backend, fps] of Object.entries(rates)) {
+    report(2, backend, 'web page pictures a second on the output', fps > 20, `${fps?.toFixed(1)}`)
+  }
+}
+
+// ---------- point 6: the old data
+
+/** Never copied: caches, and the sign-ins of web pages. */
+const WANTED = [
+  'events.json',
+  'settings.json',
+  'decks',
+  'kv',
+  'Local Storage',
+  'ls-migrated',
+  'prepare-window.json'
+]
+
+const wantedHashes = (dir) => {
+  const found = new Map()
+  for (const entry of WANTED) {
+    const full = path.join(dir, entry)
+    if (!fs.existsSync(full)) continue
+    if (fs.statSync(full).isDirectory()) hashes(dir, entry, found)
+    else found.set(entry, createHash('sha256').update(fs.readFileSync(full)).digest('hex'))
+  }
+  return found
+}
+
+const countAll = (win) =>
+  win.evaluate(async () => {
+    const events = await window.api.listEvents()
+    let decks = 0
+    let slides = 0
+    for (const e of events) {
+      for (const d of await window.api.listDecks(e.id)) {
+        decks++
+        slides += d.slides.length
+      }
+    }
+    return { events: events.length, decks, slides }
+  })
+
+async function move() {
+  const old = dataDir('move-old')
+  const target = path.join(dataDir('move-new'), 'data')
+  const original = dry ? null : OLD
+  try {
+    let originalBefore
+    if (original) {
+      if (!fs.existsSync(original)) return report(6, 'both', 'old data found', null, original)
+      originalBefore = wantedHashes(original)
+      for (const entry of WANTED) {
+        const from = path.join(original, entry)
+        if (!fs.existsSync(from)) continue
+        fs.cpSync(from, path.join(old, entry), {
+          recursive: true,
+          filter: (source) => path.basename(source) !== 'LOCK'
+        })
+      }
+    }
+    // The normal app adds a PowerPoint deck to the copy, and says what is in it.
+    const before = await withApp('electron', { data: old }, async (app, win) => {
+      await newEventWith(win, [dry ? MEDIA.pdf : MEDIA.deck])
+      return countAll(win)
+    })
+    const oldFiles = hashes(old)
+    const exe = process.env.BRIDGECAST_TAURI_BIN
+    const copy = spawnSync(
+      exe,
+      ['--copy-from-electron', '--electron-dir', old, '--data-dir', target],
+      {
+        env: {
+          ...process.env,
+          BRIDGECAST_TAURI_QUIET: '1',
+          BRIDGECAST_E2E_NOTICE_LOG: path.join(work, 'copy-notice.log')
+        },
+        timeout: 5 * 60_000
+      }
+    )
+    report(6, 'tauri', 'the old data is copied', copy.status === 0, `exit ${copy.status}`)
+    const newFiles = hashes(target)
+    const wrong = changedFiles(oldFiles, newFiles, carried)
+    const count = [...oldFiles.keys()].filter(carried).length
+    report(
+      6,
+      'tauri',
+      `every library file arrives byte for byte (${count} files)`,
+      !wrong.length,
+      wrong.slice(0, 5).join('; ')
+    )
+    const after = await withApp('tauri', { data: target }, (app, win) => countAll(win))
+    report(
+      6,
+      'tauri',
+      'same number of events, decks and slides',
+      JSON.stringify(after) === JSON.stringify(before),
+      `normal ${JSON.stringify(before)}, Rust ${JSON.stringify(after)}`
+    )
+    if (original) {
+      const touched = changedFiles(originalBefore, wantedHashes(original))
+      report(
+        6,
+        'both',
+        'the original data is unchanged',
+        !touched.length,
+        touched.slice(0, 5).join('; ')
+      )
+    }
+  } finally {
+    // Copies of real data do not stay behind.
+    for (const dir of [old, path.dirname(target)]) {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+    }
+  }
+}
+
+// ---------- run
+
+async function main() {
+  fs.mkdirSync(work, { recursive: true })
+  probe = startProbe()
+  try {
+    const { monitors, blockers } = await preflight()
+    if (flag('check')) return blockers.length ? 1 : 0
+    if (blockers.length) return 1
+    // Estimated minutes: a part that would pass the limit is not started. The second display goes
+    // first: it is the only part with windows on screen, and the screen guard of the quiet parts
+    // must not have started yet.
+    const parts = [
+      [3, 'the second display, web page and YouTube', 5, () => display(monitors)],
+      [1, 'PowerPoint', 6, powerpoint],
+      [2, 'slide speed', 6, speed],
+      [6, 'moving the old data', 3, move]
+    ]
+    for (const [point, what, estimate, run] of parts) {
+      if (minutes() + estimate > LIMIT_MINUTES) {
+        report(point, 'both', what, null, `out of time after ${minutes().toFixed(1)} minutes`)
+        continue
+      }
+      console.log(`\n=== point ${point}: ${what} (about ${estimate} minutes) ===`)
+      const from = Date.now()
+      try {
+        await run()
+      } catch (e) {
+        report(point, 'both', `${what} finished`, false, String(e.message ?? e).split('\n')[0])
+      }
+      extra.push(`Point ${point} took ${((Date.now() - from) / 60_000).toFixed(1)} minutes.`)
+      if (point === 3 && normalStart) {
+        console.log('\n>>> The part with windows on screen is over: you may type again. <<<\n')
+      }
+      writeResult()
+    }
+    report(5, 'both', 'OMT and NDI reach a receiver on this PC', null, 'no receiver program here')
+    if (startedPowerPoint.length) {
+      report(
+        1,
+        'both',
+        'no PowerPoint left behind',
+        false,
+        'one with a visible window was left open'
+      )
+    } else {
+      report(1, 'both', 'no PowerPoint left behind', !pptOpen())
+    }
+    return results.some((r) => r.ok === false) ? 1 : 0
+  } finally {
+    probe.stop()
+  }
+}
+
+const code = await main()
+console.log(`\n${minutes().toFixed(1)} minutes. Report: ${path.join(out, 'result.md')}`)
+process.exit(code)

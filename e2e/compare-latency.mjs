@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import { grid, sleep } from './frames.mjs'
 import {
+  arg,
   backends,
   fakeEnv,
   guardMemory,
@@ -29,11 +30,16 @@ guardMemory()
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const out = outDir('compare-latency-')
 const real = !process.argv.includes('--fixtures')
+// The short test: `--files=<large PDF>;<normal picture>;<25 MB picture>`, and only those cases.
+const short = arg('files')?.split(path.delimiter)
 const dir = process.env.BRIDGECAST_TEST_MEDIA ?? 'C:/bridgecast-test-media'
 const fixture = (f) => path.join(root, 'fixtures', f)
-const FILES = real
-  ? ['PDF test.pdf', 'Video Test.mp4', 'KV test.jpg'].map((f) => path.join(dir, f))
-  : ['sample.pdf', 'journey/clip.mp4', 'journey/kv.jpg'].map(fixture)
+const FILES =
+  short ??
+  (real
+    ? ['PDF test.pdf', 'Video Test.mp4', 'KV test.jpg'].map((f) => path.join(dir, f))
+    : ['sample.pdf', 'journey/clip.mp4', 'journey/kv.jpg'].map(fixture))
+const imports = {}
 const HDMI = 'Bridgecast HDMI'
 const GRID = grid(32, 18)
 
@@ -55,6 +61,7 @@ async function run(backend) {
     for (const [n, file] of FILES.entries()) {
       // The page's own call: the driver gives Tauri a file from disk only through it, not through a
       // locator, and the app cannot import a video it has no path for.
+      const started = Date.now()
       await win.setInputFiles('[data-testid=file-input]', [file])
       for (let i = 0; (await decks()).filter((d) => d.slides.length).length <= n; i++) {
         if (i > (real ? 600 : 120)) {
@@ -69,6 +76,9 @@ async function run(backend) {
         }
         await sleep(1000)
       }
+      ;(imports[backend] ??= []).push(
+        `${path.basename(file)} ${Math.round((Date.now() - started) / 1000)} s`
+      )
     }
     const [pdf, video] = await decks()
     await showOnOutput(app, win)
@@ -138,6 +148,27 @@ async function run(backend) {
       cases.push({ name, list })
       fs.writeFileSync(path.join(out, `latency-${backend}.json`), JSON.stringify(cases))
       console.log(`[${backend}] ${name} ${JSON.stringify(list)}`)
+    }
+
+    if (short) {
+      await win.locator(`.deck[data-deck-id="${pdf.id}"]`).click()
+      await sleep(3000)
+      const singles = Math.min(5, pdf.slides.length - 1)
+      await record('large PDF: Next', singles, () => measure(['ArrowRight'], 0))
+      const burst = Math.min(10, pdf.slides.length - 1 - singles)
+      if (burst > 1) {
+        await record(`large PDF: ${burst} quick Next`, 1, () =>
+          measure(Array(burst).fill('ArrowRight'), 120)
+        )
+      }
+      // The two pictures are the next two decks: `d` takes the next one, `Shift+D` the one before.
+      await record('picture: show first time', 1, () => measure(['d'], 0))
+      await record('25 MB picture: show first time', 1, () => measure(['d'], 0))
+      for (let i = 0; i < 3; i++) {
+        await record(`picture: show again ${i + 1}`, 1, () => measure(['Shift+D'], 0))
+        await record(`25 MB picture: show again ${i + 1}`, 1, () => measure(['d'], 0))
+      }
+      return cases
     }
 
     const burst = Math.min(5, Math.floor((pdf.slides.length - 1) / 2))
@@ -212,8 +243,10 @@ rows.sort((a, b) => a[0].localeCompare(b[0]))
 const report = [
   `# Key to picture and label to picture, HDMI output (${real ? dir : 'fixtures'})`,
   table(['case', 'app', 'runs', 'label ms', 'picture ms', 'label ahead ms', 'sample ms'], rows),
-  'Each cell is median / worst, counted from the last key pressed.'
+  'Each cell is median / worst, counted from the last key pressed.',
+  ...Object.entries(imports).map(([backend, list]) => `Import, ${backend}: ${list.join(', ')}.`)
 ].join('\n\n')
+fs.writeFileSync(path.join(out, 'latency-all.json'), JSON.stringify(results))
 fs.writeFileSync(path.join(out, 'latency.md'), `${report}\n`)
 console.log(`\n${report}\n\nwritten to ${path.join(out, 'latency.md')}`)
 // A run that stopped must not read as a result.

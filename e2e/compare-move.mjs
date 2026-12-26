@@ -101,7 +101,7 @@ export function changedFiles(before, after, only = () => true) {
 }
 
 /** The files the copy promises to carry byte for byte (the check file is the Rust app's own). */
-const carried = (name) =>
+export const carried = (name) =>
   name !== 'decks/folder-check.txt' &&
   (/^(decks|kv)\//.test(name) || /^(events|settings)\.json$/.test(name))
 
@@ -817,5 +817,7 @@ async function main() {
   }
 }
 
-if (process.argv.includes('--self-check')) selfCheck()
-else await main()
+// Imported (the short test takes its helpers), it runs nothing.
+const direct = import.meta.url === pathToFileURL(path.resolve(process.argv[1] ?? '')).href
+if (direct && process.argv.includes('--self-check')) selfCheck()
+else if (direct) await main()

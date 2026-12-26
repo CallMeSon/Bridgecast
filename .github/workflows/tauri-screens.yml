@@ -12,6 +12,7 @@ on:
     paths:
       - .github/workflows/tauri-screens.yml
       - e2e/**
+      - '!e2e/short-test/**'
       - tauri/**
       - src/**
   workflow_dispatch:

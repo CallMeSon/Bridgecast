@@ -1,12 +1,16 @@
 # The short test on the owner's PC (e2e/short-test/): release builds of both apps of one commit,
-# as one artifact, so nothing is built on that PC.
-name: Short test build
+# as one artifact, so nothing is built on that PC; then the whole runner once as a dry run.
+name: Short test
 
 on:
   push:
     branches: [CallMeSon/tauri-compare]
     paths:
       - .github/workflows/short-test.yml
+      - e2e/short-test/**
+      - e2e/compare-latency.mjs
+      - e2e/compare-lib.mjs
+      - e2e/compare-move.mjs
 
 permissions:
   contents: read
@@ -22,33 +26,49 @@ jobs:
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: short-test-build
+          key: short-test-build-${{ env.APP_REF }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
         with:
           ref: ${{ env.APP_REF }}
-      - uses: actions/setup-node@v4
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - uses: actions/cache@v4
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             target-release
           key: tauri-release-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
-      - run: npm ci
-      - run: npm ci
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm ci
         working-directory: tauri
-      - run: npm run build
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build
       # The Rust build embeds the built frontend.
-      - run: npm run build
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build
         working-directory: tauri
       # A release build the test driver can attach to (the e2e feature adds a local control
       # server, so it is never shipped).
-      - run: cargo build --release --features e2e
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: cargo build --release --features e2e
         working-directory: tauri/src-tauri
-      - run: npm run build:bridge:win
-      - run: npm run build:web-bridge:win
-      - name: Lay the app folder out
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build:bridge:win
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build:web-bridge:win
+      - if: steps.built.outputs.cache-hit != 'true'
+        name: Lay the app folder out
         shell: bash
         run: |
           mkdir -p short-test-build/native/ppt-bridge/bin/Release short-test-build/native/web-bridge/bin/Release
@@ -61,3 +81,31 @@ jobs:
           name: short-test-build
           retention-days: 30
           path: short-test-build
+
+  # The same command as on the owner's PC, with the repo's test files, no PowerPoint, the runner's
+  # one screen as the second display and a virtual sound device.
+  dry:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: short-test-build
+          path: .
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Check -Dry -Out "$env:RUNNER_TEMP\short-test"
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Out "$env:RUNNER_TEMP\short-test"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: short-test-dry
+          path: |
+            ${{ runner.temp }}/short-test/result.md
+            ${{ runner.temp }}/short-test/work/pictures
