@@ -705,7 +705,7 @@ impl Library {
         Ok(self.root.join("kv").join(event_id))
     }
 
-    fn load_events(root: &Path) -> Result<Vec<Value>, String> {
+    pub(crate) fn load_events(root: &Path) -> Result<Vec<Value>, String> {
         let file = root.join("events.json");
         if !file.exists() {
             return Ok(Vec::new());
