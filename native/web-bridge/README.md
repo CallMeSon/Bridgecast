@@ -46,7 +46,7 @@ Requests (the reply carries the same `id`):
 | `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor) |
 | `signOut` | `profile` | `{}` |
 | `close` | `deckId` | `{}` |
-| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, or `open`, `signOut` or `setLevel` runs for more than 50 s |
+| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open` runs for more than 50 s, or `signOut` or `setLevel` for more than 20 s |
 
 Replies are `{id, ok:true, ...}` or `{id, ok:false, code, message}`.
 

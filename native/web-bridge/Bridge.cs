@@ -34,10 +34,10 @@ namespace WebBridge
         /// <summary>busyState: (startMs &lt;&lt; 1) | isLong; 0 when idle. The reader thread reads it for ping.</summary>
         long busyState;
         /// <summary>
-        /// A cold WebView2 can need more than 20 s for `open`. The app waits 60 s for it, so a stuck
-        /// one is still found (this, then 3 s for a ping) before the app gives up on the page.
+        /// A cold WebView2 can need more than the shared 20 s for `open`. The app waits 60 s for it, so
+        /// a stuck one is still found (50 s, then 3 s for a ping) before the app gives up on the page.
         /// </summary>
-        const long LongCmdMaxMs = 50000;
+        const long OpenExtraMs = 30000;
 
         internal Bridge(string userData) { this.userData = userData; }
 
@@ -77,8 +77,7 @@ namespace WebBridge
             long st = Interlocked.Read(ref busyState);
             long since = st >> 1;
             bool longCmd = (st & 1) != 0;
-            if (!PingPolicy.ShouldAnswer(
-                Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive(), LongCmdMaxMs)) return;
+            if (!PingPolicy.ShouldAnswer(Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive())) return;
             Io.Reply(id, new Dictionary<string, object> { { "busy", since != 0 } });
         }
 
@@ -141,7 +140,8 @@ namespace WebBridge
         {
             // setLevel waits for the browser to take a script: seconds on a cold start, not a hang.
             bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
-            Interlocked.Exchange(ref busyState, ((Clock.ElapsedMilliseconds + 1) << 1) | (isLong ? 1L : 0L));
+            long start = Clock.ElapsedMilliseconds + 1 + (r.Cmd == "open" ? OpenExtraMs : 0);
+            Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
             try
             {
                 Io.Reply(r.Id, await Dispatch(r));

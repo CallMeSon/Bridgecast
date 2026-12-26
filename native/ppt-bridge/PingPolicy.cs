@@ -14,13 +14,11 @@ namespace PptBridge
 
         /// <param name="busySince">Clock ms when the main thread started its current command, 0 when idle.</param>
         /// <param name="windowsAlive">No PowerPoint window known to the bridge is hung (checked without COM).</param>
-        /// <param name="longMaxMs">How long a slow command may take.</param>
-        public static bool ShouldAnswer(long nowMs, long busySince, bool busyLong, bool windowsAlive,
-            long longMaxMs = LongCmdMaxMs)
+        public static bool ShouldAnswer(long nowMs, long busySince, bool busyLong, bool windowsAlive)
         {
             if (!windowsAlive) return false;
             if (busySince == 0) return true;
-            return nowMs - busySince <= (busyLong ? longMaxMs : ShortCmdHangMs);
+            return nowMs - busySince <= (busyLong ? LongCmdMaxMs : ShortCmdHangMs);
         }
     }
 }
