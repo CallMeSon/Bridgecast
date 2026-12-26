@@ -1,7 +1,8 @@
 // The captured-page layer of the Tauri app (MJPEG frames): Freeze, HOLD, a take and the
-// connections it leaves behind. The frames come from this script instead of the capture, so it
-// decides what arrives and when. Windows, Tauri only.
+// connections it leaves behind; for PowerPoint, the retry of a stream that fails. The frames come
+// from this script instead of the capture, so it decides what arrives and when. Windows, Tauri only.
 // Run: npm run test:e2e:tauri -- tauri-stream
+import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -52,7 +53,15 @@ const send = (colour) => {
     part(res)
   }
 }
+/** Every address asked for at `/gone`, a stream that cannot be loaded. */
+const gone = []
 const server = http.createServer((req, res) => {
+  if (req.url.startsWith('/gone')) {
+    gone.push(req.url)
+    res.writeHead(404, { connection: 'close' })
+    res.end()
+    return
+  }
   if (!req.url.startsWith('/stream')) {
     res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
     res.end('<!doctype html><title>Stream page</title>')
@@ -70,6 +79,27 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${server.address().port}`
 const picture = path.join(userData, 'white.png')
 fs.writeFileSync(picture, encodeSolidPng(1920, 1080, WHITE))
+const slides = { id: randomUUID(), eventId: randomUUID() }
+const slidesDir = path.join(userData, 'decks', slides.id)
+fs.mkdirSync(slidesDir, { recursive: true })
+for (const f of ['original.pptx', 'source.pptx']) fs.writeFileSync(path.join(slidesDir, f), 'v1')
+fs.writeFileSync(path.join(slidesDir, '001.png'), encodeSolidPng(1920, 1080, RED))
+fs.writeFileSync(
+  path.join(slidesDir, 'deck.json'),
+  JSON.stringify({
+    id: slides.id,
+    name: 'Slides',
+    source: 'pptx',
+    width: 1920,
+    height: 1080,
+    slides: [{ file: '001.png', notes: '' }],
+    playback: 'native'
+  })
+)
+fs.writeFileSync(
+  path.join(userData, 'events.json'),
+  JSON.stringify([{ id: slides.eventId, name: 'Slides', deckIds: [slides.id] }])
+)
 
 const app = await launchApp({
   backend: 'tauri',
@@ -110,8 +140,9 @@ try {
   await page.press('[data-testid=new-event-name]', 'Enter')
   await page.waitForSelector('.otab')
   // The tab is selected before the app has answered: wait until the session names the event.
-  await page.waitForFunction(async () => (await window.api.getSession()).eventId)
-  const eventId = (await page.evaluate(() => window.api.getSession())).eventId
+  const session = async () => (await page.evaluate(() => window.api.getSession())).eventId
+  await until(async () => (await session()) !== slides.eventId)
+  const eventId = await session()
   await page.setInputFiles('[data-testid=file-input]', picture)
   const decks = () => page.evaluate((e) => window.api.listDecks(e), eventId)
   await until(async () => (await decks()).length === 1, 60_000)
@@ -130,8 +161,9 @@ try {
       bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
     }
   ])
-  await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
+  // The event going on air sets the outputs to its own choice, so HDMI goes on after that.
   await dispatch({ type: 'selectDeck', deckId: image.id })
+  await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
   check(await shows(WHITE), 'the image deck is on the output')
 
   const web = await page.evaluate(
@@ -202,6 +234,37 @@ try {
     await until(async () => clients.size === 0, 4000),
     `no stream connection is left after the page leaves the screen (${clients.size})`
   )
+
+  // PowerPoint: no capture yet, then a stream that cannot be loaded, then one that works.
+  const take = async (deckId, event) => {
+    await page.evaluate((e) => window.api.selectEvent(e), event)
+    await dispatch({ type: 'selectDeck', deckId })
+  }
+  await take(slides.id, slides.eventId)
+  check(await shows(RED), 'a slide show that cannot be captured shows its slide')
+  await app.setStreamUrl(slides.id, `${base}/gone`)
+  // Two windows show it: a third request is one that came after an error.
+  check(await until(() => gone.length > 2, 12_000), 'the stream is asked for again')
+  check(
+    gone.every((u) => gone.filter((v) => v === u).length <= 2),
+    `each window asks at a new address every time (${gone})`
+  )
+  check(await stays(RED, 1000), 'the slide stays while the stream cannot be loaded')
+  frame = encodeSolidPng(640, 360, BLUE)
+  await app.setStreamUrl(slides.id, `${base}/stream`)
+  check(await shows(BLUE), 'a slide show that can be captured again is live by itself')
+
+  await take(image.id, eventId)
+  check(await shows(WHITE), 'the image replaces the slide show')
+  await app.setStreamUrl(slides.id, `${base}/gone`)
+  const before = gone.length
+  await take(slides.id, slides.eventId)
+  check(await until(() => gone.length > before + 1), 'both windows ask for the stream')
+  await take(image.id, eventId)
+  check(await shows(WHITE), 'the image replaces the slide show that has no stream')
+  const left = gone.length
+  await sleep(4000)
+  check(gone.length === left, 'nothing is asked for once the slide show left the screen')
 } finally {
   await app.close()
   server.closeAllConnections()

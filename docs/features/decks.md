@@ -77,6 +77,7 @@
   - src/main/slideshow/walk.test.ts
   - src/main/slideshow/powerpoint-engine.test.ts
   - tauri/src-tauri/src/slideshow/frames.rs
+  - e2e/tauri-stream.mjs › "a slide show that can be captured again is live by itself"
   - e2e/native.mjs › "the native deck chip says Native · Ready"
   - e2e/native.mjs › "take puts the native deck live"
   - e2e/native.mjs › "the 4th Next moves to slide 2 (new take)"

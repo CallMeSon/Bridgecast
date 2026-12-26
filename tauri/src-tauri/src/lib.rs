@@ -1731,6 +1731,10 @@ async fn slideshow_stream_url(
 ) -> Result<String, String> {
     let (powerpoint, slideshow, control_port, latest) = {
         let guard = lock_state(&st)?;
+        #[cfg(feature = "e2e")]
+        if let Some(url) = guard.fake_streams.get(&deck_id) {
+            return Ok(url.clone());
+        }
         (
             guard.powerpoint.clone(),
             guard.slideshow.clone(),
