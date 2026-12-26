@@ -1846,30 +1846,6 @@ fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
     })
 }
 
-#[tauri::command]
-fn data_copy_from_electron(
-    app: AppHandle,
-    st: State<'_, ManagedState>,
-    source_dir: Option<String>,
-) -> Result<Value, String> {
-    let mut guard = lock_state(&st)?;
-    let src = match source_dir.filter(|s| !s.is_empty()) {
-        Some(s) => PathBuf::from(s),
-        None => data_safety::default_electron_data_dir().ok_or_else(|| {
-            "Could not locate Electron Bridgecast data folder (APPDATA is unset).".to_string()
-        })?,
-    };
-    let dst = guard.data_root.clone();
-    let report = data_safety::copy_from_electron_into_locked(&src, &dst)?;
-    guard.reload_from_disk()?;
-    let prog = guard.program.clone();
-    let settings = guard.settings.get();
-    let _ = app.emit("program:state", &prog);
-    let _ = app.emit("output:settings", &settings);
-    let _ = app.emit("audio:settings", &settings["audio"]);
-    serde_json::to_value(report).map_err(|e| e.to_string())
-}
-
 /// Stops what holds a port, a key hook, a web page or a PowerPoint show, before this process
 /// ends or hands over to a new one. Returns the updater, which a quit finishes last.
 pub(crate) fn stop_services(
@@ -2166,7 +2142,6 @@ pub fn run() {
             update_download,
             update_install,
             update_skip,
-            data_copy_from_electron,
         ])
         .setup(move |app| {
             library::watch_staging();

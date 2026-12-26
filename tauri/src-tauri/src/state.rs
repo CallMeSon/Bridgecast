@@ -155,28 +155,6 @@ impl AppState {
         Ok(st)
     }
 
-    pub fn reload_from_disk(&mut self) -> Result<(), String> {
-        self.lib = Library::new(self.data_root.clone())?;
-        self.settings = SettingsStore::new(&self.data_root);
-        self.hdmi.settings = self.settings.get()["hdmi"].clone();
-        self.active_event = self
-            .lib
-            .list_events()
-            .first()
-            .and_then(|e| e.get("id").and_then(Value::as_str))
-            .map(ToString::to_string);
-        self.positions.clear();
-        let mut init_prog = initial_program_state(self.settings.auto_advance());
-        init_prog["webPageSounds"] = self.program["webPageSounds"].clone();
-        self.program = self.normalize(init_prog);
-        self.output_owner = self
-            .program
-            .get("airEvent")
-            .and_then(Value::as_str)
-            .map(ToString::to_string);
-        Ok(())
-    }
-
     pub fn active_decks(&mut self) -> Vec<Value> {
         match &self.active_event {
             Some(id) => self.lib.get_decks(id).unwrap_or_default(),
@@ -809,17 +787,6 @@ mod tests {
 
         assert_eq!(after.program["shown"]["file"], json!("001.png"));
         assert_eq!(after.program["webHold"], json!(true));
-    }
-
-    #[test]
-    fn a_reload_from_disk_keeps_that_web_pages_play_by_themselves() {
-        let dir = one_deck(json!({ "name": "D", "source": "folder", "width": 960, "height": 540,
-            "slides": [{ "file": "001.png" }] }));
-        let mut st = start(&dir);
-        assert_eq!(st.program["webPageSounds"], json!(false));
-        st.set_web_page_sounds(true);
-        st.reload_from_disk().unwrap();
-        assert_eq!(st.program["webPageSounds"], json!(true));
     }
 
     #[test]
