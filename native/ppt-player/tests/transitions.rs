@@ -248,8 +248,8 @@ fn level_at(player: &mut Player, t: f64) -> f32 {
     }
 }
 
-#[test]
-fn a_sound_of_fifteen_minutes_plays_to_its_end_in_little_memory() {
+/// A deck whose first slide plays `long_wav(900)` by itself.
+fn sound_player(loop_play: bool) -> Player {
     let mut pres = deck();
     let media = pres.add_media("long.wav", "audio/wav", long_wav(900)).expect("add sound");
     Arc::make_mut(&mut pres.slides[0]).shapes.push(Shape {
@@ -261,13 +261,23 @@ fn a_sound_of_fifteen_minutes_plays_to_its_end_in_little_memory() {
             video: false,
             autoplay: true,
             volume: 1.0,
+            loop_play,
             ..Default::default()
         }),
         ..Default::default()
     });
     pres.fix_next_id();
-    let mut player = open(&pres);
-    let near = |got: f32, second: u32| (got - ((second % 8 + 1) as f32 * 0.1)).abs() < 0.02;
+    open(&pres)
+}
+
+/// Is `got` the level `long_wav` has in `second`?
+fn near(got: f32, second: u32) -> bool {
+    (got - ((second % 8 + 1) as f32 * 0.1)).abs() < 0.02
+}
+
+#[test]
+fn a_sound_of_fifteen_minutes_plays_to_its_end_in_little_memory() {
+    let mut player = sound_player(false);
 
     let level = level_at(&mut player, 1.2);
     assert!(near(level, 1), "{level}");
@@ -284,4 +294,53 @@ fn a_sound_of_fifteen_minutes_plays_to_its_end_in_little_memory() {
     let level = level_at(&mut player, 998.2);
     assert!(near(level, 898), "the end: {level}");
     println!("sound memory: {} bytes", player.audio_memory_bytes());
+}
+
+#[test]
+fn a_jump_back_in_a_long_sound_is_heard_again() {
+    let mut player = sound_player(false);
+    assert!(near(level_at(&mut player, 843.2), 843));
+    // A few seconds back (behind the window kept), then far back.
+    for second in [840, 101] {
+        let start = Instant::now();
+        let level = level_at(&mut player, f64::from(second) + 0.2);
+        let silent = start.elapsed();
+        println!("silent after a jump back to {second} s: {silent:?}");
+        assert!(near(level, second), "{second}: {level}");
+        assert!(silent < Duration::from_secs(2), "{silent:?}");
+    }
+}
+
+#[test]
+fn a_looping_long_sound_goes_on_across_its_seam() {
+    let mut player = sound_player(true);
+    assert!(near(level_at(&mut player, 893.0), 893));
+    // Played through at five times real time, from 893 s to 15 s into the second round.
+    let mut silent = 0;
+    for step in 0..220 {
+        let t = 893.0 + f64::from(step) * 0.1;
+        let slice = player.audio_at(t, 0.1, 8000);
+        silent += slice.samples.iter().filter(|s| **s == 0.0).count();
+        let second = (t + 0.05) as u32 % 900;
+        if step % 10 == 5 {
+            let peak = slice.samples.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+            assert!(near(peak, second), "{t:.1}: {peak}");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(silent, 0, "silent samples");
+}
+
+#[test]
+fn automatic_advance_plays_the_click_steps_that_are_left() {
+    let mut pres = deck();
+    set(&mut pres, 0, Transition { advance_after_ms: Some(200), ..transition("none", "") });
+    animate(&mut pres, 0, AnimStart::OnClick);
+    let mut player = open(&pres);
+    frame(&mut player, 0.3);
+    assert_eq!(player.auto_advance(0.3), StepOutcome::PlayStep(0));
+    frame(&mut player, 0.1);
+    assert_eq!(player.auto_advance(0.1), StepOutcome::None, "the step still runs");
+    frame(&mut player, 0.6);
+    assert_eq!(player.auto_advance(0.6), StepOutcome::Slide(1));
 }

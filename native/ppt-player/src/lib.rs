@@ -625,7 +625,8 @@ mod model3d_tests {
 
     /// Builds a valid ~2.5 KB GLB with 2 triangles, 2 bones, a 1.0 s looping translation
     /// animation, and `KHR_materials_pbrSpecularGlossiness` with an embedded diffuse PNG.
-    fn build_tiny_skinned_glb() -> Vec<u8> {
+    /// With `metal`, a metallic-roughness material with a metal and roughness texture instead.
+    fn build_tiny_skinned_glb(metal: bool) -> Vec<u8> {
         let mut bin = Vec::new();
         let mut views = Vec::new();
         let mut push_view = |data: &[u8]| -> usize {
@@ -720,7 +721,7 @@ mod model3d_tests {
             bin.push(0);
         }
 
-        let json_val = serde_json::json!({
+        let mut json_val = serde_json::json!({
             "asset": { "version": "2.0" },
             "extensionsUsed": ["KHR_materials_pbrSpecularGlossiness"],
             "extensionsRequired": ["KHR_materials_pbrSpecularGlossiness"],
@@ -790,6 +791,14 @@ mod model3d_tests {
             ]
         });
 
+        if metal {
+            json_val["extensionsUsed"] = serde_json::json!([]);
+            json_val["extensionsRequired"] = serde_json::json!([]);
+            json_val["materials"] = serde_json::json!([{
+                "pbrMetallicRoughness": { "metallicRoughnessTexture": { "index": 0 } }
+            }]);
+        }
+
         let mut json_bytes = serde_json::to_vec(&json_val).expect("serialize gltf json");
         while json_bytes.len() % 4 != 0 {
             json_bytes.push(b' ');
@@ -810,7 +819,7 @@ mod model3d_tests {
 
     /// Builds a 4-slide PPTX with our tiny skinned 3D model on Slide 1 over a bright-green
     /// background, a blue fallback PNG, and a yellow box stacked ABOVE the 3D model.
-    fn build_synthetic_3d_pptx() -> Vec<u8> {
+    fn build_synthetic_3d_pptx(metal: bool) -> Vec<u8> {
         let mut pres = Presentation::default();
         let layout = pres.slides[0].layout;
         {
@@ -840,7 +849,7 @@ mod model3d_tests {
         let limits = craft_opc::Limits::new(20_000, 128 << 20, 512 << 20);
         let pkg = craft_opc::Package::open(&base_bytes, &limits).expect("open base zip");
 
-        let glb_bytes = build_tiny_skinned_glb();
+        let glb_bytes = build_tiny_skinned_glb(metal);
         let fallback_blue_png = solid_png(30, 70, 235);
 
         let am3d_xml = r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" Requires="am3d"><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="50" name="Tiny3D"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="1524000" y="762000"/><a:ext cx="9144000" cy="5334000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2017/model3d"><am3d:model3d r:embed="rId90"><am3d:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="9144000" cy="5334000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></am3d:spPr><am3d:camera><am3d:pos x="0" y="0" z="57600000"/><am3d:up dx="0" dy="36000000" dz="0"/><am3d:lookAt x="0" y="0" z="0"/><am3d:perspective fov="2700000"/></am3d:camera><am3d:trans><am3d:meterPerModelUnit n="1000000" d="1000000"/><am3d:preTrans dx="0" dy="0" dz="0"/><am3d:scale><am3d:sx n="1000000" d="1000000"/><am3d:sy n="1000000" d="1000000"/><am3d:sz n="1000000" d="1000000"/></am3d:scale><am3d:rot/><am3d:postTrans dx="0" dy="0" dz="0"/></am3d:trans><am3d:raster rName="Test" rVer="1.0"><am3d:blip r:embed="rId91"/></am3d:raster><am3d:extLst><a:ext uri="{9A65AA19-BECB-4387-8358-8AD5134E1D82}"><a3danim:embedAnim xmlns:a3danim="http://schemas.microsoft.com/office/drawing/2018/animation/model3d" animId="0"><a3danim:animPr length="1000" count="indefinite"/></a3danim:embedAnim></a:ext></am3d:extLst><am3d:ambientLight><am3d:clr><a:scrgbClr r="60000" g="60000" b="60000"/></am3d:clr><am3d:illuminance n="800000" d="1000000"/></am3d:ambientLight><am3d:ptLight rad="0"><am3d:clr><a:scrgbClr r="100000" g="100000" b="100000"/></am3d:clr><am3d:intensity n="5000000" d="1000000"/><am3d:pos x="0" y="18000000" z="72000000"/></am3d:ptLight></am3d:model3d></a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback><p:pic><p:nvPicPr><p:cNvPr id="50" name="Tiny3D"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId91"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="1524000" y="762000"/><a:ext cx="9144000" cy="5334000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></mc:Fallback></mc:AlternateContent>"#;
@@ -896,8 +905,20 @@ mod model3d_tests {
     }
 
     #[test]
+    fn a_model_with_metal_textures_is_reported() {
+        let player = Player::from_bytes(&build_synthetic_3d_pptx(true)).expect("open");
+        assert!(
+            player.unsupported().iter().any(|u| u.slide == 1
+                && u.kind == "model3d"
+                && u.detail == "shown without metal and gloss"),
+            "{:?}",
+            player.unsupported()
+        );
+    }
+
+    #[test]
     fn model3d_animates_pose_loops_keeps_transparency_z_order_and_releases_vram() {
-        let pptx = build_synthetic_3d_pptx();
+        let pptx = build_synthetic_3d_pptx(false);
         let mut player = Player::from_bytes(&pptx).expect("open synthetic 3d pptx");
         let gpu = player
             .gpu_info()
@@ -986,7 +1007,7 @@ mod model3d_tests {
 
     #[test]
     fn model3d_falls_back_to_still_picture_without_gpu_and_on_device_loss() {
-        let pptx = build_synthetic_3d_pptx();
+        let pptx = build_synthetic_3d_pptx(false);
 
         // 1. No graphics device at open: report names reason before show, blue fallback renders.
         let mut no_gpu =

@@ -160,10 +160,12 @@ fn decode_in_parts(bytes: &Bytes, from: f64, shared: &Shared) -> Option<()> {
             }
             let rate = w.rate.max(1) as f64;
             let (lo, hi) = w.want;
-            let lo = ((lo - BEHIND).max(0.0) * rate) as usize;
-            // Behind the window, and the head ends soon or does not hold it: decode again from
+            let lo = (lo.max(0.0) * rate) as usize;
+            // Behind the window, and not in the head or the head ends soon: decode again from
             // the start.
-            if lo < w.first && w.at(((w.want.0 + AHEAD).max(0.0) * rate) as usize, 0).is_none() {
+            let head_end = w.head_first + w.head.len() / w.channels.max(1);
+            let in_head = lo >= w.head_first && lo + ((AHEAD * rate) as usize) < head_end;
+            if lo < w.first && !in_head {
                 (format, track, decoder) = open(bytes)?;
                 w.samples.clear();
                 w.first = 0;
