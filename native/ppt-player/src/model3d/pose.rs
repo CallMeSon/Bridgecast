@@ -156,7 +156,8 @@ impl Skeleton {
         // Each node once, so a file with a cycle in its graph cannot loop here.
         let mut global = vec![Mat4::IDENTITY; self.nodes.len()];
         let mut seen = vec![false; self.nodes.len()];
-        let mut todo: Vec<(usize, Mat4)> = self.roots.iter().map(|&r| (r, placement)).collect();
+        let mut todo: Vec<(usize, Mat4)> =
+            self.roots.iter().map(|&r| (r, Mat4::IDENTITY)).collect();
         while let Some((index, parent)) = todo.pop() {
             if std::mem::replace(&mut seen[index], true) {
                 continue;
@@ -167,9 +168,9 @@ impl Skeleton {
         }
 
         if self.joints.is_empty() {
-            vec![global[self.mesh_node]]
+            vec![placement * global[self.mesh_node]]
         } else {
-            self.joints.iter().map(|&(node, inverse)| global[node] * inverse).collect()
+            self.joints.iter().map(|&(node, inverse)| placement * global[node] * inverse).collect()
         }
     }
 
