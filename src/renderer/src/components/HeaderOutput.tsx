@@ -164,7 +164,6 @@ export function HeaderOutput({
             status={out.status}
             onSaved={(s) => {
               out.setHdmi(s.hdmi)
-              out.setAudio(s.audio)
               out.setCanvas(s.canvas)
             }}
           />
@@ -177,7 +176,6 @@ export function HeaderOutput({
               status={out.omtStatus}
               onSaved={(s) => {
                 out.setOmt(s.omt)
-                out.setAudio(s.audio)
                 out.setCanvas(s.canvas)
               }}
             />
@@ -192,7 +190,6 @@ export function HeaderOutput({
               status={out.ndiStatus}
               onSaved={(s) => {
                 out.setNdi(s.ndi)
-                out.setAudio(s.audio)
                 out.setCanvas(s.canvas)
               }}
             />
@@ -203,7 +200,6 @@ export function HeaderOutput({
         return audio ? (
           <AudioSection
             audio={audio}
-            onSaved={(s) => out.setAudio(s.audio)}
             pptSound={pptOwnsSound(program.shown?.playback, navigator.platform)}
           />
         ) : null

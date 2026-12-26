@@ -22,7 +22,6 @@ export interface OutputSettingsState {
   omtStatus: NetStatus | null
   ndiStatus: NetStatus | null
   setHdmi(v: HdmiSettings): void
-  setAudio(v: AudioSettings): void
   setCanvas(v: Canvas): void
   setOmt(v: OmtSettings): void
   setNdi(v: NdiSettings): void
@@ -50,6 +49,8 @@ export function useOutputSettings(): OutputSettingsState {
   const ndiStatus = useNdiStatus()
 
   useEffect(() => {
+    // Sound has one source after the first read, the event: Tauri does not order a save's answer
+    // against events, so an older answer could replace a newer value and stay.
     const offs = [
       api.onHdmiStatus(setStatus),
       api.onDisplaysChanged(setDisplays),
@@ -109,7 +110,6 @@ export function useOutputSettings(): OutputSettingsState {
     omtStatus,
     ndiStatus,
     setHdmi,
-    setAudio,
     setCanvas,
     setOmt,
     setNdi,
