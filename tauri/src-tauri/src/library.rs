@@ -101,11 +101,6 @@ pub fn sanitize_deck_audio(raw: &Value) -> Value {
     json!({ "volume": volume, "muted": muted })
 }
 
-fn is_page_zoom(v: f64) -> bool {
-    const ZOOMS: [f64; 7] = [0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5];
-    ZOOMS.iter().any(|&z| (z - v).abs() < 1e-9)
-}
-
 fn can_native(deck: &Map<String, Value>) -> bool {
     deck.get("source").and_then(Value::as_str) == Some("pptx")
 }
@@ -946,8 +941,8 @@ impl Library {
                 let mut clean_web = Map::new();
                 clean_web.insert("url".into(), Value::String(url.to_string()));
                 if let Some(z) = wo.get("zoom").and_then(Value::as_f64)
-                    && is_page_zoom(z)
-                    && (z - 1.0).abs() > 1e-9
+                    && web_rs::port::is_page_zoom(json!(z)).unwrap_or(false)
+                    && z != 1.0
                 {
                     clean_web.insert("zoom".into(), json!(z));
                 }
@@ -2047,6 +2042,23 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_page_zoom_of_the_list_is_kept_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("bc-lib-zoom-{}", Uuid::new_v4()));
+        let mut lib = Library::new(dir.clone()).unwrap();
+        let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
+        let deck = lib
+            .add_web_deck(ev["id"].as_str().unwrap(), "Page", "https://example.com/", 1920, 1080, &[1])
+            .unwrap();
+        let id = deck["id"].as_str().unwrap();
+        for zoom in [0.5, 0.75, 0.9, 1.1, 1.25, 1.5, 2.0] {
+            lib.set_web_zoom(id, zoom).unwrap();
+            let read = Library::new(dir.clone()).unwrap().get_deck(id).unwrap();
+            assert_eq!(read["web"]["zoom"], json!(zoom));
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[cfg(windows)]
     #[test]
