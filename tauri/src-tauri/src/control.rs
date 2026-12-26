@@ -383,7 +383,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         ("GET", "/e2e/quiet") => {
             let (active, shift_x) = state
                 .lock()
-                .map(|st| (st.quiet, st.hdmi.quiet_shift(&app)))
+                .map(|st| (st.quiet, st.hdmi.quiet_shift()))
                 .unwrap_or((false, 0));
             write_json(
                 &mut stream,

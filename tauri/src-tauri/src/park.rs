@@ -31,12 +31,7 @@ pub fn overlaps(r: Rect, displays: &[Rect]) -> bool {
 pub fn monitor_rects() -> Vec<Rect> {
     crate::screen::monitors()
         .iter()
-        .map(|m| Rect {
-            x: i64::from(m.x),
-            y: i64::from(m.y),
-            width: i64::from(m.width),
-            height: i64::from(m.height),
-        })
+        .map(crate::screen::Monitor::rect)
         .collect()
 }
 

@@ -27,6 +27,7 @@
   - src/main/hdmi-plan.test.ts
   - src/main/park.test.ts
   - src/shared/displays.test.ts
+  - tauri/src-tauri/src/hdmi.rs
   - e2e/smoke.mjs › "main refuses the primary display"
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"

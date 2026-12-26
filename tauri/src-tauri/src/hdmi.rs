@@ -1,11 +1,12 @@
 //! HDMI display enumeration, quiet-mode off-screen placement, and output window lifecycle
 //! driven by the `rust-anything`-gated `displays-rs` and `hdmi-plan-rs` crates.
 
+use crate::screen::Monitor;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
 
@@ -14,9 +15,9 @@ const QUIET_MIN_SPAN: i64 = 4096;
 /// Off-screen parking coordinate used while the output window is hidden or warming up before
 /// `output:ready`. Keeping the Win32 window visible off-screen prevents WebView2 from throttling
 /// `requestAnimationFrame` while ensuring nothing ever flashes on any real monitor.
-const PARK_X: f64 = -32000.0;
-const PARK_Y: f64 = -32000.0;
+const PARK: i32 = -32000;
 
+/// Physical pixels, the only unit that means the same place on displays with different scales.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
     pub x: i64,
@@ -42,6 +43,14 @@ impl Rect {
             "width": self.width,
             "height": self.height
         })
+    }
+
+    pub fn middle(self) -> (i64, i64) {
+        (self.x + self.width / 2, self.y + self.height / 2)
+    }
+
+    pub fn holds(self, (x, y): (i64, i64)) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
     }
 }
 
@@ -90,7 +99,7 @@ pub fn migrate_display_id(
 }
 
 /// Enumerates connected OS displays into `ScreenDisplay` objects (`id`, `label`, `width`, `height`,
-/// `primary`, `bounds`, `place`) using `displays-rs` and `hdmi-plan-rs`.
+/// `primary`, `bounds`) using `displays-rs`.
 /// No `AppHandle` question: this runs under the state lock (see `screen.rs`).
 pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
     let monitors = crate::screen::monitors();
@@ -102,43 +111,30 @@ pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
             "width": 1920,
             "height": 1080,
             "primary": true,
-            "bounds": fallback_bounds,
-            "place": fallback_bounds
+            "bounds": fallback_bounds
         })];
     }
+    displays_of(&monitors)
+}
 
-    let mut primary_id = 1i64;
-    let mut raw_list = Vec::with_capacity(monitors.len());
+/// `bounds` are the display's physical pixels: windows are placed and compared in them. The
+/// console is shown `width` and `height`, which still come from the size divided by the scale.
+fn displays_of(monitors: &[Monitor]) -> Vec<Value> {
+    let primary_id = monitors.iter().find(|m| m.primary).map_or(1, |m| m.id);
+    let mut out = Vec::with_capacity(monitors.len());
     for (i, m) in monitors.iter().enumerate() {
-        let id = m.id;
-        let sf = m.scale;
-        let sf_safe = if sf.is_finite() && sf > 0.0 { sf } else { 1.0 };
-        if m.primary {
-            primary_id = id;
-        }
-        let dip_x = (f64::from(m.x) / sf_safe).round() as i64;
-        let dip_y = (f64::from(m.y) / sf_safe).round() as i64;
-        let dip_w = (f64::from(m.width) / sf_safe).round().max(1.0) as i64;
-        let dip_h = (f64::from(m.height) / sf_safe).round().max(1.0) as i64;
+        let sf = if m.scale.is_finite() && m.scale > 0.0 { m.scale } else { 1.0 };
+        let dip_w = (f64::from(m.width) / sf).round().max(1.0) as i64;
+        let dip_h = (f64::from(m.height) / sf).round().max(1.0) as i64;
         let label = Some(m.label.clone())
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| format!("Display {}", i + 1));
-        raw_list.push((
-            id,
-            sf_safe,
-            json!({
-                "id": id,
-                "label": label,
-                "scaleFactor": sf_safe,
-                "size": { "width": dip_w, "height": dip_h },
-                "bounds": { "x": dip_x, "y": dip_y, "width": dip_w, "height": dip_h }
-            }),
-        ));
-    }
-
-    let mut out = Vec::with_capacity(raw_list.len());
-    for (i, (_id, sf, raw)) in raw_list.into_iter().enumerate() {
-        let bounds = raw["bounds"].clone();
+        let raw = json!({
+            "id": m.id,
+            "label": label,
+            "scaleFactor": sf,
+            "size": { "width": dip_w, "height": dip_h }
+        });
         let mut info = displays_rs::port::to_display_info(raw, primary_id as f64, i as f64)
             .unwrap_or_else(|_| {
                 json!({
@@ -150,15 +146,33 @@ pub fn real_screen_displays(_app: &AppHandle) -> Vec<Value> {
                 })
             });
         if let Some(obj) = info.as_object_mut() {
-            obj.insert("bounds".into(), bounds.clone());
-        }
-        let place = hdmi_plan_rs::port::place_rect(info.clone(), sf).unwrap_or(bounds);
-        if let Some(obj) = info.as_object_mut() {
-            obj.insert("place".into(), place);
+            obj.insert("bounds".into(), m.rect().to_value());
         }
         out.push(info);
     }
     out
+}
+
+/// The display that holds the middle of the console, else the main one.
+fn operator_in(displays: &[Value], console: Option<Rect>) -> Option<i64> {
+    let id = |d: &Value| d.get("id").and_then(Value::as_i64);
+    let primary_id = displays
+        .iter()
+        .find(|d| d.get("primary").and_then(Value::as_bool) == Some(true))
+        .and_then(id)
+        .or_else(|| displays.first().and_then(id));
+    let Some(console) = console else {
+        return primary_id;
+    };
+    displays
+        .iter()
+        .find(|d| {
+            d.get("bounds")
+                .and_then(Rect::from_value)
+                .is_some_and(|b| b.holds(console.middle()))
+        })
+        .and_then(id)
+        .or(primary_id)
 }
 
 pub fn normalize_fake_displays(list: Vec<Value>) -> Vec<Value> {
@@ -274,19 +288,11 @@ impl HdmiManager {
         real_screen_displays(app)
     }
 
-    pub fn real_display_rects(app: &AppHandle) -> Vec<Rect> {
-        real_screen_displays(app)
-            .iter()
-            .filter_map(|d| d.get("bounds").and_then(Rect::from_value))
-            .collect()
-    }
-
-    pub fn quiet_shift(&self, app: &AppHandle) -> i64 {
+    pub fn quiet_shift(&self) -> i64 {
         if !self.quiet {
             return 0;
         }
-        let rects = Self::real_display_rects(app);
-        quiet_shift_x(&rects, QUIET_MIN_SPAN)
+        quiet_shift_x(&crate::park::monitor_rects(), QUIET_MIN_SPAN)
     }
 
     pub fn operator_display_id(&self, app: &AppHandle) -> Option<i64> {
@@ -294,29 +300,8 @@ impl HdmiManager {
     }
 
     fn operator_id_in(&self, displays: &[Value]) -> Option<i64> {
-        let primary_id = displays
-            .iter()
-            .find(|d| d.get("primary").and_then(Value::as_bool) == Some(true))
-            .and_then(|d| d.get("id").and_then(Value::as_i64))
-            .or_else(|| displays.first().and_then(|d| d.get("id").and_then(Value::as_i64)));
-
-        if self.quiet {
-            return primary_id;
-        }
-        let Some(win) = crate::screen::window("main") else {
-            return primary_id;
-        };
-        let cx = ((f64::from(win.x) + f64::from(win.inner.0) / 2.0) / win.scale).round() as i64;
-        let cy = ((f64::from(win.y) + f64::from(win.inner.1) / 2.0) / win.scale).round() as i64;
-        displays
-            .iter()
-            .find(|d| {
-                d.get("bounds")
-                    .and_then(Rect::from_value)
-                    .is_some_and(|b| cx >= b.x && cx < b.x + b.width && cy >= b.y && cy < b.y + b.height)
-            })
-            .and_then(|d| d.get("id").and_then(Value::as_i64))
-            .or(primary_id)
+        let console = if self.quiet { None } else { window_bounds("main") };
+        operator_in(displays, console)
     }
 
     pub fn displays_for_renderer(&self, app: &AppHandle) -> Vec<Value> {
@@ -345,27 +330,11 @@ impl HdmiManager {
         displays_rs::port::resolve_hdmi(input.clone(), Value::Array(displays), Some(op_id))
     }
 
-    fn place_for(&self, app: &AppHandle, bounds: Rect, displays: &[Value]) -> Rect {
-        let base = displays
-            .iter()
-            .find(|d| d.get("bounds").and_then(Rect::from_value) == Some(bounds))
-            .and_then(|d| d.get("place").and_then(Rect::from_value))
-            .unwrap_or(bounds);
+    fn place_for(&self, bounds: Rect) -> Rect {
         if !self.quiet {
-            return base;
+            return bounds;
         }
-        let real = Self::real_display_rects(app);
-        quiet_rect(base, &real)
-    }
-
-    pub fn window_bounds(win: &WebviewWindow) -> Option<Rect> {
-        let at = crate::screen::window(win.label())?;
-        Some(Rect {
-            x: (f64::from(at.x) / at.scale).round() as i64,
-            y: (f64::from(at.y) / at.scale).round() as i64,
-            width: (f64::from(at.inner.0) / at.scale).round() as i64,
-            height: (f64::from(at.inner.1) / at.scale).round() as i64,
-        })
+        quiet_rect(bounds, &crate::park::monitor_rects())
     }
 
     /// Computes the next HDMI plan and updates in-memory state without performing blocking window
@@ -386,7 +355,7 @@ impl HdmiManager {
                 self.planned_bounds.map(Rect::to_value).unwrap_or(Value::Null)
             } else {
                 win.as_ref()
-                    .and_then(Self::window_bounds)
+                    .and_then(|w| window_bounds(w.label()))
                     .map(Rect::to_value)
                     .unwrap_or(Value::Null)
             }
@@ -451,7 +420,7 @@ impl HdmiManager {
                     self.ready = false;
                     self.visible = false;
                     self.planned_bounds = Some(b);
-                    let placed = self.place_for(app, b, &displays);
+                    let placed = self.place_for(b);
                     self.placed_bounds = Some(placed);
                     self.allow_close.store(false, Ordering::SeqCst);
                     HdmiWindowOp::Create {
@@ -465,7 +434,7 @@ impl HdmiManager {
             "show" => {
                 if let (Some(label), Some(b)) = (self.active_label.clone(), action_bounds) {
                     self.planned_bounds = Some(b);
-                    let placed = self.place_for(app, b, &displays);
+                    let placed = self.place_for(b);
                     self.placed_bounds = Some(placed);
                     self.visible = true;
                     let drop_cover = self.cover_label.take().or(drop_cover_if_no_target);
@@ -481,7 +450,7 @@ impl HdmiManager {
             "setBounds" => {
                 if let (Some(label), Some(b)) = (self.active_label.clone(), action_bounds) {
                     self.planned_bounds = Some(b);
-                    let placed = self.place_for(app, b, &displays);
+                    let placed = self.place_for(b);
                     self.placed_bounds = Some(placed);
                     if self.visible {
                         HdmiWindowOp::SetBounds {
@@ -578,7 +547,7 @@ impl HdmiManager {
         let bounds = if exists {
             if self.visible {
                 win.as_ref()
-                    .and_then(Self::window_bounds)
+                    .and_then(|w| window_bounds(w.label()))
                     .or(self.placed_bounds)
                     .map(Rect::to_value)
                     .unwrap_or(Value::Null)
@@ -606,10 +575,31 @@ impl HdmiManager {
     }
 }
 
-fn apply_bounds(win: &WebviewWindow, b: Rect) {
-    let _ = win.set_position(LogicalPosition::new(b.x as f64, b.y as f64));
-    let _ = win.set_size(LogicalSize::new(b.width as f64, b.height as f64));
-    let _ = win.set_position(LogicalPosition::new(b.x as f64, b.y as f64));
+/// Position and inner size of a window known to `screen`.
+pub fn window_bounds(label: &str) -> Option<Rect> {
+    let at = crate::screen::window(label)?;
+    Some(Rect {
+        x: i64::from(at.x),
+        y: i64::from(at.y),
+        width: i64::from(at.inner.0),
+        height: i64::from(at.inner.1),
+    })
+}
+
+/// Moves a window to `b`, `b.width` x `b.height` inside its frame. Windows resizes a window that
+/// enters a display with another scale, so the size comes after the position. The larger window can
+/// still lie mostly on the neighbour for a moment, which resizes it once more: checked, and set again.
+pub fn apply_bounds(win: &WebviewWindow, b: Rect) {
+    let size = PhysicalSize::new(b.width as u32, b.height as u32);
+    for _ in 0..3 {
+        let _ = win.set_position(PhysicalPosition::new(b.x as i32, b.y as i32));
+        let _ = win.set_size(size);
+        let _ = win.set_position(PhysicalPosition::new(b.x as i32, b.y as i32));
+        if win.inner_size().is_ok_and(|now| now == size) {
+            return;
+        }
+    }
+    eprintln!("[window] '{}' did not take the size {size:?}", win.label());
 }
 
 fn destroy_label(app: &AppHandle, label: &str, allow_close: &AtomicBool) {
@@ -644,7 +634,7 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
             .visible(false);
 
             if let Ok(win) = crate::window_setup::open_page(builder, "index.html#/output")
-                && crate::park::show_off_screen(&win, LogicalPosition::new(PARK_X, PARK_Y)).is_ok()
+                && crate::park::show_off_screen(&win, PhysicalPosition::new(PARK, PARK)).is_ok()
             {
                 #[cfg(windows)]
                 if let Ok(h) = win.hwnd() {
@@ -716,6 +706,72 @@ pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp, allow_close: Arc<Ato
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn monitor(id: i64, x: i32, y: i32, width: u32, height: u32, scale: f64) -> Monitor {
+        Monitor {
+            name: format!("DISPLAY{id}"),
+            label: format!("Display {id}"),
+            id,
+            x,
+            y,
+            width,
+            height,
+            scale,
+            primary: id == 1,
+        }
+    }
+
+    /// The main display and the output display, whose place and size only fit in physical pixels.
+    #[test]
+    fn the_output_covers_exactly_its_display_at_every_mix_of_scales() {
+        for (main, output) in [
+            (monitor(1, 0, 0, 1920, 1080, 1.0), monitor(2, 1920, 0, 3840, 2160, 3.0)),
+            (monitor(1, 0, 0, 1920, 1080, 1.25), monitor(2, 1920, 0, 1920, 1080, 1.0)),
+            (monitor(1, 0, 0, 3840, 2160, 2.0), monitor(2, 3840, 0, 1920, 1080, 1.0)),
+            (monitor(1, 0, 0, 1920, 1080, 1.5), monitor(2, -1920, 0, 1920, 1080, 1.0)),
+        ] {
+            let (main_at, output_at) = (main.rect(), output.rect());
+            let displays = displays_of(&[main, output]);
+            let console_on = |d: Rect| {
+                let (x, y) = d.middle();
+                operator_in(&displays, Some(Rect { x: x - 400, y: y - 300, width: 800, height: 600 }))
+            };
+            assert_eq!(console_on(main_at), Some(1), "{displays:?}");
+            assert_eq!(console_on(output_at), Some(2), "{displays:?}");
+            let plan = |window: Value| {
+                hdmi_plan_rs::port::plan_hdmi(
+                    json!({ "enabled": true, "displayId": 2 }),
+                    json!(displays),
+                    None,
+                    window,
+                    Some(1.0),
+                )
+                .unwrap()["action"]
+                    .clone()
+            };
+            let create = plan(json!({ "exists": false }));
+            assert_eq!(create["type"], "create");
+            assert_eq!(Rect::from_value(&create["bounds"]), Some(output_at));
+            // Once it covers the display there is nothing left to do.
+            let covering = json!({
+                "exists": true, "ready": true, "visible": true, "bounds": output_at.to_value()
+            });
+            assert_eq!(plan(covering)["type"], "none");
+        }
+    }
+
+    /// What the console reads next to a display's name, as Electron shows it.
+    #[test]
+    fn the_console_reads_the_native_size_of_a_scaled_display() {
+        let list = display_infos(&displays_of(&[monitor(1, 0, 0, 1920, 1080, 1.25)]), Some(1));
+        assert_eq!(
+            list,
+            [json!({
+                "id": 1, "label": "Display 1", "width": 1920, "height": 1080,
+                "primary": true, "operator": true
+            })]
+        );
+    }
 
     #[test]
     fn the_watchers_display_list_reads_the_displays_once() {

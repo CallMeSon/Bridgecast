@@ -4,12 +4,14 @@
 //! displays when reopened. Never opens pop-ups, never navigates off the app origin, and
 //! never counts for the ready gate.
 
-use crate::hdmi::{HdmiManager, Rect};
+use crate::hdmi::{Rect, apply_bounds, quiet_rect, window_bounds};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 
 const PREPARE_MIN_W: i64 = 800;
 const PREPARE_MIN_H: i64 = 560;
@@ -43,10 +45,25 @@ pub fn label_for(deck_id: &str) -> Option<String> {
     Some(format!("prepare-{deck_id}"))
 }
 
+/// The part of a display that windows may use, in physical pixels, and the display's scale.
+#[derive(Clone, Copy, Debug)]
+pub struct WorkArea {
+    pub rect: Rect,
+    pub scale: f64,
+}
+
+impl WorkArea {
+    /// `n` of Electron's units in this display's pixels.
+    fn px(self, n: i64) -> i64 {
+        (n as f64 * self.scale).round() as i64
+    }
+}
+
 /// 92% of the work area, at most 1600x1000, centred (`prepareBounds` in `prepare-window.ts`).
-pub fn prepare_bounds(work_area: Rect) -> Rect {
-    let width = 1600_i64.min(((work_area.width as f64) * 0.92).round() as i64);
-    let height = 1000_i64.min(((work_area.height as f64) * 0.92).round() as i64);
+pub fn prepare_bounds(area: WorkArea) -> Rect {
+    let work_area = area.rect;
+    let width = area.px(1600).min(((work_area.width as f64) * 0.92).round() as i64);
+    let height = area.px(1000).min(((work_area.height as f64) * 0.92).round() as i64);
     Rect {
         width,
         height,
@@ -64,7 +81,7 @@ fn overlap(a: Rect, b: Rect) -> (i64, i64) {
 
 /// A saved window rectangle made safe for the displays that exist now, or `None` when it is
 /// corrupt or not reachable (`clampSavedBounds` in `prepare-window.ts`).
-pub fn clamp_saved_bounds(saved: &Value, work_areas: &[Rect]) -> Option<Rect> {
+pub fn clamp_saved_bounds(saved: &Value, work_areas: &[WorkArea]) -> Option<Rect> {
     let obj = saved.as_object()?;
     let read = |k: &str| obj.get(k)?.as_f64().filter(|n| n.is_finite());
     let (x, y, w, h) = (read("x")?, read("y")?, read("width")?, read("height")?);
@@ -81,10 +98,10 @@ pub fn clamp_saved_bounds(saved: &Value, work_areas: &[Rect]) -> Option<Rect> {
         width: w.round() as i64,
         height: h.round() as i64,
     };
-    let mut best: Option<Rect> = None;
+    let mut best: Option<WorkArea> = None;
     let mut best_area: i64 = 0;
     for &wa in work_areas {
-        let (ow, oh) = overlap(rect, wa);
+        let (ow, oh) = overlap(rect, wa.rect);
         if ow < MIN_VISIBLE_W || oh < MIN_VISIBLE_H {
             continue;
         }
@@ -94,15 +111,16 @@ pub fn clamp_saved_bounds(saved: &Value, work_areas: &[Rect]) -> Option<Rect> {
             best = Some(wa);
         }
     }
-    let best = best?;
+    let area = best?;
+    let best = area.rect;
     let width = rect
         .width
         .min(best.width)
-        .max(PREPARE_MIN_W.min(best.width));
+        .max(area.px(PREPARE_MIN_W).min(best.width));
     let height = rect
         .height
         .min(best.height)
-        .max(PREPARE_MIN_H.min(best.height));
+        .max(area.px(PREPARE_MIN_H).min(best.height));
     Some(Rect {
         width,
         height,
@@ -117,60 +135,48 @@ fn is_app_origin(url: &str) -> bool {
         .any(|origin| url == *origin || url.starts_with(&format!("{origin}/")))
 }
 
-fn work_areas(app: &AppHandle) -> Vec<Rect> {
-    let areas: Vec<Rect> = app
-        .available_monitors()
+fn work_areas(app: &AppHandle) -> Vec<WorkArea> {
+    app.available_monitors()
         .unwrap_or_default()
         .into_iter()
         .map(|m| {
-            let s = m.scale_factor().max(0.1);
             let wa = m.work_area();
-            Rect {
-                x: (wa.position.x as f64 / s).round() as i64,
-                y: (wa.position.y as f64 / s).round() as i64,
-                width: (wa.size.width as f64 / s).round() as i64,
-                height: (wa.size.height as f64 / s).round() as i64,
+            WorkArea {
+                rect: Rect {
+                    x: i64::from(wa.position.x),
+                    y: i64::from(wa.position.y),
+                    width: i64::from(wa.size.width),
+                    height: i64::from(wa.size.height),
+                },
+                scale: m.scale_factor(),
             }
         })
-        .filter(|r| r.width > 0 && r.height > 0)
-        .collect();
-    if areas.is_empty() {
-        HdmiManager::real_display_rects(app)
-    } else {
-        areas
-    }
+        .filter(|a| a.rect.width > 0 && a.rect.height > 0)
+        .collect()
 }
 
-fn operator_work_area(app: &AppHandle, areas: &[Rect], quiet: bool) -> Rect {
-    let fallback = areas.first().copied().unwrap_or(Rect {
-        x: 0,
-        y: 0,
-        width: 1920,
-        height: 1040,
-    });
-    if quiet {
-        return fallback;
-    }
-    let Some(main_win) = app.get_webview_window("main") else {
-        return fallback;
-    };
-    let Some(main_rect) = HdmiManager::window_bounds(&main_win) else {
-        return fallback;
-    };
-    let cx = main_rect.x + main_rect.width / 2;
-    let cy = main_rect.y + main_rect.height / 2;
-    areas
-        .iter()
+/// The work area of the display that holds the middle of the console, else the first one.
+fn operator_work_area(areas: &[WorkArea], console: Option<Rect>) -> WorkArea {
+    console
+        .and_then(|c| areas.iter().find(|a| a.rect.holds(c.middle())))
+        .or(areas.first())
         .copied()
-        .find(|a| cx >= a.x && cx < a.x + a.width && cy >= a.y && cy < a.y + a.height)
-        .unwrap_or(fallback)
+        .unwrap_or(WorkArea {
+            rect: Rect {
+                x: 0,
+                y: 0,
+                width: 1920,
+                height: 1040,
+            },
+            scale: 1.0,
+        })
 }
 
 fn bounds_file(data_root: &Path) -> PathBuf {
     data_root.join("prepare-window.json")
 }
 
-fn load_bounds(data_root: &Path, areas: &[Rect]) -> Option<Rect> {
+fn load_bounds(data_root: &Path, areas: &[WorkArea]) -> Option<Rect> {
     let raw = std::fs::read_to_string(bounds_file(data_root)).ok()?;
     let parsed: Value = serde_json::from_str(&raw).ok()?;
     clamp_saved_bounds(&parsed, areas)
@@ -180,7 +186,7 @@ fn save_bounds(win: &WebviewWindow, data_root: &Path) {
     if win.is_minimized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) {
         return;
     }
-    let Some(r) = HdmiManager::window_bounds(win) else {
+    let Some(r) = window_bounds(win.label()) else {
         return;
     };
     let payload = json!({
@@ -214,44 +220,44 @@ pub fn open(
     }
 
     let areas = work_areas(app);
-    let base = load_bounds(data_root, &areas)
-        .unwrap_or_else(|| prepare_bounds(operator_work_area(app, &areas, quiet)));
-    let placed = if quiet {
-        let displays = HdmiManager::real_display_rects(app);
-        crate::hdmi::quiet_rect(base, &displays)
-    } else {
-        base
-    };
+    let console = if quiet { None } else { window_bounds("main") };
+    let mut placed = load_bounds(data_root, &areas)
+        .unwrap_or_else(|| prepare_bounds(operator_work_area(&areas, console)));
+    if quiet {
+        placed = quiet_rect(placed, &crate::park::monitor_rects());
+    }
 
     let blank = crate::window_setup::blank();
-    let mut builder = crate::window_setup::set_up(WebviewWindowBuilder::new(app, &label, blank))
+    let builder = crate::window_setup::set_up(WebviewWindowBuilder::new(app, &label, blank))
         .title("Prepare web page")
         .min_inner_size(PREPARE_MIN_W as f64, PREPARE_MIN_H as f64)
-        .inner_size(placed.width as f64, placed.height as f64)
         .resizable(true)
         .focused(!quiet)
         .focusable(!quiet)
         .skip_taskbar(quiet)
-        .visible(!quiet)
+        // Shown once it is in its place.
+        .visible(false)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_navigation(|url| url.as_str() == "about:blank" || is_app_origin(url.as_str()));
-
-    if !quiet {
-        builder = builder.position(placed.x as f64, placed.y as f64);
-    }
 
     let page = format!("index.html#/prepare?deck={deck_id}");
     let win = crate::window_setup::open_page(builder, &page).map_err(|e| e.to_string())?;
     #[cfg(windows)]
     crate::renderer_watch::watch(&win, || {});
+    apply_bounds(&win, placed);
     if quiet {
-        let at = tauri::LogicalPosition::new(placed.x as f64, placed.y as f64);
+        let at = PhysicalPosition::new(placed.x as i32, placed.y as i32);
         crate::park::show_off_screen(&win, at)?;
+    } else {
+        let _ = win.show();
     }
 
     #[cfg(windows)]
-    if quiet && let Ok(h) = win.hwnd() {
-        crate::capture::win::make_non_activating(h.0 as isize);
+    if let Ok(h) = win.hwnd() {
+        crate::screen::remember(&label, h.0 as isize);
+        if quiet {
+            crate::capture::win::make_non_activating(h.0 as isize);
+        }
     }
 
     let cb = Arc::new(Mutex::new(Some(
@@ -308,16 +314,43 @@ mod tests {
         }
     }
 
+    fn at(rect: Rect, scale: f64) -> WorkArea {
+        WorkArea { rect, scale }
+    }
+
+    fn clamp(saved: &Value, areas: &[Rect]) -> Option<Rect> {
+        let areas: Vec<WorkArea> = areas.iter().map(|a| at(*a, 1.0)).collect();
+        clamp_saved_bounds(saved, &areas)
+    }
+
+    /// The console is on the second display each time: Prepare opens centred on that one.
+    #[test]
+    fn prepare_opens_on_the_console_s_display_at_every_mix_of_scales() {
+        for (main, second, want) in [
+            (at(rect(0, 0, 1920, 1040), 1.0), at(rect(1920, 0, 3840, 2040), 3.0), rect(2074, 82, 3533, 1877)),
+            (at(rect(0, 0, 1920, 1030), 1.25), at(rect(1920, 0, 1920, 1040), 1.0), rect(2080, 42, 1600, 957)),
+            (at(rect(0, 0, 3840, 2080), 2.0), at(rect(3840, 0, 1920, 1040), 1.0), rect(4000, 42, 1600, 957)),
+            (at(rect(0, 0, 1920, 1020), 1.5), at(rect(-1920, 0, 1920, 1040), 1.0), rect(-1760, 42, 1600, 957)),
+        ] {
+            let (x, y) = second.rect.middle();
+            let console = Some(rect(x - 400, y - 300, 800, 600));
+            let opened = prepare_bounds(operator_work_area(&[main, second], console));
+            assert_eq!(opened, want, "{second:?}");
+            // Closed there and opened again: the same place.
+            assert_eq!(clamp_saved_bounds(&opened.to_value(), &[main, second]), Some(want));
+        }
+    }
+
     #[test]
     fn prepare_bounds_uses_92_percent_capped_and_centred() {
         assert_eq!(
-            prepare_bounds(rect(0, 0, 1920, 1040)),
+            prepare_bounds(at(rect(0, 0, 1920, 1040), 1.0)),
             rect(160, 42, 1600, 957)
         );
-        let small = prepare_bounds(rect(0, 0, 1366, 728));
+        let small = prepare_bounds(at(rect(0, 0, 1366, 728), 1.0));
         assert_eq!((small.width, small.height), (1257, 670));
         assert_eq!(
-            prepare_bounds(rect(1920, 0, 3840, 2100)),
+            prepare_bounds(at(rect(1920, 0, 3840, 2100), 1.0)),
             rect(1920 + 1120, 550, 1600, 1000)
         );
     }
@@ -329,7 +362,7 @@ mod tests {
         let ok = json!({ "x": 100, "y": 50, "width": 1200, "height": 800 });
 
         assert_eq!(
-            clamp_saved_bounds(&ok, &[a, b]),
+            clamp(&ok, &[a, b]),
             Some(rect(100, 50, 1200, 800))
         );
 
@@ -343,19 +376,19 @@ mod tests {
             json!({ "x": 100, "y": 50, "width": 1200, "height": 300 }),
             json!({ "x": 100, "y": 50, "width": 1_000_000_000, "height": 800 }),
         ] {
-            assert_eq!(clamp_saved_bounds(&bad, &[a]), None);
+            assert_eq!(clamp(&bad, &[a]), None);
         }
 
         // Saved display is gone.
         assert_eq!(
-            clamp_saved_bounds(
+            clamp(
                 &json!({ "x": 2000, "y": 50, "width": 1200, "height": 800 }),
                 &[a]
             ),
             None
         );
         assert_eq!(
-            clamp_saved_bounds(
+            clamp(
                 &json!({ "x": -3000, "y": 50, "width": 1200, "height": 800 }),
                 &[a]
             ),
@@ -364,7 +397,7 @@ mod tests {
 
         // Partly off-screen pulled back inside.
         assert_eq!(
-            clamp_saved_bounds(
+            clamp(
                 &json!({ "x": 1000, "y": 700, "width": 1200, "height": 800 }),
                 &[a]
             ),
@@ -374,7 +407,7 @@ mod tests {
         // Shrinks a window larger than the display.
         let small = rect(0, 0, 1366, 728);
         assert_eq!(
-            clamp_saved_bounds(
+            clamp(
                 &json!({ "x": 0, "y": 0, "width": 1600, "height": 1000 }),
                 &[small]
             ),
@@ -383,7 +416,7 @@ mod tests {
 
         // Snaps to the display it mostly sits on.
         assert_eq!(
-            clamp_saved_bounds(
+            clamp(
                 &json!({ "x": 1800, "y": 0, "width": 1200, "height": 800 }),
                 &[a, b]
             )

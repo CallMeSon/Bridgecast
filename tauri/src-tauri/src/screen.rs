@@ -4,6 +4,7 @@
 //! ask it: a command on the main thread that waits for the same lock never lets it answer, and both
 //! stop for good.
 
+use crate::hdmi::Rect;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -24,6 +25,17 @@ pub struct Monitor {
     pub primary: bool,
 }
 
+impl Monitor {
+    pub fn rect(&self) -> Rect {
+        Rect {
+            x: i64::from(self.x),
+            y: i64::from(self.y),
+            width: i64::from(self.width),
+            height: i64::from(self.height),
+        }
+    }
+}
+
 /// One app window: its handle, outer position and sizes in physical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowRect {
@@ -32,7 +44,6 @@ pub struct WindowRect {
     pub y: i32,
     pub outer: (u32, u32),
     pub inner: (u32, u32),
-    pub scale: f64,
 }
 
 static HANDLES: LazyLock<Mutex<HashMap<String, isize>>> = LazyLock::new(Mutex::default);
@@ -79,7 +90,7 @@ mod win {
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
     };
-    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
     use windows::core::BOOL;
 
@@ -227,7 +238,6 @@ mod win {
             GetWindowRect(handle, &mut outer).ok()?;
             GetClientRect(handle, &mut inner).ok()?;
         }
-        let dpi = unsafe { GetDpiForWindow(handle) };
         let size = |r: RECT| {
             (
                 (r.right - r.left).max(0) as u32,
@@ -240,11 +250,6 @@ mod win {
             y: outer.top,
             outer: size(outer),
             inner: size(inner),
-            scale: if dpi == 0 {
-                1.0
-            } else {
-                f64::from(dpi) / 96.0
-            },
         })
     }
 }
@@ -357,6 +362,8 @@ mod tests {
         // Window creation and its handle, always after the lock is dropped.
         ("hdmi.rs", BUILDS, 1),
         ("hdmi.rs", ".hwnd()", 1),
+        // The size a window took; its callers are the ones that create and place windows.
+        ("hdmi.rs", ".inner_size()", 1),
         ("lib.rs", BUILDS, 2),
         ("lib.rs", ".hwnd()", 3),
         // Async commands only.
