@@ -164,6 +164,11 @@ impl Player {
         self.models.gpu_memory_bytes()
     }
 
+    /// Blocks until the 3D models being prepared are ready. For the probe, never during a show.
+    pub fn finish_loading(&mut self) {
+        self.models.finish_loading();
+    }
+
     pub fn report(&self) -> DeckReport {
         inspect::build_report(
             &self.pres,

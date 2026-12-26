@@ -1,10 +1,6 @@
 name: PPT Player
 
 on:
-  push:
-    paths:
-      - 'native/ppt-player/**'
-      - '.github/workflows/ppt-player.yml'
   pull_request:
     paths:
       - 'native/ppt-player/**'
@@ -49,13 +45,20 @@ jobs:
         shell: bash
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
 
-      - name: Test on fixtures
-        shell: bash
-        run: cargo test --release --manifest-path native/ppt-player/Cargo.toml -- --nocapture
-
       - name: Build probe
         shell: bash
         run: cargo build --release --bin ppt-player-probe --manifest-path native/ppt-player/Cargo.toml
+
+      - name: Upload probe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: native/ppt-player/target/release/${{ matrix.bin }}
+          if-no-files-found: error
+
+      - name: Test on fixtures
+        shell: bash
+        run: cargo test --release --manifest-path native/ppt-player/Cargo.toml -- --nocapture
 
       - name: Smoke run probe on fixture
         shell: bash
@@ -99,11 +102,4 @@ jobs:
         with:
           name: ppt-player-cargo-lock
           path: native/ppt-player/Cargo.lock
-          if-no-files-found: error
-
-      - name: Upload probe artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.artifact }}
-          path: native/ppt-player/target/release/${{ matrix.bin }}
           if-no-files-found: error

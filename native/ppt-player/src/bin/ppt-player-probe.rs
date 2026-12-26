@@ -182,17 +182,12 @@ fn run() -> Result<(), String> {
 
         // Capture key 3D pose snapshots in memory and encode PNGs after the timed 60 fps loop.
         let snap_targets: &[f64] = if slide_has_3d && paced {
-            &[0.0, 1.6, 3.3, 5.0, 6.6]
+            &[1.6, 3.3, 5.0, 6.6]
         } else {
             &[]
         };
         let mut snaps: Vec<(f64, ppt_player::FrameImage)> = Vec::new();
         let mut next_snap_idx = 0usize;
-        if snap_targets.first() == Some(&0.0) {
-            snaps.push((0.0, first_frame.clone()));
-            next_snap_idx = 1;
-        }
-
         // If the slide has click steps (e.g. Slide 2 video), fire them cleanly across the slide's
         // show window (on a 1-click slide, press immediately after the initial poster frame so the
         // video or animation runs for almost the entire 10 s measurement).
@@ -387,6 +382,8 @@ fn check_presses_and_cache(
             break;
         }
         let slide_num = pos.slide + 1;
+        // Both renders and the step PNG must see the live model, not the still picture.
+        player.finish_loading();
         let sample_times: &[f64] = if pos.playing_step { &[0.0, 0.25] } else { &[0.0] };
         for &t in sample_times {
             let cached = player.render_frame(t, width, height);
