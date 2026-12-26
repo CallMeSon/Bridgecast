@@ -13,6 +13,7 @@ interface Props {
   sendContentOnly: boolean
   omtStatus: NetStatus | null
   ndiStatus: NetStatus | null
+  onSaved(s: Settings): void
   /**
    * `shared` renders the box labelled "Shared by OMT and NDI" shown in both the OMT and
    * NDI header popovers (same state). `standalone` keeps the "Network" section title for the
@@ -37,6 +38,7 @@ export function NetworkSection({
   sendContentOnly,
   omtStatus,
   ndiStatus,
+  onSaved,
   variant = 'standalone'
 }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
@@ -62,7 +64,7 @@ export function NetworkSection({
     setBusy(true)
     setError(null)
     try {
-      await call()
+      onSaved(await call())
     } catch (e) {
       setError(errorMessage(e))
     } finally {

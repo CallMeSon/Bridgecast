@@ -311,6 +311,7 @@ pub fn emit_state_and_outputs(
             // The caller holds the state lock: the display thread does the window work.
             RECONCILE_WANTED.store(true, Ordering::SeqCst);
             sync_network(st);
+            let _ = app.emit("output:settings", &st.settings.get());
         }
     }
 }
@@ -2208,12 +2209,6 @@ pub fn run() {
         ])
         .setup(move |app| {
             library::watch_staging();
-            if let Ok(mut guard) = state_for_setup.lock() {
-                let handle = app.handle().clone();
-                guard.settings.on_saved = Some(Box::new(move |settings| {
-                    let _ = handle.emit("output:settings", settings);
-                }));
-            }
             #[cfg(feature = "e2e")]
             {
                 let port = control::spawn_control_server(
