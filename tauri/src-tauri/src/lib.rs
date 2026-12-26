@@ -173,7 +173,7 @@ pub fn run_hdmi_reconcile(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
         }
         out
     };
-    if let Err(why) = hdmi::execute_window_op(app, outcome.op, outcome.allow_close) {
+    if let Err(why) = hdmi::execute_window_op(app, outcome.op) {
         eprintln!("[hdmi] the output window could not be made: {why}");
         if let Ok(mut st) = state.lock() {
             st.hdmi.failed_creates += 1;

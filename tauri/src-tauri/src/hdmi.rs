@@ -3,8 +3,6 @@
 
 use crate::screen::Monitor;
 use serde_json::{Map, Value, json};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
@@ -220,7 +218,6 @@ pub struct ReconcileOutcome {
     pub op: HdmiWindowOp,
     pub status_changed: Option<Value>,
     pub retarget_id: Option<i64>,
-    pub allow_close: Arc<AtomicBool>,
 }
 
 pub struct HdmiManager {
@@ -238,7 +235,6 @@ pub struct HdmiManager {
     pub planned_bounds: Option<Rect>,
     pub placed_bounds: Option<Rect>,
     pub quiet: bool,
-    pub allow_close: Arc<AtomicBool>,
     #[cfg(feature = "e2e")]
     pub fake_displays: Option<Vec<Value>>,
 }
@@ -259,7 +255,6 @@ impl HdmiManager {
             planned_bounds: None,
             placed_bounds: None,
             quiet,
-            allow_close: Arc::new(AtomicBool::new(false)),
             #[cfg(feature = "e2e")]
             fake_displays: None,
         }
@@ -387,7 +382,6 @@ impl HdmiManager {
                     op: HdmiWindowOp::None,
                     status_changed: None,
                     retarget_id: None,
-                    allow_close: Arc::clone(&self.allow_close),
                 };
             }
         };
@@ -432,7 +426,6 @@ impl HdmiManager {
                     self.planned_bounds = Some(b);
                     let placed = self.place_for(b);
                     self.placed_bounds = Some(placed);
-                    self.allow_close.store(false, Ordering::SeqCst);
                     HdmiWindowOp::Create {
                         label,
                         bounds: placed,
@@ -490,7 +483,6 @@ impl HdmiManager {
                 self.visible = false;
                 self.planned_bounds = None;
                 self.placed_bounds = None;
-                self.allow_close.store(true, Ordering::SeqCst);
                 let label = self.active_label.take();
                 let drop_cover = self.cover_label.take().or(drop_cover_if_no_target);
                 HdmiWindowOp::Destroy { label, drop_cover }
@@ -545,7 +537,6 @@ impl HdmiManager {
             op,
             status_changed,
             retarget_id,
-            allow_close: Arc::clone(&self.allow_close),
         }
     }
 
@@ -615,8 +606,7 @@ pub fn apply_bounds(win: &WebviewWindow, b: Rect) {
     eprintln!("[window] '{}' did not take the size {size:?}", win.label());
 }
 
-fn destroy_label(app: &AppHandle, label: &str, allow_close: &AtomicBool) {
-    allow_close.store(true, Ordering::SeqCst);
+fn destroy_label(app: &AppHandle, label: &str) {
     if let Some(win) = app.get_webview_window(label) {
         crate::window_setup::destroy_when_built(win);
     }
@@ -626,11 +616,7 @@ fn destroy_label(app: &AppHandle, label: &str, allow_close: &AtomicBool) {
 /// thread (safe for WebView2 STA COM window creation on Windows).
 ///
 /// Fails only when a window could not be made: the caller tries again.
-pub fn execute_window_op(
-    app: &AppHandle,
-    op: HdmiWindowOp,
-    allow_close: Arc<AtomicBool>,
-) -> Result<(), String> {
+pub fn execute_window_op(app: &AppHandle, op: HdmiWindowOp) -> Result<(), String> {
     match op {
         HdmiWindowOp::None => {}
         HdmiWindowOp::Create { label, bounds } => {
@@ -669,10 +655,8 @@ pub fn execute_window_op(
                     crate::hdmi_renderer_gone(&app, &label);
                 });
             }
-            win.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event
-                    && !allow_close.load(Ordering::SeqCst)
-                {
+            win.on_window_event(|event| {
+                if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                 }
             });
@@ -692,8 +676,7 @@ pub fn execute_window_op(
                 apply_bounds(&win, bounds);
             }
             if let Some(cover) = drop_cover {
-                destroy_label(app, &cover, &allow_close);
-                allow_close.store(false, Ordering::SeqCst);
+                destroy_label(app, &cover);
             }
         }
         HdmiWindowOp::SetBounds { label, bounds } => {
@@ -707,16 +690,15 @@ pub fn execute_window_op(
                 let _ = win.hide();
             }
             if let Some(cover) = drop_cover {
-                destroy_label(app, &cover, &allow_close);
-                allow_close.store(false, Ordering::SeqCst);
+                destroy_label(app, &cover);
             }
         }
         HdmiWindowOp::Destroy { label, drop_cover } => {
             if let Some(l) = label {
-                destroy_label(app, &l, &allow_close);
+                destroy_label(app, &l);
             }
             if let Some(cover) = drop_cover {
-                destroy_label(app, &cover, &allow_close);
+                destroy_label(app, &cover);
             }
         }
     }

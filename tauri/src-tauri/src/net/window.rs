@@ -122,12 +122,8 @@ impl TauriNetWindow {
                 });
             });
         }
-        let allow_close = Arc::new(AtomicBool::new(false));
-        let allow = Arc::clone(&allow_close);
-        win.on_window_event(move |ev| {
-            if let WindowEvent::CloseRequested { api, .. } = ev
-                && !allow.load(Ordering::SeqCst)
-            {
+        win.on_window_event(|ev| {
+            if let WindowEvent::CloseRequested { api, .. } = ev {
                 api.prevent_close();
             }
         });
