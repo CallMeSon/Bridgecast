@@ -214,7 +214,7 @@ try {
   await zoomed(win, base, max, 'zoom stops at 500%')
   await zoom(win, 'out')
   await zoomed(win, base, max - 0.5, 'one step back from 500% is half a level')
-  await zoom(win, 'out', 25)
+  await zoom(win, 'out', 40)
   await zoomed(win, base, min, 'zoom stops at 25%')
   await zoom(win, 'in')
   await zoomed(win, base, min + 0.5, 'one step back from 25% is half a level')
