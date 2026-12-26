@@ -373,6 +373,16 @@ impl GpuContext {
         let white_tex_view = white_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let flat_normal_view = flat_normal_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
+        let _ = device.poll(wgpu::PollType::Poll);
+        if lost.load(Ordering::SeqCst) {
+            let reason = lost_reason
+                .lock()
+                .ok()
+                .and_then(|g| g.clone())
+                .unwrap_or_else(|| "graphics pipeline initialization failed".into());
+            return Err(reason);
+        }
+
         Ok(Arc::new(Self {
             device,
             queue,
@@ -550,7 +560,7 @@ enum ModelSlotState {
     Unloaded,
     Loading(Receiver<Result<PreparedModel, String>>),
     Ready(PreparedModel),
-    Failed,
+    Failed(String),
 }
 
 struct ModelSlot {
@@ -687,10 +697,10 @@ impl Model3dHost {
                     slot.state = if spawned.is_ok() {
                         ModelSlotState::Loading(rx)
                     } else {
-                        ModelSlotState::Failed
+                        ModelSlotState::Failed("failed to spawn 3D loader thread".into())
                     };
                 }
-            } else if !matches!(slot.state, ModelSlotState::Unloaded | ModelSlotState::Failed) {
+            } else if !matches!(slot.state, ModelSlotState::Unloaded | ModelSlotState::Failed(_)) {
                 slot.state = ModelSlotState::Unloaded;
                 slot.last_frame = None;
             }
@@ -702,7 +712,7 @@ impl Model3dHost {
 
     pub fn release_all(&mut self) {
         for slot in self.slots.values_mut() {
-            if !matches!(slot.state, ModelSlotState::Failed) {
+            if !matches!(slot.state, ModelSlotState::Failed(_)) {
                 slot.state = ModelSlotState::Unloaded;
             }
             slot.last_frame = None;
@@ -742,8 +752,11 @@ impl Model3dHost {
         if let ModelSlotState::Loading(rx) = &slot.state {
             match rx.try_recv() {
                 Ok(Ok(prepared)) => slot.state = ModelSlotState::Ready(prepared),
-                Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected) => {
-                    slot.state = ModelSlotState::Failed;
+                Ok(Err(e)) => {
+                    slot.state = ModelSlotState::Failed(e);
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    slot.state = ModelSlotState::Failed("3D loader thread disconnected".into());
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
@@ -768,6 +781,28 @@ impl Model3dHost {
 
         slot.last_frame = Some((slide_t, w, h, frame.clone()));
         frame
+    }
+
+    #[cfg(test)]
+    pub fn debug_status(&self) -> String {
+        let gpu_lost = self
+            .gpu
+            .as_ref()
+            .and_then(|g| g.lost_reason.lock().ok().and_then(|r| r.clone()));
+        let slots: Vec<String> = self
+            .slots
+            .iter()
+            .map(|((sl, id), s)| {
+                let st = match &s.state {
+                    ModelSlotState::Unloaded => "unloaded".to_string(),
+                    ModelSlotState::Loading(_) => "loading".to_string(),
+                    ModelSlotState::Ready(_) => "ready".to_string(),
+                    ModelSlotState::Failed(e) => format!("failed({e})"),
+                };
+                format!("slide={sl} id={} {st}", id.0)
+            })
+            .collect();
+        format!("gpu_err={:?} gpu_lost={:?} slots=[{}]", self.gpu_error, gpu_lost, slots.join(", "))
     }
 
     #[cfg(test)]
@@ -2158,7 +2193,13 @@ fn fresnel_schlick(cos_theta: f32, f0: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0) vec4<f32> {
+    // Sample all textures unconditionally in uniform control flow (before any discard/branch)
+    // to satisfy WGSL uniformity analysis across all backends.
     let diff_sample = textureSample(t_diffuse, s_linear, in.uv);
+    let sg_sample = textureSample(t_spec_gloss, s_linear, in.uv);
+    let norm_sample = textureSample(t_normal, s_linear, in.uv);
+    let occ_sample = textureSample(t_occlusion, s_linear, in.uv);
+
     let diffuse = diff_sample * mat.diffuse_factor;
     if (mat.flags0.w >= 0.0 && diffuse.a < mat.flags0.w) {
         discard;
@@ -2174,7 +2215,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         if (t_len > 1e-4) {
             let t = t_raw / t_len;
             let b = cross(n, t) * in.tangent.w;
-            let nm = textureSample(t_normal, s_linear, in.uv).xyz * 2.0 - vec3<f32>(1.0);
+            let nm = norm_sample.xyz * 2.0 - vec3<f32>(1.0);
             let n_ts = normalize(vec3<f32>(nm.x * mat.flags0.y, nm.y * mat.flags0.y, nm.z));
             n = normalize(t * n_ts.x + b * n_ts.y + n * n_ts.z);
         }
@@ -2189,9 +2230,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         var spec = mat.spec_gloss_factor.rgb;
         var gloss = mat.spec_gloss_factor.a;
         if (mat.flags1.x > 0.5) {
-            let sg = textureSample(t_spec_gloss, s_linear, in.uv);
-            spec = spec * pow(max(sg.rgb, vec3<f32>(0.0)), vec3<f32>(2.2));
-            gloss = gloss * sg.a;
+            spec = spec * pow(max(sg_sample.rgb, vec3<f32>(0.0)), vec3<f32>(2.2));
+            gloss = gloss * sg_sample.a;
         }
         let max_spec = max(spec.r, max(spec.g, spec.b));
         c_diff = diffuse.rgb * max(1.0 - max_spec, 0.0);
@@ -2201,9 +2241,8 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
         var metallic = mat.spec_gloss_factor.x;
         roughness = mat.spec_gloss_factor.y;
         if (mat.flags1.x > 0.5) {
-            let mr = textureSample(t_spec_gloss, s_linear, in.uv);
-            roughness = roughness * mr.g;
-            metallic = metallic * mr.b;
+            roughness = roughness * sg_sample.g;
+            metallic = metallic * sg_sample.b;
         }
         roughness = clamp(roughness, 0.04, 1.0);
         c_diff = diffuse.rgb * (1.0 - metallic);
@@ -2212,8 +2251,7 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
 
     var ao = 1.0;
     if (mat.flags1.z > 0.5) {
-        let occ = textureSample(t_occlusion, s_linear, in.uv).r;
-        ao = mix(1.0, occ, mat.flags0.z);
+        ao = mix(1.0, occ_sample.r, mat.flags0.z);
     }
 
     let v = normalize(scene.cam_pos_skinned.xyz - in.world_pos);

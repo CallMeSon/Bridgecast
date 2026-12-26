@@ -742,7 +742,14 @@ mod model3d_tests {
             }
             std::thread::sleep(Duration::from_millis(15));
         };
-        let (cx0, n0) = red_centroid_x(&f0).expect("red 3D quad must render at t=0.0");
+        let (cx0, n0) = red_centroid_x(&f0).unwrap_or_else(|| {
+            panic!(
+                "red 3D quad must render at t=0.0; center={:?} left={:?} status={}",
+                f0.pixel(240, 135),
+                f0.pixel(185, 135),
+                player.models.debug_status()
+            )
+        });
 
         let f_q = player.render_frame(0.25, 480, 270);
         let (cx_q, _) = red_centroid_x(&f_q).expect("red 3D quad at t=0.25");
