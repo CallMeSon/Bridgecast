@@ -162,6 +162,8 @@ async function capture(backend, popouts) {
         const scene = async (name, open, target = () => win, close = esc) => {
           if (name.startsWith('popout-') !== popouts) return
           const file = `${theme}-${size}-${name}`
+          // A hung run is cancelled by its job: the last line says which picture it was on.
+          console.log(`${new Date().toISOString()} ${backend} ${file}`)
           try {
             await open()
             await sleep(500)
