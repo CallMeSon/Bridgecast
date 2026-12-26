@@ -997,7 +997,8 @@ fn prepare_model(gpu: &GpuContext, spec: Model3dSpec) -> Result<PreparedModel, S
         let occ_strength = mat.occlusion_texture().map_or(1.0, |t| t.strength());
         let alpha_cutoff = match mat.alpha_mode() {
             gltf::material::AlphaMode::Mask => mat.alpha_cutoff().unwrap_or(0.5),
-            _ => -1.0,
+            gltf::material::AlphaMode::Blend => -1.0,
+            gltf::material::AlphaMode::Opaque => -2.0,
         };
 
         let diff_view = diff_idx
@@ -1477,6 +1478,7 @@ fn render_model_frame(
             out[y * row_bytes..(y + 1) * row_bytes]
                 .copy_from_slice(&mapped[y * stride..y * stride + row_bytes]);
         }
+        unpremultiply(&mut out);
         out
     };
     target.readback.unmap();
@@ -1486,6 +1488,40 @@ fn render_model_frame(
         height: target.height,
         rgba,
     })
+}
+
+/// Smoothed edges over the transparent background come back with their colour already multiplied
+/// by alpha (in linear light); the compositor expects straight alpha.
+fn unpremultiply(rgba: &mut [u8]) {
+    for px in rgba.chunks_exact_mut(4) {
+        let a = px[3];
+        if a == 0 || a == 255 {
+            continue;
+        }
+        let coverage = f32::from(a) / 255.0;
+        for c in &mut px[..3] {
+            let v = f32::from(*c) / 255.0;
+            let linear = if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            let straight = (linear / coverage).min(1.0);
+            let srgb = if straight <= 0.003_130_8 {
+                straight * 12.92
+            } else {
+                1.055 * straight.powf(1.0 / 2.4) - 0.055
+            };
+            *c = (srgb * 255.0).round() as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn unpremultiply_restores_the_colour_of_a_half_covered_edge_pixel() {
+        // Full red covered half: linear 0.5 encodes as sRGB 188.
+        let mut px = [188, 0, 0, 128, 10, 20, 30, 255];
+        super::unpremultiply(&mut px);
+        assert_eq!(px, [255, 0, 0, 128, 10, 20, 30, 255]);
+    }
 }
 
 fn pack_scene_uniform(

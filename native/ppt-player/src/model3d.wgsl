@@ -81,6 +81,9 @@ fn vs_main(in: VsIn) -> VsOut {
 }
 
 const PI: f32 = 3.14159265359;
+// Both gains are fitted to Office's own picture of a model (`am3d:raster`), not derived.
+const LIGHT_GAIN: f32 = 1.4;
+const AMBIENT_GAIN: f32 = 4.5;
 
 fn d_ggx(ndoth: f32, a2: f32) -> f32 {
     let denom = ndoth * ndoth * (a2 - 1.0) + 1.0;
@@ -184,22 +187,16 @@ fn fs_main(in: VsOut, @builtin(front_facing) front_facing: bool) -> @location(0)
             let f = fresnel_schlick(vdoth, f0);
             let spec_brdf = (d * g * f) / max(4.0 * ndotv * ndotl, 1e-4);
             let diff_brdf = c_diff / PI;
-            let radiance = lcol * (lint / dist2);
+            let radiance = lcol * (LIGHT_GAIN * lint / dist2);
             lo = lo + (diff_brdf + spec_brdf) * radiance * ndotl;
         }
     }
 
     let hemi = 0.78 + 0.22 * n.y;
-    let ambient_rad = scene.ambient_color_illum.rgb * scene.ambient_color_illum.w;
+    let ambient_rad = AMBIENT_GAIN * scene.ambient_color_illum.rgb * scene.ambient_color_illum.w;
     let ambient = (c_diff * ambient_rad * hemi + f0 * ambient_rad * (1.0 - roughness) * 0.25) * ao;
-    let color = lo + ambient;
-
-    // Gentle ACES filmic tone map before hardware linear->sRGB output.
-    let a_tm = 2.51;
-    let b_tm = 0.03;
-    let c_tm = 2.43;
-    let d_tm = 0.59;
-    let e_tm = 0.14;
-    let mapped = clamp((color * (a_tm * color + b_tm)) / (color * (c_tm * color + d_tm) + e_tm), vec3<f32>(0.0), vec3<f32>(1.0));
-    return vec4<f32>(mapped, diffuse.a);
+    // No tone map: Office clips, and a filmic curve darkened the picture against it.
+    // glTF: an opaque material ignores the alpha of its texture.
+    let alpha = select(diffuse.a, 1.0, mat.flags0.w < -1.5);
+    return vec4<f32>(lo + ambient, alpha);
 }
