@@ -277,6 +277,10 @@ fn is_yellow(p: [u8; 4]) -> bool {
     p[0] > 180 && p[1] > 180 && p[2] < 90
 }
 
+fn is_magenta(p: [u8; 4]) -> bool {
+    p[0] > 180 && p[1] < 80 && p[2] > 180
+}
+
 fn is_white(p: [u8; 4]) -> bool {
     p[0] > 235 && p[1] > 235 && p[2] > 235
 }
@@ -346,8 +350,13 @@ fn video_respects_z_order_rotation_clip_and_border() {
     let mut player = Player::from_bytes(&bytes).expect("open styled video pptx");
 
     // Slide 1 at 480x270 (scale 0.5): video bbox x=[80..400], y=[45..225]; red box x=[220..280], y=[110..160].
-    let f1 = wait_for_pixel(&mut player, 0.5, 480, 270, 180, 135, is_yellow);
-    assert!(is_yellow(f1.pixel(180, 135)), "decoded video frame must render inside ellipse");
+    // At u = (180-80)/320 = 0.3125, sample-anim's color-bar MP4 is bright magenta (254, 0, 253).
+    let f1 = wait_for_pixel(&mut player, 0.5, 480, 270, 180, 135, is_magenta);
+    assert!(
+        is_magenta(f1.pixel(180, 135)),
+        "decoded video frame must render inside ellipse, got {:?}",
+        f1.pixel(180, 135)
+    );
 
     let above_px = f1.pixel(250, 135);
     assert!(
