@@ -91,6 +91,15 @@ pub fn is_popout(url: &str) -> bool {
     })
 }
 
+/// Top left corner of a `w` by `h` window in the middle of `area`, never above or left of it.
+fn centred(area: (f64, f64, f64, f64), w: f64, h: f64) -> (f64, f64) {
+    let (x, y, width, height) = area;
+    (
+        x + ((width - w) / 2.0).round().max(0.0),
+        y + ((height - h) / 2.0).round().max(0.0),
+    )
+}
+
 /// Outer box of a new pop-out, clamped into the displays like `clampToDisplays` in Electron.
 fn placed(app: &AppHandle, features: &NewWindowFeatures, quiet: bool) -> (f64, f64, f64, f64) {
     let size = features.size();
@@ -98,7 +107,10 @@ fn placed(app: &AppHandle, features: &NewWindowFeatures, quiet: bool) -> (f64, f
     let h = size.map_or(DEFAULT_H, |s| s.height).max(MIN_H);
     let displays = HdmiManager::real_display_rects(app);
     let want = features.position().map(|p| (p.x, p.y));
-    let (mut x, mut y) = want.unwrap_or((120.0, 120.0));
+    // Electron centres a pop-out with no saved position.
+    let (mut x, mut y) = want
+        .or_else(|| crate::screen::work_area("main").map(|area| centred(area, w, h)))
+        .unwrap_or((120.0, 120.0));
     if let Some(primary) = displays.first() {
         let areas: Vec<Value> = displays.iter().map(|d| d.to_value()).collect();
         let boxed = json!({ "x": x, "y": y, "width": w, "height": h });
@@ -168,6 +180,7 @@ pub fn on_new_window(
                     return NewWindowResponse::Deny;
                 }
                 close_through_page(&window);
+                crate::zoom::apply(&window);
                 #[cfg(windows)]
                 crate::renderer_watch::watch(&window, || {});
                 follow_operator_colour(&app, &window);

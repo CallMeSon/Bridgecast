@@ -29,6 +29,7 @@ export const SHARDS = [
   [
     'preview',
     'slide-latency',
+    'zoom',
     'settings',
     'new-event',
     'file-paths',
