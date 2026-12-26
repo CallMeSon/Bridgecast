@@ -364,8 +364,8 @@ mod tests {
         ("hdmi.rs", ".hwnd()", 1),
         // The size a window took; its callers are the ones that create and place windows.
         ("hdmi.rs", ".inner_size()", 1),
-        ("lib.rs", BUILDS, 2),
-        ("lib.rs", ".hwnd()", 3),
+        ("lib.rs", BUILDS, 1),
+        ("lib.rs", ".hwnd()", 2),
         // Async commands only.
         ("lib.rs", ".sync_wait()", 3),
         ("net/window.rs", BUILDS, 1),

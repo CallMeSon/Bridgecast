@@ -166,7 +166,7 @@ mod tests {
             Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/src")),
             &mut found,
         );
-        assert!(found >= 6, "found {found} window builders");
+        assert!(found >= 5, "found {found} window builders");
     }
 
     /// Tauri's own folders are named after the bundle identifier, outside the data folder.

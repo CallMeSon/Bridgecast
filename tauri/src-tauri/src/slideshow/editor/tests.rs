@@ -230,7 +230,7 @@ fn deleting_an_event_stops_the_edits_of_its_decks_only() {
     );
     fs::write(root.join("events.json"), events).unwrap();
     let ed = Arc::new(ed);
-    let mut st = crate::state::AppState::new(root, String::new(), 0).unwrap();
+    let mut st = crate::state::AppState::new(root, String::new()).unwrap();
     st.editor = Some(Arc::clone(&ed));
     for id in ids {
         ed.edit(id).unwrap();

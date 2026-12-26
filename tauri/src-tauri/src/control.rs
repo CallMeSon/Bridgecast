@@ -2,10 +2,8 @@
 //! cargo feature. The e2e driver (`e2e/driver/tauri.mjs`) uses it for what Playwright's
 //! `app.evaluate` does in the Electron app, without sending real OS input.
 
-use crate::capture;
 use crate::hdmi;
 use crate::import::FakePptxImport;
-use crate::ppt::PptBridge;
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -14,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 pub fn spawn_control_server(
     app: AppHandle,
@@ -126,13 +124,6 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                     })).collect::<Vec<_>>(),
                     "omt": st.net.as_ref().map(|n| n.status(crate::net::NetId::Omt).to_json()),
                     "ndi": st.net.as_ref().map(|n| n.status(crate::net::NetId::Ndi).to_json()),
-                    "ppt_open": st.ppt.as_ref().and_then(|p| p.session.as_ref()).is_some(),
-                    "ppt_session": st.ppt.as_ref().and_then(|p| p.session.as_ref()).map(|s| json!({
-                        "deckId": s.deck_id,
-                        "slides": s.slides,
-                        "audioMode": s.audio_mode,
-                        "audioPipe": s.audio_pipe
-                    })),
                     "web_url": st.web_url,
                 })
             } else {
@@ -214,179 +205,6 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 .and_then(|n| n.debug())
                 .map(|d| crate::net::net_json(&d));
             write_json(&mut stream, "200 OK", &body.unwrap_or(Value::Null));
-        }
-        ("POST", "/ppt/open") => {
-            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
-            let deck_id = body
-                .get("deckId")
-                .and_then(Value::as_str)
-                .unwrap_or("deck-ppt")
-                .to_string();
-            let file_path = body
-                .get("file")
-                .and_then(Value::as_str)
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(r"C:\bridgecast-test-media\PPT test.pptx"));
-
-            let mut bridge_opt = state.lock().ok().and_then(|mut s| s.ppt.take());
-            let mut bridge = match bridge_opt.take() {
-                Some(b) => b,
-                None => match PptBridge::start() {
-                    Ok(b) => b,
-                    Err(e) => {
-                        write_json(
-                            &mut stream,
-                            "500 Internal Server Error",
-                            &json!({ "ok": false, "error": e }),
-                        );
-                        return;
-                    }
-                },
-            };
-            let reply = bridge.open(&deck_id, &file_path, 1920, 1080);
-            let capture_hwnd = bridge
-                .session
-                .as_ref()
-                .and_then(|s| s.capture_id.as_deref())
-                .and_then(|s| s.parse::<isize>().ok());
-            if let Ok(mut st) = state.lock() {
-                st.ppt = Some(bridge);
-            }
-            match reply {
-                Ok(r) => {
-                    // Kick off a quick background mirror frame grab so MJPEG has a frame ready
-                    #[cfg(windows)]
-                    if let Some(hwnd) = capture_hwnd {
-                        let sink = state.lock().ok().map(|s| Arc::clone(&s.ppt_latest_jpeg));
-                        if let Some(sink) = sink {
-                            thread::spawn(move || {
-                                if let Ok(mut cap) = capture::win::WgcSession::start(hwnd) {
-                                    for _ in 0..5 {
-                                        if let Ok(Some((w, h, bgra, _))) =
-                                            cap.next_frame(Duration::from_millis(500))
-                                            && let Some(jpg) = capture::win::encode_bgra_jpeg(
-                                                &bgra, w as u32, h as u32,
-                                            )
-                                            && let Ok(mut g) = sink.lock()
-                                        {
-                                            *g = Some(jpg);
-                                            break;
-                                        }
-                                    }
-                                }
-                            });
-                        }
-                    }
-                    write_json(&mut stream, "200 OK", &json!({ "ok": true, "reply": r }));
-                }
-                Err(e) => {
-                    write_json(
-                        &mut stream,
-                        "500 Internal Server Error",
-                        &json!({ "ok": false, "error": e }),
-                    );
-                }
-            }
-        }
-        ("POST", "/ppt/next") | ("POST", "/ppt/prev") | ("POST", "/ppt/goto") => {
-            let body: Value = serde_json::from_slice(&body_bytes).unwrap_or_else(|_| json!({}));
-            let deck_id = body
-                .get("deckId")
-                .and_then(Value::as_str)
-                .unwrap_or("deck-ppt");
-            let res = if let Ok(mut st) = state.lock() {
-                if let Some(b) = st.ppt.as_mut() {
-                    if path == "/ppt/next" {
-                        b.next(deck_id)
-                    } else if path == "/ppt/prev" {
-                        b.prev(deck_id)
-                    } else {
-                        let idx = body.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
-                        b.goto(deck_id, idx)
-                    }
-                } else {
-                    Err("ppt-bridge not started".into())
-                }
-            } else {
-                Err("state lock poisoned".into())
-            };
-            match res {
-                Ok(r) => write_json(&mut stream, "200 OK", &json!({ "ok": true, "reply": r })),
-                Err(e) => write_json(
-                    &mut stream,
-                    "500 Internal Server Error",
-                    &json!({ "ok": false, "error": e }),
-                ),
-            }
-        }
-        ("POST", "/ppt/close") => {
-            if let Ok(mut st) = state.lock() {
-                if let Some(mut b) = st.ppt.take() {
-                    if let Some(sess) = b.session.as_ref() {
-                        let id = sess.deck_id.clone();
-                        let _ = b.close(&id);
-                    }
-                    drop(b);
-                }
-            }
-            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
-        }
-        ("GET", "/ppt-stream") => {
-            let sink = match state.lock() {
-                Ok(st) => Arc::clone(&st.ppt_latest_jpeg),
-                Err(_) => return,
-            };
-            let hdr = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-cache\r\nAccess-Control-Allow-Origin: *\r\n\r\n";
-            if stream.write_all(hdr.as_bytes()).is_err() {
-                return;
-            }
-            loop {
-                let jpg_opt = sink.lock().ok().and_then(|g| g.clone());
-                if let Some(jpg) = jpg_opt {
-                    let part = format!(
-                        "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                        jpg.len()
-                    );
-                    if stream.write_all(part.as_bytes()).is_err()
-                        || stream.write_all(&jpg).is_err()
-                        || stream.write_all(b"\r\n").is_err()
-                        || stream.flush().is_err()
-                    {
-                        break;
-                    }
-                }
-                thread::sleep(Duration::from_millis(33));
-            }
-        }
-        ("POST", "/output/open") => {
-            if app.get_webview_window("output").is_none() {
-                match crate::create_output_window(&app) {
-                    Ok(()) => {
-                        if let Ok(mut st) = state.lock() {
-                            st.hdmi.visible = true;
-                        }
-                        let _ = app.emit("hdmi:status", &json!({ "state": "showing" }));
-                        write_json(
-                            &mut stream,
-                            "200 OK",
-                            &json!({ "ok": true, "created": true }),
-                        );
-                    }
-                    Err(e) => {
-                        write_json(
-                            &mut stream,
-                            "500 Internal Server Error",
-                            &json!({ "ok": false, "error": e }),
-                        );
-                    }
-                }
-            } else {
-                write_json(
-                    &mut stream,
-                    "200 OK",
-                    &json!({ "ok": true, "created": false }),
-                );
-            }
         }
         ("GET", "/e2e/quiet") => {
             let (active, shift_x) = state
@@ -815,8 +633,7 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         ("POST", "/quit") => {
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
             let (net, clicker, slideshow) =
-                state.lock().ok().map_or((None, None, None), |mut st| {
-                    st.ppt = None;
+                state.lock().ok().map_or((None, None, None), |st| {
                     (st.net.clone(), st.clicker.clone(), st.slideshow.clone())
                 });
             if let Some(s) = slideshow {

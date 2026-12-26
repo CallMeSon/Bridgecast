@@ -86,10 +86,10 @@ impl KeyHook for HelperKeyHook {
                 let _ = exit_tx.send(Event::HookExit { generation });
             }),
         };
-        self.helper = Some(JsonLineHelper::spawn_with(
+        self.helper = Some(JsonLineHelper::spawn(
             &exe,
             &["--parent", &pid],
-            Some(callbacks),
+            callbacks,
         )?);
         self.ping()
     }

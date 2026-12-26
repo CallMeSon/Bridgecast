@@ -357,7 +357,7 @@ export function installTauriApi(): void {
     onWebCaptureWarnings: (cb) => subscribe('web:captureWarnings', cb),
 
     // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
-    slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
+    slideshowSourceId: async () => Promise.reject(new Error('Only the Electron app has this.')),
     slideshowCrop: async () => null,
     requestSlideshowAudioPort,
     slideshowNote: () => invoke('slideshow_note'),

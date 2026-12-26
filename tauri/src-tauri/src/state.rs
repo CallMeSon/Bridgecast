@@ -10,13 +10,12 @@ use crate::clicker::ClickerHandle;
 use crate::crash::Handoff;
 use crate::net::controller::NetHandle;
 use crate::slideshow::{SlideShowHandle, fake::FakeEngine};
-use crate::ppt::PptBridge;
 use crate::settings::SettingsStore;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 struct Position {
@@ -75,7 +74,6 @@ pub struct AppState {
     #[cfg(feature = "e2e")]
     pub fake_streams: std::collections::HashMap<String, String>,
     pub web_url: String,
-    pub control_port: u16,
     pub net: Option<NetHandle>,
     pub clicker: Option<ClickerHandle>,
     /// The native slideshow manager; without one no slide show opens and native decks play as images.
@@ -99,15 +97,12 @@ pub struct AppState {
     pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
     pub updater: Option<std::sync::Arc<crate::updater::UpdateManager>>,
-    pub ppt: Option<PptBridge>,
-    pub ppt_status: Value,
-    pub ppt_latest_jpeg: Arc<Mutex<Option<Vec<u8>>>>,
     /// Said once on the console after a crash restart.
     pub recovery_notice: Option<String>,
 }
 
 impl AppState {
-    pub fn new(data_root: PathBuf, web_url: String, control_port: u16) -> Result<Self, String> {
+    pub fn new(data_root: PathBuf, web_url: String) -> Result<Self, String> {
         let lib = Library::new(data_root.clone())?;
         let settings = SettingsStore::new(&data_root);
         let active_event = lib
@@ -137,7 +132,6 @@ impl AppState {
             #[cfg(feature = "e2e")]
             fake_streams: Default::default(),
             web_url,
-            control_port,
             net: None,
             clicker: None,
             slideshow: None,
@@ -150,15 +144,6 @@ impl AppState {
             last_web_outputs: None,
             editor: None,
             updater: None,
-            ppt: None,
-            ppt_status: json!({
-                "decks": {},
-                "resumable": [],
-                "helperError": null,
-                "mirrorWarning": null,
-                "engine": "powerpoint"
-            }),
-            ppt_latest_jpeg: Arc::new(Mutex::new(None)),
             recovery_notice: None,
         };
         st.program = st.normalize(st.program.clone());
@@ -806,7 +791,7 @@ mod tests {
     }
 
     fn start(dir: &tempfile::TempDir) -> AppState {
-        AppState::new(dir.path().to_path_buf(), String::new(), 0).expect("state")
+        AppState::new(dir.path().to_path_buf(), String::new()).expect("state")
     }
 
     #[test]

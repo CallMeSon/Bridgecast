@@ -1719,63 +1719,35 @@ fn web_deck_url(st: State<'_, ManagedState>, deck_id: String) -> Result<String, 
 }
 
 #[tauri::command]
-fn slideshow_source_id(
-    window: tauri::WebviewWindow,
-    st: State<'_, ManagedState>,
-    _deck_id: String,
-) -> Result<String, String> {
-    if window_role(window.label()) == "prepare" {
-        return Err("This window cannot read the slide show capture.".into());
-    }
-    let guard = lock_state(&st)?;
-    Ok(guard
-        .ppt
-        .as_ref()
-        .and_then(|p| p.session.as_ref())
-        .and_then(|s| s.capture_id.clone().or_else(|| Some(s.window_id.clone())))
-        .unwrap_or_default())
-}
-
-#[tauri::command]
 async fn slideshow_stream_url(
     st: State<'_, ManagedState>,
     deck_id: String,
 ) -> Result<String, String> {
-    let (powerpoint, slideshow, control_port, latest) = {
+    let (powerpoint, slideshow) = {
         let guard = lock_state(&st)?;
         #[cfg(feature = "e2e")]
         if let Some(url) = guard.fake_streams.get(&deck_id) {
             return Ok(url.clone());
         }
-        (
-            guard.powerpoint.clone(),
-            guard.slideshow.clone(),
-            guard.control_port,
-            Arc::clone(&guard.ppt_latest_jpeg),
-        )
+        (guard.powerpoint.clone(), guard.slideshow.clone())
     };
     let no_picture = "The slide show cannot be captured on this PC yet.";
     // Without a captured frame the layer shows the slide's picture (never black, never desktop).
-    if let Some(pp) = powerpoint {
-        let hwnd = slideshow
-            .and_then(|s| s.capture_window_id(&deck_id))
-            .and_then(|id| id.parse::<isize>().ok())
-            .ok_or(no_picture)?;
-        return tauri::async_runtime::spawn_blocking(move || {
-            pp.frames.ensure(&deck_id, hwnd);
-            if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
-                Ok(pp.frames.url(&deck_id))
-            } else {
-                Err(no_picture.to_string())
-            }
-        })
-        .await
-        .map_err(|e| e.to_string())?;
-    }
-    if !latest.lock().is_ok_and(|g| g.is_some()) {
-        return Err(no_picture.into());
-    }
-    Ok(format!("http://127.0.0.1:{control_port}/ppt-stream"))
+    let pp = powerpoint.ok_or(no_picture)?;
+    let hwnd = slideshow
+        .and_then(|s| s.capture_window_id(&deck_id))
+        .and_then(|id| id.parse::<isize>().ok())
+        .ok_or(no_picture)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        pp.frames.ensure(&deck_id, hwnd);
+        if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
+            Ok(pp.frames.url(&deck_id))
+        } else {
+            Err(no_picture.to_string())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The operator note about PowerPoint's sound (null = none).
@@ -1898,39 +1870,13 @@ fn data_copy_from_electron(
     serde_json::to_value(report).map_err(|e| e.to_string())
 }
 
-pub fn create_output_window(app: &AppHandle) -> Result<(), String> {
-    let out_builder =
-        crate::window_setup::set_up(WebviewWindowBuilder::new(app, "output", WebviewUrl::App("index.html#/output".into())))
-            .title("Bridgecast HDMI")
-            .inner_size(1920.0, 1080.0)
-            .decorations(false)
-            .shadow(false)
-            .resizable(false)
-            .focused(false)
-            .focusable(false)
-            .skip_taskbar(true)
-            .visible(false);
-    let out_win = crate::window_setup::building(|| out_builder.build())
-        .map_err(|e| format!("failed to build output window: {e}"))?;
-    park::show_off_screen(&out_win, tauri::LogicalPosition::new(-2400.0, 0.0))?;
-
-    #[cfg(windows)]
-    if let Ok(h) = out_win.hwnd() {
-        screen::remember(out_win.label(), h.0 as isize);
-        capture::win::make_non_activating(h.0 as isize);
-        capture::win::make_square(h.0 as isize);
-    }
-    Ok(())
-}
-
 /// Stops what holds a port, a key hook, a web page or a PowerPoint show, before this process
 /// ends or hands over to a new one. Returns the updater, which a quit finishes last.
 pub(crate) fn stop_services(
     state: &Arc<Mutex<AppState>>,
 ) -> Option<Arc<updater::UpdateManager>> {
     let (net, clicker, slideshow, powerpoint, updater) =
-        state.lock().ok().map_or((None, None, None, None, None), |mut guard| {
-            guard.ppt = None;
+        state.lock().ok().map_or((None, None, None, None, None), |guard| {
             if let Some(editor) = &guard.editor {
                 editor.dispose();
             }
@@ -2060,7 +2006,7 @@ pub fn run() {
     let quiet_operator = std::env::var("BRIDGECAST_TAURI_QUIET").as_deref() == Ok("1");
     park::set_quiet(quiet_operator);
 
-    let initial_state = AppState::new(data_root.clone(), web_url, preferred_port)
+    let initial_state = AppState::new(data_root.clone(), web_url)
         .unwrap_or_else(|err| {
             eprintln!("[library] {err}");
             cannot_start(&format!("{err}\n\nLocation: {}", data_root.display()), 1)
@@ -2210,7 +2156,6 @@ pub fn run() {
             web_stream,
             web_nav_states,
             web_set_zoom,
-            slideshow_source_id,
             slideshow_stream_url,
             slideshow_note,
             slideshow_audio_route,
@@ -2232,9 +2177,6 @@ pub fn run() {
                     Arc::clone(&state_for_setup),
                     preferred_port,
                 )?;
-                if let Ok(mut guard) = state_for_setup.lock() {
-                    guard.control_port = port;
-                }
                 println!("BRIDGECAST_TAURI_CONTROL_PORT={port}");
             }
             #[cfg(not(feature = "e2e"))]

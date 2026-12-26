@@ -194,13 +194,13 @@ impl Inner {
             }
         };
         let args: Vec<&str> = self.opts.args.iter().map(String::as_str).collect();
-        let helper = JsonLineHelper::spawn_with(
+        let helper = JsonLineHelper::spawn(
             exe,
             &args,
-            Some(HelperCallbacks {
+            HelperCallbacks {
                 on_event: Box::new(on_event),
                 on_exit: Box::new(on_exit),
-            }),
+            },
         )?;
         let _ = live.helper.set(helper);
         if let Ok(mut l) = self.live.lock() {
