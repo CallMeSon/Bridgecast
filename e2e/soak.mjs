@@ -10,7 +10,7 @@
 // keeps response bodies. It is not an app leak (docs/superpowers/notes/2026-11-29-performance-pass.md).
 // On Tauri (`node e2e/driver/run-tauri.mjs soak`) the counters come from each page's CDP session,
 // the memory of the whole process tree is printed before and after, and the parts that read
-// Electron's main process (render cost and deck.json reads, per-process tables, idle) are not run.
+// Electron's main process (deck.json reads, per-process tables, idle) are not run.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -237,7 +237,8 @@ try {
   async function checkProgramCost() {
     await deck('sample').click()
     await sleep(1000)
-    const reads = () => app.raw.evaluate(() => globalThis.__pptLibrary.deckReads)
+    // The read counter lives in Electron's main process.
+    const reads = () => (TAURI ? 0 : app.raw.evaluate(() => globalThis.__pptLibrary.deckReads))
     const measure = async (name, n, act) => {
       await win.evaluate(() => (window.__pptRenders = {}))
       const r0 = await reads()
@@ -248,7 +249,8 @@ try {
       await sleep(500)
       const renders = await win.evaluate(() => window.__pptRenders)
       const r = (await reads()) - r0
-      console.log(`  ${n} ${name}: renders ${JSON.stringify(renders)}, deck.json reads ${r}`)
+      console.log(`  ${n} ${name}: renders ${JSON.stringify(renders)}`)
+      if (!TAURI) console.log(`    deck.json reads ${r}`)
       return { renders, reads: r }
     }
     const button = (label) => win.getByRole('button', { name: label, exact: true })
@@ -271,7 +273,11 @@ try {
     for (const part of ['library', 'strip', 'next']) {
       check((zoom.renders[part] ?? 0) <= 3, `${part} does not re-render for zoom`)
     }
-    check(zoom.reads + pan.reads + next.reads === 0, 'Program changes read no deck.json from disk')
+    if (!TAURI)
+      check(
+        zoom.reads + pan.reads + next.reads === 0,
+        'Program changes read no deck.json from disk'
+      )
   }
 
   /** CPU per process over IDLE_S with a static slide on air; counts of what main keeps alive. */
@@ -337,7 +343,7 @@ try {
     await idle('static')
   } else if (!MINUTES) {
     // Library re-renders on zoom today, on Electron too: Tauri goes straight to the leak takes.
-    if (!TAURI) await checkProgramCost()
+    await checkProgramCost()
     for (let i = 0; i < WARMUP; i++) await take()
     await checkPlaying()
     await sleep(1000)
