@@ -6,7 +6,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { PDFDocument } from 'pdf-lib'
-import { getBackend, isQuietMode, launchApp } from './driver/index.mjs'
+import { getBackend, isQuietMode, launchApp, waitForAnswer } from './driver/index.mjs'
 import { encodePng, encodeSolidPng, readPngPixels } from './driver/png.mjs'
 import {
   check,
@@ -2795,10 +2795,14 @@ async function canvasAndLevelsChecks(win, tally) {
     }
     await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
     // The tab is selected before the app has answered, so a deck picked now could be refused.
-    await win.waitForFunction(async (n) => {
-      const { eventId } = await window.api.getSession()
-      return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
-    }, name)
+    await waitForAnswer(
+      win,
+      async (n) => {
+        const { eventId } = await window.api.getSession()
+        return (await window.api.listEvents()).find((e) => e.id === eventId)?.name === n
+      },
+      name
+    )
   }
 
   // 1. Canvas. Default 1920×1080; an event override applies at once, follows the
@@ -4265,7 +4269,8 @@ try {
     await win.waitForFunction(() => !document.activeElement?.closest('[role=radiogroup]'))
     const before = (await session()).state.index
     await win.keyboard.press('ArrowRight')
-    await win.waitForFunction(
+    await waitForAnswer(
+      win,
       (i) => window.api.getSession().then((s) => s.state.index === i + 1),
       before
     )

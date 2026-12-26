@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
@@ -163,7 +163,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       gala?.outputs?.omt === true && gala?.outputs?.ndi === false,
       'the event keeps the outputs chosen in the dialog'
     )
-    await win.waitForFunction(() => window.api.getSettings().then((s) => s.omt.enabled))
+    await waitForAnswer(win, () => window.api.getSettings().then((s) => s.omt.enabled))
     check(true, 'opening the event (nothing else on the output) turns OMT on')
     const session = () => win.evaluate(() => window.api.getSession())
     check(
@@ -232,7 +232,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       'opening another event leaves the outputs of the event that owns the output'
     )
     await win.keyboard.press('Space')
-    await win.waitForFunction(() =>
+    await waitForAnswer(win, () =>
       window.api.getSettings().then((s) => !s.omt.enabled && !s.ndi.enabled)
     )
     check(true, 'taking a slide of the second event switches to its outputs')

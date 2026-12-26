@@ -7,7 +7,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { getBackend, isQuietMode, launchApp } from './driver/index.mjs'
+import { getBackend, isQuietMode, launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -145,7 +145,7 @@ try {
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Pop-out' }).waitFor()
   // The tab is selected before the app has answered: wait until the session names the event.
-  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+  await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
   await win.evaluate(
     async (p) => {
       const { eventId } = await window.api.getSession()
@@ -1661,7 +1661,7 @@ try {
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Motion' }).waitFor()
     // The tab is selected before the app has answered: wait until the session names the event.
-    await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+    await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
     await win.evaluate(
       async (p) => {
         const { eventId } = await window.api.getSession()

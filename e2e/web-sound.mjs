@@ -11,7 +11,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { installConsoleGuard } from './console-guard.mjs'
-import { launchApp, skipIfQuiet } from './driver/index.mjs'
+import { launchApp, skipIfQuiet, waitForAnswer } from './driver/index.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const helper = path.join(root, 'native/web-bridge/bin/Release/net48/web-bridge.exe')
@@ -117,7 +117,7 @@ try {
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Web sound' }).waitFor()
   // The tab is selected before the app has answered: wait until the session names the event.
-  await win.waitForFunction(async () => (await window.api.getSession()).eventId)
+  await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
   const eventId = await win.evaluate(() => window.api.getSession().then((s) => s.eventId))
   await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Web sound', fps: 30 }))
 
