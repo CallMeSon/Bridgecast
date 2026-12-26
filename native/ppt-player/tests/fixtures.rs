@@ -175,21 +175,19 @@ fn cached_and_uncached_frames_are_equal_for_every_slide_and_step() {
                 }
                 let times: &[f64] = if pos.playing_step { &[0.0, 0.25, 1.0] } else { &[0.0] };
                 for &t in times {
-                    let cached_first = player.render_frame(t, w, h).to_straight_rgba();
-                    let cached_second = player.render_frame(t, w, h).to_straight_rgba();
-                    let uncached = player.render_frame_uncached(t, w, h).to_straight_rgba();
-                    assert_eq!(
-                        cached_first, uncached,
-                        "{name} slide {} step {} t={t} size={w}x{h}: cached != uncached",
-                        pos.slide + 1,
-                        pos.step
-                    );
-                    assert_eq!(
-                        cached_second, uncached,
-                        "{name} slide {} step {} t={t} size={w}x{h}: repeated cached != uncached",
-                        pos.slide + 1,
-                        pos.step
-                    );
+                    // Pair each cached render immediately with its uncached check so an async
+                    // video frame arriving between two calls cannot shift `last_video` under the
+                    // first assertion; the second pair also exercises cached video-output hits.
+                    for pass in 0..2 {
+                        let cached = player.render_frame(t, w, h).to_straight_rgba();
+                        let uncached = player.render_frame_uncached(t, w, h).to_straight_rgba();
+                        assert_eq!(
+                            cached, uncached,
+                            "{name} slide {} step {} t={t} size={w}x{h} pass={pass}: cached != uncached",
+                            pos.slide + 1,
+                            pos.step
+                        );
+                    }
                 }
                 if matches!(player.next(), StepOutcome::End | StepOutcome::Exit | StepOutcome::None) {
                     break;
