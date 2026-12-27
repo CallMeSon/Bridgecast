@@ -150,7 +150,8 @@
   - AC-026.8 Given a vector PDF page that cannot be drawn, the previous picture stays until the fallback PNG has decoded; if that PNG also fails, the previous picture stays and the operator is alerted. [auto: native › "broken PDF page with broken poster keeps the previous picture (no black frame)"]
   - AC-026.9 Given any still deck, each window showing Program keeps decoded ahead the slide on air, three in the direction of travel, one behind and the first slide of the next and previous deck (at most 32 megapixels, about 128 MB per window). [none]
   - AC-026.10 Given a slide the window already holds decoded, in the Rust app Next puts it on screen without waiting for the pictures still being decoded. [auto: slide-latency › "a slide decoded ahead goes up without waiting for the decode queue"]
-- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
+  - AC-026.11 Given quick Next in the Rust app to a slide not decoded yet, its small picture (320 px) goes up at once and the sharp one replaces it when it has decoded; slides passed by are not read, and a PDF page is drawn 400 ms after the last change. If the sharp picture cannot be loaded the small one stays and the operator is alerted. [auto: slide-latency › "quick Next to a slide not decoded yet shows it, small first"]
+- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/components/StillPicture.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
 - Tests:
   - src/renderer/src/warm.test.ts
   - src/shared/playback.test.ts
@@ -163,12 +164,14 @@
   - e2e/native.mjs › "a broken source.pdf shows the slide PNG (not black)"
   - e2e/native.mjs › "broken PDF page with broken poster keeps the previous picture (no black frame)"
   - e2e/slide-latency.mjs › "a slide decoded ahead goes up without waiting for the decode queue"
+  - e2e/slide-latency.mjs › "quick Next to a slide not decoded yet shows it, small first"
+  - e2e/slide-latency.mjs › "and the slides passed by are never read"
 - Manual: docs/test-checklist.md › "Impor"
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 - Changed:
   - 2026-12-23: a slow page no longer stays on its poster, and a slow zoom redraw is no longer dropped (owner feedback: soft PDF when zoomed).
   - 2026-12-23: a take shows the slide's PNG at once and the vector page replaces it; neighbour slides are decoded ahead (owner: the picture came late after Next).
-  - 2026-12-27: in the Rust app a slide decoded ahead no longer queues behind its neighbours (quick Next on heavy slides).
+  - 2026-12-27: in the Rust app a slide decoded ahead no longer queues behind its neighbours; quick Next shows a slide not decoded yet small first and skips the ones passed by.
 
 ### F-027 PowerPoint on macOS
 

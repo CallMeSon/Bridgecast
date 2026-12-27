@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DeckMeta } from '../../shared/types'
-import { decodeWithin, warmList } from './warm'
+import { decodeWithin, quickWait, slideChanged, warmList } from './warm'
+
+vi.mock('../../shared/ipc', async (ipc) => ({
+  ...(await ipc<typeof import('../../shared/ipc')>()),
+  QUICK_SLIDES: true
+}))
 
 const deck = (id: string, n: number): DeckMeta =>
   ({ id, slides: Array.from({ length: n }, (_, i) => ({ file: `${i}.png` })) }) as DeckMeta
@@ -14,6 +19,25 @@ describe('warmList', () => {
   it('going back looks further back; the ends of a deck add nothing', () =>
     expect(names(warmList(decks, 'b', 1, -1))).toEqual(['b1', 'b0', 'b2', 'c0', 'a0']))
   it('a deck that is gone warms nothing', () => expect(warmList(decks, 'x', 0, 1)).toEqual([]))
+})
+
+describe('quickWait', () => {
+  it('one Next reads at once; quick ones wait until they stop', () => {
+    vi.useFakeTimers()
+    slideChanged()
+    expect(quickWait()).toBe(0)
+    vi.advanceTimersByTime(120)
+    slideChanged()
+    expect(quickWait()).toBe(150)
+    vi.advanceTimersByTime(120)
+    slideChanged()
+    expect(quickWait()).toBe(150)
+    vi.advanceTimersByTime(1000)
+    expect(quickWait()).toBe(0)
+    slideChanged()
+    expect(quickWait()).toBe(0)
+    vi.useRealTimers()
+  })
 })
 
 describe('decodeWithin', () => {

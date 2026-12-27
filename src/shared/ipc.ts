@@ -466,11 +466,11 @@ export type InvokeChannel = keyof InvokeMap
 export const SLIDE_IN_PARTS: boolean = false
 
 /**
- * Whether a slide the window already holds decoded goes on screen without a new `decode()`. The Tauri
- * build says true (ipc-tauri.ts): the browser answers decodes one after another, so the slide the
- * operator wants waited behind its neighbours.
+ * Quick Next on heavy slides: a slide decoded ahead goes up without asking for its decode again, one
+ * that is not shows its small version first, and slides passed by are neither read nor drawn. Only the
+ * Rust build says true (ipc-tauri.ts).
  */
-export const SHOW_DECODED_AT_ONCE: boolean = false
+export const QUICK_SLIDES: boolean = false
 
 /**
  * `slide://<deckId>/<file>`, e.g. `slide://<uuid>/003.png`. Built from the

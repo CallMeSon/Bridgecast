@@ -8,6 +8,7 @@ import {
   hasReadyLayer,
   initialLayerReveal,
   nextSettleAt,
+  SLIDE_LOAD_ERROR,
   stepLayerReveal,
   type Layer,
   type LayerRevealEvent,
@@ -17,8 +18,8 @@ import {
 import type { StreamSourceKind } from '../stream'
 import { StreamLayer } from './StreamLayer'
 import { PdfLayer } from './PdfLayer'
-import { decodeLayerImage } from './pdf-page'
-import { layerDecoding } from '../warm'
+import { StillPicture } from './StillPicture'
+import { QUICK_SLIDES } from '../../../shared/ipc'
 import { syncMedia, type MediaSyncState } from '../media-sync'
 
 export { FADE_MS, type ShownMedia }
@@ -190,8 +191,6 @@ export function SlideLayers({
   }, [])
   /** Takes this window has put on screen as video. */
   const played = useRef(new Set<number>())
-  const decoding = useRef(new Set<number>())
-  const decodeCancels = useRef(new Map<number, () => void>())
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const shown = useRef(onShown)
   const settled = useRef(onSettled)
@@ -208,7 +207,6 @@ export function SlideLayers({
     const vids = videos.current
     const loading = pendingTimers.current
     const standins = standinTimers.current
-    const cancels = decodeCancels.current
     return () => {
       alive.current = false
       if (settleTimer.current !== null) {
@@ -219,8 +217,6 @@ export function SlideLayers({
       loading.clear()
       standins.forEach(clearTimeout)
       standins.clear()
-      cancels.forEach((cancel) => cancel())
-      cancels.clear()
       vids.forEach((v) => release(v, audioRef.current))
       vids.clear()
     }
@@ -243,12 +239,6 @@ export function SlideLayers({
           release(v, audioRef.current)
           videos.current.delete(key)
         }
-        decoding.current.delete(key)
-        const cancel = decodeCancels.current.get(key)
-        if (cancel) {
-          cancel()
-          decodeCancels.current.delete(key)
-        }
         syncStates.current.delete(key)
         stills.current.delete(key)
         clearPending(key)
@@ -268,6 +258,7 @@ export function SlideLayers({
   const failLoad = useCallback((key: number, why: unknown) => {
     if (!alive.current) return
     const l = revealState.current.layers.find((x) => x.key === key)
+    if (l?.ready && QUICK_SLIDES) loadError.current?.(SLIDE_LOAD_ERROR) // only its small version is up
     if (!l || l.ready) return
     console.warn(`[slide] ${l.spec?.url ?? ''} could not be loaded, keeping previous picture:`, why)
     applyRef.current({ type: 'failed', key })
@@ -355,24 +346,6 @@ export function SlideLayers({
     const spec = layerFor(m, played.current, revealState.current.topId ?? null)
     apply({ type: 'add', spec, fade, now: Date.now() })
   }, [mediaKey, fade, apply])
-
-  /** Decodes the layer's own <img>; a failed image keeps the last good picture instead of black. */
-  const decode = (key: number) => (img: HTMLImageElement | null) => {
-    if (!img || decoding.current.has(key)) return
-    decoding.current.add(key)
-    const cancel = decodeLayerImage(
-      img,
-      () => {
-        decodeCancels.current.delete(key)
-        apply({ type: 'ready', key, now: Date.now() })
-      },
-      (e) => {
-        decodeCancels.current.delete(key)
-        failLoad(key, e)
-      }
-    )
-    decodeCancels.current.set(key, cancel)
-  }
 
   // The sink each video element was last routed to (a new element is on the default).
   const sinks = useRef(new WeakMap<HTMLVideoElement, string>())
@@ -518,13 +491,11 @@ export function SlideLayers({
           ) : (
             l.spec &&
             (l.spec.kind !== 'video' || l.failed) && (
-              <img
+              <StillPicture
                 src={l.spec.poster ?? l.spec.url}
-                alt=""
-                draggable={false}
-                decoding={layerDecoding(l.spec.poster ?? l.spec.url)}
-                ref={decode(l.key)}
-                {...imgAttrs?.(l.key, l.spec.poster ?? l.spec.url)}
+                imgAttrs={imgAttrs?.(l.key, l.spec.poster ?? l.spec.url)}
+                onReady={() => apply({ type: 'ready', key: l.key, now: Date.now() })}
+                onError={(e) => failLoad(l.key, e)}
               />
             )
           )}

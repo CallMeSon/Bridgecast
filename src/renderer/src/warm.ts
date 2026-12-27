@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProgramState } from '../../shared/program'
-import { SHOW_DECODED_AT_ONCE, slideUrl } from '../../shared/ipc'
+import { QUICK_SLIDES, slideUrl, thumbUrl } from '../../shared/ipc'
 import type { DeckMeta } from '../../shared/types'
 import { posterWithVersion } from './stream'
 
@@ -26,8 +26,36 @@ const decoded = new WeakSet<Picture>()
  * the old slide on screen until they are back, never an empty layer.
  */
 export function layerDecoding(url: string): 'sync' | undefined {
-  const img = SHOW_DECODED_AT_ONCE ? held.get(url) : undefined
+  const img = QUICK_SLIDES ? held.get(url) : undefined
   return img && decoded.has(img) ? 'sync' : undefined
+}
+
+/** Slides whose small version a window keeps loaded, before and after the one on air. */
+const SMALL_AROUND = 12
+
+/** Small versions this window has loaded, by the URL of the full picture. */
+let small = new Map<string, HTMLImageElement>()
+
+/** The small version to show until `url` has decoded; none when that is not needed or not loaded. */
+export function smallPicture(url: string): string | undefined {
+  const img = small.get(url)
+  return img?.complete && img.naturalWidth && !layerDecoding(url) ? img.src : undefined
+}
+
+/** Two slide changes closer than this are quick clicking. */
+const QUICK_MS = 300
+/** Quick clicking is over after this long without a change. */
+const QUICK_REST_MS = 150
+let changedAt = -Infinity
+let restAt = 0
+
+/** How long full pictures still wait for the quick clicking to stop. */
+export const quickWait = (): number => Math.max(0, restAt - performance.now())
+
+/** Notes a slide change; the full pictures of a slide passed by quickly are never read. */
+export function slideChanged(now = performance.now()): void {
+  restAt = QUICK_SLIDES && now - changedAt < QUICK_MS ? now + QUICK_REST_MS : 0
+  changedAt = now
 }
 
 /** Decodes `urls` in order until the budget is full; null when `live` turns false on the way. */
@@ -117,9 +145,23 @@ export function useWarmSlides(
     const step = l.deckId === deckId && index !== l.index ? (index > l.index ? 1 : -1) : l.step
     last.current = { deckId, index, step }
     let live = true
+    if (index !== l.index || deckId !== l.deckId) slideChanged()
+    const urlOf = (id: string, url: string): string => posterWithVersion(url, versions.current(id))
     const urls = warmList(decks, deckId, index, step).map((s) =>
-      posterWithVersion(slideUrl(s.deckId, s.file), versions.current(s.deckId))
+      urlOf(s.deckId, slideUrl(s.deckId, s.file))
     )
+    if (QUICK_SLIDES) {
+      const slides = decks.find((d) => d.id === deckId)?.slides ?? []
+      const near = slides.slice(Math.max(0, index - SMALL_AROUND), index + SMALL_AROUND + 1)
+      small = new Map(
+        near.map(({ file }) => {
+          const url = urlOf(deckId, slideUrl(deckId, file))
+          const img = small.get(url) ?? new Image()
+          if (!img.src) img.src = urlOf(deckId, thumbUrl(deckId, file))
+          return [url, img]
+        })
+      )
+    }
     const picture = (url: string): HTMLImageElement => {
       let img = held.get(url)
       if (!img) {
@@ -129,12 +171,23 @@ export function useWarmSlides(
       }
       return img
     }
-    void decodeWithin(urls, picture, () => live).then((keep) => {
-      if (keep) held = keep
-    })
+    const round = (): void =>
+      void decodeWithin(urls, picture, () => live).then((keep) => {
+        if (keep) held = keep
+      })
+    const wait = quickWait()
+    const later = wait ? setTimeout(round, wait) : undefined
+    if (!wait) round()
     return () => {
       live = false
+      clearTimeout(later)
     }
   }, [decks, deckId, index, version])
-  useEffect(() => () => held.clear(), [])
+  useEffect(
+    () => () => {
+      held.clear()
+      small.clear()
+    },
+    []
+  )
 }

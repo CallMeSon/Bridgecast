@@ -8,7 +8,7 @@ const SLIDE_ORIGIN =
     : 'slide://localhost'
 
 export const SLIDE_IN_PARTS = true
-export const SHOW_DECODED_AT_ONCE = true
+export const QUICK_SLIDES = true
 
 // Deck files come from the decks folder itself (`slide_folder.rs`), once this window has read the
 // check file from it. A window that cannot keeps `slide://`.

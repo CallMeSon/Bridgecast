@@ -1,8 +1,10 @@
+import { QUICK_SLIDES } from '../../../shared/ipc'
+
 /**
  * A page not yet drawn waits this long before pdf.js starts: the PNG is already on screen, and
- * quick clicking then never starts drawings nobody will see.
+ * quick clicking then never starts drawings nobody will see. A drawing also holds up the next key.
  */
-export const VECTOR_DELAY_MS = 120
+export const VECTOR_DELAY_MS = QUICK_SLIDES ? 400 : 120
 
 /**
  * Zoom redraw waits this long after the last zoom/pan step so movement stays smooth: longer than

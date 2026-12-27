@@ -118,8 +118,12 @@ fs.writeFileSync(
 const pictures = crypto.randomUUID()
 const picturesDir = path.join(userData, 'decks', pictures)
 fs.mkdirSync(picturesDir)
-for (const [i, s] of slides.entries())
-  fs.writeFileSync(path.join(picturesDir, s.file), png([30 * i, 200, 90]))
+const stills = Array.from({ length: 20 }, (_, i) => ({
+  file: `${String(i + 1).padStart(3, '0')}.png`,
+  notes: ''
+}))
+for (const [i, s] of stills.entries())
+  fs.writeFileSync(path.join(picturesDir, s.file), png([12 * i, 200, 90]))
 fs.writeFileSync(
   path.join(picturesDir, 'deck.json'),
   JSON.stringify({
@@ -128,7 +132,7 @@ fs.writeFileSync(
     source: 'folder',
     width: 1920,
     height: 1080,
-    slides
+    slides: stills
   })
 )
 fs.writeFileSync(
@@ -239,6 +243,29 @@ try {
       'a slide decoded ahead goes up without waiting for the decode queue',
       await up()
     )
+
+    // The small pictures are loaded for the slides around the one on air.
+    const small = `performance.getEntriesByType('resource').some((e) => e.name.includes('${pictures}/thumbs/012.jpg') && e.responseEnd)`
+    for (let i = 0; i < 100 && !(await inHdmi(small)); i++) await sleep(100)
+    for (let i = 0; i < 10; i++) {
+      await win.keyboard.press('ArrowRight')
+      await sleep(60)
+    }
+    for (let i = 0; i < 50 && !(await up()).includes('/012.'); i++) await sleep(100)
+    check(
+      (await up()).includes(`${pictures}/`) && (await up()).includes('/012.'),
+      'quick Next to a slide not decoded yet shows it, small first',
+      await up()
+    )
+    const read = await inHdmi(
+      `performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('${pictures}/0')).map((n) => n.split('/').pop())`
+    )
+    check(
+      !['007.png', '008.png', '009.png', '010.png'].some((f) => read.includes(f)),
+      'and the slides passed by are never read',
+      read.join(' ')
+    )
+    await inHdmi('(window.__stuck = false, true)')
   }
 } finally {
   await app.close().catch(() => undefined)
