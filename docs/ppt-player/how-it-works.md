@@ -26,6 +26,12 @@ lost device, or for a model this player cannot draw, the file's stored still pic
 deck report names the reason. The light strength is fitted to that still picture, which PowerPoint's
 own 3D renderer drew.
 
+Windows without a real graphics driver offers software graphics only. It crashes inside
+`d3d10warp.dll` while it compiles a shader, which would end a show, so there the player does not draw
+3D models: it shows their still picture and reports it when the file opens. The tests on GitHub's
+Windows runners draw with it all the same, one test at a time: in parallel it crashed in 16 of 75
+runs, one at a time in none of 75.
+
 ## Presses, slides and transitions
 
 1. **Next** (Space, Right, clicker) finishes a playing animation, else starts the next click step, else goes to the next slide that is not hidden.

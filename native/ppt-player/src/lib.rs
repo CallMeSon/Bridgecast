@@ -963,6 +963,11 @@ mod model3d_tests {
         craft_opc::zip_entries(&entries).expect("zip synthetic 3d pptx")
     }
 
+    /// The CI runners have software graphics only.
+    fn open_3d(pptx: &[u8]) -> Player {
+        Player::from_bytes_with_gpu(pptx, model3d::GpuMode::Software).expect("open 3d deck")
+    }
+
     fn red_centroid_x(frame: &FrameImage) -> Option<(f64, usize)> {
         let mut sum_x = 0.0;
         let mut count = 0usize;
@@ -980,7 +985,7 @@ mod model3d_tests {
 
     #[test]
     fn a_model_with_metal_textures_is_reported() {
-        let player = Player::from_bytes(&build_synthetic_3d_pptx(true)).expect("open");
+        let player = open_3d(&build_synthetic_3d_pptx(true));
         assert!(
             player.unsupported().iter().any(|u| u.slide == 1
                 && u.kind == "model3d"
@@ -993,7 +998,7 @@ mod model3d_tests {
     #[test]
     fn model3d_animates_pose_loops_keeps_transparency_z_order_and_releases_vram() {
         let pptx = build_synthetic_3d_pptx(false);
-        let mut player = Player::from_bytes(&pptx).expect("open synthetic 3d pptx");
+        let mut player = open_3d(&pptx);
         let gpu = player
             .gpu_info()
             .expect("CI runner must provide a hardware or software wgpu adapter")
@@ -1104,7 +1109,7 @@ mod model3d_tests {
         );
 
         // 2. Device lost mid-show: recovers cleanly back to the stored blue still picture.
-        let mut live = Player::from_bytes(&pptx).expect("open with gpu");
+        let mut live = open_3d(&pptx);
         let deadline = Instant::now() + Duration::from_secs(5);
         while red_centroid_x(&live.render_frame(0.25, 480, 270)).is_none()
             && Instant::now() < deadline

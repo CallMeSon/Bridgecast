@@ -37,6 +37,9 @@ pub struct Frame3d {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GpuMode {
     Auto,
+    /// Draws with software graphics too.
+    #[cfg(test)]
+    Software,
     #[cfg(test)]
     Disabled,
 }
@@ -88,7 +91,9 @@ impl Model3dHost {
             return host;
         }
         let gpu = match mode {
-            GpuMode::Auto => Gpu::new(),
+            GpuMode::Auto => Gpu::new(false),
+            #[cfg(test)]
+            GpuMode::Software => Gpu::new(true),
             #[cfg(test)]
             GpuMode::Disabled => Err("no usable graphics device available (test)".into()),
         };

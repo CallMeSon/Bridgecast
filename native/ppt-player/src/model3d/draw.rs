@@ -58,8 +58,16 @@ pub(super) struct Target {
     pub gpu_bytes: u64,
 }
 
+/// Why the adapter Windows or another system offers is not used for drawing. Windows' software
+/// graphics crashes inside d3d10warp.dll while it compiles a shader, and takes the show with it.
+fn refused(windows: bool, kind: wgpu::DeviceType) -> Option<&'static str> {
+    (windows && kind == wgpu::DeviceType::Cpu)
+        .then_some("Windows offers only its software graphics, which can crash")
+}
+
 impl Gpu {
-    pub fn new() -> Result<Arc<Self>, String> {
+    /// `software` takes an adapter `refused` turns down; only the tests do.
+    pub fn new(software: bool) -> Result<Arc<Self>, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::PRIMARY,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -75,6 +83,9 @@ impl Gpu {
             .or_else(|_| request(wgpu::PowerPreference::LowPower, true))
             .map_err(|e| format!("no usable graphics device available: {e}"))?;
         let raw = adapter.get_info();
+        if let Some(reason) = refused(cfg!(windows), raw.device_type).filter(|_| !software) {
+            return Err(reason.into());
+        }
         let info = GpuInfo {
             name: raw.name,
             backend: format!("{:?}", raw.backend),
@@ -588,5 +599,24 @@ mod tests {
         let mut px = [188, 0, 0, 128, 10, 20, 30, 255];
         super::unpremultiply(&mut px);
         assert_eq!(px, [255, 0, 0, 128, 10, 20, 30, 255]);
+    }
+}
+
+#[cfg(test)]
+mod adapter_tests {
+    use super::refused;
+    use wgpu::DeviceType;
+
+    #[test]
+    fn only_windows_software_graphics_is_refused() {
+        assert!(refused(true, DeviceType::Cpu).is_some());
+        for (windows, kind) in [
+            (true, DeviceType::DiscreteGpu),
+            (true, DeviceType::IntegratedGpu),
+            (true, DeviceType::VirtualGpu),
+            (false, DeviceType::Cpu),
+        ] {
+            assert_eq!(refused(windows, kind), None, "{windows} {kind:?}");
+        }
     }
 }

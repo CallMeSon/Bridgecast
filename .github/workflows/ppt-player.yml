@@ -73,7 +73,16 @@ jobs:
         shell: bash
         env:
           PPT_DECK_OUT: ${{ runner.temp }}/compare-deck.pptx
-        run: cargo test --locked --release --manifest-path native/ppt-player/Cargo.toml -- --nocapture
+        run: |
+          test_it() { cargo test --locked --release --manifest-path native/ppt-player/Cargo.toml "$@"; }
+          if [ "$RUNNER_OS" = Windows ]; then
+            # The 3D tests draw with Windows' software graphics, which crashes inside d3d10warp.dll
+            # while it compiles a shader: 16 of 75 runs in parallel, none of 75 one at a time.
+            test_it --lib -- --nocapture --test-threads=1
+            test_it --bins --tests -- --nocapture
+          else
+            test_it -- --nocapture
+          fi
 
       - name: Upload comparison deck
         if: matrix.os == 'windows-latest'
