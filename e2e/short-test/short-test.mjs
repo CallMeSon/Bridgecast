@@ -350,20 +350,26 @@ async function localPages() {
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
 }
 
-async function takeWeb(win, eventId, url, name) {
+/**
+ * `offScreen`: an output off the screen gets no captured picture, so nothing tells the app the page
+ * is there; the test says it, as web-sound.mjs does. Never in the block with windows on screen.
+ */
+async function takeWeb(app, win, eventId, url, name, { offScreen }) {
   const deck = await win.evaluate(
     ([e, u, n]) => window.api.addWebDeck(e, u, n),
     [eventId, url, name]
   )
   await until(
-    () =>
-      win.evaluate(
+    async () => {
+      if (offScreen) await app.webFrame(deck.id)
+      return win.evaluate(
         async (id) =>
           Object.values(await window.api.webStatuses()).some(
             (s) => s.deckId === id && s.status === 'ready'
           ),
         deck.id
-      ),
+      )
+    },
     `ready page ${name}`,
     30
   )
@@ -436,7 +442,8 @@ async function displayOn(
     return n / (img.data.length / 4)
   }
   const isMagenta = (r, g, b) => r > 240 && g < 15 && b > 240
-  const differ = (a, b) => diffImages(a, b).share
+  // A finer step than between the two apps: two slides of the test PDF differ only in a pale tint.
+  const differ = (a, b) => diffImages(a, b, 8).share
   const onOutput = async () => (await probe.ask('windows')).find((w) => w.title === HDMI) ?? null
 
   const { event, decks } = await newEventWith(win, [fixture('sample.pdf')])
@@ -540,7 +547,7 @@ async function displayOn(
   const quietPc = before >= 0 && before < 0.003
   const noSound =
     before < 0 ? 'this PC has no speaker' : `something else is playing (level ${before.toFixed(3)})`
-  await takeWeb(win, event.id, `${pages.url}/sound`, 'Tone')
+  await takeWeb(app, win, event.id, `${pages.url}/sound`, 'Tone', { offScreen: dry })
   await sleep(4000)
   const a = await screen('web-a')
   await sleep(700)
@@ -550,36 +557,45 @@ async function displayOn(
     moving > 0.005,
     `${(moving * 100).toFixed(1)}% changed`
   )
+  // The levels are read two seconds after a change: the app and the meter need that long.
+  const settled = async () => {
+    await sleep(2000)
+    return speaker()
+  }
   if (!quietPc) {
     check('web sound, Mute and volume', null, noSound)
   } else {
     const at40 = await speaker()
     await patchAudio(win, { masterVolume: 10 })
-    await sleep(1000)
-    const at10 = await speaker()
+    const at10 = await settled()
     await patchAudio(win, { muted: true })
-    await sleep(1000)
-    const muted = await speaker()
+    const muted = await settled()
     await patchAudio(win, { muted: false, masterVolume: 15 })
-    check('web page is heard', at40 > 0.005, `level ${at40.toFixed(3)}`)
+    const heard = at40 > 0.005
+    check('web page is heard', heard, `level ${at40.toFixed(3)}`)
     check(
       'volume follows',
-      at10 > 0 && at10 < at40 * 0.6,
+      heard ? at10 > 0 && at10 < at40 * 0.6 : null,
       `40%: ${at40.toFixed(3)}, 10%: ${at10.toFixed(3)}`
     )
     // Silence under Mute also says there is no second, unruled path: the sound is heard once.
-    check('Mute silences it (no second sound path)', muted < 0.003, `level ${muted.toFixed(3)}`)
+    check(
+      'Mute silences it (no second sound path)',
+      heard ? muted < 0.003 : null,
+      `level ${muted.toFixed(3)}`
+    )
   }
 
   // ---- YouTube (point 4: it can be heard only in a normal start, so it is in this block)
+  const youTube = needs('YouTube asks GitHub machines to sign in')
   await patchAudio(win, { masterVolume: 15, muted: false })
   try {
-    await takeWeb(win, event.id, YOUTUBE, 'YouTube')
+    await takeWeb(app, win, event.id, YOUTUBE, 'YouTube', { offScreen: dry })
     await sleep(8000)
     const one = await screen('youtube-a')
     await sleep(1500)
     const moves = differ(one, await screen('youtube-b'))
-    onSecondDisplay(
+    youTube(
       4,
       backend,
       'YouTube picture moves on the display',
@@ -589,16 +605,22 @@ async function displayOn(
     if (!quietPc) {
       report(4, backend, 'YouTube sound and Mute', null, noSound)
     } else {
-      const heard = await probe.ask('peak', { ms: 5000 })
+      const level = await probe.ask('peak', { ms: 5000 })
       await patchAudio(win, { muted: true })
-      await sleep(1000)
-      const muted = await speaker()
+      const muted = await settled()
       await patchAudio(win, { muted: false })
-      report(4, backend, 'YouTube is heard', heard > 0.003, `level ${heard.toFixed(3)}`)
-      report(4, backend, 'YouTube follows Mute', muted < 0.003, `level ${muted.toFixed(3)}`)
+      const heard = level > 0.003
+      youTube(4, backend, 'YouTube is heard', heard, `level ${level.toFixed(3)}`)
+      youTube(
+        4,
+        backend,
+        'YouTube follows Mute',
+        heard ? muted < 0.003 : null,
+        `level ${muted.toFixed(3)}`
+      )
     }
   } catch (e) {
-    report(4, backend, 'YouTube', false, String(e.message ?? e).split('\n')[0])
+    youTube(4, backend, 'YouTube', false, String(e.message ?? e).split('\n')[0])
   }
   await dispatch(win, { type: 'offAir' })
 }
@@ -807,7 +829,7 @@ async function speed() {
           async (app, win) => {
             const { event } = await newEventWith(win, [])
             await showOnOutput(app, win)
-            await takeWeb(win, event.id, pages.url, 'Moving')
+            await takeWeb(app, win, event.id, pages.url, 'Moving', { offScreen: true })
             await sleep(4000)
             return framesPerSecond(app)
           }
@@ -826,7 +848,9 @@ async function speed() {
     pages.close()
   }
   for (const [backend, fps] of Object.entries(rates)) {
-    onThisPc(2, backend, 'web page pictures a second on the output', fps > 20, `${fps?.toFixed(1)}`)
+    const what = 'web page pictures a second on the output'
+    if (fps) onThisPc(2, backend, what, fps > 20, fps.toFixed(1))
+    else report(2, backend, what, null, 'no picture could be counted on an output off the screen')
   }
 }
 
