@@ -26,6 +26,19 @@ struct Args {
     timeline: Option<f64>,
     /// Say where the time of one picture of this slide goes, and stop.
     split: Option<usize>,
+    /// Extra fonts, as the player takes them.
+    fonts: Option<PathBuf>,
+    /// Print how the deck's text breaks into lines, and stop.
+    lines: bool,
+}
+
+/// Opens the deck with the font folder, if one was given.
+fn open(args: &Args) -> Result<Player, String> {
+    match &args.fonts {
+        Some(dir) => Player::open_with_font_dir(&args.file, dir),
+        None => Player::open(&args.file),
+    }
+    .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -106,7 +119,7 @@ struct SlideStart {
 /// writes every frame as raw RGBA to standard output. A slide without an "After" time is pressed
 /// every `slide_secs`. `<out>/timeline.json` says at which frame each slide starts.
 fn write_timeline(args: &Args, slide_secs: f64) -> Result<(), String> {
-    let mut player = Player::open(&args.file).map_err(|e| e.to_string())?;
+    let mut player = open(&args)?;
     let mut out = std::io::stdout().lock();
     let mut starts = vec![SlideStart { slide: player.position().slide + 1, frame: 0 }];
     player.finish_loading();
@@ -200,6 +213,8 @@ fn parse_args() -> Result<Args, String> {
     let mut bench_frames: Option<usize> = None;
     let mut timeline: Option<f64> = None;
     let mut split: Option<usize> = None;
+    let mut fonts: Option<PathBuf> = None;
+    let mut lines = false;
 
     let mut i = 0;
     while i < raw.len() {
@@ -217,6 +232,8 @@ fn parse_args() -> Result<Args, String> {
             "--seconds" => seconds_per_slide = next(&mut i, "--seconds")?.parse().map_err(|e| format!("bad --seconds: {e}"))?,
             "--timeline" => timeline = Some(next(&mut i, "--timeline")?.parse().map_err(|e| format!("bad --timeline: {e}"))?),
             "--split" => split = Some(next(&mut i, "--split")?.parse().map_err(|e| format!("bad --split: {e}"))?),
+            "--font-dir" => fonts = Some(PathBuf::from(next(&mut i, "--font-dir")?)),
+            "--lines" => lines = true,
             "--bench" => bench_frames = Some(next(&mut i, "--bench")?.parse().map_err(|e| format!("bad --bench: {e}"))?),
             other if !other.starts_with("--") && file.is_none() => file = Some(PathBuf::from(other)),
             other => return Err(format!("unknown argument: {other}")),
@@ -233,6 +250,8 @@ fn parse_args() -> Result<Args, String> {
         bench_frames,
         timeline,
         split,
+        fonts,
+        lines,
     })
 }
 
@@ -246,6 +265,15 @@ fn main() {
 fn run() -> Result<(), String> {
     let args = parse_args()?;
     std::fs::create_dir_all(&args.out).map_err(|e| format!("create out dir: {e}"))?;
+
+    // Fonts, once loaded, serve every later open in this process.
+    if args.fonts.is_some() {
+        open(&args)?;
+    }
+
+    if args.lines {
+        return split::lines(&args.file);
+    }
 
     if let Some(slide) = args.split {
         return split::run(&args.file, slide.saturating_sub(1), args.width, args.height);
@@ -262,7 +290,7 @@ fn run() -> Result<(), String> {
     let cache_mismatch_total: usize = cache_checks.iter().map(|c| c.diff_pixels).sum();
 
     // 2. Fresh player for real-order 60 fps playback measurement (exercises next-slide prefetch).
-    let mut player = Player::open(&args.file).map_err(|e| e.to_string())?;
+    let mut player = open(&args)?;
     let total_wall_start = Instant::now();
     let total_cpu_start = process_cpu_secs();
 

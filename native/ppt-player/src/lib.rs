@@ -127,11 +127,22 @@ impl Player {
         Self::from_bytes(&bytes)
     }
 
+    /// `open`, with the font files in `fonts` (subfolders too) available as well: fonts a deck
+    /// needs that this computer does not have installed.
+    pub fn open_with_font_dir(path: &Path, fonts: &Path) -> Result<Self, PlayerError> {
+        let bytes = std::fs::read(path).map_err(PlayerError::Io)?;
+        Self::load(&bytes, model3d::GpuMode::Auto, Some(fonts))
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, PlayerError> {
         Self::from_bytes_with_gpu(bytes, model3d::GpuMode::Auto)
     }
 
     fn from_bytes_with_gpu(bytes: &[u8], gpu_mode: model3d::GpuMode) -> Result<Self, PlayerError> {
+        Self::load(bytes, gpu_mode, None)
+    }
+
+    fn load(bytes: &[u8], gpu_mode: model3d::GpuMode, fonts: Option<&Path>) -> Result<Self, PlayerError> {
         if deckcraft_pptx::is_encrypted(bytes) {
             return Err(PlayerError::Encrypted);
         }
@@ -139,6 +150,9 @@ impl Player {
             deckcraft_pptx::import_report(bytes).map_err(|e| PlayerError::Import(e.to_string()))?;
 
         load_embedded_fonts(&pres);
+        if let Some(dir) = fonts {
+            inspect::load_font_dir(&pres, dir).map_err(PlayerError::Io)?;
+        }
 
         let raw_scan = inspect::scan_raw_pptx(bytes);
         inspect::strip_model3d_fallback_animations(&mut pres, &raw_scan);

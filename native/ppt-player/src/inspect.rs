@@ -4,6 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use deckcraft_fonts::FontDb;
+use std::path::Path;
+use std::sync::Mutex;
 use deckcraft_model::{Presentation, Shape, ShapeKind};
 use serde::Serialize;
 
@@ -22,6 +24,8 @@ pub struct FontUsage {
     pub requested: String,
     pub installed: bool,
     pub embedded: bool,
+    /// Not installed: its file came from the font folder.
+    pub from_font_folder: bool,
     pub resolved_family: String,
     pub resolved_style: String,
 }
@@ -296,7 +300,7 @@ pub fn find_unsupported(
     }
 
     for font in collect_font_usage(pres) {
-        if !font.installed && !font.embedded {
+        if !font.installed && !font.embedded && !font.from_font_folder {
             out.push(UnsupportedItem {
                 slide: 0,
                 kind: "missing_font".into(),
@@ -468,7 +472,33 @@ fn has_tag_recursive(el: &deckcraft_pptx::XmlEl, local_name: &str, depth: usize)
     el.elements().any(|child| has_tag_recursive(child, local_name, depth + 1))
 }
 
-fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
+/// Families that only a font folder provides. Fonts, once loaded, serve the whole process.
+static FROM_FOLDER: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// Loads the font files under `dir` into the font database that embedded fonts go into.
+pub(crate) fn load_font_dir(pres: &Presentation, dir: &Path) -> std::io::Result<()> {
+    let db = FontDb::global();
+    let missing: Vec<String> = font_families(pres).into_iter().filter(|f| !db.has_family(f)).collect();
+    let mut folders = vec![(dir.to_path_buf(), 0)];
+    while let Some((folder, depth)) = folders.pop() {
+        for entry in std::fs::read_dir(folder)? {
+            let path = entry?.path();
+            let is_font = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                ["ttf", "otf", "ttc"].iter().any(|k| e.eq_ignore_ascii_case(k))
+            });
+            if path.is_dir() && depth < 4 {
+                folders.push((path, depth + 1));
+            } else if is_font {
+                db.add_font(std::fs::read(path)?);
+            }
+        }
+    }
+    let mut from_folder = FROM_FOLDER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    from_folder.extend(missing.into_iter().filter(|f| db.has_family(f)));
+    Ok(())
+}
+
+fn font_families(pres: &Presentation) -> BTreeSet<String> {
     let mut families = BTreeSet::new();
     for master in &pres.masters {
         push_font(&mut families, &master.theme.fonts.major.latin);
@@ -482,6 +512,12 @@ fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
         collect_shapes_fonts(&slide.shapes, &mut families);
     }
 
+    families
+}
+
+fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
+    let families = font_families(pres);
+    let from_folder = FROM_FOLDER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let embedded_set: BTreeSet<String> = pres
         .embedded_fonts
         .iter()
@@ -493,12 +529,14 @@ fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
         .into_iter()
         .map(|requested| {
             let embedded = embedded_set.contains(&requested.to_ascii_lowercase());
-            let installed = db.has_family(&requested);
+            let from_font_folder = from_folder.contains(&requested);
+            let installed = !from_font_folder && db.has_family(&requested);
             let face = db.document_face(&requested, "Regular");
             FontUsage {
                 requested,
                 installed,
                 embedded,
+                from_font_folder,
                 resolved_family: face.family.clone(),
                 resolved_style: face.style.clone(),
             }

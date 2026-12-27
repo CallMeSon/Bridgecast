@@ -54,6 +54,13 @@ The next slide's background and shapes are drawn in the background, so its first
 them together. `render_frame_uncached` draws every shape in one go; a test holds both ways to within
 1 per channel.
 
+## Fonts
+
+Text uses the fonts embedded in the file and those installed on the computer. A font folder
+(`Player::open_with_font_dir`, `--font-dir` in the probe) adds the files a client sends along, or
+ones the computer keeps elsewhere; the deck report marks those `from_font_folder`. A family found
+nowhere is drawn in a stand-in and reported as `missing_font`. The player ships no fonts.
+
 ## How sound is decoded
 
 `src/audio_stream.rs` decodes with `symphonia` in a background thread, a few seconds ahead of the

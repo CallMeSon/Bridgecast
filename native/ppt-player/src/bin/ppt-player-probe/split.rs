@@ -40,6 +40,28 @@ fn without(pres: &Presentation, slide: usize, f: &dyn Fn(&mut Shape)) -> Present
     pres
 }
 
+/// One line per laid-out line of text: slide, box, paragraph, its characters, width, autofit scale.
+pub fn lines(file: &Path) -> Result<(), String> {
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let pres = deckcraft_pptx::import_report(&bytes).map_err(|e| e.to_string())?.0;
+    for slide in 0..pres.slides.len() {
+        for (n, text) in deckcraft_render::place_slide(&pres, slide).texts.iter().enumerate() {
+            for line in &text.layout.lines {
+                let width = line.caret_x.last().zip(line.caret_x.first()).map_or(0.0, |(b, a)| (b - a).abs());
+                println!(
+                    "{},{n},{},{},{},{width:.2},{:.3}",
+                    slide + 1,
+                    line.para,
+                    line.start,
+                    line.end,
+                    text.layout.font_scale
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn run(file: &Path, slide: usize, width: u32, height: u32) -> Result<(), String> {
     let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
     let pres = deckcraft_pptx::import_report(&bytes).map_err(|e| e.to_string())?.0;
