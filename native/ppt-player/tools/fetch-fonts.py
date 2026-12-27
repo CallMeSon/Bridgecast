@@ -7,6 +7,7 @@ import hashlib
 import io
 import sys
 import tarfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -30,9 +31,21 @@ FILES = {
 STYLES = {"Regular": "Regular", "Bold": "Bold", "Italic": "Italic", "BoldItalic": "Bold Italic"}
 
 
+def download(url, tries=5):
+    request = urllib.request.Request(url, headers={"User-Agent": "font-fetch"})
+    for attempt in range(1, tries + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read()
+        except OSError as error:  # the hosts answer 503 under load
+            if attempt == tries:
+                raise
+            print(f"{url}: {error}, trying again")
+            time.sleep(5 * attempt)
+
+
 def fetch(url, sha256):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "font-fetch"}), timeout=60) as response:
-        data = response.read()
+    data = download(url)
     got = hashlib.sha256(data).hexdigest()
     if got != sha256:
         sys.exit(f"{url}: sha256 is {got}, expected {sha256}")
