@@ -16,8 +16,7 @@ fn ms(mut draw: impl FnMut()) -> f64 {
     t.elapsed().as_secs_f64() * 1000.0
 }
 
-fn median(draw: impl FnMut()) -> f64 {
-    let mut draw = draw;
+fn median(mut draw: impl FnMut()) -> f64 {
     let mut times: Vec<f64> = (0..5).map(|_| ms(&mut draw)).collect();
     times.sort_by(f64::total_cmp);
     times[2]

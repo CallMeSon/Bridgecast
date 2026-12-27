@@ -395,6 +395,8 @@ fn draw_kept(
                 .needs_border
                 .then(|| render_shape_border(pres, slide, entry.id, leaf_order, w, h, scale, ox, oy, state_fn));
             current.decor.insert(entry.id, (state, LiveDecor { mask, border }));
+            // A new clip or border shows even when the recipe is equal.
+            drawn += 1;
         }
     }
 
