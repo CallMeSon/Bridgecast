@@ -74,6 +74,8 @@ struct CacheCheck {
     step: usize,
     time_secs: f64,
     diff_pixels: usize,
+    /// The largest difference of one channel; placing a kept picture may round by 1.
+    max_diff: u8,
 }
 
 #[derive(Serialize)]
@@ -561,6 +563,7 @@ fn check_presses_and_cache(
                 step: step_counter,
                 time_secs: t,
                 diff_pixels: diff,
+                max_diff: cached.to_straight_rgba().iter().zip(uncached.to_straight_rgba()).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0),
             });
             if t == 0.0 {
                 let png_name = format!("slide-{slide_num:02}-step-{step_counter:02}.png");
