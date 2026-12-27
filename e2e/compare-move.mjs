@@ -16,7 +16,16 @@ import { createRequire } from 'node:module'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { arg, fakeEnv, guardMemory, newEvent, outDir, showOnOutput, table } from './compare-lib.mjs'
+import {
+  arg,
+  fakeEnv,
+  guardMemory,
+  newEvent,
+  outDir,
+  processes,
+  showOnOutput,
+  table
+} from './compare-lib.mjs'
 import { launchApp } from './driver/index.mjs'
 import { guardScreen } from './driver/screen-guard.mjs'
 import { resolveTauriBinary } from './driver/tauri.mjs'
@@ -126,6 +135,25 @@ function selfCheck() {
     fs.rmSync(dir, { recursive: true, force: true })
   }
   console.log('ok - compare-move self-check')
+}
+
+/**
+ * Deletes a test's folder once the WebView2 processes of its profile have ended: they outlive the
+ * app and hold its files. A folder left behind is a warning (false), never a failed test.
+ */
+export async function removeWhenFree(dir) {
+  const name = path.basename(dir)
+  const held = () =>
+    process.platform === 'win32' &&
+    processes().some((p) => /msedgewebview2/i.test(p.name ?? '') && p.command?.includes(name))
+  for (const end = Date.now() + 30_000; held() && Date.now() < end;) await sleep(1000)
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+    return true
+  } catch (e) {
+    console.warn(`::warning::clean-up: ${dir} was left behind (${e.code ?? e.message})`)
+    return false
+  }
 }
 
 async function main() {
@@ -808,11 +836,11 @@ async function main() {
   }
   return finish()
 
-  function finish() {
+  async function finish() {
     server.close()
     write()
     console.log(fs.readFileSync(path.join(out, `move-${version}.md`), 'utf8'))
-    fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+    await removeWhenFree(work)
     process.exit(rows.every((r) => r[1] !== 'FAIL') ? 0 : 1)
   }
 }
