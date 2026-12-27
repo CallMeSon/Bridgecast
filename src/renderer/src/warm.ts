@@ -30,7 +30,10 @@ export function layerDecoding(url: string): 'sync' | undefined {
   return img && decoded.has(img) ? 'sync' : undefined
 }
 
-/** Slides whose small version a window keeps loaded, before and after the one on air. */
+/**
+ * Slides before and after the one on air whose small version a window keeps loaded, beside those of
+ * `warmList`.
+ */
 const SMALL_AROUND = 12
 
 /** Small versions this window has loaded, by the URL of the full picture. */
@@ -44,8 +47,8 @@ export function smallPicture(url: string): string | undefined {
 
 /** Two slide changes closer than this are quick clicking. */
 const QUICK_MS = 300
-/** Quick clicking is over after this long without a change. */
-const QUICK_REST_MS = 150
+/** Quick clicking is over after this long without a change: well over the gap between two clicks. */
+const QUICK_REST_MS = 250
 let changedAt = -Infinity
 let restAt = 0
 
@@ -147,17 +150,18 @@ export function useWarmSlides(
     let live = true
     if (index !== l.index || deckId !== l.deckId) slideChanged()
     const urlOf = (id: string, url: string): string => posterWithVersion(url, versions.current(id))
-    const urls = warmList(decks, deckId, index, step).map((s) =>
-      urlOf(s.deckId, slideUrl(s.deckId, s.file))
-    )
+    const ahead = warmList(decks, deckId, index, step)
+    const urls = ahead.map((s) => urlOf(s.deckId, slideUrl(s.deckId, s.file)))
     if (QUICK_SLIDES) {
       const slides = decks.find((d) => d.id === deckId)?.slides ?? []
-      const near = slides.slice(Math.max(0, index - SMALL_AROUND), index + SMALL_AROUND + 1)
+      const near = slides
+        .slice(Math.max(0, index - SMALL_AROUND), index + SMALL_AROUND + 1)
+        .map(({ file }) => ({ deckId, file }))
       small = new Map(
-        near.map(({ file }) => {
-          const url = urlOf(deckId, slideUrl(deckId, file))
+        [...ahead, ...near].map((s) => {
+          const url = urlOf(s.deckId, slideUrl(s.deckId, s.file))
           const img = small.get(url) ?? new Image()
-          if (!img.src) img.src = urlOf(deckId, thumbUrl(deckId, file))
+          if (!img.src) img.src = urlOf(s.deckId, thumbUrl(s.deckId, s.file))
           return [url, img]
         })
       )
