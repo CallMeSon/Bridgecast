@@ -28,7 +28,7 @@ FIT = f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}
 def render(probe, deck, out, slide_secs):
     path = os.path.join(out, "ours.mkv")
     show = subprocess.Popen(
-        [probe, deck, "--out", out, "--timeline", str(slide_secs)], stdout=subprocess.PIPE
+        [os.path.abspath(probe), deck, "--out", out, "--timeline", str(slide_secs)], stdout=subprocess.PIPE
     )
     encode = subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}",
@@ -44,7 +44,7 @@ def decode(video, filters, size, channels):
     """The frames of `video` after `filters`, as an array."""
     pix = "gray" if channels == 1 else "rgb24"
     raw = subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", video, "-vf", filters, "-vsync", "0",
+        ["ffmpeg", "-v", "error", "-i", video, "-vf", filters, "-fps_mode", "passthrough",
          "-f", "rawvideo", "-pix_fmt", pix, "-"],
         stdout=subprocess.PIPE, check=True,
     ).stdout
@@ -58,10 +58,21 @@ def small(video):
 
 def pick(video, frames):
     """Full-size RGB of the given frame numbers, by number."""
-    wanted = sorted(set(frames))
-    select = "+".join(f"eq(n\\,{n})" for n in wanted)
-    got = decode(video, f"{FIT},select={select}", (W, H), 3)
-    return dict(zip(wanted, got))
+    wanted, got, size = set(frames), {}, W * H * 3
+    stream = subprocess.Popen(
+        ["ffmpeg", "-v", "error", "-i", video, "-vf", FIT, "-fps_mode", "passthrough",
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        stdout=subprocess.PIPE,
+    )
+    for n in range(max(wanted) + 1):
+        raw = stream.stdout.read(size)
+        if len(raw) < size:
+            sys.exit(f"{video} ends before frame {n}")
+        if n in wanted:
+            got[n] = np.frombuffer(raw, np.uint8).reshape(H, W, 3)
+    stream.kill()
+    stream.wait()
+    return got
 
 
 def ssim(a, b):
