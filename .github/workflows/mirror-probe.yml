@@ -1,0 +1,29 @@
+# Numbers for the helper's mirror without PowerPoint: e2e/mirror-probe/probe.mjs.
+name: Mirror probe
+
+on:
+  push:
+    branches: [CallMeSon/tauri-compare]
+    paths:
+      - .github/workflows/mirror-probe.yml
+      - e2e/mirror-probe/**
+      - native/ppt-bridge/**
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The Electron binary is fetched on first use, not by npm ci.
+      - run: node node_modules/electron/install.js
+      - run: dotnet build e2e/mirror-probe/MirrorProbe.csproj -c Release -o "${{ runner.temp }}/probe"
+      - run: npx electron e2e/mirror-probe/probe.mjs "${{ runner.temp }}/probe/MirrorProbe.exe"

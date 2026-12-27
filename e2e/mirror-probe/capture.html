@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>mirror probe capture</title>
+<script>
+  // The app's own way to the picture: a desktopCapturer source into getUserMedia.
+  window.count = async (sourceId, ms) => {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        mandatory: {
+          chromeMediaSource: 'desktop',
+          chromeMediaSourceId: sourceId,
+          maxFrameRate: 30
+        }
+      }
+    })
+    const video = document.createElement('video')
+    video.muted = true
+    video.srcObject = stream
+    await video.play()
+    await new Promise((r) => setTimeout(r, 1000))
+    const g = new OffscreenCanvas(160, 90).getContext('2d', { willReadFrequently: true })
+    let last = null
+    let changes = 0
+    let data = null
+    const end = performance.now() + ms
+    while (performance.now() < end) {
+      g.drawImage(video, 0, 0, 160, 90)
+      data = g.getImageData(0, 0, 160, 90).data
+      if (last && data.some((v, i) => v !== last[i])) changes++
+      last = data
+      await new Promise((r) => setTimeout(r, 40))
+    }
+    stream.getTracks().forEach((t) => t.stop())
+    const light = data.reduce((s, v, i) => (i % 4 === 3 ? s : s + v), 0) / (160 * 90 * 3)
+    return { changes, light: Math.round(light), size: `${video.videoWidth}x${video.videoHeight}` }
+  }
+</script>
