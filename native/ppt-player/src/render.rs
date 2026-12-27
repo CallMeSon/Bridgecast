@@ -130,6 +130,9 @@ struct Current {
     last: Option<(Recipe, Image)>,
     /// The live frames of `last`: holding them keeps their addresses theirs.
     held: Vec<LivePixels>,
+    /// Where kept pictures are put together before they go over the backdrop; transparent
+    /// between pictures.
+    content: Image,
 }
 
 #[derive(PartialEq)]
@@ -202,6 +205,11 @@ impl SlideCache {
                 decor: HashMap::new(),
                 last: None,
                 held: Vec::new(),
+                content: Image {
+                    width: key.width,
+                    height: key.height,
+                    pixels: vec![0; key.width as usize * key.height as usize * 4],
+                },
             });
         }
         self.current.as_mut().expect("set above")
@@ -405,10 +413,18 @@ fn draw_kept(
     }
 
     let mut out = current.backdrop.clone();
+    // The rectangle of `content` that holds pictures not yet laid over `out`.
+    let mut dirty: Option<[usize; 4]> = None;
     for step in &recipe.steps {
         match step {
-            Step::Shapes(p) => p.draw(&mut out),
+            Step::Shapes(p) => {
+                if let Some(r) = p.draw(&mut current.content) {
+                    let d = dirty.unwrap_or(r);
+                    dirty = Some([d[0].min(r[0]), d[1].min(r[1]), d[2].max(r[2]), d[3].max(r[3])]);
+                }
+            }
             Step::Live(i) => {
+                flush(&mut out, &mut current.content, &mut dirty);
                 let entry = &live[*i];
                 let decor = current.decor.get(&entry.id).map(|d| &d.1);
                 blit_live_entry(&mut out, entry, decor.and_then(|d| d.mask.as_deref()));
@@ -418,6 +434,7 @@ fn draw_kept(
             }
         }
     }
+    flush(&mut out, &mut current.content, &mut dirty);
     current.last = Some((recipe, out.clone()));
     current.held = live.iter().map(|v| v.pixels.clone()).collect();
     cache.drawn += drawn;
@@ -601,6 +618,17 @@ fn build_bands(
     (bands, decor)
 }
 
+/// Lays the dirty part of `content` over `out` and empties it.
+fn flush(out: &mut Image, content: &mut Image, dirty: &mut Option<[usize; 4]>) {
+    let Some([x0, y0, x1, y1]) = dirty.take() else { return };
+    let stride = out.width as usize * 4;
+    for y in y0..y1 {
+        let row = y * stride + x0 * 4..y * stride + x1 * 4;
+        over(&mut out.pixels[row.clone()], &content.pixels[row.clone()]);
+        content.pixels[row].fill(0);
+    }
+}
+
 fn assemble_bands(
     bands: &[Option<Image>],
     decor: &[LiveDecor],
@@ -776,12 +804,12 @@ fn composite_over(backdrop: &Image, content: &Image) -> Image {
     out
 }
 
-pub(crate) fn composite_over_in_place(dst_img: &mut Image, top: &Image) {
-    for (dst, src) in dst_img
-        .pixels
-        .chunks_exact_mut(4)
-        .zip(top.pixels.chunks_exact(4))
-    {
+fn composite_over_in_place(dst_img: &mut Image, top: &Image) {
+    over(&mut dst_img.pixels, &top.pixels);
+}
+
+fn over(dst: &mut [u8], top: &[u8]) {
+    for (dst, src) in dst.chunks_exact_mut(4).zip(top.chunks_exact(4)) {
         let a = src[3];
         if a == 0 {
             continue;
@@ -799,7 +827,7 @@ pub(crate) fn composite_over_in_place(dst_img: &mut Image, top: &Image) {
 }
 
 #[inline]
-pub(crate) fn div_255(x: u16) -> u8 {
+fn div_255(x: u16) -> u8 {
     ((x + 128 + ((x + 128) >> 8)) >> 8) as u8
 }
 

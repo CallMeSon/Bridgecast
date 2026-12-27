@@ -7,7 +7,7 @@ use std::sync::Arc;
 use deckcraft_model::{AnimClass, Presentation, Shape, ShapeId, ShapeKind};
 use deckcraft_render::{Image, ShapeState};
 
-use crate::render::{div_255, render_content};
+use crate::render::render_content;
 
 /// One entry of a slide's drawing order.
 pub(crate) enum Part {
@@ -159,23 +159,26 @@ pub(crate) struct Placement {
 }
 
 impl Placement {
-    /// Lays it over the opaque `frame`.
-    pub fn draw(&self, frame: &mut Image) {
+    /// Lays it over `content` (premultiplied, transparent where empty) with the rasterizer's own
+    /// rounding, so placing pictures equals drawing their shapes. Returns the rectangle written,
+    /// `[x0, y0, x1, y1]`.
+    pub fn draw(&self, content: &mut Image) -> Option<[usize; 4]> {
         let p = &*self.picture;
-        let (fw, fh) = (frame.width as i64, frame.height as i64);
+        let (fw, fh) = (content.width as i64, content.height as i64);
         let (left, top) = (p.x as i64 + self.dx, p.y as i64 + self.dy);
         let (x0, x1) = (left.max(0), (left + p.w as i64).min(fw));
         let (y0, y1) = (top.max(0), (top + p.h as i64).min(fh));
         if x0 >= x1 || y0 >= y1 {
-            return;
+            return None;
         }
         let alpha = u16::from(self.alpha);
+        let scaled = |v: u8, by: u16| ((u16::from(v) * by + 255) >> 8) as u8;
         let len = (x1 - x0) as usize * 4;
         for y in y0..y1 {
             let from = ((y - top) as usize * p.w + (x0 - left) as usize) * 4;
             let to = (y * fw + x0) as usize * 4;
             let src = &p.pixels[from..from + len];
-            for (d, s) in frame.pixels[to..to + len].chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            for (d, s) in content.pixels[to..to + len].chunks_exact_mut(4).zip(src.chunks_exact(4)) {
                 if s[3] == 0 {
                     continue;
                 }
@@ -183,14 +186,14 @@ impl Placement {
                     d.copy_from_slice(s);
                     continue;
                 }
-                // Fades as DeckCraft's rasterizer does, so a placed picture equals a drawn one.
-                let faded = |v: u8| ((u16::from(v) * alpha + 255) >> 8) as u8;
+                let faded = |v: u8| if alpha == 255 { v } else { scaled(v, alpha) };
                 let inv = u16::from(255 - faded(s[3]));
-                for k in 0..3 {
-                    d[k] = faded(s[k]).saturating_add(div_255(u16::from(d[k]) * inv));
+                for k in 0..4 {
+                    d[k] = faded(s[k]).saturating_add(scaled(d[k], inv));
                 }
             }
         }
+        Some([x0 as usize, y0 as usize, x1 as usize, y1 as usize])
     }
 }
 
