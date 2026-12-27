@@ -57,8 +57,8 @@ if ($Dry) { $arguments += '--dry' }
 if ($Only) { $arguments += "--only=$Only" }
 $node = Start-Process node -ArgumentList $arguments -WorkingDirectory $app -NoNewWindow -PassThru
 $null = $node.Handle # without this, ExitCode of a -PassThru process stays empty
-# 20 minutes for the parts and one to close; then everything ends whatever it was doing.
-$end = (Get-Date).AddMinutes(21)
+# After 20 minutes everything ends, whatever it was doing.
+$end = (Get-Date).AddMinutes(20)
 while (-not $node.HasExited) {
   if (Test-Path $stop) { Write-Host 'STOP file: ending everything'; break }
   if ((Get-Date) -gt $end) { Write-Host 'out of time: ending everything'; break }

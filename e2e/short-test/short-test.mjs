@@ -46,7 +46,8 @@ const OLD = path.join(process.env.APPDATA ?? '', 'bridgecast')
 const HDMI = 'Bridgecast HDMI'
 const APPS = ['electron', 'tauri']
 const NAMES = { electron: 'normal', tauri: 'Rust', both: 'both' }
-const LIMIT_MINUTES = 20
+// A part that would pass this is not started; run.ps1 ends everything at 20.
+const LIMIT_MINUTES = 19
 const began = Date.now()
 const startedAt = new Date().toISOString()
 const minutes = () => (Date.now() - began) / 60_000

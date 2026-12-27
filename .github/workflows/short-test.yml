@@ -104,6 +104,28 @@ jobs:
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
       - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Check -Dry -Out "$env:RUNNER_TEMP\short-test"
       - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Out "$env:RUNNER_TEMP\short-test"
+      # The two ways to stop: the STOP file, and the terminal going away. No process may stay.
+      - name: Stop leaves nothing
+        shell: powershell
+        run: |
+          foreach ($way in 'stopfile', 'killed') {
+            $out = "$env:RUNNER_TEMP\stop-$way"
+            $run = Start-Process powershell -PassThru -ArgumentList "-ExecutionPolicy Bypass -File e2e\short-test\run.ps1 -Dry -Only 3 -Out $out"
+            $end = (Get-Date).AddMinutes(3)
+            while (-not (Get-Process electron, bridgecast-tauri -ErrorAction SilentlyContinue)) {
+              if ((Get-Date) -gt $end) { throw "$way`: no app started" }
+              Start-Sleep 1
+            }
+            Start-Sleep 15
+            if ($way -eq 'stopfile') { New-Item -ItemType File "$out\STOP" | Out-Null } else { Stop-Process -Id $run.Id -Force }
+            Start-Sleep 20
+            $left = Get-CimInstance Win32_Process | Where-Object {
+              $_.ProcessId -ne $PID -and ($_.Name -in 'electron.exe', 'bridgecast-tauri.exe', 'web-bridge.exe' -or
+                $_.CommandLine -like "*$out*" -or $_.CommandLine -like '*bridgecast-wv2-*' -or $_.CommandLine -like '*short-test.mjs*')
+            }
+            if ($left) { $left | Format-List Name, CommandLine; throw "$way left processes behind" }
+            "ok - $way leaves no process"
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
