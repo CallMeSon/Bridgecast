@@ -103,7 +103,7 @@ jobs:
           path: .
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
       - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Check -Dry -Out "$env:RUNNER_TEMP\short-test"
-      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Only '2,3' -Out "$env:RUNNER_TEMP\short-test"
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Out "$env:RUNNER_TEMP\short-test"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
