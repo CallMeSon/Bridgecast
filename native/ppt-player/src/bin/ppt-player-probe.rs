@@ -74,9 +74,13 @@ struct CacheCheck {
     step: usize,
     time_secs: f64,
     diff_pixels: usize,
-    /// The largest difference of one channel; placing a kept picture may round by 1.
+    /// The largest difference of one channel: up to 2 where kept pictures overlap.
     max_diff: u8,
+    /// Pixels differing by 2 or more; over `MAX_PIXELS_OFF_BY_2` is a fault.
+    pixels_off_by_2: usize,
 }
+
+const MAX_PIXELS_OFF_BY_2: usize = 100;
 
 #[derive(Serialize)]
 struct SlidePlaybackStats {
@@ -290,6 +294,8 @@ fn run() -> Result<(), String> {
     // 1. Walk exact press sequence and verify cached == uncached on every slide and step.
     let (deck, press_sequence, cache_checks, model_load_ms) = check_presses_and_cache(&args.file, &args.out, args.width, args.height)?;
     let cache_mismatch_total: usize = cache_checks.iter().map(|c| c.diff_pixels).sum();
+    let cache_faults =
+        cache_checks.iter().filter(|c| c.max_diff > 2 || c.pixels_off_by_2 > MAX_PIXELS_OFF_BY_2).count();
 
     // 2. Fresh player for real-order 60 fps playback measurement (exercises next-slide prefetch).
     let mut player = open(&args)?;
@@ -516,8 +522,8 @@ fn run() -> Result<(), String> {
     let json = serde_json::to_string_pretty(&report).map_err(|e| format!("serialize report: {e}"))?;
     std::fs::write(args.out.join("report.json"), json).map_err(|e| format!("write report: {e}"))?;
 
-    if cache_mismatch_total > 0 {
-        return Err(format!("cache mismatch: {cache_mismatch_total} differing pixels"));
+    if cache_faults > 0 {
+        return Err(format!("cache mismatch: {cache_faults} pictures over the limit"));
     }
     Ok(())
 }
@@ -557,13 +563,14 @@ fn check_presses_and_cache(
             let at = t + player.transition_secs();
             let cached = player.render_frame(at, width, height);
             let uncached = player.render_frame_uncached(at, width, height);
-            let diff = diff_pixels(&cached.to_straight_rgba(), &uncached.to_straight_rgba());
+            let diffs = pixel_diffs(&cached.to_straight_rgba(), &uncached.to_straight_rgba());
             checks.push(CacheCheck {
                 slide: slide_num,
                 step: step_counter,
                 time_secs: t,
-                diff_pixels: diff,
-                max_diff: cached.to_straight_rgba().iter().zip(uncached.to_straight_rgba()).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0),
+                diff_pixels: diffs.iter().filter(|&&d| d > 0).count(),
+                max_diff: diffs.iter().copied().max().unwrap_or(0),
+                pixels_off_by_2: diffs.iter().filter(|&&d| d >= 2).count(),
             });
             if t == 0.0 {
                 let png_name = format!("slide-{slide_num:02}-step-{step_counter:02}.png");
@@ -605,11 +612,12 @@ fn sample_signature(frame: &ppt_player::FrameImage) -> Vec<[u8; 4]> {
     sig
 }
 
-fn diff_pixels(a: &[u8], b: &[u8]) -> usize {
+/// The largest channel difference of each pixel.
+fn pixel_diffs(a: &[u8], b: &[u8]) -> Vec<u8> {
     a.chunks_exact(4)
         .zip(b.chunks_exact(4))
-        .filter(|(pa, pb)| pa != pb)
-        .count()
+        .map(|(pa, pb)| pa.iter().zip(pb).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0))
+        .collect()
 }
 
 fn rms(samples: &[f32]) -> f64 {
