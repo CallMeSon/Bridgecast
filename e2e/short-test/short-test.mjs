@@ -176,7 +176,8 @@ async function preflight() {
   if (/bridgecast/.test(processNames())) blockers.push('Bridgecast is open: close it')
   if (!dry && version === null) blockers.push('PowerPoint was not found')
   if (missing.length) blockers.push(`missing: ${missing.map(([what]) => what).join(', ')}`)
-  if (os.freemem() < 4 * 2 ** 30) blockers.push('less than 4 GB of memory free')
+  // Point 2 ends itself under 3 GB free (guardMemory), and it needs up to 2 GB.
+  if (os.freemem() < 5 * 2 ** 30) blockers.push('less than 5 GB of memory free')
   for (const b of blockers) console.log(`CANNOT START: ${b}`)
   return { monitors, blockers }
 }
