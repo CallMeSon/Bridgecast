@@ -23,7 +23,7 @@ FPS = 60
 W, H = 1920, 1080
 SMALL = (240, 135)
 STEP = FPS // 4  # a moment every quarter second
-FIT = f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:-1:-1:black"
+FIT = f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=decrease:in_color_matrix=bt709,pad={W}:{H}:-1:-1:black"
 
 
 def render(probe, deck, out, slide_secs, fonts):
@@ -97,7 +97,8 @@ def ssim(a, b):
 def moving(ours, start, end):
     """Frames from `start` until the picture of a step stops changing."""
     change = np.abs(np.diff(ours[start:end], axis=0)).mean(axis=(1, 2))
-    busy = np.flatnonzero(change > 0.05)
+    # Our video is lossless: a still picture does not change at all, a small fade changes little.
+    busy = np.flatnonzero(change > 0)
     return int(busy[-1]) + 1 if len(busy) else 0
 
 
@@ -105,9 +106,9 @@ def align(ours, ref, starts):
     """The reference frame at which each of our steps starts, how long each moves, and how far
     the pictures are apart there. PowerPoint waits other times between steps than we do, so each
     step is placed on its own, in order (dynamic programming over all reference frames)."""
-    ours, ref = ours[:, ::4, ::4], ref[:, ::4, ::4]
     ends = starts[1:] + [len(ours)]
     lengths = [moving(ours, s, e) for s, e in zip(starts, ends)]
+    ours, ref = ours[:, ::4, ::4], ref[:, ::4, ::4]
     total, back = None, []
     frames = np.arange(len(ref))
     for i, (start, end) in enumerate(zip(starts, ends)):
@@ -168,7 +169,9 @@ def main():
         i = max(i for i, s in enumerate(starts) if s["frame"] <= frame)
         # A step at rest is compared with the reference at rest, however long either waits.
         into = min(frame - starts[i]["frame"], lengths[i] + STEP)
-        ref_frame = min(found[i] + into, len(ref) - 1)
+        # PowerPoint may start its next step before we would stop comparing this one at rest.
+        rest = found[i + 1] if i + 1 < len(found) and into >= lengths[i] else len(ref) - 1
+        ref_frame = min(found[i] + into, rest, len(ref) - 1)
         moments.append({"frame": frame, "slide": starts[i]["slide"], "step": i, "ref_frame": ref_frame,
                         "moving": frame - starts[i]["frame"] < lengths[i]})
     a = pick(ours_path, [m["frame"] for m in moments])
