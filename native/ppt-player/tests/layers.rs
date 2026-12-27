@@ -84,13 +84,27 @@ fn deck() -> Vec<u8> {
 #[test]
 fn kept_pictures_look_like_drawn_ones() {
     let mut player = Player::from_bytes(&deck()).expect("open");
+    let mut failures = Vec::new();
     for t in [0.0, 0.1, 0.33, 1.7, 3.47, 3.85, 6.0] {
         let kept = player.render_frame(t, W, H).to_straight_rgba();
         let drawn = player.render_frame_uncached(t, W, H).to_straight_rgba();
-        let worst = kept.iter().zip(&drawn).map(|(a, b)| a.abs_diff(*b)).max();
-        let pixels = kept.chunks(4).zip(drawn.chunks(4)).filter(|(a, b)| a != b).count();
-        assert!(worst <= Some(1), "t={t}: {pixels} pixels differ, by up to {worst:?}");
+        // Pixels by their largest channel difference, and the box around those over 1.
+        let mut by = [0usize; 256];
+        let mut over = [W as usize, H as usize, 0, 0];
+        for (i, (a, b)) in kept.chunks(4).zip(drawn.chunks(4)).enumerate() {
+            let d = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+            by[usize::from(d)] += 1;
+            if d > 1 {
+                let (x, y) = (i % W as usize, i / W as usize);
+                over = [over[0].min(x), over[1].min(y), over[2].max(x), over[3].max(y)];
+            }
+        }
+        println!("t={t}: off by 1: {}, by 2: {}, by more: {}", by[1], by[2], by[3..].iter().sum::<usize>());
+        if by[2..].iter().any(|&n| n > 0) {
+            failures.push(format!("t={t} in {over:?}"));
+        }
     }
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[test]
