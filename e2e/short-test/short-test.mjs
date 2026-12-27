@@ -17,6 +17,7 @@ import {
   diffImages,
   importFile,
   newEvent,
+  pixelDistance,
   showOnOutput,
   strayApps,
   table
@@ -128,6 +129,7 @@ const pptOpen = () => processNames().includes('powerpnt.exe')
 
 // ---------- preflight: opens nothing
 
+let powerPointVersion = null
 async function preflight() {
   const need = {
     'normal app build': path.join(root, 'out/main/index.js'),
@@ -164,6 +166,7 @@ async function preflight() {
     ).stdout.trim()
   }
   console.log(`PowerPoint: ${version ?? 'NOT FOUND'}`)
+  powerPointVersion = version
   const studio = path.join(
     process.env.ProgramFiles ?? '',
     'NDI/NDI 6 Tools/Studio Monitor/Application.Network.StudioMonitor.x64.exe'
@@ -186,6 +189,7 @@ async function preflight() {
 // ---------- starting an app
 
 const startedPowerPoint = []
+let launches = 0
 /**
  * One app on its own data folder. Always under PPT_OUTPUT_DUMP: the app then claims no key of the
  * PC and sends nothing to OMT or NDI. `quiet` keeps every window off screen and mutes it.
@@ -205,6 +209,12 @@ async function withApp(backend, { data, quiet = true, env = {} }, use) {
       ...env
     }
   })
+  // What the app says on its console, kept for when something fails.
+  const child = backend === 'tauri' ? app.raw.child : app.raw.process()
+  const log = path.join(logs(), `app-${backend}-${++launches}.log`)
+  for (const stream of [child.stdout, child.stderr]) {
+    stream?.on('data', (chunk) => fs.appendFileSync(log, chunk))
+  }
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
@@ -218,6 +228,14 @@ async function withApp(backend, { data, quiet = true, env = {} }, use) {
   }
 }
 const dataDir = (name) => fs.mkdtempSync(path.join(work, `${name}-`))
+function folder(name) {
+  const dir = path.join(work, name)
+  fs.mkdirSync(dir, { recursive: true })
+  return dir
+}
+const logs = () => folder('logs')
+const pictureFolder = () => folder('pictures')
+const oneLine = (e) => String(e?.message ?? e).replace(/\s+/g, ' ')
 
 async function until(read, what, seconds = 60) {
   const end = Date.now() + seconds * 1000
@@ -238,14 +256,16 @@ async function newEventWith(win, files) {
     name
   )
   const list = () => win.evaluate((id) => window.api.listDecks(id), event.id)
-  for (const [n, file] of files.entries()) {
-    await importFile(
-      win,
-      path.resolve(file),
-      async () => (await list()).filter((d) => d.slides.length).length > n
-    )
-  }
+  for (const file of files) await importInto(win, list, file)
   return { event, decks: await list(), list }
+}
+
+/** Imports one file and gives back its deck. */
+async function importInto(win, list, file) {
+  const seen = new Set((await list()).map((d) => d.id))
+  const added = async () => (await list()).find((d) => !seen.has(d.id) && d.slides.length)
+  await importFile(win, path.resolve(file), added)
+  return added()
 }
 
 const dispatch = (win, action) => win.evaluate((a) => window.api.dispatch(a), action)
@@ -291,7 +311,7 @@ async function appSound(app, ms = 2000) {
 
 // ---------- frames per second that reach the output
 
-async function framesPerSecond(app, ms = 6000) {
+async function framesPerSecond(app, ms = 6000, keep = () => {}) {
   const url = await app.evalInWindow(
     HDMI,
     `document.querySelector('.stream-layer img[src^="http://127.0.0.1"]')?.src ?? null`
@@ -316,13 +336,19 @@ async function framesPerSecond(app, ms = 6000) {
   let held = Buffer.alloc(0)
   let last = ''
   let count = 0
+  let latest = null
+  const JPEG = Buffer.from([0xff, 0xd8])
   try {
     const response = await fetch(url, { signal: stop.signal })
     for await (const chunk of response.body) {
       held = Buffer.concat([held, chunk])
       for (let end; (end = held.indexOf('--frame', 7)) >= 0; held = held.subarray(end)) {
         const hash = createHash('sha1').update(held.subarray(0, end)).digest('hex')
-        if (hash !== last) count++
+        if (hash !== last) {
+          count++
+          latest = Buffer.from(held.subarray(held.indexOf(JPEG), end))
+          if (count === 1) keep('first', latest)
+        }
         last = hash
       }
     }
@@ -331,6 +357,7 @@ async function framesPerSecond(app, ms = 6000) {
   } finally {
     clearTimeout(timer)
   }
+  if (latest) keep('last', latest)
   return (count * 1000) / ms
 }
 
@@ -433,8 +460,7 @@ async function display(monitors) {
   const pages = await localPages()
   const magenta = path.join(work, 'magenta.png')
   fs.writeFileSync(magenta, encodeSolidPng(1920, 1080, [255, 0, 255]))
-  const pictures = path.join(work, 'pictures')
-  fs.mkdirSync(pictures, { recursive: true })
+  const pictures = pictureFolder()
   try {
     for (const backend of APPS) {
       const check = (what, ok, note) => report(3, backend, what, ok, note)
@@ -686,94 +712,196 @@ const walk = (slides) => [
   { type: 'goto', index: 0 }
 ]
 
-async function powerpointOn(backend, app, win) {
-  const files = dry ? [MEDIA.pdf] : [MEDIA.deck, fixture('sample-anim.pptx')]
-  const { decks } = await newEventWith(win, files)
+/** Mean difference of two pictures over a 96 x 54 grid, as native-real-engine.mjs compares them. */
+function apart(a, b) {
+  const cells = (image) =>
+    Array.from({ length: 96 * 54 }, (_, k) => {
+      const x = Math.floor((((k % 96) + 0.5) * image.width) / 96)
+      const y = Math.floor(((Math.floor(k / 96) + 0.5) * image.height) / 54)
+      const at = (y * image.width + x) * 4
+      return [image.data[at], image.data[at + 1], image.data[at + 2]]
+    })
+  return pixelDistance(cells(a), cells(b))
+}
+
+/** The last thing PowerPoint's export script said when it failed (log-export.ps1). */
+function powerPointSaid(log) {
+  const lines = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split(/\r?\n/) : []
+  return lines.findLast((l) => / exit [1-9]/.test(l))?.slice(0, 600) ?? 'nothing logged'
+}
+
+/** Eight pictures of the output about a second apart, after the click that starts the video. */
+async function videoCheck(backend, app, win, { name, live, shot, keep }) {
+  const seen = []
+  for (let k = 0; k < 8; k++) {
+    seen.push(await shot(`video-${k}`))
+    await sleep(900)
+  }
+  const changed = seen
+    .slice(1)
+    .filter((image, k) => diffImages(seen[k], image).share > 0.002).length
+  // The Rust app's stream, read beside the window: tells a still capture from a still window.
+  const fps = await framesPerSecond(app, 6000, keep)
+  const meter = await win
+    .locator('[data-testid=audio-meter]')
+    .first()
+    .getAttribute('data-state')
+    .catch(() => null)
+  const route = await win.evaluate(() => window.api.slideshowAudioRoute())
+  const sessions = await appSound(app)
+  const heard =
+    (meter !== null && meter !== 'silent' && meter !== 'muted') ||
+    (sessions?.powerpoint ?? 0) > 0.001
+  const stream = fps === null ? 'not counted' : `${fps.toFixed(1)} new pictures a second`
+  onPowerPoint(
+    1,
+    backend,
+    `${name}: a video on the slide plays, with sound`,
+    live ? changed > 0 && heard : backend === 'tauri' ? false : null,
+    `${live ? '' : 'no live picture; '}${changed} of 7 window pictures changed, stream ${stream}, app meter ${meter}, PowerPoint level ${sessions?.powerpoint.toFixed(3) ?? 'unknown'}, sound route ${route}`
+  )
+  return changed > 0
+}
+
+async function walkDeck(backend, app, win, { n, deck, name, data, facts }) {
+  if (!dry) {
+    report(1, backend, `${name} opens in real PowerPoint`, deck.playback === 'native')
+    await until(
+      async () =>
+        (await win.evaluate(() => window.api.slideshowStatus())).decks[deck.id] === 'ready',
+      'PowerPoint ready',
+      60
+    )
+  }
+  await dispatch(win, { type: 'selectDeck', deckId: deck.id })
+  if ((await session(win)).shown?.deckId !== deck.id) await dispatch(win, { type: 'take' })
+  await sleep(3000)
+  // Live: the show's own pictures, not the still slide the output falls back to.
+  const live =
+    !dry &&
+    (await app.evalInWindow(
+      HDMI,
+      `!!document.querySelector('[data-source="desktop"]:not([data-poster])')`
+    ))
+  const pictures = pictureFolder()
+  const prefix = `ppt-${backend}-${n + 1}`
+  const shot = async (label) => {
+    const { png } = await app.sampleWindowPixels(HDMI, [[1, 1]], 2, 2, { savePng: true })
+    fs.writeFileSync(path.join(pictures, `${prefix}-${label}.png`), png)
+    return decodePng(png)
+  }
+  const keep = (label, jpeg) =>
+    fs.writeFileSync(path.join(pictures, `${prefix}-stream-${label}.jpg`), jpeg)
+  let videoDone = false
+  for (const [i, action] of [null, ...walk(deck.slides.length)].entries()) {
+    if (action === 'five quick Next') {
+      for (let k = 0; k < 5; k++) {
+        await dispatch(win, { type: 'next' })
+        await sleep(120)
+      }
+    } else if (action) {
+      await dispatch(win, action)
+    }
+    await sleep(1800)
+    const state = await session(win)
+    const key = action === null ? 'take' : typeof action === 'string' ? action : action.type
+    const step = `${String(i).padStart(2, '0')}-${key.replaceAll(' ', '-')}`
+    const image = await shot(step)
+    await sleep(600)
+    let moving = diffImages(image, await shot(`${step}-later`)).share > 0.002
+    if (i === 0) {
+      // The slide's own picture from the import: the output must look like it, live or still.
+      const slide = fs.readFileSync(path.join(data, 'decks', deck.id, '001.png'))
+      const off = n === 0 ? apart(image, decodePng(slide)) : null
+      const what = `${name}: ${dry ? "the output shows the slide's picture" : "PowerPoint's live picture reaches the output"}`
+      const note =
+        off === null
+          ? 'the page element only, its pixels are not compared'
+          : `differs from the slide's picture by ${off.toFixed(1)} of 255`
+      const same = off === null || off < 12
+      // The normal app may draw no live pictures on an output off the screen: not proof of a fault.
+      if (dry) report(1, backend, what, same, note)
+      else if (live || backend === 'tauri') report(1, backend, what, live && same, note)
+      else report(1, backend, what, null, 'only the still slide off screen: look at it yourself')
+    }
+    const index = state.shown?.index
+    // The first click on a slide of the owner's deck starts its video; a dry run has no click.
+    const clicked = dry ? i === 1 : deck.slides[index]?.clicks > 0 && state.shown?.step > 0
+    if (n === 0 && !videoDone && clicked) {
+      videoDone = true
+      moving = (await videoCheck(backend, app, win, { name, live, shot, keep })) || moving
+    }
+    facts.push({
+      deck: name,
+      step: i,
+      key,
+      at: `slide ${(index ?? -1) + 1}, click ${state.shown?.step ?? 0}`,
+      index,
+      goto: action?.type === 'goto' ? action.index : null,
+      black: image.data.every((v, k) => k % 4 === 3 || v < 8),
+      moving,
+      live,
+      image
+    })
+  }
+  if (n === 0 && !videoDone) {
+    onPowerPoint(
+      1,
+      backend,
+      `${name}: a video on the slide plays, with sound`,
+      false,
+      'the walk never reached a click step'
+    )
+  }
+}
+
+async function powerpointOn(backend, app, win, { data, log }) {
+  // A dry run has no PowerPoint: the second file then shows that a failed import is told with
+  // PowerPoint's own words and that the other deck is still walked.
+  const failing = dry && !powerPointVersion
+  const files = dry
+    ? [MEDIA.pdf, ...(failing ? [fixture('sample-anim.pptx')] : [])]
+    : [MEDIA.deck, fixture('sample-anim.pptx')]
+  const { list } = await newEventWith(win, [])
+  const imported = []
+  for (const [n, file] of files.entries()) {
+    const base = path.basename(file)
+    // A second try, as an operator would: the first failure stays in the result.
+    for (const attempt of dry ? ['first'] : ['first', 'second']) {
+      try {
+        imported.push({ n, deck: await importInto(win, list, file) })
+        break
+      } catch (e) {
+        const said = powerPointSaid(log)
+        if (dry && n === 1) {
+          const what = `${base}: a failed import is told with PowerPoint's own words`
+          report(1, backend, what, / NOAPP:/.test(said), said.slice(0, 200))
+        } else {
+          report(1, backend, `import of ${base}, ${attempt} try`, false, `${oneLine(e)} | ${said}`)
+          await sleep(5000)
+        }
+      }
+    }
+  }
   await patchAudio(win, { masterVolume: 15, muted: false })
   await showOnOutput(app, win)
   const facts = []
-  for (const [n, deck] of decks.entries()) {
+  for (const { n, deck } of imported) {
     const name = dry ? 'PDF' : n === 0 ? "the owner's deck" : 'the deck with animations'
-    if (!dry) {
-      report(1, backend, `${name} opens in real PowerPoint`, deck.playback === 'native')
-      await until(
-        async () =>
-          (await win.evaluate(() => window.api.slideshowStatus())).decks[deck.id] === 'ready',
-        'PowerPoint ready',
-        60
+    try {
+      await walkDeck(backend, app, win, { n, deck, name, data, facts })
+    } catch (e) {
+      report(1, backend, `${name}: every key walked`, false, oneLine(e))
+    }
+    const status = await win.evaluate(() => window.api.slideshowStatus()).catch(() => null)
+    fs.writeFileSync(
+      path.join(logs(), `steps-${backend}-${n + 1}.json`),
+      JSON.stringify(
+        { status, steps: facts.filter((f) => f.deck === name) },
+        (key, value) => (key === 'image' ? undefined : value),
+        1
       )
-    }
-    await dispatch(win, { type: 'selectDeck', deckId: deck.id })
-    if ((await session(win)).shown?.deckId !== deck.id) await dispatch(win, { type: 'take' })
-    await sleep(3000)
-    // Live: the show's own pictures, not the still slide the output falls back to.
-    let live = false
-    if (!dry) {
-      live = await app.evalInWindow(
-        HDMI,
-        `!!document.querySelector('[data-source="desktop"]:not([data-poster])')`
-      )
-      const what = `${name}: PowerPoint's live picture reaches the output`
-      // The normal app may draw no live pictures on an output off the screen: not proof of a fault.
-      if (live || backend === 'tauri') report(1, backend, what, live)
-      else report(1, backend, what, null, 'only the still slide off screen: look at it yourself')
-    }
-    const shot = async () =>
-      (await app.sampleWindowPixels(HDMI, [[1, 1]], 2, 2, { savePng: true })).png
-    let measured = false
-    for (const [i, action] of [null, ...walk(deck.slides.length)].entries()) {
-      if (action === 'five quick Next') {
-        for (let k = 0; k < 5; k++) {
-          await dispatch(win, { type: 'next' })
-          await sleep(120)
-        }
-      } else if (action) {
-        await dispatch(win, action)
-      }
-      await sleep(1800)
-      const state = await session(win)
-      const png = await shot()
-      await sleep(600)
-      const moving = diffImages(decodePng(png), decodePng(await shot())).share > 0.002
-      if (moving && live && n === 0 && !measured) {
-        measured = true
-        const meter = await win
-          .locator('[data-testid=audio-meter]')
-          .first()
-          .getAttribute('data-state')
-          .catch(() => null)
-        const route = await win.evaluate(() => window.api.slideshowAudioRoute())
-        const sessions = await appSound(app)
-        const fps = await framesPerSecond(app)
-        const metered = meter !== null && meter !== 'silent' && meter !== 'muted'
-        report(
-          1,
-          backend,
-          `${name}: a video on the slide plays, with sound`,
-          metered || (sessions?.powerpoint ?? 0) > 0.001,
-          `app meter ${meter}, PowerPoint level ${sessions?.powerpoint.toFixed(3) ?? 'unknown'}, sound route ${route}`
-        )
-        extra.push(
-          `PowerPoint, ${NAMES[backend]} app, moving slide of ${name}: ${fps === null ? 'not counted' : `${fps.toFixed(1)} pictures a second`} (a 25 or 30 picture video cannot show more).`
-        )
-      }
-      const image = decodePng(png)
-      facts.push({
-        deck: name,
-        step: i,
-        key: action === null ? 'take' : typeof action === 'string' ? action : action.type,
-        at: `slide ${(state.shown?.index ?? -1) + 1}, click ${state.shown?.step ?? 0}`,
-        index: state.shown?.index,
-        goto: action?.type === 'goto' ? action.index : null,
-        black: image.data.every((v, k) => k % 4 === 3 || v < 8),
-        moving,
-        image
-      })
-    }
-    if (n === 0 && !dry && !measured) {
-      const what = `${name}: a video on the slide plays, with sound`
-      report(1, backend, what, live ? false : null, live ? 'nothing moved' : 'no live picture')
-    }
+    )
   }
   await dispatch(win, { type: 'offAir' })
   return facts
@@ -781,32 +909,47 @@ async function powerpointOn(backend, app, win) {
 
 async function powerpoint() {
   const facts = {}
-  const env = dry ? { PPT_ENGINE_FAKE: '1' } : { PPT_ENGINE_REAL: '1' }
-  for (const backend of APPS) {
-    try {
-      facts[backend] = await withApp(
-        backend,
-        { data: dataDir(`ppt-${backend}`), env },
-        (app, win) => powerpointOn(backend, app, win)
-      )
-    } catch (e) {
-      report(1, backend, 'PowerPoint part finished', false, String(e.message ?? e).split('\n')[0])
+  // The export script of this copy of the app is logged while the point runs (log-export.ps1).
+  const script = path.join(root, 'scripts/export-pptx.ps1')
+  const real = path.join(root, 'scripts/export-pptx.app.ps1')
+  if (!fs.existsSync(real)) fs.renameSync(script, real)
+  fs.copyFileSync(path.join(here, 'log-export.ps1'), script)
+  try {
+    for (const backend of APPS) {
+      const data = dataDir(`ppt-${backend}`)
+      const log = path.join(logs(), `powerpoint-${backend}.log`)
+      fs.rmSync(log, { force: true })
+      const env = {
+        SHORT_TEST_PPT_LOG: log,
+        ...(dry ? { PPT_ENGINE_FAKE: '1' } : { PPT_ENGINE_REAL: '1' })
+      }
+      try {
+        facts[backend] = await withApp(backend, { data, env }, (app, win) =>
+          powerpointOn(backend, app, win, { data, log })
+        )
+      } catch (e) {
+        report(1, backend, 'PowerPoint part finished', false, oneLine(e))
+      }
     }
+  } finally {
+    fs.renameSync(real, script)
   }
   const { electron, tauri } = facts
   if (dry) onPowerPoint(1, 'both', 'a video on a slide plays, with sound', null)
   if (!electron || !tauri) return
-  for (const name of new Set(electron.map((f) => f.deck))) {
+  const names = [...new Set(electron.map((f) => f.deck))]
+  for (const name of names.filter((n) => tauri.some((t) => t.deck === n))) {
     const pairs = electron
       .filter((f) => f.deck === name)
       .map((f) => [f, tauri.find((t) => t.deck === name && t.step === f.step)])
-    const where = pairs.filter(([e, t]) => e.at !== t?.at)
+      .filter(([, t]) => t)
+    const where = pairs.filter(([e, t]) => e.at !== t.at)
     onPowerPoint(
       1,
       'both',
       `${name}: same slide and click after every key (${pairs.length} keys)`,
       !where.length,
-      where.map(([e, t]) => `${e.key} ${e.step}: normal ${e.at}, Rust ${t?.at}`).join('; ')
+      where.map(([e, t]) => `${e.key} ${e.step}: normal ${e.at}, Rust ${t.at}`).join('; ')
     )
     const jumps = pairs.flat().filter((f) => f && f.goto !== null && f.index !== f.goto)
     onPowerPoint(1, 'both', `${name}: a jump lands on the asked slide`, !jumps.length)

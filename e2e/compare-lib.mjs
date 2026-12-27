@@ -128,12 +128,17 @@ export async function importFile(win, file, done, { start = 30, stall = 60, limi
   const name = path.basename(file)
   const rows = (testid) =>
     win.$$eval(`[data-testid=${testid}]`, (els) => els.map((e) => e.textContent).join(' | '))
+  // The rows of an earlier import that failed stay in the list: only a new one is this file's.
+  const failed = () =>
+    win.$$eval('[data-testid=import-error]', (els) => els.map((e) => e.textContent))
+  const before = (await failed()).length
   await win.setInputFiles('[data-testid=file-input]', [file])
   const began = Date.now()
   let seen = ''
   let changed = began
   while (!(await done())) {
-    const error = await rows('import-error')
+    const errors = await failed()
+    const error = errors.length > before && errors.slice(before).join(' | ')
     if (error) throw new Error(`import of ${name} failed: ${error}`)
     const busy = await rows('import-busy')
     if (busy !== seen) {
