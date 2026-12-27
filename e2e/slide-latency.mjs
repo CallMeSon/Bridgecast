@@ -237,9 +237,10 @@ try {
       inHdmi(
         `[...document.querySelectorAll('.output-layer:not([data-state=pending]) img')].at(-1)?.src ?? ''`
       )
-    for (let i = 0; i < 50 && !(await up()).includes('/002.png'); i++) await sleep(100)
+    // Its full or its small picture: a window kept busy by the PDF may take the small one.
+    for (let i = 0; i < 50 && !(await up()).includes('/002.'); i++) await sleep(100)
     check(
-      (await up()).includes(`${pictures}/002.png`),
+      (await up()).includes(`${pictures}/`) && (await up()).includes('/002.'),
       'a slide decoded ahead goes up without waiting for the decode queue',
       await up()
     )
