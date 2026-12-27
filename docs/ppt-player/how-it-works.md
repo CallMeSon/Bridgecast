@@ -51,8 +51,14 @@ shape alone. A picture of a moving step draws only what changed:
   picture that reaches the slide edge) is drawn again, that shape only.
 
 The next slide's background and shapes are drawn in the background, so its first picture only puts
-them together. `render_frame_uncached` draws every shape in one go; a test holds both ways to within
-1 per channel.
+them together.
+
+`render_frame_uncached` draws every shape in one go. Both ways may differ by up to 2 (of 255) per
+channel, in at most 100 pixels of a picture; a test and the probe fail above that. Measured at
+1920x1080: the test's slide has about 2,000 pixels off by 1 and 1 or 2 off by 2; of 161 checked
+pictures of two real decks, one reaches 2, in 32 pixels. The likely cause (not proven): a kept picture
+is rounded in its own buffer and again when laid on the slide, and where the soft edges or shadows of
+two pictures overlap, the two roundings add up.
 
 ## Fonts
 
