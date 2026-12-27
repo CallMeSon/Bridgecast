@@ -17,6 +17,7 @@ import {
   backends,
   fakeEnv,
   guardMemory,
+  importFile,
   median,
   newEvent,
   outDir,
@@ -62,20 +63,11 @@ async function run(backend) {
       // The page's own call: the driver gives Tauri a file from disk only through it, not through a
       // locator, and the app cannot import a video it has no path for.
       const started = Date.now()
-      await win.setInputFiles('[data-testid=file-input]', [file])
-      for (let i = 0; (await decks()).filter((d) => d.slides.length).length <= n; i++) {
-        if (i > (real ? 600 : 120)) {
-          const why = await win.$$eval('[data-testid=import-error]', (els) =>
-            els.map((e) => e.textContent)
-          )
-          const have = (await decks()).map((d) => `${d.name}:${d.slides.length}`)
-          throw new Error(
-            `import of ${path.basename(file)} did not finish; decks ${have.join(', ')}; ` +
-              `screen says: ${why.join(' | ') || 'nothing'}`
-          )
-        }
-        await sleep(1000)
-      }
+      await importFile(
+        win,
+        file,
+        async () => (await decks()).filter((d) => d.slides.length).length > n
+      )
       ;(imports[backend] ??= []).push(
         `${path.basename(file)} ${Math.round((Date.now() - started) / 1000)} s`
       )

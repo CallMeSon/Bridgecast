@@ -4,7 +4,8 @@
 # -Check         opens nothing: files, displays, versions.
 # -NoNormalStart every app window stays off screen; the second display part is not tested.
 # -Dry           test files from the repo and no PowerPoint (GitHub).
-param([switch]$Check, [switch]$NoNormalStart, [switch]$Dry, [string]$Out)
+# -Only '3,6'    just those points, to repeat what failed.
+param([switch]$Check, [switch]$NoNormalStart, [switch]$Dry, [string]$Out, [string]$Only)
 $ErrorActionPreference = 'Stop'
 $app = (Resolve-Path "$PSScriptRoot\..\..").Path
 if (-not $Out) { $Out = Split-Path $app }
@@ -53,6 +54,7 @@ $arguments = @("`"$PSScriptRoot\short-test.mjs`"", "`"--out=$Out`"")
 if ($Check) { $arguments += '--check' }
 if ($NoNormalStart) { $arguments += '--no-normal-start' }
 if ($Dry) { $arguments += '--dry' }
+if ($Only) { $arguments += "--only=$Only" }
 $node = Start-Process node -ArgumentList $arguments -WorkingDirectory $app -NoNewWindow -PassThru
 $null = $node.Handle # without this, ExitCode of a -PassThru process stays empty
 # 20 minutes for the parts and one to close; then everything ends whatever it was doing.

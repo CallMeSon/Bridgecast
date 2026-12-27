@@ -2,7 +2,7 @@
 // second display), the normal app (Electron) beside the Rust app (Tauri). Run it through run.ps1,
 // which can stop it. Writes result.md after every point, so a stopped run still leaves one.
 import { spawn, spawnSync } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -12,7 +12,15 @@ import { fileURLToPath } from 'node:url'
 import { launchApp } from '../driver/index.mjs'
 import { decodePng, encodePng, encodeSolidPng } from '../driver/png.mjs'
 import { sleep } from '../frames.mjs'
-import { arg, diffImages, showOnOutput, strayApps, table } from '../compare-lib.mjs'
+import {
+  arg,
+  diffImages,
+  importFile,
+  newEvent,
+  showOnOutput,
+  strayApps,
+  table
+} from '../compare-lib.mjs'
 import { carried, changedFiles, hashes } from '../compare-move.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -20,6 +28,8 @@ const root = path.resolve(here, '../..')
 const flag = (name) => process.argv.includes(`--${name}`)
 const dry = flag('dry')
 const normalStart = !flag('no-normal-start')
+// `--only=3,6`: just those points, to repeat what failed.
+const only = arg('only')?.split(',').map(Number)
 const out = path.resolve(arg('out') ?? path.dirname(root))
 const work = path.join(out, 'work')
 const media = process.env.BRIDGECAST_TEST_MEDIA ?? 'C:/bridgecast-test-media'
@@ -45,6 +55,7 @@ const minutes = () => (Date.now() - began) / 60_000
 
 const results = []
 const extra = []
+let onScreenMinutes = 0
 function report(point, app, what, ok, note = '') {
   results.push({ point, app, what, ok, note })
   const word = ok === null ? 'NOT TESTED' : ok ? 'pass' : 'FAIL'
@@ -64,12 +75,28 @@ function writeResult() {
     path.join(out, 'result.md'),
     [
       `# Short test, ${startedAt}${dry ? ' (dry run)' : ''}`,
-      `${minutes().toFixed(1)} minutes so far. ${failed} failed, ${results.filter((r) => r.ok === null).length} not tested.`,
+      `${minutes().toFixed(1)} minutes so far, ${onScreenMinutes.toFixed(1)} of them with windows on screen. ${failed} failed, ${results.filter((r) => r.ok === null).length} not tested.`,
       table(['point', 'app', 'what', 'result', 'note'], rows),
       ...extra
     ].join('\n\n') + '\n'
   )
 }
+
+/**
+ * For what a dry run cannot have (PowerPoint, a second display, this PC's graphics): the steps run
+ * on a stand-in, so the point reads "not tested" and the note says how the stand-in went.
+ */
+const needs = (missing) =>
+  !dry
+    ? report
+    : (point, app, what, ok, note = '') => {
+        const word = ok === null ? '' : ok ? 'ok' : 'NOT ok'
+        const ran = [word, note].filter(Boolean).join(', ')
+        report(point, app, what, null, `${missing}${ran && `; on a stand-in: ${ran}`}`)
+      }
+const onPowerPoint = needs('no PowerPoint here')
+const onSecondDisplay = needs('no second display here')
+const onThisPc = needs('not the PC it is meant for')
 
 // ---------- Windows: monitors, windows, screen pixels, speaker level
 
@@ -201,18 +228,19 @@ async function until(read, what, seconds = 60) {
 }
 
 async function newEventWith(win, files) {
-  const event = await win.evaluate(() => window.api.createEvent('Short test'))
-  await win.evaluate((id) => window.api.selectEvent(id), event.id)
+  // Through the console: a file given to the page goes to the event the console shows.
+  const name = `Short test ${Date.now().toString(36)}`
+  await newEvent(win, name)
+  const event = await win.evaluate(
+    async (n) => (await window.api.listEvents()).find((e) => e.name === n),
+    name
+  )
   const list = () => win.evaluate((id) => window.api.listDecks(id), event.id)
   for (const [n, file] of files.entries()) {
-    await win.evaluate(
-      ([e, id, p]) => window.api.importDecks(e, [{ id, path: p }]),
-      [event.id, randomUUID(), path.resolve(file)]
-    )
-    await until(
-      async () => (await list()).filter((d) => d.slides.length).length > n,
-      `import of ${path.basename(file)}`,
-      240
+    await importFile(
+      win,
+      path.resolve(file),
+      async () => (await list()).filter((d) => d.slides.length).length > n
     )
   }
   return { event, decks: await list(), list }
@@ -337,7 +365,7 @@ async function takeWeb(win, eventId, url, name) {
         deck.id
       ),
     `ready page ${name}`,
-    45
+    30
   )
   await dispatch(win, { type: 'selectDeck', deckId: deck.id })
   if ((await session(win)).shown?.web?.deckId !== deck.id) await dispatch(win, { type: 'take' })
@@ -365,11 +393,13 @@ async function display(monitors) {
   try {
     for (const backend of APPS) {
       const check = (what, ok, note) => report(3, backend, what, ok, note)
+      const onDisplay = (what, ok, note) => onSecondDisplay(3, backend, what, ok, note)
       try {
         await withApp(
           backend,
           { data: dataDir(`display-${backend}`), quiet: false, env: { PPT_WEB_REAL: '1' } },
-          (app, win) => displayOn(backend, app, win, { second, pages, magenta, pictures, check })
+          (app, win) =>
+            displayOn(backend, app, win, { second, pages, magenta, pictures, check, onDisplay })
         )
       } catch (e) {
         check('second display part finished', false, String(e.message ?? e).split('\n')[0])
@@ -380,7 +410,12 @@ async function display(monitors) {
   }
 }
 
-async function displayOn(backend, app, win, { second, pages, magenta, pictures, check }) {
+async function displayOn(
+  backend,
+  app,
+  win,
+  { second, pages, magenta, pictures, check, onDisplay }
+) {
   let shots = 0
   /** The pixels of the second display, as the screen shows them (dry: of the output page). */
   const screen = async (name) => {
@@ -443,7 +478,7 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
     Math.abs(w.y - second.y) <= 1 &&
     Math.abs(w.w - second.w) <= 2 &&
     Math.abs(w.h - second.h) <= 2
-  check(
+  onDisplay(
     'output window is exactly the second display',
     exact,
     `window ${w ? `${w.w}x${w.h} at ${w.x},${w.y}` : 'none'}; display ${second.w}x${second.h} at ${second.x},${second.y}, scaling ${second.scale}%`
@@ -462,13 +497,13 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
     const i = (y * kv.width + x) * 4
     return isMagenta(kv.data[i], kv.data[i + 1], kv.data[i + 2])
   })
-  check('KV fills the whole display', filled > 0.995, `${(filled * 100).toFixed(1)}% KV colour`)
-  check('square corners', corners)
+  onDisplay('KV fills the whole display', filled > 0.995, `${(filled * 100).toFixed(1)}% KV colour`)
+  onDisplay('square corners', corners)
   await dispatch(win, { type: 'toggleKv' })
   await dispatch(win, { type: 'toggleBlack' })
   await sleep(1500)
   const black = share(await screen('black'), (r, g, b) => r <= 8 && g <= 8 && b <= 8)
-  check('Black is black on the whole display', black > 0.999, `${(black * 100).toFixed(1)}%`)
+  onDisplay('Black is black on the whole display', black > 0.999, `${(black * 100).toFixed(1)}%`)
   await dispatch(win, { type: 'toggleBlack' })
   await sleep(1500)
 
@@ -480,7 +515,7 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
   await dispatch(win, { type: 'toggleFreeze' })
   await sleep(1500)
   const released = differ(first, await screen('released'))
-  check(
+  onDisplay(
     'Freeze holds the picture, and releases it',
     frozen < 0.001 && released > 0.01,
     `changed while frozen ${(frozen * 100).toFixed(1)}%, after ${(released * 100).toFixed(1)}%`
@@ -493,7 +528,7 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
   await showing()
   await sleep(2000)
   const back = await onOutput()
-  check(
+  onDisplay(
     'output off, then on again',
     gone && !!back && Math.abs(back.x - second.x) <= 1 && Math.abs(back.w - second.w) <= 2,
     `off: ${gone ? 'window gone' : 'window still there'}; on: ${back ? 'back on the display' : 'missing'}`
@@ -510,7 +545,7 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
   const a = await screen('web-a')
   await sleep(700)
   const moving = differ(a, await screen('web-b'))
-  check(
+  onDisplay(
     'web page is on the display and moves',
     moving > 0.005,
     `${(moving * 100).toFixed(1)}% changed`
@@ -544,7 +579,7 @@ async function displayOn(backend, app, win, { second, pages, magenta, pictures, 
     const one = await screen('youtube-a')
     await sleep(1500)
     const moves = differ(one, await screen('youtube-b'))
-    report(
+    onSecondDisplay(
       4,
       backend,
       'YouTube picture moves on the display',
@@ -594,7 +629,7 @@ async function powerpointOn(backend, app, win) {
         async () =>
           (await win.evaluate(() => window.api.slideshowStatus())).decks[deck.id] === 'ready',
         'PowerPoint ready',
-        120
+        60
       )
     }
     await dispatch(win, { type: 'selectDeck', deckId: deck.id })
@@ -673,13 +708,14 @@ async function powerpoint() {
     }
   }
   const { electron, tauri } = facts
+  if (dry) onPowerPoint(1, 'both', 'a video on a slide plays, with sound', null)
   if (!electron || !tauri) return
   for (const name of new Set(electron.map((f) => f.deck))) {
     const pairs = electron
       .filter((f) => f.deck === name)
       .map((f) => [f, tauri.find((t) => t.deck === name && t.step === f.step)])
     const where = pairs.filter(([e, t]) => e.at !== t?.at)
-    report(
+    onPowerPoint(
       1,
       'both',
       `${name}: same slide and click after every key (${pairs.length} keys)`,
@@ -687,17 +723,22 @@ async function powerpoint() {
       where.map(([e, t]) => `${e.key} ${e.step}: normal ${e.at}, Rust ${t?.at}`).join('; ')
     )
     const jumps = pairs.flat().filter((f) => f && f.goto !== null && f.index !== f.goto)
-    report(1, 'both', `${name}: a jump lands on the asked slide`, !jumps.length)
+    onPowerPoint(1, 'both', `${name}: a jump lands on the asked slide`, !jumps.length)
     const still = pairs.filter(([e, t]) => t && !e.moving && !t.moving)
     const worst = Math.max(0, ...still.map(([e, t]) => diffImages(e.image, t.image)?.share ?? 1))
-    report(
+    onPowerPoint(
       1,
       'both',
       `${name}: same picture on the output (${still.length} still pictures)`,
       still.length > 0 && worst < 0.05,
       `most different pair: ${(worst * 100).toFixed(1)}% of pixels`
     )
-    report(1, 'both', `${name}: the output is never black`, !pairs.flat().some((f) => f?.black))
+    onPowerPoint(
+      1,
+      'both',
+      `${name}: the output is never black`,
+      !pairs.flat().some((f) => f?.black)
+    )
   }
 }
 
@@ -747,7 +788,7 @@ async function speed() {
     if (normal === null || rust === null) continue
     if (rust > normal * 1.5 && rust - normal > 100) slower.push(`${name}: ${normal} to ${rust} ms`)
   }
-  report(
+  onThisPc(
     2,
     'both',
     'the Rust app is not clearly slower (over 1.5 times and 100 ms)',
@@ -785,7 +826,7 @@ async function speed() {
     pages.close()
   }
   for (const [backend, fps] of Object.entries(rates)) {
-    report(2, backend, 'web page pictures a second on the output', fps > 20, `${fps?.toFixed(1)}`)
+    onThisPc(2, backend, 'web page pictures a second on the output', fps > 20, `${fps?.toFixed(1)}`)
   }
 }
 
@@ -920,6 +961,7 @@ async function main() {
       [6, 'moving the old data', 3, move]
     ]
     for (const [point, what, estimate, run] of parts) {
+      if (only && !only.includes(point)) continue
       if (minutes() + estimate > LIMIT_MINUTES) {
         report(point, 'both', what, null, `out of time after ${minutes().toFixed(1)} minutes`)
         continue
@@ -931,7 +973,9 @@ async function main() {
       } catch (e) {
         report(point, 'both', `${what} finished`, false, String(e.message ?? e).split('\n')[0])
       }
-      extra.push(`Point ${point} took ${((Date.now() - from) / 60_000).toFixed(1)} minutes.`)
+      const took = (Date.now() - from) / 60_000
+      if (point === 3 && normalStart) onScreenMinutes = took
+      extra.push(`Point ${point} took ${took.toFixed(1)} minutes.`)
       if (point === 3 && normalStart) {
         console.log('\n>>> The part with windows on screen is over: you may type again. <<<\n')
       }
@@ -947,7 +991,7 @@ async function main() {
         'one with a visible window was left open'
       )
     } else {
-      report(1, 'both', 'no PowerPoint left behind', !pptOpen())
+      onPowerPoint(1, 'both', 'no PowerPoint left behind', !pptOpen())
     }
     return results.some((r) => r.ok === false) ? 1 : 0
   } finally {

@@ -118,6 +118,37 @@ export async function newEvent(win, name) {
   await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
 }
 
+/**
+ * Gives `file` to the page as the operator does and waits until `done()` is true. The page imports
+ * PDFs and pictures itself, so `window.api.importDecks` cannot be used for them. Fails at once on an
+ * error row, after `start` seconds when the app shows no import at all, and after `stall` seconds
+ * without progress.
+ */
+export async function importFile(win, file, done, { start = 30, stall = 60, limit = 600 } = {}) {
+  const name = path.basename(file)
+  const rows = (testid) =>
+    win.$$eval(`[data-testid=${testid}]`, (els) => els.map((e) => e.textContent).join(' | '))
+  await win.setInputFiles('[data-testid=file-input]', [file])
+  const began = Date.now()
+  let seen = ''
+  let changed = began
+  while (!(await done())) {
+    const error = await rows('import-error')
+    if (error) throw new Error(`import of ${name} failed: ${error}`)
+    const busy = await rows('import-busy')
+    if (busy !== seen) {
+      seen = busy
+      changed = Date.now()
+    }
+    const still = (Date.now() - changed) / 1000
+    if (!seen && still > start) throw new Error(`the app did not take ${name} in ${start} s`)
+    if (seen && still > stall)
+      throw new Error(`import of ${name} stood still for ${stall} s: ${seen}`)
+    if (Date.now() - began > limit * 1000) throw new Error(`import of ${name} took over ${limit} s`)
+    await new Promise((r) => setTimeout(r, 200))
+  }
+}
+
 export const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
 
 /** Mean channel difference of the sampled points of two frames. */
