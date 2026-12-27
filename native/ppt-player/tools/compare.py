@@ -14,6 +14,7 @@ import json
 import os
 import subprocess
 import sys
+import zlib
 
 import numpy as np
 from PIL import Image
@@ -57,7 +58,7 @@ def small(video):
 
 
 def pick(video, frames):
-    """Full-size RGB of the given frame numbers, by number."""
+    """Full-size RGB of the given frame numbers, by number, packed: a long show does not fit in memory otherwise."""
     wanted, got, size = set(frames), {}, W * H * 3
     stream = subprocess.Popen(
         ["ffmpeg", "-v", "error", "-i", video, "-vf", FIT, "-fps_mode", "passthrough",
@@ -69,10 +70,14 @@ def pick(video, frames):
         if len(raw) < size:
             sys.exit(f"{video} ends before frame {n}")
         if n in wanted:
-            got[n] = np.frombuffer(raw, np.uint8).reshape(H, W, 3)
+            got[n] = zlib.compress(raw, 1)
     stream.kill()
     stream.wait()
     return got
+
+
+def unpack(packed):
+    return np.frombuffer(zlib.decompress(packed), np.uint8).reshape(H, W, 3)
 
 
 def ssim(a, b):
@@ -140,7 +145,7 @@ def main():
     a = pick(ours_path, [m["frame"] for m in moments])
     b = pick(args.ref, [m["ref_frame"] for m in moments])
     for m in moments:
-        x, y = a[m["frame"]], b[m["ref_frame"]]
+        x, y = unpack(a[m["frame"]]), unpack(b[m["ref_frame"]])
         m["difference"] = float(np.abs(x.astype(np.int16) - y).mean())
         m["ssim"] = ssim(x, y)
 
@@ -153,7 +158,7 @@ def main():
 
     worst = sorted(moments, key=lambda m: m["ssim"])[:8]
     for m in worst:
-        x, y = a[m["frame"]], b[m["ref_frame"]]
+        x, y = unpack(a[m["frame"]]), unpack(b[m["ref_frame"]])
         diff = np.minimum(np.abs(x.astype(np.int16) - y) * 4, 255).astype(np.uint8)
         side = Image.fromarray(np.concatenate([x, y, diff], axis=1)).resize((W * 3 // 2, H // 2))
         side.save(os.path.join(args.out, f"worst-{m['frame'] / FPS:07.2f}s-slide-{m['slide']:02}.png"))
@@ -182,7 +187,7 @@ def main():
             still.thumbnail((W, H))
             canvas = Image.new("RGB", (W, H))
             canvas.paste(still, ((W - still.width) // 2, (H - still.height) // 2))
-            x, y = final[ends[slide]], np.asarray(canvas)
+            x, y = unpack(final[ends[slide]]), np.asarray(canvas)
             print(f"still {slide:>3}: difference {np.abs(x.astype(np.int16) - y).mean():7.3f}  "
                   f"ssim {ssim(x, y):.4f}")
 
