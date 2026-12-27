@@ -37,7 +37,17 @@ own 3D renderer drew.
 
 The transition effects are DeckCraft's (`transition_frame`: which part of which picture goes where).
 `src/transition.rs` draws them on all cores, because DeckCraft's own compositor runs on one core and
-is too slow at 1920x1080. Morph, and a kind DeckCraft does not know, plays as a fade.
+is too slow at 1920x1080. A kind DeckCraft does not know plays as a fade.
+
+Morph is drawn by DeckCraft too: `morph_frame` pairs the shapes of the two slides and says where each
+is, and `render_blend` draws that picture (`src/morph.rs`). We give it the old slide as it was left
+(shapes its animations hid are gone, moved ones stay moved) and leave out the new slide's shapes that
+wait for their click. The first picture is the old slide's last one. If DeckCraft cannot draw a
+picture, the rest of that Morph is a fade and the deck report says so.
+
+Unlike PowerPoint: a video or 3D model holds its still picture until the Morph ends, and a table or
+chart is drawn again at each size (both reported per slide). A transparency, size or turn an emphasis
+animation left on the old slide is not carried into the Morph.
 
 ## How a slide is drawn
 

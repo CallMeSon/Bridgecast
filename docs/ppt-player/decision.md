@@ -34,7 +34,8 @@ PowerPoint's press count (`slide 1, slide 2, step on slide 2, slide 3, end`).
   in `epaint_default_fonts` (OFL-1.1 / Ubuntu font licence, needs attribution).
 - **We own** the 3D drawing (`gltf` + `wgpu` + `glam`; light fitted to one picture), the drawing of
   transitions and the decoding of long sound in parts.
-- **Not drawn:** metal and gloss textures on 3D models (stage 2; reported), Morph (fade; reported).
+- **Not drawn:** metal and gloss textures on 3D models (stage 2; reported). Morph is drawn since
+  2026-12-27 (`how-it-works.md`); its pictures are not yet compared with PowerPoint.
 - **Missing fonts** are replaced and reported; dense slides can then break lines differently.
 
 ## Open for the side-by-side check

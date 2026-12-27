@@ -34,7 +34,7 @@ stays available).
 |---|---|---|
 | `PPT-11` | Render embedded charts (bar, column, line, pie, scatter, combo) matching PowerPoint data series, axes and theme colors. | Visual diff against PowerPoint chart fixtures. |
 | `PPT-12` | Render SmartArt diagrams (`dgm:*`) faithfully even when a file lacks a pre-rendered fallback drawing. | Visual diff against PowerPoint SmartArt fixtures. |
-| `PPT-13` | Support Morph slide transitions (object, word and character morphing) smoothly at 30-60 fps. | Visual diff and timing check on Morph fixtures. |
+| `PPT-13` | Support Morph slide transitions (object, word and character morphing) smoothly at 30-60 fps. | Visual diff and timing check on Morph fixtures. Automated so far: ends, middle positions, words and characters and the report (`tests/morph.rs`), picture time printed on GitHub (`tests/morph_timing.rs`); comparison with PowerPoint pending. |
 | `PPT-14` | Support broader 3D model features (3D entrance/emphasis/turntable presets, orthographic cameras, directional lights, glTF metallic-roughness + specular-glossiness). | Visual and timing checks on additional PowerPoint 3D fixtures. |
 
 ## Out of scope

@@ -302,6 +302,30 @@ pub fn find_unsupported(
         }
     }
 
+    // What a Morph draws unlike PowerPoint, only on the slides that have it.
+    for (idx, pair) in pres.slides.windows(2).enumerate() {
+        if pair[1].transition.as_ref().is_none_or(|t| t.kind != "morph") {
+            continue;
+        }
+        let mut differs = BTreeSet::new();
+        for slide in pair {
+            deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
+                differs.extend(match &shape.kind {
+                    ShapeKind::Media(clip) if clip.video => Some("a video holds its still picture until the Morph ends"),
+                    ShapeKind::Model3d { .. } => Some("a 3D model holds its still picture until the Morph ends"),
+                    ShapeKind::Chart(_) => Some("a chart is drawn again at each size"),
+                    ShapeKind::Table(_) => Some("a table is drawn again at each size"),
+                    _ => None,
+                });
+            });
+        }
+        out.extend(differs.into_iter().map(|detail| UnsupportedItem {
+            slide: idx + 2,
+            kind: "morph".into(),
+            detail: detail.into(),
+        }));
+    }
+
     for font in fonts {
         // Aptos Narrow, Mono and Serif have no stand-in of their own.
         let unmatched = font.requested.to_ascii_lowercase().starts_with("aptos ")

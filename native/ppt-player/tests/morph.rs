@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use deckcraft_model::anim::Transition;
 use deckcraft_model::style::PictureFill;
+use deckcraft_model::table::Table;
 use deckcraft_model::{
     AnimClass, AnimStart, Animation, ColorRef, Fill, Geom, Presentation, Rgba, Shape, ShapeId,
     ShapeKind, Slide, SlideId, TextBody, Xfrm,
@@ -163,6 +164,20 @@ fn a_morph_goes_from_one_slide_to_the_other() {
     }
     assert!(near(at(&end, 700.0, 380.0), [200, 30, 30]), "mover at the end");
     assert!(player.unsupported().iter().all(|u| u.kind != "transition"));
+}
+
+#[test]
+fn a_morph_reports_what_it_draws_differently() {
+    let mut pres = deckcraft_pptx::import_report(&deck("")).expect("read").0;
+    let report = |pres: &Presentation| {
+        let player = Player::from_bytes(&deckcraft_pptx::export(pres).expect("export")).expect("open");
+        player.unsupported().iter().filter(|u| u.kind == "morph").map(|u| (u.slide, u.detail.clone())).collect::<Vec<_>>()
+    };
+    assert_eq!(report(&pres), []);
+    let mut table = rect(30, "Table", (40.0, 40.0, 200.0, 60.0), None);
+    table.kind = ShapeKind::Table(Table::new(2, 2, 200.0, 30.0));
+    Arc::make_mut(&mut pres.slides[1]).shapes.push(table);
+    assert_eq!(report(&pres), [(2, "a table is drawn again at each size".to_string())]);
 }
 
 #[test]
