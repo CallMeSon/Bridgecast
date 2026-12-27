@@ -164,6 +164,8 @@ app.whenReady().then(async () => {
       } catch (e) {
         failed = `capture failed: ${String(e?.message ?? e).slice(0, 80)}`
       }
+      // A refused capture answers at once: the source's own paints still need the same time.
+      await sleep(Math.max(0, since + SECONDS * 1000 - Date.now()))
       painted = ((await source.count()) - before) / ((Date.now() - since) / 1000)
     }
     await mirror?.end()
@@ -191,9 +193,12 @@ app.whenReady().then(async () => {
     ['GPU (Chromium)', chromiumSource]
   ]) {
     const source = await open(40, 40)
-    for (const from of ['the window itself', 'the mirror on screen']) {
-      await measure(kind, source, 'DWM', places[0], false, { from })
+    // The runner refused to capture the mirror window: the window itself, in the same places, still
+    // says whether Windows goes on drawing a window nobody sees.
+    for (const place of places) {
+      await measure(kind, source, 'none', place, place[2], { from: 'the window itself' })
     }
+    await measure(kind, source, 'DWM', places[0], false, { from: 'the mirror on screen' })
     for (const mode of ['DWM', 'WGC']) {
       for (const place of places) await measure(kind, source, mode, place, place[2])
     }
