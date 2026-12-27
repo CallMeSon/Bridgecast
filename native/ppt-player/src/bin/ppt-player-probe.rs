@@ -123,11 +123,13 @@ struct SlideStart {
 
 /// Plays the show by its own timings on one 60 fps clock, as PowerPoint writes a video of it, and
 /// writes every frame as raw RGBA to standard output. A slide without an "After" time is pressed
-/// every `slide_secs`. `<out>/timeline.json` says at which frame each slide starts.
+/// every `slide_secs`, later if its animations are still running.
+/// `<out>/timeline.json` says at which frame each step starts.
 fn write_timeline(args: &Args, slide_secs: f64) -> Result<(), String> {
     let mut player = open(&args)?;
     let mut out = std::io::stdout().lock();
-    let mut starts = vec![SlideStart { slide: player.position().slide + 1, frame: 0 }];
+    let mut slide = player.position().slide + 1;
+    let mut starts = vec![SlideStart { slide, frame: 0 }];
     player.finish_loading();
     let mut t = 0.0;
     // Half an hour: a deck that never ends must not fill the disk.
@@ -135,18 +137,22 @@ fn write_timeline(args: &Args, slide_secs: f64) -> Result<(), String> {
         let mut outcome = player.auto_advance(t);
         if outcome == StepOutcome::None
             && player.advance_after_secs().is_none()
-            && t >= slide_secs + player.transition_secs()
+            && t >= (slide_secs + player.transition_secs()).max(player.busy_secs() + 1.0)
         {
             outcome = player.next();
         }
         match outcome {
             StepOutcome::End | StepOutcome::Exit => break,
-            StepOutcome::Slide(slide) => {
+            StepOutcome::Slide(next) => {
                 t = 0.0;
                 player.finish_loading();
-                starts.push(SlideStart { slide: slide + 1, frame });
+                slide = next + 1;
+                starts.push(SlideStart { slide, frame });
             }
-            StepOutcome::PlayStep(_) => t = 0.0,
+            StepOutcome::PlayStep(_) => {
+                t = 0.0;
+                starts.push(SlideStart { slide, frame });
+            }
             _ => {}
         }
         let picture = player.render_frame(t, args.width, args.height);

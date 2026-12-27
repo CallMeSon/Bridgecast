@@ -289,6 +289,13 @@ impl Player {
         self.show.advance_after(&self.pres)
     }
 
+    /// Seconds on the frame clock until the transition and the running animations have ended. A
+    /// repeating animation never ends and does not count.
+    pub fn busy_secs(&self) -> f64 {
+        let step = if self.show.playing { self.timeline.step_duration(self.show.step) } else { 0.0 };
+        self.lead + if step.is_finite() { step } else { 0.0 }
+    }
+
     /// Length of the transition that is playing, 0 without one.
     pub fn transition_secs(&self) -> f64 {
         if self.running.is_some() { self.lead } else { 0.0 }

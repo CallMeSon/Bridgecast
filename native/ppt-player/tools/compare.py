@@ -2,10 +2,10 @@
 
   python -I compare.py --probe ppt-player-probe.exe --deck deck.pptx --ref ref/reference.mp4 --out cmp
 
-Our show is rendered to <out>/ours.mkv (lossless), or taken from --ours. Every quarter second it
-reports the difference (mean absolute, 0-255), the structure similarity (SSIM, 1 is equal) and the
-time offset at which the two fit best (positive: the reference is later). Needs numpy, Pillow,
-ffmpeg.
+Our show is rendered to <out>/ours.mkv (lossless), or taken from --ours. PowerPoint waits other
+times between steps than we do, so each step is found in the reference on its own (<out>/steps.json).
+Every quarter second it reports the difference (mean absolute, 0-255) and the structure similarity
+(SSIM, 1 is equal) to the same moment of that step. Needs numpy, Pillow, ffmpeg.
 """
 
 import argparse
@@ -26,11 +26,10 @@ STEP = FPS // 4  # a moment every quarter second
 FIT = f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:-1:-1:black"
 
 
-def render(probe, deck, out, slide_secs):
+def render(probe, deck, out, slide_secs, fonts):
     path = os.path.join(out, "ours.mkv")
-    show = subprocess.Popen(
-        [os.path.abspath(probe), deck, "--out", out, "--timeline", str(slide_secs)], stdout=subprocess.PIPE
-    )
+    command = [os.path.abspath(probe), deck, "--out", out, "--timeline", str(slide_secs)]
+    show = subprocess.Popen(command + (["--font-dir", fonts] if fonts else []), stdout=subprocess.PIPE)
     encode = subprocess.run(
         ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{W}x{H}",
          "-r", str(FPS), "-i", "-", "-c:v", "libx264rgb", "-qp", "0", "-preset", "ultrafast", path],
@@ -95,18 +94,51 @@ def ssim(a, b):
     return float(s.mean())
 
 
-def fit(ours, ref, frame, prior, window):
-    """Best offset of the reference around `frame`, and whether the picture moves enough to say."""
-    around = np.clip(frame + np.arange(-6, 7, 2), 0, len(ours) - 1)
-    offsets = np.arange(prior - window, prior + window + 1)
-    cost = np.array(
-        [np.abs(ours[around] - ref[np.clip(around + o, 0, len(ref) - 1)]).mean() for o in offsets]
-    )
-    best = cost.min()
-    near = offsets[cost <= best + max(0.02, best * 0.03)]
-    if near.max() - near.min() > STEP:
-        return prior, False
-    return int(min(offsets[cost == best], key=lambda o: abs(o - prior))), True
+def moving(ours, start, end):
+    """Frames from `start` until the picture of a step stops changing."""
+    change = np.abs(np.diff(ours[start:end], axis=0)).mean(axis=(1, 2))
+    busy = np.flatnonzero(change > 0.05)
+    return int(busy[-1]) + 1 if len(busy) else 0
+
+
+def align(ours, ref, starts):
+    """The reference frame at which each of our steps starts, how long each moves, and how far
+    the pictures are apart there. PowerPoint waits other times between steps than we do, so each
+    step is placed on its own, in order (dynamic programming over all reference frames)."""
+    ours, ref = ours[:, ::4, ::4], ref[:, ::4, ::4]
+    ends = starts[1:] + [len(ours)]
+    lengths = [moving(ours, s, e) for s, e in zip(starts, ends)]
+    total, back = None, []
+    frames = np.arange(len(ref))
+    for i, (start, end) in enumerate(zip(starts, ends)):
+        # From just before the step to just after it has come to rest.
+        offsets = np.unique(np.linspace(-4, min(lengths[i] + STEP, end - start - 1), 24).astype(int))
+        offsets = offsets[start + offsets >= 0]
+        cost = sum(np.abs(ref[np.clip(frames + o, 0, len(ref) - 1)] - ours[start + o]).mean(axis=(1, 2))
+                   for o in offsets) / len(offsets)
+        if total is None:
+            # The show starts with the video.
+            total = cost + frames * 1e-3
+            continue
+        # The step before has finished moving, give or take a few frames.
+        gap = max(lengths[i - 1] - 6, 1)
+        best, at = np.full(len(ref), np.inf), np.zeros(len(ref), int)
+        low, low_at = np.inf, 0
+        for r in range(gap, len(ref)):
+            if total[r - gap] < low:
+                low, low_at = total[r - gap], r - gap
+            best[r], at[r] = low, low_at
+        # Among equal places the earliest.
+        total = cost + best + frames * 1e-7
+        back.append((at, cost))
+    if not np.isfinite(total).any():
+        sys.exit("the reference is too short for our steps")
+    found = [int(total.argmin())]
+    costs = []
+    for at, cost in reversed(back):
+        costs.append(float(cost[found[-1]]))
+        found.append(int(at[found[-1]]))
+    return found[::-1], lengths, [0.0] + costs[::-1]
 
 
 def main():
@@ -115,33 +147,30 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--probe")
     ap.add_argument("--deck")
+    ap.add_argument("--font-dir", help="passed to the probe: fonts PowerPoint had and the probe would not find")
     ap.add_argument("--ours", help="an ours.mkv from an earlier run (with its timeline.json)")
     ap.add_argument("--slide-secs", type=float, default=5, help="for slides without a timing")
-    ap.add_argument("--window", type=float, default=3, help="largest offset step to search, seconds")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     if not args.ours and not (args.probe and args.deck):
         ap.error("give --probe and --deck, or --ours")
-    ours_path = args.ours or render(args.probe, args.deck, args.out, args.slide_secs)
+    ours_path = args.ours or render(args.probe, args.deck, args.out, args.slide_secs, args.font_dir)
     with open(os.path.join(os.path.dirname(ours_path) or ".", "timeline.json")) as f:
         starts = json.load(f)
 
     ours, ref = small(ours_path), small(args.ref)
-    moments, prior = [], 0
+    found, lengths, costs = align(ours, ref, [s["frame"] for s in starts])
+    with open(os.path.join(args.out, "steps.json"), "w") as f:
+        json.dump([dict(s, ref_frame=r, moving=n, difference=round(c, 3))
+                   for s, r, n, c in zip(starts, found, lengths, costs)], f)
+    moments = []
     for frame in range(0, len(ours), STEP):
-        slide = [s["slide"] for s in starts if s["frame"] <= frame][-1]
-        offset, measured = fit(ours, ref, frame, prior, int(args.window * FPS))
-        prior = offset
-        moments.append({"frame": frame, "slide": slide, "offset": offset, "measured": measured})
-    # A still picture fits anywhere: take the offset of the nearest moving moment of its slide.
-    for m in moments:
-        near = [o for o in moments if o["measured"] and o["slide"] == m["slide"]]
-        if not m["measured"] and near:
-            m["offset"] = min(near, key=lambda o: abs(o["frame"] - m["frame"]))["offset"]
-
-    last = len(ref) - 1
-    for m in moments:
-        m["ref_frame"] = min(max(m["frame"] + m["offset"], 0), last)
+        i = max(i for i, s in enumerate(starts) if s["frame"] <= frame)
+        # A step at rest is compared with the reference at rest, however long either waits.
+        into = min(frame - starts[i]["frame"], lengths[i] + STEP)
+        ref_frame = min(found[i] + into, len(ref) - 1)
+        moments.append({"frame": frame, "slide": starts[i]["slide"], "step": i, "ref_frame": ref_frame,
+                        "moving": frame - starts[i]["frame"] < lengths[i]})
     a = pick(ours_path, [m["frame"] for m in moments])
     b = pick(args.ref, [m["ref_frame"] for m in moments])
     for m in moments:
@@ -151,10 +180,10 @@ def main():
 
     with open(os.path.join(args.out, "compare.csv"), "w", newline="") as f:
         table = csv.writer(f)
-        table.writerow(["seconds", "slide", "difference", "ssim", "offset_ms", "offset_measured"])
+        table.writerow(["seconds", "slide", "step", "difference", "ssim", "reference_seconds", "moving"])
         for m in moments:
-            table.writerow([f"{m['frame'] / FPS:.2f}", m["slide"], f"{m['difference']:.3f}",
-                            f"{m['ssim']:.4f}", round(m["offset"] * 1000 / FPS), int(m["measured"])])
+            table.writerow([f"{m['frame'] / FPS:.2f}", m["slide"], m["step"], f"{m['difference']:.3f}",
+                            f"{m['ssim']:.4f}", f"{m['ref_frame'] / FPS:.2f}", int(m["moving"])])
 
     worst = sorted(moments, key=lambda m: m["ssim"])[:8]
     for m in worst:
@@ -164,10 +193,8 @@ def main():
         side.save(os.path.join(args.out, f"worst-{m['frame'] / FPS:07.2f}s-slide-{m['slide']:02}.png"))
 
     def line(name, group):
-        offs = [o["offset"] * 1000 / FPS for o in group if o["measured"]]
-        offset = f"{np.median(offs):+.0f} ms ({len(offs)} moving)" if offs else "still"
         print(f"{name:>9}: difference {np.mean([m['difference'] for m in group]):7.3f}  "
-              f"ssim min {min(m['ssim'] for m in group):.4f}  offset {offset}")
+              f"ssim min {min(m['ssim'] for m in group):.4f}  moving moments {sum(m['moving'] for m in group)}")
 
     for slide in dict.fromkeys(m["slide"] for m in moments):
         line(f"slide {slide}", [m for m in moments if m["slide"] == slide])
@@ -176,7 +203,7 @@ def main():
 
     # PowerPoint's own slide pictures (all effects done) against our last picture of each slide.
     folder = os.path.dirname(args.ref) or "."
-    ends = {s["slide"]: n["frame"] - 1 for s, n in zip(starts, starts[1:])}
+    ends = {s["slide"]: n["frame"] - 1 for s, n in zip(starts, starts[1:]) if s["slide"] != n["slide"]}
     ends[starts[-1]["slide"]] = len(ours) - 1
     stills = {s: os.path.join(folder, f"slide-{s:02}.png") for s in ends}
     stills = {s: p for s, p in stills.items() if os.path.exists(p)}

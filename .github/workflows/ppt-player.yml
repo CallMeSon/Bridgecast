@@ -73,6 +73,7 @@ jobs:
         shell: bash
         env:
           PPT_DECK_OUT: ${{ runner.temp }}/compare-deck.pptx
+          PPT_MORPH_DECK_OUT: ${{ runner.temp }}/morph-deck.pptx
         run: |
           test_it() { cargo test --locked --release --manifest-path native/ppt-player/Cargo.toml "$@"; }
           if [ "$RUNNER_OS" = Windows ]; then
@@ -91,6 +92,21 @@ jobs:
           name: ppt-player-compare-deck
           path: ${{ runner.temp }}/compare-deck.pptx
           if-no-files-found: error
+
+      - name: Upload Morph comparison deck
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppt-player-morph-deck
+          path: ${{ runner.temp }}/morph-deck.pptx
+          if-no-files-found: error
+
+      - name: Comparison places every step
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          sudo apt-get install -y ffmpeg python3-numpy python3-pil
+          /usr/bin/python3 native/ppt-player/tools/test_compare.py ./native/ppt-player/target/release/${{ matrix.bin }} "$RUNNER_TEMP/morph-deck.pptx" "$RUNNER_TEMP/compare-test"
 
       - name: Smoke run probe on fixture
         shell: bash
