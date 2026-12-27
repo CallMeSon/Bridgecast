@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DeckMeta } from '../../shared/types'
-import { decodeWithin, quickWait, slideChanged, warmList } from './warm'
+import { decodeWithin, picturesKept, quickWait, slideChanged, warmList } from './warm'
 
 vi.mock('../../shared/ipc', async (ipc) => ({
   ...(await ipc<typeof import('../../shared/ipc')>()),
@@ -51,6 +51,30 @@ describe('decodeWithin', () => {
   it('a window holds at most 128 MB of decoded pictures, the most urgent first', async () => {
     const held = await decodeWithin(urls, picture(3840, 2160), () => true)
     expect([...held!.keys()]).toEqual(['a', 'b', 'c'])
+  })
+  it('tells a browser that drops decoded pictures from one that is only busy', async () => {
+    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+    const pictures = new Map(
+      urls.map((u) => [u, { naturalWidth: 1, naturalHeight: 1, decode: () => wait(0) }])
+    )
+    const round = (): Promise<unknown> =>
+      decodeWithin(
+        urls,
+        (u) => pictures.get(u)!,
+        () => true
+      )
+    await round()
+    await round()
+    expect(picturesKept()).toBe(true)
+    pictures.get('a')!.decode = () => wait(60)
+    await round()
+    expect(picturesKept()).toBe(true)
+    pictures.forEach((p) => (p.decode = () => wait(60)))
+    await round()
+    expect(picturesKept()).toBe(false)
+    pictures.forEach((p) => (p.decode = () => wait(0)))
+    await round()
+    expect(picturesKept()).toBe(true)
   })
   it('a normal deck fits whole', async () =>
     expect((await decodeWithin(urls, picture(1920, 1080), () => true))!.size).toBe(7))

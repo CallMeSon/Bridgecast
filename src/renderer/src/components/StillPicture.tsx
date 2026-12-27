@@ -57,7 +57,8 @@ export function StillPicture({ src, imgAttrs, over, onReady, onError }: Props): 
           ref={full}
           src={src}
           alt=""
-          decoding={layerDecoding(src)}
+          // `sync` on the change to it: the small one stays on screen until this one can be painted.
+          decoding={layerDecoding(src) ?? (small !== undefined && sharp ? 'sync' : undefined)}
           {...imgAttrs}
           draggable={false}
           style={{

@@ -20,13 +20,19 @@ interface Picture {
 let held = new Map<string, HTMLImageElement>()
 const decoded = new WeakSet<Picture>()
 
+/** Decoding a held picture again takes 0 to 4 ms; longer than this, and the browser dropped it. */
+const KEPT_MS = 20
+let kept = true
+/** Whether the browser keeps decoded pictures: WebView2 sometimes does not, for a whole run. */
+export const picturesKept = (): boolean => kept
+
 /**
  * `decoding` for the <img> of a layer: `sync` when the window holds the picture decoded, so the layer
  * goes up at once (`decodeLayerImage`). Should the browser have dropped the pixels since, `sync` keeps
  * the old slide on screen until they are back, never an empty layer.
  */
 export function layerDecoding(url: string): 'sync' | undefined {
-  const img = QUICK_SLIDES ? held.get(url) : undefined
+  const img = QUICK_SLIDES && kept ? held.get(url) : undefined
   return img && decoded.has(img) ? 'sync' : undefined
 }
 
@@ -69,18 +75,23 @@ export async function decodeWithin<T extends Picture>(
 ): Promise<Map<string, T> | null> {
   const keep = new Map<string, T>()
   let pixels = 0
+  let again = Infinity
   for (const url of urls) {
     const img = picture(url)
+    const from = decoded.has(img) ? performance.now() : null
     // A picture that will not decode is reported by the layer that shows it.
     await img.decode().then(
       () => decoded.add(img),
       () => undefined
     )
     if (!live()) return null
+    // The quickest counts: one alone may have waited for another picture.
+    if (from !== null) again = Math.min(again, performance.now() - from)
     pixels += img.naturalWidth * img.naturalHeight
     if (pixels > WARM_PIXELS) break
     keep.set(url, img)
   }
+  if (again < Infinity) kept = again < KEPT_MS
   return keep
 }
 
