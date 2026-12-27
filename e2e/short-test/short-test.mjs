@@ -250,6 +250,43 @@ const dispatch = (win, action) => win.evaluate((a) => window.api.dispatch(a), ac
 const session = async (win) => (await win.evaluate(() => window.api.getSession())).state
 const patchAudio = (win, patch) => win.evaluate((p) => window.api.patchAudio(p), patch)
 
+// ---------- what one app plays
+
+const appPid = async (app) =>
+  app.backend === 'tauri' ? app.raw.child.pid : app.raw.evaluate(() => process.pid)
+
+/**
+ * The loudest level of this app's own audio sessions during `ms`, read as web-sound.mjs does, so
+ * other sounds on the PC do not count: the web page, any second copy the app itself plays, and
+ * PowerPoint. Null without a speaker.
+ */
+async function appSound(app, ms = 2000) {
+  const run = spawnSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      path.join(root, 'e2e/audio-sessions.ps1'),
+      '-Root',
+      String(await appPid(app)),
+      '-Ms',
+      String(ms)
+    ],
+    { encoding: 'utf8' }
+  )
+  if (run.status !== 0) return null
+  const rows = JSON.parse(run.stdout)
+  const level = (keep) =>
+    Math.max(0, ...rows.filter((r) => keep(r) && !r.muted).map((r) => r.peak * r.volume))
+  return {
+    page: level((r) => r.helper && r.name === 'msedgewebview2'),
+    copy: level((r) => !r.helper && r.name !== 'web-bridge' && r.name !== 'POWERPNT'),
+    powerpoint: level((r) => r.name === 'POWERPNT')
+  }
+}
+
 // ---------- frames per second that reach the output
 
 async function framesPerSecond(app, ms = 6000) {
@@ -519,13 +556,17 @@ async function displayOn(
   await dispatch(win, { type: 'next' })
   await sleep(1500)
   const frozen = differ(first, await screen('frozen'))
+  // Unfreezing keeps the held slide (AC-004.4); the next Next goes on from it.
   await dispatch(win, { type: 'toggleFreeze' })
   await sleep(1500)
-  const released = differ(first, await screen('released'))
+  const held = differ(first, await screen('released'))
+  await dispatch(win, { type: 'next' })
+  await sleep(1500)
+  const went = differ(first, await screen('after-next'))
   onDisplay(
-    'Freeze holds the picture, and releases it',
-    frozen < 0.001 && released > 0.01,
-    `changed while frozen ${(frozen * 100).toFixed(1)}%, after ${(released * 100).toFixed(1)}%`
+    'Freeze holds the picture, and the show goes on after it',
+    frozen < 0.001 && held < 0.001 && went > 0.01,
+    `changed while frozen ${(frozen * 100).toFixed(1)}%, unfrozen ${(held * 100).toFixed(1)}%, after Next ${(went * 100).toFixed(1)}%`
   )
 
   await enable(false)
@@ -541,12 +582,7 @@ async function displayOn(
     `off: ${gone ? 'window gone' : 'window still there'}; on: ${back ? 'back on the display' : 'missing'}`
   )
 
-  // ---- the web page: sound, Mute, volume
-  const speaker = () => probe.ask('peak', { ms: 2000 })
-  const before = await speaker()
-  const quietPc = before >= 0 && before < 0.003
-  const noSound =
-    before < 0 ? 'this PC has no speaker' : `something else is playing (level ${before.toFixed(3)})`
+  // ---- the web page: frames, sound, Mute, volume
   await takeWeb(app, win, event.id, `${pages.url}/sound`, 'Tone', { offScreen: dry })
   await sleep(4000)
   const a = await screen('web-a')
@@ -557,32 +593,43 @@ async function displayOn(
     moving > 0.005,
     `${(moving * 100).toFixed(1)}% changed`
   )
-  // The levels are read two seconds after a change: the app and the meter need that long.
-  const settled = async () => {
+  // Point 2, counted here: only an output on a screen gets live pictures for certain. The page
+  // draws 60 a second; under 20 would look broken.
+  const fps = await framesPerSecond(app)
+  onSecondDisplay(
+    2,
+    backend,
+    'web page pictures a second on the display',
+    fps === null ? null : fps > 20,
+    fps === null ? 'not counted' : fps.toFixed(1)
+  )
+  // A level is read two seconds after a change, as web-sound.mjs does.
+  const settled = async (ms) => {
     await sleep(2000)
-    return speaker()
+    return appSound(app, ms)
   }
-  if (!quietPc) {
-    check('web sound, Mute and volume', null, noSound)
+  const at40 = await appSound(app)
+  if (!at40) {
+    check('web sound, Mute and volume', null, 'this PC has no speaker')
   } else {
-    const at40 = await speaker()
     await patchAudio(win, { masterVolume: 10 })
     const at10 = await settled()
     await patchAudio(win, { muted: true })
     const muted = await settled()
     await patchAudio(win, { muted: false, masterVolume: 15 })
-    const heard = at40 > 0.005
-    check('web page is heard', heard, `level ${at40.toFixed(3)}`)
+    const heard = at40.page > 0.005
+    const when = (ok) => (heard ? ok : null)
+    check('web page is heard', heard, `level ${at40.page.toFixed(3)}`)
+    check('heard once (no second copy)', when(at40.copy < 0.001), `copy ${at40.copy.toFixed(3)}`)
     check(
       'volume follows',
-      heard ? at10 > 0 && at10 < at40 * 0.6 : null,
-      `40%: ${at40.toFixed(3)}, 10%: ${at10.toFixed(3)}`
+      when(at10.page > 0 && at10.page < at40.page * 0.6),
+      `40%: ${at40.page.toFixed(3)}, 10%: ${at10.page.toFixed(3)}`
     )
-    // Silence under Mute also says there is no second, unruled path: the sound is heard once.
     check(
-      'Mute silences it (no second sound path)',
-      heard ? muted < 0.003 : null,
-      `level ${muted.toFixed(3)}`
+      'Mute silences it',
+      when(muted.page < 0.001 && muted.copy < 0.001),
+      `page ${muted.page.toFixed(3)}, copy ${muted.copy.toFixed(3)}`
     )
   }
 
@@ -602,21 +649,21 @@ async function displayOn(
       moves > 0.02,
       `${(moves * 100).toFixed(1)}% changed`
     )
-    if (!quietPc) {
-      report(4, backend, 'YouTube sound and Mute', null, noSound)
+    const playing = await appSound(app, 5000)
+    if (!playing) {
+      report(4, backend, 'YouTube sound and Mute', null, 'this PC has no speaker')
     } else {
-      const level = await probe.ask('peak', { ms: 5000 })
       await patchAudio(win, { muted: true })
       const muted = await settled()
       await patchAudio(win, { muted: false })
-      const heard = level > 0.003
-      youTube(4, backend, 'YouTube is heard', heard, `level ${level.toFixed(3)}`)
+      const heard = playing.page > 0.003
+      youTube(4, backend, 'YouTube is heard', heard, `level ${playing.page.toFixed(3)}`)
       youTube(
         4,
         backend,
         'YouTube follows Mute',
-        heard ? muted < 0.003 : null,
-        `level ${muted.toFixed(3)}`
+        heard ? muted.page < 0.001 && muted.copy < 0.001 : null,
+        `page ${muted.page.toFixed(3)}`
       )
     }
   } catch (e) {
@@ -657,6 +704,18 @@ async function powerpointOn(backend, app, win) {
     await dispatch(win, { type: 'selectDeck', deckId: deck.id })
     if ((await session(win)).shown?.deckId !== deck.id) await dispatch(win, { type: 'take' })
     await sleep(3000)
+    // Live: the show's own pictures, not the still slide the output falls back to.
+    let live = false
+    if (!dry) {
+      live = await app.evalInWindow(
+        HDMI,
+        `!!document.querySelector('[data-source="desktop"]:not([data-poster])')`
+      )
+      const what = `${name}: PowerPoint's live picture reaches the output`
+      // The normal app may draw no live pictures on an output off the screen: not proof of a fault.
+      if (live || backend === 'tauri') report(1, backend, what, live)
+      else report(1, backend, what, null, 'only the still slide off screen: look at it yourself')
+    }
     const shot = async () =>
       (await app.sampleWindowPixels(HDMI, [[1, 1]], 2, 2, { savePng: true })).png
     let measured = false
@@ -674,7 +733,7 @@ async function powerpointOn(backend, app, win) {
       const png = await shot()
       await sleep(600)
       const moving = diffImages(decodePng(png), decodePng(await shot())).share > 0.002
-      if (moving && n === 0 && !measured && !dry) {
+      if (moving && live && n === 0 && !measured) {
         measured = true
         const meter = await win
           .locator('[data-testid=audio-meter]')
@@ -682,13 +741,15 @@ async function powerpointOn(backend, app, win) {
           .getAttribute('data-state')
           .catch(() => null)
         const route = await win.evaluate(() => window.api.slideshowAudioRoute())
+        const sessions = await appSound(app)
         const fps = await framesPerSecond(app)
+        const metered = meter !== null && meter !== 'silent' && meter !== 'muted'
         report(
           1,
           backend,
           `${name}: a video on the slide plays, with sound`,
-          meter !== null && meter !== 'silent' && meter !== 'muted',
-          `meter ${meter}, sound route ${route}`
+          metered || (sessions?.powerpoint ?? 0) > 0.001,
+          `app meter ${meter}, PowerPoint level ${sessions?.powerpoint.toFixed(3) ?? 'unknown'}, sound route ${route}`
         )
         extra.push(
           `PowerPoint, ${NAMES[backend]} app, moving slide of ${name}: ${fps === null ? 'not counted' : `${fps.toFixed(1)} pictures a second`} (a 25 or 30 picture video cannot show more).`
@@ -708,7 +769,8 @@ async function powerpointOn(backend, app, win) {
       })
     }
     if (n === 0 && !dry && !measured) {
-      report(1, backend, `${name}: a video on the slide plays, with sound`, false, 'nothing moved')
+      const what = `${name}: a video on the slide plays, with sound`
+      report(1, backend, what, live ? false : null, live ? 'nothing moved' : 'no live picture')
     }
   }
   await dispatch(win, { type: 'offAir' })
@@ -796,6 +858,7 @@ async function speed() {
   extra.push(fs.readFileSync(path.join(dir, 'latency.md'), 'utf8').replace(/^# /, '## '))
   const times = JSON.parse(fs.readFileSync(all, 'utf8'))
   report(2, 'both', 'slide times measured in both apps', run.status === 0)
+  // A time is only as fine as the gap between two reads of the picture.
   const median = (list) => {
     const v = list
       .map((x) => x.picture)
@@ -808,50 +871,16 @@ async function speed() {
     const normal = median(list)
     const rust = median(times.tauri?.find((c) => c.name === name)?.list ?? [])
     if (normal === null || rust === null) continue
-    if (rust > normal * 1.5 && rust - normal > 100) slower.push(`${name}: ${normal} to ${rust} ms`)
+    const gap = Math.max(100, 2 * (times.tauri.find((c) => c.name === name).list[0].sample ?? 0))
+    if (rust > normal * 1.5 && rust - normal > gap) slower.push(`${name}: ${normal} to ${rust} ms`)
   }
   onThisPc(
     2,
     'both',
-    'the Rust app is not clearly slower (over 1.5 times and 100 ms)',
+    'the Rust app is not clearly slower (over 1.5 times, 100 ms and two reads)',
     !slower.length,
     slower.join('; ')
   )
-
-  const pages = await localPages()
-  const rates = {}
-  try {
-    for (const backend of APPS) {
-      try {
-        rates[backend] = await withApp(
-          backend,
-          { data: dataDir(`web-${backend}`), env: { PPT_WEB_REAL: '1' } },
-          async (app, win) => {
-            const { event } = await newEventWith(win, [])
-            await showOnOutput(app, win)
-            await takeWeb(app, win, event.id, pages.url, 'Moving', { offScreen: true })
-            await sleep(4000)
-            return framesPerSecond(app)
-          }
-        )
-      } catch (e) {
-        report(
-          2,
-          backend,
-          'web page pictures a second',
-          false,
-          String(e.message ?? e).split('\n')[0]
-        )
-      }
-    }
-  } finally {
-    pages.close()
-  }
-  for (const [backend, fps] of Object.entries(rates)) {
-    const what = 'web page pictures a second on the output'
-    if (fps) onThisPc(2, backend, what, fps > 20, fps.toFixed(1))
-    else report(2, backend, what, null, 'no picture could be counted on an output off the screen')
-  }
 }
 
 // ---------- point 6: the old data

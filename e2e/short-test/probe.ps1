@@ -1,5 +1,5 @@
-# What the short test needs from Windows itself: monitors, visible windows, screen pixels, the sound
-# level of the default speaker, and ending a PowerPoint the test started.
+# What the short test needs from Windows itself: monitors, visible windows, screen pixels, and
+# ending a PowerPoint the test started.
 #   probe.ps1                            one JSON command per input line, one JSON answer per line
 #   probe.ps1 -Watch <pid> -Since <utc>  after <pid> ends, ends the test's PowerPoint (run.ps1)
 param([int]$Watch, [string]$Since)
@@ -11,7 +11,6 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
 
 public static class Probe {
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; }
@@ -67,33 +66,6 @@ public static class Probe {
     }
   }
 
-  [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
-  [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IEnumerator {
-    int EnumAudioEndpoints(int flow, int mask, out IntPtr devices);
-    int GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
-  }
-  [Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IDevice {
-    int Activate(ref Guid id, int context, IntPtr parameters, [MarshalAs(UnmanagedType.IUnknown)] out object value);
-  }
-  [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IMeter { int GetPeakValue(out float peak); }
-
-  // Loudest sample on the default speaker during `ms`; -1 when the PC has none.
-  public static float Peak(int ms) {
-    IDevice device;
-    if (((IEnumerator)new Enumerator()).GetDefaultAudioEndpoint(0, 1, out device) != 0) return -1;
-    var id = typeof(IMeter).GUID; object meter;
-    device.Activate(ref id, 23, IntPtr.Zero, out meter);
-    float best = 0, now;
-    for (int t = 0; t < ms; t += 20) {
-      ((IMeter)meter).GetPeakValue(out now);
-      if (now > best) best = now;
-      Thread.Sleep(20);
-    }
-    return best;
-  }
 }
 '@
 [Probe]::Init()
@@ -129,7 +101,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'monitors' { , [Probe]::Monitors() }
       'windows' { , [Probe]::Windows() }
       'shot' { [Probe]::Shot($c.x, $c.y, $c.w, $c.h, $c.file); $true }
-      'peak' { [Probe]::Peak($c.ms) }
       'endPowerPoint' { , (Stop-TestPowerPoint ([datetime]::Parse($c.since).ToUniversalTime())) }
     }
     $answer = ConvertTo-Json -InputObject @{ ok = $true; value = $value } -Compress -Depth 4

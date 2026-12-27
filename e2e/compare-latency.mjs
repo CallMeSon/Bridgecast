@@ -75,7 +75,9 @@ async function run(backend) {
     const [pdf, video] = await decks()
     await showOnOutput(app, win)
     await sleep(2000)
-    const frame = async () => (await app.sampleWindowPixels(HDMI, GRID, 1920, 1080)).px
+    // The short test's 25 MB picture: a full-size read of the Rust app's window takes 600 ms.
+    const small = short ? { scale: 0.1 } : {}
+    const frame = async () => (await app.sampleWindowPixels(HDMI, GRID, 1920, 1080, small)).px
     const press = async (k) => {
       await win.evaluate(() => document.activeElement?.blur())
       await win.keyboard.press(k)
