@@ -291,7 +291,8 @@ pub fn find_unsupported(
     for (idx, slide) in pres.slides.iter().enumerate() {
         if let Some(t) = &slide.transition
             && !matches!(t.kind.as_str(), "" | "none")
-            && (t.kind == "morph" || !deckcraft_model::anim::TRANSITIONS.iter().any(|x| x.0 == t.kind))
+            && t.kind != "morph"
+            && !deckcraft_model::anim::TRANSITIONS.iter().any(|x| x.0 == t.kind)
         {
             out.push(UnsupportedItem {
                 slide: idx + 1,

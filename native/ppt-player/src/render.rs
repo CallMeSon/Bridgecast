@@ -274,27 +274,7 @@ pub fn render_current(
     let (scale, ox, oy) = fit_transform(pres, w, h);
     let view = translate(ox, oy) * scaling(scale, scale);
 
-    let t_anim = if show.playing { step_t } else { 0.0 };
-    let plays = show.trigger_plays();
-    let stamps = show.trigger_stamps();
-    let state_fn = |id: ShapeId| -> ShapeState {
-        let base = timeline.state_ordered(id, None, show.step, t_anim, &plays, &stamps);
-        let mut st = ShapeState::from(base);
-        // Motion goes in whole pixels, so a kept picture moved there equals a drawn one.
-        st.offset.x = (st.offset.x * scale).round() / scale;
-        st.offset.y = (st.offset.y * scale).round() / scale;
-        let para_ids = timeline.paragraph_targets(id);
-        if !para_ids.is_empty() {
-            st.paras = para_ids
-                .into_iter()
-                .map(|p| {
-                    let ps = timeline.state_ordered(id, Some(p), show.step, t_anim, &plays, &stamps);
-                    (p, ParaState::from(ps))
-                })
-                .collect();
-        }
-        st
-    };
+    let state_fn = shape_states(show, timeline, scale, step_t);
 
     let reuse_live = cache.is_none();
     let mut leaf_order: Vec<ShapeId> = Vec::new();
@@ -349,6 +329,35 @@ pub fn render_current(
     };
 
     FrameImage { width: image.width, height: image.height, image }
+}
+
+/// The state of each shape of the slide on show, `step_t` seconds into its step.
+pub(crate) fn shape_states<'a>(
+    show: &ShowState,
+    timeline: &'a Timeline,
+    scale: f64,
+    step_t: f64,
+) -> impl Fn(ShapeId) -> ShapeState + 'a {
+    let t_anim = if show.playing { step_t } else { 0.0 };
+    let (step, plays, stamps) = (show.step, show.trigger_plays(), show.trigger_stamps());
+    move |id| {
+        let base = timeline.state_ordered(id, None, step, t_anim, &plays, &stamps);
+        let mut st = ShapeState::from(base);
+        // Motion goes in whole pixels, so a kept picture moved there equals a drawn one.
+        st.offset.x = (st.offset.x * scale).round() / scale;
+        st.offset.y = (st.offset.y * scale).round() / scale;
+        let para_ids = timeline.paragraph_targets(id);
+        if !para_ids.is_empty() {
+            st.paras = para_ids
+                .into_iter()
+                .map(|p| {
+                    let ps = timeline.state_ordered(id, Some(p), step, t_anim, &plays, &stamps);
+                    (p, ParaState::from(ps))
+                })
+                .collect();
+        }
+        st
+    }
 }
 
 /// The picture from kept pictures: only what changed since it was last drawn is drawn again.

@@ -10,6 +10,7 @@ mod inspect;
 mod layers;
 mod media;
 mod model3d;
+mod morph;
 mod render;
 mod transition;
 
@@ -98,6 +99,8 @@ struct Running {
     to: Option<FrameImage>,
     /// The latest time asked for.
     seen: f64,
+    /// Set while a Morph can be drawn; without it the pictures are mixed by `kind`.
+    morph: Option<morph::Morph>,
 }
 
 pub struct Player {
@@ -309,10 +312,11 @@ impl Player {
             // extra press to acknowledge an animation that already started.
             self.show.step_done(&self.pres);
         }
+        let morph = self.leaving_for_morph();
         let action = self.show.next(&self.pres);
         self.after_nav(prev_slide, action);
         if let ShowAction::Slide(_) = action {
-            self.start_transition();
+            self.start_transition(morph);
         }
         // A picture of a slide left behind must not start a later transition.
         if self.show.slide != prev_slide {
@@ -321,7 +325,18 @@ impl Player {
         action.into()
     }
 
-    fn start_transition(&mut self) {
+    /// The current slide as it stands, when the next one comes in with Morph.
+    fn leaving_for_morph(&self) -> Option<morph::Morph> {
+        let next = self.pres.slides.get(self.show.peek_next(&self.pres)?)?;
+        if next.transition.as_ref().is_none_or(|t| t.kind != "morph") {
+            return None;
+        }
+        // Offsets stay in points: the frame size does not matter here.
+        let state = render::shape_states(&self.show, &self.timeline, 1000.0, 0.0);
+        morph::Morph::leaving(&self.pres, self.show.slide, &state)
+    }
+
+    fn start_transition(&mut self, morph: Option<morph::Morph>) {
         let Some(t) = self.pres.slides.get(self.show.slide).and_then(|s| s.transition.as_ref()) else {
             return;
         };
@@ -338,6 +353,7 @@ impl Player {
             from,
             to: None,
             seen: 0.0,
+            morph,
         });
     }
 
@@ -430,18 +446,33 @@ impl Player {
             run.to = Some(self.draw(0.0, width, height));
         }
         let to = run.to.as_ref()?;
-        let frame = FrameImage {
-            width,
-            height,
-            image: transition::compose(
+        let morphed = run.morph.as_ref().map(|morph| {
+            if t <= 0.0 {
+                return Some(run.from.image.clone());
+            }
+            let scale = render::fit_transform(&self.pres, width, height).0;
+            let state = render::shape_states(&self.show, &self.timeline, scale, 0.0);
+            morph.frame(&self.pres, self.show.slide, t / self.lead, (width, height), &state)
+        });
+        if matches!(morphed, Some(None)) {
+            run.morph = None;
+            self.unsupported.push(UnsupportedItem {
+                slide: self.show.slide + 1,
+                kind: "transition".into(),
+                detail: "Morph could not be drawn, played as a fade".into(),
+            });
+        }
+        let image = morphed.flatten().unwrap_or_else(|| {
+            transition::compose(
                 &run.from.image,
                 &to.image,
                 render::slide_area(&self.pres, width, height),
                 &run.kind,
                 &run.option,
                 t / self.lead,
-            ),
-        };
+            )
+        });
+        let frame = FrameImage { width, height, image };
         self.running = Some(run);
         Some(frame)
     }

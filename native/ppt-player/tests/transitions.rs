@@ -200,18 +200,6 @@ fn hidden_slides_are_skipped_reachable_by_goto_and_reported() {
     assert_eq!(hidden, [false, true, false]);
 }
 
-#[test]
-fn morph_plays_as_a_fade_and_is_reported() {
-    let mut pres = deck();
-    set(&mut pres, 1, transition("morph", ""));
-    let player = open(&pres);
-    let items = player.unsupported();
-    assert!(
-        items.iter().any(|i| i.kind == "transition" && i.slide == 2 && i.detail.contains("fade")),
-        "{items:?}"
-    );
-}
-
 /// 8 kHz mono 16-bit WAV whose level tells the second: (second % 8 + 1) / 10.
 fn long_wav(seconds: u32) -> Vec<u8> {
     const RATE: u32 = 8000;
