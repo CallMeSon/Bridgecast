@@ -183,7 +183,8 @@ impl Placement {
                     d.copy_from_slice(s);
                     continue;
                 }
-                let faded = |v: u8| div_255(u16::from(v) * alpha);
+                // Fades as DeckCraft's rasterizer does, so a placed picture equals a drawn one.
+                let faded = |v: u8| ((u16::from(v) * alpha + 255) >> 8) as u8;
                 let inv = u16::from(255 - faded(s[3]));
                 for k in 0..3 {
                     d[k] = faded(s[k]).saturating_add(div_255(u16::from(d[k]) * inv));
@@ -253,7 +254,7 @@ impl Layers {
                 (px(st.offset.x), px(st.offset.y), st.opacity)
             });
             if (dx, dy) == (0, 0) || !picture.cut {
-                let alpha = (opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
+                let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0 + 0.5) as u8;
                 return Some(Placement { picture, dx, dy, alpha });
             }
         }

@@ -39,6 +39,21 @@ The transition effects are DeckCraft's (`transition_frame`: which part of which 
 `src/transition.rs` draws them on all cores, because DeckCraft's own compositor runs on one core and
 is too slow at 1920x1080. Morph, and a kind DeckCraft does not know, plays as a fade.
 
+## How a slide is drawn
+
+The background with the master and layout graphics is one picture. `src/layers.rs` draws the slide's
+shapes into kept pictures over it: the shapes that are not animated in runs, each animated top-level
+shape alone. A picture of a moving step draws only what changed:
+
+- A shape that only moves or fades keeps its picture at rest; it is placed, in whole pixels, with its
+  opacity.
+- A shape that changes inside (wipe, growing, spinning, colour, text by paragraph, or a moving
+  picture that reaches the slide edge) is drawn again, that shape only.
+
+The next slide's background and shapes are drawn in the background, so its first picture only puts
+them together. `render_frame_uncached` draws every shape in one go; a test holds both ways to within
+1 per channel.
+
 ## How sound is decoded
 
 `src/audio_stream.rs` decodes with `symphonia` in a background thread, a few seconds ahead of the
