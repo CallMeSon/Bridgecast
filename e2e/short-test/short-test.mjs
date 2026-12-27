@@ -23,6 +23,7 @@ import {
   table
 } from '../compare-lib.mjs'
 import { carried, changedFiles, hashes } from '../compare-move.mjs'
+import { deckSlides, follows } from './follows.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
@@ -809,16 +810,13 @@ async function walkDeck(backend, app, win, { n, deck, name, data, facts }) {
     const image = await shot(step)
     await sleep(600)
     let moving = diffImages(image, await shot(`${step}-later`)).share > 0.002
-    if (i === 0) {
+    if (i === 0 && n === 0) {
       // The slide's own picture from the import: the output must look like it, live or still.
       const slide = fs.readFileSync(path.join(data, 'decks', deck.id, '001.png'))
-      const off = n === 0 ? apart(image, decodePng(slide)) : null
+      const off = apart(image, decodePng(slide))
       const what = `${name}: ${dry ? "the output shows the slide's picture" : "PowerPoint's live picture reaches the output"}`
-      const note =
-        off === null
-          ? 'the page element only, its pixels are not compared'
-          : `differs from the slide's picture by ${off.toFixed(1)} of 255`
-      const same = off === null || off < 12
+      const note = `differs from the slide's picture by ${off.toFixed(1)} of 255`
+      const same = off < 12
       // The normal app may draw no live pictures on an output off the screen: not proof of a fault.
       if (dry) report(1, backend, what, same, note)
       else if (live || backend === 'tauri') report(1, backend, what, live && same, note)
@@ -844,6 +842,25 @@ async function walkDeck(backend, app, win, { n, deck, name, data, facts }) {
       image
     })
   }
+  // Every key against the named slide's own picture: a picture that stands still fails here.
+  const wrong = follows(
+    facts.filter((f) => f.deck === name),
+    deckSlides(path.join(data, 'decks', deck.id))
+  )
+  // With no live picture the output shows the import's own slides: says nothing of PowerPoint.
+  const followed = wrong.length ? false : dry || live ? true : backend === 'tauri' ? false : null
+  report(
+    1,
+    backend,
+    `${name}: after every key the output shows the slide the app names`,
+    followed,
+    wrong.length
+      ? `${wrong.length} keys wrong, first ${wrong[0]}`
+      : followed
+        ? ''
+        : 'no live picture, only the still slides'
+  )
+  facts.followed[name] = followed === true
   if (n === 0 && !videoDone) {
     onPowerPoint(
       1,
@@ -885,7 +902,7 @@ async function powerpointOn(backend, app, win, { data, log }) {
   }
   await patchAudio(win, { masterVolume: 15, muted: false })
   await showOnOutput(app, win)
-  const facts = []
+  const facts = Object.assign([], { followed: {} })
   for (const { n, deck } of imported) {
     const name = dry ? 'PDF' : n === 0 ? "the owner's deck" : 'the deck with animations'
     try {
@@ -955,18 +972,23 @@ async function powerpoint() {
     onPowerPoint(1, 'both', `${name}: a jump lands on the asked slide`, !jumps.length)
     const still = pairs.filter(([e, t]) => t && !e.moving && !t.moving)
     const worst = Math.max(0, ...still.map(([e, t]) => diffImages(e.image, t.image)?.share ?? 1))
+    // Two outputs standing still are alike and not black: judged only where both followed.
+    const followed = electron.followed[name] && tauri.followed[name]
+    const unjudged = 'an output did not follow the show'
     onPowerPoint(
       1,
       'both',
       `${name}: same picture on the output (${still.length} still pictures)`,
-      still.length > 0 && worst < 0.05,
-      `most different pair: ${(worst * 100).toFixed(1)}% of pixels`
+      followed ? still.length > 0 && worst < 0.05 : null,
+      followed ? `most different pair: ${(worst * 100).toFixed(1)}% of pixels` : unjudged
     )
+    const black = pairs.flat().some((f) => f?.black)
     onPowerPoint(
       1,
       'both',
       `${name}: the output is never black`,
-      !pairs.flat().some((f) => f?.black)
+      black ? false : followed ? true : null,
+      black || followed ? '' : unjudged
     )
   }
 }
