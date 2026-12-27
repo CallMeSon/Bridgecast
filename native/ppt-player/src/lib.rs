@@ -5,6 +5,7 @@
 //! slides and clicks, render a frame at any timestamp and size, and pull synchronized PCM audio.
 
 mod audio_stream;
+mod aptos;
 mod inspect;
 mod layers;
 mod media;
@@ -113,6 +114,8 @@ pub struct Player {
     unsupported: Vec<UnsupportedItem>,
     lost_slides: Vec<String>,
     import_warnings: Vec<String>,
+    /// The fonts the file asks for, as they were found when it opened.
+    fonts: Vec<FontUsage>,
     /// Seconds of the current step clock taken by the transition: the slide's own clock starts
     /// after them.
     lead: f64,
@@ -154,6 +157,8 @@ impl Player {
             inspect::load_font_dir(&pres, dir).map_err(PlayerError::Io)?;
         }
 
+        let fonts = inspect::stand_in_for_aptos(&mut pres);
+
         let raw_scan = inspect::scan_raw_pptx(bytes);
         inspect::strip_model3d_fallback_animations(&mut pres, &raw_scan);
         let mut models = model3d::Model3dHost::new(bytes, gpu_mode);
@@ -161,6 +166,7 @@ impl Player {
         let unsupported = inspect::find_unsupported(
             &pres,
             &raw_scan,
+            &fonts,
             &models,
             &model_issues,
             &lost_slides,
@@ -183,6 +189,7 @@ impl Player {
             unsupported,
             lost_slides,
             import_warnings,
+            fonts,
             lead: 0.0,
             running: None,
             last_frame: None,
@@ -212,11 +219,21 @@ impl Player {
     pub fn report(&self) -> DeckReport {
         inspect::build_report(
             &self.pres,
+            &self.fonts,
             &self.models,
             &self.unsupported,
             &self.lost_slides,
             &self.import_warnings,
         )
+    }
+
+    /// The lines of each text box of a slide: paragraph, first and past-last character.
+    pub fn line_breaks(&self, slide: usize) -> Vec<Vec<(usize, usize, usize)>> {
+        deckcraft_render::place_slide(&self.pres, slide)
+            .texts
+            .iter()
+            .map(|t| t.layout.lines.iter().map(|l| (l.para, l.start, l.end)).collect())
+            .collect()
     }
 
     pub fn slide_count(&self) -> usize {

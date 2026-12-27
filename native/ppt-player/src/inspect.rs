@@ -9,6 +9,7 @@ use std::sync::Mutex;
 use deckcraft_model::{Presentation, Shape, ShapeKind};
 use serde::Serialize;
 
+use crate::aptos;
 use crate::model3d::{GpuInfo, Model3dHost};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -165,6 +166,7 @@ pub fn strip_model3d_fallback_animations(pres: &mut Presentation, scan: &RawPptx
 pub fn find_unsupported(
     pres: &Presentation,
     scan: &RawPptxScan,
+    fonts: &[FontUsage],
     models: &Model3dHost,
     model_issues: &[UnsupportedItem],
     lost_slides: &[String],
@@ -299,14 +301,19 @@ pub fn find_unsupported(
         }
     }
 
-    for font in collect_font_usage(pres) {
+    for font in fonts {
+        // Aptos Narrow, Mono and Serif have no stand-in of their own.
+        let unmatched = font.requested.to_ascii_lowercase().starts_with("aptos ")
+            && font.resolved_family != aptos::STAND_IN;
         if !font.installed && !font.embedded && !font.from_font_folder {
             out.push(UnsupportedItem {
                 slide: 0,
                 kind: "missing_font".into(),
                 detail: format!(
-                    "'{}' is not installed or embedded (substitutes '{}')",
-                    font.requested, font.resolved_family
+                    "'{}' is not installed or embedded{} (substitutes '{}')",
+                    font.requested,
+                    if unmatched { ", not matched" } else { "" },
+                    font.resolved_family
                 ),
             });
         }
@@ -317,6 +324,7 @@ pub fn find_unsupported(
 
 pub fn build_report(
     pres: &Presentation,
+    fonts: &[FontUsage],
     models: &Model3dHost,
     unsupported: &[UnsupportedItem],
     lost_slides: &[String],
@@ -390,7 +398,7 @@ pub fn build_report(
         gpu: models.gpu_info().cloned(),
         kinds_found,
         slides,
-        fonts: collect_font_usage(pres),
+        fonts: fonts.to_vec(),
         unsupported: unsupported.to_vec(),
         lost_slides: lost_slides.to_vec(),
         import_warnings: import_warnings.to_vec(),
@@ -515,15 +523,24 @@ fn font_families(pres: &Presentation) -> BTreeSet<String> {
     families
 }
 
-fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
-    let families = font_families(pres);
+/// Puts Carlito where an Aptos font is missing, after embedded and folder fonts are loaded, and
+/// returns the fonts the file asks for.
+pub(crate) fn stand_in_for_aptos(pres: &mut Presentation) -> Vec<FontUsage> {
+    let db = FontDb::global();
+    let mut families = font_families(pres);
+    // A build without the stand-in fonts keeps DeckCraft's own list.
+    let renamed = if db.has_family(aptos::STAND_IN) {
+        aptos::rename(pres, &|name| db.has_family(name))
+    } else {
+        BTreeSet::new()
+    };
+    families.extend(renamed.iter().cloned());
     let from_folder = FROM_FOLDER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let embedded_set: BTreeSet<String> = pres
         .embedded_fonts
         .iter()
         .map(|f| f.typeface.to_ascii_lowercase())
         .collect();
-    let db = FontDb::global();
 
     families
         .into_iter()
@@ -531,7 +548,8 @@ fn collect_font_usage(pres: &Presentation) -> Vec<FontUsage> {
             let embedded = embedded_set.contains(&requested.to_ascii_lowercase());
             let from_font_folder = from_folder.contains(&requested);
             let installed = !from_font_folder && db.has_family(&requested);
-            let face = db.document_face(&requested, "Regular");
+            let drawn = if renamed.contains(&requested) { aptos::STAND_IN } else { &requested };
+            let face = db.document_face(drawn, "Regular");
             FontUsage {
                 requested,
                 installed,

@@ -65,7 +65,26 @@ two pictures overlap, the two roundings add up.
 Text uses the fonts embedded in the file and those installed on the computer. A font folder
 (`Player::open_with_font_dir`, `--font-dir` in the probe) adds the files a client sends along, or
 ones the computer keeps elsewhere; the deck report marks those `from_font_folder`. A family found
-nowhere is drawn in a stand-in and reported as `missing_font`. The player ships no fonts.
+nowhere is drawn in a stand-in and reported as `missing_font`, which names both.
+
+A font that is installed, embedded in the file or in the font folder always comes first. Builds made
+with `CRAFT_FONTS_DIR` (the GitHub build is) also carry open stand-ins, 20 files, 7.4 MB, all under
+the SIL Open Font License 1.1; the licence texts are in `font-licences` beside the probe.
+`tools/fetch-fonts.py` fetches them at pinned versions and checks their hashes; none is in the
+repository.
+
+| asked for | stand-in |
+|---|---|
+| Calibri | Carlito (same line breaks) |
+| Arial, Times New Roman, Courier New | Liberation Sans, Serif, Mono (same line breaks) |
+| Cambria | Caladea (same line breaks) |
+| Aptos, Aptos Display | Carlito (close, not the same) |
+
+Carlito stands in for Aptos because it broke the fewest lines differently on a real deck: 15 of 189
+paragraphs against 20 for Arial's widths and 39 for Inter. The player renames those two names in the
+opened deck only; the file keeps them. Aptos Narrow, Mono and Serif are not matched and follow
+DeckCraft's own list. No Chinese or Japanese font is carried: such text needs a font installed on the
+computer, embedded in the file or in the font folder, and shows as empty boxes without one.
 
 ## How sound is decoded
 
