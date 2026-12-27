@@ -184,6 +184,8 @@ fn a_morph_goes_from_one_slide_to_the_other() {
     let first = player.render_frame(0.0, W, H);
     assert_eq!(first.to_straight_rgba(), left.to_straight_rgba());
     let frames: Vec<FrameImage> = [0.01, 0.25, 0.5, 0.75, 0.99].map(|p| player.render_frame(p * SECONDS, W, H)).into();
+    let early = player.render_frame(0.15 * SECONDS, W, H);
+    // The picture at the full time ends the Morph: nothing of it can be drawn after this one.
     let end = player.render_frame(SECONDS, W, H);
     for (i, frame) in frames.iter().enumerate() {
         assert!(near(at(frame, 5.0, 5.0), [255, 255, 255]), "background lost at picture {i}");
@@ -203,7 +205,7 @@ fn a_morph_goes_from_one_slide_to_the_other() {
     assert!(near(at(mid, 600.0, 230.0), [0, 120, 120]), "group {:?}", at(mid, 600.0, 230.0));
     // Shapes without a partner: the old one (grey, 90) leaves first, then the new one (black) comes.
     let grey = |frame: &FrameImage, y: f64| at(frame, 850.0, y)[0];
-    let (early, late) = (player.render_frame(0.15 * SECONDS, W, H), &frames[3]);
+    let late = &frames[3];
     assert!((130..180).contains(&grey(&early, 340.0)), "old shape leaving: {}", grey(&early, 340.0));
     assert!(grey(&early, 460.0) > 243, "new shape too early: {}", grey(&early, 460.0));
     assert!(grey(mid, 340.0) > 243, "old shape still there: {}", grey(mid, 340.0));
