@@ -26,6 +26,8 @@ public static class Probe {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
   public static void Init() { SetProcessDpiAwarenessContext(new IntPtr(-4)); } // per monitor v2: real pixels
@@ -57,6 +59,16 @@ public static class Probe {
       return true;
     }, IntPtr.Zero);
     return found;
+  }
+
+  public static bool Maximize(string wanted) {
+    var done = false;
+    EnumWindows((w, d) => {
+      var title = new StringBuilder(200); GetWindowText(w, title, 200);
+      if (IsWindowVisible(w) && title.ToString() == wanted) { ShowWindow(w, 3); SetForegroundWindow(w); done = true; }
+      return true;
+    }, IntPtr.Zero);
+    return done;
   }
 
   public static void Shot(int x, int y, int w, int h, string file) {
@@ -100,6 +112,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     $value = switch ($c.cmd) {
       'monitors' { , [Probe]::Monitors() }
       'windows' { , [Probe]::Windows() }
+      'maximize' { [Probe]::Maximize($c.title) }
       'shot' { [Probe]::Shot($c.x, $c.y, $c.w, $c.h, $c.file); $true }
       'endPowerPoint' { , (Stop-TestPowerPoint ([datetime]::Parse($c.since).ToUniversalTime())) }
     }

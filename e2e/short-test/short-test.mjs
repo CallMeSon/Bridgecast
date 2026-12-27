@@ -1174,6 +1174,209 @@ async function move() {
   }
 }
 
+// ---------- point 7: PowerPoint's picture with the windows where an operator has them
+
+const OPERATOR = 'Bridgecast'
+
+/** The middle of `image` in the shape `width:height`: what is left of a slide drawn into another shape. */
+function inner(image, width, height) {
+  const w = Math.min(image.width, Math.round((image.height * width) / height))
+  const h = Math.min(image.height, Math.round((image.width * height) / width))
+  return crop(image, (image.width - w) >> 1, (image.height - h) >> 1, w, h)
+}
+
+function crop(image, x, y, width, height) {
+  const data = new Uint8Array(width * height * 4)
+  for (let row = 0; row < height; row++) {
+    const from = ((y + row) * image.width + x) * 4
+    data.set(image.data.subarray(from, from + width * 4), row * width * 4)
+  }
+  return { width, height, data }
+}
+
+/**
+ * Where PowerPoint's own window then is: `display` = the output on the second display; `smaller`
+ * makes the Canvas smaller than that display, so the output window stays over PowerPoint's.
+ */
+const PLACES = [
+  { id: 'A', what: 'output on the second display, Canvas as large as it', display: true },
+  {
+    id: 'B',
+    what: 'the same with a smaller Canvas: under the output window',
+    display: true,
+    smaller: true
+  },
+  { id: 'C', what: 'no output: under your own window' },
+  { id: 'D', what: 'outside every display, as the first test had it', outside: true }
+]
+
+async function windowsWhereTheyAre(monitors) {
+  const second = monitors.find((m) => !m.primary)
+  for (const backend of APPS) {
+    const data = dataDir(`where-${backend}`)
+    const env = dry ? { PPT_ENGINE_FAKE: '1' } : { PPT_ENGINE_REAL: '1' }
+    try {
+      await withApp(backend, { data, quiet: false, env }, (app, win) =>
+        whereOn(backend, app, win, { data, second })
+      )
+    } catch (e) {
+      report(7, backend, 'the window part finished', false, oneLine(e))
+    }
+  }
+}
+
+async function whereOn(backend, app, win, { data, second }) {
+  const { list } = await newEventWith(win, [])
+  const deck = await importInto(win, list, dry ? MEDIA.pdf : MEDIA.deck)
+  const slides = deckSlides(path.join(data, 'decks', deck.id))
+  const shape = [slides[0].image.width, slides[0].image.height]
+  await probe.ask('maximize', { title: OPERATOR })
+  await patchAudio(win, { masterVolume: 15, muted: false })
+  const pictures = pictureFolder()
+
+  /** The picture in the operator's Program monitor: what the app captures of PowerPoint. */
+  const monitor = async () => {
+    const [x, y, w, h, across] = await win.evaluate(() => {
+      const b = document.querySelector('[data-testid=monitor-zoom]').getBoundingClientRect()
+      return [b.x, b.y, b.width, b.height, window.innerWidth]
+    })
+    const { png } = await app.sampleWindowPixels(OPERATOR, [[1, 1]], 2, 2, { savePng: true })
+    const full = decodePng(png)
+    const k = full.width / across
+    const box = [x, y, w, h].map((v) => Math.floor(v * k))
+    return inner(crop(full, ...box), ...shape)
+  }
+  /** The second display as the audience sees it. */
+  const audience = async () => {
+    const file = path.join(pictures, `${backend}-where-display.png`)
+    await probe.ask('shot', { x: second.x, y: second.y, w: second.w, h: second.h, file })
+    return inner(decodePng(fs.readFileSync(file)), ...shape)
+  }
+  const keepPicture = (label, image) =>
+    fs.writeFileSync(
+      path.join(pictures, `${backend}-where-${label}.png`),
+      encodePng(image.width, image.height, image.data)
+    )
+
+  for (const place of PLACES) {
+    const name = `${place.id}, PowerPoint's window ${place.what}`
+    if (place.display && !second) {
+      report(7, backend, name, null, 'no second display here')
+      continue
+    }
+    await dispatch(win, { type: 'offAir' })
+    const canvas = !place.display
+      ? { width: 1920, height: 1080 }
+      : place.smaller
+        ? { width: Math.round(second.w / 3) * 2, height: Math.round(second.h / 3) * 2 }
+        : { width: second.w, height: second.h }
+    await win.evaluate((c) => window.api.setDefaultCanvas(c), canvas)
+    let id = 515151
+    if (place.outside) {
+      const { id: primary, bounds } = (await app.getDisplays()).primaryDisplay
+      const { width, height } = bounds
+      await app.setFakeDisplays([
+        { id: primary, label: 'Display 1', width, height, primary: true, bounds },
+        {
+          id,
+          label: 'OUTSIDE',
+          width: 1920,
+          height: 1080,
+          primary: false,
+          bounds: { x: 20000, y: 0, width: 1920, height: 1080 }
+        }
+      ])
+    } else if (place.display) {
+      id = (await win.evaluate(() => window.api.listDisplays())).find((d) => !d.primary).id
+    }
+    const enabled = Boolean(place.display || place.outside)
+    await win.evaluate(
+      ([on, displayId]) => window.api.setHdmi({ enabled: on, displayId }),
+      [enabled, id]
+    )
+    await sleep(3000)
+    if (!dry) {
+      await until(
+        async () =>
+          (await win.evaluate(() => window.api.slideshowStatus())).decks[deck.id] === 'ready',
+        'PowerPoint ready',
+        60
+      )
+    }
+    await dispatch(win, { type: 'selectDeck', deckId: deck.id })
+    if ((await session(win)).shown?.deckId !== deck.id) await dispatch(win, { type: 'take' })
+    await probe.ask('maximize', { title: OPERATOR })
+    await sleep(3000)
+    const live =
+      !dry &&
+      (await app.evalInWindow(
+        OPERATOR,
+        `!!document.querySelector('[data-source="desktop"]:not([data-poster])')`
+      ))
+
+    const facts = []
+    const seen = []
+    let video = null
+    const keys = [null, 'next', 'next', 'next', 'prev', 'goto']
+    for (const [i, key] of keys.entries()) {
+      if (key === 'goto') await dispatch(win, { type: 'goto', index: 0 })
+      else if (key) await dispatch(win, { type: key })
+      await sleep(1800)
+      const { shown } = await session(win)
+      const label = `${place.id}-${String(i).padStart(2, '0')}-${key ?? 'take'}`
+      const image = await monitor()
+      keepPicture(label, image)
+      let moving = false
+      if (video === null && slides[shown.index]?.clicks > 0 && shown.step > 0) {
+        let last = image
+        video = 0
+        for (let k = 0; k < 8; k++) {
+          await sleep(400)
+          const next = await monitor()
+          if (diffImages(last, next).share > 0.002) video++
+          last = next
+        }
+        moving = video > 0
+      }
+      const fact = {
+        step: i,
+        key: key ?? 'take',
+        at: `slide ${shown.index + 1}, click ${shown.step}`,
+        index: shown.index,
+        moving
+      }
+      facts.push({ ...fact, image })
+      if (place.display) seen.push({ ...fact, image: await audience() })
+    }
+    const wrong = follows(facts, slides)
+    const note = wrong.length
+      ? `${wrong.length} of ${facts.length} keys wrong, first ${wrong[0]}`
+      : ''
+    const what = `${name}: the app's picture follows every key`
+    if (dry) report(7, backend, what, !wrong.length, note)
+    else report(7, backend, what, live && !wrong.length, live ? note : `no live picture; ${note}`)
+    if (place.display && !dry) {
+      const off = follows(seen, slides)
+      report(
+        7,
+        backend,
+        `${name}: the second display follows every key`,
+        !off.length,
+        off.length ? `${off.length} of ${seen.length} keys wrong, first ${off[0]}` : ''
+      )
+    }
+    if (!dry) {
+      report(
+        7,
+        backend,
+        `${name}: the video moves`,
+        video === null ? false : video > 0,
+        video === null ? 'the walk reached no click' : `${video} of 8 pictures changed`
+      )
+    }
+  }
+}
+
 // ---------- run
 
 async function main() {
@@ -1190,10 +1393,17 @@ async function main() {
       [3, 'the second display, web page and YouTube', 5, () => display(monitors)],
       [1, 'PowerPoint', 6, powerpoint],
       [2, 'slide speed', 6, speed],
-      [6, 'moving the old data', 3, move]
+      [6, 'moving the old data', 3, move],
+      // Only when asked for: it takes the screen over, to find where PowerPoint's picture stops.
+      [
+        7,
+        "PowerPoint's picture, windows where you have them",
+        6,
+        () => windowsWhereTheyAre(monitors)
+      ]
     ]
     for (const [point, what, estimate, run] of parts) {
-      if (only && !only.includes(point)) continue
+      if (only ? !only.includes(point) : point === 7) continue
       if (minutes() + estimate > LIMIT_MINUTES) {
         report(point, 'both', what, null, `out of time after ${minutes().toFixed(1)} minutes`)
         continue
@@ -1206,9 +1416,9 @@ async function main() {
         report(point, 'both', `${what} finished`, false, String(e.message ?? e).split('\n')[0])
       }
       const took = (Date.now() - from) / 60_000
-      if (point === 3 && normalStart) onScreenMinutes = took
+      if ((point === 3 && normalStart) || point === 7) onScreenMinutes = took
       extra.push(`Point ${point} took ${took.toFixed(1)} minutes.`)
-      if (point === 3 && normalStart) {
+      if ((point === 3 && normalStart) || point === 7) {
         console.log('\n>>> The part with windows on screen is over: you may type again. <<<\n')
       }
       writeResult()
