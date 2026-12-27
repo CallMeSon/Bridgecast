@@ -40,7 +40,7 @@ fn shapes(second: bool, media: deckcraft_model::MediaId) -> Vec<Shape> {
     let mut photo = rect(13, "Photo", (40.0, 200.0, 200.0, 140.0), None);
     let crop = [pick(0.0, 0.25), 0.0, pick(0.0, 0.25), 0.0];
     photo.kind = ShapeKind::Picture { fill: PictureFill { media, crop, ..Default::default() } };
-    let mut outline = rect(14, "Outline", (280.0, 200.0, 140.0, 140.0), solid(150, 0, 150));
+    let mut outline = rect(14, "Outline", (480.0, 310.0, 100.0, 60.0), solid(150, 0, 150));
     outline.geom = Geom::preset(if second { "ellipse" } else { "rect" });
     let mut label = rect(15, "Label", (pick(40.0, 500.0), 380.0, 360.0, 60.0), None);
     label.text = Some(TextBody::from_text(if second { "Morph moves these words" } else { "These words move" }));
