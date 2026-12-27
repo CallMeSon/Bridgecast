@@ -11,6 +11,8 @@ mod file_paths;
 mod hdmi;
 mod helper;
 mod import;
+#[cfg(windows)]
+mod keep_awake;
 mod legacy_storage;
 mod library;
 mod net;
@@ -93,11 +95,26 @@ pub fn outputs_active(st: &AppState) -> (bool, bool) {
     (hdmi, omt)
 }
 
+/// Takes or drops the hold on the displays, after an output or the program changed.
+#[cfg(windows)]
+fn sync_keep_awake(st: &mut AppState) {
+    let sends = |id| st.net.as_ref().map(|net| net.status(id).state.as_str());
+    let outputs = json!({
+        "hdmi": st.hdmi.status["state"],
+        "omt": sends(net::NetId::Omt),
+        "ndi": sends(net::NetId::Ndi),
+    });
+    let live = keep_awake::program_live(&outputs, &st.program);
+    st.keep_awake.set(live, keep_awake::power_request);
+}
+
 /// Broadcasts `web:outputs` when active outputs change and drops capture warnings of outputs that
 /// are no longer active (`outputsMaybeChanged` in `src/main/index.ts`).
 pub fn outputs_maybe_changed(app: &AppHandle, state: &Arc<Mutex<AppState>>) {
     let (emit_outputs, emit_warnings) = {
         let Ok(mut st) = state.lock() else { return };
+        #[cfg(windows)]
+        sync_keep_awake(&mut st);
         let now = outputs_active(&st);
         let emit_outputs = if st.last_web_outputs != Some(now) {
             st.last_web_outputs = Some(now);
@@ -271,6 +288,8 @@ pub fn emit_state_and_outputs(
         return;
     }
     let _ = app.emit("program:state", prog);
+    #[cfg(windows)]
+    sync_keep_awake(st);
     // The Canvas may differ (event override, machine default), and what is on air decides the
     // part of the picture the network sends.
     if let Some(net) = &st.net {
