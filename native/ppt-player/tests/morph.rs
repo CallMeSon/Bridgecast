@@ -53,11 +53,16 @@ fn shapes(second: bool, media: deckcraft_model::MediaId) -> Vec<Shape> {
     line.kind = ShapeKind::Connector { start: None, end: None };
     line.geom = Geom::preset("line");
     let mut all = vec![mover, tint, turn, photo, outline, label, group, line];
+    // Shapes without a partner have an outline of their own: Morph pairs like outlines.
+    let odd = |mut shape: Shape, preset: &str| {
+        shape.geom = Geom::preset(preset);
+        shape
+    };
     if second {
-        all.push(rect(20, "Come", (800.0, 420.0, 100.0, 80.0), solid(0, 0, 0)));
+        all.push(odd(rect(20, "Come", (800.0, 420.0, 100.0, 80.0), solid(0, 0, 0)), "diamond"));
         all.push(rect(21, "Later", (560.0, 40.0, 100.0, 80.0), solid(250, 150, 0)));
     } else {
-        all.push(rect(19, "Gone", (800.0, 300.0, 100.0, 80.0), solid(90, 90, 90)));
+        all.push(odd(rect(19, "Gone", (800.0, 300.0, 100.0, 80.0), solid(90, 90, 90)), "triangle"));
         all.push(rect(22, "Leaver", (560.0, 40.0, 100.0, 80.0), solid(250, 150, 0)));
     }
     all
