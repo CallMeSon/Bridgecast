@@ -7,7 +7,7 @@ use deckcraft_model::anim::Transition;
 use deckcraft_model::style::PictureFill;
 use deckcraft_model::table::Table;
 use deckcraft_model::{
-    AnimClass, AnimStart, Animation, ColorRef, Fill, Geom, Presentation, Rgba, Shape, ShapeId,
+    AnimClass, AnimStart, Animation, Background, ColorRef, Fill, Geom, Presentation, Rgba, Shape, ShapeId,
     ShapeKind, Slide, SlideId, TextBody, Xfrm,
 };
 use deckcraft_render::Image;
@@ -59,6 +59,10 @@ fn shapes(second: bool, media: deckcraft_model::MediaId) -> Vec<Shape> {
         shape.geom = Geom::preset(preset);
         shape
     };
+    // The same name with other text and fill: a pair to DeckCraft, two shapes to PowerPoint.
+    let mut caption = rect(23, "Caption", (250.0, 40.0, 100.0, 60.0), if second { solid(0, 0, 200) } else { solid(200, 0, 0) });
+    caption.text = Some(TextBody::from_text(if second { "after" } else { "before" }));
+    all.push(caption);
     if second {
         all.push(odd(rect(20, "Come", (800.0, 420.0, 100.0, 80.0), solid(0, 0, 0)), "diamond"));
         all.push(rect(21, "Later", (560.0, 40.0, 100.0, 80.0), solid(250, 150, 0)));
@@ -103,6 +107,48 @@ fn deck(option: &str) -> Vec<u8> {
     });
     pres.fix_next_id();
     deckcraft_pptx::export(&pres).expect("export")
+}
+
+/// The deck above and what it does not settle, for one later PowerPoint run: moving pairs on
+/// another backdrop, names with "!!", and Morphs of 4 and 0.5 seconds.
+fn powerpoint_deck() -> Vec<u8> {
+    let mut pres = deckcraft_pptx::import_report(&deck("")).expect("read").0;
+    let layout = pres.slides[0].layout;
+    for (i, (ms, second)) in [(4000, false), (4000, true), (500, false)].into_iter().enumerate() {
+        let pick = |a: f64, b: f64| if second { b } else { a };
+        let runner = rect(40, "Runner", (pick(40.0, 700.0), 60.0, 160.0, 100.0), solid(230, 180, 0));
+        let mut bang = rect(41, "!!Bang", (pick(100.0, 600.0), 300.0, 120.0, 120.0), solid(0, 200, 200));
+        bang.geom = Geom::preset(if second { "ellipse" } else { "rect" });
+        let mut title = rect(42, "Title", (80.0, 460.0, 700.0, 60.0), None);
+        title.text = Some(TextBody::from_text(if second { "Another title" } else { "A title" }));
+        pres.slides.push(Arc::new(Slide {
+            id: SlideId(210 + i as u32),
+            layout,
+            shapes: vec![runner, bang, title],
+            background: Some(Background::Fill {
+                fill: if second { solid(120, 200, 140) } else { solid(40, 40, 90) }.expect("fill"),
+            }),
+            transition: Some(Transition {
+                kind: "morph".into(),
+                duration_ms: ms,
+                advance_on_click: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }));
+    }
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export")
+}
+
+#[test]
+fn the_powerpoint_deck_opens_and_can_be_written() {
+    let bytes = powerpoint_deck();
+    let player = Player::from_bytes(&bytes).expect("open");
+    assert_eq!(player.slide_count(), 5);
+    if let Some(path) = std::env::var_os("PPT_MORPH_DECK_OUT") {
+        std::fs::write(path, bytes).expect("write deck");
+    }
 }
 
 /// The pixel at a slide point.
@@ -155,10 +201,19 @@ fn a_morph_goes_from_one_slide_to_the_other() {
     // Turned by 45 degrees: the flat box's far end has dropped.
     assert!(near(at(mid, 810.0, 130.0), [20, 150, 20]), "turn {:?}", at(mid, 810.0, 130.0));
     assert!(near(at(mid, 600.0, 230.0), [0, 120, 120]), "group {:?}", at(mid, 600.0, 230.0));
-    let gone = at(mid, 850.0, 340.0);
-    assert!(gone[0] > 140 && gone[0] < 210, "unpaired old shape half faded: {gone:?}");
-    let come = at(mid, 850.0, 460.0);
-    assert!(come[0] > 90 && come[0] < 170, "unpaired new shape half faded: {come:?}");
+    // Shapes without a partner: the old one (grey, 90) leaves first, then the new one (black) comes.
+    let grey = |frame: &FrameImage, y: f64| at(frame, 850.0, y)[0];
+    let (early, late) = (player.render_frame(0.15 * SECONDS, W, H), &frames[3]);
+    assert!((130..180).contains(&grey(&early, 340.0)), "old shape leaving: {}", grey(&early, 340.0));
+    assert!(grey(&early, 460.0) > 243, "new shape too early: {}", grey(&early, 460.0));
+    assert!(grey(mid, 340.0) > 243, "old shape still there: {}", grey(mid, 340.0));
+    assert!((170..225).contains(&grey(mid, 460.0)), "new shape coming: {}", grey(mid, 460.0));
+    assert!((25..80).contains(&grey(late, 460.0)), "new shape nearly in: {}", grey(late, 460.0));
+    // Other text: the red one leaves before the blue one comes.
+    let old = at(&early, 255.0, 46.0);
+    assert!(old[0] > 200 && (70..135).contains(&old[1]) && (70..135).contains(&old[2]), "old caption {old:?}");
+    let new = at(mid, 255.0, 46.0);
+    assert!((170..225).contains(&new[0]) && new[2] > 225, "new caption alone: {new:?}");
     for frame in &frames[1..] {
         assert!(near(at(frame, 610.0, 80.0), [255, 255, 255]), "a shape waiting for its click shows");
     }

@@ -51,6 +51,15 @@ is, and `render_blend` draws that picture (`src/morph.rs`). We give it the old s
 wait for their click. The first picture is the old slide's last one. If DeckCraft cannot draw a
 picture, the rest of that Morph is a fade and the deck report says so.
 
+A shape without a partner does not cross-fade in PowerPoint, and neither do two shapes DeckCraft
+pairs whose text differs: the old one is gone at a quarter of the Morph, the new one appears from 43%
+on, while a pair's box keeps moving. DeckCraft fades over the whole Morph, so we set those opacities
+ourselves. Pairs with the same text, and words or characters that morph, stay as DeckCraft has them.
+
+Measured: the opacity on PowerPoint's video of four Morphs of one deck, 2 seconds each. Not measured:
+moving pairs, the backdrop, names with `!!`, and other Morph lengths. The deck of `tests/morph.rs`
+(`PPT_MORPH_DECK_OUT=<file.pptx>`) holds those cases for a later PowerPoint run.
+
 Unlike PowerPoint: a video or 3D model holds its still picture until the Morph ends, and a table or
 chart is drawn again at each size (both reported per slide). A transparency, size or turn an emphasis
 animation left on the old slide is not carried into the Morph.
