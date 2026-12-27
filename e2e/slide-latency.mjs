@@ -115,9 +115,25 @@ fs.writeFileSync(
     slides
   })
 )
+const pictures = crypto.randomUUID()
+const picturesDir = path.join(userData, 'decks', pictures)
+fs.mkdirSync(picturesDir)
+for (const [i, s] of slides.entries())
+  fs.writeFileSync(path.join(picturesDir, s.file), png([30 * i, 200, 90]))
+fs.writeFileSync(
+  path.join(picturesDir, 'deck.json'),
+  JSON.stringify({
+    id: pictures,
+    name: 'Pictures',
+    source: 'folder',
+    width: 1920,
+    height: 1080,
+    slides
+  })
+)
 fs.writeFileSync(
   path.join(userData, 'events.json'),
-  JSON.stringify([{ id: crypto.randomUUID(), name: 'Latency', deckIds: [deckId] }])
+  JSON.stringify([{ id: crypto.randomUUID(), name: 'Latency', deckIds: [deckId, pictures] }])
 )
 
 const app = await launchApp({
@@ -192,6 +208,38 @@ try {
     })`
   )
   check(painted, 'the PDF slide picture reports its paint')
+
+  // The browser answers decodes one after another, so a slide that is ready must not queue behind
+  // its neighbours: here the queue never answers again. Rust app only.
+  if (app.backend === 'tauri') {
+    const inHdmi = (js) => app.evalInWindow('Bridgecast HDMI', js)
+    await inHdmi(`(() => {
+      const decode = HTMLImageElement.prototype.decode
+      window.__decoded = []
+      HTMLImageElement.prototype.decode = function () {
+        const done = window.__stuck ? new Promise(() => {}) : decode.call(this)
+        done.then(() => window.__decoded.push(this.src), () => {})
+        return done
+      }
+      return true
+    })()`)
+    await win.locator('.deck', { hasText: 'Pictures' }).click()
+    const ahead = `window.__decoded.some((u) => u.includes('${pictures}/002.png'))`
+    for (let i = 0; i < 100 && !(await inHdmi(ahead)); i++) await sleep(100)
+    check(await inHdmi(ahead), 'the next slide is decoded ahead')
+    await inHdmi('(window.__stuck = true)')
+    await win.keyboard.press('ArrowRight')
+    const up = () =>
+      inHdmi(
+        `[...document.querySelectorAll('.output-layer:not([data-state=pending]) img')].at(-1)?.src ?? ''`
+      )
+    for (let i = 0; i < 50 && !(await up()).includes('/002.png'); i++) await sleep(100)
+    check(
+      (await up()).includes(`${pictures}/002.png`),
+      'a slide decoded ahead goes up without waiting for the decode queue',
+      await up()
+    )
+  }
 } finally {
   await app.close().catch(() => undefined)
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true })

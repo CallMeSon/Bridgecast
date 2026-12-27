@@ -466,6 +466,13 @@ export type InvokeChannel = keyof InvokeMap
 export const SLIDE_IN_PARTS: boolean = false
 
 /**
+ * Whether a slide the window already holds decoded goes on screen without a new `decode()`. The Tauri
+ * build says true (ipc-tauri.ts): the browser answers decodes one after another, so the slide the
+ * operator wants waited behind its neighbours.
+ */
+export const SHOW_DECODED_AT_ONCE: boolean = false
+
+/**
  * `slide://<deckId>/<file>`, e.g. `slide://<uuid>/003.png`. Built from the
  * slide's file (SlideMeta.file / ShownSlide.file), never its index: the same
  * URL is always the same image, so a reorder can never show a stale image.

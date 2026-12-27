@@ -26,16 +26,18 @@ export interface PdfPageHooks {
 }
 
 /**
- * Decodes an image element and reports the outcome only while still active.
+ * Decodes an image element and reports the outcome only while still active; one the window already
+ * holds decoded (`layerDecoding`) is not queued again behind its neighbours.
  * Returns a cancel function for unmount or superseded loads.
  */
 export function decodeLayerImage(
-  img: { decode(): Promise<void> },
+  img: Pick<HTMLImageElement, 'decode' | 'decoding' | 'complete'>,
   onLoaded: () => void,
   onFailed: (why: unknown) => void
 ): () => void {
   let live = true
-  void img.decode().then(
+  const ready = img.decoding === 'sync' && img.complete ? Promise.resolve() : img.decode()
+  void ready.then(
     () => {
       if (live) onLoaded()
     },

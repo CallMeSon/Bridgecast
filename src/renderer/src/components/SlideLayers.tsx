@@ -18,6 +18,7 @@ import type { StreamSourceKind } from '../stream'
 import { StreamLayer } from './StreamLayer'
 import { PdfLayer } from './PdfLayer'
 import { decodeLayerImage } from './pdf-page'
+import { layerDecoding } from '../warm'
 import { syncMedia, type MediaSyncState } from '../media-sync'
 
 export { FADE_MS, type ShownMedia }
@@ -521,6 +522,7 @@ export function SlideLayers({
                 src={l.spec.poster ?? l.spec.url}
                 alt=""
                 draggable={false}
+                decoding={layerDecoding(l.spec.poster ?? l.spec.url)}
                 ref={decode(l.key)}
                 {...imgAttrs?.(l.key, l.spec.poster ?? l.spec.url)}
               />

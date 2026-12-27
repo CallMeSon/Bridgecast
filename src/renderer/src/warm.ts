@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProgramState } from '../../shared/program'
-import { slideUrl } from '../../shared/ipc'
+import { SHOW_DECODED_AT_ONCE, slideUrl } from '../../shared/ipc'
 import type { DeckMeta } from '../../shared/types'
 import { posterWithVersion } from './stream'
 
@@ -16,6 +16,20 @@ interface Picture {
   decode(): Promise<void>
 }
 
+/** The pictures this window holds, by URL. */
+let held = new Map<string, HTMLImageElement>()
+const decoded = new WeakSet<Picture>()
+
+/**
+ * `decoding` for the <img> of a layer: `sync` when the window holds the picture decoded, so the layer
+ * goes up at once (`decodeLayerImage`). Should the browser have dropped the pixels since, `sync` keeps
+ * the old slide on screen until they are back, never an empty layer.
+ */
+export function layerDecoding(url: string): 'sync' | undefined {
+  const img = SHOW_DECODED_AT_ONCE ? held.get(url) : undefined
+  return img && decoded.has(img) ? 'sync' : undefined
+}
+
 /** Decodes `urls` in order until the budget is full; null when `live` turns false on the way. */
 export async function decodeWithin<T extends Picture>(
   urls: readonly string[],
@@ -27,7 +41,10 @@ export async function decodeWithin<T extends Picture>(
   for (const url of urls) {
     const img = picture(url)
     // A picture that will not decode is reported by the layer that shows it.
-    await img.decode().catch(() => undefined)
+    await img.decode().then(
+      () => decoded.add(img),
+      () => undefined
+    )
     if (!live()) return null
     pixels += img.naturalWidth * img.naturalHeight
     if (pixels > WARM_PIXELS) break
@@ -90,7 +107,6 @@ export function useWarmSlides(
     index,
     step: 1
   })
-  const held = useRef(new Map<string, HTMLImageElement>())
   const versions = useRef(versionOf)
   useEffect(() => {
     versions.current = versionOf
@@ -105,19 +121,20 @@ export function useWarmSlides(
       posterWithVersion(slideUrl(s.deckId, s.file), versions.current(s.deckId))
     )
     const picture = (url: string): HTMLImageElement => {
-      let img = held.current.get(url)
+      let img = held.get(url)
       if (!img) {
         img = new Image()
         img.src = url
-        held.current.set(url, img)
+        held.set(url, img)
       }
       return img
     }
     void decodeWithin(urls, picture, () => live).then((keep) => {
-      if (keep) held.current = keep
+      if (keep) held = keep
     })
     return () => {
       live = false
     }
   }, [decks, deckId, index, version])
+  useEffect(() => () => held.clear(), [])
 }

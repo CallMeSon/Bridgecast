@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeckFit } from '../../../shared/canvas'
 import type { Zoom } from '../../../shared/zoom'
+import { layerDecoding } from '../warm'
 import { decodeLayerImage, showPdfPage, showPdfZoomTile, VECTOR_DELAY_MS } from './pdf-page'
 import {
   acquirePdf,
@@ -221,6 +222,7 @@ export function PdfLayer({
           ref={posterRef}
           src={poster}
           alt=""
+          decoding={layerDecoding(poster)}
           {...imgAttrs}
           draggable={false}
           // Over the canvases, which stay mounted for a late draw.
