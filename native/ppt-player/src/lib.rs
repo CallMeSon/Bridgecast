@@ -6,6 +6,7 @@
 
 mod audio_stream;
 mod inspect;
+mod layers;
 mod media;
 mod model3d;
 mod render;
@@ -259,6 +260,12 @@ impl Player {
         if self.running.is_some() { self.lead } else { 0.0 }
     }
 
+    /// Shape pictures drawn for the shown frames so far. A moving or fading shape is drawn once
+    /// and then placed.
+    pub fn shapes_drawn(&self) -> usize {
+        self.cache.drawn
+    }
+
     /// Bytes of decoded sound held.
     pub fn audio_memory_bytes(&self) -> usize {
         self.media.audio_memory_bytes()
@@ -500,7 +507,7 @@ impl Player {
                     self.lead = 0.0;
                     self.timeline = build_timeline(&self.pres, self.show.slide);
                     let next = self.show.peek_next(&self.pres);
-                    self.cache.on_slide_change(&self.pres, self.show.slide, next);
+                    self.cache.on_slide_change(self.show.slide);
                     self.models.prepare_near(self.show.slide, next);
                     self.enter_current_slide(0.0);
                 } else {

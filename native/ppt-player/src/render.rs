@@ -1,17 +1,18 @@
 //! Slide rasterization via `deckcraft-render`, with one owned backdrop/band cache, background
 //! next-slide backdrop prefetch, and z-ordered live overlay compositing (video and 3D).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 
 use deckcraft_anim::{ShowState, Timeline};
 use deckcraft_model::{
-    AnimClass, ColorRef, Fill, Geom, Line, Presentation, Rgba, Shape, ShapeId, ShapeKind, Slide,
+    ColorRef, Fill, Geom, Line, Presentation, Rgba, Shape, ShapeId, ShapeKind, Slide,
     Xfrm, resolve,
 };
 use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState, SlidePart};
 
+use crate::layers::{self, Canvas, Layers, Part, Placement};
 use crate::media::SlideMedia;
 use crate::model3d::{Frame3d, Model3dHost};
 use glam::{DAffine2, dvec2};
@@ -69,43 +70,10 @@ fn is_axis_aligned_positive(m: DAffine2) -> bool {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct BackdropKey {
+struct SlideKey {
     slide: usize,
     width: u32,
     height: u32,
-}
-
-#[derive(Clone, PartialEq, Eq)]
-struct CompositeKey {
-    backdrop: BackdropKey,
-    step: usize,
-    playing: bool,
-    /// `None` when no 2D shape animation is moving on this step (static or video-only slide).
-    anim_t_bits: Option<u64>,
-    trigger_sig: Vec<(u32, usize, u64)>,
-    /// Ordered IDs of live overlays (video / 3D) active on this slide.
-    live_ids: Vec<u32>,
-}
-
-struct CachedBackdrop {
-    key: BackdropKey,
-    image: Image,
-}
-
-struct PendingBackdrop {
-    key: BackdropKey,
-    rx: Receiver<Image>,
-}
-
-/// Static z-order layers for a settled `CompositeKey`:
-/// `bands[0]` is backdrop + shapes below `live[0]`; `bands[k]` (`k >= 1`) is transparent overlay
-/// of shapes between `live[k-1]` and `live[k]` (or above the last live shape).
-struct CachedBands {
-    key: CompositeKey,
-    bands: Vec<Option<Image>>,
-    /// Per live shape: optional anti-aliased clip mask (alpha bytes, `w * h`) and optional
-    /// border/text overlay drawn on top of the live frame.
-    live_decor: Vec<LiveDecor>,
 }
 
 #[derive(Clone)]
@@ -139,107 +107,131 @@ impl LivePixels {
         matches!(self, LivePixels::Video(_))
     }
 
-    fn ptr_eq(&self, other: &Self) -> bool {
+    fn address(&self) -> usize {
+        match self {
+            LivePixels::Video(f) => Arc::as_ptr(f) as usize,
+            LivePixels::Model3d(f) => Arc::as_ptr(f) as usize,
+        }
+    }
+}
+
+/// What a slide needs before its first picture: the backdrop and its shapes drawn at rest.
+struct Prepared {
+    backdrop: Image,
+    layers: Layers,
+}
+
+struct Current {
+    key: SlideKey,
+    backdrop: Image,
+    layers: Layers,
+    decor: HashMap<ShapeId, (String, LiveDecor)>,
+    /// The last picture and what it was put together from.
+    last: Option<(Recipe, Image)>,
+    /// The live frames of `last`: holding them keeps their addresses theirs.
+    held: Vec<LivePixels>,
+}
+
+#[derive(PartialEq)]
+struct Recipe {
+    steps: Vec<Step>,
+    live: Vec<LivePlace>,
+}
+
+/// One kept picture or live frame, in drawing order.
+enum Step {
+    Shapes(Placement),
+    Live(usize),
+}
+
+impl PartialEq for Step {
+    fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            (LivePixels::Video(a), LivePixels::Video(b)) => Arc::ptr_eq(a, b),
-            (LivePixels::Model3d(a), LivePixels::Model3d(b)) => Arc::ptr_eq(a, b),
+            (Step::Shapes(a), Step::Shapes(b)) => {
+                Arc::ptr_eq(&a.picture, &b.picture) && (a.dx, a.dy, a.alpha) == (b.dx, b.dy, b.alpha)
+            }
+            (Step::Live(a), Step::Live(b)) => a == b,
             _ => false,
         }
     }
 }
 
-struct CachedLiveOutput {
-    key: CompositeKey,
-    frames: Vec<(u32, LivePixels)>,
-    image: Image,
+#[derive(PartialEq)]
+struct LivePlace {
+    frame: usize,
+    affine: DAffine2,
+    opacity: f64,
 }
 
-/// Single owner of cached backdrops, next-slide background prefetch, z-order bands, and settled
-/// live-frame outputs. Lives inside one `Player`, so a new file always starts with an empty cache.
+/// Owner of the current slide's kept pictures and of the next slide's, drawn in the background.
+/// Lives inside one `Player`, so a new file always starts with an empty cache.
 #[derive(Default)]
 pub struct SlideCache {
     last_size: Option<(u32, u32)>,
-    backdrop: Option<CachedBackdrop>,
-    prefetch: Option<PendingBackdrop>,
-    bands: Option<CachedBands>,
-    live_output: Option<CachedLiveOutput>,
+    current: Option<Current>,
+    prefetch: Option<(SlideKey, Receiver<Prepared>)>,
+    /// Shape pictures drawn so far, the background preparation not counted.
+    pub(crate) drawn: usize,
 }
 
 impl SlideCache {
     pub fn clear_current(&mut self) {
-        self.backdrop = None;
-        self.bands = None;
-        self.live_output = None;
+        self.current = None;
         self.prefetch = None;
     }
 
-    pub fn on_slide_change(
-        &mut self,
-        pres: &Arc<Presentation>,
-        slide: usize,
-        next_slide: Option<usize>,
-    ) {
-        // Drop composites from the previous slide immediately so an old slide can never show.
-        self.bands = None;
-        self.live_output = None;
-        if let Some((w, h)) = self.last_size {
-            let cur_key = BackdropKey { slide, width: w, height: h };
-            if self.backdrop.as_ref().is_none_or(|b| b.key != cur_key) {
-                if self.prefetch.as_ref().is_some_and(|p| p.key == cur_key) {
-                    if let Ok(img) = self.prefetch.as_ref().unwrap().rx.try_recv() {
-                        self.prefetch = None;
-                        self.backdrop = Some(CachedBackdrop { key: cur_key, image: img });
-                    } else {
-                        // Prefetch for this slide is still in flight: keep it so backdrop_for()
-                        // receives it instead of discarding it and rendering twice.
-                        self.backdrop = None;
-                        return;
-                    }
-                } else {
-                    self.backdrop = None;
-                    self.prefetch = None;
-                }
-            }
-            if let Some(next) = next_slide {
-                self.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
-            }
+    pub fn on_slide_change(&mut self, slide: usize) {
+        // An old slide can never show.
+        if self.current.as_ref().is_some_and(|c| c.key.slide != slide) {
+            self.current = None;
         }
     }
 
-    fn backdrop_for(&mut self, pres: &Arc<Presentation>, key: BackdropKey) -> &Image {
+    fn current_for(&mut self, pres: &Arc<Presentation>, key: SlideKey) -> &mut Current {
         self.last_size = Some((key.width, key.height));
-        if self.backdrop.as_ref().is_some_and(|b| b.key == key) {
-            return &self.backdrop.as_ref().unwrap().image;
+        if self.current.as_ref().is_none_or(|c| c.key != key) {
+            let pending = self.prefetch.take_if(|p| p.0 == key);
+            let prepared = pending.and_then(|p| p.1.recv().ok()).unwrap_or_else(|| Prepared {
+                backdrop: render_backdrop(pres, key),
+                layers: Layers::default(),
+            });
+            self.current = Some(Current {
+                key,
+                backdrop: prepared.backdrop,
+                layers: prepared.layers,
+                decor: HashMap::new(),
+                last: None,
+                held: Vec::new(),
+            });
         }
-        self.bands = None;
-        self.live_output = None;
-        let image = if self.prefetch.as_ref().is_some_and(|p| p.key == key) {
-            let pending = self.prefetch.take().unwrap();
-            pending.rx.recv().unwrap_or_else(|_| render_backdrop(pres, key))
-        } else {
-            render_backdrop(pres, key)
-        };
-        self.backdrop = Some(CachedBackdrop { key, image });
-        &self.backdrop.as_ref().unwrap().image
+        self.current.as_mut().expect("set above")
     }
 
-    fn ensure_prefetch(&mut self, pres: &Arc<Presentation>, key: BackdropKey) {
-        if self.backdrop.as_ref().is_some_and(|b| b.key == key) {
-            return;
-        }
-        if self.prefetch.as_ref().is_some_and(|p| p.key == key) {
+    /// Draws the next slide's backdrop and shapes in the background, so its first picture only
+    /// has to put them together. `live` are its video and 3D shapes.
+    fn ensure_prefetch(&mut self, pres: &Arc<Presentation>, slide: usize, live: HashSet<ShapeId>) {
+        let Some((width, height)) = self.last_size else { return };
+        let key = SlideKey { slide, width, height };
+        if self.current.as_ref().is_some_and(|c| c.key == key) || self.prefetch.as_ref().is_some_and(|p| p.0 == key) {
             return;
         }
         let (tx, rx) = mpsc::sync_channel(1);
         let pres = Arc::clone(pres);
         let spawned = std::thread::Builder::new()
-            .name("ppt-player-backdrop".into())
+            .name("ppt-player-prepare".into())
             .spawn(move || {
-                let img = render_backdrop(&pres, key);
-                let _ = tx.send(img);
+                let backdrop = render_backdrop(&pres, key);
+                let canvas = Canvas::new(&pres, key.slide, width, height);
+                let mut layers = Layers::default();
+                for part in layers::plan(&pres, key.slide, &live) {
+                    if let Part::Shapes { keep, .. } = part {
+                        layers.get(&canvas, &keep, String::new(), &|_| ShapeState::default(), &mut 0);
+                    }
+                }
+                let _ = tx.send(Prepared { backdrop, layers });
             });
         if spawned.is_ok() {
-            self.prefetch = Some(PendingBackdrop { key, rx });
+            self.prefetch = Some((key, rx));
         }
     }
 }
@@ -280,6 +272,9 @@ pub fn render_current(
     let state_fn = |id: ShapeId| -> ShapeState {
         let base = timeline.state_ordered(id, None, show.step, t_anim, &plays, &stamps);
         let mut st = ShapeState::from(base);
+        // Motion goes in whole pixels, so a kept picture moved there equals a drawn one.
+        st.offset.x = (st.offset.x * scale).round() / scale;
+        st.offset.y = (st.offset.y * scale).round() / scale;
         let para_ids = timeline.paragraph_targets(id);
         if !para_ids.is_empty() {
             st.paras = para_ids
@@ -316,97 +311,18 @@ pub fn render_current(
         );
     }
 
-    let bkey = BackdropKey { slide: show.slide, width: w, height: h };
-    let has_2d = has_any_2d_animation(pres, show.slide);
-    let moving_2d = has_2d && has_moving_2d_animation(pres, show, timeline, t_anim);
-    let live_ids: Vec<u32> = active_live.iter().map(|v| v.id.0).collect();
-    let ckey = CompositeKey {
-        backdrop: bkey,
-        step: if has_2d { show.step } else { 0 },
-        playing: if has_2d { show.playing } else { false },
-        anim_t_bits: moving_2d.then(|| t_anim.to_bits()),
-        trigger_sig: if has_2d {
-            plays.iter().map(|p| (p.trigger.0, p.step, p.t.to_bits())).collect()
-        } else {
-            Vec::new()
-        },
-        live_ids,
-    };
-
-    let live_frames: Vec<(u32, LivePixels)> = active_live
-        .iter()
-        .map(|v| (v.id.0, v.pixels.clone()))
-        .collect();
-
+    let key = SlideKey { slide: show.slide, width: w, height: h };
     let image = match cache {
         Some(cache) => {
-            if !live_frames.is_empty()
-                && cache.live_output.as_ref().is_some_and(|v| {
-                    v.key == ckey
-                        && v.frames.len() == live_frames.len()
-                        && v.frames
-                            .iter()
-                            .zip(&live_frames)
-                            .all(|((a_id, a_f), (b_id, b_f))| a_id == b_id && a_f.ptr_eq(b_f))
-                })
-            {
-                let out = cache.live_output.as_ref().unwrap().image.clone();
-                if let Some(next) = next_slide {
-                    cache.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
-                }
-                return FrameImage { width: out.width, height: out.height, image: out };
-            }
-
-            let bands_hit = cache.bands.as_ref().is_some_and(|b| b.key == ckey);
-            if !bands_hit {
-                let backdrop = cache.backdrop_for(pres, bkey).clone();
-                let built = build_bands(
-                    pres,
-                    show.slide,
-                    &backdrop,
-                    &leaf_order,
-                    &active_live,
-                    w,
-                    h,
-                    scale,
-                    ox,
-                    oy,
-                    &state_fn,
-                );
-                if !moving_2d {
-                    cache.bands = Some(CachedBands {
-                        key: ckey.clone(),
-                        bands: built.0,
-                        live_decor: built.1,
-                    });
-                } else {
-                    let out = assemble_bands(&built.0, &built.1, &active_live);
-                    if let Some(next) = next_slide {
-                        cache.ensure_prefetch(
-                            pres,
-                            BackdropKey { slide: next, width: w, height: h },
-                        );
-                    }
-                    return FrameImage { width: out.width, height: out.height, image: out };
-                }
-            }
-
-            let cached = cache.bands.as_ref().unwrap();
-            let out = assemble_bands(&cached.bands, &cached.live_decor, &active_live);
-            if !active_live.is_empty() && !moving_2d {
-                cache.live_output = Some(CachedLiveOutput {
-                    key: ckey,
-                    frames: live_frames,
-                    image: out.clone(),
-                });
-            }
+            let image = draw_kept(cache, pres, key, &state_fn, &leaf_order, &active_live);
             if let Some(next) = next_slide {
-                cache.ensure_prefetch(pres, BackdropKey { slide: next, width: w, height: h });
+                let live = layers::live_ids(pres, next, |id| models.has_model(next, id));
+                cache.ensure_prefetch(pres, next, live);
             }
-            out
+            image
         }
         None => {
-            let backdrop = render_backdrop(pres, bkey);
+            let backdrop = render_backdrop(pres, key);
             let (bands, decor) = build_bands(
                 pres,
                 show.slide,
@@ -425,6 +341,87 @@ pub fn render_current(
     };
 
     FrameImage { width: image.width, height: image.height, image }
+}
+
+/// The picture from kept pictures: only what changed since it was last drawn is drawn again.
+/// Shapes that only move or fade are kept at rest and placed.
+fn draw_kept(
+    cache: &mut SlideCache,
+    pres: &Arc<Presentation>,
+    key: SlideKey,
+    state_fn: &dyn Fn(ShapeId) -> ShapeState,
+    leaf_order: &[ShapeId],
+    live: &[LiveEntry],
+) -> Image {
+    let canvas = Canvas::new(pres, key.slide, key.width, key.height);
+    let live_set: HashSet<ShapeId> = live.iter().map(|v| v.id).collect();
+    let mut drawn = 0;
+    let current = cache.current_for(pres, key);
+
+    let mut steps = Vec::new();
+    let mut next_live = 0;
+    for part in layers::plan(pres, key.slide, &live_set) {
+        match part {
+            Part::Live(id) => {
+                if live.get(next_live).is_some_and(|v| v.id == id) {
+                    steps.push(Step::Live(next_live));
+                    next_live += 1;
+                }
+            }
+            Part::Shapes { keep, ids, unit } => {
+                if let Some(placement) = current.layers.place(&canvas, &keep, &ids, unit, state_fn, &mut drawn) {
+                    steps.push(Step::Shapes(placement));
+                }
+            }
+        }
+    }
+
+    for entry in live {
+        let state = format!("{:?}", state_fn(entry.id));
+        if current.decor.get(&entry.id).is_none_or(|d| d.0 != state) {
+            let Canvas { w, h, scale, ox, oy, slide, .. } = canvas;
+            let mask = entry
+                .needs_mask
+                .then(|| render_shape_mask(pres, slide, entry.id, leaf_order, w, h, scale, ox, oy, state_fn));
+            let border = entry
+                .needs_border
+                .then(|| render_shape_border(pres, slide, entry.id, leaf_order, w, h, scale, ox, oy, state_fn));
+            current.decor.insert(entry.id, (state, LiveDecor { mask, border }));
+        }
+    }
+
+    let recipe = Recipe {
+        steps,
+        live: live
+            .iter()
+            .map(|v| LivePlace { frame: v.pixels.address(), affine: v.screen_affine, opacity: v.opacity })
+            .collect(),
+    };
+    if drawn == 0
+        && let Some((last, image)) = &current.last
+        && *last == recipe
+    {
+        return image.clone();
+    }
+
+    let mut out = current.backdrop.clone();
+    for step in &recipe.steps {
+        match step {
+            Step::Shapes(p) => p.draw(&mut out),
+            Step::Live(i) => {
+                let entry = &live[*i];
+                let decor = current.decor.get(&entry.id).map(|d| &d.1);
+                blit_live_entry(&mut out, entry, decor.and_then(|d| d.mask.as_deref()));
+                if let Some(border) = decor.and_then(|d| d.border.as_ref()) {
+                    composite_over_in_place(&mut out, border);
+                }
+            }
+        }
+    }
+    current.last = Some((recipe, out.clone()));
+    current.held = live.iter().map(|v| v.pixels.clone()).collect();
+    cache.drawn += drawn;
+    out
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -706,7 +703,7 @@ fn mutate_shape_by_id(shapes: &mut [Shape], target: ShapeId, f: &mut dyn FnMut(&
     }
 }
 
-fn fit_transform(pres: &Presentation, w: u32, h: u32) -> (f64, f64, f64) {
+pub(crate) fn fit_transform(pres: &Presentation, w: u32, h: u32) -> (f64, f64, f64) {
     let sw = pres.slide_size.width.max(1.0);
     let sh = pres.slide_size.height.max(1.0);
     let scale = (w as f64 / sw).min(h as f64 / sh);
@@ -734,7 +731,7 @@ pub(crate) fn render_threads() -> u16 {
         .unwrap_or(0)
 }
 
-fn render_backdrop(pres: &Presentation, key: BackdropKey) -> Image {
+fn render_backdrop(pres: &Presentation, key: SlideKey) -> Image {
     let (scale, ox, oy) = fit_transform(pres, key.width, key.height);
     let opts = RenderOpts {
         scale,
@@ -748,7 +745,7 @@ fn render_backdrop(pres: &Presentation, key: BackdropKey) -> Image {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_content(
+pub(crate) fn render_content(
     pres: &Presentation,
     slide: usize,
     w: u32,
@@ -772,36 +769,6 @@ fn render_content(
     deckcraft_render::render_slide_part(pres, slide, SlidePart::Content, &opts)
 }
 
-fn has_any_2d_animation(pres: &Presentation, slide_idx: usize) -> bool {
-    pres.slides
-        .get(slide_idx)
-        .is_some_and(|s| s.animations.iter().any(|a| a.class != AnimClass::Media))
-}
-
-fn has_moving_2d_animation(
-    pres: &Presentation,
-    show: &ShowState,
-    timeline: &Timeline,
-    t_anim: f64,
-) -> bool {
-    if show.trigger_playing() {
-        return true;
-    }
-    if !show.playing {
-        return false;
-    }
-    let Some(slide) = pres.slides.get(show.slide) else {
-        return false;
-    };
-    timeline.effects().into_iter().any(|e| {
-        e.sequence == deckcraft_anim::Sequence::Main
-            && e.step == show.step
-            && e.class != AnimClass::Media
-            && slide.animations.get(e.anim).is_some()
-            && (e.until_next_click || t_anim < e.start + e.span + 1e-6)
-    })
-}
-
 /// Premultiplied RGBA8 SrcOver: `content` (transparent where empty) over opaque `backdrop`.
 fn composite_over(backdrop: &Image, content: &Image) -> Image {
     let mut out = backdrop.clone();
@@ -809,7 +776,7 @@ fn composite_over(backdrop: &Image, content: &Image) -> Image {
     out
 }
 
-fn composite_over_in_place(dst_img: &mut Image, top: &Image) {
+pub(crate) fn composite_over_in_place(dst_img: &mut Image, top: &Image) {
     for (dst, src) in dst_img
         .pixels
         .chunks_exact_mut(4)
@@ -832,7 +799,7 @@ fn composite_over_in_place(dst_img: &mut Image, top: &Image) {
 }
 
 #[inline]
-fn div_255(x: u16) -> u8 {
+pub(crate) fn div_255(x: u16) -> u8 {
     ((x + 128 + ((x + 128) >> 8)) >> 8) as u8
 }
 
