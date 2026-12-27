@@ -49,4 +49,25 @@ describe('the short test judges the output by the slide the app names', () => {
     const [line] = follows([key(0, 0, 0, slide(1)), key(1, 1, 0, slide(7))], slides)
     expect(line).toMatch(/^01-next \(slide 2, click 0\): not that slide's picture/)
   })
+
+  // The Program monitor: smaller than the 480 pictures are compared at, with the app's ring on it.
+  it('judges a small picture with a ring around it', () => {
+    const shot = (row) => {
+      const [width, height] = [400, 225]
+      const data = new Uint8Array(width * height * 4).fill(255)
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const ring = x < 2 || y < 2 || x >= width - 2 || y >= height - 2
+          const full = (y * 540) / height
+          const ink = full >= row * 40 && full < row * 40 + 12 && (x * 960) / width < 200
+          if (ring || ink) data.set([ring ? 240 : 0, ring ? 100 : 0, 0], (y * width + x) * 4)
+        }
+      }
+      return { width, height, data }
+    }
+    const facts = [key(0, 1, 0, shot(5)), key(1, 2, 0, shot(7))]
+    expect(follows(facts, slides, 0.02)).toEqual([])
+    const [line] = follows([key(0, 2, 0, shot(5))], slides, 0.02)
+    expect(line).toMatch(/not that slide's picture/)
+  })
 })

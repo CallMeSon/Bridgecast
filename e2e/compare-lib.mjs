@@ -87,8 +87,11 @@ export const fakeEnv = (data) => ({
   ELECTRON_RENDERER_URL: ''
 })
 
-/** Puts the HDMI output on a simulated 1920x1080 second display beside the real one. */
-export async function showOnOutput(app, win) {
+/**
+ * Puts the HDMI output on a simulated 1920x1080 second display, beside the real one, or with its
+ * corner at `at`: a native slide show goes where the output's display is.
+ */
+export async function showOnOutput(app, win, at) {
   const output = 515151
   const { id, bounds } = (await app.getDisplays()).primaryDisplay
   const { x, y, width, height } = bounds
@@ -100,7 +103,7 @@ export async function showOnOutput(app, win) {
       width: 1920,
       height: 1080,
       primary: false,
-      bounds: { x: x + width, y, width: 1920, height: 1080 }
+      bounds: { x: at?.x ?? x + width, y: at?.y ?? y, width: 1920, height: 1080 }
     }
   ])
   // Passed in: the page cannot see this file's names.

@@ -28,6 +28,12 @@ public static class Probe {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int max);
+  [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] static extern int GetWindowLong(IntPtr window, int index);
+  [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point point);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point point, int flags);
+  [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr window, int flags);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
   public static void Init() { SetProcessDpiAwarenessContext(new IntPtr(-4)); } // per monitor v2: real pixels
@@ -71,6 +77,34 @@ public static class Probe {
     return done;
   }
 
+  // Is PowerPoint's show window (the frameless tool window of a window-mode show) hidden behind
+  // others at every point of it that is on a monitor?
+  public static Dictionary<string, object> Covered() {
+    var show = IntPtr.Zero;
+    EnumWindows((w, d) => {
+      var name = new StringBuilder(64); GetClassName(w, name, 64);
+      if (IsWindowVisible(w) && name.ToString() == "PPTFrameClass" && (GetWindowLong(w, -20) & 0x80) != 0) show = w;
+      return true;
+    }, IntPtr.Zero);
+    int points = 0, covered = 0;
+    var by = new List<string>();
+    Rect r;
+    if (show != IntPtr.Zero && GetWindowRect(show, out r)) {
+      for (int i = 0; i < 9; i++) for (int j = 0; j < 9; j++) {
+        var p = new Point { X = r.L + 2 + (r.R - r.L - 5) * i / 8, Y = r.T + 2 + (r.B - r.T - 5) * j / 8 };
+        if (MonitorFromPoint(p, 0) == IntPtr.Zero) continue;
+        points++;
+        var top = GetAncestor(WindowFromPoint(p), 2);
+        if (top == show) continue;
+        covered++;
+        var title = new StringBuilder(200); GetWindowText(top, title, 200);
+        var label = title.Length > 0 ? title.ToString() : "a window with no title";
+        if (!by.Contains(label)) by.Add(label);
+      }
+    }
+    return new Dictionary<string, object> { {"found", show != IntPtr.Zero}, {"points", points}, {"covered", covered}, {"by", by} };
+  }
+
   public static void Shot(int x, int y, int w, int h, string file) {
     using (var picture = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
       using (var g = Graphics.FromImage(picture)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h));
@@ -112,6 +146,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     $value = switch ($c.cmd) {
       'monitors' { , [Probe]::Monitors() }
       'windows' { , [Probe]::Windows() }
+      'covered' { [Probe]::Covered() }
       'maximize' { [Probe]::Maximize($c.title) }
       'shot' { [Probe]::Shot($c.x, $c.y, $c.w, $c.h, $c.file); $true }
       'endPowerPoint' { , (Stop-TestPowerPoint ([datetime]::Parse($c.since).ToUniversalTime())) }

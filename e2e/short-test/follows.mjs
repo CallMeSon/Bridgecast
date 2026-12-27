@@ -8,20 +8,32 @@ import { pathToFileURL } from 'node:url'
 import { decodePng } from '../driver/png.mjs'
 import { diffImages } from '../compare-lib.mjs'
 
-/** Averaged down, so that two renderings of the same text come out the same. */
-function small(image, width = 480, height = 270) {
-  const sum = new Float64Array(width * height * 4)
-  const count = new Uint32Array(width * height)
-  for (let y = 0; y < image.height; y++) {
-    for (let x = 0; x < image.width; x++) {
-      const to =
-        Math.floor((y * height) / image.height) * width + Math.floor((x * width) / image.width)
-      const from = (y * image.width + x) * 4
-      for (let c = 0; c < 4; c++) sum[to * 4 + c] += image.data[from + c]
-      count[to]++
+/**
+ * Every picture at one size, averaged, so that two renderings of the same text come out the same.
+ * `edge`: the share of each side left out, where the app draws its own ring over the picture.
+ */
+function small(image, edge, width = 480, height = 270) {
+  const data = new Uint8Array(width * height * 4)
+  // The source pixels of each cell, at least one: a picture may be smaller than the cells.
+  const span = (i, cells, size) => {
+    const from = Math.floor((i * size) / cells)
+    return [from, Math.max(from + 1, Math.floor(((i + 1) * size) / cells))]
+  }
+  for (let ty = Math.round(height * edge); ty < height - Math.round(height * edge); ty++) {
+    const [y0, y1] = span(ty, height, image.height)
+    for (let tx = Math.round(width * edge); tx < width - Math.round(width * edge); tx++) {
+      const [x0, x1] = span(tx, width, image.width)
+      const sum = [0, 0, 0, 0]
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          for (let c = 0; c < 4; c++) sum[c] += image.data[(y * image.width + x) * 4 + c]
+        }
+      }
+      const n = (y1 - y0) * (x1 - x0)
+      for (let c = 0; c < 4; c++) data[(ty * width + tx) * 4 + c] = sum[c] / n
     }
   }
-  return { width, height, data: Uint8Array.from(sum, (v, i) => v / count[i >> 2]) }
+  return { width, height, data }
 }
 
 /** The share of the picture that differs. */
@@ -34,8 +46,8 @@ const SAME = 0.05
  * `facts`: per key { step, key, at: 'slide n, click m', index, moving, image }.
  * `slides`: the deck's own { image, clicks, hidden }.
  */
-export function follows(facts, slides) {
-  const pages = slides.map((s) => ({ ...s, image: small(s.image) }))
+export function follows(facts, slides, edge = 0) {
+  const pages = slides.map((s) => ({ ...s, image: small(s.image, edge) }))
   const wrong = []
   let before = null
   for (const f of facts) {
@@ -46,7 +58,7 @@ export function follows(facts, slides) {
       wrong.push(`${label}: no slide named`)
       continue
     }
-    const picture = small(f.image)
+    const picture = small(f.image, edge)
     const keyed = before && (before.index !== f.index || before.click !== click)
     const looksNew =
       keyed && (before.index === f.index || differ(pages[before.index].image, own.image) > 0)

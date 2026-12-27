@@ -22,7 +22,7 @@ import {
   strayApps,
   table
 } from '../compare-lib.mjs'
-import { carried, changedFiles, hashes } from '../compare-move.mjs'
+import { carried, changedFiles, hashes, removeWhenFree } from '../compare-move.mjs'
 import { deckSlides, follows } from './follows.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -61,7 +61,7 @@ const extra = []
 let onScreenMinutes = 0
 function report(point, app, what, ok, note = '') {
   results.push({ point, app, what, ok, note })
-  const word = ok === null ? 'NOT TESTED' : ok ? 'pass' : 'FAIL'
+  const word = ok === null ? 'NOT TESTED' : ok === 'control' ? 'control' : ok ? 'pass' : 'FAIL'
   console.log(`${word} - [${point}] ${NAMES[app]}: ${what}${note ? ` (${note})` : ''}`)
   writeResult()
 }
@@ -70,7 +70,7 @@ function writeResult() {
     r.point,
     NAMES[r.app],
     r.what,
-    r.ok === null ? 'not tested' : r.ok ? 'pass' : '**FAIL**',
+    r.ok === null ? 'not tested' : r.ok === 'control' ? 'control' : r.ok ? 'pass' : '**FAIL**',
     r.note.replaceAll('|', '/')
   ])
   const failed = results.filter((r) => r.ok === false).length
@@ -901,7 +901,10 @@ async function powerpointOn(backend, app, win, { data, log }) {
     }
   }
   await patchAudio(win, { masterVolume: 15, muted: false })
-  await showOnOutput(app, win)
+  // PowerPoint's window follows the output's display: a real one, as an operator has it. Outside
+  // every display it stops painting (27 December), so with one display it covers this screen.
+  const { primary, primaryDisplay, all } = await app.getDisplays()
+  await showOnOutput(app, win, all.find((d) => d.id !== primary)?.bounds ?? primaryDisplay.bounds)
   const facts = Object.assign([], { followed: {} })
   for (const { n, deck } of imported) {
     const name = dry ? 'PDF' : n === 0 ? "the owner's deck" : 'the deck with animations'
@@ -1169,7 +1172,7 @@ async function move() {
   } finally {
     // Copies of real data do not stay behind.
     for (const dir of [old, path.dirname(target)]) {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+      if (!(await removeWhenFree(dir))) extra.push(`Clean-up: delete the folder ${dir} yourself.`)
     }
   }
 }
@@ -1207,17 +1210,18 @@ const PLACES = [
     smaller: true
   },
   { id: 'C', what: 'no output: under your own window' },
-  { id: 'D', what: 'outside every display, as the first test had it', outside: true }
+  { id: 'D', what: 'outside every display, as the first two runs had it', outside: true }
 ]
 
 async function windowsWhereTheyAre(monitors) {
+  const main = monitors.find((m) => m.primary)
   const second = monitors.find((m) => !m.primary)
   for (const backend of APPS) {
     const data = dataDir(`where-${backend}`)
     const env = dry ? { PPT_ENGINE_FAKE: '1' } : { PPT_ENGINE_REAL: '1' }
     try {
       await withApp(backend, { data, quiet: false, env }, (app, win) =>
-        whereOn(backend, app, win, { data, second })
+        whereOn(backend, app, win, { data, main, second })
       )
     } catch (e) {
       report(7, backend, 'the window part finished', false, oneLine(e))
@@ -1225,9 +1229,13 @@ async function windowsWhereTheyAre(monitors) {
   }
 }
 
-async function whereOn(backend, app, win, { data, second }) {
+/** The monitor's picture has the app's own ring around it: that share of each side is not judged. */
+const RING = 0.02
+
+async function whereOn(backend, app, win, { data, main, second }) {
   const { list } = await newEventWith(win, [])
-  const deck = await importInto(win, list, dry ? MEDIA.pdf : MEDIA.deck)
+  // The test PDF's pages differ by one digit, too little to tell apart at the monitor's size.
+  const deck = await importInto(win, list, dry ? fixture('blocks.pdf') : MEDIA.deck)
   const slides = deckSlides(path.join(data, 'decks', deck.id))
   const shape = [slides[0].image.width, slides[0].image.height]
   await probe.ask('maximize', { title: OPERATOR })
@@ -1265,8 +1273,9 @@ async function whereOn(backend, app, win, { data, second }) {
       continue
     }
     await dispatch(win, { type: 'offAir' })
+    // C: PowerPoint's window as large as this screen, so the operator window can cover all of it.
     const canvas = !place.display
-      ? { width: 1920, height: 1080 }
+      ? { width: main.w, height: main.h }
       : place.smaller
         ? { width: Math.round(second.w / 3) * 2, height: Math.round(second.h / 3) * 2 }
         : { width: second.w, height: second.h }
@@ -1314,6 +1323,8 @@ async function whereOn(backend, app, win, { data, second }) {
         `!!document.querySelector('[data-source="desktop"]:not([data-poster])')`
       ))
 
+    // Dry runs have no PowerPoint window to find; the call still runs.
+    const cover = place.id === 'C' ? await probe.ask('covered') : null
     const facts = []
     const seen = []
     let video = null
@@ -1348,11 +1359,42 @@ async function whereOn(backend, app, win, { data, second }) {
       facts.push({ ...fact, image })
       if (place.display) seen.push({ ...fact, image: await audience() })
     }
-    const wrong = follows(facts, slides)
+    if (cover) {
+      const all = cover.found && cover.points > 0 && cover.covered === cover.points
+      report(
+        7,
+        backend,
+        `${name}: it was completely covered`,
+        dry ? null : all,
+        cover.found
+          ? `covered at ${cover.covered} of ${cover.points} points, by ${[cover.by].flat().join(', ')}`
+          : 'no PowerPoint window found'
+      )
+    }
+    const wrong = follows(facts, slides, RING)
     const note = wrong.length
       ? `${wrong.length} of ${facts.length} keys wrong, first ${wrong[0]}`
       : ''
     const what = `${name}: the app's picture follows every key`
+    if (dry) {
+      // The same pictures held against the next slide have to be refused, or a pass says nothing.
+      const next = facts.map((f) => ({ ...f, index: (f.index + 1) % slides.length }))
+      const refused = follows(next, slides, RING).length
+      report(
+        7,
+        backend,
+        `${name}: the same pictures are refused for the next slide`,
+        refused === facts.length,
+        `${refused} of ${facts.length} keys refused`
+      )
+    }
+    if (place.outside) {
+      // The control: expected to stand still. It says why, and nothing about the app's quality.
+      const stood = wrong.length ? `the picture did not follow: ${note}` : 'the picture followed'
+      const moved = video === null ? '' : `; the video changed ${video} of 8 pictures`
+      report(7, backend, what, 'control', `${stood}${moved}`)
+      continue
+    }
     if (dry) report(7, backend, what, !wrong.length, note)
     else report(7, backend, what, live && !wrong.length, live ? note : `no live picture; ${note}`)
     if (place.display && !dry) {
@@ -1395,10 +1437,11 @@ async function main() {
       [2, 'slide speed', 6, speed],
       [6, 'moving the old data', 3, move],
       // Only when asked for: it takes the screen over, to find where PowerPoint's picture stops.
+      // Two places with one display (C and D), four with two.
       [
         7,
         "PowerPoint's picture, windows where you have them",
-        6,
+        monitors.length > 1 ? 6 : 3,
         () => windowsWhereTheyAre(monitors)
       ]
     ]
@@ -1409,6 +1452,9 @@ async function main() {
         continue
       }
       console.log(`\n=== point ${point}: ${what} (about ${estimate} minutes) ===`)
+      // These put windows, or PowerPoint's own show, on this screen.
+      const takesScreen = (point === 3 && normalStart) || point === 7 || (point === 1 && !dry)
+      if (takesScreen) console.log('\n>>> Windows come up on your screen now: do not type. <<<\n')
       const from = Date.now()
       try {
         await run()
@@ -1416,9 +1462,9 @@ async function main() {
         report(point, 'both', `${what} finished`, false, String(e.message ?? e).split('\n')[0])
       }
       const took = (Date.now() - from) / 60_000
-      if ((point === 3 && normalStart) || point === 7) onScreenMinutes = took
+      if (takesScreen) onScreenMinutes += took
       extra.push(`Point ${point} took ${took.toFixed(1)} minutes.`)
-      if ((point === 3 && normalStart) || point === 7) {
+      if (takesScreen) {
         console.log('\n>>> The part with windows on screen is over: you may type again. <<<\n')
       }
       writeResult()
