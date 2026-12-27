@@ -1003,26 +1003,38 @@ async function speed() {
   extra.push(fs.readFileSync(path.join(dir, 'latency.md'), 'utf8').replace(/^# /, '## '))
   const times = JSON.parse(fs.readFileSync(all, 'utf8'))
   report(2, 'both', 'slide times measured in both apps', run.status === 0)
-  // A time is only as fine as the gap between two reads of the picture.
-  const median = (list) => {
+  const median = (list, key) => {
     const v = list
-      .map((x) => x.picture)
+      .map((x) => x[key])
       .filter((n) => n !== null)
       .sort((a, b) => a - b)
     return v.length ? v[Math.floor(v.length / 2)] : null
   }
   const slower = []
+  const unseen = []
   for (const { name, list } of times.electron ?? []) {
-    const normal = median(list)
-    const rust = median(times.tauri?.find((c) => c.name === name)?.list ?? [])
+    const rustList = times.tauri?.find((c) => c.name === name)?.list ?? []
+    const normal = median(list, 'right')
+    const rust = median(rustList, 'right')
+    if ([normal, rust, median(list, 'sharp'), median(rustList, 'sharp')].includes(null)) {
+      unseen.push(name)
+    }
     if (normal === null || rust === null) continue
-    const gap = Math.max(100, 2 * (times.tauri.find((c) => c.name === name).list[0].sample ?? 0))
-    if (rust > normal * 1.5 && rust - normal > gap) slower.push(`${name}: ${normal} to ${rust} ms`)
+    if (rust > normal * 1.5 && rust - normal > 100) slower.push(`${name}: ${normal} to ${rust} ms`)
   }
+  report(
+    2,
+    'both',
+    'every case shows the right slide and then the sharp one',
+    !!times.electron?.length && !unseen.length,
+    unseen.join('; ')
+  )
+  // The sharp picture is timed too (the table below) but not judged: the Rust app starts to draw a
+  // PDF page later on purpose (FEATURES.md AC-026.5).
   onThisPc(
     2,
     'both',
-    'the Rust app is not clearly slower (over 1.5 times, 100 ms and two reads)',
+    'the Rust app is not clearly slower to the right slide (over 1.5 times and 100 ms)',
     !slower.length,
     slower.join('; ')
   )

@@ -240,7 +240,6 @@ export async function launchTauriDriver(options = {}) {
     }
   }
   const targetIds = new WeakMap()
-  const smallShots = new WeakMap()
   async function targetIdOf(ctx, page) {
     if (targetIds.has(page)) return targetIds.get(page)
     try {
@@ -508,19 +507,6 @@ export async function launchTauriDriver(options = {}) {
       return page.evaluate((code) => (0, eval)(code), jsSource)
     },
 
-    async captureSmallPng(title, width, height, scale) {
-      const page = await findPage(title)
-      if (!page) return null
-      let cdp = smallShots.get(page)
-      if (!cdp) smallShots.set(page, (cdp = await page.context().newCDPSession(page)))
-      const { data } = await cdp.send('Page.captureScreenshot', {
-        format: 'png',
-        optimizeForSpeed: true,
-        clip: { x: 0, y: 0, width, height, scale }
-      })
-      return Buffer.from(data, 'base64')
-    },
-
     async captureWindowPng(title) {
       const page = await findPage(title)
       if (!page) return null
@@ -547,10 +533,7 @@ export async function launchTauriDriver(options = {}) {
     },
 
     async sampleWindowPixels(title, points, refW, refH, opts = {}) {
-      // `scale` below 1: a small picture of the whole window, encoded fast, for timing runs.
-      const png = opts.scale
-        ? await this.captureSmallPng(title, refW, refH, opts.scale)
-        : await this.captureWindowPng(title)
+      const png = await this.captureWindowPng(title)
       if (!png) return null
       const sampled = samplePngBuffer(png, points, refW, refH)
       if (!sampled) return null
