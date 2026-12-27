@@ -26,4 +26,5 @@ jobs:
       # The Electron binary is fetched on first use, not by npm ci.
       - run: node node_modules/electron/install.js
       - run: dotnet build e2e/mirror-probe/MirrorProbe.csproj -c Release -o "${{ runner.temp }}/probe"
-      - run: npx electron e2e/mirror-probe/probe.mjs "${{ runner.temp }}/probe/MirrorProbe.exe"
+      - timeout-minutes: 8
+        run: npx electron e2e/mirror-probe/probe.mjs "${{ runner.temp }}/probe/MirrorProbe.exe"

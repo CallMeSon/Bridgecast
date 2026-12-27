@@ -19,6 +19,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 // Chromium stops painting windows it sees as hidden: that is its own rule, not the one measured.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 app.on('window-all-closed', () => {})
+// A probe that hangs tells nothing: end it, whatever it was waiting for.
+setTimeout(() => app.exit(2), 5 * 60_000)
+process.on('unhandledRejection', (e) => {
+  console.log('probe failed:', e?.message ?? String(e))
+  app.exit(1)
+})
 
 /** The helper program as a child: `next()` is its next JSON line, `say` writes one to it. */
 function run(args, env) {
@@ -113,7 +119,7 @@ app.whenReady().then(async () => {
     ['behind another window', [40, 40], true],
     ['outside all displays', [right + 200, 40], false]
   ]
-  async function measure(kind, source, mode, place, covered, still = false) {
+  async function measure(kind, source, mode, place, covered, { still = false, from = null } = {}) {
     const [x, y] = await source.move(...place[1])
     let cover = null
     if (covered) {
@@ -129,37 +135,52 @@ app.whenReady().then(async () => {
       })
       cover.showInactive()
     }
-    // The mirror is parked left of every display, where the helper puts it.
-    const mirror = run(['mirror', source.hwnd, left - W - 200, 40, W, H], {
-      PPT_BRIDGE_FORCE_WGC: mode === 'WGC' ? '1' : ''
-    })
-    const { hwnd } = await mirror.next()
+    // The mirror is parked left of every display, where the helper puts it. `from` is the control
+    // that says what this PC can capture at all: the mirror on screen, or no mirror.
+    const mirror =
+      from === 'the window itself'
+        ? null
+        : run(['mirror', source.hwnd, from ? 40 : left - W - 200, from ? 400 : 40, W, H], {
+            PPT_BRIDGE_FORCE_WGC: mode === 'WGC' ? '1' : ''
+          })
+    const { hwnd } = mirror ? await mirror.next() : source
     await sleep(500)
     const found = (await desktopCapturer.getSources({ types: ['window'] })).find((s) =>
       s.id.startsWith(`window:${hwnd}:`)
     )
     let seen = null
     let painted = null
+    let failed = 'no capture source'
     if (found) {
       const before = await source.count()
-      const from = Date.now()
-      seen = await counter.webContents.executeJavaScript(
-        `window.count(${JSON.stringify(found.id)}, ${SECONDS * 1000})`
-      )
-      painted = ((await source.count()) - before) / ((Date.now() - from) / 1000)
+      const since = Date.now()
+      try {
+        seen = await Promise.race([
+          counter.webContents.executeJavaScript(
+            `window.count(${JSON.stringify(found.id)}, ${SECONDS * 1000})`
+          ),
+          sleep(20_000).then(() => Promise.reject(new Error('no answer in 20 s')))
+        ])
+      } catch (e) {
+        failed = `capture failed: ${String(e?.message ?? e).slice(0, 80)}`
+      }
+      painted = ((await source.count()) - before) / ((Date.now() - since) / 1000)
     }
-    await mirror.end()
+    await mirror?.end()
     cover?.destroy()
+    const said = mirror?.log.join(' ') ?? ''
     const row = {
       kind,
       mode,
-      place: still ? `${place[0]}, not changing (control)` : place[0],
+      place: [place[0], still && 'not changing', from && `control: ${from}`]
+        .filter(Boolean)
+        .join(', '),
       at: `${x},${y}`,
       painted: painted === null ? '-' : painted.toFixed(1),
-      pictures: seen ? (seen.changes / SECONDS).toFixed(1) : 'no capture source',
+      pictures: seen ? (seen.changes / SECONDS).toFixed(1) : failed,
       light: seen?.light ?? '-',
       size: seen?.size ?? '-',
-      said: mirror.log.join(' ').match(/mirror: \w+/)?.[0] ?? mirror.log.join(' ').slice(0, 200)
+      said: said.match(/mirror: \w+/)?.[0] ?? said.slice(0, 200)
     }
     rows.push(row)
     console.log(JSON.stringify(row))
@@ -170,12 +191,15 @@ app.whenReady().then(async () => {
     ['GPU (Chromium)', chromiumSource]
   ]) {
     const source = await open(40, 40)
+    for (const from of ['the window itself', 'the mirror on screen']) {
+      await measure(kind, source, 'DWM', places[0], false, { from })
+    }
     for (const mode of ['DWM', 'WGC']) {
       for (const place of places) await measure(kind, source, mode, place, place[2])
     }
     if (source.still) {
       await source.still()
-      await measure(kind, source, 'DWM', places[0], false, true)
+      await measure(kind, source, 'DWM', places[0], false, { still: true })
     }
     await source.close()
   }
@@ -191,5 +215,5 @@ app.whenReady().then(async () => {
   console.log(`\n${table}`)
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, table)
   // A runner where even the window on screen gives nothing has measured nothing.
-  app.exit(rows.some((r) => r.place === 'on screen' && Number(r.pictures) > 0) ? 0 : 1)
+  app.exit(rows.some((r) => r.place.startsWith('on screen') && Number(r.pictures) > 0) ? 0 : 1)
 })
