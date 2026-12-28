@@ -67,19 +67,20 @@ function chunk(type, data) {
   b.writeUInt32BE((c ^ 0xffffffff) >>> 0, 8 + data.length)
   return b
 }
-/** 1920x1080, a colour ramp with a little noise: 8.3 MB once decoded, a few MB as a file, as a photo. */
+/**
+ * 1920x1080, 24 pixel tiles of many colours: 8.3 MB once decoded. No fine noise: a snapshot of such a
+ * page takes the helper more than a second, and the app then restarts the helper as hung.
+ */
 function picture(seed) {
   const [w, h] = [1920, 1080]
   const raw = Buffer.alloc(h * (1 + w * 3))
-  let r = seed * 7919 + 1
   for (let y = 0, i = 0; y < h; y++) {
     raw[i++] = 0
     for (let x = 0; x < w; x++) {
-      r = (Math.imul(r, 1103515245) + 12345) >>> 0
-      const n = (r >>> 16) & 15
-      raw[i++] = ((x >> 3) + n) & 255
-      raw[i++] = ((y >> 2) + n) & 255
-      raw[i++] = (seed * 10 + n) & 255
+      const tile = Math.imul(((x / 24) | 0) * 80 + ((y / 24) | 0) + seed * 9973, 2654435761) >>> 0
+      raw[i++] = tile >>> 24
+      raw[i++] = (tile >>> 16) & 255
+      raw[i++] = (tile >>> 8) & 255
     }
   }
   const head = Buffer.alloc(13)
@@ -193,10 +194,18 @@ async function run(mode, round) {
       const again = await take(hidden)
       await sleep(4000)
       const drawn = await app.evalInWindow(HDMI, 'window.__drawn')
+      fs.writeFileSync(path.join(OUT, `${mode}-${round}-drawn.json`), JSON.stringify(drawn))
       const list = samples()
+      // A helper that started again meanwhile spoils the row: other processes, and HOLD on air.
+      const browsers = new Set(
+        list
+          .filter((s) => s.ev === 'sample' && s.t > left)
+          .flatMap((s) => s.processes.filter((x) => x.kind === 'Browser').map((x) => x.pid))
+      )
+      if (browsers.size !== 1) throw new Error(`the helper started again (${browsers.size} browsers)`)
       const at = near(list, left + READ_AT)
       const before = near(list, left)
-      const mine = (s) => s.processes.find((x) => x.sources.includes(URLS[hidden]))
+      const mine = (s) => s.processes.find((x) => x.decks.includes(decks[hidden].id))
       const m = mine(at)
       const id = hidden === 'pictures' ? 1 : 0
       const seen = drawn.filter((d) => d.id === id && d.at >= again)
@@ -235,7 +244,7 @@ async function run(mode, round) {
     await sleep(500)
     await ready('pictures')
     await sleep(READ_AT)
-    const last = samples().filter((s) => s.ev === 'sample').at(-1).processes.find((x) => x.sources.includes(URLS.pictures))
+    const last = samples().filter((s) => s.ev === 'sample').at(-1).processes.find((x) => x.decks.includes(decks.pictures.id))
     rows.push({ mode, round, page: 'pictures reloaded', private: last.private / MB, ws: last.ws / MB, privateWs: last.privateWs / MB })
     console.log(JSON.stringify(rows.at(-1)))
     return rows
