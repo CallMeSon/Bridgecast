@@ -70,10 +70,10 @@ runners. 4K: 2 runs on 2 runners. Within a runner all ways ran one after the oth
   processor use buys almost four times the pictures.
 - **The shared pictures come on top of the memory above**, which counts private memory only: three
   places, 24 MB at 1080p and 95 MB at 4K.
-- Where shared memory loses pictures (second round, three 1080p runs): of about 600 page pictures
-  467 to 561 were captured, none waited for a free place, and all captured ones were drawn. About
-  460 to 478 were then seen in the output. So the loss is before our code and in the browser's
-  drawing on a busy runner, not in the hand-over.
+- Where the 2D canvas loses pictures (second round, three 1080p runs): of about 600 page pictures
+  554 to 592 were captured, none waited for a free place, and all but one of them were drawn on the
+  canvas. 460 to 479 were then seen in the output. So most of the loss is the browser bringing the
+  canvas to the window on a busy runner, not the hand-over.
 - The counting itself also captures the output, which costs a runner pictures, equally for all ways.
 - Processor use is counted in cycles. Windows' usual figure is counted by timer tick and showed
   0.2 to 0.6 % for the mirror runs that really cost 4 to 8 %. Older reports used that figure: do not
