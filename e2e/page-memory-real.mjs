@@ -146,6 +146,9 @@ try {
     for (const page of order) {
       const at = await take(page.id)
       await sleep(SHOWN)
+      // What was measured: a sign-in wall or a playing video.
+      if (round === ROUNDS)
+        fs.writeFileSync(path.join(OUT, `${page.page}-${page.mode}.png`), await app.captureWindowPng(HDMI))
       rows.push({ round, page: page.page, mode: page.mode, id: page.id, left: page.left, at })
       page.left = Date.now()
     }
