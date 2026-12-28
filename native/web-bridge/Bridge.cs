@@ -70,7 +70,11 @@ namespace WebBridge
                 ctx.Post(_ => System.Windows.Forms.Application.ExitThread(), null);
             }) { IsBackground = true, Name = "stdin" };
             reader.Start();
-            Measure.Start(() => new List<CoreWebView2Environment>(envs.Values));
+            Measure.Start(() => new List<CoreWebView2Environment>(envs.Values), (frame) =>
+            {
+                foreach (var kv in pages) if (kv.Value.FrameId == frame) return kv.Key;
+                return null;
+            });
         }
 
         void Ping(int id)

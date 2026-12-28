@@ -13,11 +13,13 @@ namespace WebBridge
     /// <summary>
     /// THROWAWAY (branch measure/page-memory): a JSON line per second about every WebView2 process,
     /// the disk and the captured sound, and one for each level change.
-    /// PAGE_MEMORY=low|today, PAGE_MEMORY_LOG=file.
+    /// PAGE_MEMORY=low|today|pairs, PAGE_MEMORY_LOG=file.
     /// </summary>
     static class Measure
     {
-        public static readonly bool Low = System.Environment.GetEnvironmentVariable("PAGE_MEMORY") == "low";
+        static readonly string Mode = System.Environment.GetEnvironmentVariable("PAGE_MEMORY");
+        /// <summary>`pairs`: the page's address says it, so both kinds run side by side.</summary>
+        public static bool Low(string url) { return Mode == "low" || (Mode == "pairs" && url.Contains("bc=low")); }
         static readonly string LogFile = System.Environment.GetEnvironmentVariable("PAGE_MEMORY_LOG");
         static readonly object Gate = new object();
         static System.Windows.Forms.Timer timer;
@@ -32,7 +34,7 @@ namespace WebBridge
             lock (Gate) File.AppendAllText(LogFile, new JavaScriptSerializer().Serialize(o) + "\n");
         }
 
-        public static void Start(Func<List<CoreWebView2Environment>> envs)
+        public static void Start(Func<List<CoreWebView2Environment>> envs, Func<uint, string> deckOf)
         {
             if (string.IsNullOrEmpty(LogFile)) return;
             try { pagesOut = new PerformanceCounter("Memory", "Pages Output/sec", true); pagesOut.NextSample(); }
@@ -52,9 +54,15 @@ namespace WebBridge
                         foreach (var p in await env.GetProcessExtendedInfosAsync())
                         {
                             var sources = new List<string>();
-                            foreach (var f in p.AssociatedFrameInfos) sources.Add(f.Source);
+                            var decks = new List<string>();
+                            foreach (var f in p.AssociatedFrameInfos)
+                            {
+                                sources.Add(f.Source);
+                                string deck = deckOf(f.FrameId);
+                                if (deck != null) decks.Add(deck);
+                            }
                             rows.Add(new Dictionary<string, object> {
-                                { "pid", p.ProcessInfo.ProcessId }, { "kind", p.ProcessInfo.Kind.ToString() }, { "sources", sources } });
+                                { "pid", p.ProcessInfo.ProcessId }, { "kind", p.ProcessInfo.Kind.ToString() }, { "sources", sources }, { "decks", decks } });
                         }
                     await Task.Run(() => Sample(rows));
                 }

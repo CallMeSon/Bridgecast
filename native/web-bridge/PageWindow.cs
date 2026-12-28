@@ -68,10 +68,12 @@ namespace WebBridge
 
         /// <summary>THROWAWAY: Low five seconds after the page left air, Normal at once.</summary>
         private int levelTurn;
+        private bool low;
+        public uint FrameId { get { return core.FrameId; } }
         private async void Level()
         {
             Measure.Line(new Dictionary<string, object> { { "ev", "live" }, { "deck", deckId }, { "live", live } });
-            if (!Measure.Low) return;
+            if (!low) return;
             int turn = ++levelTurn;
             if (!live) await Task.Delay(5000);
             if (turn != levelTurn || closed) return;
@@ -152,6 +154,7 @@ namespace WebBridge
             }
             w.core = w.controller.CoreWebView2;
             w.Setup();
+            w.low = Measure.Low(url);
             w.Level();
             // Both before the page can play.
             if (muted) w.SetMuted(true);
