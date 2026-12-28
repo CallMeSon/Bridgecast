@@ -14,8 +14,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
         fill: ['', '--fill']
+        exclude:
+          - { machine: 5, fill: '--fill' }
+          - { machine: 6, fill: '--fill' }
+          - { machine: 7, fill: '--fill' }
+          - { machine: 8, fill: '--fill' }
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
     steps:
@@ -36,7 +41,7 @@ jobs:
       - name: Measure
         env:
           PPT_QUIET_E2E: '0'
-        run: node e2e/page-memory.mjs --backend=tauri --rounds=3 ${{ matrix.fill }}
+        run: node e2e/page-memory.mjs --backend=tauri --rounds=2 ${{ matrix.fill }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

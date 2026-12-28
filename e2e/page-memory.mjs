@@ -58,6 +58,7 @@ const blocks = Array.from({ length: 75 }, () => {
   for (let i = 0; i < b.length; i += 65536) crypto.getRandomValues(b.subarray(i, i + 65536))
   return new Uint32Array(b.buffer)
 })
+const copy = new Uint32Array(blocks[0].length).fill(1)
 let n = 0, full = 0, sum = 0
 setInterval(() => {
   const b = blocks[n++ % 8]
@@ -68,7 +69,8 @@ setInterval(() => {
 }, 1000 / 30)
 new EventSource('/taken').onmessage = () => {
   const t = performance.now()
-  for (const b of blocks) for (let i = 0; i < b.length; i++) sum = (sum + b[i]) | 0
+  // A copy, not a loop: a loop that runs once is slow by itself and hides what the memory costs.
+  for (const b of blocks) copy.set(b)
   full = 1
   stamp(1, full)
   fetch('/read?' + (performance.now() - t))
