@@ -15,7 +15,7 @@ use crate::inspect::UnsupportedItem;
 /// Icons are a few kilobytes; a megabyte is already a drawing that may take long.
 const MAX_BYTES: usize = 1 << 20;
 const MAX_SIDE: f64 = 4096.0;
-const MAX_TIME: Duration = Duration::from_secs(1);
+const MAX_TIME: Duration = Duration::from_secs(5);
 /// shortcut: the output size is not known when a deck is opened; pass it in if one above 1080p
 /// makes icons look soft.
 const OUTPUT: (f64, f64) = (1920.0, 1080.0);

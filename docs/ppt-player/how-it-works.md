@@ -125,7 +125,7 @@ the long side. The file is not changed. Crop, rotation, effects and animation wo
 picture, and a picture that has a PNG beside its SVG is shown from the PNG, as before.
 
 No font is loaded, so text inside an SVG is not drawn, and a file or address the SVG names is not
-read. A damaged SVG, one over 1 MB or one that takes more than a second is left empty. The report
+read. A damaged SVG, one over 1 MB or one that takes more than five seconds is left empty. The report
 before the show names the slide and the picture in each of these cases.
 
 ## Fonts
