@@ -29,6 +29,8 @@ struct Inner {
     /// Slides with an animation that starts by itself; true: Back never leaves them.
     automatic: HashMap<String, (Vec<i64>, bool)>,
     live: HashSet<String>,
+    /// Shows whose mirror window is gone.
+    no_mirror: HashSet<String>,
     max_open: usize,
     opens: Vec<(String, String, Size)>,
     calls: Vec<String>,
@@ -120,6 +122,7 @@ impl FakeEngine {
     }
 
     pub fn emit_mirror_failed(&self, deck_id: &str) {
+        self.shared.with(|i| i.no_mirror.insert(deck_id.to_string()));
         self.shared
             .emit(EngineEvent::MirrorFailed(deck_id.to_string()));
     }
@@ -281,6 +284,10 @@ impl EngineSession for FakeSession {
         &self.window_id
     }
 
+    fn capture_id(&self) -> Option<Option<String>> {
+        self.shared.with(|i| i.no_mirror.contains(&self.deck_id)).then_some(None)
+    }
+
     fn next(&self) -> Result<(), String> {
         self.guard(format!("next:{}", self.deck_id))?;
         self.move_wait();
@@ -377,6 +384,7 @@ impl SlideShowEngine for FakeEngine {
         }
         let delay = self.shared.with(|i| {
             i.live.insert(deck_id.to_string());
+            i.no_mirror.remove(deck_id);
             i.max_open = i.max_open.max(i.live.len());
             i.ready_delay_ms
         });

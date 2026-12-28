@@ -668,7 +668,8 @@ export async function launchTauriDriver(options = {}) {
 
     /**
      * The deck's captured pictures come from the test: a new one of a single colour
-     * (`{ rgb, width, height }`), or none yet. Answers how many layers show the deck.
+     * (`{ rgb, width, height }`), none any more (`{ lost: true }`), or none yet.
+     * Answers how many layers show the deck.
      */
     async feedStream(deckId, picture = {}) {
       const r = await ctrlJson('POST', '/e2e/stream', { deckId, ...picture })

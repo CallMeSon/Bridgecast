@@ -274,6 +274,9 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             let frames = app.state::<Arc<crate::slideshow::frames::FrameHub>>();
             let n = |v: &Value| v.as_u64().unwrap_or(0);
+            if body["lost"] == true {
+                frames.lose(id);
+            }
             let done = match body["rgb"].as_array() {
                 Some(c) => {
                     let bgra = [n(&c[2]) as u8, n(&c[1]) as u8, n(&c[0]) as u8, 255];

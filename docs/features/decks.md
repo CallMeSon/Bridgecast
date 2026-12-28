@@ -108,6 +108,8 @@
   - src/main/slideshow/manager.test.ts
   - e2e/native.mjs › "the fallback warning appears after the engine crashed"
   - e2e/native.mjs › "after the crash the output shows the same slide's PNG"
+  - tauri/src-tauri/src/slideshow/frames.rs
+  - e2e/tauri-stream.mjs › "a slide show whose capture ended shows its slide"
   - e2e/native.mjs › "the slide show returns to native on the same slide"
 - Manual: docs/test-checklist.md › "Putar PPT asli (native slideshow)"
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md

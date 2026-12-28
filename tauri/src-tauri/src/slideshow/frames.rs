@@ -302,6 +302,21 @@ impl FrameHub {
         }
     }
 
+    /// The deck's window can no longer be captured while the deck stays on air: its layers ask again,
+    /// and show the slide's picture until there is a window.
+    pub fn lose(&self, deck_id: &str) {
+        let mut decks = self.decks();
+        let Some(deck) = decks.get_mut(deck_id) else {
+            return;
+        };
+        let (capture, pictures) = (deck.capture.take(), deck.pictures.take());
+        if capture.is_some() || pictures.is_some() {
+            for v in &deck.viewers {
+                self.windows.tell(&v.label, v.stream.clone());
+            }
+        }
+    }
+
     pub fn release_all(&self) {
         self.decks().clear();
     }
@@ -401,6 +416,10 @@ impl FrameHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::slideshow::fake::FakeEngine;
+    use crate::slideshow::manager::tests::{TestApp, deck, wait};
+    use crate::slideshow::manager::{SlideShowHandle, Timing};
+    use crate::slideshow::output::follow;
 
     const SMALL: (usize, usize) = (4, 2);
 
@@ -410,6 +429,8 @@ mod tests {
         answer: Option<Arc<Ram>>,
         picture: Option<(Arc<Ram>, usize, usize)>,
         told: Vec<(usize, u32)>,
+        /// It was told that its window is gone.
+        lost: usize,
     }
 
     /// The pages of the app's windows: their layers by stream.
@@ -447,8 +468,11 @@ mod tests {
         fn tell(&self, _label: &str, message: String) {
             let part: Vec<&str> = message.split(' ').collect();
             let mut pages = self.0.lock().unwrap();
-            let told = &mut pages.get_mut(part[0]).unwrap().told;
-            told.push((part[2].parse().unwrap(), part[3].parse().unwrap()));
+            let layer = pages.get_mut(part[0]).unwrap();
+            match part[1..] {
+                [_, place, number] => layer.told.push((place.parse().unwrap(), number.parse().unwrap())),
+                _ => layer.lost += 1,
+            }
         }
     }
 
@@ -546,6 +570,35 @@ mod tests {
         grey(&hub, (2, 6), 3);
         assert_eq!(pages.draw("s"), Some((3, (2, 6))));
         hub.release_all();
+    }
+
+    /// PowerPoint goes on, its mirror window is gone: the last picture would stay while the slides
+    /// move on.
+    #[test]
+    fn a_show_that_loses_its_mirror_gives_its_layers_back_to_the_slide() {
+        let decks = vec![deck("deck", "native", &[0, 0])];
+        let app = Arc::new(TestApp::new(decks.clone()));
+        let engine = FakeEngine::new(Arc::new(move || decks.clone()));
+        let show = SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), true, Timing::default());
+        let _ = app.handle.set(show.clone());
+        app.go(json!({ "type": "selectDeck", "deckId": "deck" }));
+        wait("show open", || show.ready("deck"));
+
+        let (hub, pages) = hub();
+        let lost = |stream: &str| pages.0.lock().unwrap()[stream].lost;
+        hub.open("deck", "output", "s").unwrap();
+        hub.open("web", "output", "w").unwrap();
+        grey(&hub, SMALL, 1);
+        hub.put_colour("web", SMALL, [2, 2, 2, 255]).unwrap();
+        assert_eq!(pages.draw("s"), Some((1, SMALL)));
+
+        engine.emit_mirror_failed("deck");
+        wait("mirror gone", || show.mirror_warning().is_some());
+        follow(&show, &hub);
+        follow(&show, &hub);
+        assert_eq!(lost("s"), 1, "told once");
+        assert!(!hub.wait_frame("deck", Duration::ZERO), "the old picture is gone");
+        assert_eq!((lost("w"), pages.draw("w")), (0, Some((2, SMALL))), "a web page is no show");
     }
 
     #[test]

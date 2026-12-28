@@ -115,6 +115,12 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     const show = (message: string): void => {
       const [to, id, place, number] = message.split(' ')
       if (to !== stream) return
+      // Its window can no longer be captured. Freeze keeps the picture and asks afterwards.
+      if (!id) {
+        early = null
+        if (!latest.current.paused) open.current()
+        return
+      }
       early = message
       if (!answer || pictures?.id !== Number(id)) return
       early = null

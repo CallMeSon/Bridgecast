@@ -35,6 +35,19 @@ impl RealDeps {
     }
 }
 
+/// The layers that show a deck follow its show to a new window. A show that goes on without its
+/// mirror (`capture_window_id`) is captured no more, so they go back to the slide's picture.
+pub fn follow(show: &SlideShowHandle, frames: &Arc<FrameHub>) {
+    for deck in frames.shown() {
+        match show.capture_window_id(&deck).and_then(|id| id.parse().ok()) {
+            Some(hwnd) => frames.ensure(&deck, hwnd),
+            // A web page has no show, and a show that closed ends its capture itself.
+            None if show.window_id(&deck).is_some() => frames.lose(&deck),
+            None => {}
+        }
+    }
+}
+
 /// The status when no engine exists on this PC: every native deck plays as images.
 pub fn default_status() -> Value {
     json!({
@@ -116,17 +129,12 @@ impl ManagerDeps for RealDeps {
             .lock()
             .map(|mut st| st.active_decks())
             .unwrap_or_default();
-        // The layers that show a deck follow its show to a new window.
         if let (Some(_), Some(show), Some(frames)) = (
             self.engine.get(),
             self.handle.get(),
             self.app.try_state::<Arc<FrameHub>>(),
         ) {
-            for deck in frames.shown() {
-                if let Some(hwnd) = show.capture_window_id(&deck).and_then(|id| id.parse().ok()) {
-                    frames.ensure(&deck, hwnd);
-                }
-            }
+            follow(show, &frames);
         }
         let next = self.status(&decks);
         let json = next.to_string();

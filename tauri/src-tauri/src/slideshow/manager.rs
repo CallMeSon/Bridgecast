@@ -1194,7 +1194,7 @@ pub(super) mod tests {
     use super::*;
     use std::sync::OnceLock;
 
-    fn deck(id: &str, playback: &str, clicks: &[i64]) -> Value {
+    pub(in crate::slideshow) fn deck(id: &str, playback: &str, clicks: &[i64]) -> Value {
         json!({
             "id": id, "name": id,
             "source": if playback == "native" { "pptx" } else { "pdf" },
@@ -1345,7 +1345,7 @@ pub(super) mod tests {
         }
     }
 
-    fn wait(what: &str, mut f: impl FnMut() -> bool) {
+    pub(in crate::slideshow) fn wait(what: &str, mut f: impl FnMut() -> bool) {
         let end = Instant::now() + Duration::from_secs(5);
         while Instant::now() < end {
             if f() {
