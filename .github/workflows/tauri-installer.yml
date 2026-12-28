@@ -1,0 +1,81 @@
+# Temporary: the unsigned test installer of the Tauri app, as a run artifact. No release.
+name: Tauri installer
+on:
+  push:
+    branches: ['build/tauri-installer-**']
+permissions:
+  contents: read
+env:
+  SOURCE_SHA: e2089fe21178454d44fec9c22aaade0898ec5d17
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The pushed head, unchanged
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -z "$(git status --porcelain)"
+          git log -1 --format='BUILD FROM %H %s'
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: dotnet build native/ppt-bridge/PptBridge.csproj -c Release --nologo
+      - run: dotnet build native/web-bridge/WebBridge.csproj -c Release --nologo
+      - run: dotnet build native/key-bridge/KeyBridge.csproj -c Release --nologo
+      # Not in the repo. The same files as in installer 0.1.3, from the project's public release.
+      - name: OMT libraries
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/openmediatransport/libomtnet/releases/download/v1.0.0.19/OpenMediaTransport.Binaries.Release.v1.0.0.19.zip'
+          Invoke-WebRequest $url -OutFile "$env:RUNNER_TEMP\omt.zip"
+          Expand-Archive "$env:RUNNER_TEMP\omt.zip" "$env:RUNNER_TEMP\omt"
+          $want = @{
+            'libomt.dll' = '673b1d33222295f1c9190c54cefc89d5e322301702532e2c8fe78a16e8aa28da'
+            'libvmx.dll' = 'effd2eb33a85689da940ab6744cf8931448445144c5d7991ac50908800af19be'
+          }
+          foreach ($n in $want.Keys) {
+            $f = "$env:RUNNER_TEMP\omt\Libraries\Winx64\$n"
+            if ((Get-FileHash $f).Hash -ne $want[$n]) { throw "$n is not the expected file" }
+            Copy-Item $f resources/omt/win/
+          }
+      - name: Installer
+        working-directory: tauri
+        run: npx tauri build --config src-tauri/tauri.package.conf.json
+      - name: What is inside (nothing is started)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem target-release/release/bundle/nsis/*.exe
+          if (@($setup).Count -ne 1) { throw 'one installer expected' }
+          "SETUP $($setup.Name) $($setup.Length) $((Get-FileHash $setup).Hash.ToLower())"
+          "SETUP VERSION $($setup.VersionInfo.FileVersion) product $($setup.VersionInfo.ProductVersion) $($setup.VersionInfo.ProductName)"
+          "SETUP SIGNATURE $((Get-AuthenticodeSignature $setup).Status)"
+          7z x $setup.FullName "-o$env:RUNNER_TEMP\in" -y | Out-Null
+          Get-ChildItem "$env:RUNNER_TEMP\in" -Recurse -File | ForEach-Object {
+            "IN $($_.FullName.Substring("$env:RUNNER_TEMP\in".Length + 1)) $($_.Length) $((Get-FileHash $_).Hash.ToLower()) v=$($_.VersionInfo.FileVersion)"
+          }
+          foreach ($need in 'bridgecast-tauri.exe', 'ppt-bridge\ppt-bridge.exe', 'web-bridge\web-bridge.exe', 'key-bridge\key-bridge.exe', 'omt\libomt.dll', 'omt\libvmx.dll', 'scripts\export-pptx.ps1') {
+            if (-not (Test-Path "$env:RUNNER_TEMP\in\$need")) { throw "missing: $need" }
+          }
+          Copy-Item target-release/release/nsis/x64/installer.nsi "$env:RUNNER_TEMP\installer.nsi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridgecast-tauri-0.1.7-setup
+          path: target-release/release/bundle/nsis/*-setup.exe
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-script
+          path: ${{ runner.temp }}/installer.nsi
+          retention-days: 14
