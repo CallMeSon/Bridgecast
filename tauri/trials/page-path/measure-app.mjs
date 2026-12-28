@@ -103,13 +103,16 @@ async function measure(version, width, height) {
     ])
     await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deck.id)
     await win.evaluate(() => window.api.setHdmi({ enabled: true, displayId: 515151 }))
+    // A page on air takes clicks only with Interact on.
+    await win.evaluate((id) => window.api.setWebInteract(id, true), deck.id)
     // Start-up work is over before anything is counted.
     await sleep(6000)
     const click = () =>
       win.evaluate(async (id) => {
         const at = { kind: 'mouse', x: 1888 / 1920, y: 32 / 1080, button: 'left', clickCount: 1 }
-        await window.api.webInput(id, { ...at, type: 'mouseDown' })
-        await window.api.webInput(id, { ...at, type: 'mouseUp' })
+        for (const type of ['mouseDown', 'mouseUp']) {
+          if (!(await window.api.webInput(id, { ...at, type }))) throw new Error('click refused')
+        }
       }, deck.id)
     const args = ['--app', app.raw.child.pid, '--seconds', opt.seconds, '--clicks', opt.clicks]
     const child = spawn(watcher, args.map(String), { stdio: ['ignore', 'pipe', 'inherit'] })
