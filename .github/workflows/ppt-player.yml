@@ -75,6 +75,7 @@ jobs:
         env:
           PPT_DECK_OUT: ${{ runner.temp }}/compare-deck.pptx
           PPT_MORPH_DECK_OUT: ${{ runner.temp }}/morph-deck.pptx
+          PPT_SPLIT_PICTURE_OUT: ${{ runner.temp }}/split-in.png
         run: |
           test_it() { cargo test --locked --release --manifest-path native/ppt-player/Cargo.toml "$@"; }
           if [ "$RUNNER_OS" = Windows ]; then
@@ -100,6 +101,14 @@ jobs:
         with:
           name: ppt-player-morph-deck
           path: ${{ runner.temp }}/morph-deck.pptx
+          if-no-files-found: error
+
+      - name: Upload Split picture
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppt-player-split-picture
+          path: ${{ runner.temp }}/split-in.png
           if-no-files-found: error
 
       - name: Comparison places every step
