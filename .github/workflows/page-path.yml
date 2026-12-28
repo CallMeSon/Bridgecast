@@ -1,0 +1,50 @@
+# Throwaway trial (tauri/trials/page-path): ways from a web page to the output windows, measured.
+name: Page path trial
+
+on:
+  push:
+    branches: [CallMeSon/web-engine-test]
+    paths: [tauri/trials/page-path/**, .github/workflows/page-path.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-trial
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-trial
+          key: page-path-${{ hashFiles('tauri/trials/page-path/Cargo.lock') }}
+      - run: cargo build --release
+        working-directory: tauri/trials/page-path
+      - run: ./scripts/build-web-bridge.ps1
+      - run: |
+          mkdir trial
+          copy target-trial/release/page-path.exe trial/
+          copy tauri/trials/page-path/run.ps1 trial/
+          copy -Recurse native/web-bridge/bin/Release/net48 trial/web-bridge
+      - uses: actions/upload-artifact@v4
+        with: { name: trial, path: trial, retention-days: 14 }
+
+  look:
+    needs: build
+    name: ${{ matrix.way }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [mjpeg, shared-2d, shared-gl, dwm, track]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: trial }
+      - run: ./run.ps1 -Exe ./page-path.exe -Helper ./web-bridge/web-bridge.exe -Ways ${{ matrix.way }} -Seconds 6 -Clicks 8 -OnScreen

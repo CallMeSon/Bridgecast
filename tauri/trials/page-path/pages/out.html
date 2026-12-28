@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Trial output</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden }
+  #layer > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+  #cover { position: absolute; inset: 0; background: #ff00ff }
+</style>
+<div id="layer"></div>
+<div id="cover" hidden></div>
+<script>
+  const layer = document.getElementById('layer')
+  const add = (tag) => layer.appendChild(document.createElement(tag))
+  const cover = (on) => (document.getElementById('cover').hidden = !on)
+  const host = window.chrome.webview
+
+  function mjpeg(url) {
+    add('img').src = url
+  }
+
+  /** Raw BGRA pictures in shared memory, three places; the host says which one is new. */
+  function shared(kind) {
+    const canvas = add('canvas')
+    let buffer = null
+    let w = 0
+    let h = 0
+    let draw
+    if (kind === '2d') {
+      const ctx = canvas.getContext('2d', { alpha: false })
+      draw = (px) => {
+        const f = new VideoFrame(px, { format: 'BGRX', codedWidth: w, codedHeight: h, timestamp: 0 })
+        ctx.drawImage(f, 0, 0)
+        f.close()
+      }
+    } else {
+      const gl = canvas.getContext('webgl2', { alpha: false, antialias: false })
+      const prog = gl.createProgram()
+      for (const [type, src] of [
+        [gl.VERTEX_SHADER, `#version 300 es
+          out vec2 p; void main() { p = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+          gl_Position = vec4(p.x * 2. - 1., 1. - p.y * 2., 0, 1); }`],
+        [gl.FRAGMENT_SHADER, `#version 300 es
+          precision mediump float; uniform sampler2D t; in vec2 p; out vec4 c;
+          void main() { c = vec4(texture(t, p).bgr, 1); }`]
+      ]) {
+        const s = gl.createShader(type)
+        gl.shaderSource(s, src)
+        gl.compileShader(s)
+        gl.attachShader(prog, s)
+      }
+      gl.linkProgram(prog)
+      gl.useProgram(prog)
+      let size = ''
+      draw = (px) => {
+        if (size !== `${w}x${h}`) {
+          size = `${w}x${h}`
+          gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+          gl.viewport(0, 0, w, h)
+        }
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      }
+    }
+    host.addEventListener('sharedbufferreceived', (e) => {
+      if (buffer) host.releaseBuffer(buffer)
+      buffer = e.getBuffer()
+      ;({ w, h } = e.additionalData)
+      canvas.width = w
+      canvas.height = h
+    })
+    host.addEventListener('message', (e) => {
+      const slot = Number(e.data)
+      draw(new Uint8Array(buffer, slot * w * h * 4, w * h * 4))
+      host.postMessage(slot)
+    })
+  }
+
+  async function track() {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'window', cursor: 'never', frameRate: 60 },
+      audio: false
+    })
+    const v = add('video')
+    v.muted = true
+    v.srcObject = stream
+    await v.play()
+    return JSON.stringify(stream.getVideoTracks()[0].getSettings())
+  }
+</script>
