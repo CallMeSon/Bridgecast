@@ -254,7 +254,7 @@ fn start_way(a: &Args, ui: &UiThread, page: isize, facts: &mut Value) -> Result<
                 let got = ui.eval_for(v, "track()", Duration::from_secs(12));
                 facts["track_settings"] = json!(got);
                 if v == 0 {
-                    facts["windows_on_screen"] = json!(ui::visible_windows());
+                    facts["windows"] = json!(ui::our_windows());
                 }
                 if !got.contains("displaySurface") {
                     return Err(format!("no capture track: {got}"));
@@ -306,6 +306,8 @@ fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
     let named = |v: [f64; 4]| parts.iter().zip(v).map(|(k, v)| (k.to_string(), json!(round(v)))).collect::<serde_json::Map<_, _>>();
     out["cpu_percent"] = json!(round(c.cpu[..3].iter().sum()));
     out["cpu_with_dwm_percent"] = json!(round(c.cpu.iter().sum()));
+    out["cpu_ticks_percent"] = json!(round(c.cpu_ticks));
+    out["cpu_whole_pc_percent"] = json!(round(c.cpu_pc));
     out["cpu_parts"] = Value::Object(named(c.cpu));
     out["private_mb"] = json!(round(c.private[..3].iter().sum()));
     out["private_parts"] = Value::Object(named(c.private));
@@ -414,7 +416,10 @@ fn main() {
     drop(helper.stdin);
     let _ = wait(Duration::from_secs(5), || helper.child.try_wait().is_ok_and(|s| s.is_some()));
     let _ = helper.child.kill();
-    ui.quit();
+    if !ui.quit(Duration::from_secs(5)) {
+        // A picker nobody can answer holds the window thread.
+        std::process::exit(2);
+    }
     // The browser lets go of its folder a moment after its windows.
     wait(Duration::from_secs(10), || std::fs::remove_dir_all(&data).is_ok() || !data.exists());
 }

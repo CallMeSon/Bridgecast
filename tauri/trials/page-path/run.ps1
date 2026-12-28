@@ -14,8 +14,13 @@ $ErrorActionPreference = 'Continue'
 foreach ($way in $Ways) {
   $list = @('--helper', $Helper, '--way', $way, '--size', $Size, '--seconds', $Seconds, '--clicks', $Clicks)
   if ($OnScreen) { $list += '--on-screen' }
-  $line = & $Exe @list
-  if (-not $line) { $line = "{`"way`":`"$way`",`"size`":`"$Size`",`"failed`":`"the trial stopped, exit $LASTEXITCODE`"}" }
+  # A run that stops answering must not hold up the others.
+  $run = Start-Process $Exe $list -NoNewWindow -PassThru -RedirectStandardOutput run.out -RedirectStandardError run.err
+  $null = $run.Handle
+  if (-not $run.WaitForExit(1000 * (120 + 4 * $Seconds + $Clicks))) { taskkill /T /F /PID $run.Id | Out-Null }
+  $line = Get-Content run.out | Select-Object -First 1
+  Get-Content run.err | Select-Object -Last 5
+  if (-not $line) { $line = "{`"way`":`"$way`",`"size`":`"$Size`",`"failed`":`"the trial stopped, exit $($run.ExitCode)`"}" }
   $line | Out-File -Append -Encoding utf8 $Out
   $line
 }

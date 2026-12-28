@@ -17,8 +17,10 @@ use windows::core::{PCWSTR, w};
 pub struct Proc {
     pub parent: u32,
     pub name: String,
-    /// Processor time so far, in seconds.
-    cpu: f64,
+    /// Processor cycles so far. Windows' processor seconds are counted by timer tick and miss the
+    /// short bursts a picture takes; `ticks` keeps them to compare with older reports.
+    cycles: f64,
+    ticks: f64,
     private_mb: f64,
 }
 
@@ -65,7 +67,8 @@ pub fn processes() -> HashMap<u32, Proc> {
                     Proc {
                         parent: read(0x58) as u32,
                         name,
-                        cpu: (read(0x28) + read(0x30)) as f64 / 1e7,
+                        cycles: read(0x18) as f64,
+                        ticks: (read(0x28) + read(0x30)) as f64 / 1e7,
                         private_mb: read(0xC8) as f64 / 1048576.0,
                     },
                 ),
@@ -95,6 +98,9 @@ pub struct Cost {
     /// Percent of the whole processor, and private megabytes: this program (the app's core), its
     /// browser processes, the page helper with its browser processes, and Windows' compositor.
     pub cpu: [f64; 4],
+    /// The first three together by timer tick, and every process of the PC by cycles.
+    pub cpu_ticks: f64,
+    pub cpu_pc: f64,
     pub private: [f64; 4],
     /// Percent of the 3D, copy and video engines, for the app and helper, and for the compositor.
     /// Empty when Windows gives no counters (no graphics card).
@@ -105,6 +111,8 @@ pub fn cost(helper: u32, time: Duration) -> Cost {
     let mut gpu = Gpu::new();
     let before = processes();
     let start = Instant::now();
+    // SAFETY: Every 64-bit processor has the instruction; process cycles are counted in its unit.
+    let clock = unsafe { std::arch::x86_64::_rdtsc() };
     let mut gpu_sum: HashMap<(String, bool), f64> = HashMap::new();
     let mut memory = [0.0; 4];
     let mut samples = 0.0;
@@ -134,18 +142,30 @@ pub fn cost(helper: u32, time: Duration) -> Cost {
     }
     let wall = start.elapsed().as_secs_f64();
     let after = processes();
+    // SAFETY: As above.
+    let cycles = (unsafe { std::arch::x86_64::_rdtsc() } - clock) as f64;
     let cores = std::thread::available_parallelism().map_or(1, usize::from) as f64;
     let mut cpu = [0.0; 4];
+    let used = |pid: &u32, of: fn(&Proc) -> f64| of(&after[pid]) - before.get(pid).map_or(0.0, of);
+    let mut cpu_ticks = 0.0;
     for (pid, g) in group(&after) {
-        let used = after[&pid].cpu - before.get(&pid).map_or(0.0, |p| p.cpu);
-        cpu[g] += used / wall / cores * 100.0;
+        cpu[g] += used(&pid, |p| p.cycles) / cycles / cores * 100.0;
+        if g < 3 {
+            cpu_ticks += used(&pid, |p| p.ticks) / wall / cores * 100.0;
+        }
     }
+    let cpu_pc = after.keys().filter(|p| **p != 0).map(|p| used(p, |p| p.cycles)).sum::<f64>()
+        / cycles
+        / cores
+        * 100.0;
     let mut engines: Vec<String> = gpu_sum.keys().map(|k| k.0.clone()).collect();
     engines.sort();
     engines.dedup();
     let value = |e: &str, dwm| gpu_sum.get(&(e.to_string(), dwm)).map_or(0.0, |v| v / samples);
     Cost {
         cpu,
+        cpu_ticks,
+        cpu_pc,
         private: memory.map(|m| m / samples),
         gpu: engines.iter().map(|e| (e.clone(), value(e, false), value(e, true))).collect(),
     }

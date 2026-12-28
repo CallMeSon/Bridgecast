@@ -116,9 +116,13 @@ impl UiThread {
         assert!(!got.contains("exceptionDetails") && got != "no answer", "{js}: {got}");
     }
 
-    pub fn quit(self) {
+    pub fn quit(self, limit: Duration) -> bool {
         self.post.send(Ui::Quit);
-        let _ = self.thread.join();
+        let end = std::time::Instant::now() + limit;
+        while !self.thread.is_finished() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.thread.is_finished()
     }
 }
 
@@ -433,8 +437,8 @@ pub fn screen_pixel(x: i32, y: i32) -> [u8; 3] {
     [c as u8, (c >> 8) as u8, (c >> 16) as u8]
 }
 
-/// Windows of our own processes that a person would see: a picker or a "sharing" bar.
-pub fn visible_windows() -> Vec<Value> {
+/// Every visible window of this program and its browser: a picker or a "sharing" bar is one.
+pub fn our_windows() -> Vec<Value> {
     unsafe extern "system" fn each(hwnd: HWND, list: LPARAM) -> BOOL {
         // SAFETY: `list` is the vector below, alive for the whole enumeration.
         unsafe { (*(list.0 as *mut Vec<HWND>)).push(hwnd) };
@@ -446,18 +450,22 @@ pub fn visible_windows() -> Vec<Value> {
     let ours = tree(&processes(), std::process::id());
     all.into_iter()
         .filter_map(|hwnd| {
-            let (mut pid, mut r, mut title) = (0, RECT::default(), [0u16; 200]);
-            // SAFETY: Out pointers of this frame; a stale handle only fails.
-            let n = unsafe {
+            let (mut pid, mut r) = (0, RECT::default());
+            let (mut title, mut class) = ([0u16; 200], [0u16; 200]);
+            // SAFETY: Out pointers of this frame; a stale handle only fails. The title is read
+            // without asking the window, which may be busy.
+            let (n, c) = unsafe {
                 GetWindowThreadProcessId(hwnd, Some(&mut pid));
                 let _ = GetWindowRect(hwnd, &mut r);
                 if !IsWindowVisible(hwnd).as_bool() {
                     return None;
                 }
-                GetWindowTextW(hwnd, &mut title)
+                (InternalGetWindowText(hwnd, &mut title), GetClassNameW(hwnd, &mut class))
             };
-            let seen = ours.contains(&pid) && r.right > 0 && r.bottom > 0 && r.right > r.left;
-            seen.then(|| json!({ "title": String::from_utf16_lossy(&title[..n as usize]), "place": [r.left, r.top, r.right, r.bottom] }))
+            let text = |b: &[u16], n: i32| String::from_utf16_lossy(&b[..n as usize]);
+            ours.contains(&pid).then(|| {
+                json!({ "title": text(&title, n), "class": text(&class, c), "place": [r.left, r.top, r.right, r.bottom] })
+            })
         })
         .collect()
 }
