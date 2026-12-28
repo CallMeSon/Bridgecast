@@ -1,0 +1,42 @@
+# Generated & large files (never hand-edit; see AGENTS.md and scripts/agent-hook.mjs)
+package-lock.json
+site/release/package-lock.json
+tauri/package-lock.json
+Cargo.lock
+**/Cargo.lock
+site/landing/bridgecast-landing.html
+docs/migration/test-matrix.md
+docs/ui/reference/ds2/canvas/project/*.dc.html
+
+# Dependencies & build output (aligned with .gitignore)
+node_modules/
+**/node_modules/
+dist/
+out/
+target/
+tauri/target/
+tauri/src-tauri/target/
+
+# Scratch, caches & tool state
+.superpowers/
+.playwright-mcp/
+.commandcode/
+.claude/worktrees/
+.eslintcache
+*.tsbuildinfo
+*.log*
+__pycache__/
+*.pyc
+.DS_Store
+
+# Native helper binaries & build artifacts
+resources/omt/**/*.so
+resources/omt/**/*.dll
+native/ppt-bridge/bin/
+native/ppt-bridge/obj/
+native/web-bridge/bin/
+native/web-bridge/obj/
+native/key-bridge/bin/
+native/key-bridge/obj/
+native/mac-ppt-bridge/.build/
+native/mac-ppt-bridge/dist/

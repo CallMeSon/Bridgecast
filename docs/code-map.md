@@ -16,7 +16,7 @@ sibling `*.test.ts`; tests are not listed one by one.
 | `fixtures/`  | Sample decks and PDFs used by tests                                                                                                                                                       |
 | `site/`      | Release and landing web pages (not part of the app)                                                                                                                                       |
 | `test/`      | Integration tests (`test/integration`)                                                                                                                                                    |
-| `docs/`      | This documentation, the field checklist, brand files and the historical `superpowers/` trail                                                                                              |
+| `docs/`      | This documentation, the field checklist, brand files and the historical `docs/superpowers/` trail                                                                                         |
 | `out/`       | electron-vite build output (generated, not committed)                                                                                                                                     |
 | `dist/`      | electron-builder installers (generated, not committed)                                                                                                                                    |
 
@@ -209,7 +209,7 @@ Grouped by area (every file has its `*.test.ts` where logic was extracted):
 ### `src/renderer/src/components/ui/`
 
 The design system controls (Base UI + Tailwind 4). Only this folder is scanned by Tailwind.
-A new control belongs here, not in `app.css`. See [DESIGN.md](../DESIGN.md) and
+A new control belongs here, not in `styles/app.css`. See [DESIGN.md](../DESIGN.md) and
 `.claude/skills/bridgecast-ui/SKILL.md`. A migration to Untitled UI is planned (see the roadmap
 in [PRODUCT.md](../PRODUCT.md)); it is not on `main`.
 
@@ -272,5 +272,5 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 | How does a web deck get captured?           | `src/main/web/web-host.ts` + `src/renderer/src/stream.ts`                                |
 | How does PowerPoint sound reach the output? | `src/main/slideshow/audio-pipe.ts` + `src/renderer/src/slideshow-sound.ts`               |
 | How are settings validated?                 | `src/shared/settings.ts`, `src/main/settings.ts`                                         |
-| How is the UI themed?                       | `src/renderer/src/appearance.ts`, `theme.ts`, `styles/`                                  |
+| How is the UI themed?                       | `src/renderer/src/appearance.ts`, `theme.ts`, `src/renderer/src/styles/`                 |
 | How do I add an IPC channel?                | [ipc.md](ipc.md)                                                                         |

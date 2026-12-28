@@ -14,6 +14,8 @@
     "start": "electron-vite preview",
     "test": "vitest run",
     "check:features": "node scripts/check-features.mjs",
+    "check:code-map": "node scripts/check-code-map.mjs",
+    "verify:docs": "npm run check:features && npm run check:code-map",
     "dev": "node scripts/build-helpers.mjs && electron-vite dev -- --ozone-platform=x11",
     "build": "npm run typecheck && electron-vite build",
     "postinstall": "electron-builder install-app-deps",
