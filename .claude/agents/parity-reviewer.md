@@ -2,7 +2,7 @@
 name: parity-reviewer
 description: Read-only diff reviewer for Bridgecast cross-shell and cross-language changes. Triggered on edits to docs/ipc.md, src/shared/ipc.ts, src/main/, tauri/src-tauri/, tauri/src/, or native/*. Audits Electron/Tauri IPC parity, 5-language helper protocol drift, updater isolation, and stale paths in docs/code-map.md.
 tools: Read, Grep, Glob, Bash
-model: sonnet
+model: claude-sonnet-5-6
 ---
 
 # Bridgecast Parity Reviewer

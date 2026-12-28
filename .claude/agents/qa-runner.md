@@ -2,7 +2,7 @@
 name: qa-runner
 description: Isolated test and verification runner for Bridgecast. Runs light local checks, reads GitHub Actions results, runs one E2E suite only with the owner's yes for that run, and returns a compact structured report without raw stdout dumps.
 tools: Bash, Read, Grep, Glob
-model: sonnet
+model: claude-sonnet-5-6
 ---
 
 # Bridgecast QA Runner
