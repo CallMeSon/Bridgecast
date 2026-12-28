@@ -186,6 +186,60 @@ async function main() {
       (await prep.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])) === false,
       'Prepare input refused on air while Interact is off'
     )
+
+    // The address field, on air: nothing before Enter, then HOLD, the new page, Resume web.
+    const field = prep.locator('#prepare-url')
+    const deckUrl = async (d) =>
+      (await win.evaluate((e) => window.api.listDecks(e), eventId)).find((x) => x.id === d.id).web
+        .url
+    const pageUrl = async (d) =>
+      (await win.evaluate(() => window.api.webNavStates())).find((s) => s.deckId === d.id)?.url
+    check(await field.isEnabled(), 'on air: the address field is open')
+    check(
+      (await field.getAttribute('title')) === 'Web address (on air: the output goes to HOLD first)',
+      'on air: the address field says that the output goes to HOLD first'
+    )
+    await field.fill(`${base}/typed`)
+    await field.press('Escape')
+    check((await field.inputValue()) === `${base}/deck`, 'Escape cancels a typed address')
+    await field.fill(`${base}/typed`)
+    st = (await session()).state
+    check(
+      !st.webHold && (await deckUrl(deck)) === `${base}/deck`,
+      'on air: a typed address does nothing before Enter'
+    )
+    await field.press('Enter')
+    await waitFor(async () => (await session()).state.webHold, 'HOLD after a typed address')
+    await waitFor(async () => (await pageUrl(deck)) === `${base}/typed`, 'the typed page loads')
+    check(true, 'on air: a typed address goes to HOLD and loads')
+    check((await deckUrl(deck)) === `${base}/typed`, 'the deck has the typed address')
+    await app.webFrame(deck.id)
+    await waitFor(async () => (await web())[deck.id]?.status === 'ready', 'the typed page is ready')
+    st = await dispatch({ type: 'resumeWeb' })
+    check(!st.webHold && st.shown?.web?.deckId === deck.id, 'Resume web puts the typed page on air')
+
+    // Off air, with a page that moves while the operator types.
+    await win.evaluate((d) => window.api.openPrepare(d), deck2.id)
+    const prep2 = await waitFor(
+      async () => app.windows().find((p) => p.url().includes(encodeURIComponent(deck2.id))),
+      'Prepare window of the deck off air'
+    )
+    const field2 = prep2.locator('#prepare-url')
+    await field2.fill(`${base}/mine`)
+    await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [deck2.id, `${base}/moved`])
+    await waitFor(async () => (await pageUrl(deck2)) === `${base}/moved`, 'the page moved')
+    await sleep(300)
+    check(
+      (await field2.inputValue()) === `${base}/mine`,
+      'a page that loads does not replace what the operator types'
+    )
+    await field2.press('Enter')
+    await waitFor(async () => (await pageUrl(deck2)) === `${base}/mine`, 'the page off air moves')
+    check(
+      (await deckUrl(deck2)) === `${base}/mine` && !(await session()).state.webHold,
+      'off air: a typed address changes the page and the deck'
+    )
+    await app.closeWindowOf(prep2.url())
     await prep.evaluate((d) => window.api.setWebInteract(d, true), deck.id)
     check(
       (await prep.evaluate(([d, i]) => window.api.webInput(d, i), [deck.id, click])) === true,

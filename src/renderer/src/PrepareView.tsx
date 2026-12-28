@@ -566,13 +566,17 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
       return
     }
     setAddressNote(checked.warning ? { text: checked.warning, problem: false } : null)
+    setEdited(false)
     api.setWebUrl(deckId, address).then(
       (d) => {
         setDeck(d)
-        if (d.web) setAddress(d.web.url)
-        setEdited(false)
+        // The answer can take a while on air (HOLD first): text typed since then stays.
+        setAddress((now) => (now === address && d.web ? d.web.url : now))
       },
-      (err: unknown) => setAddressNote({ text: errorMessage(err), problem: true })
+      (err: unknown) => {
+        setEdited(true)
+        setAddressNote({ text: errorMessage(err), problem: true })
+      }
     )
   }
 
@@ -668,7 +672,6 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
             aria-describedby={addressNote ? 'prepare-note' : undefined}
             size="sm"
             value={shownAddress}
-            isDisabled={live}
             onChange={(v) => {
               setEdited(true)
               setAddress(v)
@@ -681,7 +684,12 @@ export function PrepareView({ deckId }: { deckId: string }): React.JSX.Element {
               inputMode="url"
               spellCheck={false}
               autoComplete="off"
-              onFocus={() => setFocused(true)}
+              title={live ? 'Web address (on air: the output goes to HOLD first)' : undefined}
+              onFocus={() => {
+                // The page may have moved on since the last edit: start from what is shown.
+                setAddress(shownAddress)
+                setFocused(true)
+              }}
               onBlur={() => setFocused(false)}
               onKeyDown={(e) => {
                 if (e.key !== 'Escape') return

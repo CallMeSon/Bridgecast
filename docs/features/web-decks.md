@@ -299,6 +299,17 @@
     [none]
   - AC-033.52 Given Interact on and a cropped page, when Space is held and the stage does not hold the keyboard, then dragging pans instead of clicking.
     [none]
+  - AC-033.53 Given a live page, then the address field is open, its title says "Web address (on air: the output goes to HOLD first)", and a typed address does nothing before Enter.
+    [auto: web-bridge › "on air: the address field is open"]
+    [auto: web-bridge › "on air: a typed address does nothing before Enter"]
+  - AC-033.54 Given a live page (not frozen), when an address is typed in the field and Enter is pressed, then HOLD starts first, the page and the deck get the new address, and the output keeps the last picture until Resume web.
+    [auto: web-bridge › "on air: a typed address goes to HOLD and loads"]
+    [auto: web-bridge › "Resume web puts the typed page on air"]
+    [auto: web › "the output keeps the last frame while the new page loads"]
+  - AC-033.55 Given a page off air, when an address is typed and Enter is pressed, then the page and the deck change at once, without HOLD.
+    [auto: web-bridge › "off air: a typed address changes the page and the deck"]
+  - AC-033.56 Given an address being typed, when a page loads meanwhile, then the typed text stays.
+    [auto: web-bridge › "a page that loads does not replace what the operator types"]
 - Code: src/main/web/prepare-window.ts, src/main/web/interact.ts, src/renderer/src/PrepareView.tsx, src/renderer/src/prepare-ui.ts, src/renderer/src/use-web-interact.ts, tauri/src-tauri/src/web/input.rs, tauri/src-tauri/src/web/prepare.rs, tauri/crates/web-host-rules-rs
 - Tests:
   - src/main/web/interact.test.ts
@@ -315,8 +326,11 @@
   - e2e/web.mjs › "Prepare input refused while the deck is live and not frozen"
   - e2e/web.mjs › "Interact on: input accepted while live and not frozen"
   - e2e/web.mjs › "the Prepare preview shows the page stream"
+  - e2e/web-canvas.mjs › "HDMI keeps the page before it until Resume web"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
+- Changed:
+  - 2026-12-28 (owner) the address in Prepare can be changed on air, over HOLD
 
 ### F-034 Web pages through WebView2 (Windows)
 - Status: windows-only

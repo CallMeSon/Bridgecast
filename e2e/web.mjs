@@ -430,7 +430,15 @@ async function main() {
     await waitPx(app, isFixturePx, 'output shows the page after D')
 
     // ---- Edit URL while live: HOLD first, the output keeps the last frame, Resume web only once ready
-    await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [C.id, `${base}/gate2`])
+    await win.evaluate((d) => window.api.openPrepare(d), C.id)
+    let prepC = null
+    for (let i = 0; i < 100 && !prepC; i++) {
+      prepC = app.windows().find((w) => w.url().includes('#/prepare')) ?? null
+      if (!prepC) await sleep(100)
+    }
+    await prepC.fill('#prepare-url', `${base}/gate2`)
+    await prepC.press('#prepare-url', 'Enter')
+    await waitState(win, (x) => x.webHold === true, 'HOLD after the typed address')
     st = (await session(win)).state
     check(
       st.webHold === true && st.shown?.web?.deckId === C.id,
@@ -457,6 +465,7 @@ async function main() {
       st.webHold === false && st.shown?.web?.deckId === C.id,
       'Resume web once the page is ready'
     )
+    await prepC.close()
     await waitPx(app, isFixturePx, 'output shows the page after Resume web')
 
     // ---- server stops, Reload while live: HOLD, output keeps the last frame

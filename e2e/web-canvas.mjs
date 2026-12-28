@@ -2,8 +2,9 @@
 // 1920x1080 and back. The page is red at its left edge, green at its right edge and still, so an old
 // strip, a cut or a stretched picture shows. Looked at: the HDMI output (every picture it shows on
 // the way), the pictures given to OMT, the Program monitor, Prepare, and a click with Interact.
+// Then another address, typed in Prepare on air: the output keeps the page until Resume web.
 // Run: node e2e/web-canvas.mjs --backend=tauri --show-windows
-// The Electron app does not pass: it leaves a still page cut when the Canvas gets wider.
+// The Electron app does not pass: it shows cut pictures on the way, and a still page can stay cut.
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -47,16 +48,18 @@ async function until(ask, ms = 20_000, every = 100) {
 const clicks = []
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/click')) clicks.push(Number(req.url.split('?')[1]))
+  const [left, right] = req.url === '/swapped' ? ['#0f0', '#f00'] : ['#f00', '#0f0']
   res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
   res.end(`<!doctype html><title>Edges</title><style>
 body { margin: 0; background: #00f }
 div { position: fixed; top: 0; bottom: 0; width: ${EDGE * 100}vw }
 button { position: fixed; right: ${BUTTON.right - 50}px; top: ${BUTTON.top - 50}px;
   width: 100px; height: 100px; border: 0; background: #00f }
-</style><div style="left: 0; background: #f00"></div><div style="right: 0; background: #0f0"></div>
+</style><div style="left: 0; background: ${left}"></div><div style="right: 0; background: ${right}"></div>
 <button onclick="fetch('/click?' + innerWidth)"></button>`)
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const base = `http://127.0.0.1:${server.address().port}`
 
 /** The page as it is in `png`, read on one row and one column through it, below the button. */
 function pageIn(png) {
@@ -73,6 +76,7 @@ function pageIn(png) {
   const middle = Math.floor(width / 2)
   const tall = run(height, (row) => is(middle, row, [0, 0, 255])).length
   return {
+    swapped: green[0] < red[0],
     ratio: lit.length / tall,
     red: red.length / lit.length,
     green: green.length / lit.length,
@@ -118,7 +122,7 @@ try {
 
   const deck = await win.evaluate(
     ([e, u]) => window.api.addWebDeck(e, u, 'Edges'),
-    [eventId, `http://127.0.0.1:${server.address().port}/`]
+    [eventId, `${base}/`]
   )
   const ready = await until(
     async () => (await app.getWebDebug())?.[deck.id]?.status === 'ready',
@@ -223,6 +227,17 @@ try {
     await shownEverywhere(to)
     await clickButton(to)
   }
+
+  const state = () => win.evaluate(() => window.api.getSession().then((s) => s.state))
+  await prepare.fill('#prepare-url', `${base}/swapped`)
+  await prepare.press('#prepare-url', 'Enter')
+  check(await until(async () => (await state()).webHold), 'a typed address on air: HOLD')
+  const loaded = () => prepare.locator('.prepare-page').screenshot().then(pageIn)
+  check(await until(async () => (await loaded()).swapped), 'the typed page loads in Prepare')
+  check(whole(await onHdmi(), WIDE), 'HDMI keeps the page before it until Resume web')
+  await until(async () => (await app.getWebDebug())?.[deck.id]?.status === 'ready')
+  await win.evaluate(() => window.api.dispatch({ type: 'resumeWeb' }))
+  check(await until(async () => (await onHdmi()).swapped), 'Resume web puts the typed page on HDMI')
 } catch (e) {
   console.log('FAIL - exception:', e?.stack ?? e)
   failed++
