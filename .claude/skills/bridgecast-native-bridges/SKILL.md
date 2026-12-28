@@ -11,8 +11,8 @@ All native helpers communicate with the host process over **UTF-8 JSON lines (no
 
 | Helper (`native/`) | Language / Target | Platform | Electron TS client (`src/main/`) | Tauri Rust client (`tauri/src-tauri/src/`) | Protocol README |
 | --- | --- | --- | --- | --- | --- |
-| `ppt-bridge` | C# (`net48`) | Windows | `slideshow/powerpoint-engine.ts`, `slideshow/bridge-protocol.ts`, `slideshow/audio-pipe.ts` | `ppt.rs`, `slideshow/powerpoint.rs`, `slideshow/sound.rs` | `native/ppt-bridge/README.md` |
-| `web-bridge` | C# (`net48`, WebView2) | Windows | `web/web-engine.ts`, `web/webview2-backend.ts`, `slideshow/audio-pipe.ts` | `web/engine.rs`, `web/bridge.rs` | `native/web-bridge/README.md` |
+| `ppt-bridge` | C# (`net48`) | Windows | `slideshow/powerpoint-engine.ts`, `slideshow/bridge-protocol.ts`, `slideshow/audio-pipe.ts` | `ppt.rs`, `helper.rs`, `slideshow/powerpoint.rs`, `slideshow/sound.rs`, `slideshow/frames.rs` | `native/ppt-bridge/README.md` |
+| `web-bridge` | C# (`net48`, WebView2) | Windows | `web/web-engine.ts`, `web/webview2-backend.ts`, `slideshow/audio-pipe.ts` | `helper.rs`, `web/engine.rs`, `web/bridge.rs`, `web/supervisor.rs`, `slideshow/frames.rs` | `native/web-bridge/README.md` |
 | `key-bridge` | C# (`net48`, `WH_KEYBOARD_LL`) | Windows | `key-hook.ts`, `clicker.ts` | `clicker/hook.rs` | `native/key-bridge/README.md` |
 | `mac-ppt-bridge` | Swift (macOS 13+, arm64+x86_64) | macOS | `slideshow/powerpoint-engine.ts`, `slideshow/bridge-protocol.ts`, `slideshow/audio-pipe.ts` | — (deferred past Windows phase 1) | `native/mac-ppt-bridge/README.md` |
 | `lo-bridge` | Python 3 (`python3-uno`) | Linux | `slideshow/libreoffice-engine.ts`, `slideshow/bridge-protocol.ts`, `import/libreoffice.ts` | — (deferred past Windows phase 1) | `native/lo-bridge/README.md` |
@@ -25,7 +25,7 @@ All native helpers communicate with the host process over **UTF-8 JSON lines (no
   - Events: `position {deckId, index, step, clicks}` (0-based `index`; `step: -1` before automatic animations on PowerPoint), `error`, `mirrorClosed` (`ppt-bridge`), `app {pid, owned}` (`ppt-bridge`), `exited`.
   - Audio pipe: raw interleaved float32 LE, 48 kHz, stereo, no header (`\\.\pipe\pptshare-audio-<pid>` on Windows, `$TMPDIR/bridgecast-ppt-<pid>.sock` on macOS, `PULSE_SINK` on Linux).
 - **Web page protocol (`web-bridge`):**
-  - Requests: `open`, `navigate`, `reload`, `back`, `forward`, `setZoom`, `resize`, `input`, `setMuted`, `setLive`, `snapshot`, `signOut`, `close`, `ping`.
+  - Requests: `open`, `navigate`, `reload`, `back`, `forward`, `setZoom`, `resize`, `input`, `setMuted`, `setLevel` (0 to 1: the page's own playback and its capture, `level.js`), `setLive`, `snapshot`, `signOut`, `close`, `ping`. `open` also takes `muted?` and `level?`. An unanswered ping means the UI thread hangs, `open` ran for more than 50 s, or `signOut` / `setLevel` for more than 20 s.
   - Events: `nav`, `status`, `crashed`, `app {pid}`, `exited`.
   - Audio pipe: `\\.\pipe\web-audio-<helper pid>-<browser pid>`, same float32 LE 48 kHz stereo PCM format.
   - Window rules: borderless `WS_EX_NOACTIVATE` parked outside all displays, no `WS_EX_TOOLWINDOW` (use `ITaskbarList.DeleteTab` so `desktopCapturer` still sees it).
@@ -47,7 +47,7 @@ E2E suites, `cargo test` and package builds in this table do not run on the owne
 | Helper | Build command | Self-test / unit test command |
 | --- | --- | --- |
 | `ppt-bridge` | `npm run build:bridge` (bash) / `npm run build:bridge:win` (PowerShell) -> `native/ppt-bridge/bin/Release/net48/ppt-bridge.exe` (builds on Linux with `dotnet build`, runs only on Windows; `web-bridge` the same) | `npx vitest run src/main/slideshow/bridge-protocol.test.ts src/main/slideshow/powerpoint-engine.test.ts` (+ `cargo test --features e2e --lib` in `tauri/src-tauri`) |
-| `web-bridge` | `npm run build:web-bridge` (bash) / `npm run build:web-bridge:win` (PowerShell) -> `native/web-bridge/bin/Release/net48/web-bridge.exe` | `npx vitest run src/main/web/web-engine.test.ts src/main/web/webview2-backend.test.ts` + `npm run test:e2e:web-bridge` |
+| `web-bridge` | `npm run build:web-bridge` (bash) / `npm run build:web-bridge:win` (PowerShell) -> `native/web-bridge/bin/Release/net48/web-bridge.exe` | `npx vitest run src/main/web/web-engine.test.ts src/main/web/webview2-backend.test.ts` + `npm run test:e2e:web-bridge`; real helper in CI: `e2e/web-canvas.mjs` (`tauri.yml`) and `e2e/web-sound.mjs` (`ci.yml`, `tauri.yml`) |
 | `key-bridge` | `npm run build:key-bridge` (bash) / `npm run build:key-bridge:win` (PowerShell) -> `native/key-bridge/bin/Release/net48/key-bridge.exe` | Windows: `native/key-bridge/bin/Release/net48/key-bridge.exe --selftest` (`SelfTest.cs`, exit code = failure count) + `npm run test:e2e:clicker` |
 | `mac-ppt-bridge` | macOS: `bash scripts/build-mac-ppt-bridge.sh` (runs `swift test`, universal release build into `dist/mac-ppt-bridge`, ad-hoc sign) | macOS: `cd native/mac-ppt-bridge && swift test` (`Tests/BridgeCoreTests/`) |
 | `lo-bridge` | Pure Python (no compile step) | `python3 -m unittest native/lo-bridge/test_steps.py` + `npx vitest run src/main/slideshow/libreoffice-engine.test.ts` |

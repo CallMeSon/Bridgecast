@@ -8,8 +8,9 @@ sibling `*.test.ts`; tests are not listed one by one.
 | Path         | What it is                                                                                                                                                                                |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`       | The application (main, preload, renderer, shared)                                                                                                                                         |
+| `tauri/`     | The Rust/Tauri app: core `tauri/src-tauri/`, ported logic `tauri/crates/`, adapter `tauri/src/` (`tauri/README.md`)                                                                       |
 | `native/`    | Native helpers: `ppt-bridge` (C#), `web-bridge` (C#), `key-bridge` (C#), `web-bridge-linux` (Node + Python), `lo-bridge` (Python), `mac-ppt-bridge` (Swift), `clicker-spike` (experiment) |
-| `e2e/`       | Playwright scripts that drive the built Electron app                                                                                                                                      |
+| `e2e/`       | Playwright scripts that drive the built app, Electron or Tauri (`e2e/driver/`)                                                                                                            |
 | `scripts/`   | Build, release and helper scripts (`release.mjs`, `check-features.mjs`, `build-*.sh`, `export-pptx.ps1`, …)                                                                               |
 | `resources/` | Icons, brand files, OMT license/README folders (`resources/omt/win`, `linux`)                                                                                                             |
 | `build/`     | electron-builder resources: icons, NSIS include, NDI installer script, macOS entitlements                                                                                                 |
@@ -55,7 +56,7 @@ sibling `*.test.ts`; tests are not listed one by one.
 
 | Module                 | Responsibility                                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.ts`             | **Composition root** (about 2500 lines): creates every object, registers every IPC handler, creates windows, wires HDMI/network/web/slideshow/clicker/updater, app lifecycle |
+| `index.ts`             | **Composition root** (about 2700 lines): creates every object, registers every IPC handler, creates windows, wires HDMI/network/web/slideshow/clicker/updater, app lifecycle |
 | `state.ts`             | `AppState`: wraps the reducer with gates (web ready, engine ready, K/B off, resume, KV/air event, per-event positions)                                                       |
 | `library.ts`           | Disk storage and integrity: events, decks, slides, KV, sections, reorder, orphans, thumbnails                                                                                |
 | `settings.ts`          | Reads/writes `settings.json` atomically                                                                                                                                      |
@@ -211,7 +212,7 @@ Grouped by area (every file has its `*.test.ts` where logic was extracted):
 The design system controls (Base UI + Tailwind 4). Only this folder is scanned by Tailwind.
 A new control belongs here, not in `styles/app.css`. See [DESIGN.md](../DESIGN.md) and
 `.claude/skills/bridgecast-ui/SKILL.md`. A migration to Untitled UI is planned (see the roadmap
-in [PRODUCT.md](../PRODUCT.md)); it is not on `main`.
+in [PRODUCT.md](../PRODUCT.md)); its components are in `components/ui-v2/`.
 
 ### `src/renderer/src/dock/`
 
@@ -254,7 +255,9 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 `native-real-open.mjs`, `journey-show.mjs` (the whole show with real media types),
 `settings.mjs`, `layout.mjs`, `layouts.mjs`, `dock.mjs`, `popout.mjs`,
 `media-omt.mjs`, `soak.mjs`, `import-lag.mjs`, `clicker.mjs`, `mixer.mjs`, `tour.mjs`,
-`update.mjs`, `new-event.mjs`, `app-scheme.mjs` and `packaged.mjs`. Shared helpers:
+`update.mjs`, `new-event.mjs`, `app-scheme.mjs`, `preview.mjs`, `slide-latency.mjs`,
+`keep-awake.mjs`, `zoom.mjs`, `file-paths.mjs`, `slide-folder.mjs`, `web-canvas.mjs`,
+`web-sound.mjs`, the Rust-only `tauri-*.mjs` and `packaged.mjs`. Shared helpers:
 `launch-args.mjs` (Linux/X11 launch args), `console-guard.mjs` with
 `allowed-console-errors.json` (fail on console errors), `frames.mjs`, `select.mjs`.
 
