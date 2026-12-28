@@ -36,6 +36,8 @@ When verifying component families or theme/accent/density combinations:
 
 To verify that HDMI output renders accurately (16:9 wide + 4:3 letterbox Fit, zero black-bar drift, and 1:1 Electron vs Tauri pixel parity):
 
+This needs a Tauri build and E2E runs: read `bridgecast-qa`, "Where tests run", before any of it on the owner's PC.
+
 1. Build Electron (`npm run build`) and Tauri E2E (`npm run build:tauri:e2e`, Windows).
 2. Run `npm run test:e2e:output-pixels` (`node e2e/output-compare.mjs`):
    - Runs `e2e/output-pixels.mjs --backend=electron` and `--backend=tauri` in quiet off-screen mode on deterministic 16:9 (`1920x1080`) and 4:3 (`1440x1080`) test patterns.

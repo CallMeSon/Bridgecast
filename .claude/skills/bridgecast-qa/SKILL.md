@@ -1,11 +1,19 @@
 ---
 name: bridgecast-qa
-description: Use when running E2E tests, verifying features, debugging test failures, or checking Electron vs Tauri test parity. Maps feature areas to targeted suites, documents both drivers, and enforces console-guard and check-features rules.
+description: Use when running or reading tests (GitHub Actions first, E2E on the owner's PC only with their yes), verifying features, debugging test failures, or checking Electron vs Tauri test parity. Maps feature areas to targeted suites, documents both drivers, and enforces console-guard and check-features rules.
 ---
 
 # Bridgecast QA
 
-Run targeted suites for the feature area you touched instead of running `smoke.mjs` or `test:e2e:all` blindly. Never add errors to `e2e/allowed-console-errors.json` to make a broken suite pass.
+Pick the targeted suites for the feature area you touched instead of running `smoke.mjs` or `test:e2e:all` blindly. Never add errors to `e2e/allowed-console-errors.json` to make a broken suite pass.
+
+## Where tests run (owner's rule)
+
+- E2E suites, Tauri builds (`cargo` included) and full test runs (`npm test` with no file names) run on **GitHub Actions**. Read the result with `gh pr checks <pr>` or `gh run view <run-id> --log-failed`.
+- On the owner's PC only light checks run by default: `npm run verify:docs`, `npm run typecheck`, `npm run lint`, and `npx vitest run <named files>`.
+- One E2E suite on that PC only after the owner said yes for that run. A run that goes on air takes the arrow and Page keys of the whole PC (issue #192).
+- Never send real mouse, keyboard or focus input on the owner's PC.
+- The commands below are for GitHub Actions and for approved runs. If no workflow on your branch covers a check (see `.github/workflows/`), ask the owner; do not run it on the PC instead.
 
 ## 1. Feature area to E2E suite map
 

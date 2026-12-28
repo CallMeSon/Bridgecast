@@ -51,6 +51,8 @@ Whenever you add, rename, or change an IPC channel:
 
 ## 5. Rust / Tauri quiet verification commands
 
+For GitHub Actions or an owner-approved run, not the owner's PC by default (`bridgecast-qa`, "Where tests run"). This also covers the `cargo test` and `test:e2e:ci` steps named above.
+
 ```powershell
 # Rust unit tests (140+ tests)
 cd tauri/src-tauri; cargo test --features e2e --lib

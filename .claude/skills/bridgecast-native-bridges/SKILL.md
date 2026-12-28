@@ -42,6 +42,8 @@ All native helpers communicate with the host process over **UTF-8 JSON lines (no
 
 ## 3. Build & self-test commands (run whenever contracts change)
 
+E2E suites, `cargo test` and package builds in this table do not run on the owner's PC by default (`bridgecast-qa`, "Where tests run").
+
 | Helper | Build command | Self-test / unit test command |
 | --- | --- | --- |
 | `ppt-bridge` | `npm run build:bridge` (bash) / `npm run build:bridge:win` (PowerShell) -> `native/ppt-bridge/bin/Release/net48/ppt-bridge.exe` | `npx vitest run src/main/slideshow/bridge-protocol.test.ts src/main/slideshow/powerpoint-engine.test.ts` (+ `cargo test --features e2e --lib` in `tauri/src-tauri`) |

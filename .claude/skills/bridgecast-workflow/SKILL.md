@@ -27,8 +27,8 @@ Follow this order for every code change. Never bypass `npm run check:features`, 
    - Keep changes minimal; preserve `AGENTS.md` invariants (never black, never desktop, dark palette Tuning B).
    - For any `src/renderer/` UI change, load `.claude/skills/bridgecast-ui/SKILL.md`.
 5. **Verify** before committing or claiming done:
-   - Run tests referenced by every touched `FEATURES.md` entry.
-   - Run `npm run check:features`, `npm run typecheck`, `npm test`, and `npm run lint`.
+   - On this PC: `npm run verify:docs`, `npm run typecheck`, `npm run lint`, and `npx vitest run <test files every touched `FEATURES.md` entry names>`.
+   - E2E suites those entries name and the full `npm test` run on GitHub Actions; read the result (`bridgecast-qa`, "Where tests run").
    - For UI changes, run the `bridgecast-ui` verification steps (light/dark screenshots + screen e2e).
 6. **Update `FEATURES.md`** in the same commit: update `Code` if files moved/deleted, add new `Tests`, and append a `Changed` line for approved behavior changes.
 7. **Fill `.github/pull_request_template.md`**:
