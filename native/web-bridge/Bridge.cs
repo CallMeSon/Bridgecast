@@ -146,8 +146,8 @@ namespace WebBridge
             bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
             long start = Clock.ElapsedMilliseconds + 1 + (r.Cmd == "open" ? OpenExtraMs : 0);
             Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
-            await Answer(r);
-            Interlocked.Exchange(ref busyState, 0);
+            try { await Answer(r); }
+            finally { Interlocked.Exchange(ref busyState, 0); }
         }
 
         /// <summary>Runs the command and sends its reply; a failure is a reply too.</summary>
