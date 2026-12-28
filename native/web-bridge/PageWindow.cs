@@ -407,8 +407,17 @@ namespace WebBridge
         {
             using (var stream = new System.IO.MemoryStream())
             {
+                long worst = 0, last = Clock.ElapsedMilliseconds, t0 = last;
+                var beat = new Timer { Interval = 20 };
+                beat.Tick += (_, __) => { long n = Clock.ElapsedMilliseconds; worst = Math.Max(worst, n - last); last = n; };
+                beat.Start();
                 await core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
-                return Convert.ToBase64String(stream.ToArray());
+                long t1 = Clock.ElapsedMilliseconds;
+                beat.Dispose();
+                string text = Convert.ToBase64String(stream.ToArray());
+                Io.Log("SNAP capture " + (t1 - t0) + " ms, longest UI thread stop " + Math.Max(worst, t1 - last) + " ms, base64 " +
+                    (Clock.ElapsedMilliseconds - t1) + " ms, png " + stream.Length / 1024 + " KB");
+                return text;
             }
         }
 

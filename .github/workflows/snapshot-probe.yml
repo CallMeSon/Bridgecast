@@ -1,0 +1,18 @@
+# THROWAWAY (branch measure/snapshot).
+name: Snapshot probe
+on:
+  push:
+    branches: ['measure/snapshot']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ./scripts/build-web-bridge.ps1
+      - run: node e2e/snapshot-probe.mjs

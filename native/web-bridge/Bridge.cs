@@ -77,7 +77,8 @@ namespace WebBridge
             long st = Interlocked.Read(ref busyState);
             long since = st >> 1;
             bool longCmd = (st & 1) != 0;
-            if (!PingPolicy.ShouldAnswer(Clock.ElapsedMilliseconds, since, longCmd, WindowsAlive())) return;
+            bool alive = WindowsAlive();
+            if (!PingPolicy.ShouldAnswer(Clock.ElapsedMilliseconds, since, longCmd, alive)) { Io.Log("SNAP ping refused, windows alive " + alive); return; }
             Io.Reply(id, new Dictionary<string, object> { { "busy", since != 0 } });
         }
 
@@ -139,12 +140,15 @@ namespace WebBridge
         async Task Execute(Req r)
         {
             // setLevel waits for the browser to take a script: seconds on a cold start, not a hang.
-            bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
+            bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel" || (r.Cmd == "snapshot" && System.Environment.GetEnvironmentVariable("SNAP") == "long");
             long start = Clock.ElapsedMilliseconds + 1 + (r.Cmd == "open" ? OpenExtraMs : 0);
             Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
             try
             {
-                Io.Reply(r.Id, await Dispatch(r));
+                var answer = await Dispatch(r);
+                long s0 = Clock.ElapsedMilliseconds;
+                Io.Reply(r.Id, answer);
+                if (r.Cmd == "snapshot") Io.Log("SNAP reply written in " + (Clock.ElapsedMilliseconds - s0) + " ms");
             }
             catch (BridgeException e) { Io.Fail(r.Id, e.Code, e.Message); }
             catch (Exception e)
