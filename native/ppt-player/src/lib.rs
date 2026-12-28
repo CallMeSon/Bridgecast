@@ -12,6 +12,7 @@ mod media;
 mod model3d;
 mod morph;
 mod render;
+mod svg;
 mod transition;
 
 use std::path::Path;
@@ -152,6 +153,11 @@ impl Player {
         if deckcraft_pptx::is_encrypted(bytes) {
             return Err(PlayerError::Encrypted);
         }
+        let repointed = svg::add_raster_refs(bytes);
+        let bytes = match &repointed {
+            Ok(Some(patched)) => patched.as_slice(),
+            _ => bytes,
+        };
         let (mut pres, lost_slides, import_warnings) =
             deckcraft_pptx::import_report(bytes).map_err(|e| PlayerError::Import(e.to_string()))?;
 
@@ -166,7 +172,8 @@ impl Player {
         inspect::strip_model3d_fallback_animations(&mut pres, &raw_scan);
         let mut models = model3d::Model3dHost::new(bytes, gpu_mode);
         let model_issues = models.take_issues();
-        let unsupported = inspect::find_unsupported(
+        let svg_issues = svg::draw(&mut pres);
+        let mut unsupported = inspect::find_unsupported(
             &pres,
             &raw_scan,
             &fonts,
@@ -175,6 +182,14 @@ impl Player {
             &lost_slides,
             &import_warnings,
         );
+        unsupported.extend(svg_issues);
+        if let Err(e) = repointed {
+            unsupported.push(UnsupportedItem {
+                slide: 0,
+                kind: "svg_picture".into(),
+                detail: format!("SVG pictures without a PNG are not drawn: {e}"),
+            });
+        }
 
         let pres = Arc::new(pres);
         let show = ShowState::new(&pres);

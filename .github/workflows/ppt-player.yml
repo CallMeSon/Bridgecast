@@ -55,12 +55,13 @@ jobs:
         shell: bash
         run: cargo build --locked --release --bin ppt-player-probe --manifest-path native/ppt-player/Cargo.toml
 
-      - name: Put the font licences beside the probe
+      - name: Put the font and library licences beside the probe
         shell: bash
         run: |
           mkdir -p dist
           cp native/ppt-player/target/release/${{ matrix.bin }} dist/
           cp -r "$RUNNER_TEMP/stand-ins/licences" dist/font-licences
+          "$(command -v python3 || command -v python)" native/ppt-player/tools/library-licences.py dist/library-licences
 
       - name: Upload probe artifact
         uses: actions/upload-artifact@v4

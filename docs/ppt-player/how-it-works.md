@@ -85,6 +85,19 @@ pictures of two real decks, one reaches 2, in 32 pixels. The likely cause (not p
 is rounded in its own buffer and again when laid on the slide, and where the soft edges or shadows of
 two pictures overlap, the two roundings add up.
 
+## SVG pictures
+
+PowerPoint can keep a picture, most often an icon, as an SVG with no PNG beside it, and DeckCraft
+draws nothing there. `src/svg.rs` draws each such SVG once when the deck is opened, with `resvg`
+(with `usvg` and `tiny-skia`, Apache-2.0 or MIT; the licence texts are in `library-licences` beside
+the probe), into a PNG at the largest size any shape shows it at 1920x1080, at most 4096 pixels on
+the long side. The file is not changed. Crop, rotation, effects and animation work as for any
+picture, and a picture that has a PNG beside its SVG is shown from the PNG, as before.
+
+No font is loaded, so text inside an SVG is not drawn, and a file or address the SVG names is not
+read. A damaged SVG, one over 1 MB or one that takes more than a second is left empty. The report
+before the show names the slide and the picture in each of these cases.
+
 ## Fonts
 
 Text uses the fonts embedded in the file and those installed on the computer. A font folder
