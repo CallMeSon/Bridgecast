@@ -15,7 +15,8 @@ namespace WebBridge
     ///   reply   {"id":N,"ok":true,...} | {"id":N,"ok":false,"code":"...","message":"..."}
     ///   event   {"event":"nav"|"status"|"crashed"|"app"|"exited", ...}
     /// Threads: the reader thread answers `ping` by itself (a busy UI thread reads as a hang),
-    /// every other command runs in order on the UI thread that hosts the WebView2 windows.
+    /// every other command runs in order on the UI thread that hosts the WebView2 windows, except
+    /// `snapshot`, which runs beside them.
     /// Stdin closing is the shutdown signal.
     /// </summary>
     class Bridge
@@ -126,7 +127,10 @@ namespace WebBridge
                         if (queue.Count == 0) { draining = false; return; }
                         r = queue.Dequeue();
                     }
-                    await Execute(r);
+                    // A snapshot can take seconds. It runs beside the queue: the commands after it do not
+                    // wait for it, and `ping` does not take it for a hang.
+                    if (r.Cmd == "snapshot") { var _ = Answer(r); }
+                    else await Execute(r);
                 }
             }
             catch (Exception e)
@@ -142,6 +146,13 @@ namespace WebBridge
             bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
             long start = Clock.ElapsedMilliseconds + 1 + (r.Cmd == "open" ? OpenExtraMs : 0);
             Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
+            try { await Answer(r); }
+            finally { Interlocked.Exchange(ref busyState, 0); }
+        }
+
+        /// <summary>Runs the command and sends its reply; a failure is a reply too.</summary>
+        async Task Answer(Req r)
+        {
             try
             {
                 Io.Reply(r.Id, await Dispatch(r));
@@ -152,7 +163,6 @@ namespace WebBridge
                 Io.Log(r.Cmd + ": " + e.Message);
                 Io.Fail(r.Id, "error", Clean(e));
             }
-            finally { Interlocked.Exchange(ref busyState, 0); }
         }
 
         async Task<Dictionary<string, object>> Dispatch(Req r)

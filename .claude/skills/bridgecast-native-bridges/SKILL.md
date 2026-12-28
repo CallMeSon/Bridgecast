@@ -25,7 +25,7 @@ All native helpers communicate with the host process over **UTF-8 JSON lines (no
   - Events: `position {deckId, index, step, clicks}` (0-based `index`; `step: -1` before automatic animations on PowerPoint), `error`, `mirrorClosed` (`ppt-bridge`), `app {pid, owned}` (`ppt-bridge`), `exited`.
   - Audio pipe: raw interleaved float32 LE, 48 kHz, stereo, no header (`\\.\pipe\pptshare-audio-<pid>` on Windows, `$TMPDIR/bridgecast-ppt-<pid>.sock` on macOS, `PULSE_SINK` on Linux).
 - **Web page protocol (`web-bridge`):**
-  - Requests: `open`, `navigate`, `reload`, `back`, `forward`, `setZoom`, `resize`, `input`, `setMuted`, `setLevel` (0 to 1: the page's own playback and its capture, `level.js`), `setLive`, `snapshot`, `signOut`, `close`, `ping`. `open` also takes `muted?` and `level?`. An unanswered ping means the UI thread hangs, `open` ran for more than 50 s, or `signOut` / `setLevel` for more than 20 s.
+  - Requests: `open`, `navigate`, `reload`, `back`, `forward`, `setZoom`, `resize`, `input`, `setMuted`, `setLevel` (0 to 1: the page's own playback and its capture, `level.js`), `setLive`, `snapshot`, `signOut`, `close`, `ping`. `open` also takes `muted?` and `level?`. An unanswered ping means the UI thread hangs, `open` ran for more than 50 s, or `signOut` / `setLevel` for more than 20 s. `snapshot` runs beside the other commands and does not count.
   - Events: `nav`, `status`, `crashed`, `app {pid}`, `exited`.
   - Audio pipe: `\\.\pipe\web-audio-<helper pid>-<browser pid>`, same float32 LE 48 kHz stereo PCM format.
   - Window rules: borderless `WS_EX_NOACTIVATE` parked outside all displays, no `WS_EX_TOOLWINDOW` (use `ITaskbarList.DeleteTab` so `desktopCapturer` still sees it).
