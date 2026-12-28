@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/agent-hook.mjs pre"
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/agent-hook.mjs\" pre"
           }
         ]
       }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/agent-hook.mjs post"
+            "command": "node \"${CLAUDE_PROJECT_DIR}/scripts/agent-hook.mjs\" post"
           }
         ]
       }
