@@ -68,3 +68,12 @@ When an area file starts with `<!-- acceptance: required -->`, every entry repla
 - **Subagents & docs lookup:** execute plans with `sonnet` (effort `medium`), escalate to `opus` when stuck or after a failed review. UI tasks load `impeccable` and `bridgecast-ui` and follow `DESIGN.md` / `PRODUCT.md`. Check Context7 docs before using Electron, koffi, pdf.js, Web Audio, `desktopCapturer`, Vitest, or Playwright APIs. Stop and report (task, file, command, error) if a task fails more than 3 times.
 - **Git commits:** use `git -c user.name="Gerson Sebastian" -c user.email="sebastiangerson24@gmail.com" commit ...` with no AI attribution. Stage only your own files; never commit native build output, OMT binaries, or `.superpowers/`.
 - **Issue tracker & triage:** GitHub Issues (`CallMeSon/Bridgecast`) via `gh` (`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`).
+
+## 5. Owner's working rules
+
+- Claude agents and their subagents use 5.6 models only (Sonnet 5.6, Opus 5.6 for heavy work); no Haiku.
+- At most 2 worker agents at once on the owner's PC.
+- A bug or finding becomes a GitHub issue.
+- After two failed fixes, stop and question the plan.
+- No merge into `main` and no release without the owner's yes; green checks are not enough.
+- Only UI changes get screenshots in their pull request.
