@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use deckcraft_fonts::FontDb;
 use std::path::Path;
-use std::sync::Mutex;
-use deckcraft_model::{Presentation, Shape, ShapeKind};
+use std::sync::{Arc, Mutex};
+use deckcraft_model::{AnimClass, Presentation, Shape, ShapeKind};
 use serde::Serialize;
 
 use crate::aptos;
