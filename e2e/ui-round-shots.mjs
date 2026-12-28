@@ -106,7 +106,8 @@ try {
 
   if (all) {
     await openEvent(names[0])
-    await size(1280, 800)
+    // Wide, so that all four strips and the Master fit the Audio panel.
+    await size(2400, 1100)
 
     // The mixer: three decks at 100%, and a web deck at 150% whose page plays itself.
     const web = await win.evaluate(
@@ -137,7 +138,9 @@ try {
     await win.keyboard.press('Shift+Tab')
     await win.keyboard.press('Tab')
     await sleep(900)
-    await both('mixer-tooltip', mixer)
+    await both('mixer-tooltip')
+
+    await size(1280, 800)
 
     // The question on closing.
     await app.closeWindow('Bridgecast')
