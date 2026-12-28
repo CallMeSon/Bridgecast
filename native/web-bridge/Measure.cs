@@ -23,7 +23,7 @@ namespace WebBridge
         static readonly string LogFile = System.Environment.GetEnvironmentVariable("PAGE_MEMORY_LOG");
         static readonly object Gate = new object();
         static System.Windows.Forms.Timer timer;
-        static PerformanceCounter pagesOut, diskWrites;
+        static PerformanceCounter pagesOut, pagesIn, diskWrites;
 
         public static long Now { get { return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); } }
 
@@ -39,6 +39,8 @@ namespace WebBridge
             if (string.IsNullOrEmpty(LogFile)) return;
             try { pagesOut = new PerformanceCounter("Memory", "Pages Output/sec", true); pagesOut.NextSample(); }
             catch (Exception e) { pagesOut = null; Io.Log("counter: " + e.Message); }
+            try { pagesIn = new PerformanceCounter("Memory", "Pages Input/sec", true); pagesIn.NextSample(); }
+            catch (Exception e) { pagesIn = null; Io.Log("counter: " + e.Message); }
             try { diskWrites = new PerformanceCounter("PhysicalDisk", "Disk Write Bytes/sec", "_Total", true); diskWrites.NextSample(); }
             catch (Exception e) { diskWrites = null; Io.Log("counter: " + e.Message); }
             timer = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -100,6 +102,7 @@ namespace WebBridge
             Line(new Dictionary<string, object> {
                 { "ev", "sample" }, { "processes", rows },
                 { "pagesOut", pagesOut == null ? -1 : pagesOut.NextSample().RawValue },
+                { "pagesIn", pagesIn == null ? -1 : pagesIn.NextSample().RawValue },
                 { "diskWritten", diskWrites == null ? -1 : diskWrites.NextSample().RawValue },
                 { "blocks", Interlocked.Read(ref PptBridge.Audio.Blocks) }, { "quiet", Interlocked.Read(ref PptBridge.Audio.Quiet) } });
         }
