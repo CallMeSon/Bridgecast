@@ -83,7 +83,7 @@ async function both(name, target = win) {
 
 const openEvent = async (name) => {
   await win.getByTestId('home-btn').click()
-  await win.locator('.home').getByText(name, { exact: true }).first().click()
+  await win.getByTestId('home-card').filter({ hasText: name }).first().click()
   await win.locator('[role=tab][aria-selected=true]', { hasText: name }).waitFor()
 }
 
