@@ -62,6 +62,22 @@ export function addDeckFiles<T extends DeckFileLike>(
   return { files, skipped }
 }
 
+/** The row icon of a listed file (`DeckThumbnail`); an image shows its own picture. */
+export function deckFileKind(name: string): 'image' | 'video' | 'pdf' | 'ppt' {
+  if (IMAGE_EXTENSIONS_RE.test(name)) return 'image'
+  if (VIDEO_EXTENSIONS_RE.test(name)) return 'video'
+  return /\.pdf$/i.test(name) ? 'pdf' : 'ppt'
+}
+
+/** A listed file's type and size, for example "PPTX · 2.4 MB". */
+export function deckFileFacts({ name, size: bytes }: DeckFileLike): string {
+  const type = name.slice(name.lastIndexOf('.') + 1).toUpperCase()
+  const units = ['B', 'KB', 'MB', 'GB']
+  const at = bytes < 1 ? 0 : Math.min(units.length - 1, Math.floor(Math.log2(bytes) / 10))
+  const n = bytes / 1024 ** at
+  return `${type} · ${n.toFixed(at > 1 ? 1 : 0)} ${units[at]}`
+}
+
 const size = (c: Canvas): string => `${c.width}×${c.height}`
 
 /** One entry of the New event dialog's Canvas list. */

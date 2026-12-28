@@ -217,6 +217,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] Ubah lebar panel Decks dan Up next serta tinggi strip. Semua tombol kontrol tetap terlihat. Tutup dan buka ulang: ukuran tetap.
 - [ ] Hapus deck yang sedang tampil (klik kanan, Remove deck…, Remove). Output menjadi hitam tanpa gambar rusak.
 - [ ] Ganti ke event lain saat live. Output tetap sampai operator memilih slide baru.
+- [ ] Jendela New event (gelap dan terang): Name di atas, Decks kolom besar di kiri, Canvas lalu Outputs di kanan, Cancel dan Create event selalu terlihat, juga dengan 12 file bernama panjang; di jendela sempit menjadi satu kolom. Tab berurutan: Name, Decks, Canvas, Outputs, Cancel, Create event.
 - [ ] Tutup aplikasi lalu buka lagi. Event, deck, urutan, tema, dan pilihan layar HDMI masih ada.
 
 ## Installer Windows: NDI Runtime

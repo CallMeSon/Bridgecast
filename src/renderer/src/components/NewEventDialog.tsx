@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useCallback, useId, useRef, useState } from 'react'
 import { displayCanvas, type Canvas } from '../../../shared/canvas'
 import { pickDisplay } from '../../../shared/displays'
 import type { EventOutputs, NewEventOptions } from '../../../shared/event-outputs'
@@ -8,11 +8,17 @@ import {
   canvasChoices,
   canvasOfChoice,
   checkEventName,
+  deckFileFacts,
+  deckFileKind,
   EVENT_NAME_MAX,
   NEW_EVENT_CANVAS_CHOICE
 } from '../new-event'
 import type { OutputSettingsState } from './useOutputSettings'
-import { AlertCircle, Upload01, XClose } from './icons'
+import { AlertCircle, HelpCircle, Upload01, XClose } from './icons'
+import { Tip } from './ui/tooltip'
+import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
+import { DeckThumbnail } from './ui-v2/bridgecast/deck-thumbnail'
+import { cx } from './ui-v2/cx'
 import { Button } from './ui-v2/base/buttons/button'
 import { Dialog, DialogContent, DialogTitle } from './ui-v2/bridgecast/dialog'
 import { FieldInput } from './ui-v2/bridgecast/field-input'
@@ -159,6 +165,26 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   const close = (restoreFocus: boolean): void => {
     if (!busy) onClose(restoreFocus)
   }
+  const pickers = (verb: 'Choose' | 'Add'): React.JSX.Element => (
+    <>
+      <Button
+        size="sm"
+        color="secondary"
+        isDisabled={busy}
+        onPress={() => filePicker.current?.click()}
+      >
+        {verb} files
+      </Button>
+      <Button
+        size="sm"
+        color="secondary"
+        isDisabled={busy}
+        onPress={() => folderPicker.current?.click()}
+      >
+        {verb} folder
+      </Button>
+    </>
+  )
   // A form with something typed or chosen survives a stray click outside (Escape and Cancel still close).
   const dirty =
     name !== '' ||
@@ -170,6 +196,8 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
   const fieldLabel = 'text-sm font-medium text-secondary'
   const hint = 'm-0 text-sm text-tertiary'
   const errorLine = 'm-0 flex items-start gap-1.5 text-sm text-error-primary'
+  const chosen = canvasOfChoice(canvasChoice, custom, display)
+  const preview = chosen.ok ? (chosen.canvas ?? output.canvas) : null
   return (
     <Dialog
       open
@@ -180,6 +208,8 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
       }}
     >
       <DialogContent
+        size="lg"
+        className="max-w-200"
         data-testid="new-event-dialog"
         initialFocus={input}
         finalFocus={false}
@@ -198,213 +228,216 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
         }}
       >
         <form
-          className="flex flex-col gap-4 overflow-y-auto p-6"
+          className="@container flex min-h-0 flex-1 flex-col"
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
             void submit()
           }}
         >
-          <DialogTitle>New event</DialogTitle>
-          <div className="flex flex-col gap-1.5">
-            <FieldInput
-              label="Name"
-              inputRef={input}
-              maxLength={EVENT_NAME_MAX}
-              placeholder="Annual gala"
-              value={name}
-              autoComplete="off"
-              isRequired
-              isInvalid={error !== null}
-              describedBy={error ? errorId : undefined}
-              testId="new-event-name"
-              onChange={(v) => {
-                setName(v)
-                setError(null)
-              }}
-            />
-            {error && (
-              <p id={errorId} className={errorLine} role="alert" data-testid="new-event-error">
-                <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-                {error}
-              </p>
-            )}
+          <div className="flex flex-col gap-4 px-6 pt-6">
+            <DialogTitle>New event</DialogTitle>
+            <div className="flex flex-col gap-1.5">
+              <FieldInput
+                label="Name"
+                inputRef={input}
+                maxLength={EVENT_NAME_MAX}
+                placeholder="Annual gala"
+                value={name}
+                autoComplete="off"
+                isRequired
+                isInvalid={error !== null}
+                describedBy={error ? errorId : undefined}
+                testId="new-event-name"
+                onChange={(v) => {
+                  setName(v)
+                  setError(null)
+                }}
+              />
+              {error && (
+                <p id={errorId} className={errorLine} role="alert" data-testid="new-event-error">
+                  <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+                  {error}
+                </p>
+              )}
+            </div>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label id={`${id}-canvas-label`} className={fieldLabel}>
-              Canvas
-            </label>
-            <SelectField
-              aria-labelledby={`${id}-canvas-label`}
-              value={canvasChoice}
-              disabled={busy}
-              data-testid="new-event-canvas"
-              onValueChange={(v) => {
-                setCanvasChoice(v)
-                setCanvasError(null)
-              }}
-              options={choices.map((c) => ({
-                value: c.value,
-                label: c.label,
-                disabled: c.disabled
-              }))}
-            />
-            {canvasChoice === 'custom' && (
-              <div className="flex items-center gap-2" role="group" aria-label="Custom size">
-                {(['width', 'height'] as const).map((side) => (
-                  <FieldInput
-                    key={side}
-                    inputRef={side === 'width' ? customWidth : undefined}
-                    type="number"
-                    inputMode="numeric"
-                    ariaLabel={side === 'width' ? 'Width' : 'Height'}
-                    placeholder={side === 'width' ? '1920' : '1080'}
-                    value={custom[side]}
-                    isDisabled={busy}
-                    isInvalid={canvasError !== null}
-                    describedBy={canvasError ? `${id}-canvas-error` : undefined}
-                    testId={`new-event-${side}`}
-                    onChange={(v) => {
-                      setCustom((c) => ({ ...c, [side]: v }))
-                      setCanvasError(null)
-                    }}
-                  />
-                ))}
-                <span className="text-sm text-tertiary">px</span>
+          {/* Only this part scrolls: Cancel and Create event stay in view. */}
+          <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto p-6 @event:grid-cols-5">
+            <div
+              className="flex min-w-0 flex-col gap-1.5 @event:col-span-3"
+              role="group"
+              aria-labelledby={`${id}-decks`}
+            >
+              <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+                <span className={fieldLabel} id={`${id}-decks`}>
+                  Decks <span className="font-normal text-tertiary">(optional)</span>
+                </span>
+                {files.length > 0 && <div className="flex gap-2">{pickers('Add')}</div>}
               </div>
-            )}
-            {canvasError ? (
-              <p
-                id={`${id}-canvas-error`}
-                className={errorLine}
-                role="alert"
-                data-testid="new-event-canvas-error"
+              {/* The box takes the column's height; a long list scrolls inside it. */}
+              <div
+                className={cx(
+                  'relative h-56 rounded-lg ring-1 ring-inset @event:h-auto @event:min-h-56 @event:flex-1',
+                  over ? 'bg-brand-primary ring-2 ring-brand' : 'ring-secondary',
+                  !over && files.length === 0 && 'bg-secondary_alt'
+                )}
+                data-testid="new-event-drop"
               >
-                <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-                {canvasError}
-              </p>
-            ) : (
-              <span className={hint}>The size of the picture this event sends to the outputs.</span>
-            )}
-          </div>
-          <div className="flex flex-col gap-2" role="group" aria-labelledby={`${id}-outputs`}>
-            <span className={fieldLabel} id={`${id}-outputs`}>
-              Outputs
-            </span>
-            <div className="flex flex-col gap-2">
-              {OUTPUTS.map(({ key, label }) => (
-                <div className="flex items-center justify-between gap-4" key={key}>
-                  <span id={`${id}-out-${key}`} className="text-sm text-secondary">
-                    {label}
+                {files.length === 0 ? (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 overflow-y-auto p-4 text-center">
+                    <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" />
+                    <p className="m-0 text-sm text-tertiary">
+                      Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">{pickers('Choose')}</div>
+                  </div>
+                ) : (
+                  <ul
+                    className="absolute inset-0 m-0 flex list-none flex-col gap-1 overflow-y-auto p-2"
+                    aria-label="Decks to import"
+                    data-testid="new-event-list"
+                  >
+                    {files.map((f) => (
+                      <DeckFileRow
+                        key={`${f.name}:${f.size}`}
+                        file={f}
+                        disabled={busy}
+                        onRemove={() => setFiles((xs) => xs.filter((x) => x !== f))}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <input
+                ref={filePicker}
+                type="file"
+                multiple
+                accept=".pptx,.ppt,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.mp4,.m4v,.webm,.mov,.mkv"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                data-testid="new-event-files"
+                onChange={onPicked}
+              />
+              <input
+                ref={(el) => {
+                  folderPicker.current = el
+                  el?.setAttribute('webkitdirectory', '')
+                }}
+                type="file"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                data-testid="new-event-folder"
+                onChange={onPicked}
+              />
+              {skipped > 0 && (
+                <p className={hint} role="status" data-testid="new-event-skipped">
+                  {skipped === 1 ? '1 item was' : `${skipped} items were`} left out: only PPTX, PPT,
+                  PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV or MKV files can
+                  be imported.
+                </p>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-col gap-6 @event:col-span-2">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  id={`${id}-canvas-label`}
+                  className={cx(fieldLabel, 'flex min-h-9 items-center')}
+                >
+                  Canvas
+                </label>
+                <SelectField
+                  aria-labelledby={`${id}-canvas-label`}
+                  value={canvasChoice}
+                  disabled={busy}
+                  data-testid="new-event-canvas"
+                  onValueChange={(v) => {
+                    setCanvasChoice(v)
+                    setCanvasError(null)
+                  }}
+                  options={choices.map((c) => ({
+                    value: c.value,
+                    label: c.label,
+                    disabled: c.disabled
+                  }))}
+                />
+                {canvasChoice === 'custom' && (
+                  <div className="flex items-center gap-2" role="group" aria-label="Custom size">
+                    {(['width', 'height'] as const).map((side) => (
+                      <FieldInput
+                        key={side}
+                        inputRef={side === 'width' ? customWidth : undefined}
+                        type="number"
+                        inputMode="numeric"
+                        ariaLabel={side === 'width' ? 'Width' : 'Height'}
+                        placeholder={side === 'width' ? '1920' : '1080'}
+                        value={custom[side]}
+                        isDisabled={busy}
+                        isInvalid={canvasError !== null}
+                        describedBy={canvasError ? `${id}-canvas-error` : undefined}
+                        testId={`new-event-${side}`}
+                        onChange={(v) => {
+                          setCustom((c) => ({ ...c, [side]: v }))
+                          setCanvasError(null)
+                        }}
+                      />
+                    ))}
+                    <span className="text-sm text-tertiary">px</span>
+                  </div>
+                )}
+                {canvasError && (
+                  <p
+                    id={`${id}-canvas-error`}
+                    className={errorLine}
+                    role="alert"
+                    data-testid="new-event-canvas-error"
+                  >
+                    <AlertCircle className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+                    {canvasError}
+                  </p>
+                )}
+                {preview && <CanvasFrame canvas={preview} />}
+              </div>
+              <div className="flex flex-col gap-1.5" role="group" aria-labelledby={`${id}-outputs`}>
+                <div className="flex items-center gap-1">
+                  <span className={fieldLabel} id={`${id}-outputs`}>
+                    Outputs
                   </span>
-                  <SwitchControl
-                    labelledBy={`${id}-out-${key}`}
-                    checked={outputs[key]}
-                    disabled={busy}
-                    testId={`new-event-out-${key}`}
-                    onChange={(on) => setOutputs((o) => ({ ...o, [key]: on }))}
+                  <ButtonWithTooltip
+                    size="xs"
+                    color="tertiary"
+                    iconLeading={HelpCircle}
+                    aria-label={OUTPUTS_HELP}
+                    tooltip={OUTPUTS_HELP}
                   />
                 </div>
-              ))}
-            </div>
-            <span className={hint}>
-              {outputs.hdmi && !hdmiDisplay
-                ? 'No second display is connected: HDMI stays off until one is. '
-                : ''}
-              Switched when this event takes the output. The Output panel can still change them.
-            </span>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className={fieldLabel}>
-              Decks <span className="font-normal text-tertiary">(optional)</span>
-            </span>
-            <div
-              className={
-                over
-                  ? 'flex flex-col items-center gap-2 rounded-lg bg-brand-primary p-4 text-center ring-2 ring-brand ring-inset'
-                  : 'flex flex-col items-center gap-2 rounded-lg bg-secondary_alt p-4 text-center ring-1 ring-secondary ring-inset'
-              }
-              data-testid="new-event-drop"
-            >
-              <Upload01 className="size-5 text-fg-quaternary" aria-hidden="true" />
-              <p className="m-0 text-sm text-tertiary">
-                Drop PPTX, PPT, PDF, image or video files here, or a folder that holds them.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button
-                  size="sm"
-                  color="secondary"
-                  isDisabled={busy}
-                  onPress={() => filePicker.current?.click()}
-                >
-                  Choose files
-                </Button>
-                <Button
-                  size="sm"
-                  color="secondary"
-                  isDisabled={busy}
-                  onPress={() => folderPicker.current?.click()}
-                >
-                  Choose folder
-                </Button>
+                <div className="divide-y divide-secondary rounded-lg ring-1 ring-secondary ring-inset">
+                  {OUTPUTS.map(({ key, label }) => (
+                    <div className="flex items-center justify-between gap-4 px-3 py-3" key={key}>
+                      <span id={`${id}-out-${key}`} className="text-sm text-secondary">
+                        {label}
+                      </span>
+                      <SwitchControl
+                        labelledBy={`${id}-out-${key}`}
+                        checked={outputs[key]}
+                        disabled={busy}
+                        testId={`new-event-out-${key}`}
+                        onChange={(on) => setOutputs((o) => ({ ...o, [key]: on }))}
+                      />
+                    </div>
+                  ))}
+                </div>
+                {outputs.hdmi && !hdmiDisplay && (
+                  <p className={hint}>
+                    No second display is connected: HDMI stays off until one is.
+                  </p>
+                )}
               </div>
             </div>
-            <input
-              ref={filePicker}
-              type="file"
-              multiple
-              accept=".pptx,.ppt,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp,.avif,.mp4,.m4v,.webm,.mov,.mkv"
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              data-testid="new-event-files"
-              onChange={onPicked}
-            />
-            <input
-              ref={(el) => {
-                folderPicker.current = el
-                el?.setAttribute('webkitdirectory', '')
-              }}
-              type="file"
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              data-testid="new-event-folder"
-              onChange={onPicked}
-            />
-            {files.length > 0 && (
-              <ul
-                className="m-0 flex list-none flex-col gap-1 p-0"
-                aria-label="Decks to import"
-                data-testid="new-event-list"
-              >
-                {files.map((f) => (
-                  <li
-                    key={`${f.name}:${f.size}`}
-                    className="flex items-center justify-between gap-2 text-sm text-secondary"
-                  >
-                    <span className="min-w-0 truncate">{f.name}</span>
-                    <Button
-                      size="xs"
-                      color="tertiary"
-                      iconLeading={XClose}
-                      aria-label={`Remove ${f.name}`}
-                      isDisabled={busy}
-                      onPress={() => setFiles((xs) => xs.filter((x) => x !== f))}
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
-            {skipped > 0 && (
-              <p className={hint} role="status" data-testid="new-event-skipped">
-                {skipped === 1 ? '1 item was' : `${skipped} items were`} left out: only PPTX, PPT,
-                PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV or MKV files can be
-                imported.
-              </p>
-            )}
           </div>
-          <div className="flex justify-end gap-3">
+          <div className="flex justify-end gap-3 border-t border-secondary px-6 py-4">
             <Button size="md" color="secondary" onPress={() => close(true)}>
               Cancel
             </Button>
@@ -415,5 +448,75 @@ export function NewEventDialog({ existing, output, onSubmit, onClose }: Props): 
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+const OUTPUTS_HELP =
+  'Switched when this event takes the output. The Output panel can still change them.'
+
+/** One file to import: its picture (an image) or type icon, name, type and size. */
+function DeckFileRow({
+  file,
+  disabled,
+  onRemove
+}: {
+  file: File
+  disabled: boolean
+  onRemove(): void
+}): React.JSX.Element {
+  const kind = deckFileKind(file.name)
+  // The picture's address lives as long as the row.
+  const picture = useCallback(
+    (el: HTMLImageElement | null) => {
+      if (!el) return
+      const url = URL.createObjectURL(file)
+      el.src = url
+      return () => URL.revokeObjectURL(url)
+    },
+    [file]
+  )
+  return (
+    <li className="flex items-center gap-3 rounded-md p-1">
+      {kind === 'image' ? (
+        <span className="h-9 w-16 flex-none overflow-hidden rounded-sm bg-tertiary ring-1 ring-secondary_alt ring-inset">
+          <img ref={picture} alt="" className="size-full object-cover" />
+        </span>
+      ) : (
+        <DeckThumbnail kind={kind} className="h-9 w-16" />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <Tip content={file.name}>
+          <span className="truncate text-sm text-secondary" data-testid="new-event-file-name">
+            {file.name}
+          </span>
+        </Tip>
+        <span className="text-xs text-tertiary">{deckFileFacts(file)}</span>
+      </span>
+      <Button
+        size="xs"
+        color="tertiary"
+        iconLeading={XClose}
+        aria-label={`Remove ${file.name}`}
+        isDisabled={disabled}
+        onPress={onRemove}
+      />
+    </li>
+  )
+}
+
+/** The chosen Canvas as a small frame of its own ratio, at most 72 px high. */
+function CanvasFrame({ canvas }: { canvas: Canvas }): React.JSX.Element {
+  const ratio = canvas.width / canvas.height
+  return (
+    <div
+      className="flex items-center justify-center self-start rounded-sm text-center text-xs text-tertiary tabular-nums ring-1 ring-primary ring-inset"
+      style={{ aspectRatio: ratio, width: `min(100%, ${4.5 * ratio}rem)` }}
+      data-testid="new-event-canvas-frame"
+    >
+      <span>
+        {canvas.width}×<wbr />
+        {canvas.height}
+      </span>
+    </div>
   )
 }
