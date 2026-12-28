@@ -115,6 +115,7 @@ pub fn run_deck(
 
     let mut step_origin = Instant::now();
     let mut audio_cursor_samples: u64 = 0;
+    let mut seen_audio_gen: u64 = 0;
     let mut next_frame_at = player.is_moving(0.0).then(|| step_origin + FRAME_PERIOD);
     let mut next_audio_at = audio.is_connected().then(Instant::now);
 
@@ -147,8 +148,6 @@ pub fn run_deck(
                 return;
             }
             Ok(DeckCmd::AudioConnected) => {
-                let show_t = step_origin.elapsed().as_secs_f64();
-                audio_cursor_samples = (show_t * f64::from(SAMPLE_RATE)).round().max(0.0) as u64;
                 next_audio_at = Some(Instant::now());
             }
             Ok(cmd @ (DeckCmd::Next { .. } | DeckCmd::Prev { .. } | DeckCmd::Goto { .. })) => {
@@ -172,6 +171,7 @@ pub fn run_deck(
                             &audio,
                             &mut step_origin,
                             &mut audio_cursor_samples,
+                            &mut seen_audio_gen,
                             &mut last_pos,
                             &mut next_frame_at,
                             &mut next_audio_at,
@@ -213,6 +213,7 @@ pub fn run_deck(
                                 &audio,
                                 &mut step_origin,
                                 &mut audio_cursor_samples,
+                                &mut seen_audio_gen,
                                 &mut last_pos,
                                 &mut next_frame_at,
                                 &mut next_audio_at,
@@ -236,8 +237,13 @@ pub fn run_deck(
 
                     if audio.is_connected() {
                         if next_audio_at.is_none_or(|at| Instant::now() >= at) {
-                            next_audio_at =
-                                pump_audio(&mut player, &audio, step_origin, &mut audio_cursor_samples);
+                            next_audio_at = pump_audio(
+                                &mut player,
+                                &audio,
+                                step_origin,
+                                &mut audio_cursor_samples,
+                                &mut seen_audio_gen,
+                            );
                         }
                     } else {
                         next_audio_at = None;
@@ -329,6 +335,7 @@ fn handle_nav(
     audio: &AudioPipe,
     step_origin: &mut Instant,
     audio_cursor_samples: &mut u64,
+    seen_audio_gen: &mut u64,
     last_pos: &mut (usize, usize, usize),
     next_frame_at: &mut Option<Instant>,
     next_audio_at: &mut Option<Instant>,
@@ -375,6 +382,7 @@ fn handle_nav(
             audio,
             step_origin,
             audio_cursor_samples,
+            seen_audio_gen,
             last_pos,
             next_frame_at,
             next_audio_at,
@@ -394,17 +402,19 @@ fn on_step_changed(
     audio: &AudioPipe,
     step_origin: &mut Instant,
     audio_cursor_samples: &mut u64,
+    seen_audio_gen: &mut u64,
     last_pos: &mut (usize, usize, usize),
     next_frame_at: &mut Option<Instant>,
     next_audio_at: &mut Option<Instant>,
     writer: &Writer,
 ) {
-    *step_origin = Instant::now();
-    *audio_cursor_samples = 0;
-    audio.clear_queue();
-
     let frame = player.render_frame(0.0, width, height);
     let number = pictures.write_frame(&frame);
+    // Start the shared picture + audio clock at the moment the t=0 picture is published.
+    *step_origin = Instant::now();
+    *audio_cursor_samples = 0;
+    *seen_audio_gen = audio.conn_gen();
+    audio.clear_queue();
     writer.emit_picture(deck_id, number);
 
     let pos = current_pos(player);
@@ -415,7 +425,7 @@ fn on_step_changed(
 
     *next_frame_at = player.is_moving(0.0).then(|| *step_origin + FRAME_PERIOD);
     *next_audio_at = if audio.is_connected() {
-        pump_audio(player, audio, *step_origin, audio_cursor_samples)
+        pump_audio(player, audio, *step_origin, audio_cursor_samples, seen_audio_gen)
     } else {
         None
     };
@@ -426,19 +436,28 @@ fn pump_audio(
     audio: &AudioPipe,
     step_origin: Instant,
     cursor_samples: &mut u64,
+    seen_audio_gen: &mut u64,
 ) -> Option<Instant> {
     if !audio.is_connected() {
         return None;
     }
     let show_t = step_origin.elapsed().as_secs_f64();
-    let cursor_secs = *cursor_samples as f64 / f64::from(SAMPLE_RATE);
-    // Catch up immediately if the clock jumped ahead (e.g. reader connected mid-slide).
-    if cursor_secs + 0.1 < show_t {
+    let gen_now = audio.conn_gen();
+    if gen_now != *seen_audio_gen {
+        // Fresh client connection: align sound directly to the shared picture clock.
+        *seen_audio_gen = gen_now;
         *cursor_samples = (show_t * f64::from(SAMPLE_RATE)).round().max(0.0) as u64;
+        audio.clear_queue();
+    } else {
+        let cursor_secs = *cursor_samples as f64 / f64::from(SAMPLE_RATE);
+        // Catch up immediately if the clock jumped ahead past the 100 ms budget.
+        if cursor_secs + 0.1 < show_t {
+            *cursor_samples = (show_t * f64::from(SAMPLE_RATE)).round().max(0.0) as u64;
+        }
     }
 
     let mut chunks_sent = 0usize;
-    while chunks_sent < 4 {
+    while chunks_sent < 6 {
         let start_secs = *cursor_samples as f64 / f64::from(SAMPLE_RATE);
         if start_secs > show_t + AUDIO_LEAD_SECS {
             break;

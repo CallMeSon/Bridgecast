@@ -13,10 +13,12 @@ use std::thread::JoinHandle;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const CHANNELS: usize = 2;
-pub const CHUNK_FRAMES: usize = 960; // 20 ms
+/// 10 ms chunks (3840 bytes): fits comfortably twice inside macOS's 8 KiB default Unix socket
+/// buffer while keeping audio latency low.
+pub const CHUNK_FRAMES: usize = 480;
 pub const CHUNK_BYTES: usize = CHUNK_FRAMES * CHANNELS * 4;
 /// At most 40 ms buffered in user space so a press or pause is heard at once.
-const MAX_QUEUED_CHUNKS: usize = 2;
+const MAX_QUEUED_CHUNKS: usize = 4;
 
 static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -32,23 +34,64 @@ fn samples_to_le_bytes(samples: &[f32]) -> Vec<u8> {
 #[cfg(unix)]
 mod platform {
     use super::*;
+    use std::ffi::c_void;
     use std::io::Write;
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::UnixListener;
+    use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::PathBuf;
     use std::sync::Condvar;
     use std::time::Duration;
+
+    #[repr(C)]
+    struct PollFd {
+        fd: i32,
+        events: i16,
+        #[allow(dead_code)]
+        revents: i16,
+    }
+
+    #[cfg(target_os = "macos")]
+    type Nfds = u32;
+    #[cfg(not(target_os = "macos"))]
+    type Nfds = usize;
+
+    const POLLIN: i16 = 0x0001;
+    const POLLOUT: i16 = 0x0004;
+
+    #[cfg(target_os = "macos")]
+    const SOL_SOCKET: i32 = 0xffff;
+    #[cfg(target_os = "macos")]
+    const SO_SNDBUF: i32 = 0x1001;
+
+    #[cfg(not(target_os = "macos"))]
+    const SOL_SOCKET: i32 = 1;
+    #[cfg(not(target_os = "macos"))]
+    const SO_SNDBUF: i32 = 7;
+
+    unsafe extern "C" {
+        fn poll(fds: *mut PollFd, nfds: Nfds, timeout: i32) -> i32;
+        fn setsockopt(
+            socket: i32,
+            level: i32,
+            option_name: i32,
+            option_value: *const c_void,
+            option_len: u32,
+        ) -> i32;
+    }
 
     struct Shared {
         queue: Mutex<VecDeque<Vec<u8>>>,
         cv: Condvar,
         connected: AtomicBool,
+        conn_gen: AtomicU64,
         stop: AtomicBool,
     }
 
     pub struct AudioPipe {
         path: String,
         sock_path: PathBuf,
+        wake_tx: UnixStream,
         shared: Arc<Shared>,
         worker: Option<JoinHandle<()>>,
     }
@@ -64,19 +107,24 @@ mod platform {
             let _ = std::fs::set_permissions(&sock_path, std::fs::Permissions::from_mode(0o600));
             listener.set_nonblocking(true)?;
 
+            let (wake_tx, wake_rx) = UnixStream::pair()?;
+            wake_tx.set_nonblocking(true)?;
+            wake_rx.set_nonblocking(true)?;
+
             let shared = Arc::new(Shared {
                 queue: Mutex::new(VecDeque::with_capacity(MAX_QUEUED_CHUNKS)),
                 cv: Condvar::new(),
                 connected: AtomicBool::new(false),
+                conn_gen: AtomicU64::new(0),
                 stop: AtomicBool::new(false),
             });
             let worker_shared = Arc::clone(&shared);
             let worker = std::thread::Builder::new()
                 .name("ppt-host-audio".into())
-                .spawn(move || run_unix(listener, worker_shared, on_connect))?;
+                .spawn(move || run_unix(listener, wake_rx, worker_shared, on_connect))?;
 
             let path = sock_path.to_string_lossy().into_owned();
-            Ok(Self { path, sock_path, shared, worker: Some(worker) })
+            Ok(Self { path, sock_path, wake_tx, shared, worker: Some(worker) })
         }
 
         pub fn path(&self) -> &str {
@@ -85,6 +133,10 @@ mod platform {
 
         pub fn is_connected(&self) -> bool {
             self.shared.connected.load(Ordering::Acquire)
+        }
+
+        pub fn conn_gen(&self) -> u64 {
+            self.shared.conn_gen.load(Ordering::Acquire)
         }
 
         pub fn push_bytes(&self, bytes: Vec<u8>) {
@@ -112,6 +164,7 @@ mod platform {
                 self.shared.stop.store(true, Ordering::Release);
                 self.shared.cv.notify_all();
             }
+            let _ = self.wake_tx.write(&[1]);
             if let Some(w) = self.worker.take() {
                 let _ = w.join();
             }
@@ -121,20 +174,37 @@ mod platform {
 
     fn run_unix(
         listener: UnixListener,
+        wake_rx: UnixStream,
         shared: Arc<Shared>,
         on_connect: impl Fn() + Send + Sync + 'static,
     ) {
+        let listener_fd = listener.as_raw_fd();
+        let wake_fd = wake_rx.as_raw_fd();
+
         while !shared.stop.load(Ordering::Acquire) {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     let _ = stream.set_nonblocking(true);
+                    let sndbuf: i32 = 32_768;
+                    // SAFETY: `stream` is a valid socket fd and `sndbuf` is a 4-byte `i32`.
+                    unsafe {
+                        setsockopt(
+                            stream.as_raw_fd(),
+                            SOL_SOCKET,
+                            SO_SNDBUF,
+                            &sndbuf as *const i32 as *const c_void,
+                            4,
+                        );
+                    }
                     {
                         let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
                         q.clear();
                     }
+                    shared.conn_gen.fetch_add(1, Ordering::AcqRel);
                     shared.connected.store(true, Ordering::Release);
                     on_connect();
 
+                    let stream_fd = stream.as_raw_fd();
                     let mut pending = Vec::new();
                     let mut offset = 0usize;
                     'client: while !shared.stop.load(Ordering::Acquire) {
@@ -162,14 +232,20 @@ mod platform {
                                 Ok(n) => offset += n,
                                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                                    // Reader is slow: pause briefly without dropping mid-frame;
-                                    // `push_bytes` caps the queue so pictures are never slowed.
-                                    let q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
+                                    // Wait for socket writability (or stop) without burning CPU or
+                                    // stalling for a fixed sleep; `push_bytes` caps the queue so
+                                    // pictures are never slowed by a stalled reader.
+                                    let mut fds = [
+                                        PollFd { fd: stream_fd, events: POLLOUT, revents: 0 },
+                                        PollFd { fd: wake_fd, events: POLLIN, revents: 0 },
+                                    ];
+                                    // SAFETY: `fds` points to 2 valid stack `PollFd` entries.
+                                    unsafe {
+                                        poll(fds.as_mut_ptr(), 2, 20);
+                                    }
                                     if shared.stop.load(Ordering::Acquire) {
                                         break 'client;
                                     }
-                                    let _ = shared.cv.wait_timeout(q, Duration::from_millis(10));
-                                    break;
                                 }
                                 Err(_) => break 'client,
                             }
@@ -181,11 +257,14 @@ mod platform {
                     q.clear();
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
-                    let q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
-                    if shared.stop.load(Ordering::Acquire) {
-                        break;
+                    let mut fds = [
+                        PollFd { fd: listener_fd, events: POLLIN, revents: 0 },
+                        PollFd { fd: wake_fd, events: POLLIN, revents: 0 },
+                    ];
+                    // SAFETY: `fds` points to 2 valid stack `PollFd` entries.
+                    unsafe {
+                        poll(fds.as_mut_ptr(), 2, -1);
                     }
-                    let _ = shared.cv.wait_timeout(q, Duration::from_millis(15));
                 }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                 Err(_) => break,
@@ -299,6 +378,7 @@ mod platform {
     struct Shared {
         queue: Mutex<VecDeque<Vec<u8>>>,
         connected: AtomicBool,
+        conn_gen: AtomicU64,
         stop: AtomicBool,
         stop_event: Handle,
         data_event: Handle,
@@ -341,6 +421,7 @@ mod platform {
             let shared = Arc::new(Shared {
                 queue: Mutex::new(VecDeque::with_capacity(MAX_QUEUED_CHUNKS)),
                 connected: AtomicBool::new(false),
+                conn_gen: AtomicU64::new(0),
                 stop: AtomicBool::new(false),
                 stop_event,
                 data_event,
@@ -359,6 +440,10 @@ mod platform {
 
         pub fn is_connected(&self) -> bool {
             self.shared.connected.load(Ordering::Acquire)
+        }
+
+        pub fn conn_gen(&self) -> u64 {
+            self.shared.conn_gen.load(Ordering::Acquire)
         }
 
         pub fn push_bytes(&self, bytes: Vec<u8>) {
@@ -457,6 +542,7 @@ mod platform {
                 let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
                 q.clear();
             }
+            shared.conn_gen.fetch_add(1, Ordering::AcqRel);
             shared.connected.store(true, Ordering::Release);
             on_connect();
 
@@ -549,6 +635,10 @@ impl AudioPipe {
 
     pub fn is_connected(&self) -> bool {
         self.0.is_connected()
+    }
+
+    pub fn conn_gen(&self) -> u64 {
+        self.0.conn_gen()
     }
 
     pub fn push_samples(&self, samples: &[f32]) {
