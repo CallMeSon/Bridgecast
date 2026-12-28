@@ -167,7 +167,7 @@ export function EventTabs({
       <span className="hsep" aria-hidden="true" />
       <div
         ref={list}
-        className="tabsbar items-stretch"
+        className="tabsbar items-stretch gap-1"
         role="tablist"
         aria-label="Open events"
         onKeyDown={onKeyDown}
@@ -180,7 +180,7 @@ export function EventTabs({
           return (
             <div
               key={ev.id}
-              className="otab group h-13 rounded-none border-x-0 border-t-0 border-b-2 border-transparent bg-transparent text-tertiary hover:bg-transparent hover:text-secondary data-[selected]:border-brand-solid data-[selected]:bg-transparent data-[selected]:text-primary data-[live]:bg-bg-primary"
+              className="otab group h-10 self-end rounded-t-md rounded-b-none border-x-0 border-t-0 border-b-2 border-transparent bg-secondary text-secondary hover:bg-quaternary hover:text-primary data-[selected]:border-brand-solid data-[selected]:bg-quaternary data-[selected]:text-primary"
               role="presentation"
               data-selected={isSel || undefined}
               data-live={live || undefined}

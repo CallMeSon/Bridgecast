@@ -37,6 +37,10 @@
     OMT, NDI, Sound and Canvas; all are on by default and the choice is saved in settings.json. [none]
   - AC-035.29 Given the HDMI, OMT or NDI chip, then its state is the dot only; a word appears for a
     warning or an error. [none]
+  - AC-035.30 Given several event tabs, then a tab that is not selected has its own quiet surface and
+    secondary text with a small gap to the next one, a hovered tab has a stronger surface and primary
+    text, and the selected tab also has the accent line, so it stays the strongest; dark and light.
+    [manual: test-checklist › "Home dan tab event (Windows)"]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
   - src/renderer/src/open-tabs.test.ts
@@ -51,6 +55,7 @@
   - 2026-11-06 Off air and the live tab (plan 2026-11-06-off-air-and-live-tab.md)
   - 2026-11-17 the app always starts on Home; the Home button only opens Home
   - 2026-12-11 header buttons can be hidden, On/Off words removed from the chips; approved by owner
+  - 2026-12-28 (owner) tabs that are not selected have a surface of their own instead of looking switched off
 
 ### F-036 Home
 - Status: active
