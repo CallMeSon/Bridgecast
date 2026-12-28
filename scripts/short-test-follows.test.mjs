@@ -70,4 +70,23 @@ describe('the short test judges the output by the slide the app names', () => {
     const [line] = follows([key(0, 2, 0, shot(5))], slides, 0.02)
     expect(line).toMatch(/not that slide's picture/)
   })
+
+  // A show may draw a thing apart from the export (a 3D model), by more than two slides differ.
+  it('knows a slide from one that looks alike, drawn a little apart from its export', () => {
+    const alike = [
+      { clicks: 0, image: slide(1, 5) },
+      { clicks: 0, image: slide(1, 7) }
+    ]
+    const shown = (row) => {
+      const image = slide(1, row)
+      image.data.fill(0, 400 * image.width * 4, 414 * image.width * 4 + 240 * 4)
+      return image
+    }
+    expect(follows([key(0, 0, 0, shown(5)), key(1, 1, 0, shown(7))], alike)).toEqual([])
+    expect(follows([key(0, 0, 0, shown(5)), key(1, 1, 0, shown(5))], alike)).toEqual([
+      '01-next (slide 2, click 0): the picture did not change'
+    ])
+    const [line] = follows([key(0, 1, 0, shown(5))], alike)
+    expect(line).toMatch(/not that slide's picture/)
+  })
 })

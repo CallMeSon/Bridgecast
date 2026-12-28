@@ -64,18 +64,20 @@ export function follows(facts, slides, edge = 0) {
       keyed && (before.index === f.index || differ(pages[before.index].image, own.image) > 0)
     if (looksNew && !f.moving && differ(picture, before.picture) <= CHANGED) {
       wrong.push(`${label}: the picture did not change`)
-    } else if (!f.moving) {
+    } else if (!f.moving && click >= own.clicks) {
       // The slide's picture shows every click done, so a slide part way through is not held to it.
-      // A slide with clicks may hold a video, which need not show its poster: nearest is enough.
-      const others = pages
-        .filter((p, i) => i !== f.index && !p.hidden && differ(p.image, own.image) > 0)
-        .map((p) => ({ fromOwn: differ(p.image, own.image), fromShot: differ(p.image, picture) }))
+      // Which slide the picture is nearest to says more than how far it is from its own: a show
+      // draws some things apart from the export, by more than two look-alike slides differ.
       const off = differ(picture, own.image)
-      const bad =
-        own.clicks === 0
-          ? off >= Math.min(SAME, ...others.map((o) => o.fromOwn / 2))
-          : click >= own.clicks && others.some((o) => o.fromShot <= off)
-      if (bad) {
+      const nearer = pages.some(
+        (p, i) =>
+          i !== f.index &&
+          !p.hidden &&
+          differ(p.image, own.image) > 0 &&
+          differ(p.image, picture) <= off
+      )
+      // A slide with clicks may hold a video, which need not show its poster: no limit there.
+      if (nearer || (own.clicks === 0 && off >= SAME)) {
         wrong.push(`${label}: not that slide's picture, ${(off * 100).toFixed(2)}% differs`)
       }
     }
