@@ -54,7 +54,7 @@ The full list, with exact argument tuples and result types, is the `InvokeMap` i
 | `slideshow:*` | `slideshow:sourceId`, `slideshow:crop`, `slideshow:note`, `slideshow:audioRoute`, `slideshow:status`                                                                                                                             |
 | `deck:*`      | `deck:edit`, `deck:editDone`, `deck:applyNow`, `deck:revert`, `deck:isEdited`, `deck:setPlayback`                                                                                                                                |
 | `update:*`    | `update:status`, `update:check`, `update:download`, `update:install`, `update:skip`                                                                                                                                              |
-| `app:*`       | `app:version`                                                                                                                                                                                                                    |
+| `app:*`       | `app:version`, `app:closeAnswer`, `app:closeRequested`                                                                                                                                                                           |
 | `displays:*`  | `displays:list`                                                                                                                                                                                                                  |
 
 Broadcasts cover program state, import progress, display changes, HDMI/OMT/NDI status,

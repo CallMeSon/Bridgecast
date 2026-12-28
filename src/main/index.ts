@@ -130,6 +130,7 @@ import {
 import { MEDIA_FILE_RE, MEDIA_MIME } from '../shared/media'
 import { isOrderItem } from '../shared/sections'
 import { kvOnAir, type Action, type ProgramState } from '../shared/program'
+import { createCloseGuard } from './close-guard'
 import { canInstallNow, UNSUPPORTED_UPDATE_STATUS, type UpdateSettings } from '../shared/update'
 import { UpdateManager } from './updater/manager'
 import { createElectronEngine } from './updater/electron-engine'
@@ -2006,7 +2007,10 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
   return net
 }
 
-function createWindow(onReady?: () => void): BrowserWindow {
+function createWindow(
+  onReady: () => void,
+  guardClose: (win: BrowserWindow) => void
+): BrowserWindow {
   const displayBounds = (): { x: number; y: number; width: number; height: number }[] =>
     screen.getAllDisplays().map((d) => d.bounds)
   const mainWindow = new BrowserWindow(
@@ -2039,6 +2043,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
     else mainWindow.show()
     onReady?.()
   })
+  guardClose(mainWindow)
   // The HDMI output window keeps the app alive otherwise.
   mainWindow.on('closed', () => {
     if (process.platform !== 'darwin') app.quit()
@@ -2592,10 +2597,40 @@ Location: ${root}`
       updateCheckTimer = setInterval(check, 6 * 60 * 60 * 1000)
     }, 15_000)
   }
+  // Closing the console window ends the show, so on air it asks first. A quit (the updater, a
+  // test, Cmd+Q) is not a close of the window, and on macOS the outputs outlive the window.
+  const closeGuard = createCloseGuard()
+  let quitting = false
+  const guardClose = (win: BrowserWindow): void => {
+    if (process.platform === 'darwin') return
+    win.on('close', (e) => {
+      if (quitting) return
+      // The updater's rule for what is on air.
+      const step = closeGuard.next(!canInstallNow(state.state))
+      if (step === 'close') return
+      e.preventDefault()
+      // A page that never answered may not unload either.
+      if (step === 'force') return win.destroy()
+      if (step === 'wait') return
+      if (win.isMinimized()) win.restore()
+      if (!quietE2e()) {
+        win.show()
+        win.focus()
+      }
+      win.webContents.send(Broadcast.appCloseRequested)
+    })
+  }
+  appHandle(Invoke.appCloseAnswer, (_e, answer) => {
+    if (answer === 'shown') return closeGuard.shown()
+    if (answer !== 'close') return
+    closeGuard.confirm()
+    operator?.close()
+  })
   // Quit waits (briefly) for the OMT worker to stop its sender before it is terminated.
   let omtDone = false
   let omtStopping = false
   app.on('before-quit', (e) => {
+    quitting = true
     // A downloaded update installs on the way out, unless something is still on air.
     updateManager?.prepareQuit()
     if (updateCheckTimer) clearInterval(updateCheckTimer)
@@ -2645,7 +2680,7 @@ Location: ${root}`
     startOutputs()
     scheduleUpdateCheck()
   }
-  operator = createWindow(onOperatorShown)
+  operator = createWindow(onOperatorShown, guardClose)
   operatorOpened = true
   operatorWindowRef = () => operator
   hdmi.watchOperator(operator)
@@ -2654,7 +2689,7 @@ Location: ${root}`
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
-      operator = createWindow(onOperatorShown)
+      operator = createWindow(onOperatorShown, guardClose)
       operatorWindowRef = () => operator
       hdmi.watchOperator(operator)
       operator.on('closed', () => clicker.sync())

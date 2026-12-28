@@ -450,7 +450,10 @@ export async function launchTauriDriver(options = {}) {
       try {
         // Close the console as the operator does: only then do its pages get `beforeunload`,
         // which saves what was changed a moment ago. `/quit` is for an app without that window.
-        const closed = await ctrlJson('POST', '/e2e/window/close', { label: 'main' }).then(
+        const closed = await ctrlJson('POST', '/e2e/window/close', {
+          label: 'main',
+          confirmed: true
+        }).then(
           () => gone(),
           () => false
         )
@@ -477,6 +480,12 @@ export async function launchTauriDriver(options = {}) {
       const label = resolveLabel(target)
       const data = await ctrlJson('GET', `/e2e/window/size?label=${encodeURIComponent(label)}`)
       return data.size
+    },
+
+    /** The suite is about to end the app through its own window: that exit is no crash. */
+    expectExit() {
+      quitting = true
+      clearInterval(watcher)
     },
 
     async closeWindow(title) {

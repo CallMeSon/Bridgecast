@@ -105,11 +105,11 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     await win.setInputFiles('[data-testid=new-event-folder]', folder)
     const rows = win.locator('[data-testid=new-event-list] li')
     await rows.first().waitFor()
+    const listed = await rows.getByTestId('new-event-file-name').allInnerTexts()
     check(
-      (await rows.allInnerTexts()).map((t) => t.trim()).join('|') ===
-        '2 Opening.pdf|10 Closing.pdf',
+      listed.map((t) => t.trim()).join('|') === '2 Opening.pdf|10 Closing.pdf',
       'a chosen folder lists its decks in natural order',
-      (await rows.allInnerTexts()).join('|')
+      listed.join('|')
     )
     check(
       (await win.getByTestId('new-event-skipped').innerText()).startsWith('1 item was left out'),
@@ -119,6 +119,21 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     check((await rows.count()) === 3, 'chosen files are added to the list')
     await win.getByRole('button', { name: 'Remove sample.pdf' }).click()
     check((await rows.count()) === 2, 'a listed deck can be removed')
+    await win.setInputFiles(
+      '[data-testid=new-event-files]',
+      path.join(root, 'resources/icon.png')
+    )
+    await win.waitForFunction(() => {
+      const img = document.querySelector('[data-testid=new-event-list] img')
+      return !!img && img.src.startsWith('blob:') && img.naturalWidth > 0
+    })
+    check(true, 'a listed image shows its own picture')
+    await win.getByRole('button', { name: 'Remove icon.png' }).click()
+    const frame = win.getByTestId('new-event-canvas-frame')
+    check(
+      (await frame.innerText()).replace(/\s/g, '') === '1920×1080',
+      'the Canvas preview says the chosen size'
+    )
 
     // Canvas and Outputs start from this PC's settings; here the event asks for 4K and OMT.
     const settings = () => win.evaluate(() => window.api.getSettings())
@@ -138,6 +153,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       (await win.getByTestId('new-event-canvas-error').innerText()).includes('320 to 7680'),
       'an empty custom size is refused with the reason'
     )
+    check((await frame.count()) === 0, 'an invalid custom size shows no preview')
     // Escape with the list open closes only the list (Base UI, no guard of ours).
     await win.getByTestId('new-event-canvas').click()
     const openList = win.locator('[role=listbox]')

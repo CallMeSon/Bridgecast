@@ -2,6 +2,7 @@
 
 mod capture;
 mod clicker;
+mod close_guard;
 #[cfg(feature = "e2e")]
 mod control;
 mod crash;
@@ -56,6 +57,23 @@ struct ManagedState(Arc<Mutex<AppState>>);
 #[tauri::command]
 fn popout_closed(app: AppHandle, id: String) {
     popout::closed(&app, &id);
+}
+
+/// The console page on the close question: `shown` says it is on screen, `close` closes the console.
+#[tauri::command]
+fn close_answer(window: tauri::WebviewWindow, answer: String) {
+    if window.label() != "main" {
+        return;
+    }
+    let guard = window.state::<close_guard::CloseGuard>();
+    match answer.as_str() {
+        "shown" => guard.shown(),
+        "close" => {
+            guard.confirm();
+            let _ = window.close();
+        }
+        _ => {}
+    }
 }
 
 fn lock_state<'a>(
@@ -1984,6 +2002,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(ManagedState(shared_state))
+        .manage(close_guard::CloseGuard::default())
         .on_window_event(|window, event| {
             // A closed window takes no more sound: a send to its channel would still succeed.
             if matches!(event, tauri::WindowEvent::Destroyed) {
@@ -2026,6 +2045,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             popout_closed,
+            close_answer,
             events_list,
             events_create,
             events_select,

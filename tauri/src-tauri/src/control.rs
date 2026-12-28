@@ -504,6 +504,10 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
                 req_label.to_string()
             };
             if let Some(win) = app.get_webview_window(&label) {
+                // The driver ending the app is no operator: it is not asked, on air or not.
+                if body.get("confirmed").and_then(Value::as_bool) == Some(true) {
+                    app.state::<crate::close_guard::CloseGuard>().confirm();
+                }
                 let _ = win.close();
                 write_json(&mut stream, "200 OK", &json!({ "ok": true }));
             } else {

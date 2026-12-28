@@ -217,6 +217,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] Ubah lebar panel Decks dan Up next serta tinggi strip. Semua tombol kontrol tetap terlihat. Tutup dan buka ulang: ukuran tetap.
 - [ ] Hapus deck yang sedang tampil (klik kanan, Remove deck…, Remove). Output menjadi hitam tanpa gambar rusak.
 - [ ] Ganti ke event lain saat live. Output tetap sampai operator memilih slide baru.
+- [ ] Jendela New event (gelap dan terang): Name di atas, Decks kolom besar di kiri, Canvas lalu Outputs di kanan, Cancel dan Create event selalu terlihat, juga dengan 12 file bernama panjang; di jendela sempit menjadi satu kolom. Tab berurutan: Name, Decks, Canvas, Outputs, Cancel, Create event.
 - [ ] Tutup aplikasi lalu buka lagi. Event, deck, urutan, tema, dan pilihan layar HDMI masih ada.
 
 ## Installer Windows: NDI Runtime
@@ -269,8 +270,17 @@ Otomatis di Linux hanya untuk tab, Home dan Settings (`e2e/web.mjs`, `e2e/settin
 - [ ] Tab event yang sedang on air terkunci: tampilkan slide, lalu cek tab itu tidak punya × dan tekan Delete di tab itu: tab tetap ada dan output tidak berubah (slide, canvas, KV). Pindah ke tab lain dan buka Home: HDMI dan receiver network tidak berubah. Tombol Back to console kembali ke event yang on air.
 - [ ] Off air dari Home (tombol Off air, lalu konfirmasi Off air; coba juga Cancel dulu, output tetap on air): output kembali ke STANDBY (bukan BLACK; KV tampil bila ada), banner on air hilang, dan tab itu sekarang punya × sehingga bisa ditutup.
 - [ ] Pindah tab dan buka Home saat slide, deck PowerPoint native dan halaman web sedang on air: tidak ada yang berubah di HDMI maupun di receiver network (vMix, OBS).
+- [ ] Tab event, tema gelap dan terang, dengan 1, 3 dan 8 tab di lebar 1024px: tab yang tidak dipilih terlihat sebagai tab (punya permukaan sendiri, ada jarak antar tab) dan tidak tampak mati; tab terpilih (garis aksen) tetap paling kuat.
 - [ ] Delapan tab terbuka di jendela 1180px: menu overflow tab memuat semua event, tab live tetap terlihat di tepi, nama panjang terpotong dengan elipsis dan tombol New, HDMI, tema dan gerigi tidak keluar jendela.
 - [ ] **Off air saat live**, dua kali: sekali dengan deck PowerPoint native on air, sekali dengan deck web (Canva atau YouTube) on air. Tab event yang live tidak punya ×, dan Delete tidak menutupnya. Dari Home, Off air lalu Cancel: output tetap live. Lalu Off air lalu **Off air** di konfirmasi: status kembali STANDBY (bukan BLACK; KV tampil bila ada), tidak ada slide PowerPoint atau frame halaman web yang tertinggal di HDMI, OMT, atau NDI, tidak ada desktop atau bingkai jendela, dan PowerPoint tetap terbuka. Tab itu lalu punya × dan bisa ditutup.
+
+## Menutup Bridgecast saat on air
+
+Dialog, Cancel, Close Bridgecast dan halaman yang macet diuji otomatis (`e2e/close-on-air.mjs`).
+
+- [ ] Saat slide on air di layar kedua: tutup konsol lewat X, Alt+F4 dan "Close window" di taskbar. Muncul pertanyaan, output tidak berubah; Cancel kembali ke acara.
+- [ ] Deck PowerPoint native on air, lalu Close Bridgecast: PowerPoint tetap terbuka dan volumenya kembali seperti semula.
+- [ ] Saat on air, Shut down atau Sign out Windows: Bridgecast tidak menahan dan tidak bertanya.
 
 ## Auto-update (Windows and Linux AppImage)
 
@@ -445,7 +455,7 @@ silently.
 **UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` on a generated tone; these checks need the real outputs and PowerPoint.
 
 - [ ] PowerPoint deck on the pipe route: at 250% it is louder than at 100%, and the Master meter moves.
-- [ ] PowerPoint in fallback mode (pipe unavailable): its strip shows "Boost above 100% does not apply to this deck right now." and its level stops at 100%.
+- [ ] PowerPoint in fallback mode (pipe unavailable): with its fader above 100% a warning icon stands beside the % value (tooltip "This deck plays at 100% at most right now."), at 100% there is none, and its level stops at 100%.
 - [ ] PowerPoint that was already open (device mode): the same note shows and the level stops at 100%.
 - [ ] Web deck (WebView2) and video decks boost up to 400%, and the limiter keeps HDMI and an OMT or NDI receiver free of clipping.
 - [ ] A quiet video at 400% reaches the -20 dBFS target line on the meter.

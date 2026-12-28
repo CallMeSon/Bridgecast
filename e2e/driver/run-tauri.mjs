@@ -28,6 +28,7 @@ export const SHARDS = [
   ['layouts', 'layout'],
   [
     'preview',
+    'close-on-air',
     'slide-latency',
     'keep-awake',
     'zoom',

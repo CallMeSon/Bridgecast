@@ -32,6 +32,7 @@ import { PreviewNotice } from './components/PreviewViews'
 import { Controls } from './components/Controls'
 import { pptOwnsSound, type AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
+import { CloseOnAirDialog } from './components/CloseOnAirDialog'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
 import { DeckSettings } from './components/DeckSettings'
 import { useOutputSettings } from './components/useOutputSettings'
@@ -1709,6 +1710,7 @@ function App({
         />
       )}
       {tourOpen && <AppTour onFinish={finishTour} />}
+      <CloseOnAirDialog eventName={events.find((e) => e.id === program.airEvent)?.name ?? ''} />
       <SettingsDialog
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

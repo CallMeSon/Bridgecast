@@ -404,3 +404,38 @@
 - Changed:
   - 2026-11-16 auto-update added (plan 2026-11-16-auto-update.md)
   - 2026-11-17 downloads and installs without operator action; Linux .deb supported
+
+### F-050 Warning before the console closes on air
+- Status: active
+- Area: operator / console window
+- Acceptance:
+  - AC-050.1 (Windows) Given something is on air (a slide or the KV, the rule that holds back an
+    update), when the console window is closed (X, Alt+F4, close from the taskbar), then the window
+    stays and an alert asks "Close Bridgecast while on air?" with "<event> is still on air. Closing
+    stops the output." and the buttons Cancel and Close Bridgecast; Linux does the same.
+    [auto: close-on-air › "closing the console on air asks instead of closing"]
+  - AC-050.2 (Windows) Given the question is open, then the output does not change and Cancel has
+    the focus; Cancel and Escape return to the show; Linux does the same.
+    [auto: close-on-air › "the output stays the same while the question is open"]
+  - AC-050.3 (Windows) Given the question, when "Close Bridgecast" is pressed, then the app quits
+    the normal way and a downloaded update is still not installed.
+    [auto: close-on-air › "Close Bridgecast closes the app"]
+  - AC-050.4 Given nothing is on air, when the console window is closed, then the app closes at
+    once. [auto: close-on-air › "with nothing on air the console closes at once"]
+  - AC-050.5 (Windows) Given a minimised console that is closed on air, then it comes back with
+    the question. [auto: close-on-air › "a minimised console comes back to ask"]
+  - AC-050.6 (Windows) Given the console page does not answer within 2 seconds, when the window is
+    closed again, then the app closes; Linux does the same.
+    [auto: close-on-air › "the next close goes through a page that does not answer"]
+  - AC-050.7 (Windows) Given Windows shuts down or signs out, then nothing asks or blocks it.
+    [manual: test-checklist › "Menutup Bridgecast saat on air"]
+  - AC-050.8 Given a pop-out dock, the Prepare window or an output window is closed, then nothing
+    asks. On macOS nothing asks: closing the console leaves the outputs running. [none]
+- Code: src/main/close-guard.ts, src/main/index.ts, tauri/src-tauri/src/close_guard.rs, src/renderer/src/components/CloseOnAirDialog.tsx, src/renderer/src/components/AskDialog.tsx
+- Tests:
+  - src/main/close-guard.test.ts
+  - e2e/close-on-air.mjs › "a second close asks again"
+- Manual: docs/test-checklist.md › "Menutup Bridgecast saat on air"
+- Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
+- Changed:
+  - 2026-12-28 (owner) closing the console while something is on air asks first
