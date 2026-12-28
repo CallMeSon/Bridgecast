@@ -14,6 +14,10 @@ path = "src/lib.rs"
 name = "ppt-player-probe"
 path = "src/bin/ppt-player-probe.rs"
 
+[[bin]]
+name = "ppt-player-host"
+path = "src/bin/ppt-player-host/main.rs"
+
 [dependencies]
 # Pinned to DeckCraft release v0.21.0 (2026-12-26).
 deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "fc21937dcc043c6bff4f3e393521539db1ef3edc" }
@@ -28,6 +32,8 @@ deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "fc219
 craft-opc = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Already in Cargo.lock (via fontique): shared memory ring buffer for ppt-player-host pictures.
+memmap2 = "0.9"
 # Already in deckcraft-media's tree (same version and features): decodes long sound in parts.
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "alac", "flac", "mp1", "mp2", "mp3", "pcm", "vorbis", "wav", "aiff", "caf", "ogg", "mkv", "isomp4"] }
 

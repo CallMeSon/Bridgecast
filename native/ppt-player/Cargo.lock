@@ -2268,6 +2268,7 @@ dependencies = [
  "deckcraft-text",
  "glam",
  "gltf",
+ "memmap2",
  "resvg",
  "serde",
  "serde_json",
