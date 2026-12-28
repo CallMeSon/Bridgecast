@@ -191,30 +191,6 @@ fn window(at: (i32, i32), size: (i32, i32), clear: bool) -> HWND {
 
 impl Views {
     fn create(size: (i32, i32), on_screen: bool, url: &str, data: &str, track: bool, tx: Sender<Ui>) -> Self {
-        let options = CoreWebView2EnvironmentOptions::default();
-        let mut browser_args = BROWSER_ARGS.to_string();
-        if track {
-            browser_args += &format!(" --auto-select-window-capture-source-by-title={}", track_title());
-        }
-        // SAFETY: Not shared yet.
-        unsafe { options.set_additional_browser_arguments(browser_args) };
-        let options: ICoreWebView2EnvironmentOptions = options.into();
-        let (env_tx, env_rx) = channel();
-        let data = HSTRING::from(data);
-        CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
-            // SAFETY: The strings outlive the call.
-            Box::new(move |h| unsafe {
-                CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &data, &options, &h)
-                    .map_err(webview2_com::Error::WindowsError)
-            }),
-            Box::new(move |e, env| {
-                e?;
-                let _ = env_tx.send(env);
-                Ok(())
-            }),
-        )
-        .unwrap();
-        let env = env_rx.recv().unwrap().unwrap();
         let place = if on_screen { (0, 0) } else { (-32000, -32000) };
         let view = [size, MONITOR]
             .into_iter()
@@ -222,9 +198,11 @@ impl Views {
             .map(|(i, s)| {
                 // The monitor window stays away from the display: only the output is looked at.
                 let at = if i == 0 { place } else { (-32000, -32000) };
-                View::create(&env, at, s, on_screen && i == 0, url, tx.clone())
+                View::create(&environment(data, track), at, s, on_screen && i == 0, url, tx.clone())
             })
             .collect();
+        // The buffer comes from another environment than either window's.
+        let env = environment(data, track);
         Self { env, view, shared: None, waiting: None, counts: [0; 3] }
     }
 
@@ -355,6 +333,34 @@ fn mirror(own: HWND, id: &mut Option<isize>, source: isize, size: (i32, i32), op
         .map_err(|e| format!("DwmUpdateThumbnailProperties: {e}"))?;
     }
     Ok(String::new())
+}
+
+/// Each window gets an environment of its own on the same folder, as Tauri's windows do.
+fn environment(data: &str, track: bool) -> ICoreWebView2Environment {
+        let options = CoreWebView2EnvironmentOptions::default();
+        let mut browser_args = BROWSER_ARGS.to_string();
+        if track {
+            browser_args += &format!(" --auto-select-window-capture-source-by-title={}", track_title());
+        }
+        // SAFETY: Not shared yet.
+        unsafe { options.set_additional_browser_arguments(browser_args) };
+        let options: ICoreWebView2EnvironmentOptions = options.into();
+        let (env_tx, env_rx) = channel();
+        let data = HSTRING::from(data);
+        CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
+            // SAFETY: The strings outlive the call.
+            Box::new(move |h| unsafe {
+                CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &data, &options, &h)
+                    .map_err(webview2_com::Error::WindowsError)
+            }),
+            Box::new(move |e, env| {
+                e?;
+                let _ = env_tx.send(env);
+                Ok(())
+            }),
+        )
+        .unwrap();
+        env_rx.recv().unwrap().unwrap()
 }
 
 impl View {
