@@ -2,7 +2,8 @@
 
 use std::future::Future;
 use std::pin::pin;
-use std::sync::{Arc, OnceLock, mpsc};
+use std::ops::Deref;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, mpsc};
 use std::task::{Context, Poll, Waker};
 
 use glam::Mat4;
@@ -19,15 +20,41 @@ const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 
+/// Held while a device is opened or given back: the Vulkan loader before 1.4.345 can crash when devices are opened and closed in parallel.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 pub(super) struct Gpu {
     pub info: GpuInfo,
+    /// There until `drop`. Whatever else is made on the device keeps an `Arc<Gpu>`, so the device
+    /// goes there and nowhere later.
+    held: Option<Held>,
+    /// Set once, by a lost device or a validation error; either ends live 3D.
+    lost: Arc<OnceLock<String>>,
+}
+
+pub(super) struct Held {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
     white: wgpu::TextureView,
-    /// Set once, by a lost device or a validation error; either ends live 3D.
-    lost: Arc<OnceLock<String>>,
+}
+
+impl Deref for Gpu {
+    type Target = Held;
+    fn deref(&self) -> &Held {
+        self.held.as_ref().expect("held until drop")
+    }
+}
+
+impl Drop for Gpu {
+    fn drop(&mut self) {
+        let _one = one_at_a_time();
+        self.held = None;
+    }
 }
 
 struct Primitive {
@@ -46,6 +73,8 @@ pub(super) struct PreparedModel {
     joints: wgpu::Buffer,
     scene_bind_group: wgpu::BindGroup,
     pub gpu_bytes: u64,
+    /// Last, so the fields above are gone before the device can be.
+    _gpu: Arc<Gpu>,
 }
 
 pub(super) struct Target {
@@ -56,6 +85,8 @@ pub(super) struct Target {
     depth: wgpu::TextureView,
     readback: wgpu::Buffer,
     pub gpu_bytes: u64,
+    /// Last, as in `PreparedModel`.
+    _gpu: Arc<Gpu>,
 }
 
 /// Why the adapter Windows or another system offers is not used for drawing. Windows' software
@@ -68,6 +99,8 @@ fn refused(windows: bool, kind: wgpu::DeviceType) -> Option<&'static str> {
 impl Gpu {
     /// `software` takes an adapter `refused` turns down; only the tests do.
     pub fn new(software: bool) -> Result<Arc<Self>, String> {
+        // First, so that it outlives the instance and the adapter below.
+        let _one = one_at_a_time();
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::PRIMARY,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -161,11 +194,7 @@ impl Gpu {
 
         Ok(Arc::new(Self {
             info,
-            device,
-            queue,
-            pipeline,
-            sampler,
-            white,
+            held: Some(Held { device, queue, pipeline, sampler, white }),
             lost,
         }))
     }
@@ -180,7 +209,7 @@ impl Gpu {
         let _ = self.lost.set("simulated by the test".into());
     }
 
-    pub fn prepare(&self, spec: ModelSpec) -> Result<PreparedModel, String> {
+    pub fn prepare(self: &Arc<Self>, spec: ModelSpec) -> Result<PreparedModel, String> {
         let (doc, buffers, images) =
             gltf::import_slice(spec.glb.as_slice()).map_err(|e| format!("gltf import: {e}"))?;
         pose::check(&doc)?;
@@ -371,6 +400,7 @@ impl Gpu {
             joints,
             scene_bind_group,
             gpu_bytes,
+            _gpu: Arc::clone(self),
         })
     }
 
@@ -382,7 +412,7 @@ impl Gpu {
         })
     }
 
-    pub fn target(&self, width: u32, height: u32) -> Target {
+    pub fn target(self: &Arc<Self>, width: u32, height: u32) -> Target {
         let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
         let attachment = |format, sample_count, usage| {
             self.device.create_texture(&wgpu::TextureDescriptor {
@@ -410,7 +440,7 @@ impl Gpu {
         let pixels = u64::from(width) * u64::from(height) * 4;
         // Colour and depth are multisampled, plus the resolved picture and the readback buffer.
         let gpu_bytes = pixels * u64::from(2 * SAMPLES + 1) + readback.size();
-        Target { width, height, multisampled, resolved, depth, readback, gpu_bytes }
+        Target { width, height, multisampled, resolved, depth, readback, gpu_bytes, _gpu: Arc::clone(self) }
     }
 
     /// Draws the model as it is `slide_t` seconds after slide entry. `None` when the device fails.
