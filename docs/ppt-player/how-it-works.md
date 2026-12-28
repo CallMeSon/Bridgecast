@@ -104,6 +104,17 @@ Blinds, Checkerboard, Dissolve, Random Bars, Strips, Wedge and Wheel are still p
 stand-in, and so is a Split, Circle, Box, Diamond or Plus that builds a text paragraph by paragraph.
 The report before the show names each, with its slide.
 
+Which way a Split goes is read from PowerPoint's `presetSubtype`: 21 Vertical In, 26 Horizontal In,
+37 Vertical Out, 42 Horizontal Out. craft-pptx names 21 and 26 the other way round, so its name is not
+used. A Split written without the number gets it from its `barn(...)` filter. 21 and 37 were checked
+against files PowerPoint wrote; 26 and 42 have not been seen in one.
+
+### Known differences from PowerPoint
+
+- A line of text can break one word earlier or later than in PowerPoint.
+- A Split Out entrance that is one long automatic step was seen about three pictures ahead of
+  PowerPoint's video half way through. It ends the same.
+
 ## SVG pictures
 
 PowerPoint can keep a picture, most often an icon, as an SVG with no PNG beside it, and DeckCraft

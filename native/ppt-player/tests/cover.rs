@@ -36,7 +36,8 @@ fn deck(effect: &str, option: &str) -> Player {
 
 #[test]
 fn a_split_in_uncovers_from_the_sides_at_full_strength() {
-    let mut player = deck("split", "vertIn");
+    // DeckCraft writes `horzIn` as 21, PowerPoint's Vertical In.
+    let mut player = deck("split", "horzIn");
     let background = player.render_frame(0.0, 960, 540).pixel(480, 270);
     let red = [255, 0, 0, 255];
 
@@ -100,7 +101,7 @@ fn time_per_picture_on_a_slide_of_41_shapes() {
         runs.sort_by(f64::total_cmp);
         runs[runs.len() / 2]
     };
-    let (cropped, covered) = (median("strips", "rd"), median("split", "vertIn"));
+    let (cropped, covered) = (median("strips", "rd"), median("split", "horzIn"));
     println!("41 shapes at 1920x1080, median per picture: cropped {cropped:.1} ms, covered {covered:.1} ms");
 }
 

@@ -64,6 +64,8 @@ pub struct RawPptxScan {
     pub model3d_shape_ids: HashMap<usize, HashSet<u32>>,
     /// Raw XML unsupported notices: (1-based slide, kind, detail).
     pub xml_unsupported: Vec<UnsupportedItem>,
+    /// (0-based slide, shape ID, is an exit, subtype) of each Split written with its filter alone.
+    pub split_subtypes: Vec<(usize, u32, bool, u32)>,
 }
 
 /// Calls `visit` with every slide's parsed XML, in show order, together with the package and the
@@ -108,6 +110,7 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
         let mut shape_ids = HashSet::new();
         collect_am3d_shape_ids(root, &mut shape_ids, 0);
         collect_embedded_anim_targets(root, &mut shape_ids, 0);
+        collect_splits(root, idx, &mut scan.split_subtypes, 0);
 
         if has_tag_recursive(root, "model3d", 0) {
             let has_fallback = has_tag_recursive(root, "Fallback", 0);
@@ -134,6 +137,52 @@ pub fn scan_raw_pptx(bytes: &[u8]) -> RawPptxScan {
         }
     });
     scan
+}
+
+fn collect_splits(el: &deckcraft_pptx::XmlEl, slide: usize, out: &mut Vec<(usize, u32, bool, u32)>, depth: usize) {
+    if depth > 64 {
+        return;
+    }
+    if el.attr("presetID") == Some("16") && el.attr("presetSubtype").is_none() {
+        let filter = first(el, "animEffect", 0).and_then(|e| e.attr("filter"));
+        let subtype = match filter {
+            Some("barn(inVertical)") => Some(21),
+            Some("barn(inHorizontal)") => Some(26),
+            Some("barn(outVertical)") => Some(37),
+            Some("barn(outHorizontal)") => Some(42),
+            _ => None,
+        };
+        let shape = first(el, "spTgt", 0).and_then(|e| e.attr("spid")).and_then(|s| s.parse().ok());
+        if let (Some(shape), Some(subtype)) = (shape, subtype) {
+            out.push((slide, shape, el.attr("presetClass") == Some("exit"), subtype));
+        }
+    }
+    for child in el.elements() {
+        collect_splits(child, slide, out, depth + 1);
+    }
+}
+
+/// The first element of that name in `el`, itself included.
+fn first<'a>(el: &'a deckcraft_pptx::XmlEl, local_name: &str, depth: usize) -> Option<&'a deckcraft_pptx::XmlEl> {
+    if el.local() == local_name {
+        return Some(el);
+    }
+    if depth > 64 {
+        return None;
+    }
+    el.elements().find_map(|child| first(child, local_name, depth + 1))
+}
+
+/// Gives each Split that had no `presetSubtype` the one its filter means; craft-pptx reads it as 0.
+pub(crate) fn number_splits(pres: &mut Presentation, scan: &RawPptxScan) {
+    for &(slide, shape, exit, subtype) in &scan.split_subtypes {
+        let Some(slide) = pres.slides.get_mut(slide) else { continue };
+        for a in &mut Arc::make_mut(slide).animations {
+            if a.shape.0 == shape && a.preset_id == Some(16) && (a.class == AnimClass::Exit) == exit {
+                a.preset_subtype = Some(subtype);
+            }
+        }
+    }
 }
 
 /// Removes bogus 2D fallback animations (such as `Emphasis:pulse` from `presetID="100"`) that

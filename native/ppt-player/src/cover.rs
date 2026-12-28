@@ -75,10 +75,15 @@ impl Cover {
         let option = a.option.as_str();
         let out = a.preset_subtype == Some(32) || option.ends_with("Out") || option == "out";
         let (figure, inward) = match a.preset_id? {
-            16 => {
-                let figure = if option.starts_with("horz") { SplitHorizontal } else { SplitVertical };
-                (figure, option.ends_with("In"))
-            }
+            // Split goes by PowerPoint's number: craft-pptx names 21 `horzIn` and 26 `vertIn`, the
+            // wrong way round, so `option` is not read. A file without the number got it from its
+            // filter when it was opened (`inspect::number_splits`).
+            16 => match a.preset_subtype {
+                Some(26) => (SplitHorizontal, true),
+                Some(37) => (SplitVertical, false),
+                Some(42) => (SplitHorizontal, false),
+                _ => (SplitVertical, true), // 21, Vertical In
+            },
             22 => {
                 let figure = match option {
                     "l" => WipeFromLeft,
@@ -265,14 +270,14 @@ mod tests {
 
     #[test]
     fn an_exit_leaves_the_way_it_is_named() {
-        let cover = |class, preset, option: &str| {
-            let a = Animation { class, preset_id: Some(preset), option: option.into(), ..Default::default() };
+        let cover = |class, preset, subtype, option: &str| {
+            let a = Animation { class, preset_id: Some(preset), preset_subtype: subtype, option: option.into(), ..Default::default() };
             Cover::of(&a).expect("a cover")
         };
         // Wiped out from the left: the right part is left.
-        assert_eq!(cover(AnimClass::Exit, 22, "l").figure, WipeFromRight);
+        assert_eq!(cover(AnimClass::Exit, 22, None, "l").figure, WipeFromRight);
         // Split "in" on the way out closes on the middle: the middle is left.
-        assert!(!cover(AnimClass::Exit, 16, "vertIn").inward);
-        assert!(cover(AnimClass::Entrance, 16, "vertIn").inward);
+        assert!(!cover(AnimClass::Exit, 16, Some(21), "").inward);
+        assert!(cover(AnimClass::Entrance, 16, Some(21), "").inward);
     }
 }

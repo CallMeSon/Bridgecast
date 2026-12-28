@@ -172,6 +172,7 @@ impl Player {
 
         let raw_scan = inspect::scan_raw_pptx(bytes);
         inspect::strip_model3d_fallback_animations(&mut pres, &raw_scan);
+        inspect::number_splits(&mut pres, &raw_scan);
         let mut models = model3d::Model3dHost::new(bytes, gpu_mode);
         let model_issues = models.take_issues();
         let svg_issues = svg::draw(&mut pres);
