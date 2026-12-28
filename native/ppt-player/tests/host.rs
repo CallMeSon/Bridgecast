@@ -318,6 +318,61 @@ fn sine_wav(seconds: u32) -> Vec<u8> {
     wav
 }
 
+/// 48 kHz mono 16-bit WAV with a non-periodic linear chirp (200 Hz -> 2000 Hz) so cross-correlation
+/// has a single sharp time peak without sine-period ambiguity.
+fn chirp_wav(seconds: u32) -> Vec<u8> {
+    const RATE: u32 = 48_000;
+    let samples = seconds * RATE;
+    let data = samples * 2;
+    let f0 = 200.0;
+    let rate_hz_per_s = 1800.0 / f64::from(seconds);
+    let mut wav = Vec::with_capacity(data as usize + 44);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&[1, 0, 1, 0]);
+    wav.extend_from_slice(&RATE.to_le_bytes());
+    wav.extend_from_slice(&(RATE * 2).to_le_bytes());
+    wav.extend_from_slice(&[2, 0, 16, 0]);
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    for i in 0..samples {
+        let t = i as f64 / f64::from(RATE);
+        let phase = 2.0 * std::f64::consts::PI * (f0 * t + 0.5 * rate_hz_per_s * t * t);
+        let v = (phase.sin() * 16000.0).round() as i16;
+        wav.extend_from_slice(&v.to_le_bytes());
+    }
+    wav
+}
+
+fn build_chirp_audio_deck() -> Vec<u8> {
+    let mut pres = Presentation::default();
+    let layout = pres.slides[0].layout;
+    let media = pres
+        .add_media("chirp.wav", "audio/wav", chirp_wav(4))
+        .expect("add chirp wav");
+    let mut s1 = Slide { id: SlideId(205), layout, ..Default::default() };
+    s1.shapes.push(Shape {
+        id: ShapeId(51),
+        name: "Chirp".into(),
+        xfrm: Some(Xfrm::new(20.0, 20.0, 60.0, 60.0)),
+        kind: ShapeKind::Media(MediaClip {
+            media,
+            video: false,
+            autoplay: true,
+            loop_play: false,
+            volume: 1.0,
+            duration_ms: 4000,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    pres.slides.push(Arc::new(s1));
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export chirp deck")
+}
+
 fn build_fade_transition_deck() -> Vec<u8> {
     let mut pres = Presentation::default();
     let layout = pres.slides[0].layout;
@@ -724,65 +779,53 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
     let reference = direct.audio_at(0.0, 3.0, 48_000).samples;
 
     // Cross-correlate a 0.5 s mono-mixed window (offset 0.1 s into capture) against reference over
-    // +/- 250 ms around `connect_t + 0.1 s`, at 1 ms (48-frame) steps then fine 1-frame steps.
-    let win_start = 4_800usize; // 0.1 s into capture
-    let win_len = 24_000usize; // 0.5 s
-    let cap_mono: Vec<f64> = (win_start..win_start + win_len)
-        .map(|i| 0.5 * (f64::from(captured[i * 2]) + f64::from(captured[i * 2 + 1])))
-        .collect();
-    let ref_mono: Vec<f64> = reference
-        .chunks_exact(2)
-        .map(|c| 0.5 * (f64::from(c[0]) + f64::from(c[1])))
-        .collect();
-    let cap_energy: f64 = cap_mono.iter().map(|v| v * v).sum::<f64>().sqrt();
-
-    let expected_frame = ((connect_t + 0.1) * 48_000.0).round() as isize;
-    let search_lo = (expected_frame - 12_000).max(0) as usize;
-    let search_hi = ((expected_frame + 12_000) as usize).min(ref_mono.len().saturating_sub(win_len));
-
-    let corr_at = |offset: usize| -> f64 {
-        let mut dot = 0.0;
-        let mut ref_e = 0.0;
-        for i in 0..win_len {
-            let r = ref_mono[offset + i];
-            dot += cap_mono[i] * r;
-            ref_e += r * r;
-        }
-        if ref_e <= 1e-12 || cap_energy <= 1e-12 {
-            0.0
-        } else {
-            dot / (cap_energy * ref_e.sqrt())
-        }
-    };
-
-    let mut best_coarse = search_lo;
-    let mut best_corr = f64::NEG_INFINITY;
-    for off in (search_lo..=search_hi).step_by(48) {
-        let c = corr_at(off);
-        if c > best_corr {
-            best_corr = c;
-            best_coarse = off;
-        }
-    }
-    let fine_lo = best_coarse.saturating_sub(48).max(search_lo);
-    let fine_hi = (best_coarse + 48).min(search_hi);
-    let mut best_off = best_coarse;
-    for off in fine_lo..=fine_hi {
-        let c = corr_at(off);
-        if c > best_corr {
-            best_corr = c;
-            best_off = off;
-        }
-    }
-    let offset_ms = (best_off as f64 - expected_frame as f64) / 48.0;
-    eprintln!("HOST_AUDIO os={} corr={best_corr:.4} offset_ms={offset_ms:.2}", std::env::consts::OS);
-    assert!(best_corr > 0.90, "fixture audio waveform mismatch: corr={best_corr:.4}");
-    assert!(
-        offset_ms.abs() <= 20.0,
-        "fixture audio offset {offset_ms:.2} ms exceeded 20 ms limit"
+    // +/- 250 ms around `connect_t + 0.1 s`.
+    let (best_corr, _) = best_correlation(&captured, &reference, connect_t + 0.1);
+    eprintln!(
+        "HOST_AUDIO_FIXTURE os={} corr={best_corr:.4} (sample-anim slide 5, 440 Hz AAC)",
+        std::env::consts::OS
     );
-
+    assert!(best_corr > 0.98, "fixture audio waveform mismatch: corr={best_corr:.4}");
     assert_eq!(host.request("close", json!({"deckId": "aud"}), t)["ok"], json!(true));
+
+    // 1b. Exact <= 20 ms clock alignment against a non-periodic 200->2000 Hz linear chirp
+    // (sample-anim.pptx's media1.mp4 is a constant 440 Hz sine wave, which aliases every 2.27 ms).
+    let chirp_file = temp_file("chirp-audio.pptx", &build_chirp_audio_deck());
+    let open_c = host.request(
+        "open",
+        json!({"deckId": "chirp", "file": chirp_file.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open_c["ok"], json!(true));
+    let chirp_pipe_path = open_c["audioPipe"].as_str().unwrap().to_string();
+    assert_eq!(host.request("goto", json!({"deckId": "chirp", "index": 1}), t)["ok"], json!(true));
+    let chirp_start = Instant::now();
+    thread::sleep(Duration::from_millis(200));
+    let mut chirp_pipe = connect_audio_pipe(&chirp_pipe_path);
+    let chirp_connect_t = chirp_start.elapsed().as_secs_f64();
+    let chirp_captured = read_f32_samples(&mut *chirp_pipe, 48_000); // 1.0 s stereo
+    drop(chirp_pipe);
+
+    let mut direct_chirp = Player::open(&chirp_file).expect("direct open chirp");
+    direct_chirp.goto(1);
+    direct_chirp.audio_at(0.0, 3.0, 48_000);
+    thread::sleep(Duration::from_millis(300));
+    let chirp_ref = direct_chirp.audio_at(0.0, 3.0, 48_000).samples;
+
+    let (chirp_corr, chirp_offset_ms) =
+        best_correlation(&chirp_captured, &chirp_ref, chirp_connect_t + 0.1);
+    eprintln!(
+        "HOST_AUDIO_SYNC os={} corr={chirp_corr:.4} offset_ms={chirp_offset_ms:.2} connect_ms={:.1}",
+        std::env::consts::OS,
+        chirp_connect_t * 1000.0
+    );
+    assert!(chirp_corr > 0.95, "chirp audio waveform mismatch: corr={chirp_corr:.4}");
+    assert!(
+        chirp_offset_ms.abs() <= 20.0,
+        "audio sync offset {chirp_offset_ms:.2} ms exceeded 20 ms limit"
+    );
+    assert_eq!(host.request("close", json!({"deckId": "chirp"}), t)["ok"], json!(true));
+    let _ = std::fs::remove_file(&chirp_file);
 
     // 2. Silent while paused (click-to-pause media cue).
     let pause_file = temp_file("pause-audio.pptx", &build_pausable_audio_deck());
@@ -942,56 +985,162 @@ fn measure_host_latency_still_cpu_and_two_deck_memory() {
     );
 
     // 3. Measure time from `next` to the new picture across fixture decks at 1920x1080.
-    // Close m2 while stepping m1, then reopen m2 so no background animation on one deck contends
-    // with the other; pause 250 ms after each slide change so prefetch settles (realistic pace).
-    let mut latencies_ms = Vec::new();
+    // Pause 250 ms after each press so next-slide background prefetch settles (realistic pace).
+    let mut reply_ms_all = Vec::new();
+    let mut diff_ms_all = Vec::new();
+
+    // sample-anim.pptx has 8 visible presses (Slide 4 is hidden):
+    // slide 1 (3 clicks) -> slide 2 (1 click) -> slide 3 -> slide 5 -> slide 6.
     let shm1 = ShmReader::open(open1["pictures"].as_str().unwrap());
-    // sample-anim.pptx: 3 clicks on slide 1, 1 click on slide 2, then slides 3, 4, 5, 6 = 9 presses.
-    for _ in 0..9 {
-        let num_before = shm1.number();
-        let t0 = Instant::now();
-        let reply = host.request("next", json!({"deckId": "m1"}), t);
-        let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        assert_eq!(reply["ok"], json!(true));
-        assert!(shm1.number() > num_before, "next must publish a new picture");
-        latencies_ms.push(dt_ms);
-        // Settle prefetch and skip past Slide 5's video so only press-to-picture is measured.
-        thread::sleep(Duration::from_millis(250));
-    }
+    measure_deck_presses(&mut host, "m1", &shm1, 8, t, &mut reply_ms_all, &mut diff_ms_all);
     drop(shm1);
     assert_eq!(host.request("close", json!({"deckId": "m1"}), t)["ok"], json!(true));
 
+    // sample-12.pptx has 12 slides, 0 clicks each, none hidden = 11 presses.
     let shm2 = ShmReader::open(open2["pictures"].as_str().unwrap());
-    for _ in 0..11 {
-        let num_before = shm2.number();
-        let t0 = Instant::now();
-        let reply = host.request("next", json!({"deckId": "m2"}), t);
-        let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        assert_eq!(reply["ok"], json!(true));
-        assert!(shm2.number() > num_before, "next must publish a new picture");
-        latencies_ms.push(dt_ms);
-        thread::sleep(Duration::from_millis(250));
-    }
+    measure_deck_presses(&mut host, "m2", &shm2, 11, t, &mut reply_ms_all, &mut diff_ms_all);
     drop(shm2);
 
-    latencies_ms.sort_by(|a, b| a.total_cmp(b));
-    let n = latencies_ms.len();
-    let min_ms = latencies_ms[0];
-    let med_ms = latencies_ms[n / 2];
-    let p95_ms = latencies_ms[((n as f64 * 0.95).ceil() as usize).saturating_sub(1).min(n - 1)];
-    let max_ms = latencies_ms[n - 1];
+    let (r_min, r_med, r_p95, r_max) = summarize_ms(&mut reply_ms_all);
+    let (d_min, d_med, d_p95, d_max) = summarize_ms(&mut diff_ms_all);
+    let n = reply_ms_all.len();
     eprintln!(
-        "HOST_BENCH os={} next_to_picture_ms: n={n} min={min_ms:.2} med={med_ms:.2} p95={p95_ms:.2} max={max_ms:.2} (1920x1080, sample-anim + sample-12, 250ms settle)",
+        "HOST_BENCH os={} next_to_picture_ms: n={n} min={r_min:.2} med={r_med:.2} p95={r_p95:.2} max={r_max:.2} (1920x1080, sample-anim + sample-12, 250ms settle)",
+        std::env::consts::OS
+    );
+    eprintln!(
+        "HOST_BENCH os={} next_to_diff_picture_ms: n={n} min={d_min:.2} med={d_med:.2} p95={d_p95:.2} max={d_max:.2} (includes Fade transition at 0% on slide 3)",
         std::env::consts::OS
     );
     #[cfg(windows)]
     assert!(
-        max_ms <= 50.0,
-        "next-to-picture max {max_ms:.2} ms exceeded 50 ms on Windows"
+        r_max <= 50.0,
+        "next-to-picture max {r_max:.2} ms exceeded 50 ms on Windows"
+    );
+    #[cfg(windows)]
+    assert!(
+        d_max <= 50.0,
+        "next-to-diff-picture max {d_max:.2} ms exceeded 50 ms on Windows"
     );
 
     let status = host.close_stdin_and_wait(Duration::from_secs(2));
     assert!(status.success());
+}
+
+fn best_correlation(captured: &[f32], reference: &[f32], expected_secs: f64) -> (f64, f64) {
+    let win_start = 4_800usize; // 0.1 s into capture
+    let win_len = 24_000usize; // 0.5 s
+    let cap_mono: Vec<f64> = (win_start..win_start + win_len)
+        .map(|i| 0.5 * (f64::from(captured[i * 2]) + f64::from(captured[i * 2 + 1])))
+        .collect();
+    let ref_mono: Vec<f64> = reference
+        .chunks_exact(2)
+        .map(|c| 0.5 * (f64::from(c[0]) + f64::from(c[1])))
+        .collect();
+    let cap_energy: f64 = cap_mono.iter().map(|v| v * v).sum::<f64>().sqrt();
+
+    let expected_frame = (expected_secs * 48_000.0).round() as isize;
+    let search_lo = (expected_frame - 12_000).max(0) as usize;
+    let search_hi = ((expected_frame + 12_000) as usize).min(ref_mono.len().saturating_sub(win_len));
+
+    let corr_at = |offset: usize| -> f64 {
+        let mut dot = 0.0;
+        let mut ref_e = 0.0;
+        for i in 0..win_len {
+            let r = ref_mono[offset + i];
+            dot += cap_mono[i] * r;
+            ref_e += r * r;
+        }
+        if ref_e <= 1e-12 || cap_energy <= 1e-12 {
+            0.0
+        } else {
+            dot / (cap_energy * ref_e.sqrt())
+        }
+    };
+
+    let mut best_coarse = search_lo;
+    let mut best_corr = f64::NEG_INFINITY;
+    for off in (search_lo..=search_hi).step_by(48) {
+        let c = corr_at(off);
+        if c > best_corr {
+            best_corr = c;
+            best_coarse = off;
+        }
+    }
+    let fine_lo = best_coarse.saturating_sub(48).max(search_lo);
+    let fine_hi = (best_coarse + 48).min(search_hi);
+    let mut best_off = best_coarse;
+    for off in fine_lo..=fine_hi {
+        let c = corr_at(off);
+        if c > best_corr {
+            best_corr = c;
+            best_off = off;
+        }
+    }
+    let offset_ms = (best_off as f64 - expected_frame as f64) / 48.0;
+    (best_corr, offset_ms)
+}
+
+fn measure_deck_presses(
+    host: &mut HostProc,
+    deck_id: &str,
+    shm: &ShmReader,
+    presses: usize,
+    timeout: Duration,
+    reply_ms_all: &mut Vec<f64>,
+    diff_ms_all: &mut Vec<f64>,
+) {
+    for press in 1..=presses {
+        let _ = host.drain_events();
+        let (num_before, px_before) = shm.read_frame();
+        let t0 = Instant::now();
+        let reply = host.request("next", json!({"deckId": deck_id}), timeout);
+        let reply_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(reply["ok"], json!(true));
+        let (num_after, mut px_after) = shm.read_frame();
+        let mut diff_ms = reply_ms;
+        if px_after == px_before {
+            // A Fade transition starts at 0% (same pixels as before); wait for the first picture
+            // whose pixels differ.
+            let deadline = Instant::now() + Duration::from_millis(500);
+            while px_after == px_before && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(2));
+                let (_, px) = shm.read_frame();
+                px_after = px;
+            }
+            diff_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        }
+        let pos = host.next_event(Duration::from_millis(500), |e| {
+            e["event"] == "position" && e["deckId"] == deck_id
+        });
+        let slide = pos.as_ref().and_then(|e| e["index"].as_i64()).unwrap_or(-1);
+        let step = pos.as_ref().and_then(|e| e["step"].as_i64()).unwrap_or(-1);
+        eprintln!(
+            "  HOST_PRESS os={} deck={deck_id} press={press}/{presses} slide={slide} step={step} pic={num_before}->{num_after} reply_ms={reply_ms:.2} diff_ms={diff_ms:.2}",
+            std::env::consts::OS
+        );
+        assert!(
+            num_after > num_before,
+            "deck={deck_id} press={press}/{presses} slide={slide} step={step}: next must publish a new picture (pic={num_before}->{num_after})"
+        );
+        assert_ne!(
+            px_after, px_before,
+            "deck={deck_id} press={press}/{presses} slide={slide} step={step}: picture never differed from previous"
+        );
+        reply_ms_all.push(reply_ms);
+        diff_ms_all.push(diff_ms);
+        thread::sleep(Duration::from_millis(250));
+    }
+}
+
+fn summarize_ms(vals: &mut [f64]) -> (f64, f64, f64, f64) {
+    vals.sort_by(|a, b| a.total_cmp(b));
+    let n = vals.len();
+    let min = vals[0];
+    let med = vals[n / 2];
+    let p95 = vals[((n as f64 * 0.95).ceil() as usize).saturating_sub(1).min(n - 1)];
+    let max = vals[n - 1];
+    (min, med, p95, max)
 }
 
 // ---- Per-OS child process CPU & RSS measurement ----
