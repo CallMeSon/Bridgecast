@@ -10,7 +10,7 @@ Use existing repo assets to verify both **operator UI** (light & dark themes, to
 ## 1. Design tokens & palette invariants
 
 - **CSS layer order (`src/renderer/src/styles/main.css`):** `theme, base, legacy, components, utilities`. `app.css`, `output.css`, `dock.css`, and dockview live in `legacy`. New controls belong in `src/renderer/src/components/ui/` (the only folder Tailwind scans, no preflight), never as new classes in `app.css`.
-- **Dark palette Tuning B is pinned (2026-11-06):** `--bg #13141b`, `--panel #1c1d27`, `--raised #272936`, `--text #e4e6ee`. `PANEL.dark` in `src/renderer/src/appearance.ts` must stay equal to `--panel`. Never revert to Tuning A (`#16171c`, `#1d1e25`, `#dfe1e8`) or older values (`#0e0f12`, `#17181d`, `#ecedf2`), and never retune the dark palette in an unrelated task — ask the owner first.
+- **The dark palette is pinned:** it lives in the tokens of `src/renderer/src/styles/tokens.css`, and `PANEL.dark` in `src/renderer/src/appearance.ts` must equal the dark `--panel`. Never retune it without the owner's yes.
 - **Automated token/taste unit gates:** `npm test` runs `ui-imports.test.ts` and `ui-taste.test.ts` to enforce `DESIGN.md` prohibitions (no arbitrary `-[Npx]`/`-[Nrem]`, no gradients, no raw shadows outside tokens).
 
 ## 2. UI reference assets
