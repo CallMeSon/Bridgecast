@@ -6,6 +6,7 @@ import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { launchApp, waitForAnswer } from './driver/index.mjs'
+import { selectOption } from './select.mjs'
 
 const shots = process.env.SHOTS
 const all = process.env.PART !== 'header'
@@ -190,8 +191,7 @@ try {
     await sleep(800)
     note(await inView(), 'Create event stays in view with 12 files')
     await both('new-12-files')
-    await win.getByTestId('new-event-canvas').click()
-    await win.locator('[role=listbox] [data-value=custom], [role=option]').last().click()
+    await selectOption(win.getByTestId('new-event-canvas'), 'custom')
     await win.fill('[data-testid=new-event-width]', '3000')
     await win.fill('[data-testid=new-event-height]', '1000')
     await sleep(300)
