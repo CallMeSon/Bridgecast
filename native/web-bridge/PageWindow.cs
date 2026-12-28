@@ -64,7 +64,22 @@ namespace WebBridge
         }
 
         /// <summary>Main reports whether the deck is on the output (popup rule).</summary>
-        public void SetLive(bool value) { live = value; }
+        public void SetLive(bool value) { live = value; Level(); }
+
+        /// <summary>THROWAWAY: Low five seconds after the page left air, Normal at once.</summary>
+        private int levelTurn;
+        private async void Level()
+        {
+            Measure.Line(new Dictionary<string, object> { { "ev", "live" }, { "deck", deckId }, { "live", live } });
+            if (!Measure.Low) return;
+            int turn = ++levelTurn;
+            if (!live) await Task.Delay(5000);
+            if (turn != levelTurn || closed) return;
+            var level = live ? CoreWebView2MemoryUsageTargetLevel.Normal : CoreWebView2MemoryUsageTargetLevel.Low;
+            if (core.MemoryUsageTargetLevel == level) return;
+            core.MemoryUsageTargetLevel = level;
+            Measure.Line(new Dictionary<string, object> { { "ev", "level" }, { "deck", deckId }, { "level", core.MemoryUsageTargetLevel.ToString() } });
+        }
 
         /// <summary>The window handle as the app's capture code reports it (`window:&lt;handle&gt;:&lt;n&gt;`).</summary>
         public string WindowId { get { return ((long)Handle).ToString(); } }
@@ -137,6 +152,7 @@ namespace WebBridge
             }
             w.core = w.controller.CoreWebView2;
             w.Setup();
+            w.Level();
             // Both before the page can play.
             if (muted) w.SetMuted(true);
             // Not awaited: a pause between the new controller and its first load aborts that load.

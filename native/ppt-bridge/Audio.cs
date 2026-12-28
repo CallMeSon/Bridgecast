@@ -107,6 +107,7 @@ namespace PptBridge
                         var bytes = new byte[frames * Channels * 4];
                         if ((flags & 2) == 0) Marshal.Copy(data, bytes, 0, bytes.Length); // AUDCLNT_BUFFERFLAGS_SILENT: zeros
                         cap.ReleaseBuffer(frames);
+                        Count(bytes);
                         if (outQ.Count < outQ.BoundedCapacity - 1 && pipeConnected) outQ.TryAdd(bytes);
                     }
                 }
@@ -121,6 +122,23 @@ namespace PptBridge
             {
                 if (evt != IntPtr.Zero) Native.CloseHandle(evt);
                 ready.Set();
+            }
+        }
+
+        // THROWAWAY: 10 ms blocks of the captured sound, and those below half the test tone (0.1).
+        public static long Blocks, Quiet;
+        int inBlock;
+        float peak;
+        void Count(byte[] bytes)
+        {
+            for (int i = 0; i + 8 <= bytes.Length; i += 8)
+            {
+                peak = Math.Max(peak, Math.Abs(BitConverter.ToSingle(bytes, i)));
+                if (++inBlock < SampleRate / 100) continue;
+                Interlocked.Increment(ref Blocks);
+                if (peak < 0.05f) Interlocked.Increment(ref Quiet);
+                inBlock = 0;
+                peak = 0;
             }
         }
 

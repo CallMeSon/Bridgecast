@@ -1,0 +1,43 @@
+# THROWAWAY (branch measure/page-memory).
+name: Page memory
+on:
+  push:
+    branches: ['measure/page-memory']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    name: machine ${{ matrix.machine }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The app of the same source as main, built by the Tauri workflow.
+      - run: gh run download 52281539863 -n tauri-e2e -D target-e2e/debug
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: npm ci
+      - run: npm run build:web-bridge:win
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: PC
+        run: Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors; Get-CimInstance Win32_OperatingSystem | Select-Object Caption, BuildNumber, TotalVisibleMemorySize; Get-CimInstance Win32_PageFileUsage; (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}').pv
+      - name: Measure
+        env:
+          PPT_QUIET_E2E: '0'
+        run: node e2e/page-memory.mjs --backend=tauri
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: page-memory-${{ matrix.machine }}
+          path: page-memory-out
