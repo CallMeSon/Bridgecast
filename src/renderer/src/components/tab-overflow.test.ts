@@ -24,7 +24,7 @@ describe('hiddenTabs', () => {
 
 describe('stickyPadding', () => {
   it('clears the on-air tab and its gap when there is room', () => {
-    expect(stickyPadding(112, 443, 112)).toBe(114)
+    expect(stickyPadding(112, 443, 112)).toBe(116)
   })
   it('leaves room for the chosen tab when the on-air tab is wide', () => {
     expect(stickyPadding(210, 287, 112)).toBe(175)

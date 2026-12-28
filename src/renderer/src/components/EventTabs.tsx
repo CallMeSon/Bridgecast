@@ -180,7 +180,7 @@ export function EventTabs({
           return (
             <div
               key={ev.id}
-              className="otab group h-10 self-end rounded-t-md rounded-b-none border-x-0 border-t-0 border-b-2 border-transparent bg-secondary text-secondary hover:bg-quaternary hover:text-primary data-[selected]:border-brand-solid data-[selected]:bg-quaternary data-[selected]:text-primary"
+              className="otab group h-10 self-end rounded-t-md rounded-b-none border-x-0 border-t-0 border-b-2 border-transparent bg-secondary text-secondary hover:bg-quaternary hover:text-primary data-[selected]:border-brand-solid data-[selected]:bg-quaternary data-[selected]:text-primary data-[live]:ring-4 data-[live]:ring-(--panel)"
               role="presentation"
               data-selected={isSel || undefined}
               data-live={live || undefined}
