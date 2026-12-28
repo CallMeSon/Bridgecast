@@ -70,8 +70,11 @@ const app = await launchApp({
 })
 await installConsoleGuard(app)
 const win = await app.firstWindow()
+// Asked of the app: the process Playwright starts can be a shell around it.
 const exe = path.basename(
-  app.backend === 'tauri' ? resolveTauriBinary(process.env) : app.raw.process().spawnfile
+  app.backend === 'tauri'
+    ? resolveTauriBinary(process.env)
+    : await app.raw.evaluate(() => process.execPath)
 )
 
 /** How many requests under DISPLAY are the app's. */
