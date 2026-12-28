@@ -16,9 +16,10 @@ import type { DeckMeta } from '../../../shared/types'
 import { buildStrips, resetVolume, type StripModel } from '../mixer-model'
 import type { MonitorSound } from '../use-monitor-sound'
 import { DeckSound } from './DeckSound'
-import { Headphones01, Settings01, VolumeMax, VolumeX } from './icons'
+import { AlertTriangle, Headphones01, Settings01, VolumeMax, VolumeX } from './icons'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { cx } from './ui-v2/cx'
+import { Tip } from './ui/tooltip'
 import { MixerFader } from './MixerFader'
 import { useDebouncedSave } from './useDebouncedSave'
 import { useDeckAudioDraft } from './useDeckAudioDraft'
@@ -197,6 +198,7 @@ export function AudioMixer({
   )
 }
 
+const BOOST_BLOCKED = 'This deck plays at 100% at most right now.'
 const PRESSED_BRAND =
   'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
 const PRESSED_ERROR =
@@ -259,6 +261,21 @@ function DeckStrip({
         testId="mixer-deck-fader"
         onChange={(v) => change({ ...a, volume: v })}
         onReset={() => change({ ...a, volume: resetVolume() })}
+        warning={
+          strip.boostBlocked &&
+          volume > 100 && (
+            <Tip content={BOOST_BLOCKED}>
+              <button
+                type="button"
+                className="absolute bottom-px left-full flex rounded border-0 bg-transparent p-px text-fg-warning-primary outline-focus-ring focus-visible:outline-2"
+                aria-label={BOOST_BLOCKED}
+                data-testid="mixer-boost-warn"
+              >
+                <AlertTriangle size={14} aria-hidden="true" />
+              </button>
+            </Tip>
+          )
+        }
         meter={
           <ZoneMeter
             out={sound.out}
@@ -299,11 +316,6 @@ function DeckStrip({
           }}
         />
       </div>
-      {strip.boostBlocked && max > 100 && (
-        <p className="mixer-note" data-testid="mixer-boost-note">
-          Boost above 100% does not apply to this deck right now.
-        </p>
-      )}
     </div>
   )
 }

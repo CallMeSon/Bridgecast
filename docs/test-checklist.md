@@ -445,7 +445,7 @@ silently.
 **UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` on a generated tone; these checks need the real outputs and PowerPoint.
 
 - [ ] PowerPoint deck on the pipe route: at 250% it is louder than at 100%, and the Master meter moves.
-- [ ] PowerPoint in fallback mode (pipe unavailable): its strip shows "Boost above 100% does not apply to this deck right now." and its level stops at 100%.
+- [ ] PowerPoint in fallback mode (pipe unavailable): with its fader above 100% a warning icon stands beside the % value (tooltip "This deck plays at 100% at most right now."), at 100% there is none, and its level stops at 100%.
 - [ ] PowerPoint that was already open (device mode): the same note shows and the level stops at 100%.
 - [ ] Web deck (WebView2) and video decks boost up to 400%, and the limiter keeps HDMI and an OMT or NDI receiver free of clipping.
 - [ ] A quiet video at 400% reaches the -20 dBFS target line on the meter.
