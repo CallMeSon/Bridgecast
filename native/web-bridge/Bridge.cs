@@ -238,7 +238,8 @@ namespace WebBridge
             Directory.CreateDirectory(folder);
             var options = new CoreWebView2EnvironmentOptions(
                 "--autoplay-policy=no-user-gesture-required " +
-                "--disable-features=CalculateNativeWinOcclusion " +
+                // A page may ask for full screen without the keyboard focus: its window never has it.
+                "--disable-features=CalculateNativeWinOcclusion,SuppressFullscreenFromUnfocusedView " +
                 "--disable-background-timer-throttling " +
                 "--disable-renderer-backgrounding " +
                 "--disable-backgrounding-occluded-windows");

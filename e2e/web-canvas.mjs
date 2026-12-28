@@ -2,9 +2,11 @@
 // 1920x1080 and back. The page is red at its left edge, green at its right edge and still, so an old
 // strip, a cut or a stretched picture shows. Looked at: the HDMI output (every picture it shows on
 // the way), the pictures given to OMT, the Program monitor, Prepare, and a click with Interact.
-// Then another address, typed in Prepare on air: the output keeps the page until Resume web.
+// Then full screen inside a page (#229), and another address, typed in Prepare on air: the output
+// keeps the page until Resume web.
 // Run: node e2e/web-canvas.mjs --backend=tauri --show-windows
 // The Electron app does not pass: it shows cut pictures on the way, and a still page can stay cut.
+import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -28,8 +30,10 @@ const WIDE = { width: 2560, height: 1080 }
 const NORMAL = { width: 1920, height: 1080 }
 /** The coloured edges, as a part of the page's width. */
 const EDGE = 0.08
-/** The button's centre, in page pixels from the right and the top: another place at each size. */
+/** The button's centre, in pixels from the player's right and top: another place at each size. */
 const BUTTON = { right: 400, top: 150 }
+/** The player's part of the page `/player`, until it is full screen. */
+const PLAYER = { width: 0.6, height: 0.8 }
 
 let failed = 0
 const check = (ok, what) => {
@@ -46,17 +50,31 @@ async function until(ask, ms = 20_000, every = 100) {
 }
 
 const clicks = []
+const refusals = []
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/click')) clicks.push(Number(req.url.split('?')[1]))
+  if (req.url.startsWith('/refused')) refusals.push(decodeURIComponent(req.url.split('?')[1]))
   const [left, right] = req.url === '/swapped' ? ['#0f0', '#f00'] : ['#f00', '#0f0']
+  const { width, height } = req.url === '/player' ? PLAYER : { width: 1, height: 1 }
   res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
+  // The button and F of `/player` are its full screen, as on YouTube.
   res.end(`<!doctype html><title>Edges</title><style>
-body { margin: 0; background: #00f }
-div { position: fixed; top: 0; bottom: 0; width: ${EDGE * 100}vw }
-button { position: fixed; right: ${BUTTON.right - 50}px; top: ${BUTTON.top - 50}px;
+body { margin: 0; background: #888 }
+#player { position: fixed; left: 0; top: 0; width: ${width * 100}%; height: ${height * 100}%;
+  background: #00f }
+#player div { position: absolute; top: 0; bottom: 0; width: ${EDGE * 100}% }
+button { position: absolute; right: ${BUTTON.right - 50}px; top: ${BUTTON.top - 50}px;
   width: 100px; height: 100px; border: 0; background: #00f }
-</style><div style="left: 0; background: ${left}"></div><div style="right: 0; background: ${right}"></div>
-<button onclick="fetch('/click?' + innerWidth)"></button>`)
+</style><div id="player"><div style="left: 0; background: ${left}"></div>
+<div style="right: 0; background: ${right}"></div><button></button></div><script>
+const player = document.getElementById('player')
+const fullScreen = () =>
+  (document.fullscreenElement ? document.exitFullscreen() : player.requestFullscreen())
+    .catch((e) => fetch('/refused?' + encodeURIComponent(e)))
+document.querySelector('button').onclick = () =>
+  location.pathname === '/player' ? fullScreen() : fetch('/click?' + innerWidth)
+if (location.pathname === '/player') onkeydown = (e) => e.key === 'f' && fullScreen()
+</script>`)
 })
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 const base = `http://127.0.0.1:${server.address().port}`
@@ -76,20 +94,30 @@ function pageIn(png) {
   const middle = Math.floor(width / 2)
   const tall = run(height, (row) => is(middle, row, [0, 0, 255])).length
   return {
+    lit: lit.length / width,
     swapped: green[0] < red[0],
     ratio: lit.length / tall,
     red: red.length / lit.length,
     green: green.length / lit.length,
     // Two pixels: a scaled picture ends in a mixed one.
-    edges: red[0] - lit[0] <= 2 && lit.at(-1) - green.at(-1) <= 2
+    edges:
+      Math.min(red[0], green[0]) - lit[0] <= 2 &&
+      lit.at(-1) - Math.max(red.at(-1), green.at(-1)) <= 2
   }
 }
 /** The whole page of that Canvas: both edges there and as wide as they should be, not stretched. */
-const whole = (p, canvas) =>
+const whole = (p, canvas, swapped = false) =>
   p.edges &&
+  p.swapped === swapped &&
   Math.abs(p.red - EDGE) < 0.015 &&
   Math.abs(p.green - EDGE) < 0.015 &&
   Math.abs(p.ratio - canvas.width / canvas.height) < 0.1
+/** `/player` at this moment: not full screen, in a page as wide as the picture. */
+const small = (p) =>
+  p.lit > 0.99 &&
+  !p.edges &&
+  Math.abs(p.red - EDGE * PLAYER.width) < 0.015 &&
+  Math.abs(p.green - EDGE * PLAYER.width) < 0.015
 const text = (p) =>
   p && `ratio ${p.ratio.toFixed(3)}, red ${p.red.toFixed(3)}, green ${p.green.toFixed(3)}`
 
@@ -148,7 +176,9 @@ try {
   await win.evaluate(() => window.api.setNetworkContentOnly(false))
   await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Web canvas', fps: 30 }))
   await win.evaluate((id) => window.api.openPrepare(id), deck.id)
-  const prepare = await until(() => app.windows().find((w) => w.url().includes('#/prepare')))
+  const prepareOf = (id) =>
+    until(() => app.windows().find((w) => w.url().includes(`#/prepare?deck=${id}`)))
+  let prepare = await prepareOf(deck.id)
 
   const onHdmi = async () => {
     const png = await app.captureWindowPng(HDMI)
@@ -166,37 +196,53 @@ try {
       px.every((v, c) => Math.abs(v - (c === [0, 2, 1][i] ? 255 : 0)) < 60)
     )
 
+  const monitor = win.locator('.screen .stream-layer').first()
+  const inPrepare = async () => pageIn(await prepare.locator('.prepare-page').screenshot())
+
   /** Every place that shows the page shows all of it, at this Canvas. */
-  async function shownEverywhere(canvas) {
-    const size = `${canvas.width}x${canvas.height}`
+  async function shownEverywhere(canvas, when = `${canvas.width}x${canvas.height}`) {
     const places = {
       HDMI: onHdmi,
-      'the Program monitor': async () =>
-        pageIn(await win.locator('.screen .stream-layer').first().screenshot()),
-      Prepare: async () => pageIn(await prepare.locator('.prepare-page').screenshot())
+      'the Program monitor': async () => pageIn(await monitor.screenshot()),
+      Prepare: inPrepare
     }
+    let all = true
     for (const [place, look] of Object.entries(places)) {
       let last = null
       const ok = await until(async () => whole((last = await look()), canvas), 10_000)
-      check(ok, `${size}: ${place} shows the whole page (${text(last)})`)
+      check(ok, `${when}: ${place} shows the whole page (${text(last)})`)
+      all &&= ok
     }
     const omt = await until(async () => omtShows(await onOmt(), canvas), 10_000)
-    check(omt, `${size}: OMT gets the whole page (${JSON.stringify(await onOmt())})`)
+    check(omt, `${when}: OMT gets the whole page (${JSON.stringify(await onOmt())})`)
+    return all && omt
+  }
+
+  const interact = win.locator('.pgm-interact-btn')
+  const interactIs = async (on) => (await interact.getAttribute('aria-pressed')) === String(on)
+  async function interactOn() {
+    if (!(await interactIs(true))) await interact.click()
+    await win.waitForSelector('.pgm-capture')
+  }
+  /** A click on the button of a page or player this wide, where `picture` shows it. */
+  async function press(page, picture, { width, height }, wide = width) {
+    const box = await picture.boundingBox()
+    await page.mouse.click(
+      box.x + (box.width * (wide - BUTTON.right)) / width,
+      box.y + (box.height * BUTTON.top) / height
+    )
   }
 
   /** A click on the page's button, on the Program monitor with Interact on. */
-  async function clickButton({ width, height }) {
-    const interact = win.locator('.pgm-interact-btn')
-    if ((await interact.getAttribute('aria-pressed')) !== 'true') await interact.click()
-    await win.waitForSelector('.pgm-capture')
-    const box = await win.locator('.screen .stream-layer').first().boundingBox()
+  async function clickButton(canvas) {
+    await interactOn()
     clicks.length = 0
-    await win.mouse.click(
-      box.x + (box.width * (width - BUTTON.right)) / width,
-      box.y + (box.height * BUTTON.top) / height
-    )
+    await press(win, monitor, canvas)
     await until(() => clicks.length, 5000)
-    check(clicks[0] === width, `${width}x${height}: a click with Interact lands on the button`)
+    check(
+      clicks[0] === canvas.width,
+      `${canvas.width}x${canvas.height}: a click with Interact lands on the button`
+    )
   }
 
   await shownEverywhere(WIDE)
@@ -229,15 +275,114 @@ try {
   }
 
   const state = () => win.evaluate(() => window.api.getSession().then((s) => s.state))
+  const statusIs = (id, status) =>
+    until(async () => (await app.getWebDebug())?.[id]?.status === status, 60_000)
+  const resume = () => win.evaluate(() => window.api.dispatch({ type: 'resumeWeb' }))
+
+  // Full screen inside a page. The player is a part of its page until then.
+  const player = await win.evaluate(
+    ([e, u]) => window.api.addWebDeck(e, u, 'Player'),
+    [eventId, `${base}/player`]
+  )
+  await statusIs(player.id, 'ready')
+  await win.evaluate((id) => window.api.openPrepare(id), player.id)
+  prepare = await prepareOf(player.id)
+  const stage = prepare.locator('.prepare-page')
+  const shows = (look, wanted) => until(async () => wanted(await look(), WIDE), 10_000)
+  const why = () => (refusals.length ? ` (the page was told: ${refusals.join(', ')})` : '')
+  const pageWindows = () =>
+    execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        path.join(root, 'e2e/driver/page-windows.ps1')
+      ],
+      { encoding: 'utf8' }
+    )
+      .trim()
+      .split(/\r?\n/)
+      .sort()
+      .join('; ')
+  const inPage = WIDE.width * PLAYER.width
+
+  check(await shows(inPrepare, small), 'off air: the player is a part of its page')
+  const windows = pageWindows()
+  await press(prepare, stage, WIDE, inPage)
+  check(
+    await shows(inPrepare, whole),
+    `off air: a click on full screen fills the Canvas in Prepare${why()}`
+  )
+  await prepare.keyboard.press('f')
+  check(await shows(inPrepare, small), 'off air: the F key leaves full screen')
+
+  await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), player.id)
+  check(await shows(onHdmi, small), 'on air: the player is a part of its page')
+  await interactOn()
+  await press(win, monitor, WIDE, inPage)
+  check(
+    await shownEverywhere(WIDE, 'full screen'),
+    `a click on full screen fills the Canvas on every output${why()}`
+  )
+  const after = pageWindows()
+  check(
+    windows && after === windows && !after.includes('in front'),
+    `full screen leaves the page windows where they are, never in front (${after})`
+  )
+  await win.keyboard.press('Escape')
+  await until(() => interactIs(false))
+  await sleep(1000)
+  check(
+    (await interactIs(false)) && (await shownEverywhere(WIDE, 'full screen, Interact off')),
+    'Esc stops Interact and the page stays full screen'
+  )
+  await setCanvas(NORMAL)
+  check(
+    await shownEverywhere(NORMAL, 'full screen, 1920x1080'),
+    'full screen follows a Canvas change'
+  )
+  await setCanvas(WIDE)
+  await shownEverywhere(WIDE, 'full screen, 2560x1080 again')
+  await interactOn()
+  await press(win, monitor, WIDE)
+  check(await shows(onHdmi, small), 'the button of the page leaves full screen')
+  await win.keyboard.press('f')
+  check(await shows(onHdmi, whole), 'the F key of the page fills the Canvas')
+  await win.keyboard.press('f')
+  check(await shows(onHdmi, small), 'the F key of the page leaves full screen')
+  await win.keyboard.press('f')
+  await shows(onHdmi, whole)
+
+  const stop = await app.castWindow(HDMI)
+  await win.evaluate((id) => window.api.reloadWeb(id), player.id)
+  check(await until(async () => (await state()).webHold), 'a reload in full screen: HOLD')
+  check(await shows(inPrepare, small), 'a reload ends full screen')
+  check(whole(await onHdmi(), WIDE), 'HDMI keeps the full screen picture until Resume web')
+  await statusIs(player.id, 'ready')
+  await resume()
+  check(await shows(onHdmi, small), 'Resume web puts the reloaded page on HDMI')
+  check(
+    (await stop()).every((png) => pageIn(png).lit > 0.99),
+    'a reload in full screen shows no black picture'
+  )
+  await interactOn()
+  await press(win, monitor, WIDE, inPage)
+  check(await shows(onHdmi, whole), 'full screen works again after a reload')
+
+  // Another address, typed while the page on air is in full screen.
   await prepare.fill('#prepare-url', `${base}/swapped`)
   await prepare.press('#prepare-url', 'Enter')
   check(await until(async () => (await state()).webHold), 'a typed address on air: HOLD')
-  const loaded = () => prepare.locator('.prepare-page').screenshot().then(pageIn)
-  check(await until(async () => (await loaded()).swapped), 'the typed page loads in Prepare')
+  check(await until(async () => (await inPrepare()).swapped), 'the typed page loads in Prepare')
   check(whole(await onHdmi(), WIDE), 'HDMI keeps the page before it until Resume web')
-  await until(async () => (await app.getWebDebug())?.[deck.id]?.status === 'ready')
-  await win.evaluate(() => window.api.dispatch({ type: 'resumeWeb' }))
-  check(await until(async () => (await onHdmi()).swapped), 'Resume web puts the typed page on HDMI')
+  await statusIs(player.id, 'ready')
+  await resume()
+  check(
+    await shows(onHdmi, (p, canvas) => whole(p, canvas, true)),
+    'Resume web puts the typed page on HDMI'
+  )
 } catch (e) {
   console.log('FAIL - exception:', e?.stack ?? e)
   failed++

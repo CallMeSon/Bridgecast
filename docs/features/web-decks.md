@@ -23,9 +23,11 @@
     [none]
   - AC-031.9 Given a ready web deck is taken, then the HDMI output shows the captured page, not black.
     [auto: web › "HDMI output shows the live web page (not black)"]
-  - AC-031.10 Given a page that asks for HTML full screen (Canva Present does), then the page window stays hidden at the canvas size and the Program state does not change.
+  - AC-031.10 Given a page that asks for HTML full screen (YouTube and Canva Present do), by its button or by its own key, on air or in Prepare, then its video or presentation fills the Canvas on every output, and stays so after Interact is off; the page window stays hidden at the canvas size, never takes the focus, and the Program state does not change.
+    [auto: web › "the page really is full screen"]
     [auto: web › "HTML full screen keeps the page window hidden at the canvas size"]
-  - AC-031.11 Given HTML full screen was left, then the page window is still hidden at the canvas size.
+  - AC-031.11 Given a page in HTML full screen, when it is left by the page's button or key, then the page is as before in a window that is still hidden at the canvas size; a Canvas change is followed, and a reload or a new address ends it without a black picture.
+    [auto: web › "the page really left full screen"]
     [auto: web › "leaving HTML full screen keeps the page window hidden at the canvas size"]
   - AC-031.12 Given a live web page (not frozen), when the operator presses Next or Prev, then exactly one arrow keyDown and keyUp per press reach the page; two presses move the page twice.
     [auto: web › "two presses = counter 2 (one key per press)"]
@@ -119,6 +121,14 @@
   - e2e/web.mjs › "switching event keeps the live web page on air"
   - e2e/web-sound.mjs › "route Local: the page on air is heard once"
   - e2e/web-canvas.mjs › "HDMI gets the page at its new size"
+  - e2e/web-canvas.mjs › "a click on full screen fills the Canvas on every output"
+  - e2e/web-canvas.mjs › "off air: a click on full screen fills the Canvas in Prepare"
+  - e2e/web-canvas.mjs › "the F key of the page fills the Canvas"
+  - e2e/web-canvas.mjs › "Esc stops Interact and the page stays full screen"
+  - e2e/web-canvas.mjs › "full screen leaves the page windows where they are, never in front"
+  - e2e/web-canvas.mjs › "the button of the page leaves full screen"
+  - e2e/web-canvas.mjs › "full screen follows a Canvas change"
+  - e2e/web-canvas.mjs › "a reload in full screen shows no black picture"
   - e2e/web-canvas.mjs › "HDMI shows only whole pictures on the way"
   - e2e/web-canvas.mjs › "a click with Interact lands on the button"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
