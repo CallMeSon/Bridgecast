@@ -16,10 +16,10 @@ permissions:
   contents: read
 
 env:
-  # The normal app: the build of the first short run, so only the Rust app changes between the runs.
-  NORMAL_REF: 664fc345a7845e88b6c06abaaa4fa4627df24565
-  # The Rust app: fix/tauri-suites with the small picture first.
-  RUST_REF: 83c289d68a7622d0cb67637b1ef3d209ba0ad418
+  # Both apps from one commit: the head of fix/tauri-suites (displays stay on, quick slide
+  # changes). The normal app is the Electron app, the Rust app the Tauri one.
+  NORMAL_REF: c6fcfc218563008db5fd7f58e1da9a2193281906
+  RUST_REF: c6fcfc218563008db5fd7f58e1da9a2193281906
 
 jobs:
   build:
