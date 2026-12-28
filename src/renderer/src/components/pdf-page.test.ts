@@ -190,10 +190,36 @@ describe('showPdfZoomTile (issue #96)', () => {
 })
 
 describe('decodeLayerImage', () => {
+  const img = (
+    decode: () => Promise<void>,
+    decoding: 'sync' | 'auto' = 'auto',
+    complete = true
+  ): Parameters<typeof decodeLayerImage>[0] => ({ decode, decoding, complete })
+
+  it('a picture the window holds decoded does not wait for the decode queue', async () => {
+    const onLoaded = vi.fn()
+    const decode = vi.fn(() => new Promise<void>(() => undefined))
+    decodeLayerImage(img(decode, 'sync'), onLoaded, vi.fn())
+    await flush()
+    expect(onLoaded).toHaveBeenCalledTimes(1)
+    expect(decode).not.toHaveBeenCalled()
+  })
+
+  it('but is decoded when its element has not loaded it yet', () => {
+    const onLoaded = vi.fn()
+    const decode = vi.fn(() => new Promise<void>(() => undefined))
+    decodeLayerImage(img(decode, 'sync', false), onLoaded, vi.fn())
+    expect(decode).toHaveBeenCalledTimes(1)
+  })
+
   it('calls onLoaded when decode resolves and never onFailed', async () => {
     const onLoaded = vi.fn()
     const onFailed = vi.fn()
-    decodeLayerImage({ decode: () => Promise.resolve() }, onLoaded, onFailed)
+    decodeLayerImage(
+      img(() => Promise.resolve()),
+      onLoaded,
+      onFailed
+    )
     await flush()
     expect(onLoaded).toHaveBeenCalledTimes(1)
     expect(onFailed).not.toHaveBeenCalled()
@@ -203,7 +229,11 @@ describe('decodeLayerImage', () => {
     const onLoaded = vi.fn()
     const onFailed = vi.fn()
     const err = new Error('corrupt image')
-    decodeLayerImage({ decode: () => Promise.reject(err) }, onLoaded, onFailed)
+    decodeLayerImage(
+      img(() => Promise.reject(err)),
+      onLoaded,
+      onFailed
+    )
     await flush()
     expect(onLoaded).not.toHaveBeenCalled()
     expect(onFailed).toHaveBeenCalledWith(err)
@@ -214,9 +244,13 @@ describe('decodeLayerImage', () => {
     let bad: (e: unknown) => void = () => undefined
     const onLoaded = vi.fn()
     const onFailed = vi.fn()
-    const c1 = decodeLayerImage({ decode: () => new Promise((r) => (ok = r)) }, onLoaded, onFailed)
+    const c1 = decodeLayerImage(
+      img(() => new Promise((r) => (ok = r))),
+      onLoaded,
+      onFailed
+    )
     const c2 = decodeLayerImage(
-      { decode: () => new Promise((_r, j) => (bad = j)) },
+      img(() => new Promise((_r, j) => (bad = j))),
       onLoaded,
       onFailed
     )

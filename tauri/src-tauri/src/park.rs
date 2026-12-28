@@ -31,12 +31,7 @@ pub fn overlaps(r: Rect, displays: &[Rect]) -> bool {
 pub fn monitor_rects() -> Vec<Rect> {
     crate::screen::monitors()
         .iter()
-        .map(|m| Rect {
-            x: i64::from(m.x),
-            y: i64::from(m.y),
-            width: i64::from(m.width),
-            height: i64::from(m.height),
-        })
+        .map(crate::screen::Monitor::rect)
         .collect()
 }
 
@@ -64,7 +59,7 @@ fn verify(win: &WebviewWindow) -> Result<(), String> {
 /// A window that failed the check is destroyed; a quiet run then quits with an error.
 fn refuse(win: &WebviewWindow, why: &str) {
     eprintln!("[park] refused: {why}");
-    let _ = win.destroy();
+    crate::window_setup::destroy_when_built(win.clone());
     if quiet() {
         win.app_handle().exit(2);
     }

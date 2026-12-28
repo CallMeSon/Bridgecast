@@ -33,6 +33,11 @@ namespace WebBridge
         bool draining;
         /// <summary>busyState: (startMs &lt;&lt; 1) | isLong; 0 when idle. The reader thread reads it for ping.</summary>
         long busyState;
+        /// <summary>
+        /// A cold WebView2 can need more than the shared 20 s for `open`. The app waits 60 s for it, so
+        /// a stuck one is still found (50 s, then 3 s for a ping) before the app gives up on the page.
+        /// </summary>
+        const long OpenExtraMs = 30000;
 
         internal Bridge(string userData) { this.userData = userData; }
 
@@ -133,8 +138,10 @@ namespace WebBridge
 
         async Task Execute(Req r)
         {
-            bool isLong = r.Cmd == "open" || r.Cmd == "signOut";
-            Interlocked.Exchange(ref busyState, ((Clock.ElapsedMilliseconds + 1) << 1) | (isLong ? 1L : 0L));
+            // setLevel waits for the browser to take a script: seconds on a cold start, not a hang.
+            bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
+            long start = Clock.ElapsedMilliseconds + 1 + (r.Cmd == "open" ? OpenExtraMs : 0);
+            Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
             try
             {
                 Io.Reply(r.Id, await Dispatch(r));
@@ -169,6 +176,7 @@ namespace WebBridge
                     Need(a).Input(Io.Obj(a, "ev") ?? throw new BridgeException("args", "input needs ev."));
                     return null;
                 case "setMuted": Need(a).SetMuted(Io.Bool(a, "muted", false)); return null;
+                case "setLevel": await Need(a).SetLevel(Io.Num(a, "level", -1)); return null;
                 case "snapshot":
                     return new Dictionary<string, object> { { "png", await Need(a).SnapshotPng() } };
                 case "signOut": await SignOut(Io.Str(a, "profile", "default")); return null;
@@ -202,7 +210,10 @@ namespace WebBridge
 
             if (pages.ContainsKey(deckId)) CloseSession(deckId);
             var env = await Environment(profile);
-            var page = await PageWindow.OpenAsync(deckId, url, (int)x, (int)y, (int)w, (int)h, zoom, live, env);
+            bool muted = Io.Bool(a, "muted", false);
+            double? level = a.ContainsKey("level") ? Io.Num(a, "level", -1) : (double?)null;
+            var page = await PageWindow.OpenAsync(
+                deckId, url, (int)x, (int)y, (int)w, (int)h, zoom, live, muted, level, env);
             pages[deckId] = page;
             pageProfile[deckId] = profile;
 

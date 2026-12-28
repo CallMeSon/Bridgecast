@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { DeckFit } from '../../../shared/canvas'
 import type { Zoom } from '../../../shared/zoom'
-import { decodeLayerImage, showPdfPage, showPdfZoomTile, VECTOR_DELAY_MS } from './pdf-page'
+import { StillPicture } from './StillPicture'
+import { showPdfPage, showPdfZoomTile, VECTOR_DELAY_MS } from './pdf-page'
 import {
   acquirePdf,
   dropPdfPage,
@@ -57,7 +58,6 @@ export function PdfLayer({
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const tileCanvas = useRef<HTMLCanvasElement>(null)
-  const posterRef = useRef<HTMLImageElement>(null)
   const [drawn, setDrawn] = useState(false)
   const [failed, setFailed] = useState(false)
   const showPoster = failed || !drawn
@@ -131,24 +131,6 @@ export function PdfLayer({
     )
   }, [url, page, fit, size, failed])
 
-  // The PNG puts the layer on screen as soon as it has decoded.
-  useEffect(() => {
-    if (!showPoster) return
-    const img = posterRef.current
-    if (!img) return
-    return decodeLayerImage(
-      img,
-      () => {
-        setPosterReady(true)
-        ready.current()
-      },
-      (e) => {
-        console.warn(`[pdf] ${url} page ${page} poster ${poster} could not be loaded:`, e)
-        setPosterError({ why: e })
-      }
-    )
-  }, [showPoster, poster, url, page])
-
   // Neither the page nor its PNG: keep the last good picture.
   useEffect(() => {
     if (failed && posterError) errorCb.current?.(posterError.why)
@@ -217,14 +199,19 @@ export function PdfLayer({
         </>
       )}
       {showPoster && (
-        <img
-          ref={posterRef}
+        // Over the canvases, which stay mounted for a late draw. It puts the layer on screen.
+        <StillPicture
           src={poster}
-          alt=""
-          {...imgAttrs}
-          draggable={false}
-          // Over the canvases, which stay mounted for a late draw.
-          style={{ position: 'absolute', inset: 0, opacity: posterReady ? undefined : 0 }}
+          imgAttrs={imgAttrs}
+          over
+          onReady={() => {
+            setPosterReady(true)
+            ready.current()
+          }}
+          onError={(e) => {
+            console.warn(`[pdf] ${url} page ${page} poster ${poster} could not be loaded:`, e)
+            setPosterError({ why: e })
+          }}
         />
       )}
     </div>

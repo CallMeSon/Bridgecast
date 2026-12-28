@@ -63,7 +63,7 @@ export function AudioMixer({
   onToggleMonitor
 }: Props): React.JSX.Element {
   const id = useId()
-  const strips = buildStrips(decks, shownDeckId, audioRoute)
+  const strips = buildStrips(decks, shownDeckId, audioRoute, sound.webBoostBlocked)
   // The gear opens the deck's sound popover; it never touches the Program.
   const [soundAt, setSoundAt] = useState<{ deckId: string; x: number; y: number } | null>(null)
   const gearOf = useRef<Map<string, HTMLElement>>(new Map())

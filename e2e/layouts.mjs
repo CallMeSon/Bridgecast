@@ -108,7 +108,6 @@ const popOut = async (id, title) => {
     app.waitForEvent('window', { timeout: 8000 }),
     win.getByRole('button', { name: `Pop out ${title}`, exact: true }).click()
   ])
-  await page.waitForLoadState('domcontentloaded')
   await sleep(600)
   return page
 }

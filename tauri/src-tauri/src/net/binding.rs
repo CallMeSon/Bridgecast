@@ -63,6 +63,8 @@ pub struct FakeStats {
     seen_content: bool,
     pub audio: u64,
     pub last_audio_len: usize,
+    /// Peak of each of the last `KEPT_FRAMES` audio blocks, about 1 s (e2e: the level sent).
+    pub peaks: Vec<f32>,
     pub destroyed: bool,
     pub names: Vec<String>,
 }
@@ -151,6 +153,11 @@ impl SenderBinding for FakeBinding {
         if let Ok(mut s) = self.stats.lock() {
             s.audio += 1;
             s.last_audio_len = a.data.len();
+            s.peaks
+                .push(a.data.iter().fold(0.0, |peak, v| peak.max(v.abs())));
+            if s.peaks.len() > KEPT_FRAMES {
+                s.peaks.remove(0);
+            }
         }
         Ok(())
     }

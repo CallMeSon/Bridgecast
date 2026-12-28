@@ -1,0 +1,158 @@
+# The short test on the owner's PC (e2e/short-test/): release builds of both apps of one commit,
+# as one artifact, so nothing is built on that PC; then the whole runner once as a dry run.
+name: Short test
+
+on:
+  push:
+    branches: [CallMeSon/tauri-compare]
+    paths:
+      - .github/workflows/short-test.yml
+      - e2e/short-test/**
+      - e2e/compare-latency.mjs
+      - e2e/compare-lib.mjs
+      - e2e/compare-move.mjs
+
+permissions:
+  contents: read
+
+env:
+  # Both apps from one commit: the head of fix/tauri-suites (displays stay on, quick slide
+  # changes). The normal app is the Electron app, the Rust app the Tauri one.
+  NORMAL_REF: c6fcfc218563008db5fd7f58e1da9a2193281906
+  RUST_REF: c6fcfc218563008db5fd7f58e1da9a2193281906
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-release
+    steps:
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: short-test-build
+          key: short-test-build-${{ env.NORMAL_REF }}-${{ env.RUST_REF }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.NORMAL_REF }}
+          fetch-depth: 0
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-release
+          key: tauri-release-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build:bridge:win
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build:web-bridge:win
+      - if: steps.built.outputs.cache-hit != 'true'
+        name: Lay the normal app out
+        shell: bash
+        run: |
+          mkdir -p short-test-build/native/ppt-bridge/bin/Release short-test-build/native/web-bridge/bin/Release
+          cp -r out short-test-build/out
+          cp -r native/ppt-bridge/bin/Release/net48 short-test-build/native/ppt-bridge/bin/Release/
+          cp -r native/web-bridge/bin/Release/net48 short-test-build/native/web-bridge/bin/Release/
+          git diff --quiet "$NORMAL_REF" "$RUST_REF" -- native scripts/export-pptx.ps1 src/main
+          git checkout -q "$RUST_REF"
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm ci
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm ci
+        working-directory: tauri
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build
+      # The Rust build embeds the built frontend.
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: npm run build
+        working-directory: tauri
+      # A release build the test driver can attach to (the e2e feature adds a local control
+      # server, so it is never shipped).
+      - if: steps.built.outputs.cache-hit != 'true'
+        run: cargo build --release --features e2e
+        working-directory: tauri/src-tauri
+      - if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: cp target-release/release/bridgecast-tauri.exe short-test-build/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short-test-build
+          retention-days: 30
+          path: short-test-build
+
+  # The same command as on the owner's PC, with the repo's test files, no PowerPoint, the runner's
+  # one screen as the second display and a virtual sound device.
+  dry:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The Electron binary is fetched on first use, not by npm ci.
+      - run: node node_modules/electron/install.js
+      - uses: actions/download-artifact@v4
+        with:
+          name: short-test-build
+          path: .
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Check -Dry -Out "$env:RUNNER_TEMP\short-test"
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Out "$env:RUNNER_TEMP\short-test"
+      # The second run on the owner's PC, as it is started there.
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Only '1,2' -Out "$env:RUNNER_TEMP\second"
+      # The run that moves PowerPoint's window around (one screen here, so places C and D).
+      - run: powershell -ExecutionPolicy Bypass -File e2e/short-test/run.ps1 -Dry -Only '7' -Out "$env:RUNNER_TEMP\where"
+      # The two ways to stop: the STOP file, and the terminal going away. No process may stay.
+      - name: Stop leaves nothing
+        shell: powershell
+        run: |
+          foreach ($way in 'stopfile', 'killed') {
+            $out = "$env:RUNNER_TEMP\stop-$way"
+            $run = Start-Process powershell -PassThru -ArgumentList "-ExecutionPolicy Bypass -File e2e\short-test\run.ps1 -Dry -Only 3 -Out $out"
+            $end = (Get-Date).AddMinutes(3)
+            while (-not (Get-Process electron, bridgecast-tauri -ErrorAction SilentlyContinue)) {
+              if ((Get-Date) -gt $end) { throw "$way`: no app started" }
+              Start-Sleep 1
+            }
+            Start-Sleep 15
+            if ($way -eq 'stopfile') { New-Item -ItemType File "$out\STOP" | Out-Null } else { Stop-Process -Id $run.Id -Force }
+            Start-Sleep 20
+            $left = Get-CimInstance Win32_Process | Where-Object {
+              $_.ProcessId -ne $PID -and ($_.Name -in 'electron.exe', 'bridgecast-tauri.exe', 'web-bridge.exe' -or
+                $_.CommandLine -like "*$out*" -or $_.CommandLine -like '*bridgecast-wv2-*' -or $_.CommandLine -like '*short-test.mjs*')
+            }
+            if ($left) { $left | Format-List Name, CommandLine; throw "$way left processes behind" }
+            "ok - $way leaves no process"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: short-test-dry
+          path: |
+            ${{ runner.temp }}/short-test/result.md
+            ${{ runner.temp }}/short-test/work/pictures
+            ${{ runner.temp }}/short-test/work/*/web.log
+            ${{ runner.temp }}/short-test/work/logs
+            ${{ runner.temp }}/second/result.md
+            ${{ runner.temp }}/second/work/pictures
+            ${{ runner.temp }}/second/work/logs
+            ${{ runner.temp }}/where/result.md
+            ${{ runner.temp }}/where/work/pictures
+            ${{ runner.temp }}/where/work/logs

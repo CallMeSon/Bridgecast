@@ -7,7 +7,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { getBackend, isQuietMode, launchApp } from './driver/index.mjs'
+import { getBackend, isQuietMode, launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -94,7 +94,6 @@ async function waitPopouts(n, ms = 8000) {
 async function opening(fn) {
   const [page] = await Promise.all([app.waitForEvent('window', { timeout: 8000 }), fn()])
   page.setDefaultTimeout(5000)
-  await page.waitForLoadState('domcontentloaded')
   await page.waitForFunction(
     () => document.querySelector('.dv-groupview, .dv-render-overlay'),
     null,
@@ -145,6 +144,8 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Pop-out')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Pop-out' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
   await win.evaluate(
     async (p) => {
       const { eventId } = await window.api.getSession()
@@ -1123,13 +1124,7 @@ try {
     await win.evaluate(() => window.api.dispatch({ type: 'prev' }))
     if (hasTone) {
       await app.setWindowStateOf(MAIN_URL, 'restore', { quiet: isQuietMode() })
-      await win.evaluate(
-        async ([f]) => {
-          const { eventId } = await window.api.getSession()
-          await window.api.importDecks(eventId, [{ id: 'tone-1', path: f }])
-        },
-        [tone]
-      )
+      await win.setInputFiles('[data-testid=file-input]', tone)
       await win
         .locator('.deck:not(.busy):not(.err)', { hasText: 'tone' })
         .first()
@@ -1505,6 +1500,11 @@ try {
       await quit()
       return
     }
+    if (quiet) {
+      console.log(
+        'skip - pop-out position kept after relaunch (a quiet run parks it off screen; re-run with --show-windows)'
+      )
+    }
     await win.evaluate(() => window.__dock.preset('default'))
     await sleep(500)
     await popOut('notes')
@@ -1660,6 +1660,8 @@ try {
     await win.fill('[data-testid=new-event-name]', 'Motion')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Motion' }).waitFor()
+    // The tab is selected before the app has answered: wait until the session names the event.
+    await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
     await win.evaluate(
       async (p) => {
         const { eventId } = await window.api.getSession()

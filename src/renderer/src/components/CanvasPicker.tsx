@@ -403,6 +403,14 @@ export function CanvasSetting({
   useEffect(() => {
     if (settled > 0) focusPicker()
   }, [settled])
+  // The saved size can arrive after the save answered: the focus follows it to its option.
+  const inForce = picker.value ? size(picker.value) : ''
+  useEffect(() => {
+    const at = box.current?.ownerDocument.activeElement
+    if (settled > 0 && at?.classList.contains('canvas-opt') && box.current?.contains(at)) {
+      focusPicker()
+    }
+  }, [settled, inForce])
 
   const run = async (c: Canvas | null): Promise<void> => {
     setError(null)

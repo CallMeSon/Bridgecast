@@ -13,11 +13,10 @@ const ROUTES: readonly { value: AudioRoute; label: string }[] = [
 
 interface Props {
   audio: AudioSettings | null
-  onSaved(a: AudioSettings): void
 }
 
 /** Settings > Sound: where the output sound goes. Same state as Controls > Output. */
-export function SoundSection({ audio, onSaved }: Props): React.JSX.Element {
+export function SoundSection({ audio }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -25,7 +24,7 @@ export function SoundSection({ audio, onSaved }: Props): React.JSX.Element {
     setBusy(true)
     setError(null)
     try {
-      onSaved((await window.api.patchAudio(patch)).audio)
+      await window.api.patchAudio(patch)
     } catch (e) {
       setError(errorMessage(e))
     } finally {

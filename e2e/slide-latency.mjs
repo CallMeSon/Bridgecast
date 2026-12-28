@@ -115,9 +115,29 @@ fs.writeFileSync(
     slides
   })
 )
+const pictures = crypto.randomUUID()
+const picturesDir = path.join(userData, 'decks', pictures)
+fs.mkdirSync(picturesDir)
+const stills = Array.from({ length: 20 }, (_, i) => ({
+  file: `${String(i + 1).padStart(3, '0')}.png`,
+  notes: ''
+}))
+for (const [i, s] of stills.entries())
+  fs.writeFileSync(path.join(picturesDir, s.file), png([12 * i, 200, 90]))
+fs.writeFileSync(
+  path.join(picturesDir, 'deck.json'),
+  JSON.stringify({
+    id: pictures,
+    name: 'Pictures',
+    source: 'folder',
+    width: 1920,
+    height: 1080,
+    slides: stills
+  })
+)
 fs.writeFileSync(
   path.join(userData, 'events.json'),
-  JSON.stringify([{ id: crypto.randomUUID(), name: 'Latency', deckIds: [deckId] }])
+  JSON.stringify([{ id: crypto.randomUUID(), name: 'Latency', deckIds: [deckId, pictures] }])
 )
 
 const app = await launchApp({
@@ -192,6 +212,62 @@ try {
     })`
   )
   check(painted, 'the PDF slide picture reports its paint')
+
+  // The browser answers decodes one after another, so a slide that is ready must not queue behind
+  // its neighbours: here the queue never answers again. Rust app only.
+  if (app.backend === 'tauri') {
+    const inHdmi = (js) => app.evalInWindow('Bridgecast HDMI', js)
+    await inHdmi(`(() => {
+      const decode = HTMLImageElement.prototype.decode
+      window.__decoded = []
+      HTMLImageElement.prototype.decode = function () {
+        const done = window.__stuck ? new Promise(() => {}) : decode.call(this)
+        done.then(() => window.__decoded.push(this.src), () => {})
+        return done
+      }
+      return true
+    })()`)
+    await win.locator('.deck', { hasText: 'Pictures' }).click()
+    const ahead = `window.__decoded.some((u) => u.includes('${pictures}/002.png'))`
+    for (let i = 0; i < 100 && !(await inHdmi(ahead)); i++) await sleep(100)
+    check(await inHdmi(ahead), 'the next slide is decoded ahead')
+    await inHdmi('(window.__stuck = true)')
+    await win.keyboard.press('ArrowRight')
+    const up = () =>
+      inHdmi(
+        `[...document.querySelectorAll('.output-layer:not([data-state=pending]) img')].at(-1)?.src ?? ''`
+      )
+    // Its full or its small picture: a window kept busy by the PDF may take the small one.
+    for (let i = 0; i < 50 && !(await up()).includes('/002.'); i++) await sleep(100)
+    check(
+      (await up()).includes(`${pictures}/`) && (await up()).includes('/002.'),
+      'a slide decoded ahead goes up without waiting for the decode queue',
+      await up()
+    )
+
+    // The small pictures are loaded for the slides around the one on air.
+    const small = `performance.getEntriesByType('resource').some((e) => e.name.includes('${pictures}/thumbs/012.jpg') && e.responseEnd)`
+    for (let i = 0; i < 100 && !(await inHdmi(small)); i++) await sleep(100)
+    for (let i = 0; i < 10; i++) {
+      await win.keyboard.press('ArrowRight')
+      await sleep(60)
+    }
+    for (let i = 0; i < 50 && !(await up()).includes('/012.'); i++) await sleep(100)
+    check(
+      (await up()).includes(`${pictures}/`) && (await up()).includes('/012.'),
+      'quick Next to a slide not decoded yet shows it, small first',
+      await up()
+    )
+    const read = await inHdmi(
+      `performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('${pictures}/0')).map((n) => n.split('/').pop())`
+    )
+    check(
+      !['007.png', '008.png', '009.png', '010.png'].some((f) => read.includes(f)),
+      'and the slides passed by are never read',
+      read.join(' ')
+    )
+    await inHdmi('(window.__stuck = false, true)')
+  }
 } finally {
   await app.close().catch(() => undefined)
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true })

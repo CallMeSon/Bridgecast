@@ -7,7 +7,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption, waitForOption } from './select.mjs'
 
@@ -95,6 +95,12 @@ try {
   await win.fill('[data-testid=new-event-name]', 'Mixer Event')
   await win.press('[data-testid=new-event-name]', 'Enter')
   await win.locator('[role=tab][aria-selected=true]', { hasText: 'Mixer Event' }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
+  const deckBtn = (name) =>
+    win.locator('.deck:not(.busy):not(.err)', {
+      has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })
+    })
   const importOne = async (file, name) => {
     await win.evaluate(
       async ([f, id]) => {
@@ -103,20 +109,13 @@ try {
       },
       [file, `e2e-mixer-${name}-${Date.now()}`]
     )
-    await win
-      .locator('.deck:not(.busy):not(.err)', {
-        has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })
-      })
-      .waitFor({ timeout: 60_000 })
+    await deckBtn(name).waitFor({ timeout: 60_000 })
   }
-  await importOne(tone, 'tone')
+  await win.setInputFiles('[data-testid=file-input]', tone)
+  await deckBtn('tone').waitFor({ timeout: 60_000 })
   await importOne(path.join(root, 'fixtures/video-deck'), 'video-deck')
   await win.setInputFiles('[data-testid=file-input]', path.join(root, 'fixtures/sample-4x3.pdf'))
   await win.locator('.deck .meta', { hasText: '2 slides' }).waitFor({ timeout: 60_000 })
-  const deckBtn = (name) =>
-    win.locator('.deck:not(.busy):not(.err)', {
-      has: win.locator('.name', { hasText: new RegExp(`^${name}$`) })
-    })
   const listDecks = () =>
     win.evaluate(async () => {
       const { eventId } = await window.api.getSession()

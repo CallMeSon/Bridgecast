@@ -133,6 +133,12 @@ describe('WebBridgeEngine', () => {
     expect(r.audioPipe).toBeNull()
   })
 
+  it('sends the mute and the level the page starts with', async () => {
+    const page = { url: 'https://a.b', canvas, zoom: 1, profile: 'default' }
+    await engine.open('d1', { ...page, muted: true, level: 0.25 })
+    expect(child.written[0]).toMatchObject({ cmd: 'open', muted: true, level: 0.25 })
+  })
+
   it('keeps the audio pipe the helper reports', async () => {
     child.reply = openReply({ audioPipe: '\\\\.\\pipe\\web-audio-1-2' })
     const r = await engine.open('d1', { url: 'https://a.b', canvas, zoom: 1, profile: 'default' })

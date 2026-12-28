@@ -21,20 +21,31 @@
   - AC-013.14 Given the saved display is not connected, when the output popover opens, then the target list shows "Saved display (not connected)" and keeps it selected. [auto: smoke › "the saved but missing display stays selected as"]
   - AC-013.15 Given an HDMI setting naming a display that is not connected, when it is saved, then main refuses it with exactly "The selected display is not connected. Reconnect it, or choose another display." [auto: smoke › "main refuses an unknown display"]
   - AC-013.16 Given HDMI is showing, when its renderer crashes, then the crashed window stays on screen with its last frame until the rebuilt window is ready, so the second display never shows the desktop, and a display event during the restart wait never shows the dead window again. [auto: smoke › "HDMI output stays on screen through a renderer crash and rebuild"]
-- Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx
+  - AC-013.17 Given the display timeout is set to 1 minute and an output is on (HDMI shows, or OMT or NDI is starting or running), when nobody touches the PC for 5 minutes, then the displays stay on whatever the output shows: a slide, Black, KV, STANDBY or a break after Off air. The app has one hold for all outputs, which switching between them neither drops nor doubles. [auto: keep-awake › "Off air with HDMI on keeps the displays on"]
+  - AC-013.18 Given the last output is switched off, its display is unplugged, every output failed or the app has ended, then the hold is gone and the displays turn off as usual; a hold the system refuses is one log line and never holds up the output. [auto: keep-awake › "the last output off lets the displays go"]
+- Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx, src/main/keep-awake.ts, tauri/src-tauri/src/keep_awake.rs
 - Tests:
+  - e2e/tauri-live.mjs › "a late HDMI reply does not put the console behind the saved HDMI switch"
+  - e2e/tauri-live.mjs › "an event during the first read wins over it"
   - src/main/display-output.test.ts
   - src/main/hdmi-plan.test.ts
   - src/main/park.test.ts
   - src/shared/displays.test.ts
+  - tauri/src-tauri/src/hdmi.rs
   - e2e/smoke.mjs › "main refuses the primary display"
   - e2e/smoke.mjs › "one HDMI window through unplug, re-plug and resize (never rebuilt)"
   - e2e/smoke.mjs › "HDMI window cannot be closed"
   - e2e/smoke.mjs › "HDMI output stays on screen through a renderer crash and rebuild"
+  - e2e/tauri-live.mjs › "an output window that never comes is an HDMI error"
+  - src/main/keep-awake.test.ts
+  - e2e/keep-awake.mjs › "OMT alone keeps the displays on"
+  - e2e/keep-awake.mjs › "nothing is left behind after the app quits"
+  - e2e/keep-awake.mjs › "an unplugged display lets the displays go"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-09 renderer crash keeps the crashed window as a cover until the rebuilt one is ready (issue #43)
+  - 2026-12-28 (owner, issue #223): the displays stay on while an output is on, in both apps
 
 ### F-014 Canvas size
 - Status: active
@@ -115,15 +126,23 @@
   - AC-016.17 Given OMT is turned on for the first time on Windows, then the firewall asks to allow Bridgecast. [manual: test-checklist › "Output OMT (network)"]
   - AC-016.18 Given OMT is running with no receiver for 15 s, then the section shows "No receiver yet. If vMix or OBS can't find Bridgecast, allow Bridgecast in Windows Firewall (Private networks) or add the address manually." [none]
   - AC-016.19 Given "Send content only" is on and a 16:9 PowerPoint deck plays on a 3840×1080 canvas, then OMT and NDI send the 1920×1080 slide rectangle without black bars; when off, they send the whole 3840×1080 canvas. [auto: network › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"]
+  - AC-016.20 (Windows) Given Windows does not let the Rust app capture the OMT picture for 3 seconds, then OMT is an error, "OMT could not start: Windows refused to capture the output. Turn OMT off and on." ("OMT stopped: …" once a picture was sent), never running; the last good picture is still sent, HDMI is untouched, and the error clears when the picture comes back. [none]
+  - AC-016.21 (Windows) Given Program changes several times quickly and then stops, then the Rust app sends the last picture on OMT and NDI and keeps it. [none]
 - Code: src/main/omt, src/main/net, src/main/net-output.ts, src/shared/omt.ts, src/renderer/src/omt.ts, src/renderer/src/omt-tap.worklet.ts, src/renderer/src/components/OmtSection.tsx, src/renderer/src/components/NetworkSection.tsx
 - Tests:
+  - e2e/tauri-live.mjs › "a late OMT reply does not put the console behind the saved OMT switch"
+  - e2e/tauri-live.mjs › "a name being typed stays when settings arrive"
   - src/main/omt/sender.test.ts
   - src/main/omt/frame-clock.test.ts
   - src/shared/omt.test.ts
+  - tauri/src-tauri/src/capture.rs
   - e2e/network.mjs › "OMT frames reach the sender and turn non-black after output:ready"
   - e2e/network.mjs › "after the renderer crash the sender keeps sending"
   - e2e/network.mjs › "OMT reports an error without its library"
   - e2e/network.mjs › "Send content only on a native PowerPoint deck sends 1920x1080 without black bars"
+  - tauri/src-tauri/src/net/controller.rs
+  - e2e/tauri-capture-error.mjs › "the last good picture is still sent"
+  - e2e/tauri-live.mjs › "a network window that could not start is not left behind"
 - Manual: docs/test-checklist.md › "Output OMT (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 
@@ -141,6 +160,7 @@
   - AC-017.8 Given the NDI Runtime is missing, then OMT stays running: NDI never stops the other output. [auto: network › "NDI missing: OMT stays running"]
   - AC-017.9 (Windows) Given the NDI Runtime is not installed, when the installer runs, then it downloads and installs it, and if the download fails the app says the runtime is not installed. [manual: test-checklist › "Installer Windows: NDI Runtime"]
   - AC-017.10 (Windows) Given a real NDI receiver on the LAN, then vMix, OBS (DistroAV) and NDI Monitor see the source "HOSTNAME (NAME)" undistorted on a 1920×1080 and a 3840×1080 canvas. [manual: test-checklist › "Output NDI (network)"]
+  - AC-017.11 (Windows) Given Windows does not let the Rust app capture the NDI picture for 3 seconds, then NDI is an error with the same text and rules as OMT (AC-016.20), naming NDI. [none]
 - Code: src/main/ndi, src/main/net, src/renderer/src/components/NdiSection.tsx
 - Tests:
   - src/main/ndi/binding.test.ts
@@ -148,6 +168,7 @@
   - e2e/network.mjs › "NDI frames carry the same content as OMT"
   - e2e/network.mjs › "NDI off: the NDI target no longer receives frames (destroyed)"
   - e2e/network.mjs › "frame rate 60: both targets restarted and every new frame reports fps 60"
+  - e2e/tauri-capture-error.mjs › "the error clears by itself when the picture comes"
 - Manual: docs/test-checklist.md › "Output NDI (network)"
 - Spec: docs/superpowers/specs/2026-10-27-omt-output-design.md
 - Changed:

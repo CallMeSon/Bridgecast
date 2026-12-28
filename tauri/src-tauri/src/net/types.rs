@@ -214,6 +214,12 @@ pub const NDI_TOO_OLD: &str =
     "NDI could not start: the installed NDI Runtime is too old. Install NDI 6 from ndi.video.";
 pub const NDI_CREATE_FAILED: &str = "NDI could not start. The source name may already be in use, or the network is unavailable. Change the name or turn NDI off and on.";
 
+/// `what`: "could not start" or "stopped".
+pub fn capture_failed(id: NetId, what: &str) -> String {
+    let name = id.as_str().to_uppercase();
+    format!("{name} {what}: Windows refused to capture the output. Turn {name} off and on.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

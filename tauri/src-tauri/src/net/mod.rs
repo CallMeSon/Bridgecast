@@ -51,6 +51,7 @@ pub fn debug_json(d: &OmtDebug) -> Value {
             v["lastPx"] = px_json(e.last_px);
             v["blackAfterContent"] = json!(e.black_after_content);
             v["audioBlocks"] = json!(e.audio_blocks);
+            v["audioPeak"] = json!(e.audio_peak);
             v["lastAudioLen"] = json!(e.last_audio_len);
             v["targets"] = json!(targets_json(d));
         }

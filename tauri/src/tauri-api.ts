@@ -1,10 +1,12 @@
-import { Channel, invoke as rawInvoke } from '@tauri-apps/api/core'
+import { invoke as rawInvoke, transformCallback } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import type { Api, BroadcastMap } from '../../src/shared/ipc'
+import { inOrder } from '../../src/shared/in-order'
+import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
 import { DEFAULT_AUDIO } from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
 import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
+import { installZoom } from './zoom'
 
 /** Tauri rejects with a plain string; wrap into an Error so callers can read `err.message` like Electron IPC. */
 function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -40,6 +42,9 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
+const electronOnly = (): Promise<never> =>
+  Promise.reject(new Error('Only the Electron app uses this.'))
+
 /**
  * The network window's sound tap. Electron's main hands the page a MessagePort (which the preload
  * forwards as `window.postMessage('omt:audio-port', ...)`); here the page makes its own channel
@@ -66,16 +71,29 @@ function requestOmtAudioPort(): void {
  * PowerPoint's sound for this window. Electron's main hands each window a MessagePort; here the
  * core streams 10 ms blocks of planar float32 bytes over a Tauri channel and the page forwards them
  * through its own port, so the sound path (`useSlideshowSound`) stays the same.
+ *
+ * The receiving end is not Tauri's `Channel`: a block this big is fetched by the page, a fetch can
+ * fail, and `Channel` then holds every later block for ever.
  */
 function requestSlideshowAudioPort(): void {
   const ch = new MessageChannel()
-  const blocks = new Channel<ArrayBuffer>()
-  blocks.onmessage = (buf) => {
+  const push = inOrder((buf: ArrayBuffer) => {
     const data = new Float32Array(buf)
     ch.port2.postMessage({ data, samples: data.length / 2 })
-  }
+  })
+  const id = transformCallback((m: { index: number; message: ArrayBuffer; end?: boolean }) => {
+    if (!m.end) return push(m.index, m.message)
+    // The core dropped the channel: this window's sink was replaced, so what is still on its way
+    // is not wanted.
+    const tauri = window as unknown as {
+      __TAURI_INTERNALS__: { unregisterCallback(id: number): void }
+    }
+    tauri.__TAURI_INTERNALS__.unregisterCallback(id)
+  })
   window.postMessage('slideshow:audio-port', '*', [ch.port1])
-  void rawInvoke('slideshow_audio_subscribe', { onBlock: blocks }).catch(() => ch.port2.close())
+  void rawInvoke('slideshow_audio_subscribe', { onBlock: `__CHANNEL__:${id}` }).catch(() =>
+    ch.port2.close()
+  )
 }
 
 const noop = (): void => undefined
@@ -182,6 +200,7 @@ export function installTauriApi(): void {
   // Not captured: the app's own right-click menus run first.
   window.addEventListener('contextmenu', noBrowserMenu)
   installFilePaths()
+  if (!/^#\/(output|prepare)/.test(window.location.hash)) installZoom()
   // Prepare window: WebView2's `window.close()` closes the JS page but leaves the native window,
   // and navigation/reload must drop any Interact switch owned by this Prepare window (AC-033.48).
   if (window.location.hash.startsWith('#/prepare')) {
@@ -283,7 +302,7 @@ export function installTauriApi(): void {
     clearKv: (eventId) => invoke('kv_clear', { eventId }),
     onImportProgress: (cb) => subscribe('import:progress', cb),
 
-    // Clicker settings (hook daemon ported in phase 1 step 3)
+    // Clicker settings
     clickerStatus: () => invoke('clicker_status'),
     setClicker: (on) => invoke('clicker_set', { on }),
     setClickerKeys: (keys) => invoke('clicker_set_keys', { keys }),
@@ -303,7 +322,7 @@ export function installTauriApi(): void {
     setWebInteract: (deckId, on) => invoke('web_set_interact', { deckId, on }),
     webSourceId: (deckId) => invoke('web_source_id', { deckId }),
     webFrame: (deckId) => invoke('web_frame', { deckId }),
-    webEnded: (deckId) => invoke('web_ended', { deckId }),
+    webEnded: electronOnly,
     webHeld: (deckId) => invoke('web_held', { deckId }),
     openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),
     signOutWeb: () => invoke('web_sign_out'),
@@ -340,8 +359,8 @@ export function installTauriApi(): void {
     webCaptureWarnings: () => invoke('web_capture_warnings'),
     onWebCaptureWarnings: (cb) => subscribe('web:captureWarnings', cb),
 
-    // Native PowerPoint slideshow & editor (ported in phase 1 step 3)
-    slideshowSourceId: (deckId) => invoke('slideshow_source_id', { deckId }),
+    // Native PowerPoint slideshow and editor
+    slideshowSourceId: electronOnly,
     slideshowCrop: async () => null,
     requestSlideshowAudioPort,
     slideshowNote: () => invoke('slideshow_note'),
@@ -376,7 +395,13 @@ export function installTauriApi(): void {
     revertDeck: (deckId) => invoke('deck_revert', { deckId }),
     isDeckEdited: (deckId) => invoke('deck_is_edited', { deckId }),
     onDeckPending: (cb) => subscribe('deck:pending', cb),
-    onDeckEditError: (cb) => subscribe('deck:editError', cb),
+    // Also says that the app has just recovered from a crash, in the same notice area.
+    onDeckEditError: (cb) => {
+      void invoke<DeckEditErrorEvent | null>('recovery_notice')
+        .then((notice) => notice && cb(notice))
+        .catch(noop)
+      return subscribe('deck:editError', cb)
+    },
 
     // Updater
     getUpdateStatus: () => invoke('update_status'),

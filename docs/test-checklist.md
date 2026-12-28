@@ -36,6 +36,7 @@ Catat hasil tiap butir: **OK**, atau tulis apa yang terjadi.
 - [ ] Cabut kabel HDMI saat live. Layar operator tidak tertutup; status menjadi "HDMI hidden".
 - [ ] Colok lagi. Output kembali fullscreen di layar yang sama dengan slide yang sedang live.
 - [ ] Biarkan output tampil 30 menit sambil sesekali Next. Tidak ada kedip, hitam mendadak, atau jendela yang pindah.
+- [ ] Layar tidak mati selama output menyala (issue #223, ulangi di kedua aplikasi: Electron dan Tauri): di Windows Settings > System > Power, setel "Turn my screen off after" ke 1 minute, lalu nyalakan HDMI. Jangan sentuh mouse atau keyboard selama 5 menit pada setiap keadaan: STANDBY dengan KV, slide diam, dan setelah Off air. Layar kedua tetap menyala. Matikan HDMI (OMT dan NDI juga mati) dan jangan sentuh apa pun: layar mati seperti biasa setelah sekitar 1 menit. Kembalikan setelan setelahnya.
 
 ## Zoom (HDMI dan monitor)
 
@@ -207,6 +208,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] **Dua deck native bergantian**: deck berikutnya dibuka lebih dulu (maksimal 2 sesi), pindah deck tanpa jeda hitam, tidak ada jendela PowerPoint nyasar di layar HDMI.
 - [ ] **Back di slide dengan animasi otomatis (Windows; diuji 2026-12-23 dengan PowerPoint 16.0 lewat `back_harness.rs`, belum lewat UI)**: slide dengan animasi yang mulai sendiri (With/After Previous, mis. model 3D yang berputar terus). Di step 0 tekan Back sekali: slide sebelumnya tampil lengkap dan tetap (label tidak kembali), video di slide itu tidak main sendiri. Ulangi dengan lima Back cepat, lalu Next sampai slide itu lagi. Batas yang diketahui: setelah loncat lewat thumbnail, Back bisa mendarat di slide sebelumnya yang belum pernah tampil, di step 0.
 - [ ] **Next/Prev cepat (Windows, langkah baru, BELUM DIUJI di Windows)**: tekan Next beberapa kali cepat pada slide beranimasi (juga dengan clicker eksklusif): PowerPoint maju satu langkah per tekan sampai 8 langkah tanpa animasi dibangun ulang, posisi aplikasi dan PowerPoint sama, tidak ada langkah dobel atau mundur sendiri. Loncat lewat thumbnail tetap langsung (goto). Slide dengan animasi lebih banyak daripada hitungan deck tidak ditarik mundur.
+- [ ] **Gambar terakhir setelah Back (aplikasi Rust, BELUM DIUJI)**: deck dengan slide 2 diam dan slide 3 beranimasi terus. Ulangi 10 kali: Next ke slide 3, tunggu animasinya bergerak, tekan Back sekali. Output harus menampilkan slide 2 dan tetap di situ selama 5 detik, sama dengan label dan jendela PowerPoint. Lalu 3 kali: Next dan Back cepat lima kali; output harus berhenti di slide yang sama dengan label.
 
 ## Library dan event
 

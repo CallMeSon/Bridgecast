@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { HdmiStatus } from '../../../shared/ipc'
-import type { HdmiSettings, Settings } from '../../../shared/settings'
+import type { HdmiSettings } from '../../../shared/settings'
 import { NO_SECOND_DISPLAY, displayText, type DisplayInfo } from '../../../shared/displays'
 import { errorMessage, hdmiBadge, hdmiStatusText } from '../model'
 import { Switch } from './Switch'
@@ -11,7 +11,6 @@ interface Props {
   hdmi: HdmiSettings
   displays: DisplayInfo[]
   status: HdmiStatus | null
-  onSaved(s: Settings): void
 }
 
 /**
@@ -19,7 +18,7 @@ interface Props {
  * change is applied at once, like Win+P (the sound has its own AudioSection).
  * Main validates the display again against the screens connected right now.
  */
-export function HdmiSection({ hdmi, displays, status, onSaved }: Props): React.JSX.Element {
+export function HdmiSection({ hdmi, displays, status }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -36,7 +35,7 @@ export function HdmiSection({ hdmi, displays, status, onSaved }: Props): React.J
     setBusy(true)
     setError(null)
     try {
-      onSaved(await window.api.setHdmi(next))
+      await window.api.setHdmi(next)
     } catch (e) {
       setError(errorMessage(e))
     } finally {

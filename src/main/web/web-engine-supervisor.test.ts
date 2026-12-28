@@ -60,6 +60,14 @@ describe('WebEngineSupervisor', () => {
     expect(sup.ready()).toBe(true)
   })
 
+  it('a restarted helper opens a page at the last level it was told', async () => {
+    await sup.open('d1', { ...open, level: 1 })
+    await sup.setLevel('d1', 0.25)
+    engines[0].emitExit()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engines[1].opened.get('d1')?.level).toBe(0.25)
+  })
+
   it('a helper that exits on its own is restarted the same way', async () => {
     await sup.open('d1', open)
     engines[0].emitExit()
@@ -138,6 +146,28 @@ describe('WebEngineSupervisor during a restart', () => {
     await nav
     expect(engines).toHaveLength(2)
     expect([...engines[1].opened.keys()]).toEqual(['d1', 'd2'])
+  })
+
+  it('gives a page whose open the restart cut off the window of the new helper', async () => {
+    await sup.open('d1', open)
+    let cutOff = (): void => {}
+    engines[0].open = () =>
+      new Promise((_, reject) => (cutOff = () => reject(new Error('shutting down'))))
+    engines[0].shutdown = async () => cutOff()
+    const second = sup.open('d2', open)
+    engines[0].pingFails = true
+    await vi.advanceTimersByTimeAsync(1000)
+    await expect(second).resolves.toMatchObject({ windowId: 'w2-d2' })
+    expect([...engines[1].opened.keys()]).toEqual(['d1', 'd2'])
+  })
+
+  it('an open the helper refuses still fails, with no restart', async () => {
+    await sup.open('d1', open)
+    engines[0].open = async () => {
+      throw new Error('refused')
+    }
+    await expect(sup.open('d2', open)).rejects.toThrow('refused')
+    expect(engines).toHaveLength(1)
   })
 
   it('starts no helper when shut down meanwhile', async () => {

@@ -17,6 +17,8 @@ export class FakeSenderBinding implements SenderBinding {
   blackAfterContent = 0
   private seenContent = false
   audio = 0
+  /** Peak of each of the last KEPT_FRAMES audio blocks, about 1 s (e2e: the level sent). */
+  peaks: number[] = []
   /** Length of the last audio block's data array (2 * samples). */
   lastAudioLen = 0
   destroyed = false
@@ -58,6 +60,10 @@ export class FakeSenderBinding implements SenderBinding {
   ): void {
     void h
     this.audio++
+    let peak = 0
+    for (const v of a.data) peak = Math.max(peak, Math.abs(v))
+    this.peaks.push(peak)
+    if (this.peaks.length > KEPT_FRAMES) this.peaks.shift()
     this.lastAudioLen = a.data.length
   }
   connections(h: number): number {

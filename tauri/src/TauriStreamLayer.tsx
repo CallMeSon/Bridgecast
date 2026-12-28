@@ -13,6 +13,7 @@ import type { StreamLayerProps } from '../../src/renderer/src/components/StreamL
  * - For native PowerPoint (`source === 'desktop'`): shows the live MJPEG frame
  *   stream produced by the Rust WGC capture of `ppt-bridge.exe`'s DWM mirror
  *   window, falling back to `poster` if capture is unavailable (never black).
+ * A stream that cannot be loaded is asked for again until the layer goes away.
  *
  * As in Electron's StreamLayer, the layer goes on screen with its first frame, and Freeze and
  * HOLD cover the stream with a still of the last one.
@@ -46,6 +47,21 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     else setAgain((n) => n + 1)
   }, [])
 
+  const retry = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  /** No picture (still opening, or the stream broke): the poster stays, and we ask again. */
+  const fail = useCallback((): void => {
+    clearTimeout(retry.current)
+    retry.current = setTimeout(askAgain, 3000)
+    setUrl(null)
+    setFailed(true)
+    latest.current.onFailed?.(true)
+    ready()
+  }, [askAgain, ready])
+
+  // A stream has given a picture, which may still be held back (see `onPicture`).
+  const arrived = useRef(false)
+
   const hold = (): void => {
     const from = stream.current
     const to = canvas.current
@@ -60,6 +76,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     // Without `src` the request ends; a left one holds one of WebView2's six per host.
     if (!el) {
       stream.current?.removeAttribute('src')
+      arrived.current = false
       setLive(false)
     }
     stream.current = el
@@ -75,41 +92,31 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     readyRef.current = false
     setFailed(false)
     let cancelled = false
-    let retry: ReturnType<typeof setTimeout> | null = null
+    const noStream = (): void => {
+      if (!cancelled) fail()
+    }
+    // Only a new address makes the browser load the stream again.
+    const fresh = (u: string): string => (again > 0 ? `${u}?n=${again}` : u)
     if (source === 'tab') {
       void invoke<{ kind: 'frames' | 'page'; url: string }>('web_stream', { deckId: id })
         .then((r) => {
           if (cancelled) return
           setMode(r.kind)
-          setUrl(r.kind === 'frames' && again > 0 ? `${r.url}?n=${again}` : r.url)
+          setUrl(r.kind === 'frames' ? fresh(r.url) : r.url)
         })
-        .catch(() => {
-          if (!cancelled) {
-            // No frame of the page yet (still opening): the poster stays, and we ask again.
-            retry = setTimeout(askAgain, 3000)
-            setFailed(true)
-            latest.current.onFailed?.(true)
-            ready()
-          }
-        })
+        .catch(noStream)
     } else {
       void invoke<string>('slideshow_stream_url', { deckId: id })
         .then((u) => {
-          if (!cancelled) setUrl(u)
+          if (!cancelled) setUrl(fresh(u))
         })
-        .catch(() => {
-          if (!cancelled) {
-            setFailed(true)
-            latest.current.onFailed?.(true)
-            ready()
-          }
-        })
+        .catch(noStream)
     }
     return () => {
       cancelled = true
-      if (retry) clearTimeout(retry)
+      clearTimeout(retry.current)
     }
-  }, [source, id, again, ready, askAgain])
+  }, [source, id, again, fail])
 
   // A page that became ready again (Reload, a restarted helper) has a new window: ask again.
   useEffect(() => {
@@ -134,16 +141,21 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     if (paused) {
       hold()
       latest.current.onPaused?.()
-    } else if (stale.current) {
-      stale.current = false
-      setAgain((n) => n + 1)
-    } else setStill(false)
+    } else {
+      if (arrived.current) setLive(true)
+      if (stale.current) {
+        stale.current = false
+        setAgain((n) => n + 1)
+      } else setStill(false)
+    }
   }, [paused])
 
   const onPicture = (): void => {
-    setLive(true)
+    arrived.current = true
+    // A layer that starts on HOLD or Freeze (as after a crash) has no held frame: the first one
+    // of a new stream is a loading page or an earlier slide, so the poster stays.
     if (!paused) setStill(false)
-    else if (!still) hold()
+    if (!paused || still) setLive(true)
     ready()
     onFrame?.()
     onFailed?.(false)
@@ -165,6 +177,7 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
           title={label ?? 'Web deck'}
           onLoad={onPicture}
           style={{
+            visibility: paused && !live ? 'hidden' : undefined,
             position: 'absolute',
             inset: 0,
             border: 'none',
@@ -180,12 +193,9 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
           src={url}
           alt=""
           draggable={false}
+          style={paused && !live ? { visibility: 'hidden' } : undefined}
           onLoad={onPicture}
-          onError={() => {
-            setFailed(true)
-            onFailed?.(true)
-            ready()
-          }}
+          onError={fail}
         />
       )}
       <canvas ref={canvas} className="stream-still" data-shown={still ? '' : undefined} />

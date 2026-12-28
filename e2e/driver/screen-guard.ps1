@@ -24,6 +24,7 @@ public static class ScreenGuard {
   delegate bool EnumMonitorsProc(IntPtr m, IntPtr dc, ref RECT r, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
   [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, EnumMonitorsProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
@@ -44,7 +45,7 @@ public static class ScreenGuard {
   }
 
   // Each descendant of root, mapped to its ancestor that is a direct child of root. A process
-  // older than root is not a descendant: its recorded parent id was reused.
+  // older than root or than that ancestor is not a descendant: a recorded parent id was reused.
   static Dictionary<uint, uint> Descendants(uint root, uint self) {
     var parents = new Dictionary<uint, uint>();
     IntPtr snap = CreateToolhelp32Snapshot(2, 0);
@@ -58,7 +59,7 @@ public static class ScreenGuard {
       for (int depth = 0; depth < 32; depth++) {
         uint up;
         if (at == self || !parents.TryGetValue(at, out up)) break;
-        if (up == root) { if (Started(at) >= since) found[pid] = at; break; }
+        if (up == root) { var from = Started(at); if (from >= since && Started(pid) >= from) found[pid] = at; break; }
         if (up == at) break;
         at = up;
       }
@@ -113,6 +114,8 @@ public static class ScreenGuard {
             var title = new StringBuilder(256); GetWindowText(h, title, 256);
             var cls = new StringBuilder(128); GetClassName(h, cls, 128);
             var ex = GetWindowLong(h, -20);
+            // Gone by now: what was read is partly empty (no class, or no styles).
+            if (!IsWindow(h)) continue;
             // tao's message window: layered and click-through, never painted, nothing to see.
             if (cls.ToString() == "Tao Thread Event Target" && (ex & 0x80020) == 0x80020) continue;
             killed.Add(top);
