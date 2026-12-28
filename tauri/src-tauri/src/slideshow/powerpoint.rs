@@ -8,25 +8,31 @@
 
 use super::sound::{AudioReport, DEFAULT_DEVICE_SOUND, SessionSound};
 use super::{EngineEvent, EnginePosition, EngineSession, Size, SlideShowEngine};
-use crate::ppt::{HelperCallbacks, JsonLineHelper};
+use crate::helper::{self, HelperOwner, HelperTexts};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub const HELPER_START_FAILED: &str =
     "The slide show helper could not start. Reinstall Bridgecast. Showing still slides.";
 const HELPER_STOPPED: &str = "The slide show helper stopped. Showing still slides.";
+static TEXTS: HelperTexts = HelperTexts {
+    name: "ppt-bridge",
+    not_found: "slide show helper not found",
+    start_failed: HELPER_START_FAILED,
+    stopped: HELPER_STOPPED,
+    refused: "The slide show helper refused the command.",
+};
 
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 const MOVE_TIMEOUT: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(3);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(30);
-const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 
 /// Where windows go and how big a point is, asked at every `open` (displays can change).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,10 +57,12 @@ pub struct EngineOptions {
 type Sink = Arc<dyn Fn(EngineEvent) + Send + Sync>;
 
 struct Inner {
-    opts: EngineOptions,
+    helper: Arc<HelperOwner<Sessions>>,
+    exe: PathBuf,
+    layout: Box<dyn Fn(Size) -> Layout + Send + Sync>,
+    on_audio: Box<dyn Fn(AudioReport) + Send + Sync>,
+    on_session_end: Box<dyn Fn(&str) + Send + Sync>,
     sinks: Mutex<Vec<Sink>>,
-    live: Mutex<Option<Arc<Live>>>,
-    start_error: Mutex<Option<String>>,
     sound: Mutex<Option<SessionSound>>,
     audio: Mutex<AudioReport>,
     restored_at_start: AtomicBool,
@@ -64,36 +72,11 @@ struct Inner {
     last_sound_reply: Mutex<Option<Value>>,
 }
 
-struct Live {
-    helper: OnceLock<JsonLineHelper>,
-    sessions: Mutex<HashMap<String, Arc<PptSession>>>,
-    stopping: AtomicBool,
-    exited: AtomicBool,
-    /// The helper answered or sent something: a helper that dies before that failed to start.
-    heard: AtomicBool,
-}
+/// The shows this helper process has open.
+#[derive(Default)]
+struct Sessions(Mutex<HashMap<String, Arc<PptSession>>>);
 
-impl Live {
-    fn request(&self, cmd: &str, body: Value, timeout: Duration) -> Result<Value, String> {
-        if self.exited.load(Ordering::SeqCst) {
-            return Err(HELPER_STOPPED.into());
-        }
-        let helper = self
-            .helper
-            .get()
-            .ok_or("The slide show helper is not running.")?;
-        let reply = helper.request(cmd, body, timeout)?;
-        self.heard.store(true, Ordering::SeqCst);
-        if reply.get("ok").and_then(Value::as_bool) == Some(true) {
-            return Ok(reply);
-        }
-        Err(reply
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("The slide show helper refused the command.")
-            .to_string())
-    }
-}
+type Live = helper::Live<Sessions>;
 
 pub struct PowerPointEngine {
     inner: Arc<Inner>,
@@ -103,10 +86,17 @@ impl PowerPointEngine {
     pub fn new(opts: EngineOptions) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(Inner {
-                opts,
+                helper: HelperOwner::new(
+                    &TEXTS,
+                    opts.exe.clone(),
+                    opts.args,
+                    opts.on_start_failure,
+                ),
+                exe: opts.exe,
+                layout: opts.layout,
+                on_audio: opts.on_audio,
+                on_session_end: opts.on_session_end,
                 sinks: Mutex::new(Vec::new()),
-                live: Mutex::new(None),
-                start_error: Mutex::new(None),
                 sound: Mutex::new(None),
                 audio: Mutex::new(AudioReport::none()),
                 restored_at_start: AtomicBool::new(false),
@@ -119,14 +109,11 @@ impl PowerPointEngine {
 
     /// The start failure the operator sees, until a later open works.
     pub fn helper_error(&self) -> Option<String> {
-        self.inner.start_error.lock().ok().and_then(|e| e.clone())
+        self.inner.helper.error()
     }
 
     pub fn running(&self) -> bool {
-        self.inner
-            .live
-            .lock()
-            .is_ok_and(|l| l.as_ref().is_some_and(|l| !l.exited.load(Ordering::SeqCst)))
+        self.inner.helper.live().is_some()
     }
 
     /// PowerPoint's own session level and mute (`None` = put them back). Remembered, and applied
@@ -139,7 +126,7 @@ impl PowerPointEngine {
         if let Ok(mut s) = self.inner.sound.lock() {
             *s = sound;
         }
-        let Some(live) = self.inner.live_now() else {
+        let Some(live) = self.inner.helper.live() else {
             return Ok(());
         };
         let reply = match sound {
@@ -171,14 +158,6 @@ impl PowerPointEngine {
 }
 
 impl Inner {
-    fn live_now(&self) -> Option<Arc<Live>> {
-        self.live
-            .lock()
-            .ok()
-            .and_then(|l| l.clone())
-            .filter(|l| !l.exited.load(Ordering::SeqCst))
-    }
-
     fn emit(&self, ev: EngineEvent) {
         let sinks: Vec<Sink> = self.sinks.lock().map(|s| s.clone()).unwrap_or_default();
         for s in sinks {
@@ -190,102 +169,43 @@ impl Inner {
         if let Ok(mut a) = self.audio.lock() {
             *a = report.clone();
         }
-        (self.opts.on_audio)(report);
-    }
-
-    fn fail_start(&self, reason: &str) -> String {
-        eprintln!("[ppt-bridge] start failed: {reason}");
-        if let Ok(mut e) = self.start_error.lock() {
-            *e = Some(HELPER_START_FAILED.into());
-        }
-        (self.opts.on_start_failure)(HELPER_START_FAILED);
-        HELPER_START_FAILED.into()
+        (self.on_audio)(report);
     }
 
     fn start(self: &Arc<Self>) -> Result<Arc<Live>, String> {
-        if let Some(l) = self.live_now() {
-            return Ok(l);
-        }
-        let exe = &self.opts.exe;
-        if !exe.exists() {
-            return Err(
-                self.fail_start(&format!("slide show helper not found at {}", exe.display()))
-            );
-        }
         if !self.restored_at_start.swap(true, Ordering::SeqCst) {
-            run_restore_audio(exe.clone());
+            run_restore_audio(self.exe.clone());
         }
-        let live = Arc::new(Live {
-            helper: OnceLock::new(),
-            sessions: Mutex::new(HashMap::new()),
-            stopping: AtomicBool::new(false),
-            exited: AtomicBool::new(false),
-            heard: AtomicBool::new(false),
-        });
-        let on_event = {
-            let (me, live) = (Arc::downgrade(self), Arc::clone(&live));
-            move |ev: Value| {
-                live.heard.store(true, Ordering::SeqCst);
-                if let Some(me) = Weak::upgrade(&me) {
-                    me.on_bridge_event(&live, &ev);
+        let (on_event, on_gone) = (Arc::downgrade(self), Arc::downgrade(self));
+        self.helper.start(
+            move |live, ev| {
+                if let Some(me) = on_event.upgrade() {
+                    me.on_bridge_event(live, ev);
                 }
-            }
-        };
-        let on_exit = {
-            let (me, live) = (Arc::downgrade(self), Arc::clone(&live));
-            move || {
-                if let Some(me) = Weak::upgrade(&me) {
-                    let start_failure =
-                        !live.heard.load(Ordering::SeqCst) && !live.stopping.load(Ordering::SeqCst);
-                    me.gone(&live, start_failure);
+            },
+            move |live, crashed| {
+                if let Some(me) = on_gone.upgrade() {
+                    me.end_sessions(live);
+                    me.report_audio(AudioReport::none());
+                    if crashed {
+                        // The helper could not put the sound settings back itself.
+                        run_restore_audio(me.exe.clone());
+                        me.emit(EngineEvent::Exited);
+                    }
                 }
-            }
-        };
-        let args: Vec<&str> = self.opts.args.iter().map(String::as_str).collect();
-        let helper = JsonLineHelper::spawn_with(
-            exe,
-            &args,
-            Some(HelperCallbacks {
-                on_event: Box::new(on_event),
-                on_exit: Box::new(on_exit),
-            }),
+            },
         )
-        .map_err(|e| self.fail_start(&e))?;
-        let _ = live.helper.set(helper);
-        if let Ok(mut l) = self.live.lock() {
-            *l = Some(Arc::clone(&live));
-        }
-        Ok(live)
     }
 
-    /// The helper process ended.
-    fn gone(&self, live: &Arc<Live>, start_failure: bool) {
-        if live.exited.swap(true, Ordering::SeqCst) {
-            return;
-        }
+    fn end_sessions(&self, live: &Live) {
         let ended: Vec<String> = live
-            .sessions
+            .state
+            .0
             .lock()
             .map(|mut s| s.drain().map(|(id, _)| id).collect())
             .unwrap_or_default();
-        if let Ok(mut l) = self.live.lock()
-            && l.as_ref().is_some_and(|c| Arc::ptr_eq(c, live))
-        {
-            *l = None;
-        }
         for id in &ended {
-            (self.opts.on_session_end)(id);
-        }
-        self.report_audio(AudioReport::none());
-        if start_failure {
-            self.fail_start("the helper ended before it answered");
-            return;
-        }
-        if !live.stopping.load(Ordering::SeqCst) {
-            eprintln!("[ppt-bridge] helper exited");
-            // The helper could not put the sound settings back itself.
-            run_restore_audio(self.opts.exe.clone());
-            self.emit(EngineEvent::Exited);
+            (self.on_session_end)(id);
         }
     }
 
@@ -295,7 +215,6 @@ impl Inner {
             .and_then(Value::as_str)
             .map(ToString::to_string);
         match ev.get("event").and_then(Value::as_str) {
-            Some("exited") => self.gone(live, false),
             Some("position") => {
                 let int = |k: &str| ev.get(k).and_then(Value::as_i64);
                 if let (Some(deck_id), Some(index), Some(step), Some(clicks)) =
@@ -311,9 +230,10 @@ impl Inner {
             }
             Some("mirrorClosed") => {
                 if let Some(deck_id) = deck
-                    && !live.stopping.load(Ordering::SeqCst)
+                    && !live.stopping()
                     && let Some(s) = live
-                        .sessions
+                        .state
+                        .0
                         .lock()
                         .ok()
                         .and_then(|s| s.get(&deck_id).cloned())
@@ -393,7 +313,7 @@ impl SlideShowEngine for PowerPointEngine {
     ) -> Result<Arc<dyn EngineSession>, String> {
         let inner = &self.inner;
         let live = inner.start()?;
-        let layout = (inner.opts.layout)(canvas);
+        let layout = (inner.layout)(canvas);
         let (x, y) = inner
             .placed
             .lock()
@@ -424,9 +344,7 @@ impl SlideShowEngine for PowerPointEngine {
         )?;
         let window_id = num(&res, "windowId")
             .ok_or_else(|| "The slide show helper did not return a window.".to_string())?;
-        if let Ok(mut e) = inner.start_error.lock() {
-            *e = None;
-        }
+        inner.helper.clear_error();
         let mode = match res.get("audio").and_then(Value::as_str) {
             Some(m @ ("pipe" | "fallback" | "device")) => m.to_string(),
             _ => "none".to_string(),
@@ -451,7 +369,7 @@ impl SlideShowEngine for PowerPointEngine {
             live: Arc::downgrade(&live),
             inner: Arc::downgrade(inner),
         });
-        if let Ok(mut s) = live.sessions.lock() {
+        if let Ok(mut s) = live.state.0.lock() {
             s.insert(deck_id.to_string(), Arc::clone(&session));
         }
         Ok(session)
@@ -464,7 +382,7 @@ impl SlideShowEngine for PowerPointEngine {
     }
 
     fn ping(&self) -> Result<(), String> {
-        match self.inner.live_now() {
+        match self.inner.helper.live() {
             None => Ok(()),
             Some(live) => live.request("ping", json!({}), PING_TIMEOUT).map(|_| ()),
         }
@@ -474,7 +392,7 @@ impl SlideShowEngine for PowerPointEngine {
         if let Ok(mut p) = self.inner.placed.lock() {
             *p = Some((x, y));
         }
-        let Some(l) = self.inner.live_now() else {
+        let Some(l) = self.inner.helper.live() else {
             return Ok(());
         };
         let mirror = self.inner.mirror_placed.lock().ok().and_then(|m| *m);
@@ -493,7 +411,7 @@ impl SlideShowEngine for PowerPointEngine {
         if let Ok(mut p) = self.inner.mirror_placed.lock() {
             *p = Some((x, y));
         }
-        match self.inner.live_now() {
+        match self.inner.helper.live() {
             None => Ok(()),
             Some(l) => l
                 .request(
@@ -513,27 +431,16 @@ impl SlideShowEngine for PowerPointEngine {
 
     fn shutdown(&self) -> Result<(), String> {
         let inner = &self.inner;
-        let live = inner.live.lock().ok().and_then(|mut l| l.take());
+        let live = inner.helper.take();
         inner.report_audio(AudioReport::none());
-        let Some(live) = live.filter(|l| !l.exited.load(Ordering::SeqCst)) else {
+        let Some(live) = live else {
             return Ok(());
         };
-        live.stopping.store(true, Ordering::SeqCst);
-        let ended: Vec<String> = live
-            .sessions
-            .lock()
-            .map(|mut s| s.drain().map(|(id, _)| id).collect())
-            .unwrap_or_default();
-        for id in &ended {
-            (inner.opts.on_session_end)(id);
-        }
-        if let Some(h) = live.helper.get()
-            && !h.shutdown_within(SHUTDOWN_WAIT)
-        {
+        inner.end_sessions(&live);
+        if !live.stop() {
             // The helper did not end: only it was killed, so the sound settings are put back here.
-            run_restore_audio(inner.opts.exe.clone());
+            run_restore_audio(inner.exe.clone());
         }
-        live.exited.store(true, Ordering::SeqCst);
         Ok(())
     }
 }
@@ -550,9 +457,6 @@ struct PptSession {
 impl PptSession {
     fn call(&self, cmd: &str, extra: Value) -> Result<(), String> {
         let live = self.live.upgrade().ok_or(HELPER_STOPPED)?;
-        if live.exited.load(Ordering::SeqCst) {
-            return Err(HELPER_STOPPED.into());
-        }
         let mut body = json!({ "deckId": self.deck_id });
         if let (Some(b), Value::Object(e)) = (body.as_object_mut(), extra) {
             b.extend(e);
@@ -588,12 +492,12 @@ impl EngineSession for PptSession {
 
     fn close(&self) -> Result<(), String> {
         if let Some(live) = self.live.upgrade()
-            && let Ok(mut s) = live.sessions.lock()
+            && let Ok(mut s) = live.state.0.lock()
         {
             s.remove(&self.deck_id);
         }
         if let Some(inner) = self.inner.upgrade() {
-            (inner.opts.on_session_end)(&self.deck_id);
+            (inner.on_session_end)(&self.deck_id);
         }
         self.call("close", json!({}))
     }
@@ -606,7 +510,9 @@ mod tests {
 
     /// A stand-in for ppt-bridge.exe: PowerShell answering the JSON-line protocol.
     const FAKE: &str = r#"
-$log = $env:FAKE_PPT_LOG
+# Beside the script: each test has its own folder, and tests run side by side.
+$log = Join-Path $PSScriptRoot 'log.txt'
+New-Item -Path (Join-Path $PSScriptRoot "started-$PID") -Force | Out-Null
 function Send($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   $r = $line | ConvertFrom-Json
@@ -645,8 +551,6 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let log = dir.join("log.txt");
         let _ = std::fs::remove_file(&log);
         std::fs::write(&log, "").unwrap();
-        // SAFETY: set before the helper starts, in a test that owns the variable.
-        unsafe { std::env::set_var("FAKE_PPT_LOG", &log) };
         let (atx, audio) = channel();
         let atx = Mutex::new(atx);
         let engine = PowerPointEngine::new(EngineOptions {
@@ -758,7 +662,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             "ping waited for the open"
         );
         assert!(!opening.is_finished());
-        let live = r.engine.inner.live_now().unwrap();
+        let live = r.engine.inner.helper.live().unwrap();
         live.request("release", json!({}), Duration::from_secs(5))
             .unwrap();
         opening.join().unwrap().unwrap();
@@ -766,9 +670,43 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
 
     #[test]
+    fn decks_that_open_at_once_share_one_helper_and_all_answer() {
+        let r = rig("at-once");
+        let decks = ["d1", "d2", "d3", "d4"];
+        let together = std::sync::Barrier::new(decks.len());
+        let sessions: Vec<_> = thread::scope(|s| {
+            let opening: Vec<_> = decks
+                .iter()
+                .map(|d| {
+                    let (engine, together) = (&r.engine, &together);
+                    s.spawn(move || {
+                        together.wait();
+                        engine.open(d, "f", HD).unwrap()
+                    })
+                })
+                .collect();
+            opening.into_iter().map(|o| o.join().unwrap()).collect()
+        });
+        let started = std::fs::read_dir(r.log.parent().unwrap())
+            .unwrap()
+            .filter(|f| {
+                let f = f.as_ref().unwrap().file_name();
+                f.to_string_lossy().starts_with("started-")
+            })
+            .count();
+        assert_eq!(started, 1, "helper processes");
+        for s in &sessions {
+            s.next().unwrap();
+        }
+        r.engine.shutdown().unwrap();
+    }
+
+    #[test]
     fn a_refused_command_comes_back_as_its_message() {
         let r = rig("refuse");
-        let live = r.engine.inner.start().unwrap();
+        // As the app does, open first: the 5 s below must not include starting PowerShell.
+        r.engine.open("warm", "f", HD).unwrap();
+        let live = r.engine.inner.helper.live().unwrap();
         let err = live
             .request("bad", json!({}), Duration::from_secs(5))
             .unwrap_err();

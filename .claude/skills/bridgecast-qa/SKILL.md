@@ -42,6 +42,7 @@ What the less obvious suites cover:
 - `web-bridge`: the WebView2 path with `FakeWebEngine` (take, helper killed, HOLD, restart, reopen). `web-bridge:real`: diagnostic with the real Windows helper (prints deck status, `desktopCapturer` windows and a capture test). `web-bridge:canvas`: real helper; a canvas larger than the screen still captures the whole page and Interact clicks land right.
 - `journey-show` (`test:e2e:journey`): imports PPT, PDF, video, image and KV and checks both outputs after every step. `test:e2e:real-media` runs it with the owner's files from `BRIDGECAST_TEST_MEDIA`.
 - `media-omt --real-media`: sound and level meter with no output and with OMT only.
+- `web-sound` (`test:e2e:web-sound`): Windows only, real web helper and an audio device, **audible**: a web deck is heard once and Mute, Black, KV and the route rule it. Skipped in quiet mode; CI runs it with a virtual audio device (`ci.yml`, and `tauri.yml` for the Rust app). On the owner's PC only with their yes.
 - `native`: the native slideshow with `FakeEngine` (`PPT_ENGINE_FAKE=1`). The PowerPoint bridge, window capture and sound pipe are Windows-only and not covered by it.
 
 ## 2. Running the Electron and Tauri drivers

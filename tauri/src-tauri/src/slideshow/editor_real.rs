@@ -143,12 +143,11 @@ impl EditorDeps for RealDeps {
     }
 
     fn applied(&self, _deck_id: &str) {
-        let out = {
+        {
             let mut g = self.lock();
             let (prog, changed, new_owner) = g.refresh();
             crate::emit_state_and_outputs(&self.app, &mut g, &prog, changed, new_owner)
         };
-        crate::finish_reconcile(&self.app, out);
     }
 
     fn on_pending(&self, deck_id: &str, pending: bool) {

@@ -359,15 +359,16 @@ pub struct FakeTargetDebug {
     pub count: u64,
     pub formats: Vec<String>,
     pub last: Option<(u32, u32, u32)>,
-    pub last_px: Option<[[u8; 3]; 2]>,
+    pub last_px: Option<[[u8; 3]; 3]>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct FakeDebug {
-    pub first_px: Option<[[u8; 3]; 2]>,
-    pub last_px: Option<[[u8; 3]; 2]>,
+    pub first_px: Option<[[u8; 3]; 3]>,
+    pub last_px: Option<[[u8; 3]; 3]>,
     pub black_after_content: u64,
     pub audio_blocks: u64,
+    pub audio_peak: f32,
     pub last_audio_len: usize,
     pub targets: Vec<FakeTargetDebug>,
 }
@@ -519,6 +520,9 @@ pub fn run_worker(cfg: WorkerConfig, rx: Receiver<WorkerIn>, out: Sender<WorkerO
                         last_px: s.as_ref().and_then(|s| s.last_px),
                         black_after_content: s.as_ref().map_or(0, |s| s.black_after_content),
                         audio_blocks: s.as_ref().map_or(0, |s| s.audio),
+                        audio_peak: s
+                            .as_ref()
+                            .map_or(0.0, |s| s.peaks.iter().copied().fold(0.0, f32::max)),
                         last_audio_len: s.as_ref().map_or(0, |s| s.last_audio_len),
                         targets: Vec::new(),
                     }

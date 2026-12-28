@@ -12,12 +12,15 @@ import tapModuleUrl from './omt-tap.worklet.ts?worker&url'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 import { AUDIO_SETUP_MS, outputGateOpen, pickSink, sinkIsDefault, useAudioOutputs } from './audio'
-import { pptOwnsSound } from '../../shared/audio-levels'
+import { boostOnly, pptOwnsSound } from '../../shared/audio-levels'
+import { webPagePlaysItself } from '../../shared/program'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
 import type { LayerSpec } from './components/layers'
 import { WebPrecapture } from './components/WebPrecapture'
 import { useWebOutputs, useWebPages } from './web-pages'
 import { useDeckVersions } from './slideshow'
+import { useWarmSlides } from './warm'
+import { useReportOnScreen } from './on-screen'
 import { zoomTransform } from '../../shared/zoom'
 import { useInstantZoom } from './use-instant-zoom'
 import { capturesForGate, precaptureIds, streamFps } from './stream'
@@ -223,14 +226,17 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   const sink = pickSink(audio?.deviceId ?? null, outputs ?? []).sinkId
   // PowerPoint's own session applies level/mute (Windows) or owns it (macOS): keep gain 1 here so it is not applied twice.
   const ppt = pptOwnsSound(program?.shown?.playback, navigator.platform)
-  // PowerPoint already sounds on the default device: no second copy there. The OMT tap stays.
-  const local = plan.local && !(ppt && sinkIsDefault(sink, outputs ?? []))
+  // PowerPoint and a WebView2 page already sound on the default device: no second copy there.
+  // The OMT tap stays.
+  const playsItself = ppt || (!!program && webPagePlaysItself(program))
+  const local = plan.local && !(playsItself && sinkIsDefault(sink, outputs ?? []))
   useEffect(() => {
     out
       .setPlan({ local, tap: plan.tap }, audioPort)
       .catch((e: unknown) => console.warn('[audio] sound plan failed:', e))
   }, [out, local, plan.tap, audioPort])
-  const gain = program && !ppt ? outputGain(program, audio) : 1
+  const level = program && !ppt ? outputGain(program, audio) : 1
+  const gain = program && webPagePlaysItself(program) ? boostOnly(level) : level
   // data-gain shows the level OutputAudio holds after this call, so the e2e
   // reads what the audio path received, not what React computed.
   const root = useRef<HTMLDivElement>(null)
@@ -261,12 +267,15 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       !program.kv
   )
 
+  const reportOnScreen = useReportOnScreen()
+
   // Tell main once the first layer for a known state is on screen, so the HDMI
   // window is shown without ever flashing a placeholder. An image is decoded
   // by then and Element Timing confirms it was painted; a video's first frame
   // has been presented (SlideLayers reports it only then). Then two animation
   // frames let that frame reach the screen.
   const onShown = (key: number, media: ShownMedia): void => {
+    if (media) reportOnScreen(media.url)
     if (readySent.current) return
     readySent.current = true
     const painted = media?.kind === 'image' ? imagePainted(timingId(key)) : Promise.resolve()
@@ -293,10 +302,10 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   const pages = useWebPages()
   const webOutputs = useWebOutputs()
   const deckVersions = useDeckVersions()
+  const versionOf = (id: string): number => (pages.versions[id] ?? 0) + (deckVersions[id] ?? 0)
+  useWarmSlides(program, versionOf)
   const shownId = program?.shown?.deckId ?? ''
-  const media = program
-    ? outputSource(program, (pages.versions[shownId] ?? 0) + (deckVersions[shownId] ?? 0))
-    : null
+  const media = program ? outputSource(program, versionOf(shownId)) : null
   const streaming = media?.kind === 'stream' ? media.deckId : null
   const precapture = capturesForGate(role, webOutputs)
     ? precaptureIds(pages.statuses, streaming)

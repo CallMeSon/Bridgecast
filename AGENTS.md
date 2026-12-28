@@ -12,7 +12,7 @@ Bridgecast is an Electron + React + TypeScript live-event operator console (with
    - `package-lock.json` / `Cargo.lock` -> `npm install` / `cargo`
 3. **Dual-shell safety:** Electron (`src/`) ships until Tauri (`tauri/`) passes all suites and owner field checks. Confirm target shell before editing; keep Electron green (`test:e2e:ci` on CI); Tauri writes only to `%APPDATA%\bridgecast-tauri` (never `%APPDATA%\bridgecast`).
 4. **Live-show safety:** **Never black, never desktop** on any output (fall back to the slide PNG or hold the last good frame). **Never kill an unowned `POWERPNT.EXE`**, and never auto-kill a hung `POWERPNT.EXE` even if Bridgecast launched it.
-5. **The dark palette is pinned:** it lives in the tokens of `src/renderer/src/styles/tokens.css`, and `PANEL.dark` in `appearance.ts` must equal the dark `--panel`. Never retune it without the owner's yes.
+5. **Neutrals are Untitled's (owner, 2026-12-23):** the neutral tokens in `src/renderer/src/styles/tokens.css` point at the Untitled roles in `untitled-theme.css`. No slightly blue greys (`neutral-colours.test.ts` fails on one). `PANEL.dark` in `appearance.ts` must equal the dark `--panel`. Never retune the palette without the owner's yes.
 6. **Git hygiene:** commit with `git -c user.name="Gerson Sebastian" -c user.email="sebastiangerson24@gmail.com" commit ...`, no AI attribution, stage only your own files, never commit native build output, OMT binaries, or `.superpowers/`.
 7. **Verify before completion:** run the light checks below before pushing; every test referenced by touched `FEATURES.md` entries must pass before claiming done. E2E suites, Tauri builds and full test runs happen on GitHub Actions, not on the owner's PC (`bridgecast-qa`, "Where tests run").
 

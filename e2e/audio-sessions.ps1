@@ -1,6 +1,7 @@
 # Windows: which processes under -Root are audible on the default playback device right now.
 # Samples each audio session's peak meter for -Ms milliseconds and prints JSON:
-#   [{ "pid": 1, "name": "msedgewebview2", "peak": 0.04, "muted": false, "volume": 1.0 }]
+#   [{ "pid": 1, "name": "msedgewebview2", "peak": 0.04, "muted": false, "volume": 1.0, "helper": true }]
+# `helper`: the process was started by web-bridge (it is a web page, not the app's own window).
 # The app's own Mute cannot be checked from inside the app: a helper page plays by itself.
 param([Parameter(Mandatory = $true)][int]$Root, [int]$Ms = 1500)
 $ErrorActionPreference = 'Stop'
@@ -87,10 +88,14 @@ Get-CimInstance Win32_Process | ForEach-Object {
   $names[[uint32]$_.ProcessId] = $_.Name -replace '\.exe$', ''
 }
 # PowerPoint is started by COM, not as a child of the app, so it counts by name.
+function Test-Helper($p) {
+  for ($i = 0; $i -lt 12 -and $p; $i++) { $p = $parent[$p]; if ($p -and $names[$p] -eq 'web-bridge') { return $true } }
+  $false
+}
 $out = [Sessions]::Sample($Ms) | Where-Object {
   $p = $_.Pid
   if ($names[$p] -eq 'POWERPNT') { return $true }
   for ($i = 0; $i -lt 12 -and $p; $i++) { if ($p -eq $Root) { return $true }; $p = $parent[$p] }
   $false
-} | ForEach-Object { @{ pid = $_.Pid; name = $names[$_.Pid]; peak = $_.Peak; muted = $_.Muted; volume = $_.Volume } }
+} | ForEach-Object { @{ pid = $_.Pid; name = $names[$_.Pid]; peak = $_.Peak; muted = $_.Muted; volume = $_.Volume; helper = (Test-Helper $_.Pid) } }
 ConvertTo-Json -Compress -InputObject @($out)

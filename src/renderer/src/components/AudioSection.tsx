@@ -1,6 +1,6 @@
 import { PPT_LEVEL_HINT, pptLevelControl, pptSoundNote } from '../../../shared/audio-levels'
 import { useEffect, useRef, useState } from 'react'
-import type { AudioSettings, Settings } from '../../../shared/settings'
+import type { AudioSettings } from '../../../shared/settings'
 import { errorMessage } from '../model'
 import type { AudioRoute } from '../../../shared/omt'
 import { AudioDevicePicker, MONITOR_PICKER } from './AudioDevicePicker'
@@ -18,7 +18,6 @@ const ROUTES: readonly { value: AudioRoute; label: string }[] = [
 
 interface Props {
   audio: AudioSettings
-  onSaved(s: Settings): void
   /** A PowerPoint deck is on air (on macOS, Master volume and Mute all stay off). */
   pptSound: boolean
 }
@@ -29,7 +28,7 @@ interface Props {
  * apply at once; the master volume previews in the slider and is saved 150 ms
  * after the last change (and when the popover closes).
  */
-export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Element {
+export function AudioSection({ audio, pptSound }: Props): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [volume, setVolume] = useState(audio.masterVolume)
@@ -43,7 +42,7 @@ export function AudioSection({ audio, onSaved, pptSound }: Props): React.JSX.Ele
     setError(null)
     inFlight.current++
     try {
-      onSaved(await window.api.patchAudio(patch))
+      await window.api.patchAudio(patch)
     } catch (e) {
       setError(errorMessage(e))
     } finally {

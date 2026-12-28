@@ -415,13 +415,21 @@ export class WebHost {
     return this.backend.audioPipe?.(deckId) ?? null
   }
 
-  /** A page's sound pipe may have changed (opened with its page, or closed). Set by main. */
-  onAudioChanged: (deckId: string) => void = () => {}
+  /** What a page must sound like may have changed (its pipe, or the sound settings). Set by main. */
+  onAudioChanged: () => void = () => {}
+
+  /** The level a page opens at; undefined = the backend's pages do not play by themselves. */
+  levelOf: (deckId: string) => number | undefined = () => undefined
 
   /** Mutes one page's own playback (only the deck on air is heard on this PC). */
   setMuted(deckId: string, muted: boolean): void {
     if (!this.pages.has(deckId)) return
     this.backend.setMuted?.(deckId, muted)
+  }
+
+  setLevel(deckId: string, level: number): void {
+    if (!this.pages.has(deckId)) return
+    this.backend.setLevel?.(deckId, level)
   }
 
   /**
@@ -633,8 +641,10 @@ export class WebHost {
     )
     this.onStatus(deckId, p.status, undefined, p.warning)
     this.armStall(deckId)
+    const level = this.levelOf(deckId)
     void this.backend
       .open(deckId, {
+        ...(level === undefined ? {} : { level }),
         url,
         canvas: this.canvas(),
         zoom: this.storedZoom(deckId),
@@ -648,7 +658,7 @@ export class WebHost {
       })
       .then(() => {
         if (this.closed || this.pages.get(deckId) !== p) return
-        this.onAudioChanged(deckId)
+        this.onAudioChanged()
       })
   }
 

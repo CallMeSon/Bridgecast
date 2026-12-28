@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GlobalClicker, type ClickerDeps } from './clicker'
+import { GlobalClicker, systemShortcuts, type ClickerDeps } from './clicker'
 import type { Action } from '../shared/program'
 import { DEFAULT_CLICKER_KEYS, type ClickerKeyId, type ClickerStatus } from '../shared/clicker'
 
@@ -53,6 +53,21 @@ function rig(taken: string[] = [], hook?: ClickerDeps['hook']) {
   }
   return { c: new GlobalClicker(d), reg, dispatched, warns, st, changes }
 }
+
+describe('systemShortcuts', () => {
+  const calls: string[] = []
+  const real = {
+    register: (a: string) => !!calls.push(a),
+    unregister: (a: string) => void calls.push(a)
+  }
+  it('a test run claims no real key', () => {
+    const fake = systemShortcuts(true, real)
+    expect(fake.register('PageDown', () => undefined)).toBe(true)
+    fake.unregister('PageDown')
+    expect(calls).toEqual([])
+  })
+  it('a normal run uses the system', () => expect(systemShortcuts(false, real)).toBe(real))
+})
 
 describe('GlobalClicker', () => {
   it('registers its keys when in the background and releases them on focus', () => {

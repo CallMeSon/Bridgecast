@@ -5,7 +5,8 @@ import {
   monitorSinkId,
   outputGateOpen,
   pickSink,
-  sinkIsDefault
+  sinkIsDefault,
+  pageBoostBlocked
 } from './audio'
 
 const devices = [{ deviceId: 'default' }, { deviceId: 'hdmi-1' }]
@@ -101,5 +102,18 @@ describe('the default output device', () => {
     expect(sinkIsDefault('', devices)).toBe(true)
     expect(sinkIsDefault('a', devices)).toBe(true)
     expect(sinkIsDefault('b', devices)).toBe(false)
+  })
+})
+
+describe('pageBoostBlocked', () => {
+  const devices = [{ deviceId: 'a', isDefault: true }, { deviceId: 'b' }]
+  const local = { route: 'local' as const, deviceId: null }
+
+  it('is true only while a page that plays itself has no copy that could carry the boost', () => {
+    expect(pageBoostBlocked(true, local, devices)).toBe(true)
+    expect(pageBoostBlocked(true, { ...local, deviceId: 'b' }, devices)).toBe(false)
+    expect(pageBoostBlocked(true, { ...local, route: 'both' }, devices)).toBe(false)
+    expect(pageBoostBlocked(false, local, devices)).toBe(false)
+    expect(pageBoostBlocked(true, null, devices)).toBe(false)
   })
 })

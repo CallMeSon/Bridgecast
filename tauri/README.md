@@ -18,15 +18,22 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   every git worktree, so worktrees reuse compiled dependencies. Cargo finds this file from the
   current folder upwards: run `cargo` from inside `tauri/`, or set `CARGO_TARGET_DIR`.
 - `crates/program-rs/`: Rust port of `src/shared/program.ts` (made and gated with rust-anything).
+- `crates/js-support/`: `js.rs`, `utf16.rs` and `wire.rs`, once for every port. After
+  `rust-anything bridge` or `refresh`, delete those three files from the port's `src/`, put
+  `pub use js_support::{js, utf16, wire};` in place of their `pub mod` lines in its `lib.rs`, and
+  add `js-support = { path = "../js-support" }` to its `Cargo.toml`.
 - `src-tauri/`: the Rust core. `state.rs` (state over `program-rs`), `protocol.rs` (`slide://`
-  with byte ranges), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
+  with byte ranges; `slide_folder.rs` maps the decks folder into the app's windows so that they
+  read slides, videos and PDFs straight from disk, which is far faster; a window that cannot read
+  the folder keeps `slide://`), `net/` (OMT and NDI network output: one controller thread, a frame clock, a
   sender thread, `libomt` and the NDI runtime through `libloading`, and one parked window whose
   picture is taken with Windows Graphics Capture), `clicker/` (the presentation clicker: the
   supervised `key-bridge.exe` hook with a global-shortcut fallback), `slideshow/` (the native
   slideshow manager: at most two sessions, heartbeat, fallback to images and background restart,
   the engine gate in `AppState`; `powerpoint.rs` is the real engine over the unchanged
   `ppt-bridge.exe` (requests are concurrent, so a 60 s open never holds back the heartbeat),
-  `frames.rs` serves the captured mirror window as MJPEG, `sound.rs` sets PowerPoint's session
+  `frames.rs` captures a window once per deck and gives every window its pictures in shared
+  memory (`shared_memory.rs`), `sound.rs` sets PowerPoint's session
   volume (deck x master, at most 100%) and forwards its PCM to the output windows; under test the
   real engine runs only with `PPT_ENGINE_REAL=1`, with `PPT_ENGINE_FAKE=1` the in-memory engine
   stands in, otherwise native decks play as images; output windows have square corners and no
@@ -46,8 +53,10 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   window per deck, parked outside every display), `supervisor.rs` pings it every second,
   restarts it and reopens the pages, and after three restarts gives up (pages stay closed,
   never black); under test the in-memory helper stands in. The outputs show the helper window's
-  frames from the frame server of `slideshow/frames.rs`, and the page's sound arrives through
-  the helper's pipe into the same output gain as PowerPoint's. The real helper runs in the app
+  pictures through the same `slideshow/frames.rs`, and the page's sound arrives through
+  the helper's pipe into the same output gain as PowerPoint's. The page also plays on this PC
+  by itself, so no window adds a copy: the host tells it its level (deck times master) and mutes
+  it off air, under Black or a KV, on Mute and at level 0. The real helper runs in the app
   on Windows, and under test only with `PPT_WEB_REAL=1`; `PPT_WEB_BACKEND=electron` turns it
   off (web decks then never become ready). Includes Interact (`input.rs`), the Prepare window
   (`prepare.rs`), Sign out, capture warnings, `webOutputs`, and `HeldAcks`. Not ported yet: Chrome mode (Linux)),
@@ -58,7 +67,7 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   Capture), `ppt.rs` (the unchanged C# helpers over JSON lines), `control.rs` (test-only control
   API, compiled only with the `e2e` cargo feature).
 - `src/`: the `window.api` adapter (`tauri-api.ts`), the `slide://` URL shim (`ipc-tauri.ts`),
-  the WebView2 `StreamLayer` (`TauriStreamLayer.tsx`), and the no-op `WebPrecapture`
+  the WebView2 `StreamLayer` (`TauriStreamLayer.tsx`, drawn by `painter.ts`), and the no-op `WebPrecapture`
   (`TauriWebPrecapture.tsx`, since Rust's `FrameHub` feeds the ready gate directly).
 - `scripts/clean-rust.mjs`: `npm run clean:rust`.
 

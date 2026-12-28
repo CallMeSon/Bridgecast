@@ -38,6 +38,10 @@ const MAX_SIDE = 7680
 /** Total pixel budget (4K UHD): wider canvases such as 7680×1080 fit, 7680×4320 does not. */
 const MAX_PIXELS = 3840 * 2160
 
+/** True when a size is already over the limits, so typing more digits cannot make it valid. */
+export const canvasTooLarge = (width: number, height: number): boolean =>
+  width > MAX_SIDE + 1 || height > MAX_SIDE + 1 || width * height > MAX_PIXELS
+
 /** Rounds down to an integer, then down to an even number (video and NDI-style outputs want even sides). */
 function evenSide(raw: unknown): number | null {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) return null

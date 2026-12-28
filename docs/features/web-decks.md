@@ -23,9 +23,11 @@
     [none]
   - AC-031.9 Given a ready web deck is taken, then the HDMI output shows the captured page, not black.
     [auto: web › "HDMI output shows the live web page (not black)"]
-  - AC-031.10 Given a page that asks for HTML full screen (Canva Present does), then the page window stays hidden at the canvas size and the Program state does not change.
+  - AC-031.10 Given a page that asks for HTML full screen (YouTube and Canva Present do), by its button or by its own key, on air or in Prepare, then its video or presentation fills the Canvas on every output, and stays so after Interact is off; the page window stays hidden at the canvas size, never takes the focus, and the Program state does not change.
+    [auto: web › "the page really is full screen"]
     [auto: web › "HTML full screen keeps the page window hidden at the canvas size"]
-  - AC-031.11 Given HTML full screen was left, then the page window is still hidden at the canvas size.
+  - AC-031.11 Given a page in HTML full screen, when it is left by the page's button or key, then the page is as before in a window that is still hidden at the canvas size; a Canvas change is followed, and a reload or a new address ends it without a black picture.
+    [auto: web › "the page really left full screen"]
     [auto: web › "leaving HTML full screen keeps the page window hidden at the canvas size"]
   - AC-031.12 Given a live web page (not frozen), when the operator presses Next or Prev, then exactly one arrow keyDown and keyUp per press reach the page; two presses move the page twice.
     [auto: web › "two presses = counter 2 (one key per press)"]
@@ -91,7 +93,12 @@
     [none]
   - AC-031.43 Given a page window clamped below the Canvas size, then the operator sees above Program "The web page is WxH on this PC, not the canvas size WxH. The output shows it stretched. Use a smaller canvas, or check the display settings." and the output shows the page stretched.
     [none]
-  - AC-031.44 Given a web page on air, then only that page is heard on this PC; Black or KV silences it, and every other page stays muted.
+  - AC-031.44 Given a web page on air, then only that page is heard on this PC, and only once; Black, KV, deck Mute, Mute all or a level of 0 silences it, and every other page stays muted.
+    [auto: web-sound › "route Local: the page on air is heard once"]
+    [auto: web-sound › "master Mute silences a web page"]
+    [auto: web-sound › "deck Mute silences a web page"]
+    [auto: web-sound › "Black silences a web page"]
+    [auto: web-sound › "the KV silences a web page"]
     [manual: test-checklist › "Deck web (browser source)"]
   - AC-031.45 Given no network, then a web deck is the only part of the show that fails: other decks still play, and a page already loaded keeps showing what it has until it fails.
     [manual: test-checklist › "Deck web (browser source)"]
@@ -105,15 +112,31 @@
   - src/main/web/web-host.test.ts
   - src/main/web/policy.test.ts
   - src/shared/web.test.ts
+  - tauri/src-tauri/src/library.rs
+  - tauri/src-tauri/src/protocol.rs
   - src/renderer/src/web-pages.test.ts
   - e2e/web.mjs › "take refused while the page is loading"
   - e2e/web.mjs › "popup refused while the page is live"
   - e2e/web.mjs › "150% zoom while frozen: innerWidth 1280"
   - e2e/web.mjs › "switching event keeps the live web page on air"
+  - e2e/web-sound.mjs › "route Local: the page on air is heard once"
+  - e2e/web-canvas.mjs › "HDMI gets the page at its new size"
+  - e2e/web-canvas.mjs › "a click on full screen fills the Canvas on every output"
+  - e2e/web-canvas.mjs › "off air: a click on full screen fills the Canvas in Prepare"
+  - e2e/web-canvas.mjs › "the F key of the page fills the Canvas"
+  - e2e/web-canvas.mjs › "Esc stops Interact and the page stays full screen"
+  - e2e/web-canvas.mjs › "full screen leaves the page windows where they are, never in front"
+  - e2e/web-canvas.mjs › "the button of the page leaves full screen"
+  - e2e/web-canvas.mjs › "full screen follows a Canvas change"
+  - e2e/web-canvas.mjs › "a reload in full screen shows no black picture"
+  - e2e/web-canvas.mjs › "HDMI shows only whole pictures on the way"
+  - e2e/web-canvas.mjs › "a click with Interact lands on the button"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:
   - 2026-12-11 (owner): a live page's capture follows a Canvas change
+  - 2026-12-24 (owner) the page on air is heard once, and Mute and a level of 0 silence it (#62, #208)
+  - 2026-12-24 (owner) deck volume and master set the page's level (AC-019.23)
 
 ### F-032 Web page HOLD
 - Status: active
@@ -286,6 +309,17 @@
     [none]
   - AC-033.52 Given Interact on and a cropped page, when Space is held and the stage does not hold the keyboard, then dragging pans instead of clicking.
     [none]
+  - AC-033.53 Given a live page, then the address field is open, its title says "Web address (on air: the output goes to HOLD first)", and a typed address does nothing before Enter.
+    [auto: web-bridge › "on air: the address field is open"]
+    [auto: web-bridge › "on air: a typed address does nothing before Enter"]
+  - AC-033.54 Given a live page (not frozen), when an address is typed in the field and Enter is pressed, then HOLD starts first, the page and the deck get the new address, and the output keeps the last picture until Resume web.
+    [auto: web-bridge › "on air: a typed address goes to HOLD and loads"]
+    [auto: web-bridge › "Resume web puts the typed page on air"]
+    [auto: web › "the output keeps the last frame while the new page loads"]
+  - AC-033.55 Given a page off air, when an address is typed and Enter is pressed, then the page and the deck change at once, without HOLD.
+    [auto: web-bridge › "off air: a typed address changes the page and the deck"]
+  - AC-033.56 Given an address being typed, when a page loads meanwhile, then the typed text stays.
+    [auto: web-bridge › "a page that loads does not replace what the operator types"]
 - Code: src/main/web/prepare-window.ts, src/main/web/interact.ts, src/renderer/src/PrepareView.tsx, src/renderer/src/prepare-ui.ts, src/renderer/src/use-web-interact.ts, tauri/src-tauri/src/web/input.rs, tauri/src-tauri/src/web/prepare.rs, tauri/crates/web-host-rules-rs
 - Tests:
   - src/main/web/interact.test.ts
@@ -302,8 +336,11 @@
   - e2e/web.mjs › "Prepare input refused while the deck is live and not frozen"
   - e2e/web.mjs › "Interact on: input accepted while live and not frozen"
   - e2e/web.mjs › "the Prepare preview shows the page stream"
+  - e2e/web-canvas.mjs › "HDMI keeps the page before it until Resume web"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
+- Changed:
+  - 2026-12-28 (owner) the address in Prepare can be changed on air, over HOLD
 
 ### F-034 Web pages through WebView2 (Windows)
 - Status: windows-only
@@ -347,11 +384,14 @@
     [none]
   - AC-034.19 (Linux) Given a saved setting that differs from this session's backend, then the status says a restart is needed, unless the PC has no usable Chrome (nothing to announce then).
     [none]
+  - AC-034.20 (Windows) Given a web page on air changes several times quickly and then stops, then every output of the Rust app ends on its last picture, as for PowerPoint (AC-023.13).
+    [none]
 - Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
   - src/main/web/backend-choice.test.ts
   - src/main/web/webview2-runtime.test.ts
+  - tauri/src-tauri/src/slideshow/frames.rs
   - e2e/web-bridge.mjs › "helper killed while on air: HOLD"
   - e2e/web-bridge.mjs › "the supervisor restarted the helper"
 - Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)"

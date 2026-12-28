@@ -1,0 +1,74 @@
+[
+  {
+    "name": "every output is off before the show",
+    "outputs": { "hdmi": "off", "omt": "off", "ndi": "off" },
+    "hold": false,
+    "taken": 0
+  },
+  {
+    "name": "HDMI waits for its picture",
+    "outputs": { "hdmi": "hidden", "omt": "off", "ndi": "off" },
+    "hold": false,
+    "taken": 0
+  },
+  {
+    "name": "HDMI shows",
+    "outputs": { "hdmi": "showing", "omt": "off", "ndi": "off" },
+    "hold": true,
+    "taken": 1
+  },
+  {
+    "name": "OMT starts beside HDMI",
+    "outputs": { "hdmi": "showing", "omt": "starting", "ndi": "off" },
+    "hold": true,
+    "taken": 1
+  },
+  {
+    "name": "HDMI goes off, OMT carries on",
+    "outputs": { "hdmi": "off", "omt": "running", "ndi": "off" },
+    "hold": true,
+    "taken": 1
+  },
+  {
+    "name": "the OMT sender is built again",
+    "outputs": { "hdmi": "off", "omt": "starting", "ndi": "off" },
+    "hold": true,
+    "taken": 1
+  },
+  {
+    "name": "NDI takes over from OMT",
+    "outputs": { "hdmi": "off", "omt": "off", "ndi": "running" },
+    "hold": true,
+    "taken": 1
+  },
+  {
+    "name": "the last output goes off",
+    "outputs": { "hdmi": "off", "omt": "off", "ndi": "off" },
+    "hold": false,
+    "taken": 1
+  },
+  {
+    "name": "only NDI starts",
+    "outputs": { "hdmi": "off", "omt": "off", "ndi": "starting" },
+    "hold": true,
+    "taken": 2
+  },
+  {
+    "name": "every output failed",
+    "outputs": { "hdmi": "error", "omt": "error", "ndi": "error" },
+    "hold": false,
+    "taken": 2
+  },
+  {
+    "name": "HDMI shows again",
+    "outputs": { "hdmi": "showing", "omt": "error", "ndi": "error" },
+    "hold": true,
+    "taken": 3
+  },
+  {
+    "name": "the HDMI display is unplugged",
+    "outputs": { "hdmi": "hidden", "omt": "error", "ndi": "off" },
+    "hold": false,
+    "taken": 3
+  }
+]

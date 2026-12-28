@@ -2,17 +2,18 @@
 //! PowerPoint files (via `scripts/export-pptx.ps1` or the `--features e2e` fake PPTX hook),
 //! and media deck validation (`decks:addMedia`).
 
-use crate::library::{DeckSlideInput, ImportedDeck};
+use crate::library::{DeckSlideInput, ImportedDeck, StagedDeck, stage_deck};
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use uuid::Uuid;
 
@@ -166,19 +167,8 @@ pub fn is_media_path(p: &Path) -> bool {
 }
 
 fn find_export_pptx_script() -> Option<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd.join("scripts").join("export-pptx.ps1"));
-        if let Some(p) = cwd.parent() {
-            candidates.push(p.join("scripts").join("export-pptx.ps1"));
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        for anc in exe.ancestors().take(6) {
-            candidates.push(anc.join("scripts").join("export-pptx.ps1"));
-        }
-    }
-    candidates.into_iter().find(|p| p.is_file())
+    let script = "scripts/export-pptx.ps1";
+    crate::ppt::bundled_file(script, script)
 }
 
 /// The operator copy for a failed `scripts/export-pptx.ps1` (its stderr is `CODE: detail`).
@@ -220,6 +210,47 @@ fn order_exported_files(mut names: Vec<String>) -> Vec<String> {
 
 type PptxExport = (String, i64, i64, Vec<DeckSlideInput>, Option<PathBuf>, bool, Option<String>);
 
+/// As in `src/main/import/pptx.ts`: a dialog left open in PowerPoint must not stall the queue.
+const EXPORT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+const EXPORT_TOO_LONG: &str =
+    "The import took too long (over 5 minutes). Close any dialog open in PowerPoint, then try again.";
+
+/// `Command::output` with a limit: a process that runs past it is killed (`Ok(None)`).
+fn output_within(cmd: &mut Command, limit: Duration) -> std::io::Result<Option<Output>> {
+    fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = pipe {
+                let _ = pipe.read_to_end(&mut bytes);
+            }
+            bytes
+        })
+    }
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    // Read while it runs: a full pipe would stop the script.
+    let (stdout, stderr) = (drain(child.stdout.take()), drain(child.stderr.take()));
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(Output {
+                status,
+                stdout: stdout.join().unwrap_or_default(),
+                stderr: stderr.join().unwrap_or_default(),
+            }));
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// PowerPoint import (Windows): `scripts/export-pptx.ps1` through PowerPoint COM, the same call and
 /// the same one-line JSON manifest as `src/main/import/pptx.ts`.
 fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String> {
@@ -247,9 +278,9 @@ fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let output = cmd
-        .output()
-        .map_err(|_| "PowerShell was not found. PowerPoint import is supported on Windows only.".to_string())?;
+    let output = output_within(&mut cmd, EXPORT_TIMEOUT)
+        .map_err(|_| "PowerShell was not found. PowerPoint import is supported on Windows only.".to_string())?
+        .ok_or_else(|| EXPORT_TOO_LONG.to_string())?;
     if !output.status.success() {
         return Err(friendly_pptx_error(&String::from_utf8_lossy(&output.stderr)));
     }
@@ -326,61 +357,20 @@ pub fn export_for_edit(file: &Path, out_dir: &Path) -> Result<ImportedDeck, Stri
 
 const NO_SLIDES: &str = "No slides were exported. Make sure the file contains slides, then try again.";
 
-const VIDEO_CANNOT_PLAY: &str =
-    "This video cannot be played by Bridgecast. Export it as H.264 MP4 or WebM, then add it again.";
-const VIDEO_EMPTY: &str = "This video file is empty. Choose another file.";
-const VIDEO_UNREADABLE: &str =
-    "Could not read this video file. Check that it still exists, then add it again.";
-
-fn probe_and_grab_video(file: &Path, out_dir: &Path) -> Result<(Vec<u8>, i64, i64, f64), String> {
-    let meta = fs::metadata(file).map_err(|_| VIDEO_UNREADABLE.to_string())?;
-    if !meta.is_file() {
-        return Err(VIDEO_UNREADABLE.into());
-    }
-    if meta.len() == 0 {
-        return Err(VIDEO_EMPTY.into());
-    }
-    fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let poster_path = out_dir.join("poster.png");
-    let ff = Command::new("ffmpeg")
-        .args([
-            "-y",
-            "-v",
-            "error",
-            "-i",
-            &file.to_string_lossy(),
-            "-frames:v",
-            "1",
-            "-f",
-            "image2",
-            &poster_path.to_string_lossy(),
-        ])
-        .output()
-        .map_err(|_| VIDEO_CANNOT_PLAY.to_string())?;
-    if !ff.status.success() || !poster_path.is_file() {
-        return Err(VIDEO_CANNOT_PLAY.into());
-    }
-    let (width, height) = png_size(&poster_path).map_err(|_| VIDEO_CANNOT_PLAY.to_string())?;
-    let png = fs::read(&poster_path).map_err(|_| VIDEO_CANNOT_PLAY.to_string())?;
-
-    let duration = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            &file.to_string_lossy(),
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<f64>().ok())
-        .filter(|d| d.is_finite() && *d > 0.0)
-        .unwrap_or(0.0);
-
-    Ok((png, width, height, duration))
+/// Copies a new deck's files with no lock held, then locks only to list it.
+fn add_imported(
+    app: &AppHandle,
+    state: &Mutex<AppState>,
+    stage: impl FnOnce(&Path) -> Result<StagedDeck, String>,
+) -> Result<String, String> {
+    let lock = || state.lock().map_err(|_| "state lock poisoned".to_string());
+    let root = lock()?.lib.root().to_path_buf();
+    let staged = stage(&root)?;
+    let mut guard = lock()?;
+    let deck = guard.lib.register(staged)?;
+    let (prog, changed, new_owner) = guard.refresh();
+    crate::emit_state_and_outputs(app, &mut guard, &prog, changed, new_owner);
+    Ok(deck["id"].as_str().unwrap_or("").to_string())
 }
 
 pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sender<ImportJob> {
@@ -410,9 +400,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                 if job.path.is_dir() {
                     let folder = read_folder_deck(&job.path)?;
                     emit_progress(90, "busy", None, None);
-                    let (deck_id, out) = {
-                        let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                        let deck = guard.lib.add_deck(
+                    let deck_id = add_imported(&app, &state, |root| {
+                        stage_deck(
+                            root,
                             &job.event_id,
                             &folder.name,
                             "folder",
@@ -423,74 +413,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             None,
                             None,
                             None,
-                        )?;
-                        let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                        let (prog, changed, new_owner) = guard.refresh();
-                        let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                        (deck_id, out)
-                    };
-                    crate::finish_reconcile(&app, out);
+                        )
+                    })?;
                     return Ok((deck_id, None));
-                }
-                if is_media_path(&job.path) {
-                    let out_dir =
-                        std::env::temp_dir().join(format!("bridgecast-vid-{}", Uuid::new_v4()));
-                    let res = (|| -> Result<(String, Option<String>), String> {
-                        let (poster, width, height, duration) =
-                            probe_and_grab_video(&job.path, &out_dir)?;
-                        emit_progress(90, "busy", None, None);
-                        let deck_name = job
-                            .path
-                            .file_stem()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("Video")
-                            .to_string();
-                        let (deck_id, out) = {
-                            let mut guard =
-                                state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                            let deck = if duration > 0.0 {
-                                guard.lib.add_media_deck(
-                                    &job.event_id,
-                                    &deck_name,
-                                    width,
-                                    height,
-                                    &poster,
-                                    &job.path,
-                                    duration,
-                                )?
-                            } else {
-                                let poster_path = out_dir.join("poster.png");
-                                let slides = vec![DeckSlideInput {
-                                    png_path: poster_path,
-                                    notes: String::new(),
-                                    video_path: Some(job.path.clone()),
-                                    clicks: None,
-                                    hidden: false,
-                                }];
-                                guard.lib.add_deck(
-                                    &job.event_id,
-                                    &deck_name,
-                                    "folder",
-                                    width,
-                                    height,
-                                    &slides,
-                                    None,
-                                    None,
-                                    None,
-                                    None,
-                                )?
-                            };
-                            let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                            let (prog, changed, new_owner) = guard.refresh();
-                            let out =
-                                crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                            (deck_id, out)
-                        };
-                        crate::finish_reconcile(&app, out);
-                        Ok((deck_id, None))
-                    })();
-                    let _ = fs::remove_dir_all(&out_dir);
-                    return res;
                 }
                 if !is_pptx_path(&job.path) {
                     return Err("This file type is not supported. Choose a PPTX, PPT, PDF, image (PNG, JPG, WebP, GIF, BMP, AVIF), MP4, M4V, WebM, MOV, or MKV file.".into());
@@ -523,9 +448,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             clicks: None,
                             hidden: false,
                         }];
-                        let (deck_id, out) = {
-                            let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                            let deck = guard.lib.add_deck(
+                        let deck_id = add_imported(&app, &state, |root| {
+                            stage_deck(
+                                root,
                                 &job.event_id,
                                 &deck_name,
                                 "pptx",
@@ -536,13 +461,8 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                                 None,
                                 Some("images"),
                                 Some(true),
-                            )?;
-                            let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                            let (prog, changed, new_owner) = guard.refresh();
-                            let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                            (deck_id, out)
-                        };
-                        crate::finish_reconcile(&app, out);
+                            )
+                        })?;
                         return Ok((deck_id, Some(fake.msg)));
                     }
 
@@ -554,9 +474,9 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                     } else {
                         "native"
                     };
-                    let (deck_id, out) = {
-                        let mut guard = state.lock().map_err(|_| "state lock poisoned".to_string())?;
-                        let deck = guard.lib.add_deck(
+                    let deck_id = add_imported(&app, &state, |root| {
+                        stage_deck(
+                            root,
                             &job.event_id,
                             &name,
                             "pptx",
@@ -567,13 +487,8 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                             pdf_path.as_deref(),
                             Some(playback),
                             Some(is_static),
-                        )?;
-                        let deck_id = deck["id"].as_str().unwrap_or("").to_string();
-                        let (prog, changed, new_owner) = guard.refresh();
-                        let out = crate::emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
-                        (deck_id, out)
-                    };
-                    crate::finish_reconcile(&app, out);
+                        )
+                    })?;
                     Ok((deck_id, warning))
                 })();
                 let _ = fs::remove_dir_all(&out_dir);
@@ -595,6 +510,21 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn a_process_past_its_limit_is_killed_and_a_quick_one_keeps_its_output() {
+        let limit = Duration::from_millis(500);
+        let slow = output_within(Command::new("ping").args(["-n", "30", "127.0.0.1"]), limit);
+        assert!(slow.expect("ping starts").is_none());
+        let quick = output_within(
+            Command::new("cmd").args(["/C", "echo done"]),
+            Duration::from_secs(20),
+        );
+        let quick = quick.expect("cmd starts").expect("in time");
+        assert!(quick.status.success());
+        assert_eq!(String::from_utf8_lossy(&quick.stdout).trim(), "done");
+    }
+
     use super::*;
 
     #[test]
