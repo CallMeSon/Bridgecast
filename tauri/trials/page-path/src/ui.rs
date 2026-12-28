@@ -454,8 +454,8 @@ pub fn screen_pixel(x: i32, y: i32) -> [u8; 3] {
     [c as u8, (c >> 8) as u8, (c >> 16) as u8]
 }
 
-/// Every visible window of this program and its browser: a picker or a "sharing" bar is one.
-pub fn our_windows() -> Vec<Value> {
+/// Every visible window of these processes: its process, handle, title, class and place.
+fn windows_of(pids: &[u32]) -> Vec<(u32, isize, String, String, RECT)> {
     unsafe extern "system" fn each(hwnd: HWND, list: LPARAM) -> BOOL {
         // SAFETY: `list` is the vector below, alive for the whole enumeration.
         unsafe { (*(list.0 as *mut Vec<HWND>)).push(hwnd) };
@@ -464,7 +464,6 @@ pub fn our_windows() -> Vec<Value> {
     let mut all: Vec<HWND> = Vec::new();
     // SAFETY: The callback only runs inside this call.
     let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut all as isize)) };
-    let ours = tree(&processes(), std::process::id());
     all.into_iter()
         .filter_map(|hwnd| {
             let (mut pid, mut r) = (0, RECT::default());
@@ -474,15 +473,32 @@ pub fn our_windows() -> Vec<Value> {
             let (n, c) = unsafe {
                 GetWindowThreadProcessId(hwnd, Some(&mut pid));
                 let _ = GetWindowRect(hwnd, &mut r);
-                if !IsWindowVisible(hwnd).as_bool() {
+                if !IsWindowVisible(hwnd).as_bool() || !pids.contains(&pid) {
                     return None;
                 }
                 (InternalGetWindowText(hwnd, &mut title), GetClassNameW(hwnd, &mut class))
             };
             let text = |b: &[u16], n: i32| String::from_utf16_lossy(&b[..n as usize]);
-            ours.contains(&pid).then(|| {
-                json!({ "title": text(&title, n), "class": text(&class, c), "place": [r.left, r.top, r.right, r.bottom] })
-            })
+            Some((pid, hwnd.0 as isize, text(&title, n), text(&class, c), r))
         })
         .collect()
+}
+
+/// Every visible window of this program and its browser: a picker or a "sharing" bar is one.
+pub fn our_windows() -> Vec<Value> {
+    windows_of(&tree(&processes(), std::process::id()))
+        .into_iter()
+        .map(|(_, _, title, class, r)| {
+            json!({ "title": title, "class": class, "place": [r.left, r.top, r.right, r.bottom] })
+        })
+        .collect()
+}
+
+/// The largest visible window of a process whose title begins like this, and its size.
+pub fn largest_window(pid: u32, title: &str) -> Option<(isize, (i32, i32))> {
+    windows_of(&[pid])
+        .into_iter()
+        .filter(|w| w.2.starts_with(title))
+        .map(|(_, hwnd, _, _, r)| (hwnd, (r.right - r.left, r.bottom - r.top)))
+        .max_by_key(|(_, (w, h))| w * h)
 }

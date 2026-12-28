@@ -40,6 +40,8 @@ struct Args {
     /// The output window on the display, which a person sees. Never on the owner's PC.
     on_screen: bool,
     page_on_screen: bool,
+    /// A running app instead of our own windows.
+    app: Option<u32>,
 }
 
 fn args() -> Args {
@@ -51,6 +53,7 @@ fn args() -> Args {
         clicks: 30,
         on_screen: false,
         page_on_screen: false,
+        app: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -72,6 +75,7 @@ fn args() -> Args {
             }
             "--seconds" => a.seconds = Duration::from_secs(v.parse().unwrap()),
             "--clicks" => a.clicks = v.parse().unwrap(),
+            "--app" => a.app = Some(v.parse().unwrap()),
             _ => panic!("unknown argument {k}"),
         }
     }
@@ -306,18 +310,7 @@ fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
     // Start-up work and the capture above are over before anything is counted.
     std::thread::sleep(Duration::from_secs(4));
 
-    let c = cost(helper.child.id(), a.seconds);
-    let parts = ["app", "app_browser", "page_helper", "dwm"];
-    let named = |v: [f64; 4]| parts.iter().zip(v).map(|(k, v)| (k.to_string(), json!(round(v)))).collect::<serde_json::Map<_, _>>();
-    out["cpu_percent"] = json!(round(c.cpu[..3].iter().sum()));
-    out["cpu_with_dwm_percent"] = json!(round(c.cpu.iter().sum()));
-    out["cpu_ticks_percent"] = json!(round(c.cpu_ticks));
-    out["cpu_whole_pc_percent"] = json!(round(c.cpu_pc));
-    out["cpu_parts"] = Value::Object(named(c.cpu));
-    out["private_mb"] = json!(round(c.private[..3].iter().sum()));
-    out["private_parts"] = Value::Object(named(c.private));
-    out["gpu_engines_app_dwm"] =
-        c.gpu.iter().map(|(e, app, dwm)| (e.clone(), json!([round(*app), round(*dwm)]))).collect::<HashMap<_, _>>().into_iter().collect::<serde_json::Map<_, _>>().into();
+    add_cost(&mut out, std::process::id(), helper.child.id(), a.seconds);
 
     // One capture at a time: two would cost a small runner the pictures they count.
     // The page itself only shows what the page and the capture lose without us.
@@ -332,34 +325,7 @@ fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
         }
     }
 
-    if a.clicks > 0 {
-        let (o, p) = (Watch::start(output), Watch::start(page));
-        wait(Duration::from_secs(5), || o.square().is_some() && p.square().is_some());
-        let (mut to_output, mut to_page) = (Vec::new(), Vec::new());
-        for i in 0..a.clicks {
-            let white = i % 2 == 0;
-            // Spread over the page's rhythm, the same in every run.
-            std::thread::sleep(Duration::from_millis(150 + (i as u64 * 37) % 100));
-            let t = Instant::now();
-            helper.click();
-            let mut at = (None, None);
-            wait(Duration::from_secs(2), || {
-                at = (o.square_since(t, white), p.square_since(t, white));
-                at.0.is_some() && at.1.is_some()
-            });
-            to_output.extend(at.0.map(|x| (x - t).as_secs_f64() * 1000.0));
-            to_page.extend(at.1.map(|x| (x - t).as_secs_f64() * 1000.0));
-        }
-        let spread = |mut v: Vec<f64>| {
-            v.sort_by(f64::total_cmp);
-            if v.is_empty() {
-                return Value::Null;
-            }
-            json!({ "median": round(v[v.len() / 2]), "p90": round(v[v.len() * 9 / 10]), "seen": v.len() })
-        };
-        out["click_to_output_ms"] = spread(to_output);
-        out["click_to_page_ms"] = spread(to_page);
-    }
+    add_clicks(&mut out, output, page, a.clicks, || helper.click());
 
     helper.show(&format!("http://127.0.0.1:{port}/text"));
     {
@@ -380,6 +346,81 @@ fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
     }
     running.stop.store(true, Ordering::SeqCst);
     out["facts"] = facts;
+    out
+}
+
+fn add_cost(out: &mut Value, app: u32, helper: u32, time: Duration) {
+    let c = cost(app, helper, time);
+    let parts = ["app", "app_browser", "page_helper", "dwm"];
+    let named = |v: [f64; 4]| parts.iter().zip(v).map(|(k, v)| (k.to_string(), json!(round(v)))).collect::<serde_json::Map<_, _>>();
+    out["cpu_percent"] = json!(round(c.cpu[..3].iter().sum()));
+    out["cpu_with_dwm_percent"] = json!(round(c.cpu.iter().sum()));
+    out["cpu_ticks_percent"] = json!(round(c.cpu_ticks));
+    out["cpu_whole_pc_percent"] = json!(round(c.cpu_pc));
+    out["cpu_parts"] = Value::Object(named(c.cpu));
+    out["private_mb"] = json!(round(c.private[..3].iter().sum()));
+    out["private_parts"] = Value::Object(named(c.private));
+    out["gpu_engines_app_dwm"] =
+        c.gpu.iter().map(|(e, app, dwm)| (e.clone(), json!([round(*app), round(*dwm)]))).collect::<HashMap<_, _>>().into_iter().collect::<serde_json::Map<_, _>>().into();
+}
+
+fn add_clicks(out: &mut Value, output: isize, page: isize, clicks: usize, mut click: impl FnMut()) {
+    if clicks == 0 {
+        return;
+    }
+    let (o, p) = (Watch::start(output), Watch::start(page));
+    wait(Duration::from_secs(5), || o.square().is_some() && p.square().is_some());
+    let (mut to_output, mut to_page) = (Vec::new(), Vec::new());
+    for i in 0..clicks {
+        let white = i % 2 == 0;
+        // Spread over the page's rhythm, the same in every run.
+        std::thread::sleep(Duration::from_millis(150 + (i as u64 * 37) % 100));
+        let t = Instant::now();
+        click();
+        let mut at = (None, None);
+        wait(Duration::from_secs(2), || {
+            at = (o.square_since(t, white), p.square_since(t, white));
+            at.0.is_some() && at.1.is_some()
+        });
+        to_output.extend(at.0.map(|x| (x - t).as_secs_f64() * 1000.0));
+        to_page.extend(at.1.map(|x| (x - t).as_secs_f64() * 1000.0));
+    }
+    let spread = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        if v.is_empty() {
+            return Value::Null;
+        }
+        json!({ "median": round(v[v.len() / 2]), "p90": round(v[v.len() * 9 / 10]), "seen": v.len() })
+    };
+    out["click_to_output_ms"] = spread(to_output);
+    out["click_to_page_ms"] = spread(to_page);
+}
+
+/// The finished app, started and driven by `measure-app.mjs`: this only looks at it. A line
+/// `click` asks the script for a click on the page.
+fn run_app(app: u32, a: &Args) -> Value {
+    let all = measure::processes();
+    let helper = measure::tree(&all, app).into_iter().find(|p| all[p].name == "web-bridge.exe");
+    let mut out = json!({});
+    let Some(helper) = helper else {
+        out["failed"] = json!("the app has no page helper");
+        return out;
+    };
+    let (Some((output, size)), Some((page, page_size))) =
+        (ui::largest_window(app, "Bridgecast HDMI"), ui::largest_window(helper, ""))
+    else {
+        out["failed"] = json!("no output window or no page window");
+        return out;
+    };
+    out["output_window"] = json!([size.0, size.1]);
+    out["page_window"] = json!([page_size.0, page_size.1]);
+    add_cost(&mut out, app, helper, a.seconds);
+    for (name, hwnd, time) in [("output", output, a.seconds), ("page_itself", page, a.seconds / 2)] {
+        let w = Watch::start(hwnd);
+        std::thread::sleep(time);
+        out[name] = w.smoothness();
+    }
+    add_clicks(&mut out, output, page, a.clicks, || println!("click"));
     out
 }
 
@@ -449,6 +490,10 @@ fn dwm_facts(a: &Args, ui: &UiThread, page: isize, facts: &mut Value) {
 
 fn main() {
     let a = args();
+    if let Some(app) = a.app {
+        println!("{}", run_app(app, &a));
+        return;
+    }
     let port = serve_pages();
     let data = std::env::temp_dir().join(format!("page-path-{}", std::process::id()));
     let ui = UiThread::start(&a.way, a.size, a.on_screen, &format!("http://127.0.0.1:{port}/out"), &data.join("app"));

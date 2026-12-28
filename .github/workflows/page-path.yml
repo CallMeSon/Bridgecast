@@ -35,12 +35,52 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: trial, path: trial, retention-days: 14 }
 
-  # One shared buffer, posted to windows with environments of their own.
-  environments:
-    needs: build
+  # The finished app before and after, as release builds with the test control API.
+  app:
     runs-on: windows-latest
-    timeout-minutes: 8
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - { name: before, ref: 711068f460f95c0b19028ebde81cb931e8575dab }
+          - { name: after, ref: CallMeSon/shared-frames }
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-app
     steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-app
+          key: page-path-app-${{ hashFiles('tauri/src-tauri/Cargo.lock') }}-${{ matrix.name }}
+      - run: npm ci
+      - run: npm ci && npm run build
+        working-directory: tauri
+      - run: cargo build --release --features e2e
+        working-directory: tauri/src-tauri
+      - run: |
+          mkdir app
+          copy target-app/release/*.exe app/
+          copy target-app/release/*.dll app/ -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with: { name: '${{ matrix.name }}', path: app, retention-days: 14 }
+
+  # Only that the script works: this PC has no graphics card, its numbers say nothing.
+  measure-app:
+    needs: [build, app]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
       - uses: actions/download-artifact@v4
-        with: { name: trial }
-      - run: ./run.ps1 -Exe ./page-path.exe -Helper ./web-bridge/web-bridge.exe -Ways shared-gl -Seconds 6 -Clicks 8
+        with: { path: programs }
+      - run: node tauri/trials/page-path/measure-app.mjs --dir programs --seconds 6 --clicks 6 --rounds 1
+      - if: always()
+        run: cat tauri/trials/page-path/results-app.jsonl

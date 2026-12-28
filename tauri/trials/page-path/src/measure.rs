@@ -95,7 +95,7 @@ pub fn tree(all: &HashMap<u32, Proc>, root: u32) -> Vec<u32> {
 }
 
 pub struct Cost {
-    /// Percent of the whole processor, and private megabytes: this program (the app's core), its
+    /// Percent of the whole processor, and private megabytes: the app's core, its
     /// browser processes, the page helper with its browser processes, and Windows' compositor.
     pub cpu: [f64; 4],
     /// The first three together by timer tick, and every process of the PC by cycles.
@@ -107,7 +107,8 @@ pub struct Cost {
     pub gpu: Vec<(String, f64, f64)>,
 }
 
-pub fn cost(helper: u32, time: Duration) -> Cost {
+/// `root` is the app's own process, `helper` the page helper.
+pub fn cost(root: u32, helper: u32, time: Duration) -> Cost {
     let mut gpu = Gpu::new();
     let before = processes();
     let start = Instant::now();
@@ -116,12 +117,11 @@ pub fn cost(helper: u32, time: Duration) -> Cost {
     let mut gpu_sum: HashMap<(String, bool), f64> = HashMap::new();
     let mut memory = [0.0; 4];
     let mut samples = 0.0;
-    let me = std::process::id();
     let group = |all: &HashMap<u32, Proc>| {
         let page = tree(all, helper);
         let mut of: HashMap<u32, usize> = page.iter().map(|p| (*p, 2)).collect();
-        for p in tree(all, me) {
-            of.entry(p).or_insert(usize::from(p != me));
+        for p in tree(all, root) {
+            of.entry(p).or_insert(usize::from(p != root));
         }
         of.extend(all.iter().filter(|(_, x)| x.name == "dwm.exe").map(|(p, _)| (*p, 3)));
         of
