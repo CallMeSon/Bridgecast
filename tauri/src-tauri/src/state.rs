@@ -93,6 +93,9 @@ pub struct AppState {
     pub web_capture_warnings: Vec<Value>,
     /// Last broadcast `{ hdmi, omt }` active outputs pair (`web:outputs`).
     pub last_web_outputs: Option<(bool, bool)>,
+    /// Keeps the displays on while an output is on.
+    #[cfg(windows)]
+    pub keep_awake: crate::keep_awake::KeepAwake<std::os::windows::io::OwnedHandle>,
     /// Edit in PowerPoint and Revert; `None` = not started yet.
     pub editor: Option<Arc<crate::slideshow::editor::DeckEditor>>,
     /// Update state machine; `None` = this build cannot self-update (reports `unsupported`).
@@ -142,6 +145,8 @@ impl AppState {
             web_held_acks: Arc::new(crate::web::HeldAcks::new()),
             web_capture_warnings: Vec::new(),
             last_web_outputs: None,
+            #[cfg(windows)]
+            keep_awake: crate::keep_awake::KeepAwake::new(),
             editor: None,
             updater: None,
             recovery_notice: None,

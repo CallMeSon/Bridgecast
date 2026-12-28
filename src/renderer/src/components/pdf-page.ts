@@ -1,8 +1,10 @@
+import { QUICK_SLIDES } from '../../../shared/ipc'
+
 /**
  * A page not yet drawn waits this long before pdf.js starts: the PNG is already on screen, and
- * quick clicking then never starts drawings nobody will see.
+ * quick clicking then never starts drawings nobody will see. A drawing also holds up the next key.
  */
-export const VECTOR_DELAY_MS = 120
+export const VECTOR_DELAY_MS = QUICK_SLIDES ? 400 : 120
 
 /**
  * Zoom redraw waits this long after the last zoom/pan step so movement stays smooth: longer than
@@ -26,16 +28,18 @@ export interface PdfPageHooks {
 }
 
 /**
- * Decodes an image element and reports the outcome only while still active.
+ * Decodes an image element and reports the outcome only while still active; one the window already
+ * holds decoded (`layerDecoding`) is not queued again behind its neighbours.
  * Returns a cancel function for unmount or superseded loads.
  */
 export function decodeLayerImage(
-  img: { decode(): Promise<void> },
+  img: Pick<HTMLImageElement, 'decode' | 'decoding' | 'complete'>,
   onLoaded: () => void,
   onFailed: (why: unknown) => void
 ): () => void {
   let live = true
-  void img.decode().then(
+  const ready = img.decoding === 'sync' && img.complete ? Promise.resolve() : img.decode()
+  void ready.then(
     () => {
       if (live) onLoaded()
     },

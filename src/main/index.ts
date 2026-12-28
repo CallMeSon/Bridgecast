@@ -77,6 +77,7 @@ import {
 import { APP_ORIGIN, APP_SCHEME, appMime, resolveAppRequest, slideCorsOrigin } from './app-protocol'
 import { clampToDisplays, isPopoutUrl, popoutWindowOptions } from './popout-policy'
 import { loadRenderer } from './renderer-load'
+import { createKeepAwake, outputsOn } from './keep-awake'
 import { migrateLocalStorage } from './legacy-storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { HdmiOutput, screenDisplays } from './display-output'
@@ -260,6 +261,9 @@ protocol.registerSchemesAsPrivileged([
  * outputs count for the ready gate may have changed (`web:outputs`).
  */
 let outputsMaybeChanged: () => void = () => {}
+
+/** Takes or drops the hold on the displays (keep-awake.ts); set once the outputs exist. */
+let syncKeepAwake: () => void = () => {}
 
 /** Set once the web host exists: web deck pages and their popups never get app broadcasts. */
 let isWebPage: (wc: Electron.WebContents) => boolean = () => false
@@ -1727,6 +1731,7 @@ function createHdmiOutput(settings: SettingsStore, guard: DesktopGuard | null): 
       broadcast(Broadcast.hdmiStatus, s)
       guard?.setActive(s.state === 'showing')
       queueMicrotask(() => outputsMaybeChanged())
+      queueMicrotask(() => syncKeepAwake())
     },
     (d) => broadcast(Broadcast.displaysChanged, d),
     (displayId) => {
@@ -1976,6 +1981,7 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
       broadcast(id === 'omt' ? Broadcast.omtStatus : Broadcast.ndiStatus, s)
       // After the microtask: the network window is created right after the status is set.
       queueMicrotask(() => outputsMaybeChanged())
+      queueMicrotask(() => syncKeepAwake())
     },
     {
       fake: process.env['PPT_OMT_FAKE'] === '1',
@@ -2371,6 +2377,15 @@ Location: ${root}`
     Object.defineProperty(globalThis, '__pptClicker', { configurable: true, value: clicker })
   }
   const net = createNetOutput(settings, state, lib)
+  const keepAwake = createKeepAwake(powerSaveBlocker, (m) => console.warn(`[keep-awake] ${m}`))
+  syncKeepAwake = () =>
+    keepAwake(
+      outputsOn({
+        hdmi: hdmi.getStatus().state,
+        omt: net.status('omt').state,
+        ndi: net.status('ndi').state
+      })
+    )
   let operator: BrowserWindow | null = null
   const webDevUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   const isLiveWeb = (deckId: string): boolean => state.state.shown?.web?.deckId === deckId

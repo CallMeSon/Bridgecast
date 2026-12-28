@@ -144,12 +144,14 @@
   - AC-026.2 Given a deck with no saved playback value, it plays as Still images (its PNGs). [none]
   - AC-026.3 The deck row chip reads "Vector", "Still images", or for a native deck "Native · Opening…", "Native · Ready" or "Native · Fallback". [none]
   - AC-026.4 Given a vector page that cannot be drawn (a broken source.pdf), the layer shows that slide's PNG poster instead, never black; the other pages stay vector. [auto: native › "a broken source.pdf shows the slide PNG (not black)"]
-  - AC-026.5 Given a vector page is taken, the slide's PNG is on screen at once and the drawn page replaces it in the same place and size (Fit, Fill, Stretch). Drawing starts 120 ms after the take (VECTOR_DELAY_MS), so a page passed by quickly is never drawn, and has no time limit. A zoom redraw has no time limit either: the soft picture stays until the sharp one arrives or the zoom changes. [none]
+  - AC-026.5 Given a vector page is taken, the slide's PNG is on screen at once and the drawn page replaces it in the same place and size (Fit, Fill, Stretch). Drawing starts 120 ms after the take, 400 ms in the Rust app (VECTOR_DELAY_MS), so a page passed by quickly is never drawn, and has no time limit. A zoom redraw has no time limit either: the soft picture stays until the sharp one arrives or the zoom changes. [none]
   - AC-026.6 Given a drawn vector page, the next page is rendered ahead into the document cache (given up when another page is asked for), and a resize redraws after 150 ms (the drawn page is CSS-scaled meanwhile). [none]
   - AC-026.7 Given a PDF or any other non-PowerPoint deck, Native is never offered: only pptx decks can play native, and PDF is never Native. [none]
   - AC-026.8 Given a vector PDF page that cannot be drawn, the previous picture stays until the fallback PNG has decoded; if that PNG also fails, the previous picture stays and the operator is alerted. [auto: native › "broken PDF page with broken poster keeps the previous picture (no black frame)"]
   - AC-026.9 Given any still deck, each window showing Program keeps decoded ahead the slide on air, three in the direction of travel, one behind and the first slide of the next and previous deck (at most 32 megapixels, about 128 MB per window). [none]
-- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
+  - AC-026.10 Given a slide the window already holds decoded, in the Rust app Next puts it on screen without waiting for the pictures still being decoded. [auto: slide-latency › "a slide decoded ahead goes up without waiting for the decode queue"]
+  - AC-026.11 Given Next in the Rust app to a slide not decoded yet (quick clicking, or a browser that drops decoded pictures), its small picture (320 px) goes up at once and the sharp one replaces it when it has decoded; slides passed by are not read. If the sharp picture cannot be loaded the small one stays and the operator is alerted. [auto: slide-latency › "quick Next to a slide not decoded yet shows it, small first"]
+- Code: src/renderer/src/components/PdfLayer.tsx, src/renderer/src/components/StillPicture.tsx, src/renderer/src/pdf-render.ts, src/renderer/src/components/pdf-doc.ts, src/renderer/src/components/pdf-page.ts, src/renderer/src/warm.ts, src/shared/playback.ts
 - Tests:
   - src/renderer/src/warm.test.ts
   - src/shared/playback.test.ts
@@ -161,11 +163,15 @@
   - e2e/native.mjs › "a vector deck renders a <canvas> layer on the output"
   - e2e/native.mjs › "a broken source.pdf shows the slide PNG (not black)"
   - e2e/native.mjs › "broken PDF page with broken poster keeps the previous picture (no black frame)"
+  - e2e/slide-latency.mjs › "a slide decoded ahead goes up without waiting for the decode queue"
+  - e2e/slide-latency.mjs › "quick Next to a slide not decoded yet shows it, small first"
+  - e2e/slide-latency.mjs › "and the slides passed by are never read"
 - Manual: docs/test-checklist.md › "Impor"
 - Spec: docs/superpowers/specs/2026-10-27-native-slideshow-design.md
 - Changed:
   - 2026-12-23: a slow page no longer stays on its poster, and a slow zoom redraw is no longer dropped (owner feedback: soft PDF when zoomed).
   - 2026-12-23: a take shows the slide's PNG at once and the vector page replaces it; neighbour slides are decoded ahead (owner: the picture came late after Next).
+  - 2026-12-27: in the Rust app a slide decoded ahead no longer queues behind its neighbours; quick Next shows a slide not decoded yet small first and skips the ones passed by.
 
 ### F-027 PowerPoint on macOS
 

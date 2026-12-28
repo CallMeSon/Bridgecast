@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DeckMeta } from '../../shared/types'
-import { decodeWithin, warmList } from './warm'
+import { decodeWithin, picturesKept, quickWait, slideChanged, warmList } from './warm'
+
+vi.mock('../../shared/ipc', async (ipc) => ({
+  ...(await ipc<typeof import('../../shared/ipc')>()),
+  QUICK_SLIDES: true
+}))
 
 const deck = (id: string, n: number): DeckMeta =>
   ({ id, slides: Array.from({ length: n }, (_, i) => ({ file: `${i}.png` })) }) as DeckMeta
@@ -16,6 +21,25 @@ describe('warmList', () => {
   it('a deck that is gone warms nothing', () => expect(warmList(decks, 'x', 0, 1)).toEqual([]))
 })
 
+describe('quickWait', () => {
+  it('one Next reads at once; quick ones wait until they stop', () => {
+    vi.useFakeTimers()
+    slideChanged()
+    expect(quickWait()).toBe(0)
+    vi.advanceTimersByTime(120)
+    slideChanged()
+    expect(quickWait()).toBe(250)
+    vi.advanceTimersByTime(120)
+    slideChanged()
+    expect(quickWait()).toBe(250)
+    vi.advanceTimersByTime(1000)
+    expect(quickWait()).toBe(0)
+    slideChanged()
+    expect(quickWait()).toBe(0)
+    vi.useRealTimers()
+  })
+})
+
 describe('decodeWithin', () => {
   const picture = (w: number, h: number) => () => ({
     naturalWidth: w,
@@ -27,6 +51,30 @@ describe('decodeWithin', () => {
   it('a window holds at most 128 MB of decoded pictures, the most urgent first', async () => {
     const held = await decodeWithin(urls, picture(3840, 2160), () => true)
     expect([...held!.keys()]).toEqual(['a', 'b', 'c'])
+  })
+  it('tells a browser that drops decoded pictures from one that is only busy', async () => {
+    const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+    const pictures = new Map(
+      urls.map((u) => [u, { naturalWidth: 1, naturalHeight: 1, decode: () => wait(0) }])
+    )
+    const round = (): Promise<unknown> =>
+      decodeWithin(
+        urls,
+        (u) => pictures.get(u)!,
+        () => true
+      )
+    await round()
+    await round()
+    expect(picturesKept()).toBe(true)
+    pictures.get('a')!.decode = () => wait(60)
+    await round()
+    expect(picturesKept()).toBe(true)
+    pictures.forEach((p) => (p.decode = () => wait(60)))
+    await round()
+    expect(picturesKept()).toBe(false)
+    pictures.forEach((p) => (p.decode = () => wait(0)))
+    await round()
+    expect(picturesKept()).toBe(true)
   })
   it('a normal deck fits whole', async () =>
     expect((await decodeWithin(urls, picture(1920, 1080), () => true))!.size).toBe(7))

@@ -21,6 +21,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { isQuietMode } from '../launch.mjs'
+import { castPage, matchPageByTitle } from './pages.mjs'
 import { samplePngBuffer } from './png.mjs'
 
 const DEFAULT_TARGET_DIR = 'C:\\Users\\PC\\.cache\\bridgecast-target'
@@ -61,16 +62,6 @@ async function attachFocusEmulation(page) {
   } catch {
     // Page closed before CDP attached or does not support focus emulation.
   }
-}
-
-function matchPageByTitle(pages, title) {
-  if (title === 'Bridgecast HDMI') {
-    return pages.find((p) => p.url().includes('#/output') && !p.url().includes('role=omt')) ?? null
-  }
-  if (title === 'Bridgecast OMT') {
-    return pages.find((p) => p.url().includes('role=omt')) ?? null
-  }
-  return null
 }
 
 export async function launchTauriDriver(options = {}) {
@@ -518,18 +509,7 @@ export async function launchTauriDriver(options = {}) {
     async castWindow(title) {
       const page = await findPage(title)
       if (!page) throw new Error(`no window "${title}" to record`)
-      const cdp = await page.context().newCDPSession(page)
-      const frames = []
-      cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
-        frames.push(Buffer.from(data, 'base64'))
-        cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
-      })
-      await cdp.send('Page.startScreencast', { format: 'png' })
-      return async () => {
-        await cdp.send('Page.stopScreencast')
-        await cdp.detach()
-        return frames
-      }
+      return castPage(page)
     },
 
     async sampleWindowPixels(title, points, refW, refH, opts = {}) {

@@ -466,6 +466,13 @@ export type InvokeChannel = keyof InvokeMap
 export const SLIDE_IN_PARTS: boolean = false
 
 /**
+ * Quick Next on heavy slides: a slide decoded ahead goes up without asking for its decode again, one
+ * that is not shows its small version first, and slides passed by are neither read nor drawn. Only the
+ * Rust build says true (ipc-tauri.ts).
+ */
+export const QUICK_SLIDES: boolean = false
+
+/**
  * `slide://<deckId>/<file>`, e.g. `slide://<uuid>/003.png`. Built from the
  * slide's file (SlideMeta.file / ShownSlide.file), never its index: the same
  * URL is always the same image, so a reorder can never show a stale image.

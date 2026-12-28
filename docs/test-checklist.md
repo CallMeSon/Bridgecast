@@ -36,6 +36,7 @@ Catat hasil tiap butir: **OK**, atau tulis apa yang terjadi.
 - [ ] Cabut kabel HDMI saat live. Layar operator tidak tertutup; status menjadi "HDMI hidden".
 - [ ] Colok lagi. Output kembali fullscreen di layar yang sama dengan slide yang sedang live.
 - [ ] Biarkan output tampil 30 menit sambil sesekali Next. Tidak ada kedip, hitam mendadak, atau jendela yang pindah.
+- [ ] Layar tidak mati selama output menyala (issue #223, ulangi di kedua aplikasi: Electron dan Tauri): di Windows Settings > System > Power, setel "Turn my screen off after" ke 1 minute, lalu nyalakan HDMI. Jangan sentuh mouse atau keyboard selama 5 menit pada setiap keadaan: STANDBY dengan KV, slide diam, dan setelah Off air. Layar kedua tetap menyala. Matikan HDMI (OMT dan NDI juga mati) dan jangan sentuh apa pun: layar mati seperti biasa setelah sekitar 1 menit. Kembalikan setelan setelahnya.
 
 ## Zoom (HDMI dan monitor)
 
