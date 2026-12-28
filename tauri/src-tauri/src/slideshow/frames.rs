@@ -40,7 +40,9 @@ pub trait Windows: Send + Sync {
 }
 
 struct Sent {
+    /// What the layer answers.
     number: u32,
+    picture: u32,
     place: usize,
     at: Instant,
 }
@@ -49,7 +51,7 @@ struct Sent {
 struct Viewer {
     label: String,
     stream: String,
-    /// The layer writes a picture's number here once it no longer reads it.
+    /// The layer writes a message's number here once it no longer reads the picture.
     answer: Arc<dyn Memory>,
     sent: Option<Sent>,
 }
@@ -71,6 +73,8 @@ impl Viewer {
 
 struct Pictures {
     memory: Arc<dyn Memory>,
+    /// The memory and a message about it reach a page in any order, so both name it.
+    memory_id: u32,
     size: (usize, usize),
     newest: usize,
     number: u32,
@@ -78,7 +82,8 @@ struct Pictures {
 
 impl Pictures {
     fn share(&self, to: &Viewer) {
-        let about = json!({ "stream": to.stream, "width": self.size.0, "height": self.size.1 });
+        let (width, height) = self.size;
+        let about = json!({ "stream": to.stream, "memory": self.memory_id, "width": width, "height": height });
         Arc::clone(&self.memory).share(&to.label, false, about);
     }
 }
@@ -115,22 +120,27 @@ impl Default for Deck {
 impl Deck {
     /// Gives the newest picture to every viewer that is done with its last one. True when one is
     /// still to get it soon.
-    fn deliver(&mut self, windows: &dyn Windows) -> bool {
+    fn deliver(&mut self, windows: &dyn Windows, numbers: &AtomicU32) -> bool {
         let Some(p) = &self.pictures else {
             return false;
         };
         let mut behind = false;
         for v in &mut self.viewers {
-            if v.sent.as_ref().is_some_and(|s| s.number == p.number) {
+            if v.sent.as_ref().is_some_and(|s| s.picture == p.number) {
                 continue;
             }
             if v.open_picture().is_some() {
                 behind |= v.in_time().is_some();
                 continue;
             }
-            windows.tell(&v.label, format!("{} {} {}", v.stream, p.newest, p.number));
+            let number = next(numbers);
+            windows.tell(
+                &v.label,
+                format!("{} {} {} {number}", v.stream, p.memory_id, p.newest),
+            );
             v.sent = Some(Sent {
-                number: p.number,
+                number,
+                picture: p.number,
                 place: p.newest,
                 at: Instant::now(),
             });
@@ -146,11 +156,15 @@ impl Deck {
     }
 }
 
+/// Pictures, memories and messages of all decks count together: no answer fits a wrong one.
+fn next(numbers: &AtomicU32) -> u32 {
+    numbers.fetch_add(1, Ordering::SeqCst) + 1
+}
+
 pub struct FrameHub {
     windows: Box<dyn Windows>,
     decks: Mutex<HashMap<String, Deck>>,
-    /// The number of the last picture of any deck, so that no answer fits a wrong one.
-    number: AtomicU32,
+    numbers: AtomicU32,
 }
 
 impl FrameHub {
@@ -158,7 +172,7 @@ impl FrameHub {
         Arc::new(Self {
             windows,
             decks: Mutex::default(),
-            number: AtomicU32::new(0),
+            numbers: AtomicU32::new(0),
         })
     }
 
@@ -169,10 +183,16 @@ impl FrameHub {
     /// A layer shows this deck from now on, or starts again: it gets the newest picture at once, or
     /// the first one when it comes.
     pub fn open(&self, deck_id: &str, label: &str, stream: &str) -> Result<(), String> {
+        if let Some(deck) = self.decks().get_mut(deck_id)
+            && let Some(v) = deck.viewers.iter_mut().find(|v| v.label == label && v.stream == stream)
+        {
+            v.sent = None;
+            deck.deliver(&*self.windows, &self.numbers);
+            return Ok(());
+        }
         let answer = self.windows.memory(size_of::<u32>())?;
         let mut decks = self.decks();
         let deck = decks.entry(deck_id.to_string()).or_default();
-        deck.viewers.retain(|v| v.label != label || v.stream != stream);
         let viewer = Viewer {
             label: label.to_string(),
             stream: stream.to_string(),
@@ -184,7 +204,7 @@ impl FrameHub {
             p.share(&viewer);
         }
         deck.viewers.push(viewer);
-        deck.deliver(&*self.windows);
+        deck.deliver(&*self.windows, &self.numbers);
         Ok(())
     }
 
@@ -298,12 +318,12 @@ impl FrameHub {
         let bytes = size.0 * size.1 * 4;
         let current = self.decks().get(deck_id).and_then(|d| {
             let p = d.pictures.as_ref().filter(|p| p.size == size)?;
-            Some((Arc::clone(&p.memory), d.free_place()?))
+            Some((Arc::clone(&p.memory), p.memory_id, d.free_place()?))
         });
         let new_memory = current.is_none();
-        let (memory, place) = match current {
+        let (memory, memory_id, place) = match current {
             Some(c) => c,
-            None => (self.windows.memory(bytes * PLACES)?, 0),
+            None => (self.windows.memory(bytes * PLACES)?, next(&self.numbers), 0),
         };
         // SAFETY: The memory has `PLACES` places of `bytes`.
         copy(unsafe { memory.at().add(place * bytes) });
@@ -315,9 +335,10 @@ impl FrameHub {
         let deck = decks.entry(deck_id.to_string()).or_default();
         let pictures = Pictures {
             memory,
+            memory_id,
             size,
             newest: place,
-            number: self.number.fetch_add(1, Ordering::SeqCst) + 1,
+            number: next(&self.numbers),
         };
         if new_memory {
             for v in &mut deck.viewers {
@@ -326,7 +347,7 @@ impl FrameHub {
             }
         }
         deck.pictures = Some(pictures);
-        deck.deliver(&*self.windows);
+        deck.deliver(&*self.windows, &self.numbers);
         Ok(())
     }
 
@@ -359,7 +380,7 @@ impl FrameHub {
             let (behind, room) = self
                 .decks()
                 .get_mut(deck_id)
-                .map_or((false, true), |d| (d.deliver(&*self.windows), d.free_place().is_some()));
+                .map_or((false, true), |d| (d.deliver(&*self.windows, &self.numbers), d.free_place().is_some()));
             if !room {
                 thread::sleep(Duration::from_millis(2));
                 continue;
@@ -427,7 +448,7 @@ mod tests {
             let part: Vec<&str> = message.split(' ').collect();
             let mut pages = self.0.lock().unwrap();
             let told = &mut pages.get_mut(part[0]).unwrap().told;
-            told.push((part[1].parse().unwrap(), part[2].parse().unwrap()));
+            told.push((part[2].parse().unwrap(), part[3].parse().unwrap()));
         }
     }
 
@@ -506,7 +527,7 @@ mod tests {
         grey(&hub, SMALL, 4);
         assert_eq!(pages.waiting("a"), 1, "nothing more before it answers");
         pages.draw("a");
-        hub.decks().get_mut("deck").unwrap().deliver(&*hub.windows);
+        hub.decks().get_mut("deck").unwrap().deliver(&*hub.windows, &hub.numbers);
         assert_eq!(pages.draw("a"), Some((4, SMALL)));
     }
 

@@ -9,7 +9,7 @@ interface SharedMemoryHost {
     type: 'sharedbufferreceived',
     listener: (e: {
       getBuffer(): ArrayBuffer
-      additionalData: { stream: string; width?: number; height?: number }
+      additionalData: { stream: string; memory?: number; width: number; height: number }
     }) => void,
     options: { signal: AbortSignal }
   ): void
@@ -24,8 +24,8 @@ interface SharedMemoryHost {
 /**
  * Tauri 2 / WebView2 replacement for Electron's desktopCapturer StreamLayer, for a web deck's page
  * and a native PowerPoint show alike. The app captures their window into memory that this page
- * reads (`slideshow/frames.rs`): a message names each new picture, the canvas draws it, and its
- * number in the answer tells the app that the place is free again. Without a page helper (the
+ * reads (`slideshow/frames.rs`): a message names each new picture, the canvas draws it, and the
+ * message's number in the answer tells the app that the place is free again. Without a page helper (the
  * in-memory one under test) the page is embedded in an <iframe> instead.
  *
  * As in Electron's StreamLayer, the layer goes on screen with its first picture, and under Freeze
@@ -79,7 +79,9 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     let retry: ReturnType<typeof setTimeout>
     let paint: Paint | null = null
     let answer: Int32Array<ArrayBuffer> | null = null
-    let pictures: { memory: ArrayBuffer; width: number; height: number } | null = null
+    let pictures: { id: number; memory: ArrayBuffer; width: number; height: number } | null = null
+    /** A message that came before the memory it is about. */
+    let early: string | null = null
 
     const close = (): void => void invoke('stream_close', { stream })
     open.current = () => {
@@ -98,30 +100,32 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
     host.addEventListener(
       'sharedbufferreceived',
       (e) => {
-        const { stream: to, width, height } = e.additionalData
+        const { stream: to, memory: id, width, height } = e.additionalData
         if (to !== stream) return
         const memory = e.getBuffer()
-        const old = width ? pictures?.memory : answer?.buffer
-        if (width && height) pictures = { memory, width, height }
-        else answer = new Int32Array(memory)
-        if (old) host.releaseBuffer(old)
+        if (id === undefined) answer = new Int32Array(memory)
+        else {
+          if (pictures) host.releaseBuffer(pictures.memory)
+          pictures = { id, memory, width, height }
+        }
+        if (early) show(early)
       },
       { signal }
     )
-    host.addEventListener(
-      'message',
-      (e) => {
-        const [to, place, number] = e.data.split(' ')
-        if (to !== stream || !pictures || !answer) return
-        const { memory, width, height } = pictures
-        const size = width * height * 4
-        const bgra = new Uint8Array(memory, Number(place) * size, size)
-        const held = latest.current.paused
-        if (held || (paint ??= painter(el))(bgra, width, height)) onPicture()
-        answer[0] = Number(number)
-      },
-      { signal }
-    )
+    const show = (message: string): void => {
+      const [to, id, place, number] = message.split(' ')
+      if (to !== stream) return
+      early = message
+      if (!answer || pictures?.id !== Number(id)) return
+      early = null
+      const { memory, width, height } = pictures
+      const size = width * height * 4
+      const bgra = new Uint8Array(memory, Number(place) * size, size)
+      const held = latest.current.paused
+      if (held || (paint ??= painter(el))(bgra, width, height)) onPicture()
+      answer[0] = Number(number)
+    }
+    host.addEventListener('message', (e) => show(e.data), { signal })
     // A reset graphics driver takes the picture away; the browser says when it can draw again.
     el.addEventListener(
       'webglcontextlost',
