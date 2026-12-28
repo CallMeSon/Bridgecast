@@ -42,7 +42,11 @@ const file = (...parts) => {
   return found
 }
 const watcher = file('trial', 'page-path.exe')
-file('trial', 'web-bridge', 'web-bridge.exe')
+// The page helper lies beside the app, where the installer puts it.
+for (const version of ['before', 'after']) {
+  const beside = path.join(path.dirname(file(version, 'bridgecast-tauri.exe')), 'web-bridge')
+  fs.cpSync(file('trial', 'web-bridge'), beside, { recursive: true })
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const until = async (what, ask, ms = 60_000) => {
@@ -66,8 +70,6 @@ async function measure(version, width, height) {
     quiet: true,
     env: {
       BRIDGECAST_TAURI_BIN: file(version, 'bridgecast-tauri.exe'),
-      // `web-bridge/web-bridge.exe` is looked for below this folder.
-      BRIDGECAST_NATIVE_ROOT: path.join(dir, 'trial'),
       PPT_SHARE_USER_DATA: path.join(tmp, 'data'),
       PPT_OUTPUT_DUMP: path.join(tmp, 'dump'),
       PPT_WEB_REAL: '1',
