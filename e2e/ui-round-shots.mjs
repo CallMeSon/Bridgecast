@@ -205,8 +205,10 @@ try {
     await both('new-error')
     await shut()
 
-    await size(720, 800)
+    // Open first: 720 px is under the console's own minimum, where the header covers New.
+    await size(1024, 800)
     await open()
+    await size(720, 800)
     await win.setInputFiles('[data-testid=new-event-files]', many.slice(0, 4))
     await sleep(500)
     note(await inView(), 'Create event stays in view in one column')
