@@ -161,6 +161,49 @@ play position. A sound up to 12 MB of samples stays in memory whole. A longer on
 its first 10 seconds, so a loop or restart goes on without a gap. Jumping back further decodes again
 from the start, so positions stay exact to the sample.
 
+## The helper program
+
+`ppt-player-host` (`src/bin/ppt-player-host/`) runs the player in its own windowless process so a
+crash, stack overflow or memory spike in a deck never ends Bridgecast during a show. It speaks the
+same UTF-8 JSON-lines protocol on stdin and stdout as `native/ppt-bridge` (`open`, `next`, `prev`,
+`goto`, `close`, `ping`; layout and volume commands succeed as no-ops; `edit` replies `unknown`).
+Stderr carries diagnostics only.
+
+Each open deck runs on its own thread with its own `Player`. The stdin reader thread answers `ping`
+directly unless any deck thread has been stuck in an operation for more than 5 seconds. A panic in
+one deck is caught, reported as an `error` event for that deck, and leaves its last picture readable
+while other open decks keep playing. Next on the last click of the last visible slide and Prev on
+the first slide at step 0 change nothing and keep the current picture. A still slide draws nothing
+and sends nothing; moving slides (transitions, animations, videos, 3D models) draw up to 60 pictures
+per second. Closing stdin ends all open decks, deletes their shared memory files and sockets, and
+exits within 2 seconds.
+
+### Shared memory for pictures
+
+Each open deck owns one `memmap2` temporary file — in `/dev/shm` on Linux, in the user temp folder
+with `FILE_ATTRIBUTE_TEMPORARY` on Windows, owner-only (`0600`) on Unix, and deleted on `close` and
+exit. `open` returns its path as `pictures` and writes the first picture before answering.
+
+- **Header (64 bytes, little-endian `u32`):** `[0]` version (`1`), `[1]` width, `[2]` height,
+  `[3]` places (`3`), `[4]` number of the newest picture, `[5]` place of the newest picture (`0..3`),
+  remaining bytes zero.
+- **Places:** 3 contiguous buffers of `width * height * 4` bytes immediately after the header,
+  straight BGRA8, no row gaps, top row first.
+- **Reader rule:** the helper always writes a place that is not the newest, stores `place` with
+  release order and `number` with sequentially consistent (at least release) order, and then emits a
+  `picture` event (`deckId`, `number`). A reader loads `number` (`Acquire`), then `place`
+  (`Acquire`), copies that place, fences, loads `number` again (`Acquire`), and throws the copy away
+  if `number` moved on by 2 or more (`n2.wrapping_sub(n1) >= 2`). Because there are 3 places, the
+  helper cannot overwrite a place while `number` is still within 1 of what the reader saw first.
+
+### Sound pipe
+
+Each open deck serves raw interleaved little-endian float32 PCM at 48 kHz, 2 channels, over a
+Windows named pipe (`\\.\pipe\bridgecast-ppt-audio-<pid>-<n>`) or a Unix domain socket on Linux and
+macOS (`audio: "pipe"`, `audioPipe` in the `open` reply). Samples stay within 100 ms ahead of the
+picture so a press or pause is heard at once, silence is written while nothing plays, and excess
+chunks are dropped when nobody is connected or the reader falls behind so pictures never slow down.
+
 ## How Bridgecast plays PowerPoint today vs the new player
 
 Today Bridgecast drives an external presentation application in a real window and captures that

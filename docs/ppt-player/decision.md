@@ -57,4 +57,5 @@ PowerPoint's press count (`slide 1, slide 2, step on slide 2, slide 3, end`).
 | 1-3 | Evaluation, 60 fps, video and 3D model | Done |
 | 4 | Side by side with PowerPoint, with captures the owner agrees to | Needs a time from the owner |
 | 5 | Transitions, slide timing, long sound | Done |
-| 6 | Bridgecast integration (`SlideShowEngine`, pictures and sound, report before the show) | Open |
+| 6a | Headless helper program (`ppt-player-host`: `ppt-bridge` protocol, BGRA shared memory, PCM audio pipe) | Done |
+| 6b | Bridgecast integration (`SlideShowEngine`, pictures and sound, report before the show) | Open |
