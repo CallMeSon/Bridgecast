@@ -429,7 +429,7 @@ pub(crate) mod test_window {
     }
 
     /// Sleeps like a window's thread: a capture that starts on another thread waits for it.
-    fn rest(time: Duration) {
+    pub fn rest(time: Duration) {
         let begin = Instant::now();
         loop {
             let mut msg = MSG::default();
@@ -627,13 +627,29 @@ pub(crate) mod test_window {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::test_window::{HEIGHT, TestWindow, WIDTH};
+    use super::test_window::{HEIGHT, TestWindow, WIDTH, rest};
     use super::win::WgcSession;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     fn centre(w: usize, h: usize, bgra: &[u8]) -> u8 {
         bgra[(h / 2 * w + w / 2) * 4]
+    }
+
+    /// A refused window is tried again, as every caller in the app does: the taskbar can take a
+    /// moment to know the window that `allow_capture` gives it.
+    fn start(name: &str, hwnd: isize) -> WgcSession {
+        let begin = Instant::now();
+        loop {
+            match WgcSession::start(hwnd) {
+                Ok(session) => return session,
+                Err(e) => assert!(
+                    begin.elapsed() < Duration::from_secs(5),
+                    "{name}: the capture does not start: {e}"
+                ),
+            }
+            rest(Duration::from_millis(100));
+        }
     }
 
     /// The windows we capture, off every display and without focus. Windows builds 20348 and
@@ -646,8 +662,7 @@ mod tests {
             ("web page", TestWindow::web_page()),
             ("PowerPoint mirror", TestWindow::powerpoint_mirror()),
         ] {
-            let mut session = WgcSession::start(window.hwnd)
-                .unwrap_or_else(|e| panic!("{name}: the capture does not start: {e}"));
+            let mut session = start(name, window.hwnd);
             let begin = Instant::now();
             let mut seen = None;
             while begin.elapsed() < Duration::from_secs(5) && seen != white {
@@ -669,7 +684,7 @@ mod tests {
         let seen = Arc::new(Mutex::new(None));
         let sink = Arc::clone(&seen);
         std::thread::spawn(move || {
-            let mut session = WgcSession::start(hwnd).unwrap();
+            let mut session = start("network output", hwnd);
             // Ends with the test, which holds the other one.
             while Arc::strong_count(&sink) > 1 {
                 if let Some((w, h, bgra, _)) =
