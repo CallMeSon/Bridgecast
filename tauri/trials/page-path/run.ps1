@@ -8,12 +8,14 @@ param(
   [int]$Seconds = 20,
   [int]$Clicks = 30,
   [string]$Out = 'results.jsonl',
-  [switch]$OnScreen
+  [switch]$OnScreen,
+  [switch]$PageOnScreen
 )
 $ErrorActionPreference = 'Continue'
 foreach ($way in $Ways) {
   $list = @('--helper', $Helper, '--way', $way, '--size', $Size, '--seconds', $Seconds, '--clicks', $Clicks)
   if ($OnScreen) { $list += '--on-screen' }
+  if ($PageOnScreen) { $list += '--page-on-screen' }
   # A run that stops answering must not hold up the others.
   $run = Start-Process $Exe $list -NoNewWindow -PassThru -RedirectStandardOutput run.out -RedirectStandardError run.err
   $null = $run.Handle

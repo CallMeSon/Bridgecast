@@ -3,7 +3,7 @@
 //! window, all off every display and without focus. The result is one line of JSON.
 //!
 //! page-path --helper <web-bridge.exe> --way mjpeg|shared-2d|shared-gl|dwm|track
-//!           [--size 1920x1080] [--seconds 20] [--clicks 30] [--on-screen]
+//!           [--size 1920x1080] [--seconds 20] [--clicks 30] [--on-screen] [--page-on-screen]
 
 #[allow(dead_code)]
 #[path = "../../../src-tauri/src/capture.rs"]
@@ -37,7 +37,9 @@ struct Args {
     size: (i32, i32),
     seconds: Duration,
     clicks: usize,
+    /// The output window on the display, which a person sees. Never on the owner's PC.
     on_screen: bool,
+    page_on_screen: bool,
 }
 
 fn args() -> Args {
@@ -48,11 +50,16 @@ fn args() -> Args {
         seconds: Duration::from_secs(20),
         clicks: 30,
         on_screen: false,
+        page_on_screen: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         if k == "--on-screen" {
             a.on_screen = true;
+            continue;
+        }
+        if k == "--page-on-screen" {
+            a.page_on_screen = true;
             continue;
         }
         let v = it.next().unwrap_or_else(|| panic!("{k} needs a value"));
@@ -196,6 +203,28 @@ struct Running {
     stop: Arc<AtomicBool>,
 }
 
+/// Takes the page's pictures as they are and hands each to the window thread.
+fn capture_raw(page: isize, post: ui::Poster, stop: Arc<AtomicBool>) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut capture = match WgcSession::start(page) {
+            Ok(c) => c,
+            Err(e) => return drop(tx.send(Err(e))),
+        };
+        let _ = tx.send(Ok(()));
+        let mut last = Instant::now() - GAP;
+        while !stop.load(Ordering::SeqCst) {
+            // Before the picture is taken, so the one taken is the newest.
+            std::thread::sleep(GAP.saturating_sub(last.elapsed()));
+            if let Ok(Some((w, h, bgra, _))) = capture.next_frame(Duration::from_millis(100)) {
+                last = Instant::now();
+                post.send(Ui::Frame(w, h, bgra));
+            }
+        }
+    });
+    rx.recv().map_err(|e| e.to_string())?
+}
+
 fn start_way(a: &Args, ui: &UiThread, page: isize, facts: &mut Value) -> Result<Running, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let mut hub = None;
@@ -216,31 +245,7 @@ fn start_way(a: &Args, ui: &UiThread, page: isize, facts: &mut Value) -> Result<
             for v in 0..2 {
                 ui.eval(v, &format!("shared('{}')", &a.way[7..]));
             }
-            let (post, stop) = (ui.poster(), Arc::clone(&stop));
-            let mut capture_error = Some(String::new());
-            let (tx, rx) = mpsc::channel();
-            std::thread::spawn(move || {
-                let mut capture = match WgcSession::start(page) {
-                    Ok(c) => c,
-                    Err(e) => return drop(tx.send(Some(e))),
-                };
-                let _ = tx.send(None);
-                let mut last = Instant::now() - GAP;
-                while !stop.load(Ordering::SeqCst) {
-                    // Before the picture is taken, so the one taken is the newest.
-                    std::thread::sleep(GAP.saturating_sub(last.elapsed()));
-                    if let Ok(Some((w, h, bgra, _))) = capture.next_frame(Duration::from_millis(100)) {
-                        last = Instant::now();
-                        post.send(Ui::Frame(w, h, bgra));
-                    }
-                }
-            });
-            if let Ok(e) = rx.recv() {
-                capture_error = e;
-            }
-            if let Some(e) = capture_error {
-                return Err(e);
-            }
+            capture_raw(page, ui.poster(), Arc::clone(&stop))?;
         }
         "dwm" => {
             for v in 0..2 {
@@ -269,7 +274,7 @@ fn start_way(a: &Args, ui: &UiThread, page: isize, facts: &mut Value) -> Result<
 fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
     let mut out = json!({ "way": a.way, "size": format!("{}x{}", a.size.0, a.size.1) });
     let mut facts = json!({});
-    let (x, y) = ui::left_of_all_displays(a.size.0);
+    let (x, y) = if a.page_on_screen { (0, 0) } else { ui::left_of_all_displays(a.size.0) };
     let opened = helper.call(
         "open",
         json!({ "url": format!("http://127.0.0.1:{port}/anim"), "width": a.size.0, "height": a.size.1,
@@ -315,10 +320,16 @@ fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
         c.gpu.iter().map(|(e, app, dwm)| (e.clone(), json!([round(*app), round(*dwm)]))).collect::<HashMap<_, _>>().into_iter().collect::<serde_json::Map<_, _>>().into();
 
     // One capture at a time: two would cost a small runner the pictures they count.
-    for (name, hwnd) in [("output", output), ("page_itself", page)] {
+    // The page itself only shows what the page and the capture lose without us.
+    for (name, hwnd, time) in [("output", output, a.seconds), ("page_itself", page, a.seconds / 2)] {
         let w = Watch::start(hwnd);
-        std::thread::sleep(a.seconds);
+        let _ = ui.ask(Ui::Counts);
+        std::thread::sleep(time);
         out[name] = w.smoothness();
+        if name == "output" && a.way.starts_with("shared") {
+            let counts = ui.ask(Ui::Counts).unwrap_or_default();
+            out["captured_replaced_drawn"] = serde_json::from_str(&counts).unwrap_or_default();
+        }
     }
 
     if a.clicks > 0 {
@@ -363,9 +374,40 @@ fn run(a: &Args, ui: &UiThread, helper: &mut Helper, port: u16) -> Value {
     if a.way == "dwm" {
         dwm_facts(a, ui, page, &mut facts);
     }
+    if a.way.starts_with("shared") {
+        running.stop.store(true, Ordering::SeqCst);
+        shared_facts(ui, helper, page, &mut facts);
+    }
     running.stop.store(true, Ordering::SeqCst);
     out["facts"] = facts;
     out
+}
+
+/// Our own layer over the picture, round corners, and a page that changes its size.
+fn shared_facts(ui: &UiThread, helper: &mut Helper, page: isize, facts: &mut Value) {
+    let look = || {
+        let w = Watch::start(ui.windows[0]);
+        std::thread::sleep(Duration::from_millis(1200));
+        w.last().map(|p| json!({ "middle": p.at(960, 540), "corner": p.at(2, 2) }))
+    };
+    ui.eval(0, "cover(true)");
+    facts["with_our_layer_on"] = json!(look());
+    ui.eval(0, "cover(false)");
+    ui.eval(0, "document.querySelector('canvas').style.borderRadius = '60px'");
+    facts["with_round_corners"] = json!(look());
+    ui.eval(0, "document.querySelector('canvas').style.borderRadius = ''");
+    helper.call("resize", json!({ "width": 1280, "height": 720 }));
+    std::thread::sleep(Duration::from_millis(500));
+    // A new capture session: today's keeps the old size (issue 225, fixed elsewhere).
+    let stop = Arc::new(AtomicBool::new(false));
+    if let Err(e) = capture_raw(page, ui.poster(), Arc::clone(&stop)) {
+        facts["size_change"] = json!(e);
+        return;
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let size = "(c => c.width + 'x' + c.height)(document.querySelector('canvas'))";
+    facts["size_change"] = json!([ui.eval_for(0, size, Duration::from_secs(5)), look()]);
+    stop.store(true, Ordering::SeqCst);
 }
 
 /// Whether the live mirror can live with our own layers (Black, KV, stills, dialogs, corners).

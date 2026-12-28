@@ -43,6 +43,9 @@ pub enum Ui {
     /// The live mirror of a window over all of view n, at this opacity.
     Thumbnail(usize, isize, u8, Reply),
     MirrorBelow(isize, Reply),
+    /// Pictures captured, replaced by a newer one before a place was free, and drawn (per window)
+    /// since the last question.
+    Counts(Reply),
     Quit,
 }
 
@@ -147,6 +150,7 @@ struct Views {
     view: Vec<View>,
     shared: Option<Shared>,
     waiting: Option<(usize, usize, Vec<u8>)>,
+    counts: [usize; 3],
 }
 
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -221,7 +225,7 @@ impl Views {
                 View::create(&env, at, s, on_screen && i == 0, url, tx.clone())
             })
             .collect();
-        Self { env, view, shared: None, waiting: None }
+        Self { env, view, shared: None, waiting: None, counts: [0; 3] }
     }
 
     fn run(mut self, rx: &Receiver<Ui>) {
@@ -236,10 +240,13 @@ impl Views {
                 match m {
                     Ui::Eval(v, js, reply) => self.view[v].eval(&js, reply),
                     Ui::Frame(w, h, bgra) => {
+                        self.counts[0] += 1;
+                        self.counts[1] += usize::from(self.waiting.is_some());
                         self.waiting = Some((w, h, bgra));
                         self.push();
                     }
                     Ui::Drawn(slot) => {
+                        self.counts[2] += 1;
                         if let Some(s) = &mut self.shared {
                             s.busy[slot] = s.busy[slot].saturating_sub(1);
                         }
@@ -251,6 +258,10 @@ impl Views {
                     }
                     Ui::MirrorBelow(source, reply) => {
                         let _ = reply.send(self.mirror_below(source));
+                    }
+                    Ui::Counts(reply) => {
+                        let [captured, replaced, drawn] = std::mem::take(&mut self.counts);
+                        let _ = reply.send(Ok(json!([captured, replaced, drawn / 2]).to_string()));
                     }
                     Ui::Quit => {
                         for v in &self.view {
