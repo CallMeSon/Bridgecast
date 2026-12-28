@@ -43,6 +43,7 @@ fn in_window(app: &AppHandle, label: &str, call: impl FnOnce(PlatformWebview) ->
 
 impl Windows for AppWindows {
     /// Any window takes memory made by another one. The main window is always there.
+    /// Waits for the main thread, so no caller holds the state lock or is that thread.
     fn memory(&self, bytes: usize) -> Result<Arc<dyn Memory>, String> {
         let (tx, rx) = channel();
         let app = self.0.clone();

@@ -392,6 +392,8 @@ mod tests {
         ("window_setup.rs", "run_on_main_thread(", 1),
         // The crash cover, from a thread that holds no lock, with a time limit on the answer.
         ("crash/cover.rs", "run_on_main_thread(", 1),
+        // Gives shared memory back; nothing waits for an answer.
+        ("slideshow/shared_memory.rs", "run_on_main_thread(", 1),
     ];
 
     #[test]
