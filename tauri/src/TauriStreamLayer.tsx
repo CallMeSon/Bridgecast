@@ -17,9 +17,13 @@ import type { StreamLayerProps } from '../../src/renderer/src/components/StreamL
  *
  * As in Electron's StreamLayer, the layer goes on screen with its first frame, and Freeze and
  * HOLD cover the stream with a still of the last one.
+ *
+ * A web page has the Canvas's shape, except between a Canvas change and the page's first picture at
+ * the new size: `contain` keeps the last picture whole until then, not stretched.
  */
 export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
   const { source, id, poster, paused, label, onReady, onFrame, onFailed } = props
+  const shape: React.CSSProperties = source === 'tab' ? { objectFit: 'contain' } : {}
   const [url, setUrl] = useState<string | null>(null)
   const [mode, setMode] = useState<'frames' | 'page'>('page')
   const [again, setAgain] = useState(0)
@@ -193,12 +197,17 @@ export function StreamLayer(props: StreamLayerProps): React.JSX.Element {
           src={url}
           alt=""
           draggable={false}
-          style={paused && !live ? { visibility: 'hidden' } : undefined}
+          style={paused && !live ? { ...shape, visibility: 'hidden' } : shape}
           onLoad={onPicture}
           onError={fail}
         />
       )}
-      <canvas ref={canvas} className="stream-still" data-shown={still ? '' : undefined} />
+      <canvas
+        ref={canvas}
+        className="stream-still"
+        style={shape}
+        data-shown={still ? '' : undefined}
+      />
     </div>
   )
 }

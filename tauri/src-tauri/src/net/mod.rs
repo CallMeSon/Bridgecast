@@ -17,7 +17,7 @@ pub use types::{NetId, NetSettings, NetStatus};
 use controller::OmtDebug;
 use serde_json::{Value, json};
 
-fn px_json(p: Option<[[u8; 3]; 2]>) -> Value {
+fn px_json(p: Option<[[u8; 3]; 3]>) -> Value {
     p.map_or(Value::Null, |p| json!(p.map(|c| c.to_vec())))
 }
 

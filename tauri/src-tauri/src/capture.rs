@@ -14,6 +14,7 @@ pub mod win {
     };
     use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
     use windows::Graphics::DirectX::DirectXPixelFormat;
+    use windows::Graphics::SizeInt32;
     use windows::Win32::Foundation::{HMODULE, HWND, RECT};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
     use windows::Win32::Graphics::Direct3D11::{
@@ -144,12 +145,75 @@ pub mod win {
 
     pub struct WgcSession {
         device: ID3D11Device,
+        d3d_device: IDirect3DDevice,
         context: ID3D11DeviceContext,
-        pool: Direct3D11CaptureFramePool,
-        _session: GraphicsCaptureSession,
-        _item: GraphicsCaptureItem,
-        rx: mpsc::Receiver<()>,
+        hwnd: HWND,
+        item: GraphicsCaptureItem,
+        /// The size of the window that `running` captures.
+        size: SizeInt32,
+        running: Running,
         staging: Option<(u32, u32, ID3D11Texture2D)>,
+    }
+
+    /// `None` for a window that is gone or has no size.
+    fn window_size(hwnd: HWND) -> Option<SizeInt32> {
+        let mut r = RECT::default();
+        // SAFETY: Valid out pointer; a window that is gone is an error.
+        unsafe { GetWindowRect(hwnd, &mut r) }.ok()?;
+        let (width, height) = (r.right - r.left, r.bottom - r.top);
+        (width > 0 && height > 0).then_some(SizeInt32 {
+            Width: width,
+            Height: height,
+        })
+    }
+
+    /// The capture at one window size.
+    struct Running {
+        pool: Direct3D11CaptureFramePool,
+        session: GraphicsCaptureSession,
+        rx: mpsc::Receiver<()>,
+    }
+
+    impl Running {
+        /// Begins with a picture, also of a still window.
+        fn start(
+            d3d_device: &IDirect3DDevice,
+            item: &GraphicsCaptureItem,
+            size: SizeInt32,
+        ) -> Result<Self, String> {
+            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+                d3d_device,
+                DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                2,
+                size,
+            )
+            .map_err(|e| format!("CreateFreeThreaded failed: {e}"))?;
+
+            let (tx, rx) = mpsc::channel::<()>();
+            let handler = TypedEventHandler::new(move |_, _| {
+                let _ = tx.send(());
+                Ok(())
+            });
+            pool.FrameArrived(&handler)
+                .map_err(|e| format!("FrameArrived subscribe failed: {e}"))?;
+
+            let session = pool
+                .CreateCaptureSession(item)
+                .map_err(|e| format!("CreateCaptureSession failed: {e}"))?;
+            let _ = session.SetIsCursorCaptureEnabled(false);
+            let _ = session.SetIsBorderRequired(false);
+            session
+                .StartCapture()
+                .map_err(|e| format!("StartCapture failed: {e}"))?;
+            Ok(Self { pool, session, rx })
+        }
+    }
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.session.Close();
+            let _ = self.pool.Close();
+        }
     }
 
     impl WgcSession {
@@ -204,79 +268,60 @@ pub mod win {
                     })
                     .map_err(|e| format!("CreateForWindow({hwnd_raw}) failed: {e}"))?
             };
-            let mut size = item.Size().map_err(|e| format!("item.Size failed: {e}"))?;
-            if size.Width <= 0 || size.Height <= 0 {
-                // Windows build 20348 gives no size for a window that is off every display.
-                let mut r = RECT::default();
-                // SAFETY: Valid window HWND and out pointer.
-                unsafe { GetWindowRect(hwnd, &mut r) }
-                    .map_err(|e| format!("GetWindowRect failed: {e}"))?;
-                size.Width = r.right - r.left;
-                size.Height = r.bottom - r.top;
-            }
-            if size.Width <= 0 || size.Height <= 0 {
-                return Err(format!("invalid capture size {}x{}", size.Width, size.Height));
-            }
-            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-                &d3d_device,
-                DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                2,
-                size,
-            )
-            .map_err(|e| format!("CreateFreeThreaded failed: {e}"))?;
-
-            let (tx, rx) = mpsc::channel::<()>();
-            let handler = TypedEventHandler::new(move |_, _| {
-                let _ = tx.send(());
-                Ok(())
-            });
-            pool.FrameArrived(&handler)
-                .map_err(|e| format!("FrameArrived subscribe failed: {e}"))?;
-
-            let session = pool
-                .CreateCaptureSession(&item)
-                .map_err(|e| format!("CreateCaptureSession failed: {e}"))?;
-            let _ = session.SetIsCursorCaptureEnabled(false);
-            let _ = session.SetIsBorderRequired(false);
-            session
-                .StartCapture()
-                .map_err(|e| format!("StartCapture failed: {e}"))?;
+            // Not the size WGC tells: build 20348 gives none for a window off every display.
+            let size = window_size(hwnd).ok_or("the window has no size")?;
+            let running = Running::start(&d3d_device, &item, size)?;
             if refused {
                 set_taskbar_button(hwnd, false);
             }
 
             Ok(Self {
                 device,
+                d3d_device,
                 context,
-                pool,
-                _session: session,
-                _item: item,
-                rx,
+                hwnd,
+                item,
+                size,
+                running,
                 staging: None,
             })
         }
 
         /// Waits up to `timeout` for the next WGC frame and copies it into a tightly-packed BGRA Vec.
+        /// `None` also when the window changed size: the next frame is whole.
         pub fn next_frame(&mut self, timeout: Duration) -> Result<Option<(usize, usize, Vec<u8>, f64)>, String> {
             // Drain any queued notification or wait for one.
-            if self.rx.try_recv().is_err() && self.rx.recv_timeout(timeout).is_err() {
+            let Running { pool, rx, .. } = &self.running;
+            if rx.try_recv().is_err() && rx.recv_timeout(timeout).is_err() {
                 // A reset graphics driver ends the capture without another word.
                 // SAFETY: Valid D3D11 device.
                 return unsafe { self.device.GetDeviceRemovedReason() }
                     .map(|()| None)
                     .map_err(|e| format!("the graphics device is gone: {e}"));
             }
-            while self.rx.try_recv().is_ok() {}
+            while rx.try_recv().is_ok() {}
             let t0 = Instant::now();
-            let mut frame = match self.pool.TryGetNextFrame() {
+            let mut frame = match pool.TryGetNextFrame() {
                 Ok(f) => f,
                 Err(_) => return Ok(None),
             };
             // The pool gives its oldest picture first. A newer one left in it would stay there: no
             // notification comes once the window stops changing.
-            while let Ok(newer) = self.pool.TryGetNextFrame() {
+            while let Ok(newer) = pool.TryGetNextFrame() {
                 let _ = frame.Close();
                 frame = newer;
+            }
+            // The pool's textures keep their size: a smaller window leaves old pixels beside its
+            // picture and a larger one is cut (#225). The window is asked, as `ContentSize` still
+            // has the old size in the first frame after a change. The capture starts again, as
+            // the pool's `Recreate` brings no picture of a window that is still by now.
+            if let Some(size) = window_size(self.hwnd)
+                && size != self.size
+            {
+                let _ = frame.Close();
+                self.running = Running::start(&self.d3d_device, &self.item, size)?;
+                self.size = size;
+                return Ok(None);
             }
             let surface = frame
                 .Surface()
@@ -341,13 +386,6 @@ pub mod win {
         }
     }
 
-    impl Drop for WgcSession {
-        fn drop(&mut self) {
-            let _ = self._session.Close();
-            let _ = self.pool.Close();
-        }
-    }
-
     pub fn encode_bgra_jpeg(bgra: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
         let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
         for px in bgra.chunks_exact(4) {
@@ -371,17 +409,20 @@ pub(crate) mod test_window {
     use windows::Win32::Foundation::{HMODULE, HWND, RECT};
     use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
     use windows::Win32::Graphics::Direct3D11::{
-        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+        D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
         ID3D11DeviceContext, ID3D11RenderTargetView, ID3D11Texture2D,
     };
     use windows::Win32::Graphics::Dwm::{
         DWM_THUMBNAIL_PROPERTIES, DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE, DwmRegisterThumbnail,
         DwmUpdateThumbnailProperties,
     };
-    use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC};
+    use windows::Win32::Graphics::Dxgi::Common::{
+        DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC,
+    };
     use windows::Win32::Graphics::Dxgi::{
-        DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-        DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISwapChain1,
+        DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG,
+        DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
+        IDXGIFactory2, IDXGISwapChain1,
     };
     use windows::Win32::System::Com::{
         CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -389,8 +430,8 @@ pub(crate) mod test_window {
     use windows::Win32::UI::Shell::{ITaskbarList, TaskbarList};
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW,
-        SW_SHOWNOACTIVATE, ShowWindow, WINDOW_EX_STYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_POPUP,
+        SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos, ShowWindow,
+        WINDOW_EX_STYLE, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     };
     use windows::core::{Interface, w};
 
@@ -401,8 +442,10 @@ pub(crate) mod test_window {
         pub hwnd: isize,
         windows: Vec<HWND>,
         chain: IDXGISwapChain1,
+        device: ID3D11Device,
         context: ID3D11DeviceContext,
-        view: ID3D11RenderTargetView,
+        /// `None` only while the swap chain changes size.
+        view: Option<ID3D11RenderTargetView>,
     }
 
     fn popup(style: WINDOW_EX_STYLE) -> HWND {
@@ -523,21 +566,57 @@ pub(crate) mod test_window {
                 let chain = factory
                     .CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
                     .unwrap();
-                let picture: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
-                let mut view = None;
-                device
-                    .CreateRenderTargetView(&picture, None, Some(&mut view))
-                    .unwrap();
-                let window = Self {
+                let mut window = Self {
                     hwnd: hwnd.0 as isize,
                     windows: vec![hwnd],
                     chain,
+                    device,
                     context,
-                    view: view.unwrap(),
+                    view: None,
                 };
+                window.draw_on_chain();
                 window.paint(255);
                 window
             }
+        }
+
+        fn draw_on_chain(&mut self) {
+            // SAFETY: The device and the swap chain belong to this window.
+            unsafe {
+                let picture: ID3D11Texture2D = self.chain.GetBuffer(0).unwrap();
+                self.device
+                    .CreateRenderTargetView(&picture, None, Some(&mut self.view))
+                    .unwrap();
+            }
+        }
+
+        /// The window first, then its content, as the web helper does.
+        pub fn resize(&mut self, width: i32, height: i32) {
+            // A swap chain changes size only when nothing holds its pictures.
+            self.view = None;
+            // SAFETY: The window and the swap chain belong to this thread.
+            unsafe {
+                SetWindowPos(
+                    self.windows[0],
+                    None,
+                    0,
+                    0,
+                    width,
+                    height,
+                    SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+                .unwrap();
+                self.chain
+                    .ResizeBuffers(
+                        0,
+                        width as u32,
+                        height as u32,
+                        DXGI_FORMAT_UNKNOWN,
+                        DXGI_SWAP_CHAIN_FLAG(0),
+                    )
+                    .unwrap();
+            }
+            self.draw_on_chain();
         }
 
         /// Fills the window with one grey.
@@ -546,7 +625,7 @@ pub(crate) mod test_window {
             // SAFETY: The view and the swap chain belong to this window.
             unsafe {
                 self.context
-                    .ClearRenderTargetView(&self.view, &[grey, grey, grey, 1.0]);
+                    .ClearRenderTargetView(self.view.as_ref().unwrap(), &[grey, grey, grey, 1.0]);
                 self.chain.Present(0, DXGI_PRESENT(0)).unwrap();
             }
         }
@@ -674,6 +753,44 @@ mod tests {
             }
             assert_eq!(seen, white, "{name}");
         }
+    }
+
+    /// A page follows the Canvas (#225): the picture has the window's new size, without a strip of
+    /// the old one, also when the window is still by the time the capture looks at it.
+    #[test]
+    fn the_picture_follows_a_window_that_changes_size() {
+        let mut faults = Vec::new();
+        for (name, mut window) in [
+            ("network output", TestWindow::network_output()),
+            ("web page", TestWindow::web_page()),
+        ] {
+            let mut session = start(name, window.hwnd);
+            for (width, height, level) in
+                [(240, 180, 60), (400, 220, 120), (WIDTH, HEIGHT, 200), (240, 100, 30)]
+            {
+                window.resize(width, height);
+                window.paint(level);
+                rest(Duration::from_millis(100));
+                // The size, the darkest and the brightest pixel.
+                let want = (width as usize, height as usize, level, level);
+                let mut seen = Vec::new();
+                let begin = Instant::now();
+                while begin.elapsed() < Duration::from_secs(2) && seen.last() != Some(&want) {
+                    if let Some((w, h, bgra, _)) =
+                        session.next_frame(Duration::from_millis(100)).unwrap()
+                    {
+                        let grey = || bgra.chunks_exact(4).map(|p| p[0]);
+                        seen.push((w, h, grey().min().unwrap(), grey().max().unwrap()));
+                    }
+                }
+                println!("{name}: {want:?} after {:?}: {seen:?}", begin.elapsed());
+                // Only whole pictures on the way, and the right one at the end.
+                if seen.last() != Some(&want) || seen.iter().any(|(_, _, low, high)| low != high) {
+                    faults.push(format!("{name}: wanted {want:?}, got {seen:?}"));
+                }
+            }
+        }
+        assert!(faults.is_empty(), "{}", faults.join("\n"));
     }
 
     /// The network output takes a picture as often as its frame rate asks for.

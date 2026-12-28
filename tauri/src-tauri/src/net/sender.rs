@@ -359,13 +359,13 @@ pub struct FakeTargetDebug {
     pub count: u64,
     pub formats: Vec<String>,
     pub last: Option<(u32, u32, u32)>,
-    pub last_px: Option<[[u8; 3]; 2]>,
+    pub last_px: Option<[[u8; 3]; 3]>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct FakeDebug {
-    pub first_px: Option<[[u8; 3]; 2]>,
-    pub last_px: Option<[[u8; 3]; 2]>,
+    pub first_px: Option<[[u8; 3]; 3]>,
+    pub last_px: Option<[[u8; 3]; 3]>,
     pub black_after_content: u64,
     pub audio_blocks: u64,
     pub audio_peak: f32,

@@ -11,12 +11,15 @@ export function matchPageByTitle(pages, title) {
   return null
 }
 
-/** Records each composited picture of `page` as a PNG until the returned function is called. */
+/**
+ * Records each composited picture of `page` as a PNG until the returned function is called; `at` is
+ * its time, as `Date.now()` counts.
+ */
 export async function castPage(page) {
   const cdp = await page.context().newCDPSession(page)
   const frames = []
-  cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
-    frames.push(Buffer.from(data, 'base64'))
+  cdp.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
+    frames.push(Object.assign(Buffer.from(data, 'base64'), { at: metadata.timestamp * 1000 }))
     cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
   })
   await cdp.send('Page.startScreencast', { format: 'png' })

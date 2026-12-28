@@ -171,8 +171,6 @@ fn capture_loop(
         loop {
             match cmd_rx.try_recv() {
                 Ok(Cmd::Resize(w, h)) => {
-                    // A WGC frame pool keeps its size: start a new session at the new one.
-                    session = None;
                     missing_since.get_or_insert_with(Instant::now);
                     let _ = win.set_size(PhysicalSize::new(w, h));
                     let _ = win.set_position(PhysicalPosition::new(PARK, PARK));

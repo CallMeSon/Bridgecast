@@ -1,6 +1,6 @@
 # The Rust (Tauri) app on GitHub: its unit tests, the crash restart test (it kills processes, so it
 # runs only here) and the screen suites of e2e/driver/run-tauri.mjs. Fakes stand in for PowerPoint,
-# OMT, NDI, the web helper and the displays. The web deck sound job alone uses the real web helper.
+# OMT, NDI, the web helper and the displays. Only the web page job uses the real web helper.
 # ci.yml covers the Electron app.
 name: Tauri
 
@@ -118,10 +118,11 @@ jobs:
       - run: npm ci
       - run: node e2e/driver/run-tauri.mjs --no-build ${{ matrix.args }}
 
-  # What this PC plays for a web deck, measured with the real web helper and a virtual audio device.
-  sound:
+  # A web deck with the real web helper: its picture after a Canvas change, and what this PC plays
+  # for it, with a virtual audio device.
+  web-page:
     needs: build
-    name: web deck sound
+    name: real web page
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -138,6 +139,11 @@ jobs:
           path: target-e2e/debug
       - run: npm ci
       - run: npm run build:web-bridge:win
+      - name: E2E web page and Canvas
+        timeout-minutes: 5
+        env:
+          PPT_QUIET_E2E: '0'
+        run: node e2e/web-canvas.mjs --backend=tauri
       - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
       - name: E2E web deck sound
         timeout-minutes: 10

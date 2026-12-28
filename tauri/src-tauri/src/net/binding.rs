@@ -57,8 +57,8 @@ pub struct FakeStats {
     pub formats: BTreeSet<String>,
     /// Insertion order of `formats` like a JS Set.
     pub format_order: Vec<String>,
-    pub first_px: Option<[[u8; 3]; 2]>,
-    pub last_px: Option<[[u8; 3]; 2]>,
+    pub first_px: Option<[[u8; 3]; 3]>,
+    pub last_px: Option<[[u8; 3]; 3]>,
     pub black_after_content: u64,
     seen_content: bool,
     pub audio: u64,
@@ -89,8 +89,9 @@ impl FakeBinding {
     }
 }
 
-/// BGRA frame -> `[r, g, b]` at (10, 10) and at the top centre (x = w/2, y = 300/1080 of h).
-fn sample_px(f: &VideoFrame<'_>) -> Option<[[u8; 3]; 2]> {
+/// BGRA frame -> `[r, g, b]` at (10, 10), at the top centre (x = w/2, y = 300/1080 of h) and ten
+/// pixels from the right edge at that height.
+fn sample_px(f: &VideoFrame<'_>) -> Option<[[u8; 3]; 3]> {
     if f.data.len() < (f.width as usize) * (f.height as usize) * 4 {
         return None;
     }
@@ -100,7 +101,8 @@ fn sample_px(f: &VideoFrame<'_>) -> Option<[[u8; 3]; 2]> {
         Some([p[2], p[1], p[0]])
     };
     let y2 = (u64::from(f.height) * 300 / 1080) as u32;
-    Some([at(10, 10)?, at(f.width / 2, y2)?])
+    let right = f.width.saturating_sub(10);
+    Some([at(10, 10)?, at(f.width / 2, y2)?, at(right, y2)?])
 }
 
 impl SenderBinding for FakeBinding {

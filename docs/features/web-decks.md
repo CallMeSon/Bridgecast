@@ -118,6 +118,9 @@
   - e2e/web.mjs › "150% zoom while frozen: innerWidth 1280"
   - e2e/web.mjs › "switching event keeps the live web page on air"
   - e2e/web-sound.mjs › "route Local: the page on air is heard once"
+  - e2e/web-canvas.mjs › "HDMI gets the page at its new size"
+  - e2e/web-canvas.mjs › "HDMI shows only whole pictures on the way"
+  - e2e/web-canvas.mjs › "a click with Interact lands on the button"
 - Manual: docs/test-checklist.md › "Deck web (browser source)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:

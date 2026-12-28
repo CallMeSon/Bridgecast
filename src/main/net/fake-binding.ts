@@ -10,7 +10,7 @@ export class FakeSenderBinding implements SenderBinding {
   count = 0
   /** Distinct "WxH@fps" of all frames. */
   formats = new Set<string>()
-  /** Pixels [r,g,b] of the first and the last frame at the corner and the top centre (e2e checks). */
+  /** Pixels [r,g,b] of the first and the last frame at the points of `samplePx` (e2e checks). */
   firstPx: number[][] | null = null
   lastPx: number[][] | null = null
   /** Black frames that came after a non-black one (a crashed renderer must not cause any). */
@@ -80,7 +80,10 @@ export class FakeSenderBinding implements SenderBinding {
   }
 }
 
-/** BGRA frame → [r,g,b] at (10,10) and at the top centre (x = w/2, y = 300/1080 of h); null if too short. */
+/**
+ * BGRA frame → [r,g,b] at (10,10), at the top centre (x = w/2, y = 300/1080 of h) and ten pixels
+ * from the right edge at that height; null if too short.
+ */
 function samplePx(f: { width: number; height: number; data: ArrayBuffer }): number[][] | null {
   if (f.data.byteLength < f.width * f.height * 4) return null
   const b = new Uint8Array(f.data)
@@ -88,5 +91,6 @@ function samplePx(f: { width: number; height: number; data: ArrayBuffer }): numb
     const i = (y * f.width + x) * 4
     return [b[i + 2], b[i + 1], b[i]]
   }
-  return [at(10, 10), at(Math.floor(f.width / 2), Math.floor((f.height * 300) / 1080))]
+  const y2 = Math.floor((f.height * 300) / 1080)
+  return [at(10, 10), at(Math.floor(f.width / 2), y2), at(Math.max(0, f.width - 10), y2)]
 }
