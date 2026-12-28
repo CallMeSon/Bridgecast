@@ -1,0 +1,41 @@
+# THROWAWAY (branch measure/snapshot-suite): the new suite with the helper of main and with the fix.
+name: Snapshot suite
+on:
+  push:
+    branches: ['measure/snapshot-suite']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  suite:
+    name: ${{ matrix.helper }} ${{ matrix.backend }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        helper: [main, fix]
+        backend: [tauri, electron]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - if: matrix.helper == 'main'
+        run: git checkout a2f4332d -- native
+      - if: matrix.backend == 'tauri'
+        run: gh run download 52281539863 -n tauri-e2e -D target-e2e/debug
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: npm ci
+      - run: npm run build:web-bridge:win
+      - if: matrix.backend == 'electron'
+        run: npx electron-vite build
+      - env:
+          PPT_QUIET_E2E: '0'
+        run: node e2e/web-snapshot.mjs --backend=${{ matrix.backend }}
