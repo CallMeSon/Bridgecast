@@ -193,7 +193,13 @@ try {
     const s = samplePngBuffer(png, [[20, 20]], 40, 40)
     return s?.px.map((p) => p.slice(0, 3))
   }
-  check(await until(async () => is(await monitor(), BLUE)), 'then it shows the newest picture')
+  // As the capture of a real page does, which offers its newest picture again and again: one
+  // that comes while the window still owes its answers is not kept for it.
+  const offered = async () => {
+    await send(BLUE)
+    return is(await monitor(), BLUE)
+  }
+  check(await until(offered), 'then it shows the newest picture')
 
   // What a reset graphics driver does to a page.
   await inOutput((p) =>
