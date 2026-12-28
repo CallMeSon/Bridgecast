@@ -149,6 +149,25 @@ impl Model3dHost {
         self.slots.contains_key(&(slide_idx, shape_id))
     }
 
+    /// True while a 3D model on `slide_idx` is still loading, is animated, or has not rendered its
+    /// first live picture yet.
+    pub fn is_moving(&self, slide_idx: usize) -> bool {
+        if self.gpu.is_none() {
+            return false;
+        }
+        self.slots.iter().any(|(&(s, _), slot)| {
+            s == slide_idx
+                && match &slot.state {
+                    State::Loading(_) => true,
+                    State::Ready(_) => {
+                        slot.spec.anim.is_some()
+                            || slot.last_frame.as_ref().is_none_or(|f| f.3.is_none())
+                    }
+                    State::Unloaded | State::Failed => false,
+                }
+        })
+    }
+
     /// The device while it works. A lost one is dropped here, once, with everything on it.
     fn working_gpu(&mut self) -> Option<Arc<Gpu>> {
         if let Some(reason) = self.gpu.as_ref().and_then(|g| g.lost_reason()) {

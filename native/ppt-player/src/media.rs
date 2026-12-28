@@ -236,6 +236,28 @@ impl SlideMedia {
         self.active.values().filter_map(|m| m.audio.as_ref()).map(AudioStream::memory_bytes).sum()
     }
 
+    fn clip_active_at(m: &ActiveMedia, slide_t: f64) -> bool {
+        let PlayClock::Playing { started_at, base_media_t } = m.clock else {
+            return false;
+        };
+        let dur = m.effective_duration();
+        let (_, trim_end) = m.params().range(dur);
+        if m.clip.loop_play || !trim_end.is_finite() || trim_end <= 0.0 {
+            return true;
+        }
+        base_media_t + (slide_t - started_at).max(0.0) < trim_end
+    }
+
+    pub fn has_playing_video_at(&self, slide_t: f64) -> bool {
+        self.active.values().any(|m| m.video.is_some() && Self::clip_active_at(m, slide_t))
+    }
+
+    pub fn has_playing_audio_at(&self, slide_t: f64) -> bool {
+        self.active
+            .values()
+            .any(|m| m.audio.is_some() && m.clip.volume > 0.0 && Self::clip_active_at(m, slide_t))
+    }
+
     /// Mixes stereo interleaved f32 samples for `[start_secs, start_secs + duration_secs)`.
     pub fn mix_window(&mut self, start_secs: f64, duration_secs: f64, rate: u32) -> Vec<f32> {
         let frames = (duration_secs * rate as f64).round().max(0.0) as usize;

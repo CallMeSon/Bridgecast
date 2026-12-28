@@ -35,6 +35,34 @@ impl FrameImage {
         self.image.to_straight()
     }
 
+    /// Writes straight (unpremultiplied) BGRA8 pixels directly into `dst`, top row first.
+    pub fn write_straight_bgra(&self, dst: &mut [u8]) {
+        debug_assert_eq!(dst.len(), self.image.pixels.len());
+        for (src, out) in self.image.pixels.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+            let [r, g, b, a] = [src[0], src[1], src[2], src[3]];
+            if a == 255 || a == 0 {
+                out[0] = b;
+                out[1] = g;
+                out[2] = r;
+                out[3] = a;
+            } else {
+                let a32 = a as u32;
+                let unpre = |c: u8| ((c as u32 * 255 + a32 / 2) / a32).min(255) as u8;
+                out[0] = unpre(b);
+                out[1] = unpre(g);
+                out[2] = unpre(r);
+                out[3] = a;
+            }
+        }
+    }
+
+    /// Straight (unpremultiplied) BGRA8 pixels, top row first.
+    pub fn to_straight_bgra(&self) -> Vec<u8> {
+        let mut out = vec![0u8; self.image.pixels.len()];
+        self.write_straight_bgra(&mut out);
+        out
+    }
+
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         self.image.pixel(x, y)
     }

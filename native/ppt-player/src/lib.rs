@@ -276,6 +276,60 @@ impl Player {
         }
     }
 
+    /// Manual click index (`0..=clicks`) for `position` events, matching PowerPoint's
+    /// `View.GetClickIndex()` without ever returning `-1`.
+    pub fn click_index(&self) -> usize {
+        let auto_offset = usize::from(self.timeline.step_is_auto(0));
+        (self.show.step + usize::from(self.show.playing)).saturating_sub(auto_offset)
+    }
+
+    /// True when on the last click of the last visible slide (so `next` would end the show).
+    pub fn at_last_step(&self) -> bool {
+        let done = self.show.step + usize::from(self.show.playing);
+        done >= self.timeline.steps() && self.show.peek_next(&self.pres).is_none()
+    }
+
+    /// True when on the first visible slide (or before it) at click index 0 (`prev` is a no-op).
+    pub fn at_first_step(&self) -> bool {
+        self.click_index() == 0
+            && self.show.visible_step(&self.pres, self.show.slide, false, 1).is_none()
+    }
+
+    /// True while the current slide still changes visually over time after `time_secs` (a running
+    /// transition, active or repeating animation, playing video, or loading/animated 3D model).
+    pub fn is_moving(&self, time_secs: f64) -> bool {
+        let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        if self.running.is_some() || t < self.busy_secs() {
+            return true;
+        }
+        if self.show.playing && self.timeline.step_duration(self.show.step).is_infinite() {
+            return true;
+        }
+        let slide_t = self.step_clock_origin + (t - self.lead).max(0.0);
+        self.media.has_playing_video_at(slide_t) || self.models.is_moving(self.show.slide)
+    }
+
+    /// True while the current slide has playing audio at `time_secs` (or pending animation cues
+    /// that may start audio within `busy_secs()`).
+    pub fn has_playing_audio(&self, time_secs: f64) -> bool {
+        let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        let slide_t = self.step_clock_origin + (t - self.lead).max(0.0);
+        self.media.has_playing_audio_at(slide_t) || t <= self.busy_secs() + 0.05
+    }
+
+    /// Seconds from `time_secs` until `auto_advance` can fire, or `None` when the slide waits for
+    /// a press or is already on the last click of the last visible slide.
+    pub fn auto_advance_wait(&self, time_secs: f64) -> Option<f64> {
+        if self.at_last_step() {
+            return None;
+        }
+        let after = self.show.advance_after(&self.pres)?;
+        let t = if time_secs.is_finite() { time_secs.max(0.0) } else { 0.0 };
+        let due_after = (after - self.step_clock_origin).max(0.0) + self.lead;
+        let due = due_after.max(self.busy_secs());
+        Some((due - t).max(0.0))
+    }
+
     /// A press. During a transition it ends it at once and then counts as the next press.
     pub fn next(&mut self) -> StepOutcome {
         self.end_transition();
@@ -1160,5 +1214,70 @@ mod model3d_tests {
             "after mid-show device loss, stored blue still picture must show, got {rec_px:?}"
         );
         assert_eq!(live.gpu_memory_bytes(), 0);
+    }
+}
+
+#[cfg(test)]
+mod host_helper_tests {
+    use super::*;
+    use deckcraft_model::{AnimStart, Animation, ColorRef, Fill, Rgba, Shape, Slide, SlideId, Xfrm};
+
+    #[test]
+    fn bgra_matches_swapped_straight_rgba_and_navigation_bounds_work() {
+        let mut pres = Presentation::default();
+        let layout = pres.slides[0].layout;
+        // Slide 1: 1 click entrance; Slide 2: static still slide.
+        {
+            let s0 = Arc::make_mut(&mut pres.slides[0]);
+            s0.shapes.push(Shape {
+                id: ShapeId(10),
+                name: "Box".into(),
+                xfrm: Some(Xfrm::new(40.0, 40.0, 120.0, 80.0)),
+                fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(220, 40, 80)))),
+                ..Default::default()
+            });
+            s0.animations.push(Animation {
+                shape: ShapeId(10),
+                class: AnimClass::Entrance,
+                effect: "fade".into(),
+                start: AnimStart::OnClick,
+                duration_ms: 400,
+                ..Default::default()
+            });
+        }
+        pres.slides.push(Arc::new(Slide { id: SlideId(202), layout, ..Default::default() }));
+        pres.fix_next_id();
+
+        let bytes = deckcraft_pptx::export(&pres).expect("export");
+        let mut player = Player::from_bytes(&bytes).expect("open");
+
+        assert!(player.at_first_step());
+        assert!(!player.at_last_step());
+        assert_eq!(player.click_index(), 0);
+        assert!(!player.is_moving(0.0));
+
+        // 1st click plays entrance (0.4 s).
+        assert!(matches!(player.next(), StepOutcome::PlayStep(_)));
+        assert!(!player.at_first_step());
+        assert!(!player.at_last_step());
+        assert_eq!(player.click_index(), 1);
+        assert!(player.is_moving(0.0));
+        assert!(player.is_moving(0.2));
+        assert!(!player.is_moving(0.5));
+
+        let frame = player.render_frame(0.2, 64, 36);
+        let rgba = frame.to_straight_rgba();
+        let bgra = frame.to_straight_bgra();
+        assert_eq!(rgba.len(), bgra.len());
+        for (r, b) in rgba.chunks_exact(4).zip(bgra.chunks_exact(4)) {
+            assert_eq!([r[2], r[1], r[0], r[3]], b);
+        }
+
+        // 2nd click enters Slide 2 (still, last slide).
+        assert_eq!(player.next(), StepOutcome::Slide(1));
+        assert!(!player.at_first_step());
+        assert!(player.at_last_step());
+        assert_eq!(player.click_index(), 0);
+        assert!(!player.is_moving(0.0));
     }
 }
