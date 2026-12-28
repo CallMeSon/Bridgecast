@@ -1,6 +1,5 @@
 import type { HdmiStatus } from '../shared/ipc'
 import type { NetStatus } from '../shared/omt'
-import type { ProgramState } from '../shared/program'
 
 export interface OutputStates {
   hdmi: HdmiStatus['state']
@@ -9,35 +8,29 @@ export interface OutputStates {
 }
 
 /**
- * The audience sees a program: something is on air (STANDBY and Off air are not) and an output
- * carries it. A network sender counts while it starts: it is also `starting` when it is rebuilt
- * in the middle of a show.
+ * An output is on, whatever it shows: a display that sleeps on STANDBY or in a break goes dark in
+ * front of the audience, and Windows may move windows. A network sender counts while it starts: it
+ * is also `starting` when it is rebuilt in the middle of a show.
  */
-export function programLive(
-  outputs: OutputStates,
-  program: Pick<ProgramState, 'shown' | 'black' | 'kv'>
-): boolean {
+export function outputsOn({ hdmi, omt, ndi }: OutputStates): boolean {
   const sends = (s: NetStatus['state']): boolean => s === 'starting' || s === 'running'
-  return (
-    (outputs.hdmi === 'showing' || sends(outputs.omt) || sends(outputs.ndi)) &&
-    (program.shown !== null || program.black || program.kv)
-  )
+  return hdmi === 'showing' || sends(omt) || sends(ndi)
 }
 
 /**
- * Keeps the displays on while the program is live, with one hold at a time. The system drops the
+ * Keeps the displays on while an output is on, with one hold at a time. The system drops the
  * hold itself when the app ends, also after a crash.
  */
 export function createKeepAwake(
   blocker: Pick<Electron.PowerSaveBlocker, 'start' | 'stop' | 'isStarted'>,
   log: (message: string) => void
-): (live: boolean) => void {
-  let live = false
+): (on: boolean) => void {
+  let on = false
   let id: number | null = null
   return (next) => {
-    if (next === live) return
-    live = next
-    if (!live) {
+    if (next === on) return
+    on = next
+    if (!on) {
       if (id !== null) blocker.stop(id)
       id = null
       return

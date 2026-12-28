@@ -77,7 +77,7 @@ import {
 import { APP_ORIGIN, APP_SCHEME, appMime, resolveAppRequest, slideCorsOrigin } from './app-protocol'
 import { clampToDisplays, isPopoutUrl, popoutWindowOptions } from './popout-policy'
 import { loadRenderer } from './renderer-load'
-import { createKeepAwake, programLive } from './keep-awake'
+import { createKeepAwake, outputsOn } from './keep-awake'
 import { migrateLocalStorage } from './legacy-storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { HdmiOutput, screenDisplays } from './display-output'
@@ -2377,22 +2377,15 @@ Location: ${root}`
     Object.defineProperty(globalThis, '__pptClicker', { configurable: true, value: clicker })
   }
   const net = createNetOutput(settings, state, lib)
-  // On GNOME the desktop guard has its own hold.
-  if (!desktopGuard) {
-    const keepAwake = createKeepAwake(powerSaveBlocker, (m) => console.warn(`[keep-awake] ${m}`))
-    syncKeepAwake = () =>
-      keepAwake(
-        programLive(
-          {
-            hdmi: hdmi.getStatus().state,
-            omt: net.status('omt').state,
-            ndi: net.status('ndi').state
-          },
-          state.state
-        )
-      )
-    state.onChange(syncKeepAwake)
-  }
+  const keepAwake = createKeepAwake(powerSaveBlocker, (m) => console.warn(`[keep-awake] ${m}`))
+  syncKeepAwake = () =>
+    keepAwake(
+      outputsOn({
+        hdmi: hdmi.getStatus().state,
+        omt: net.status('omt').state,
+        ndi: net.status('ndi').state
+      })
+    )
   let operator: BrowserWindow | null = null
   const webDevUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   const isLiveWeb = (deckId: string): boolean => state.state.shown?.web?.deckId === deckId

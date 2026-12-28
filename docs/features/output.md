@@ -21,8 +21,8 @@
   - AC-013.14 Given the saved display is not connected, when the output popover opens, then the target list shows "Saved display (not connected)" and keeps it selected. [auto: smoke › "the saved but missing display stays selected as"]
   - AC-013.15 Given an HDMI setting naming a display that is not connected, when it is saved, then main refuses it with exactly "The selected display is not connected. Reconnect it, or choose another display." [auto: smoke › "main refuses an unknown display"]
   - AC-013.16 Given HDMI is showing, when its renderer crashes, then the crashed window stays on screen with its last frame until the rebuilt window is ready, so the second display never shows the desktop, and a display event during the restart wait never shows the dead window again. [auto: smoke › "HDMI output stays on screen through a renderer crash and rebuild"]
-  - AC-013.17 Given the display timeout is set to 1 minute, when a still slide, Black or KV is live on HDMI, OMT or NDI, then it stays on the output for 5 minutes without any input: the app holds the displays on with one hold, which switching outputs neither drops nor doubles. On GNOME the desktop guard (F-048) does this instead, for HDMI only. [auto: keep-awake › "a live slide holds the displays on"]
-  - AC-013.18 Given Off air, STANDBY, no output that shows or sends, or the app has ended, then the hold is gone and the display turns off as usual; a hold the system refuses is one log line and never holds up the output. [auto: keep-awake › "Off air lets the displays go"]
+  - AC-013.17 Given the display timeout is set to 1 minute and an output is on (HDMI shows, or OMT or NDI is starting or running), when nobody touches the PC for 5 minutes, then the displays stay on whatever the output shows: a slide, Black, KV, STANDBY or a break after Off air. The app has one hold for all outputs, which switching between them neither drops nor doubles. [auto: keep-awake › "Off air with HDMI on keeps the displays on"]
+  - AC-013.18 Given the last output is switched off, its display is unplugged, every output failed or the app has ended, then the hold is gone and the displays turn off as usual; a hold the system refuses is one log line and never holds up the output. [auto: keep-awake › "the last output off lets the displays go"]
 - Code: src/main/display-output.ts, src/main/hdmi-plan.ts, src/main/park.ts, src/renderer/src/OutputView.tsx, src/renderer/src/components/HdmiSection.tsx, src/renderer/src/components/OutputMenu.tsx, src/main/keep-awake.ts, tauri/src-tauri/src/keep_awake.rs
 - Tests:
   - e2e/tauri-live.mjs › "a late HDMI reply does not put the console behind the saved HDMI switch"
@@ -40,11 +40,12 @@
   - src/main/keep-awake.test.ts
   - e2e/keep-awake.mjs › "OMT alone keeps the displays on"
   - e2e/keep-awake.mjs › "nothing is left behind after the app quits"
+  - e2e/keep-awake.mjs › "an unplugged display lets the displays go"
 - Manual: docs/test-checklist.md › "Output HDMI"
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-09 renderer crash keeps the crashed window as a cover until the rebuilt one is ready (issue #43)
-  - 2026-12-28 (owner, issue #223): the displays stay on while the program is live, in both apps
+  - 2026-12-28 (owner, issue #223): the displays stay on while an output is on, in both apps
 
 ### F-014 Canvas size
 - Status: active

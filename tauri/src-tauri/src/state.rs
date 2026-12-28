@@ -93,7 +93,7 @@ pub struct AppState {
     pub web_capture_warnings: Vec<Value>,
     /// Last broadcast `{ hdmi, omt }` active outputs pair (`web:outputs`).
     pub last_web_outputs: Option<(bool, bool)>,
-    /// Keeps the displays on while the program is live.
+    /// Keeps the displays on while an output is on.
     #[cfg(windows)]
     pub keep_awake: crate::keep_awake::KeepAwake<std::os::windows::io::OwnedHandle>,
     /// Edit in PowerPoint and Revert; `None` = not started yet.

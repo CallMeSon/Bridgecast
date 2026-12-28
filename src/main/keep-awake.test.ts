@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ProgramState } from '../shared/program'
 import cases from './keep-awake.cases.json'
-import { createKeepAwake, programLive, type OutputStates } from './keep-awake'
+import { createKeepAwake, outputsOn, type OutputStates } from './keep-awake'
 
 /** The system's side: the holds that are on, and how many were ever taken. */
 function fakeBlocker(
@@ -25,15 +24,15 @@ function fakeBlocker(
 
 describe('keep awake', () => {
   // One show from start to end; the Rust app reads the same table (keep_awake.rs).
-  it('holds the displays only while the program is live, with one hold at a time', () => {
+  it('holds the displays only while an output is on, with one hold at a time', () => {
     const blocker = fakeBlocker()
     const keepAwake = createKeepAwake(blocker, () => {})
     for (const c of cases) {
-      const live = programLive(c.outputs as OutputStates, c.program as unknown as ProgramState)
-      keepAwake(live)
-      expect({ live, on: blocker.on.size, taken: blocker.taken() }, c.name).toEqual({
-        live: c.hold,
-        on: c.hold ? 1 : 0,
+      const on = outputsOn(c.outputs as OutputStates)
+      keepAwake(on)
+      expect({ on, holds: blocker.on.size, taken: blocker.taken() }, c.name).toEqual({
+        on: c.hold,
+        holds: c.hold ? 1 : 0,
         taken: c.taken
       })
     }

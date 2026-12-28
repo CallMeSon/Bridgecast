@@ -95,7 +95,7 @@ pub fn outputs_active(st: &AppState) -> (bool, bool) {
     (hdmi, omt)
 }
 
-/// Takes or drops the hold on the displays, after an output or the program changed.
+/// Takes or drops the hold on the displays, after an output changed.
 #[cfg(windows)]
 fn sync_keep_awake(st: &mut AppState) {
     let sends = |id| st.net.as_ref().map(|net| net.status(id).state.as_str());
@@ -104,8 +104,8 @@ fn sync_keep_awake(st: &mut AppState) {
         "omt": sends(net::NetId::Omt),
         "ndi": sends(net::NetId::Ndi),
     });
-    let live = keep_awake::program_live(&outputs, &st.program);
-    st.keep_awake.set(live, keep_awake::power_request);
+    st.keep_awake
+        .set(keep_awake::outputs_on(&outputs), keep_awake::power_request);
 }
 
 /// Broadcasts `web:outputs` when active outputs change and drops capture warnings of outputs that
@@ -288,8 +288,6 @@ pub fn emit_state_and_outputs(
         return;
     }
     let _ = app.emit("program:state", prog);
-    #[cfg(windows)]
-    sync_keep_awake(st);
     // The Canvas may differ (event override, machine default), and what is on air decides the
     // part of the picture the network sends.
     if let Some(net) = &st.net {

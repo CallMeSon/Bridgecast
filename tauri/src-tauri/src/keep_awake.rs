@@ -1,36 +1,35 @@
-//! Keeps the displays on while the program is live (`src/main/keep-awake.ts`).
+//! Keeps the displays on while an output is on (`src/main/keep-awake.ts`).
 
 use serde_json::Value;
 
-/// The audience sees a program: something is on air (STANDBY and Off air are not) and an output
-/// carries it (`programLive`). `outputs` holds the state of `hdmi`, `omt` and `ndi`.
-pub fn program_live(outputs: &Value, program: &Value) -> bool {
+/// An output is on, whatever it shows (`outputsOn`). `outputs` holds the state of `hdmi`, `omt`
+/// and `ndi`.
+pub fn outputs_on(outputs: &Value) -> bool {
     let sends = |id: &str| matches!(outputs[id].as_str(), Some("starting" | "running"));
-    (outputs["hdmi"] == "showing" || sends("omt") || sends("ndi"))
-        && (!program["shown"].is_null() || program["black"] == true || program["kv"] == true)
+    outputs["hdmi"] == "showing" || sends("omt") || sends("ndi")
 }
 
 /// One hold at a time; dropping `H` lets go.
 pub struct KeepAwake<H> {
-    live: bool,
+    on: bool,
     hold: Option<H>,
 }
 
 impl<H> KeepAwake<H> {
     pub const fn new() -> Self {
         Self {
-            live: false,
+            on: false,
             hold: None,
         }
     }
 
-    pub fn set(&mut self, live: bool, take: impl FnOnce() -> Result<H, String>) {
-        if live == self.live {
+    pub fn set(&mut self, on: bool, take: impl FnOnce() -> Result<H, String>) {
+        if on == self.on {
             return;
         }
-        self.live = live;
+        self.on = on;
         self.hold = None;
-        if live {
+        if on {
             match take() {
                 Ok(hold) => self.hold = Some(hold),
                 Err(why) => {
@@ -59,7 +58,7 @@ pub fn power_request() -> Result<std::os::windows::io::OwnedHandle, String> {
         Version: 0, // POWER_REQUEST_CONTEXT_VERSION
         Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
         Reason: REASON_CONTEXT_0 {
-            SimpleReasonString: PWSTR(w!("The program is live").as_ptr().cast_mut()),
+            SimpleReasonString: PWSTR(w!("An output is on").as_ptr().cast_mut()),
         },
     };
     // SAFETY: Windows only reads the context, during the call; the new handle is owned here alone.
@@ -81,7 +80,7 @@ mod tests {
 
     /// One show from start to end, the table of the Electron app.
     #[test]
-    fn holds_the_displays_only_while_the_program_is_live() {
+    fn holds_the_displays_only_while_an_output_is_on() {
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../../../src/main/keep-awake.cases.json")).unwrap();
         assert!(!cases.is_empty());
@@ -89,14 +88,14 @@ mod tests {
         let taken = Cell::new(0);
         let mut awake = KeepAwake::new();
         for c in cases {
-            let live = program_live(&c["outputs"], &c["program"]);
-            awake.set(live, || {
+            let on = outputs_on(&c["outputs"]);
+            awake.set(on, || {
                 taken.set(taken.get() + 1);
                 Ok(Rc::clone(&system))
             });
-            let on = Rc::strong_count(&system) - 1;
-            assert_eq!(live, c["hold"] == true, "{}", c["name"]);
-            assert_eq!(on, usize::from(live), "{}", c["name"]);
+            let holds = Rc::strong_count(&system) - 1;
+            assert_eq!(on, c["hold"] == true, "{}", c["name"]);
+            assert_eq!(holds, usize::from(on), "{}", c["name"]);
             assert_eq!(c["taken"], taken.get(), "{}", c["name"]);
         }
     }
@@ -105,8 +104,8 @@ mod tests {
     fn a_refused_hold_is_asked_for_once_per_show() {
         let asked = Cell::new(0);
         let mut awake = KeepAwake::<()>::new();
-        for live in [true, true, false] {
-            awake.set(live, || {
+        for on in [true, true, false] {
+            awake.set(on, || {
                 asked.set(asked.get() + 1);
                 Err("refused".into())
             });

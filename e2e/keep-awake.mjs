@@ -1,5 +1,5 @@
-// Windows must not turn the displays off while a program is live (AC-013.17, AC-013.18): the
-// system's own list of power requests names the app then, and only then.
+// Windows must not turn the displays off while an output is on, whatever it shows (AC-013.17,
+// AC-013.18): the system's own list of power requests names the app then, and only then.
 // Run in an elevated shell: npm run test:e2e:keep-awake (builds first)
 import { spawnSync } from 'node:child_process'
 import * as crypto from 'node:crypto'
@@ -28,12 +28,14 @@ if (requests().status !== 0 && !process.env.CI) {
 }
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-awake-'))
+const eventId = crypto.randomUUID()
 const deckId = crypto.randomUUID()
 const deckDir = path.join(userData, 'decks', deckId)
 fs.mkdirSync(deckDir, { recursive: true })
 // Any valid picture does: a 1x1 PNG.
+const picture = path.join(deckDir, '001.png')
 fs.writeFileSync(
-  path.join(deckDir, '001.png'),
+  picture,
   Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
     'base64'
@@ -52,7 +54,7 @@ fs.writeFileSync(
 )
 fs.writeFileSync(
   path.join(userData, 'events.json'),
-  JSON.stringify([{ id: crypto.randomUUID(), name: 'Awake', deckIds: [deckId] }])
+  JSON.stringify([{ id: eventId, name: 'Awake', deckIds: [deckId] }])
 )
 
 const app = await launchApp({
@@ -95,7 +97,6 @@ const hdmi = (enabled) =>
   win.evaluate((on) => window.api.setHdmi({ enabled: on, displayId: 515151 }), enabled)
 const omt = (enabled) =>
   win.evaluate((on) => window.api.setOmt({ enabled: on, name: 'Bridgecast', fps: 30 }), enabled)
-const offAir = () => win.evaluate(() => window.api.dispatch({ type: 'offAir' }))
 async function until(read, msg) {
   for (let i = 0; i < 100 && !(await read()); i++) await sleep(100)
   check(await read(), msg)
@@ -107,40 +108,67 @@ try {
   await row.waitFor()
   const prim = (await app.getDisplays()).primaryDisplay
   const b = prim.bounds
-  await app.setFakeDisplays([
-    { id: prim.id, label: 'Display 1', width: b.width, height: b.height, primary: true, bounds: b },
-    {
-      id: 515151,
-      label: 'E2E OUTPUT',
-      width: 1920,
-      height: 1080,
-      primary: false,
-      bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
-    }
-  ])
+  const second = {
+    id: 515151,
+    label: 'E2E OUTPUT',
+    width: 1920,
+    height: 1080,
+    primary: false,
+    bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+  }
+  const main = {
+    id: prim.id,
+    label: 'Display 1',
+    width: b.width,
+    height: b.height,
+    primary: true,
+    bounds: b
+  }
+  await app.setFakeDisplays([main, second])
+  const hdmiIs = async (state) => (await app.getHdmiDebug()).status.state === state
+  const omtIs = async (state) =>
+    (await win.evaluate(() => window.api.getOmtStatus())).state === state
+  const onOutput = (part) =>
+    app.evalInWindow(
+      'Bridgecast HDMI',
+      `([...document.querySelectorAll('.output-layer:not([data-state=pending]) img')].at(-1)?.src ?? '').includes('${part}')`
+    )
+
+  check(await settlesAt(0), 'no output on: the displays are not held on')
   await hdmi(true)
-  const hdmiState = async () => (await app.getHdmiDebug()).status.state
-  await until(async () => (await hdmiState()) === 'showing', 'HDMI is showing')
-  check(await settlesAt(0), 'STANDBY: the displays are not held on')
+  await until(() => hdmiIs('showing'), 'HDMI is showing')
+  check(await settlesAt(1), 'HDMI on STANDBY holds the displays on')
+  await win.evaluate(([id, file]) => window.api.setKv(id, file), [eventId, picture])
+  await until(() => onOutput('/kv/'), 'the KV shows by itself on STANDBY')
+  check(await settlesAt(1), 'and the displays are still held on')
 
   await row.click()
-  check(await settlesAt(1), 'a live slide holds the displays on')
+  await until(() => onOutput(deckId), 'a slide is on the output')
+  check(await settlesAt(1), 'a live slide adds no second hold')
+  await win.evaluate(() => window.api.dispatch({ type: 'offAir' }))
+  await until(() => onOutput('/kv/'), 'Off air: the KV is back')
+  check(await settlesAt(1), 'Off air with HDMI on keeps the displays on')
 
   await omt(true)
-  await until(
-    async () => (await win.evaluate(() => window.api.getOmtStatus())).state === 'running',
-    'OMT is running'
-  )
+  await until(() => omtIs('running'), 'OMT is running')
   check(await settlesAt(1), 'a second output adds no second hold')
   await hdmi(false)
-  await until(async () => (await hdmiState()) === 'off', 'HDMI is off')
+  await until(() => hdmiIs('off'), 'HDMI is off')
   check(await settlesAt(1), 'OMT alone keeps the displays on')
+  await omt(false)
+  await until(() => omtIs('off'), 'OMT is off')
+  check(await settlesAt(0), 'the last output off lets the displays go')
 
-  await offAir()
-  check(await settlesAt(0), 'Off air lets the displays go')
+  await hdmi(true)
+  await until(() => hdmiIs('showing'), 'HDMI is showing again')
+  check(await settlesAt(1), 'and holds the displays on again')
+  await app.setFakeDisplays([main])
+  await until(() => hdmiIs('hidden'), 'the output display is unplugged')
+  check(await settlesAt(0), 'an unplugged display lets the displays go')
+  await app.setFakeDisplays([main, second])
+  await until(() => hdmiIs('showing'), 'it is plugged in again')
+  check(await settlesAt(1), 'and the displays are held on for the quit')
 
-  await row.click()
-  check(await settlesAt(1), 'the next show holds them again')
   const quit = await app.quitAndWait()
   check(quit.exited, 'the app quits', JSON.stringify(quit))
   check(await settlesAt(0), 'nothing is left behind after the app quits')
