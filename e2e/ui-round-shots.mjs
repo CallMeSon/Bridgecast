@@ -134,6 +134,8 @@ try {
     note((await rails()) === before, 'the strips do not move when the warning comes')
     await both('mixer')
     await both('mixer-panel', mixer)
+    await warn.scrollIntoViewIfNeeded()
+    await both('mixer-right', mixer)
     await warn.focus()
     await win.keyboard.press('Shift+Tab')
     await win.keyboard.press('Tab')
