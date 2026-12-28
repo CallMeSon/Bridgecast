@@ -185,7 +185,13 @@ try {
     `missing helper: shortcuts used (${JSON.stringify(st)})`
   )
   if (app.closeMainWindowAndWait) {
-    const closed = await app.closeMainWindowAndWait(20_000)
+    // On air, so the console asks first.
+    const closing = app.closeMainWindowAndWait(20_000)
+    await page
+      .getByTestId('close-on-air-yes')
+      .click()
+      .catch(() => {})
+    const closed = await closing
     check(
       closed.exited && closed.ms < 5000,
       `the app ends at once with shortcut keys claimed (${closed.ms} ms)`

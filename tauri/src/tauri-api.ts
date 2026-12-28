@@ -410,6 +410,10 @@ export function installTauriApi(): void {
     installUpdate: () => invoke('update_install'),
     skipUpdate: () => invoke('update_skip'),
     onUpdateStatus: (cb) => subscribe('update:status', cb),
+
+    // Closing the console on air
+    onCloseRequested: (cb) => subscribe('app:closeRequested', cb),
+    answerClose: (answer) => invoke('close_answer', { answer }),
     pathForFile
   }
 

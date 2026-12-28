@@ -255,9 +255,15 @@ pub(crate) fn close_through_page(window: &tauri::WebviewWindow) {
     let win = window.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-            if asked.swap(true, Ordering::SeqCst) {
+            if asked.load(Ordering::SeqCst) {
                 return;
             }
+            // Before anything goes: on air the console stays as it is and asks.
+            if win.label() == "main" && crate::close_guard::holds(&win) {
+                api.prevent_close();
+                return;
+            }
+            asked.store(true, Ordering::SeqCst);
             api.prevent_close();
             // Gone for the operator at once, as in Electron.
             let _ = win.hide();

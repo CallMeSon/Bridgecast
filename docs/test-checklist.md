@@ -273,6 +273,14 @@ Otomatis di Linux hanya untuk tab, Home dan Settings (`e2e/web.mjs`, `e2e/settin
 - [ ] Delapan tab terbuka di jendela 1180px: menu overflow tab memuat semua event, tab live tetap terlihat di tepi, nama panjang terpotong dengan elipsis dan tombol New, HDMI, tema dan gerigi tidak keluar jendela.
 - [ ] **Off air saat live**, dua kali: sekali dengan deck PowerPoint native on air, sekali dengan deck web (Canva atau YouTube) on air. Tab event yang live tidak punya ×, dan Delete tidak menutupnya. Dari Home, Off air lalu Cancel: output tetap live. Lalu Off air lalu **Off air** di konfirmasi: status kembali STANDBY (bukan BLACK; KV tampil bila ada), tidak ada slide PowerPoint atau frame halaman web yang tertinggal di HDMI, OMT, atau NDI, tidak ada desktop atau bingkai jendela, dan PowerPoint tetap terbuka. Tab itu lalu punya × dan bisa ditutup.
 
+## Menutup Bridgecast saat on air
+
+Dialog, Cancel, Close Bridgecast dan halaman yang macet diuji otomatis (`e2e/close-on-air.mjs`).
+
+- [ ] Saat slide on air di layar kedua: tutup konsol lewat X, Alt+F4 dan "Close window" di taskbar. Muncul pertanyaan, output tidak berubah; Cancel kembali ke acara.
+- [ ] Deck PowerPoint native on air, lalu Close Bridgecast: PowerPoint tetap terbuka dan volumenya kembali seperti semula.
+- [ ] Saat on air, Shut down atau Sign out Windows: Bridgecast tidak menahan dan tidak bertanya.
+
 ## Auto-update (Windows and Linux AppImage)
 
 **NOT YET VERIFIED ON WINDOWS.** The only automated evidence is the Linux/xvfb e2e with the fake

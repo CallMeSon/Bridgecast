@@ -401,6 +401,11 @@ struct Inner {
     install_on_exit: bool,
 }
 
+/// What holds back an update, and the close of the console window.
+pub fn program_on_air(program: &Value) -> bool {
+    !update_rs::port::can_install_now(program.clone()).unwrap_or(false)
+}
+
 pub struct UpdateManager {
     engine: Arc<dyn UpdateEngine>,
     deps: Arc<dyn UpdateDeps>,
@@ -460,8 +465,7 @@ impl UpdateManager {
 
     /// The Program changed: a version found during a show starts downloading once it is off air.
     pub fn program_changed(self: &Arc<Self>, program: &Value) {
-        let air = !update_rs::port::can_install_now(program.clone()).unwrap_or(false);
-        self.on_air.store(air, Ordering::SeqCst);
+        self.on_air.store(program_on_air(program), Ordering::SeqCst);
         self.auto_download();
     }
 

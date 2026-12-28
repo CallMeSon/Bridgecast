@@ -62,6 +62,7 @@ export const Invoke = {
   programGet: 'program:get',
   settingsGet: 'settings:get',
   appVersion: 'app:version',
+  appCloseAnswer: 'app:closeAnswer',
   displaysList: 'displays:list',
   hdmiSet: 'hdmi:set',
   hdmiGetStatus: 'hdmi:getStatus',
@@ -161,7 +162,9 @@ export const Broadcast = {
   slideshowStatus: 'slideshow:status',
   deckPending: 'deck:pending',
   deckEditError: 'deck:editError',
-  updateStatus: 'update:status'
+  updateStatus: 'update:status',
+  /** The console window was closed on air: show the question (operator window only). */
+  appCloseRequested: 'app:closeRequested'
 } as const
 
 /** Main → OMT output window: carries the MessagePort the window sends program sound on. */
@@ -430,7 +433,11 @@ export interface InvokeMap {
   /** False while anything is on air, or before the update is downloaded. */
   'update:install': { args: []; result: boolean }
   'update:skip': { args: []; result: UpdateStatus }
+  /** `shown`: the question is on screen. `close`: close the console, on air or not. */
+  'app:closeAnswer': { args: [answer: CloseAnswer]; result: void }
 }
+
+export type CloseAnswer = 'shown' | 'close'
 
 export interface BroadcastMap {
   'program:state': ProgramState
@@ -455,6 +462,7 @@ export interface BroadcastMap {
   'deck:pending': DeckPendingEvent
   'deck:editError': DeckEditErrorEvent
   'update:status': UpdateStatus
+  'app:closeRequested': undefined
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -504,6 +512,9 @@ export function kvThumbUrl(eventId: string, file: string): string {
 }
 
 export interface Api {
+  /** The console window was closed on air: ask the operator, then `answerClose`. */
+  onCloseRequested(cb: () => void): () => void
+  answerClose(answer: CloseAnswer): Promise<void>
   listEvents(): Promise<EventMeta[]>
   eventSummaries(): Promise<EventSummary[]>
   setEventArchived(eventId: string, archived: boolean): Promise<EventMeta>
