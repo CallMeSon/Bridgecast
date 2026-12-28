@@ -19,6 +19,7 @@ pub mod supervisor;
 use engine::{HELPER_STOPPED, NavState, OpenOptions, PageEngine, PageEvent};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -29,6 +30,15 @@ const INTERACT_NOT_LIVE: &str =
 const NOT_OPEN: &str = "The web page is not open. Reload the deck, then try again.";
 /// Fallback wait when no output acknowledgement tracker is wired.
 const HOLD_SETTLE_MS: u64 = 300;
+const STALL_WARNING: &str = "The page is loaded but its window cannot be captured. The output shows the last snapshot.";
+const SLOW_WARNING: &str =
+    "The page is still loading. It may be blocked or unreachable; open Prepare, then Reload.";
+/// A page without a captured frame is reported after this long.
+const STALL_MS: u64 = 8000;
+/// A page that left air is captured this long after the take.
+const LEAVE_SNAPSHOT_DELAY: Duration = Duration::from_millis(1000);
+const SNAPSHOT_TRIES: u32 = 4;
+const SNAPSHOT_RETRY: Duration = Duration::from_millis(500);
 
 struct HeldWaiter {
     id: u64,
@@ -125,6 +135,8 @@ pub trait WebDeps: Send + Sync + 'static {
     }
     /// Canvas pixels (the page window size).
     fn canvas(&self) -> (i64, i64);
+    /// The level the deck's page plays at on this PC: deck volume times master, at most 1.
+    fn level(&self, deck_id: &str) -> f64;
     /// A page's status changed.
     fn status_changed(&self, s: &PageStatus);
     /// Where the helper parks a page window of this width: outside every display.
@@ -135,6 +147,10 @@ pub trait WebDeps: Send + Sync + 'static {
     fn nav_changed(&self, _s: &NavState) {}
     /// A page's window or sound pipe changed, or the page went (the capture and the sound follow).
     fn page_changed(&self, _deck_id: &str) {}
+    /// Names the deck after its loaded page.
+    fn name_deck(&self, _deck_id: &str, _name: &str) {}
+    /// Stores a PNG of the page as the deck's slide (thumbnail, poster, Up next).
+    fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -143,6 +159,8 @@ pub struct PageStatus {
     /// `loading`, `ready` or `error`.
     pub status: &'static str,
     pub message: Option<String>,
+    /// Operator warning while the page gives no captured frame.
+    pub warning: Option<&'static str>,
 }
 
 impl PageStatus {
@@ -150,6 +168,9 @@ impl PageStatus {
         let mut v = json!({ "deckId": self.deck_id, "status": self.status });
         if let Some(m) = &self.message {
             v["message"] = json!(m);
+        }
+        if let Some(w) = self.warning {
+            v["warning"] = json!(w);
         }
         v
     }
@@ -165,6 +186,11 @@ struct Page {
     failed: Option<String>,
     status: &'static str,
     nav: Option<NavState>,
+    /// The next load renames the deck after the page title (added without a name).
+    auto_name: bool,
+    warning: Option<&'static str>,
+    /// Id of the running stall watcher.
+    watcher: Option<u64>,
 }
 
 impl Page {
@@ -178,6 +204,18 @@ impl Page {
             failed: None,
             status: "loading",
             nav: None,
+            auto_name: false,
+            warning: None,
+            watcher: None,
+        }
+    }
+
+    fn event(&self, deck_id: &str) -> PageStatus {
+        PageStatus {
+            deck_id: deck_id.to_string(),
+            status: self.status,
+            message: self.failed.clone(),
+            warning: self.warning,
         }
     }
 
@@ -196,28 +234,41 @@ struct Inner {
     pages: HashMap<String, Page>,
     /// The deck on air at the last `sync`.
     on_air: Option<String>,
+    /// Where the pages of a crashed app were: each opens there instead of at its deck's address.
+    reopen_at: HashMap<String, String>,
     /// Decks whose HOLD before navigating still waits for the outputs to pause.
     holding: HashMap<String, ()>,
     /// Decks whose page takes the operator's clicks and keys while on air (Interact),
     /// mapped to the window label that turned it on so closing that window drops the switch.
     interact: HashMap<String, String>,
+    /// The Canvas at the last `set_canvas`.
+    canvas: Option<(i64, i64)>,
+    watchers: u64,
     closed: bool,
 }
 
 /// What the program wants of the pages' own sound: only the page on air is unmuted on this PC
-/// (its sound reaches the outputs through the pipe), and none while Black or a KV covers it.
+/// (its sound reaches the outputs through the pipe), and not while `muted` (`web_page_muted`).
 #[derive(Clone)]
 struct SoundWish {
     live: Option<String>,
-    covered: bool,
+    muted: bool,
 }
 
 enum SoundMsg {
     Wish(SoundWish),
-    /// A page opened: ask again for the pages that were not told yet.
-    Again,
+    /// A page opened: it knows only what `open` carried, so it is told everything again.
+    Opened(String),
     /// The helper restarted: it knows neither mute nor live of any page.
     Forget,
+}
+
+/// What a page was last told.
+#[derive(Clone, Copy)]
+struct Told {
+    level: f64,
+    muted: bool,
+    live: bool,
 }
 
 pub struct WebHost {
@@ -226,6 +277,8 @@ pub struct WebHost {
     engine: Arc<dyn PageEngine>,
     me: Weak<WebHost>,
     sound: Mutex<Sender<SoundMsg>>,
+    /// `STALL_MS`, shorter under unit test.
+    stall_ms: AtomicU64,
 }
 
 impl WebHost {
@@ -235,14 +288,18 @@ impl WebHost {
             inner: Mutex::new(Inner {
                 pages: HashMap::new(),
                 on_air: None,
+                reopen_at: HashMap::new(),
                 holding: HashMap::new(),
                 interact: HashMap::new(),
+                canvas: None,
+                watchers: 0,
                 closed: false,
             }),
             deps,
             engine,
             me: me.clone(),
             sound: Mutex::new(sound_tx),
+            stall_ms: AtomicU64::new(STALL_MS),
         });
         let weak = Arc::downgrade(&host);
         // One worker keeps the helper's mute and live requests in order and off the caller's
@@ -251,20 +308,17 @@ impl WebHost {
         let _ = std::thread::Builder::new()
             .name("web-sound".into())
             .spawn(move || {
-                let mut told: HashMap<String, (bool, bool)> = HashMap::new();
+                let mut told: HashMap<String, Told> = HashMap::new();
                 let mut last: Option<SoundWish> = None;
-                while let Ok(msg) = sound_rx.recv() {
-                    match msg {
-                        SoundMsg::Wish(w) => last = Some(w),
-                        SoundMsg::Forget => told.clear(),
-                        SoundMsg::Again => {}
-                    }
+                while let Ok(first) = sound_rx.recv() {
                     // Only the newest wish matters.
-                    while let Ok(newer) = sound_rx.try_recv() {
-                        match newer {
+                    for msg in std::iter::once(first).chain(sound_rx.try_iter()) {
+                        match msg {
                             SoundMsg::Wish(w) => last = Some(w),
+                            SoundMsg::Opened(id) => {
+                                told.remove(&id);
+                            }
                             SoundMsg::Forget => told.clear(),
-                            SoundMsg::Again => {}
                         }
                     }
                     let Some(host) = worker.upgrade() else { return };
@@ -298,11 +352,7 @@ impl WebHost {
             return None;
         }
         p.status = status;
-        Some(PageStatus {
-            deck_id: deck_id.to_string(),
-            status,
-            message: p.failed.clone(),
-        })
+        Some(p.event(deck_id))
     }
 
     /// Opens pages for the web decks that have none and closes pages of decks no longer listed,
@@ -312,12 +362,15 @@ impl WebHost {
         let mut events = Vec::new();
         let mut to_open = Vec::new();
         let mut gone = Vec::new();
+        let left;
         {
             let Ok(mut g) = self.inner.lock() else { return };
             if g.closed {
                 return;
             }
-            g.on_air = shown_deck.map(ToString::to_string);
+            // A page that left air is captured, so its slide shows what the audience saw last.
+            left = std::mem::replace(&mut g.on_air, shown_deck.map(ToString::to_string))
+                .filter(|l| Some(l.as_str()) != shown_deck && g.pages.contains_key(l));
             // Interact stays only for the page on air.
             g.interact.retain(|d, _| Some(d.as_str()) == shown_deck);
             let wanted: Vec<(&str, &str, f64, String)> = decks
@@ -349,12 +402,14 @@ impl WebHost {
             }
             for (id, url, zoom, profile) in wanted {
                 if !g.pages.contains_key(id) {
+                    let url = g.reopen_at.remove(id).unwrap_or_else(|| url.to_string());
                     g.pages
-                        .insert(id.to_string(), Page::new(url.to_string(), zoom, profile));
+                        .insert(id.to_string(), Page::new(url, zoom, profile));
                     events.push(PageStatus {
                         deck_id: id.to_string(),
                         status: "loading",
                         message: None,
+                        warning: None,
                     });
                     to_open.push(id.to_string());
                 }
@@ -363,17 +418,111 @@ impl WebHost {
         // Status events only go through the broadcast, never into the app state.
         self.emit(events);
         let Some(host) = self.this() else { return };
-        for id in gone {
+        // Capture and encode are slow: not in the middle of the take.
+        if let Some(id) = left.clone().filter(|l| !gone.contains(l)) {
             let host = Arc::clone(&host);
             std::thread::spawn(move || {
+                std::thread::sleep(LEAVE_SNAPSHOT_DELAY);
+                host.snapshot_to_deck(&id);
+            });
+        }
+        for id in gone {
+            let host = Arc::clone(&host);
+            let capture = left.as_deref() == Some(id.as_str());
+            std::thread::spawn(move || {
+                if capture {
+                    host.snapshot_to_deck(&id);
+                }
+                // The event may be open again by now: that page stays.
+                if host.inner.lock().is_ok_and(|g| g.pages.contains_key(&id)) {
+                    return;
+                }
                 let _ = host.engine.close(&id);
                 host.deps.page_changed(&id);
             });
         }
         for id in to_open {
+            self.arm_stall(&id);
             let host = Arc::clone(&host);
             std::thread::spawn(move || host.open_page(&id));
         }
+    }
+
+    /// The next load of this deck's page renames the deck after the page title.
+    pub fn name_from_title(&self, deck_id: &str) {
+        if let Ok(mut g) = self.inner.lock()
+            && let Some(p) = g.pages.get_mut(deck_id)
+        {
+            p.auto_name = true;
+        }
+    }
+
+    /// The program's Canvas: open pages follow a change. Called under the app lock, so the helper
+    /// is asked on another thread.
+    pub fn set_canvas(&self, width: i64, height: i64) {
+        let changed = self.inner.lock().is_ok_and(|mut g| {
+            g.canvas
+                .replace((width, height))
+                .is_some_and(|old| old != (width, height))
+        });
+        if changed && let Some(host) = self.this() {
+            std::thread::spawn(move || host.resize(width, height));
+        }
+    }
+
+    /// Stores what the page shows as the deck's slide (several tries: no frame composited yet).
+    fn snapshot_to_deck(&self, deck_id: &str) {
+        for _ in 0..SNAPSHOT_TRIES {
+            if let Ok(Some(b64)) = self.engine.snapshot(deck_id) {
+                use base64::Engine as _;
+                if let Ok(png) = base64::engine::general_purpose::STANDARD.decode(b64) {
+                    self.deps.save_snapshot(deck_id, &png);
+                }
+                return;
+            }
+            std::thread::sleep(SNAPSHOT_RETRY);
+        }
+    }
+
+    /// Reports a page that gives no captured frame (the output shows its snapshot), and goes on
+    /// watching until a frame arrives.
+    fn arm_stall(&self, deck_id: &str) {
+        let watcher = {
+            let Ok(mut g) = self.inner.lock() else { return };
+            g.watchers += 1;
+            let next = g.watchers;
+            match g.pages.get_mut(deck_id) {
+                Some(p) if p.watcher.is_none() => p.watcher = Some(next),
+                _ => return,
+            }
+            next
+        };
+        let (me, deck_id) = (self.me.clone(), deck_id.to_string());
+        std::thread::spawn(move || {
+            loop {
+                let Some(ms) = me.upgrade().map(|h| h.stall_ms.load(Ordering::SeqCst)) else {
+                    return;
+                };
+                std::thread::sleep(Duration::from_millis(ms));
+                let Some(host) = me.upgrade() else { return };
+                let event = {
+                    let Ok(mut g) = host.inner.lock() else { return };
+                    let Some(p) = g.pages.get_mut(&deck_id) else {
+                        return;
+                    };
+                    if p.watcher != Some(watcher) {
+                        return;
+                    }
+                    if p.frame_seen {
+                        p.watcher = None;
+                        return;
+                    }
+                    let warning = if p.loaded { STALL_WARNING } else { SLOW_WARNING };
+                    (p.warning.replace(warning) != Some(warning)).then(|| p.event(&deck_id))
+                };
+                host.emit(event.into_iter().collect());
+            }
+        });
     }
 
     /// Asks the helper for the deck's window (slow: a cold WebView2 takes seconds).
@@ -399,11 +548,12 @@ impl WebHost {
                 live,
                 x,
                 y,
+                level: self.deps.level(deck_id),
             },
         );
         match opened {
             Ok(_) => {
-                self.sound_msg(SoundMsg::Again);
+                self.sound_msg(SoundMsg::Opened(deck_id.to_string()));
                 self.deps.page_changed(deck_id);
             }
             Err(e) => {
@@ -452,6 +602,25 @@ impl WebHost {
                 self.sound_msg(SoundMsg::Forget);
                 self.deps.page_changed(&deck_id);
             }
+            PageEvent::GaveUp(text) => {
+                self.sound_msg(SoundMsg::Forget);
+                let decks: Vec<String> = match self.inner.lock() {
+                    Ok(mut g) => g
+                        .pages
+                        .iter_mut()
+                        .map(|(id, p)| {
+                            // The console shows a page warning as a banner.
+                            p.warning = Some(text);
+                            p.watcher = None;
+                            id.clone()
+                        })
+                        .collect(),
+                    Err(_) => return,
+                };
+                for id in &decks {
+                    self.crashed(id, text);
+                }
+            }
             PageEvent::Exited => {
                 self.sound_msg(SoundMsg::Forget);
                 let decks: Vec<String> = self
@@ -468,11 +637,34 @@ impl WebHost {
 
     fn nav(&self, s: NavState) {
         let deck_id = s.deck_id.clone();
-        if let Ok(mut g) = self.inner.lock() {
+        let wall = |url: &str| {
+            web_host_rules_rs::port::verification_wall(url.to_string())
+                .ok()
+                .flatten()
+        };
+        let (event, hold) = {
+            let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(&deck_id) else {
                 return;
             };
-            p.nav = Some(s.clone());
+            let previous = p.nav.replace(s.clone()).map(|n| n.url);
+            // Google's "unusual traffic" page loads and paints like any other: say why the result
+            // is not there, from the address, so it ends as soon as the page is somewhere else.
+            match wall(&s.url) {
+                Some(w) if p.failed.as_ref() != Some(&w) => {
+                    p.failed = Some(w);
+                    (Self::refresh(&deck_id, p), true)
+                }
+                None if p.failed.is_some() && p.failed == previous.and_then(|u| wall(&u)) => {
+                    p.failed = None;
+                    (Self::refresh(&deck_id, p), false)
+                }
+                _ => (None, false),
+            }
+        };
+        self.emit(event.into_iter().collect());
+        if hold && self.deps.live(&deck_id) {
+            self.deps.hold();
         }
         self.deps.nav_changed(&s);
     }
@@ -496,18 +688,38 @@ impl WebHost {
     }
 
     fn loaded(&self, deck_id: &str) {
-        let event = {
+        let (event, name) = {
             let Ok(mut g) = self.inner.lock() else { return };
             let Some(p) = g.pages.get_mut(deck_id) else {
                 return;
             };
             p.loaded = true;
+            // A failed load can still finish (the error page): it keeps the error and the old
+            // snapshot.
             if p.failed.is_some() {
                 return;
             }
-            Self::refresh(deck_id, p)
+            let name = std::mem::take(&mut p.auto_name)
+                .then(|| {
+                    let (title, url) = match &p.nav {
+                        Some(n) => (n.title.clone(), n.url.clone()),
+                        None => (String::new(), p.url.clone()),
+                    };
+                    web_host_rules_rs::port::web_deck_name(title, url).ok()
+                })
+                .flatten();
+            (Self::refresh(deck_id, p), name)
         };
+        // Before the status event: the operator reads the deck list again on it.
+        if let Some(name) = name {
+            self.deps.name_deck(deck_id, &name);
+        }
         self.emit(event.into_iter().collect());
+        self.arm_stall(deck_id);
+        if let Some(host) = self.this() {
+            let deck_id = deck_id.to_string();
+            std::thread::spawn(move || host.snapshot_to_deck(&deck_id));
+        }
     }
 
     /// The main-frame load failed: the page is in error, and HOLD when it is on air.
@@ -568,7 +780,9 @@ impl WebHost {
                 return;
             }
             p.frame_seen = true;
-            Self::refresh(deck_id, p)
+            p.watcher = None;
+            let cleared = p.warning.take().is_some();
+            Self::refresh(deck_id, p).or_else(|| cleared.then(|| p.event(deck_id)))
         };
         self.emit(event.into_iter().collect());
     }
@@ -581,11 +795,7 @@ impl WebHost {
         let mut out: Vec<PageStatus> = g
             .pages
             .iter()
-            .map(|(id, p)| PageStatus {
-                deck_id: id.clone(),
-                status: p.status,
-                message: p.failed.clone(),
-            })
+            .map(|(id, p)| p.event(id))
             .collect();
         out.sort_by(|a, b| a.deck_id.cmp(&b.deck_id));
         out
@@ -599,6 +809,28 @@ impl WebHost {
         let mut out: Vec<NavState> = g.pages.values().filter_map(|p| p.nav.clone()).collect();
         out.sort_by(|a, b| a.deck_id.cmp(&b.deck_id));
         out
+    }
+
+    /// Each open page and the address it shows.
+    pub fn addresses(&self) -> Vec<(String, String)> {
+        let Ok(g) = self.inner.lock() else {
+            return Vec::new();
+        };
+        g.pages
+            .iter()
+            .map(|(id, p)| {
+                let shows = p.nav.as_ref().map(|n| n.url.as_str());
+                let url = shows.filter(|u| u.starts_with("http")).unwrap_or(&p.url);
+                (id.clone(), url.to_string())
+            })
+            .collect()
+    }
+
+    /// Opens these decks' pages at these addresses when `sync` opens them. Call before it.
+    pub fn reopen_at(&self, addresses: Vec<(String, String)>) {
+        if let Ok(mut g) = self.inner.lock() {
+            g.reopen_at.extend(addresses);
+        }
     }
 
     fn page_url(&self, deck_id: &str) -> Result<String, String> {
@@ -726,6 +958,19 @@ impl WebHost {
         true
     }
 
+    /// Next/Prev on air: exactly one keyDown and one keyUp (no char, no repeat), without focus.
+    pub fn key(&self, deck_id: &str, key: &str) {
+        if self.page_url(deck_id).is_err() {
+            return;
+        }
+        for kind in ["keyDown", "keyUp"] {
+            self.engine.input(
+                deck_id,
+                &json!({ "kind": "key", "type": kind, "keyCode": key, "modifiers": [] }),
+            );
+        }
+    }
+
     /// Interact on or off. On needs the page on air; off is always allowed. The window label that
     /// turned it on owns the switch and drops it when that window closes. It never changes HOLD or
     /// Freeze.
@@ -750,11 +995,12 @@ impl WebHost {
         }
     }
 
-    /// An output's capture of the page ended: HOLD while the deck is on air.
-    pub fn capture_ended(&self, deck_id: &str) {
-        if self.deps.live(deck_id) {
-            self.deps.hold();
-        }
+    /// The Interact switch of a deck, without asking the app whether it is on air: `dispatch`
+    /// calls this while it holds the state lock that `interacting` would take.
+    pub fn interact_on(&self, deck_id: &str) -> bool {
+        self.inner
+            .lock()
+            .is_ok_and(|g| g.interact.contains_key(deck_id))
     }
 
     /// Interact is on for the deck on air: its page takes input while it is live.
@@ -766,30 +1012,43 @@ impl WebHost {
                 .is_ok_and(|g| g.interact.contains_key(deck_id))
     }
 
-    /// The program changed: tell the pages which one is on air (it alone is unmuted, and not
-    /// while covered, and it gets the helper's popup rule).
+    /// The program or the sound settings changed: tell each page its level and which one is on
+    /// air (it alone is unmuted, not while `muted`, and it gets the helper's popup rule).
     /// Never blocks: the helper is asked on the sound worker.
-    pub fn apply_sound(&self, live: Option<&str>, covered: bool) {
+    pub fn apply_sound(&self, live: Option<&str>, muted: bool) {
         if let Ok(tx) = self.sound.lock() {
             let _ = tx.send(SoundMsg::Wish(SoundWish {
                 live: live.map(ToString::to_string),
-                covered,
+                muted,
             }));
         }
     }
 
-    fn tell_pages(&self, wish: &SoundWish, told: &mut HashMap<String, (bool, bool)>) {
+    fn tell_pages(&self, wish: &SoundWish, told: &mut HashMap<String, Told>) {
         let decks = self.deck_ids();
         told.retain(|id, _| decks.contains(id));
         for id in decks {
             let on_air = wish.live.as_deref() == Some(id.as_str());
-            let want = (!(on_air && !wish.covered), on_air);
+            let want = Told {
+                level: self.deps.level(&id),
+                muted: !on_air || wish.muted,
+                live: on_air,
+            };
             let known = told.get(&id).copied();
-            if known.map(|k| k.0) != Some(want.0) && self.engine.set_muted(&id, want.0).is_err() {
-                continue; // sent again with the next change of the program
+            // The level first: a page is never unmuted at an old one. A refused request is sent
+            // again with the next change of the program.
+            if known.map(|k| k.level) != Some(want.level)
+                && self.engine.set_level(&id, want.level).is_err()
+            {
+                continue;
             }
-            if known.map(|k| k.1) != Some(want.1) {
-                self.engine.set_live(&id, want.1);
+            if known.map(|k| k.muted) != Some(want.muted)
+                && self.engine.set_muted(&id, want.muted).is_err()
+            {
+                continue;
+            }
+            if known.map(|k| k.live) != Some(want.live) {
+                self.engine.set_live(&id, want.live);
             }
             told.insert(id, want);
         }
@@ -938,27 +1197,33 @@ pub fn load_failed_text(url: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
-    use engine::FakeEngine;
+    use engine::{EventSink, FakeEngine, Opened};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-    struct TestDeps {
+    pub(crate) struct TestDeps {
         live: Mutex<Option<String>>,
         held: AtomicBool,
         frozen: AtomicBool,
+        level: Mutex<f64>,
         holds: AtomicU64,
         statuses: Mutex<Vec<PageStatus>>,
+        names: Mutex<Vec<(String, String)>>,
+        snapshots: Mutex<Vec<(String, Vec<u8>)>>,
     }
 
     impl TestDeps {
-        fn new() -> Arc<Self> {
+        pub(crate) fn new() -> Arc<Self> {
             Arc::new(Self {
                 live: Mutex::new(None),
                 held: AtomicBool::new(false),
                 frozen: AtomicBool::new(false),
+                level: Mutex::new(1.0),
                 holds: AtomicU64::new(0),
                 statuses: Mutex::new(Vec::new()),
+                names: Mutex::new(Vec::new()),
+                snapshots: Mutex::new(Vec::new()),
             })
         }
     }
@@ -983,8 +1248,19 @@ mod tests {
         fn canvas(&self) -> (i64, i64) {
             (1920, 1080)
         }
+        fn level(&self, _deck_id: &str) -> f64 {
+            *self.level.lock().unwrap()
+        }
         fn status_changed(&self, s: &PageStatus) {
             self.statuses.lock().unwrap().push(s.clone());
+        }
+        fn name_deck(&self, deck_id: &str, name: &str) {
+            let call = (deck_id.to_string(), name.to_string());
+            self.names.lock().unwrap().push(call);
+        }
+        fn save_snapshot(&self, deck_id: &str, png: &[u8]) {
+            let call = (deck_id.to_string(), png.to_vec());
+            self.snapshots.lock().unwrap().push(call);
         }
     }
 
@@ -1000,6 +1276,281 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         panic!("timed out: {what}");
+    }
+
+    /// A helper that records what each page is told. Like the app before its helper runs, it
+    /// drops what is said about a page whose `open` it has not answered, and says it went fine.
+    /// The page reports `ready` before that answer, as a quick page does.
+    #[derive(Default)]
+    struct Recorder {
+        sink: Mutex<Option<EventSink>>,
+        /// While set, `open` does not answer.
+        stuck: AtomicBool,
+        opened: AtomicBool,
+        dropped: AtomicU64,
+        told: Mutex<Vec<String>>,
+    }
+
+    impl Recorder {
+        fn tell(&self, what: String) {
+            if self.opened.load(Ordering::SeqCst) {
+                self.told.lock().unwrap().push(what);
+            } else {
+                self.dropped.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        fn heard(&self) -> Vec<String> {
+            self.told.lock().unwrap().clone()
+        }
+        fn last(&self, key: &str) -> Option<String> {
+            self.heard().into_iter().rfind(|t| t.starts_with(key))
+        }
+    }
+
+    impl PageEngine for Recorder {
+        fn subscribe(&self, sink: EventSink) {
+            *self.sink.lock().unwrap() = Some(sink);
+        }
+        fn running(&self) -> bool {
+            true
+        }
+        fn open(&self, deck_id: &str, o: &OpenOptions) -> Result<Opened, String> {
+            let sink = self.sink.lock().unwrap().clone().unwrap();
+            for status in ["loading", "ready"] {
+                sink(PageEvent::Status {
+                    deck_id: deck_id.to_string(),
+                    status,
+                    message: None,
+                });
+            }
+            while self.stuck.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.told
+                .lock()
+                .unwrap()
+                .push(format!("open level {}", o.level));
+            self.opened.store(true, Ordering::SeqCst);
+            Ok(Opened {
+                window_id: "1".into(),
+                audio_pipe: None,
+            })
+        }
+        fn navigate(&self, _d: &str, _u: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn reload(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn back(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn forward(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn stop(&self, _d: &str) {}
+        fn set_zoom(&self, _d: &str, _z: f64) -> Result<(), String> {
+            Ok(())
+        }
+        fn resize(&self, _d: &str, _w: i64, _h: i64) -> Result<(), String> {
+            Ok(())
+        }
+        fn input(&self, _d: &str, _e: &Value) {}
+        fn snapshot(&self, _d: &str) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        fn set_muted(&self, _d: &str, muted: bool) -> Result<(), String> {
+            self.tell(format!("muted {muted}"));
+            Ok(())
+        }
+        fn set_level(&self, _d: &str, level: f64) -> Result<(), String> {
+            self.tell(format!("level {level}"));
+            Ok(())
+        }
+        fn set_live(&self, _d: &str, live: bool) {
+            self.tell(format!("live {live}"));
+        }
+        fn sign_out(&self, _p: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn close(&self, _d: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn ping(&self) -> Result<(), String> {
+            Ok(())
+        }
+        fn shutdown(&self) {}
+        fn window_id(&self, _d: &str) -> Option<String> {
+            None
+        }
+        fn audio_pipe(&self, _d: &str) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_page_ready_before_open_is_answered_is_ready_and_loses_nothing_said_meanwhile() {
+        let deps = TestDeps::new();
+        let engine = Arc::new(Recorder::default());
+        engine.stuck.store(true, Ordering::SeqCst);
+        let host = WebHost::new(deps.clone(), engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
+        host.frame_seen("a");
+        assert!(host.ready("a"), "ready before open was answered");
+
+        *deps.live.lock().unwrap() = Some("a".into());
+        host.apply_sound(Some("a"), false);
+        wait("said while opening", || engine.dropped.load(Ordering::SeqCst) > 0);
+        engine.stuck.store(false, Ordering::SeqCst);
+
+        wait("told after open", || engine.last("live").is_some());
+        assert_eq!(engine.last("muted").as_deref(), Some("muted false"));
+        assert_eq!(engine.last("live").as_deref(), Some("live true"));
+    }
+
+    #[test]
+    fn a_page_is_told_its_level_before_it_is_unmuted_and_is_muted_off_air() {
+        let deps = TestDeps::new();
+        *deps.level.lock().unwrap() = 0.5;
+        let engine = Arc::new(Recorder::default());
+        let host = WebHost::new(deps.clone(), engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.apply_sound(None, true);
+        wait("muted off air", || engine.last("live").is_some());
+        assert_eq!(engine.heard()[0], "open level 0.5");
+        assert_eq!(engine.last("muted").as_deref(), Some("muted true"));
+
+        *deps.level.lock().unwrap() = 0.25;
+        host.apply_sound(Some("a"), false);
+        wait("unmuted", || engine.last("muted").as_deref() == Some("muted false"));
+        let heard = engine.heard();
+        let level = heard.iter().position(|t| t == "level 0.25").unwrap();
+        let unmuted = heard.iter().position(|t| t == "muted false").unwrap();
+        assert!(level < unmuted, "{heard:?}");
+
+        *deps.level.lock().unwrap() = 0.1;
+        host.apply_sound(Some("a"), false);
+        wait("level while on air", || engine.last("level").as_deref() == Some("level 0.1"));
+        // Black, a KV, a Mute or level 0.
+        host.apply_sound(Some("a"), true);
+        wait("muted on air", || engine.last("muted").as_deref() == Some("muted true"));
+        assert_eq!(engine.last("live").as_deref(), Some("live true"));
+    }
+
+    #[test]
+    fn a_deck_added_without_a_name_is_named_after_its_first_loaded_page() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.name_from_title("a");
+        wait("named", || !deps.names.lock().unwrap().is_empty());
+        host.reload("a").unwrap();
+        wait("loaded again", || host.inner.lock().unwrap().pages["a"].loaded);
+        assert_eq!(
+            *deps.names.lock().unwrap(),
+            vec![("a".to_string(), "Bridge Page".to_string())]
+        );
+    }
+
+    #[test]
+    fn a_page_is_captured_on_load_and_after_it_left_air() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        *engine.png.lock().unwrap() = Some("AQID".into());
+        let host = WebHost::new(deps.clone(), engine);
+        let decks = [deck("a", "https://a.example/")];
+        host.sync(&decks, Some("a"));
+        wait("captured on load", || deps.snapshots.lock().unwrap().len() == 1);
+        host.sync(&decks, None);
+        std::thread::sleep(LEAVE_SNAPSHOT_DELAY);
+        wait("captured after leaving", || {
+            deps.snapshots.lock().unwrap().len() == 2
+        });
+        assert_eq!(deps.snapshots.lock().unwrap()[1], ("a".into(), vec![1, 2, 3]));
+    }
+
+    #[test]
+    fn a_canvas_change_resizes_the_open_pages() {
+        let engine = FakeEngine::new();
+        let host = WebHost::new(TestDeps::new(), engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], None);
+        host.set_canvas(1920, 1080);
+        host.set_canvas(1920, 1080);
+        assert!(engine.sizes.lock().unwrap().is_empty(), "no change yet");
+        host.set_canvas(3840, 2160);
+        wait("resized", || {
+            engine.sizes.lock().unwrap().get("a") == Some(&(3840, 2160))
+        });
+    }
+
+    #[test]
+    fn a_page_without_a_frame_warns_until_the_frame_arrives() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps, FakeEngine::new());
+        host.stall_ms.store(100, Ordering::SeqCst);
+        host.sync(&[deck("a", "https://a.example/")], None);
+        wait("warned", || host.statuses()[0].warning == Some(STALL_WARNING));
+        host.frame_seen("a");
+        assert_eq!(host.statuses()[0].warning, None);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(host.statuses()[0].warning, None, "the watcher ended");
+    }
+
+    #[test]
+    fn googles_wall_page_is_an_error_that_holds_and_ends_on_the_next_address() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        host.sync(&[deck("a", "https://a.example/")], Some("a"));
+        *deps.live.lock().unwrap() = Some("a".into());
+        wait("loaded", || host.inner.lock().unwrap().pages["a"].loaded);
+        let at = |url: &str| NavState {
+            deck_id: "a".into(),
+            url: url.into(),
+            title: String::new(),
+            can_go_back: false,
+            can_go_forward: false,
+            loading: true,
+            zoom: 1.0,
+            cursor: "default".into(),
+        };
+        host.nav(at("https://www.google.com/sorry/index"));
+        assert_eq!(host.statuses()[0].status, "error");
+        assert_eq!(deps.holds.load(Ordering::SeqCst), 1);
+        host.nav(at("https://www.google.com/search?q=a"));
+        assert!(host.statuses()[0].message.is_none());
+    }
+
+    #[test]
+    fn a_restart_after_a_crash_opens_each_page_where_it_was() {
+        let decks = [deck("a", "https://a.example/"), deck("b", "https://b.example/")];
+        let before = WebHost::new(TestDeps::new(), FakeEngine::new());
+        before.sync(&decks, Some("a"));
+        wait("loaded", || before.inner.lock().unwrap().pages["a"].loaded);
+        before.nav(NavState {
+            deck_id: "a".into(),
+            url: "https://a.example/page-2".into(),
+            title: String::new(),
+            can_go_back: true,
+            can_go_forward: false,
+            loading: false,
+            zoom: 1.0,
+            cursor: "default".into(),
+        });
+        let mut addresses = before.addresses();
+        addresses.sort();
+        let was = |id: &str, url: &str| (id.to_string(), url.to_string());
+        assert_eq!(
+            addresses,
+            [
+                was("a", "https://a.example/page-2"),
+                was("b", "https://b.example/")
+            ]
+        );
+        let after = WebHost::new(TestDeps::new(), FakeEngine::new());
+        after.reopen_at(addresses);
+        after.sync(&decks, Some("a"));
+        assert_eq!(after.page_url("a").unwrap(), "https://a.example/page-2");
     }
 
     #[test]
@@ -1060,6 +1611,38 @@ mod tests {
         );
         host.sync(&[], None);
         assert!(host.statuses().is_empty());
+    }
+
+    #[test]
+    fn next_and_prev_send_one_key_down_and_one_key_up_to_the_page() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        let host = WebHost::new(deps, engine.clone());
+        host.sync(&[deck("a", "https://a.example/")], Some("a"));
+        host.key("a", "ArrowRight");
+        host.key("a", "ArrowLeft");
+        host.key("nope", "ArrowRight");
+        let sent: Vec<(String, String, String)> = engine
+            .inputs()
+            .into_iter()
+            .map(|(id, ev)| {
+                (
+                    id,
+                    ev["type"].as_str().unwrap_or("").to_string(),
+                    ev["keyCode"].as_str().unwrap_or("").to_string(),
+                )
+            })
+            .collect();
+        let want = |t: &str, k: &str| ("a".to_string(), t.to_string(), k.to_string());
+        assert_eq!(
+            sent,
+            vec![
+                want("keyDown", "ArrowRight"),
+                want("keyUp", "ArrowRight"),
+                want("keyDown", "ArrowLeft"),
+                want("keyUp", "ArrowLeft"),
+            ]
+        );
     }
 
     #[test]
@@ -1124,18 +1707,6 @@ mod tests {
         *deps.live.lock().unwrap() = None;
         host.sign_out_all().unwrap();
         assert!(!host.ready("a"));
-    }
-
-    #[test]
-    fn capture_ended_holds_only_the_page_on_air() {
-        let deps = TestDeps::new();
-        let host = WebHost::new(deps.clone(), FakeEngine::new());
-        host.sync(&[deck("a", "https://a.example/")], None);
-        host.capture_ended("a");
-        assert!(!deps.held.load(Ordering::SeqCst));
-        *deps.live.lock().unwrap() = Some("a".into());
-        host.capture_ended("a");
-        assert!(deps.held.load(Ordering::SeqCst));
     }
 
     #[test]

@@ -1,202 +1,290 @@
-//! The picture of a native slide show for the output windows: the show's parked mirror window is
-//! captured (Windows Graphics Capture, no mouse pointer) into JPEG frames, and a small local server
-//! hands them to every output window as one MJPEG stream per deck.
+//! The live picture of PowerPoint shows and web pages for the app's windows. The window of a show
+//! or a page is captured (Windows Graphics Capture, no mouse pointer), once per deck, into memory
+//! that every window reads by itself (`shared_memory.rs`).
 //!
-//! Never black, never desktop: a deck with no frame yet has no stream URL, so the output layer
-//! keeps showing the slide's picture; once frames came, a stalled capture holds the last frame.
+//! Never black, never desktop: a deck without a picture sends nothing, so its layer keeps the
+//! slide's picture; once pictures came, a stalled capture leaves the last one on screen.
 
+use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// Frames per second at most: a static slide sends nothing, an animation is smooth enough.
-const MIN_FRAME_GAP: Duration = Duration::from_millis(33);
+/// At most 60 pictures a second. A still page or slide sends nothing.
+#[cfg(windows)]
+const MIN_FRAME_GAP: Duration = Duration::from_micros(16_667);
 
-/// A still slide sends its frame again this often: a browser shows a multipart image only while
-/// parts keep coming.
-const KEEP_ALIVE: Duration = Duration::from_millis(250);
+/// Pictures the memory of a deck holds: the newest one, one that a window still reads, a free one.
+const PLACES: usize = 3;
 
-#[derive(Default)]
-struct Latest {
-    seq: u64,
-    jpeg: Option<Arc<Vec<u8>>>,
+/// A window that reads a picture longer than this loses its place to a new one.
+const ANSWER_LIMIT: Duration = Duration::from_millis(250);
+
+/// Captures that no window shows stop after this long and start again on demand.
+const IDLE_RELEASE: Duration = Duration::from_secs(30);
+const IDLE_POLL: Duration = Duration::from_secs(5);
+
+/// Memory that the pages of our windows can see too. It starts with zeros.
+pub trait Memory: Send + Sync {
+    fn at(&self) -> *mut u8;
+    /// Gives it to the page of a window, with a note that says what it is.
+    fn share(self: Arc<Self>, label: &str, writable: bool, about: Value);
 }
 
-struct Slot {
+/// What the hub needs of the app's windows.
+pub trait Windows: Send + Sync {
+    fn memory(&self, bytes: usize) -> Result<Arc<dyn Memory>, String>;
+    fn tell(&self, label: &str, message: String);
+}
+
+struct Sent {
+    /// What the layer answers.
+    number: u32,
+    picture: u32,
+    place: usize,
+    at: Instant,
+}
+
+/// One layer that shows the deck, in one of our windows.
+struct Viewer {
+    label: String,
+    stream: String,
+    /// The layer writes a message's number here once it no longer reads the picture.
+    answer: Arc<dyn Memory>,
+    sent: Option<Sent>,
+}
+
+impl Viewer {
+    /// The picture it has not answered for.
+    fn open_picture(&self) -> Option<&Sent> {
+        // SAFETY: Four aligned bytes that live as long as `answer`; the page may write any time.
+        let answer = unsafe { AtomicU32::from_ptr(self.answer.at().cast()) };
+        self.sent
+            .as_ref()
+            .filter(|s| answer.load(Ordering::Acquire) != s.number)
+    }
+
+    fn in_time(&self) -> Option<&Sent> {
+        self.open_picture().filter(|s| s.at.elapsed() < ANSWER_LIMIT)
+    }
+}
+
+struct Pictures {
+    memory: Arc<dyn Memory>,
+    /// The memory and a message about it reach a page in any order, so both name it.
+    memory_id: u32,
+    size: (usize, usize),
+    newest: usize,
+    number: u32,
+}
+
+impl Pictures {
+    fn share(&self, to: &Viewer) {
+        let (width, height) = self.size;
+        let about = json!({ "stream": to.stream, "memory": self.memory_id, "width": width, "height": height });
+        Arc::clone(&self.memory).share(&to.label, false, about);
+    }
+}
+
+struct Capture {
     hwnd: isize,
     stop: Arc<AtomicBool>,
-    latest: Arc<Mutex<Latest>>,
-    clients: Arc<AtomicUsize>,
-    last_active: Arc<Mutex<Instant>>,
 }
 
-struct ClientGuard {
-    clients: Arc<AtomicUsize>,
-    last_active: Arc<Mutex<Instant>>,
-}
-
-impl ClientGuard {
-    fn acquire(clients: Arc<AtomicUsize>, last_active: Arc<Mutex<Instant>>) -> Self {
-        clients.fetch_add(1, Ordering::SeqCst);
-        if let Ok(mut t) = last_active.lock() {
-            *t = Instant::now();
-        }
-        Self {
-            clients,
-            last_active,
-        }
-    }
-}
-
-impl Drop for ClientGuard {
+impl Drop for Capture {
     fn drop(&mut self) {
-        if let Ok(mut t) = self.last_active.lock() {
-            *t = Instant::now();
-        }
-        self.clients.fetch_sub(1, Ordering::SeqCst);
+        self.stop.store(true, Ordering::SeqCst);
     }
+}
+
+struct Deck {
+    capture: Option<Capture>,
+    pictures: Option<Pictures>,
+    viewers: Vec<Viewer>,
+    last_used: Instant,
+}
+
+impl Default for Deck {
+    fn default() -> Self {
+        Self {
+            capture: None,
+            pictures: None,
+            viewers: Vec::new(),
+            last_used: Instant::now(),
+        }
+    }
+}
+
+impl Deck {
+    /// Gives the newest picture to every viewer that is done with its last one. True when one is
+    /// still to get it soon.
+    fn deliver(&mut self, windows: &dyn Windows, numbers: &AtomicU32) -> bool {
+        let Some(p) = &self.pictures else {
+            return false;
+        };
+        let mut behind = false;
+        for v in &mut self.viewers {
+            if v.sent.as_ref().is_some_and(|s| s.picture == p.number) {
+                continue;
+            }
+            if v.open_picture().is_some() {
+                behind |= v.in_time().is_some();
+                continue;
+            }
+            let number = next(numbers);
+            windows.tell(
+                &v.label,
+                format!("{} {} {} {number}", v.stream, p.memory_id, p.newest),
+            );
+            v.sent = Some(Sent {
+                number,
+                picture: p.number,
+                place: p.newest,
+                at: Instant::now(),
+            });
+        }
+        behind
+    }
+
+    /// A place that nobody reads and that is not the newest picture.
+    fn free_place(&self) -> Option<usize> {
+        let newest = self.pictures.as_ref().map(|p| p.newest);
+        let read = |place| self.viewers.iter().filter_map(Viewer::in_time).any(|s| s.place == place);
+        (0..PLACES).find(|&place| Some(place) != newest && !read(place))
+    }
+}
+
+/// Pictures, memories and messages of all decks count together: no answer fits a wrong one.
+fn next(numbers: &AtomicU32) -> u32 {
+    numbers.fetch_add(1, Ordering::SeqCst) + 1
 }
 
 pub struct FrameHub {
-    token: String,
-    port: u16,
-    slots: Mutex<HashMap<String, Slot>>,
-}
-
-fn safe_id(id: &str) -> bool {
-    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-}
-
-struct SlotHandles {
-    latest: Arc<Mutex<Latest>>,
-    stop: Arc<AtomicBool>,
-    clients: Arc<AtomicUsize>,
-    last_active: Arc<Mutex<Instant>>,
+    windows: Box<dyn Windows>,
+    decks: Mutex<HashMap<String, Deck>>,
+    numbers: AtomicU32,
 }
 
 impl FrameHub {
-    /// Starts the local server on a free port of 127.0.0.1. The URL carries a random token, so a
-    /// page from the web cannot guess it.
-    pub fn start() -> Result<Arc<Self>, String> {
-        let listener =
-            TcpListener::bind("127.0.0.1:0").map_err(|e| format!("frame server: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        let hub = Arc::new(Self {
-            token: uuid::Uuid::new_v4().simple().to_string(),
-            port,
-            slots: Mutex::new(HashMap::new()),
-        });
-        let accept_hub = Arc::clone(&hub);
-        thread::Builder::new()
-            .name("ppt-frame-server".into())
-            .spawn(move || {
-                for stream in listener.incoming().flatten() {
-                    let hub = Arc::clone(&accept_hub);
-                    let _ = thread::Builder::new()
-                        .name("ppt-frame-client".into())
-                        .spawn(move || hub.serve(stream));
-                }
-            })
-            .map_err(|e| e.to_string())?;
-        Ok(hub)
+    pub fn new(windows: Box<dyn Windows>) -> Arc<Self> {
+        Arc::new(Self {
+            windows,
+            decks: Mutex::default(),
+            numbers: AtomicU32::new(0),
+        })
     }
 
-    pub fn url(&self, deck_id: &str) -> String {
-        format!(
-            "http://127.0.0.1:{}/frames/{}/{deck_id}",
-            self.port, self.token
-        )
+    fn decks(&self) -> MutexGuard<'_, HashMap<String, Deck>> {
+        self.decks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Captures `hwnd` for this deck (a second call for the same window refreshes activity).
-    pub fn ensure(&self, deck_id: &str, hwnd: isize) {
-        if !safe_id(deck_id) {
-            return;
-        }
-        let Ok(mut slots) = self.slots.lock() else {
-            return;
-        };
-        if let Some(existing) = slots.get(deck_id)
-            && existing.hwnd == hwnd
+    /// A layer shows this deck from now on, or starts again: it gets the newest picture at once, or
+    /// the first one when it comes.
+    pub fn open(&self, deck_id: &str, label: &str, stream: &str) -> Result<(), String> {
+        if let Some(deck) = self.decks().get_mut(deck_id)
+            && let Some(v) = deck.viewers.iter_mut().find(|v| v.label == label && v.stream == stream)
         {
-            if let Ok(mut t) = existing.last_active.lock() {
-                *t = Instant::now();
+            v.sent = None;
+            deck.deliver(&*self.windows, &self.numbers);
+            return Ok(());
+        }
+        let answer = self.windows.memory(size_of::<u32>())?;
+        let mut decks = self.decks();
+        let deck = decks.entry(deck_id.to_string()).or_default();
+        let viewer = Viewer {
+            label: label.to_string(),
+            stream: stream.to_string(),
+            answer,
+            sent: None,
+        };
+        Arc::clone(&viewer.answer).share(label, true, json!({ "stream": stream }));
+        if let Some(p) = &deck.pictures {
+            p.share(&viewer);
+        }
+        deck.viewers.push(viewer);
+        deck.deliver(&*self.windows, &self.numbers);
+        Ok(())
+    }
+
+    pub fn close(&self, label: &str, stream: &str) {
+        self.drop_viewers(|v| v.label == label && v.stream == stream);
+    }
+
+    /// The window closed or loads its page anew: its layers are gone.
+    pub fn window_gone(&self, label: &str) {
+        self.drop_viewers(|v| v.label == label);
+    }
+
+    fn drop_viewers(&self, gone: impl Fn(&Viewer) -> bool) {
+        for deck in self.decks().values_mut() {
+            let before = deck.viewers.len();
+            deck.viewers.retain(|v| !gone(v));
+            if deck.viewers.len() != before {
+                deck.last_used = Instant::now();
             }
+        }
+    }
+
+    /// The decks that a layer shows, once per layer.
+    pub fn shown(&self) -> Vec<String> {
+        let decks = self.decks();
+        decks
+            .iter()
+            .flat_map(|(id, d)| d.viewers.iter().map(|_| id.clone()))
+            .collect()
+    }
+
+    /// Captures `hwnd` for this deck. The layers that show it follow to a new window.
+    pub fn ensure(self: &Arc<Self>, deck_id: &str, hwnd: isize) {
+        let mut decks = self.decks();
+        let deck = decks.entry(deck_id.to_string()).or_default();
+        deck.last_used = Instant::now();
+        if deck.capture.as_ref().is_some_and(|c| c.hwnd == hwnd) {
             return;
         }
-        if let Some(old) = slots.remove(deck_id) {
-            old.stop.store(true, Ordering::SeqCst);
-        }
-        let slot = Slot {
+        let stop = Arc::new(AtomicBool::new(false));
+        deck.pictures = None;
+        deck.capture = Some(Capture {
             hwnd,
-            stop: Arc::new(AtomicBool::new(false)),
-            latest: Arc::new(Mutex::new(Latest::default())),
-            clients: Arc::new(AtomicUsize::new(0)),
-            last_active: Arc::new(Mutex::new(Instant::now())),
-        };
-        spawn_capture(hwnd, Arc::clone(&slot.stop), Arc::clone(&slot.latest));
-        slots.insert(deck_id.to_string(), slot);
-    }
-
-    /// Releases every capture slot that has no connected stream client and has been idle for at
-    /// least `idle_for`. Returns how many slots were released.
-    pub fn release_idle(&self, idle_for: Duration) -> usize {
-        let Ok(mut slots) = self.slots.lock() else {
-            return 0;
-        };
-        let expired: Vec<String> = slots
-            .iter()
-            .filter_map(|(id, s)| {
-                if s.clients.load(Ordering::SeqCst) > 0 {
-                    return None;
-                }
-                let elapsed = s
-                    .last_active
-                    .lock()
-                    .map(|t| t.elapsed())
-                    .unwrap_or(Duration::ZERO);
-                (elapsed >= idle_for).then(|| id.clone())
-            })
-            .collect();
-        let count = expired.len();
-        for id in expired {
-            if let Some(old) = slots.remove(&id) {
-                old.stop.store(true, Ordering::SeqCst);
-            }
+            stop: Arc::clone(&stop),
+        });
+        #[cfg(windows)]
+        {
+            let (hub, id) = (Arc::clone(self), deck_id.to_string());
+            let _ = thread::Builder::new()
+                .name("window-capture".into())
+                .spawn(move || hub.capture(&id, hwnd, &stop));
         }
-        count
     }
 
-    /// Periodically releases idle captures while this hub is alive.
-    pub fn start_idle_reaper(self: &Arc<Self>, idle_for: Duration, poll: Duration) {
+    pub fn release_idle(&self, idle_for: Duration) {
+        self.decks()
+            .retain(|_, d| !d.viewers.is_empty() || d.last_used.elapsed() < idle_for);
+    }
+
+    /// Releases idle captures while this hub is alive.
+    pub fn start_idle_reaper(self: &Arc<Self>) {
         let weak = Arc::downgrade(self);
         let _ = thread::Builder::new()
             .name("frame-idle-reaper".into())
             .spawn(move || {
                 loop {
-                    thread::sleep(poll);
+                    thread::sleep(IDLE_POLL);
                     let Some(hub) = weak.upgrade() else {
                         return;
                     };
-                    hub.release_idle(idle_for);
+                    hub.release_idle(IDLE_RELEASE);
                 }
             });
     }
 
-    /// A capture of this deck runs (an output asked for it).
-    pub fn captures(&self, deck_id: &str) -> bool {
-        self.slots.lock().is_ok_and(|s| s.contains_key(deck_id))
-    }
-
-    /// Waits until the deck has a frame; false when none came in time.
+    /// Waits until the deck has a picture; false when none came in time.
     pub fn wait_frame(&self, deck_id: &str, timeout: Duration) -> bool {
         let end = Instant::now() + timeout;
         loop {
-            if self.has_frame(deck_id) {
+            if self.decks().get(deck_id).is_some_and(|d| d.pictures.is_some()) {
                 return true;
             }
             if Instant::now() >= end {
@@ -206,278 +294,352 @@ impl FrameHub {
         }
     }
 
-    pub fn has_frame(&self, deck_id: &str) -> bool {
-        self.latest_of(deck_id)
-            .is_some_and(|l| l.lock().is_ok_and(|l| l.jpeg.is_some()))
+    /// Stops the capture of this deck (its show or page closed). Its layers keep their picture.
+    pub fn release(&self, deck_id: &str) {
+        if let Some(deck) = self.decks().get_mut(deck_id) {
+            deck.capture = None;
+            deck.pictures = None;
+        }
     }
 
-    /// Stops the capture of this deck (its show closed).
-    pub fn release(&self, deck_id: &str) {
-        if let Ok(mut slots) = self.slots.lock()
-            && let Some(old) = slots.remove(deck_id)
-        {
-            old.stop.store(true, Ordering::SeqCst);
+    /// The deck's window can no longer be captured while the deck stays on air: its layers ask again,
+    /// and show the slide's picture until there is a window.
+    pub fn lose(&self, deck_id: &str) {
+        let mut decks = self.decks();
+        let Some(deck) = decks.get_mut(deck_id) else {
+            return;
+        };
+        let (capture, pictures) = (deck.capture.take(), deck.pictures.take());
+        if capture.is_some() || pictures.is_some() {
+            for v in &deck.viewers {
+                self.windows.tell(&v.label, v.stream.clone());
+            }
         }
     }
 
     pub fn release_all(&self) {
-        if let Ok(mut slots) = self.slots.lock() {
-            for (_, s) in slots.drain() {
-                s.stop.store(true, Ordering::SeqCst);
+        self.decks().clear();
+    }
+
+    /// Writes a new picture into a free place and tells the layers. `copy` fills the place it gets.
+    /// The caller has seen a free place: only this thread takes one.
+    fn put(
+        &self,
+        deck_id: &str,
+        stop: &AtomicBool,
+        size: (usize, usize),
+        copy: impl FnOnce(*mut u8),
+    ) -> Result<(), String> {
+        let bytes = size.0 * size.1 * 4;
+        let current = self.decks().get(deck_id).and_then(|d| {
+            let p = d.pictures.as_ref().filter(|p| p.size == size)?;
+            Some((Arc::clone(&p.memory), p.memory_id, d.free_place()?))
+        });
+        let new_memory = current.is_none();
+        let (memory, memory_id, place) = match current {
+            Some(c) => c,
+            None => (self.windows.memory(bytes * PLACES)?, next(&self.numbers), 0),
+        };
+        // SAFETY: The memory has `PLACES` places of `bytes`.
+        copy(unsafe { memory.at().add(place * bytes) });
+        let mut decks = self.decks();
+        // A released capture has no deck to write to.
+        if stop.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let deck = decks.entry(deck_id.to_string()).or_default();
+        let pictures = Pictures {
+            memory,
+            memory_id,
+            size,
+            newest: place,
+            number: next(&self.numbers),
+        };
+        if new_memory {
+            for v in &mut deck.viewers {
+                pictures.share(v);
+                v.sent = None;
             }
         }
+        deck.pictures = Some(pictures);
+        deck.deliver(&*self.windows, &self.numbers);
+        Ok(())
     }
 
-    fn latest_of(&self, deck_id: &str) -> Option<Arc<Mutex<Latest>>> {
-        self.slots
-            .lock()
-            .ok()
-            .and_then(|s| s.get(deck_id).map(|s| Arc::clone(&s.latest)))
-    }
-
-    fn slot_handles(&self, deck_id: &str) -> Option<SlotHandles> {
-        self.slots.lock().ok().and_then(|s| {
-            s.get(deck_id).map(|s| SlotHandles {
-                latest: Arc::clone(&s.latest),
-                stop: Arc::clone(&s.stop),
-                clients: Arc::clone(&s.clients),
-                last_active: Arc::clone(&s.last_active),
-            })
+    /// A picture of one colour, for the tests that decide what arrives and when.
+    #[cfg(any(test, feature = "e2e"))]
+    pub fn put_colour(&self, deck_id: &str, size: (usize, usize), bgra: [u8; 4]) -> Result<(), String> {
+        self.put(deck_id, &AtomicBool::new(false), size, |to| {
+            // SAFETY: The place has this size.
+            unsafe { std::slice::from_raw_parts_mut(to.cast::<[u8; 4]>(), size.0 * size.1) }.fill(bgra);
         })
     }
 
-    fn serve(&self, mut stream: TcpStream) {
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut buf = [0u8; 1024];
-        let Ok(n) = stream.read(&mut buf) else { return };
-        let head = String::from_utf8_lossy(&buf[..n]);
-        let path = head
-            .lines()
-            .next()
-            .and_then(|l| l.strip_prefix("GET "))
-            .and_then(|l| l.split(' ').next())
-            .unwrap_or("");
-        // `?n=...` only makes the browser load a fresh stream (a page that came back).
-        let path = path.split('?').next().unwrap_or("");
-        let mut parts = path.trim_start_matches('/').split('/');
-        let (Some("frames"), Some(token), Some(deck), None) =
-            (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
-            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
-            return;
-        };
-        let Some(SlotHandles {
-            latest,
-            stop,
-            clients,
-            last_active,
-        }) = self.slot_handles(deck)
-        else {
-            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
-            return;
-        };
-        if token != self.token {
-            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
-            return;
-        }
-        let _client = ClientGuard::acquire(clients, last_active);
-        let hdr = "HTTP/1.1 200 OK\r\nContent-Type: multipart/x-mixed-replace; boundary=frame\r\nCache-Control: no-cache\r\n\r\n";
-        // The boundary follows each part at once (a browser shows a part only when the next boundary
-        // arrives, and a still slide sends no further frame).
-        if stream.write_all(hdr.as_bytes()).is_err() || stream.write_all(b"--frame\r\n").is_err() {
-            return;
-        }
-        let mut sent = 0;
-        let mut last_write = Instant::now();
+    #[cfg(windows)]
+    fn capture(&self, deck_id: &str, hwnd: isize, stop: &AtomicBool) {
         while !stop.load(Ordering::SeqCst) {
-            let stale = last_write.elapsed() >= KEEP_ALIVE;
-            let next = latest
-                .lock()
-                .ok()
-                .and_then(|l| (l.seq != sent || stale).then(|| (l.seq, l.jpeg.clone())));
-            if let Some((seq, Some(jpg))) = next {
-                sent = seq;
-                last_write = Instant::now();
-                let part = format!(
-                    "Content-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
-                    jpg.len()
-                );
-                if stream.write_all(part.as_bytes()).is_err()
-                    || stream.write_all(&jpg).is_err()
-                    || stream.write_all(b"\r\n--frame\r\n").is_err()
-                    || stream.flush().is_err()
-                {
-                    return;
-                }
+            if let Err(e) = self.capture_until_error(deck_id, hwnd, stop) {
+                eprintln!("[capture] window {hwnd}: {e}");
+                thread::sleep(Duration::from_millis(500));
             }
-            thread::sleep(Duration::from_millis(16));
         }
     }
 
-    #[cfg(test)]
-    fn publish(&self, deck_id: &str, jpeg: Vec<u8>) {
-        if let Some(l) = self.latest_of(deck_id)
-            && let Ok(mut l) = l.lock()
-        {
-            l.seq += 1;
-            l.jpeg = Some(Arc::new(jpeg));
+    #[cfg(windows)]
+    fn capture_until_error(&self, deck_id: &str, hwnd: isize, stop: &AtomicBool) -> Result<(), String> {
+        let mut session = crate::capture::win::WgcSession::start(hwnd)?;
+        let mut last = Instant::now() - MIN_FRAME_GAP;
+        while !stop.load(Ordering::SeqCst) {
+            // Before the picture is taken, so that the newest one is.
+            thread::sleep(MIN_FRAME_GAP.saturating_sub(last.elapsed()));
+            let (behind, room) = self
+                .decks()
+                .get_mut(deck_id)
+                .map_or((false, true), |d| (d.deliver(&*self.windows, &self.numbers), d.free_place().is_some()));
+            if !room {
+                thread::sleep(Duration::from_millis(2));
+                continue;
+            }
+            let wait = Duration::from_millis(if behind { 4 } else { 100 });
+            session
+                .next_picture(wait, |p| {
+                    last = Instant::now();
+                    // SAFETY: `put` gives room for a picture of this size.
+                    self.put(deck_id, stop, (p.width, p.height), |to| unsafe { p.copy_to(to) })
+                })?
+                .transpose()?;
         }
+        Ok(())
     }
 }
-
-#[cfg(windows)]
-fn spawn_capture(hwnd: isize, stop: Arc<AtomicBool>, latest: Arc<Mutex<Latest>>) {
-    use crate::capture::win::{WgcSession, encode_bgra_jpeg};
-    let _ = thread::Builder::new()
-        .name("ppt-capture".into())
-        .spawn(move || {
-            while !stop.load(Ordering::SeqCst) {
-                let mut cap = match WgcSession::start(hwnd) {
-                    Ok(c) => c,
-                    Err(e) => {
-                        eprintln!("[slideshow] capture of window {hwnd}: {e}");
-                        thread::sleep(Duration::from_millis(500));
-                        continue;
-                    }
-                };
-                let mut last = Instant::now() - MIN_FRAME_GAP;
-                while !stop.load(Ordering::SeqCst) {
-                    match cap.next_frame(Duration::from_millis(100)) {
-                        Ok(Some((w, h, bgra, _))) => {
-                            let gap = last.elapsed();
-                            if gap < MIN_FRAME_GAP {
-                                thread::sleep(MIN_FRAME_GAP - gap);
-                            }
-                            last = Instant::now();
-                            if let Some(jpg) = encode_bgra_jpeg(&bgra, w as u32, h as u32)
-                                && let Ok(mut l) = latest.lock()
-                            {
-                                l.seq += 1;
-                                l.jpeg = Some(Arc::new(jpg));
-                            }
-                        }
-                        Ok(None) => {}
-                        Err(e) => {
-                            eprintln!("[slideshow] capture: {e}");
-                            break;
-                        }
-                    }
-                }
-            }
-        });
-}
-
-#[cfg(not(windows))]
-fn spawn_capture(_hwnd: isize, _stop: Arc<AtomicBool>, _latest: Arc<Mutex<Latest>>) {}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::slideshow::fake::FakeEngine;
+    use crate::slideshow::manager::tests::{TestApp, deck, wait};
+    use crate::slideshow::manager::{SlideShowHandle, Timing};
+    use crate::slideshow::output::follow;
 
-    fn get(url: &str) -> TcpStream {
-        let rest = url.strip_prefix("http://").unwrap();
-        let (host, path) = rest.split_once('/').unwrap();
-        let mut s = TcpStream::connect(host).unwrap();
-        s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-        write!(s, "GET /{path} HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
-        s
+    const SMALL: (usize, usize) = (4, 2);
+
+    /// What one layer has from the app.
+    #[derive(Default, Clone)]
+    struct Layer {
+        answer: Option<Arc<Ram>>,
+        picture: Option<(Arc<Ram>, usize, usize)>,
+        told: Vec<(usize, u32)>,
+        /// It was told that its window is gone.
+        lost: usize,
     }
 
-    fn read_some(s: &mut TcpStream, want: usize) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut buf = [0u8; 512];
-        while out.len() < want {
-            match s.read(&mut buf) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => out.extend_from_slice(&buf[..n]),
+    /// The pages of the app's windows: their layers by stream.
+    #[derive(Default, Clone)]
+    struct Pages(Arc<Mutex<HashMap<String, Layer>>>);
+
+    struct Ram {
+        cells: Box<[AtomicU32]>,
+        pages: Pages,
+    }
+
+    impl Memory for Ram {
+        fn at(&self) -> *mut u8 {
+            self.cells.as_ptr().cast_mut().cast()
+        }
+        fn share(self: Arc<Self>, _label: &str, writable: bool, about: Value) {
+            let mut pages = self.pages.0.lock().unwrap();
+            let layer = pages.entry(about["stream"].as_str().unwrap().into()).or_default();
+            if writable {
+                layer.answer = Some(Arc::clone(&self));
+            } else {
+                let side = |k: &str| about[k].as_u64().unwrap() as usize;
+                layer.picture = Some((Arc::clone(&self), side("width"), side("height")));
             }
         }
-        out
+    }
+
+    impl Windows for Pages {
+        fn memory(&self, bytes: usize) -> Result<Arc<dyn Memory>, String> {
+            Ok(Arc::new(Ram {
+                cells: (0..bytes / 4).map(|_| AtomicU32::new(0)).collect(),
+                pages: self.clone(),
+            }))
+        }
+        fn tell(&self, _label: &str, message: String) {
+            let part: Vec<&str> = message.split(' ').collect();
+            let mut pages = self.0.lock().unwrap();
+            let layer = pages.get_mut(part[0]).unwrap();
+            match part[1..] {
+                [_, place, number] => layer.told.push((place.parse().unwrap(), number.parse().unwrap())),
+                _ => layer.lost += 1,
+            }
+        }
+    }
+
+    impl Pages {
+        /// How many pictures wait for this layer.
+        fn waiting(&self, stream: &str) -> usize {
+            self.0.lock().unwrap().get(stream).map_or(0, |l| l.told.len())
+        }
+
+        /// Draws like a layer: the grey in the middle of the picture and its size. Then it answers.
+        fn draw(&self, stream: &str) -> Option<(u8, (usize, usize))> {
+            let layer = std::mem::take(&mut self.0.lock().unwrap().get_mut(stream)?.told);
+            let &(place, number) = layer.last()?;
+            let layer = self.0.lock().unwrap()[stream].clone();
+            let (memory, w, h) = layer.picture.unwrap();
+            let pixel = memory.cells[place * w * h + h / 2 * w + w / 2].load(Ordering::Relaxed);
+            layer.answer.unwrap().cells[0].store(number, Ordering::Release);
+            Some((pixel as u8, (w, h)))
+        }
+    }
+
+    fn hub() -> (Arc<FrameHub>, Pages) {
+        let pages = Pages::default();
+        (FrameHub::new(Box::new(pages.clone())), pages)
+    }
+
+    fn grey(hub: &FrameHub, size: (usize, usize), level: u8) {
+        hub.put_colour("deck", size, [level, level, level, 255]).unwrap();
     }
 
     #[test]
-    fn serves_the_latest_frame_as_mjpeg_and_ends_on_release() {
-        let hub = FrameHub::start().unwrap();
-        // A window handle that does not exist: the capture never produces a frame on its own.
-        hub.ensure("deck-1", 1);
-        assert!(
-            !hub.has_frame("deck-1"),
-            "no frame, no picture: the layer keeps the poster"
-        );
-        hub.publish("deck-1", vec![0xff, 0xd8, 1, 2, 3]);
-        assert!(hub.wait_frame("deck-1", Duration::from_secs(1)));
-        let mut s = get(&hub.url("deck-1"));
-        let got = read_some(&mut s, 200);
-        let text = String::from_utf8_lossy(&got);
-        assert!(text.starts_with("HTTP/1.1 200 OK"));
-        assert!(text.contains("multipart/x-mixed-replace"));
-        assert!(text.contains("Content-Length: 5"));
-        assert!(got.windows(5).any(|w| w == [0xff, 0xd8, 1, 2, 3]));
-        hub.release("deck-1");
-        assert!(!hub.has_frame("deck-1"));
+    fn a_layer_that_opens_on_a_still_page_gets_its_picture_at_once() {
+        let (hub, pages) = hub();
+        hub.open("deck", "main", "early").unwrap();
+        assert_eq!(pages.draw("early"), None, "nothing yet: the layer keeps the poster");
+        assert!(!hub.wait_frame("deck", Duration::ZERO));
+        grey(&hub, SMALL, 10);
+        grey(&hub, SMALL, 20);
+        assert!(hub.wait_frame("deck", Duration::ZERO));
+        hub.open("deck", "output", "late").unwrap();
+        assert_eq!(pages.draw("late"), Some((20, SMALL)));
+        // After Freeze or a lost graphics context the layer opens again.
+        hub.open("deck", "output", "late").unwrap();
+        assert_eq!(pages.draw("late"), Some((20, SMALL)));
+        assert_eq!(hub.shown().len(), 2);
     }
 
     #[test]
-    fn a_query_string_does_not_change_the_stream() {
-        let hub = FrameHub::start().unwrap();
-        hub.ensure("deck-1", 1);
-        hub.publish("deck-1", vec![0xff, 0xd8, 1]);
-        let mut s = get(&format!("{}?n=1", hub.url("deck-1")));
-        let got = String::from_utf8_lossy(&read_some(&mut s, 12)).into_owned();
-        assert!(got.starts_with("HTTP/1.1 200"), "{got}");
-        hub.release("deck-1");
+    fn a_window_that_does_not_answer_holds_up_no_other_and_then_gets_the_newest() {
+        let (hub, pages) = hub();
+        hub.open("deck", "main", "slow").unwrap();
+        hub.open("deck", "output", "quick").unwrap();
+        for level in 1..=20 {
+            grey(&hub, SMALL, level);
+            assert_eq!(pages.draw("quick"), Some((level, SMALL)));
+        }
+        assert_eq!(pages.waiting("slow"), 1, "one picture until it answers");
+        assert_eq!(pages.draw("slow"), Some((1, SMALL)), "its picture was left alone");
+        grey(&hub, SMALL, 21);
+        assert_eq!(pages.draw("slow"), Some((21, SMALL)));
     }
 
     #[test]
-    fn a_wrong_token_or_unknown_deck_is_not_served() {
-        let hub = FrameHub::start().unwrap();
-        hub.ensure("deck-1", 1);
-        for url in [
-            format!("http://127.0.0.1:{}/frames/nope/deck-1", hub.port),
-            format!("http://127.0.0.1:{}/frames/{}/other", hub.port, hub.token),
+    fn a_window_that_answers_too_late_loses_its_place() {
+        let (hub, pages) = hub();
+        let free = || hub.decks()["deck"].free_place().is_some();
+        for (level, stream) in [(1, "a"), (2, "b")] {
+            hub.open("deck", "main", stream).unwrap();
+            grey(&hub, SMALL, level);
+        }
+        hub.open("deck", "main", "c").unwrap();
+        grey(&hub, SMALL, 3);
+        assert!(!free(), "both older pictures are still read");
+        thread::sleep(ANSWER_LIMIT);
+        assert!(free());
+        grey(&hub, SMALL, 4);
+        assert_eq!(pages.waiting("a"), 1, "nothing more before it answers");
+        pages.draw("a");
+        hub.decks().get_mut("deck").unwrap().deliver(&*hub.windows, &hub.numbers);
+        assert_eq!(pages.draw("a"), Some((4, SMALL)));
+    }
+
+    #[test]
+    fn a_new_size_or_a_new_window_reaches_the_same_layers() {
+        let (hub, pages) = hub();
+        hub.open("deck", "output", "s").unwrap();
+        grey(&hub, SMALL, 1);
+        assert_eq!(pages.draw("s"), Some((1, SMALL)));
+        grey(&hub, (2, 6), 2);
+        assert_eq!(pages.draw("s"), Some((2, (2, 6))));
+        // The helper restarted. No window has these numbers, so no picture comes by itself.
+        hub.release("deck");
+        hub.ensure("deck", 1);
+        assert!(!hub.wait_frame("deck", Duration::ZERO), "the old window's picture is gone");
+        grey(&hub, (2, 6), 3);
+        assert_eq!(pages.draw("s"), Some((3, (2, 6))));
+        hub.release_all();
+    }
+
+    /// PowerPoint goes on, its mirror window is gone: the last picture would stay while the slides
+    /// move on.
+    #[test]
+    fn a_show_that_loses_its_mirror_gives_its_layers_back_to_the_slide() {
+        let decks = vec![deck("deck", "native", &[0, 0])];
+        let app = Arc::new(TestApp::new(decks.clone()));
+        let engine = FakeEngine::new(Arc::new(move || decks.clone()));
+        let show = SlideShowHandle::new(Arc::new(engine.clone()), app.clone(), true, Timing::default());
+        let _ = app.handle.set(show.clone());
+        app.go(json!({ "type": "selectDeck", "deckId": "deck" }));
+        wait("show open", || show.ready("deck"));
+
+        let (hub, pages) = hub();
+        let lost = |stream: &str| pages.0.lock().unwrap()[stream].lost;
+        hub.open("deck", "output", "s").unwrap();
+        hub.open("web", "output", "w").unwrap();
+        grey(&hub, SMALL, 1);
+        hub.put_colour("web", SMALL, [2, 2, 2, 255]).unwrap();
+        assert_eq!(pages.draw("s"), Some((1, SMALL)));
+
+        engine.emit_mirror_failed("deck");
+        wait("mirror gone", || show.mirror_warning().is_some());
+        follow(&show, &hub);
+        follow(&show, &hub);
+        assert_eq!(lost("s"), 1, "told once");
+        assert!(!hub.wait_frame("deck", Duration::ZERO), "the old picture is gone");
+        assert_eq!((lost("w"), pages.draw("w")), (0, Some((2, SMALL))), "a web page is no show");
+    }
+
+    #[test]
+    fn a_capture_that_no_layer_shows_is_released() {
+        let (hub, _pages) = hub();
+        let runs = || hub.decks().contains_key("deck");
+        hub.ensure("deck", 1);
+        hub.release_idle(Duration::from_secs(60));
+        assert!(runs(), "not idle yet");
+        hub.open("deck", "main", "a").unwrap();
+        hub.open("deck", "output", "b").unwrap();
+        hub.release_idle(Duration::ZERO);
+        assert!(runs());
+        hub.close("main", "a");
+        hub.release_idle(Duration::ZERO);
+        assert!(runs(), "the output still shows it");
+        hub.window_gone("output");
+        hub.release_idle(Duration::ZERO);
+        assert!(!runs());
+    }
+
+    /// PowerPoint and web pages both reach the windows this way.
+    #[cfg(windows)]
+    #[test]
+    fn the_stream_ends_on_the_newest_picture() {
+        use crate::capture::test_window::TestWindow;
+        for (name, window) in [
+            ("PowerPoint mirror", TestWindow::powerpoint_mirror()),
+            ("web page", TestWindow::web_page()),
         ] {
-            let mut s = get(&url);
-            let got = String::from_utf8_lossy(&read_some(&mut s, 12)).into_owned();
-            assert!(got.starts_with("HTTP/1.1 404"), "{url}: {got}");
+            let (hub, pages) = hub();
+            hub.open("deck", "output", "s").unwrap();
+            hub.ensure("deck", window.hwnd);
+            let seen = std::cell::Cell::new(None);
+            window.assert_newest_picture_wins(name, || {
+                if let Some((level, _)) = pages.draw("s") {
+                    seen.set(Some(level));
+                }
+                seen.get()
+            });
+            hub.release_all();
         }
-    }
-
-    #[test]
-    fn ids_with_a_path_in_them_are_refused() {
-        assert!(safe_id("1b9d-AA"));
-        assert!(!safe_id("../x"));
-        assert!(!safe_id(""));
-    }
-
-    #[test]
-    fn idle_capture_is_released_when_unused_and_kept_while_a_client_streams() {
-        let hub = FrameHub::start().unwrap();
-        hub.ensure("deck-1", 1);
-        hub.publish("deck-1", vec![0xff, 0xd8, 1, 2, 3]);
-        // Not idle yet.
-        assert_eq!(hub.release_idle(Duration::from_secs(60)), 0);
-        assert!(hub.captures("deck-1"));
-
-        // While a client is connected, even a zero idle threshold keeps the capture alive.
-        let mut s = get(&hub.url("deck-1"));
-        let _ = read_some(&mut s, 64);
-        assert_eq!(hub.release_idle(Duration::ZERO), 0);
-        assert!(hub.captures("deck-1"));
-
-        // After the client disconnects and the idle window passes, the capture is released.
-        drop(s);
-        let end = Instant::now() + Duration::from_secs(2);
-        while Instant::now() < end {
-            if hub.release_idle(Duration::from_millis(20)) == 1 {
-                break;
-            }
-            thread::sleep(Duration::from_millis(20));
-        }
-        assert!(!hub.captures("deck-1"));
-
-        // Re-ensuring restarts capture cleanly.
-        hub.ensure("deck-1", 1);
-        assert!(hub.captures("deck-1"));
-        hub.release("deck-1");
     }
 }

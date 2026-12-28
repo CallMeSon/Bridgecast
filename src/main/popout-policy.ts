@@ -117,7 +117,7 @@ export function popoutWindowOptions(
       useContentSize: true,
       autoHideMenuBar: true,
       title: 'Bridgecast',
-      backgroundColor: '#13141b',
+      backgroundColor: '#0a0a0a',
       webPreferences: {
         sandbox: false,
         contextIsolation: true,

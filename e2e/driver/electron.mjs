@@ -1,6 +1,7 @@
 // Electron backend for the shared E2E driver.
 // Wraps launchElectron (Playwright _electron) behind the backend-agnostic AppDriver interface.
 import { launchElectron } from '../launch.mjs'
+import { castPage, matchPageByTitle } from './pages.mjs'
 
 export async function launchElectronDriver(options = {}) {
   const app = await launchElectron(options)
@@ -193,6 +194,12 @@ export async function launchElectronDriver(options = {}) {
         },
         [title, jsSource]
       )
+    },
+
+    async castWindow(title) {
+      const page = matchPageByTitle(app.windows(), title)
+      if (!page) throw new Error(`no window "${title}" to record`)
+      return castPage(page)
     },
 
     async captureWindowPng(title) {

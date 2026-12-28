@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { wheelDelta, type WheelAcc } from './volume-input'
 
 /**
- * The mouse wheel over `host` sets the level: up is louder, 5 per notch, 1 with Shift. A native
+ * The mouse wheel over `host` sets the level: up is louder, 1 per notch. A native
  * non-passive listener, so the panel behind does not scroll. Ctrl+wheel (Program zoom) and a
  * disabled control are left alone. `onChange` gets the new level (it may be called often).
  */
@@ -32,7 +32,9 @@ export function useVolumeWheel(
       const s = latest.current
       if (e.ctrlKey || s.disabled) return
       e.preventDefault()
-      const next = Math.min(s.max, Math.max(0, s.value + wheelDelta(acc, e)))
+      // Chromium's `wheelDelta*`, missing from the DOM types.
+      const turn = wheelDelta(acc, e as WheelEvent & { wheelDeltaX: number; wheelDeltaY: number })
+      const next = Math.min(s.max, Math.max(0, s.value + turn))
       if (next === s.value) return
       // Events can arrive faster than renders: the next one starts from this level.
       s.value = next

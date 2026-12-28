@@ -58,7 +58,10 @@ pub fn find_omt_dir() -> Option<PathBuf> {
         candidates.push(dir.join("omt"));
         candidates.push(dir.join("resources").join("omt"));
     }
-    if let Ok(cwd) = std::env::current_dir() {
+    // Debug builds only: an installed app must not load a DLL from whatever folder it started in.
+    if cfg!(debug_assertions)
+        && let Ok(cwd) = std::env::current_dir()
+    {
         for up in ["", "..", "../..", "../../.."] {
             candidates.push(cwd.join(up).join("resources").join("omt").join("win"));
         }

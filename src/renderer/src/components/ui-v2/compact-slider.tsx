@@ -119,7 +119,8 @@ export function CompactSlider({
         onPointerDown={releaseFocusOnPointerUp}
         onPointerMove={onTrackPointerMove}
         onPointerLeave={onTrackPointerLeave}
-        className="relative flex h-5 w-full cursor-pointer items-center data-disabled:cursor-not-allowed"
+        // The 16px thumb is centred on the track end: the margin keeps it inside the slider's box.
+        className="relative mx-2 flex h-5 min-w-0 flex-1 cursor-pointer items-center data-disabled:cursor-not-allowed"
       >
         {({ state: { getThumbPercent } }) => {
           const pct = Math.max(0, Math.min(1, getThumbPercent(0))) * 100

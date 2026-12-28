@@ -185,9 +185,12 @@ impl ClickerHandle {
             .is_some_and(|f| hook::fake_press(f, vk))
     }
 
+    /// Waits for the key helper to stop, not for keys held as shortcuts: giving those back needs
+    /// the main thread, which stands here at quit. Windows frees them with the process.
     pub fn shutdown(&self) {
+        let helper = self.status()["mode"] == "exclusive";
         let (tx, rx) = channel();
-        if self.tx.send(Event::Shutdown(tx)).is_ok() {
+        if self.tx.send(Event::Shutdown(tx)).is_ok() && helper {
             let _ = rx.recv_timeout(Duration::from_secs(8));
         }
     }

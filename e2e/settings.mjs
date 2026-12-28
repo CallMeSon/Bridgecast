@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption } from './select.mjs'
 
@@ -43,6 +43,12 @@ try {
     'focus on close'
   )
   check(/\d/.test(await page.textContent('.about-line')), 'version shown')
+  // This build has no update engine: About says nothing about updates.
+  const aboutText = await page.locator('section[aria-labelledby=set-about]').innerText()
+  check(
+    (await page.locator('.about-update-status').count()) === 0,
+    `no update text while updates are off (${JSON.stringify(aboutText)})`
+  )
   await page.click('[data-testid=accent-violet]')
   check((await attr('accent')) === 'violet', 'accent violet applied')
   await page.click('[data-testid=settings-theme] >> text=Light')
@@ -93,7 +99,7 @@ try {
   }
   await thumbInside(true)
   await page.click('[data-testid=settings-global-clicker]')
-  await page.waitForFunction(async () => !(await window.api.getSettings()).globalClicker)
+  await waitForAnswer(page, async () => !(await window.api.getSettings()).globalClicker)
   await page.waitForFunction(
     () =>
       !document
@@ -107,9 +113,9 @@ try {
     'global clicker off is saved'
   )
   await page.click('[data-testid=settings-global-clicker]')
-  await page.waitForFunction(async () => (await window.api.getSettings()).globalClicker)
+  await waitForAnswer(page, async () => (await window.api.getSettings()).globalClicker)
   await page.click('[data-testid=clicker-key-b]')
-  await page.waitForFunction(async () => (await window.api.getSettings()).clickerKeys.includes('b'))
+  await waitForAnswer(page, async () => (await window.api.getSettings()).clickerKeys.includes('b'))
   check(
     JSON.parse(fs.readFileSync(path.join(userData, 'settings.json'), 'utf8')).clickerKeys.includes(
       'b'
@@ -117,9 +123,7 @@ try {
     'picked clicker key is saved'
   )
   await page.click('[data-testid=clicker-key-b]')
-  await page.waitForFunction(
-    async () => !(await window.api.getSettings()).clickerKeys.includes('b')
-  )
+  await waitForAnswer(page, async () => !(await window.api.getSettings()).clickerKeys.includes('b'))
   // Sound section: route and device mirror the Sound chip popover.
   await page.waitForSelector('[data-testid=settings-audio-device]')
   check(
@@ -127,7 +131,7 @@ try {
     'Settings route matches the saved route'
   )
   await page.click('[data-testid=settings-audio-route] >> text=Both')
-  await page.waitForFunction(async () => (await window.api.getSettings()).audio.route === 'both')
+  await waitForAnswer(page, async () => (await window.api.getSettings()).audio.route === 'both')
   check(savedAudio().route === 'both', 'route saved from Settings')
   await page.evaluate(() => window.api.patchAudio({ route: 'omt' }))
   await page.reload()
@@ -152,7 +156,8 @@ try {
   await page.getByTestId('settings-monitor-missing').waitFor()
   check(true, 'missing Monitor device warns in Settings')
   await selectOption(monitor, '')
-  await page.waitForFunction(
+  await waitForAnswer(
+    page,
     async () => (await window.api.getSettings()).audio.monitorDeviceId === null
   )
   check(savedAudio().monitorDeviceId === null, 'Same as output device saves null')
@@ -204,6 +209,12 @@ try {
   const size = await app.getWindowSize(page, { outer: true })
   await app.setWindowSize(page, 1180, 640, { outer: true })
   await page.waitForFunction(() => window.innerHeight <= 640)
+  // The dialog's height follows a value React Aria writes after the resize, a render later.
+  await page.waitForFunction(() => {
+    const dialog = document.querySelector('[data-testid=settings-dialog]')
+    const h = getComputedStyle(dialog).getPropertyValue('--visual-viewport-height')
+    return parseFloat(h) <= 640
+  })
   const fit = await page.evaluate(() => {
     const d = document.querySelector('[data-testid=settings-dialog]').getBoundingClientRect()
     const body = document.querySelector('[data-testid=settings-dialog] .set-body')

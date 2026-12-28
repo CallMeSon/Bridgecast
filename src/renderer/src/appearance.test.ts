@@ -138,7 +138,7 @@ describe('accent presets', () => {
   }
 
   it('keeps dark values pinned and unchanged', () => {
-    expect(PANEL.dark).toBe('#1c1d27')
+    expect(PANEL.dark).toBe('#171717')
     for (const id of ACCENT_IDS) {
       expect(ACCENTS[id].dark).toEqual(PINNED_DARK[id])
     }
@@ -169,7 +169,7 @@ describe('accent presets', () => {
 
     for (const theme of THEMES) {
       const themeVars = cssBlock(css, `:root[data-theme='${theme}']`)
-      expect(themeVars['--panel']).toBe(PANEL[theme])
+      expect(themeVars['--panel']).toBeUndefined() // one neutral block for both themes
       if (theme === 'light') expect(themeVars['--accent-edge']).toBe('var(--accent)')
       else expect(themeVars['--accent-edge']).toBeUndefined()
 

@@ -51,6 +51,14 @@ export function effectiveGain(
 }
 
 /**
+ * The gain of a copy whose sound already carries the level up to 100% (a web page that plays by
+ * itself): only the boost above it is added.
+ */
+export function boostOnly(gain: number): number {
+  return gain === 0 ? 0 : Math.max(1, gain)
+}
+
+/**
  * Off (#62, #83): PowerPoint plays a deck's video sound itself, on this PC's default device, so a
  * copy from Bridgecast on the same device doubles it. true brings the copy back.
  */

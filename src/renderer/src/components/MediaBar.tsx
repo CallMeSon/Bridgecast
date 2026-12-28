@@ -67,7 +67,7 @@ export function MediaBar({
     <div
       className={cx(
         'mediabar flex flex-none items-center gap-2 border-t border-secondary bg-primary_alt whitespace-nowrap',
-        compact ? 'px-3 py-1.5' : 'px-4 py-2'
+        compact ? 'px-3 py-2' : 'px-4 py-3'
       )}
       role="group"
       aria-label="Video player"
@@ -144,6 +144,8 @@ export function MediaBar({
         onPressStart={headerPressStart}
         onPress={headerPress(() => onAction({ type: 'mediaLoop', on: !clock.loop }))}
         className={cx(
+          // A ghost icon: pulled out so its glyph lines up with the zoom group above.
+          '-mr-2.5',
           clock.loop &&
             'bg-utility-brand-50 text-utility-brand-700 hover:bg-utility-brand-100 hover:text-utility-brand-700 *:data-icon:text-utility-brand-600'
         )}

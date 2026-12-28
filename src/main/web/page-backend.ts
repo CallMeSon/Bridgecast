@@ -18,6 +18,8 @@ export interface PageOpenOptions {
   profile: string
   /** The deck is on the output (a page on air may not open a window). */
   live?: boolean
+  /** Deck volume times master (0 to 1), for a page that plays by itself (WebView2). */
+  level?: number
 }
 
 /**
@@ -84,6 +86,8 @@ export interface PageBackend {
   audioPipe?(deckId: string): string | null
   /** Mutes the page's own playback (the Electron page is always muted; tab capture carries it). */
   setMuted?(deckId: string, muted: boolean): void
+  /** Sets the level of that playback (0 to 1). */
+  setLevel?(deckId: string, level: number): void
   /** The deck went on or off the output (the helper's popup rule). */
   setLive?(deckId: string, live: boolean): void
   /** Extra diagnostics for `PPT_OUTPUT_DUMP`. */

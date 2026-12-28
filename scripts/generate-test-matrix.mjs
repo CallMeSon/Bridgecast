@@ -81,6 +81,12 @@ const SUITE_META = {
     tauri: 'Pass (51/51 ok)',
     missing: '—'
   },
+  'file-paths': {
+    group: 'Local',
+    electron: 'Pass (local Windows)',
+    tauri: 'Pass (13/13 ok)',
+    missing: 'Real file dialog and File Explorer drag-and-drop in owner real-run session'
+  },
   clicker: {
     group: 'Local Windows (`test:e2e:all`)',
     electron: 'Pass (local Windows)',
@@ -91,14 +97,14 @@ const SUITE_META = {
   'journey-show': {
     group: 'Local Windows (`test:e2e:all`, real media)',
     electron: 'Pass (local Windows)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify full PPT/PDF/video/image/KV show journey on Tauri'
+    tauri: 'Pass (556/556 ok with fixtures; PowerPoint export simulated, web page matrix skipped)',
+    missing: 'Real PowerPoint export, the web page on every canvas, and the owner\'s media'
   },
   'media-omt': {
     group: 'Local Windows (`test:e2e:all`, real media)',
     electron: 'Pass (local Windows)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify video playback + non-faststart MP4 + OMT audio tap'
+    tauri: 'Pass (24/24 ok with a generated clip, 25 with the owner\'s video; fake OMT)',
+    missing: '—'
   },
   settings: {
     group: 'Blocked (#18)',
@@ -108,28 +114,29 @@ const SUITE_META = {
   },
   dock: {
     group: 'Blocked (#17)',
-    electron: 'Blocked (#17, flaky)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify dock persistence & repair across restarts on Tauri'
+    electron: 'Blocked (#17): 2 checks fail (View chip tooltip, drag strip to bottom row)',
+    tauri: 'Moved: 67 ok, 1 fails like on Electron (View chip tooltip)',
+    missing: 'View chip tooltip check fails on both (React Aria drops `aria-description`)'
   },
   popout: {
     group: 'Blocked (#16)',
     electron: 'Blocked (#16): 1 check fails (Dock back default place), same on both',
     tauri:
-      'Moved: 171 ok, 1 fails like on Electron (Dock back default place); skips window colour (gap) and the 2 relaunch sections (need --show-windows)',
-    missing: 'Native window background colour; relaunch restore not run in quiet mode'
+      'Moved: 184 ok, 1 fails like on Electron (Dock back default place); a quiet run checks relaunch reopening and size, not position',
+    missing: 'Restored position and the off-every-display case need a real window'
   },
   layout: {
     group: 'Blocked (#15)',
-    electron: 'Blocked (#15)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and run responsive window-size sweep on Tauri'
+    electron: 'Blocked (#15): 331 ok, 29 checks fail',
+    tauri: 'Moved: 331 ok, the same 29 checks fail as on Electron',
+    missing: 'The 29 checks fail on both apps'
   },
   layouts: {
     group: 'Blocked (#19)',
-    electron: 'Blocked (#19)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify presets, saved layouts, and live-show isolation on Tauri'
+    electron: 'Blocked (#19): the View chip tooltip checks fail',
+    tauri: 'Moved: 92 ok, the same 8 tooltip checks fail as on Electron',
+    missing:
+      'Tooltip checks fail on both (React Aria drops `aria-description`); off-display pop-out needs a real window'
   },
   tour: {
     group: 'Blocked (#20)',
@@ -146,22 +153,21 @@ const SUITE_META = {
   'new-event': {
     group: 'Blocked (#22)',
     electron: 'Pass (local Windows; #22 on Linux CI)',
-    tauri: 'Flaky (passes in about 1 run in 3)',
-    missing:
-      'Operator window renderer crashes ("Target crashed") right after the 4K event is created, in about 1 run in 3'
+    tauri: 'Pass (37/37 ok, 10 runs in a row)',
+    missing: '—'
   },
   mixer: {
     group: 'Blocked (#24)',
-    electron: 'Blocked (#24)',
-    tauri: 'Not moved',
-    missing: 'Move to `e2e/driver/` and verify audio mixer strips, faders, level meter, CLIP, and limiter on Tauri'
+    electron: 'Pass (local Windows; #24 on Linux CI)',
+    tauri: 'Pass (41/41 ok, needs ffmpeg)',
+    missing: '—'
   },
   'app-scheme': {
     group: 'Blocked (#25)',
     electron: 'Blocked (#25)',
     tauri: 'Not moved',
     missing:
-      'Electron `app://` protocol security check (on Tauri replaced by `tauri://` / `http://tauri.localhost` + `slide://` protocol tests)'
+      'Electron `app://` check; Tauri counterpart is the `slide://` traversal unit test in `protocol.rs` (the app pages themselves are served by Tauri)'
   },
   'display-mode': {
     group: 'Manual / diagnostic',
@@ -227,8 +233,8 @@ const SUITE_META = {
   soak: {
     group: 'Nightly soak',
     electron: 'Nightly CI',
-    tauri: 'Not moved',
-    missing: 'Long-running slide/video/OMT/memory stability on Tauri'
+    tauri: 'Pass (short mode: 100 video takes, DOM counters flat in all 3 windows)',
+    missing: 'Idle and timed modes; the render-cost checks (they fail on Electron today)'
   },
   'web-bridge-real': {
     group: 'Manual / real WebView2 helper (Windows)',
@@ -261,42 +267,43 @@ const AREA_TAURI_GAP = {
   'never-on-screen':
     'HDMI lifecycle, crash-cover, OMT crash recovery, native fallback, and web HOLD wired & passing; real web page HOLD (`e2e/web.mjs`) awaits real-run session',
   'show-control':
-    'Core `program-rs`, Preview/Live, OMT/NDI, native steps, sections, KV, zoom, and clicker passing; Next/Prev arrow key forwarding to live web pages pending',
+    'Core `program-rs`, Preview/Live, OMT/NDI, native steps, sections, KV, zoom, and clicker passing; real web page key forwarding not tried',
   output:
     'HDMI placement/guard/unplug/replug, 1:1 pixel parity (`output-pixels` 0.00 diff), OMT/NDI offscreen output & frame clock passing (65/65); real libomt/NDI runtime check pending',
   sound:
-    'Settings, deck audio persistence, OMT audio tap, and PowerPoint/WebView2 PCM pipe wired; audio mixer suite (`e2e/mixer.mjs`, 12 ACs) and `media-omt.mjs` not yet moved',
+    'Settings, deck audio persistence, mixer and limiter (`mixer.mjs`), video over OMT (`media-omt.mjs`) passing; PowerPoint/WebView2 PCM pipe sound not heard by a person',
   decks:
     'Library persistence, sections, KV, PDF/image/folder/video/PPTX import, native slideshow, ShowStage raise/lower, and Edit/Revert wired & passing; real PowerPoint video/sound check pending',
   'web-decks':
-    'WebHost, `web-bridge.exe` backend, supervisor, WGC capture (with 30 s idle release), page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, and `HeldAcks` merged (#145/#147/#148/#149/#150); Next/Prev key forwarding, Canvas resize of open pages, snapshot renewal, auto-name from title, stall/verification warnings, and real `e2e/web.mjs` pending',
+    'WebHost, `web-bridge.exe` backend, supervisor, WGC capture (with 30 s idle release), page sound pipe, Interact, Prepare window, Sign out, capture warnings, `webOutputs`, and `HeldAcks` merged (#145/#147/#148/#149/#150); real `e2e/web.mjs` run pending',
   events:
-    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired; `e2e/new-event.mjs` flaky on 4K event renderer crash (~1 in 3 runs)',
+    'Real event CRUD (`events.json`), 0-event Home start, archiving, per-event canvas/outputs & Off-air wired and passing (`e2e/new-event.mjs`)',
   workspace:
-    'Settings (39/39), tour (21/21), pop-outs (171/172, same 1 failure as Electron), and fake updater (19/19) wired; `dock.mjs` (21 ACs), `layouts.mjs` (13 ACs), `layout.mjs` (1 AC), pop-out background colour, and real `tauri-plugin-updater` pending',
+    'Settings (39/39), tour (21/21) and fake updater (19/19) pass; dock, layouts, layout and pop-outs run with the same failures as Electron; real `tauri-plugin-updater` pending',
   clicker:
     'Clicker settings, supervised `key-bridge.exe` hook, global-shortcut fallback, and focus gating wired & passing (`e2e/clicker.mjs` 23/23)'
 }
 
-/** Moved suites that pass 100% on Tauri (excludes flaky `new-event` and partial `popout`). */
+/** Moved suites that pass 100% on Tauri (excludes partial `popout`). */
 const TAURI_PASSING_SUITES = new Set([
   'smoke',
   'preview',
+  'file-paths',
   'native',
   'network',
   'web-bridge',
   'clicker',
   'settings',
   'tour',
-  'update'
+  'update',
+  'mixer',
+  'media-omt',
+  'new-event'
 ])
 
 /** Checks a moved suite skips on Tauri (a named gap): their ACs do not count as passing. */
 const TAURI_SKIPPED_CHECKS = {
-  popout: [
-    'window colour is the main window page colour',
-    'Dock back puts Notes at its default place'
-  ]
+  popout: ['Dock back puts Notes at its default place']
 }
 
 function escCell(text) {
@@ -305,6 +312,11 @@ function escCell(text) {
     .replace(/\r?\n/g, ' ')
     .trim()
 }
+
+/** Per-criterion evidence that no suite result shows: status and what is still missing. */
+const AC_EVIDENCE = JSON.parse(
+  fs.readFileSync(path.join(root, 'docs/migration/ac-evidence.json'), 'utf8')
+)
 
 const movedSet = new Set(MOVED_SUITES)
 const e2eFiles = fs
@@ -415,6 +427,8 @@ for (const areaFile of areaFiles) {
         tauriStatus = 'Unverified'
         missing = AREA_TAURI_GAP[area] ?? 'Not ported yet'
       }
+      const evidence = AC_EVIDENCE[ac.id]
+      if (evidence) ({ tauri: tauriStatus, missing } = evidence)
 
       rows.push({
         acId: ac.id,
@@ -540,10 +554,16 @@ out.push(
   '| `e2e/update.mjs` | Blocked (#21), passes locally | **Pass (19/19 ok)** | Update state machine with the fake engine (announce, automatic download, install refused while on air, Space on install button takes the slide, skip survives relaunch, manual check brings it back). Real `tauri-plugin-updater` engine pending |'
 )
 out.push(
-  '| `e2e/popout.mjs` | Blocked (#16): 171/172 ok | **Partial (171/172 ok)** | Same 1 failing check as Electron (`Dock back puts Notes at its default place`); skips native window colour (gap) and 2 relaunch sections (need `--show-windows`) |'
+  '| `e2e/popout.mjs` | Blocked (#16) | **Partial (184/185 ok)** | Same 1 failing check as Electron (`Dock back puts Notes at its default place`); relaunch checks reopening and size, not position; off-display section needs `--show-windows` |\n' +
+    '| `e2e/dock.mjs` | Blocked (#17) | **Partial (67/68 ok)** | Persistence, repair, Layout dialog, drags; 1 check fails on both (View chip `aria-description`) |\n' +
+    '| `e2e/layouts.mjs` | Blocked (#19) | **Partial (92/100 ok)** | Presets, saved layouts, pop-outs, keyboard; the 8 tooltip checks fail on both |\n' +
+    '| `e2e/layout.mjs` | Blocked (#15) | **Partial (331/360 ok)** | Window-size sweep; the same 29 checks fail on both |'
 )
 out.push(
-  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Flaky** (~1 in 3 passes) | Operator window renderer crashes ("Target crashed") right after the 4K event is created in ~2 of 3 runs; passes all 37 checks when it survives |'
+  '| `e2e/file-paths.mjs` | Pass (8/8 ok, PowerPoint steps need PowerPoint) | **Pass (13/13 ok)** | Add files and Key visual dialogs, drag-and-drop of a video, folder, PowerPoint and Key visual, New event folder chosen and dropped, pop-out drop, no browser right-click menu or new window; the app reads every path itself |'
+)
+out.push(
+  '| `e2e/new-event.mjs` | Pass (37/37 ok) | **Pass (37/37 ok)** | New event dialog, custom and 4K canvas; the earlier freeze on the 4K event was a deadlock, fixed |'
 )
 out.push('')
 out.push('### Data Isolation & Format Safety (`tauri/scripts/verify-data-safety.mjs`)')
@@ -552,7 +572,7 @@ out.push(
   '- **Separate default folder:** Until the switch to Tauri is approved, `bridgecast-tauri.exe` defaults to `%APPDATA%\\bridgecast-tauri` (never `%APPDATA%\\bridgecast`). Opening another folder requires an explicit CLI option (`--data-dir <path>`) or environment variable (`BRIDGECAST_TAURI_DATA` / `PPT_SHARE_USER_DATA`); all automated tests use temporary folders.'
 )
 out.push(
-  '- **Explicit one-time copy from Electron:** `bridgecast-tauri.exe --copy-from-electron` (or Tauri command `data_copy_from_electron`) copies `events.json`, `settings.json`, `decks/`, `kv/`, and the 13 Electron UI `localStorage` keys strictly read-only into an empty Tauri folder. Refuses when source == destination, when Electron is running on the source folder, or when the Tauri folder already contains events or decks. Never writes into `%APPDATA%\\bridgecast`.'
+  '- **Explicit one-time copy from Electron:** `bridgecast-tauri.exe --copy-from-electron` copies `events.json`, `settings.json`, `decks/`, `kv/`, and the 13 Electron UI `localStorage` keys strictly read-only into an empty Tauri folder. Refuses when source == destination, when Electron is running on the source folder, or when the Tauri folder already contains events or decks, or an `events.json` that cannot be read. Never writes into `%APPDATA%\\bridgecast`.'
 )
 out.push(
   "- **Never two writers:** Tauri acquires an exclusive OS lock on `<data_root>/lockfile` (`FILE_SHARE_NONE | FILE_FLAG_DELETE_ON_CLOSE`, matching Chromium/Electron's `ProcessSingleton` lockfile) and checks `<data_root>/Local Storage/leveldb/LOCK` read-only. Verified in all three orders: Electron-first blocks Tauri with a clear error, Tauri-first blocks a second Tauri, and Tauri-first causes Electron's own `requestSingleInstanceLock()` to refuse opening a second writer without changing Electron."
@@ -638,22 +658,19 @@ out.push('')
 out.push('Remaining gaps ordered by live-event impact:')
 out.push('')
 out.push(
-  '1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Forward Next/Prev (`ArrowRight`/`ArrowLeft`) to live web pages without changing position/take (AC-031.12/13); resize open web pages on Canvas change (AC-031.8/46); renew web deck `001.png` snapshot on load and leave air (AC-031.6); auto-rename web deck from page title (AC-031.5); 8 s capture stall/slow warnings and Google `verificationWall` warning (AC-031.21).'
+  '1. **Web decks live-show parity (F-031, F-032 — 89 `[auto]` ACs in `e2e/web.mjs`):** Next/Prev forwarding, Canvas resize, snapshot renewal, rename from page title, capture and Google verification warnings are ported (fake-engine checks); real pages not tried. Left: the rest of the `web` suite\'s criteria.'
 )
 out.push(
   '2. **Real Tauri updater (F-047 — 8 `[auto-blocked: #21]` ACs):** Official `tauri-plugin-updater` wired behind `update-rs`, checking GitHub test prereleases (`CallMeSon/Bridgecast`, Tauri-only tag prefix, never marked Latest, never picked up by Electron), owner-supplied public key (off with clear message when unset), local `127.0.0.1` feed tests.'
 )
 out.push(
-  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029 — 12 `[auto-blocked: #24]` ACs in `e2e/mixer.mjs` + `e2e/media-omt.mjs` + 5 `[auto-blocked: #14]` ACs in `e2e/journey-show.mjs`):** Move `mixer.mjs` and `media-omt.mjs` onto `e2e/driver/` and verify faders, Master, zone meter, CLIP, limiter, and non-faststart MP4/OMT audio on Tauri.'
+  '3. **Audio mixer, limiter & video/OMT playback (F-018, F-020, F-029):** `mixer.mjs` and `media-omt.mjs` pass on Tauri with fake OMT; a real libomt/NDI receiver and real PowerPoint sound are not tried. `journey-show.mjs` passes on Tauri but never touches the MediaBar or a level, so its 5 `[auto-blocked: #14]` ACs are not proven by it.',
 )
 out.push(
-  '4. **4K event creation stability (F-035, F-037 — 13 `[auto-blocked: #22]` ACs in `e2e/new-event.mjs`):** Fix the intermittent operator renderer crash ("Target crashed") when creating a 4K event on Tauri (~2 of 3 runs).'
+  '4. **Operator workspace layout (F-043, F-044, F-045):** `dock.mjs`, `layouts.mjs`, `layout.mjs` and `popout.mjs` run on Tauri; the checks that fail also fail on Electron. Restored pop-out position needs a real window.'
 )
 out.push(
-  '5. **Operator workspace layout & presets (F-043, F-044, F-045 — 21 `[auto-blocked: #17]` ACs in `e2e/dock.mjs`, 13 `[auto-blocked: #19]` in `e2e/layouts.mjs`, 1 `[auto-blocked: #15]` in `e2e/layout.mjs`, 8 `[auto-blocked: #16]` in `e2e/popout.mjs`):** Move `dock.mjs`, `layouts.mjs`, and `layout.mjs` onto `e2e/driver/` and verify layout persistence, repair, live-show isolation, and pop-out native window background colour.'
-)
-out.push(
-  '6. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.'
+  '5. **Real-hardware / real-window verification (64 `[manual]` ACs + `e2e/web.mjs`):** Owner-approved real-run session covering real WebView2 pages, real PowerPoint video/sound/ShowStage Z-order, real `libomt`/NDI runtime, and packaged NSIS installer.'
 )
 out.push('')
 

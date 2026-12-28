@@ -254,30 +254,13 @@ fn same_directory(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Events only: a copy writes `events.json` last, so deck folders without it are one that stopped.
+/// A list that cannot be read is data too: it can often be repaired by hand.
 fn dir_has_bridgecast_data(dir: &Path) -> bool {
-    if !dir.is_dir() {
-        return false;
+    match fs::read_to_string(dir.join("events.json")) {
+        Ok(text) => !serde_json::from_str::<Vec<Value>>(&text).is_ok_and(|a| a.is_empty()),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
     }
-    if let Ok(text) = fs::read_to_string(dir.join("events.json"))
-        && let Ok(val) = serde_json::from_str::<Value>(&text)
-    {
-        if val.as_array().is_some_and(|arr| !arr.is_empty()) {
-            return true;
-        }
-        if val
-            .get("events")
-            .and_then(Value::as_array)
-            .is_some_and(|arr| !arr.is_empty())
-        {
-            return true;
-        }
-    }
-    if let Ok(mut entries) = fs::read_dir(dir.join("decks"))
-        && entries.next().is_some()
-    {
-        return true;
-    }
-    false
 }
 
 fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(usize, u64), String> {
@@ -345,9 +328,19 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
 
     if dir_has_bridgecast_data(dst) {
         return Err(format!(
-            "Destination folder \"{}\" already contains Bridgecast events or decks. \
-             One-time import only runs into an empty Tauri folder so existing data is never overwritten.",
+            "Destination folder \"{}\" already contains Bridgecast events or decks, or an \
+             events.json that cannot be read. One-time import only runs into an empty Tauri folder so existing data is never overwritten.",
             dst.display()
+        ));
+    }
+
+    // The app's own start-up rule: a list it would not start on is not copied. Its text is not
+    // shown, it tells the reader to delete the file.
+    if crate::library::Library::load_events(src).is_err() {
+        return Err(format!(
+            "The event list in \"{}\" is damaged and cannot be read. Nothing was copied. Restore \
+             events.json from a backup, then copy again.",
+            src.display()
         ));
     }
 
@@ -356,17 +349,6 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
 
     let mut copied_files = 0usize;
     let mut copied_bytes = 0u64;
-
-    for file_name in ["events.json", "settings.json"] {
-        let from = src.join(file_name);
-        if from.is_file() {
-            let to = dst.join(file_name);
-            let n = fs::copy(&from, &to)
-                .map_err(|e| format!("failed to copy {file_name}: {e}"))?;
-            copied_files += 1;
-            copied_bytes += n;
-        }
-    }
 
     for dir_name in ["decks", "kv"] {
         let from = src.join(dir_name);
@@ -379,14 +361,32 @@ pub fn copy_from_electron_into_locked(src: &Path, dst: &Path) -> Result<Electron
 
     // Read Electron's Chromium Local Storage strictly read-only (via temp copy) and persist the
     // 13 UI keys as plain JSON inside the Tauri folder so WebView2 applies them once on startup.
-    let storage_entries = legacy_storage::read_electron_storage(src);
+    let mut storage_entries = legacy_storage::read_electron_storage(src);
     let imported_storage_keys = storage_entries.len();
     if !storage_entries.is_empty() {
+        storage_entries.insert(
+            legacy_storage::COPY_ID_KEY.into(),
+            uuid::Uuid::new_v4().to_string(),
+        );
         let out_path = dst.join(IMPORTED_STORAGE_FILE);
         let text = serde_json::to_string_pretty(&storage_entries)
             .map_err(|e| format!("failed to serialize imported storage: {e}"))?;
         fs::write(&out_path, text)
             .map_err(|e| format!("failed to write {}: {e}", IMPORTED_STORAGE_FILE))?;
+    }
+
+    // The events come last and in one step: until then the folder has no events, so a copy that
+    // stopped half way (full disk, killed process) leaves nothing broken and can be run again.
+    for file_name in ["settings.json", "events.json"] {
+        let from = src.join(file_name);
+        if from.is_file() {
+            let part = dst.join(format!("{file_name}.part"));
+            let n = fs::copy(&from, &part)
+                .and_then(|n| fs::rename(&part, dst.join(file_name)).map(|()| n))
+                .map_err(|e| format!("failed to copy {file_name}: {e}"))?;
+            copied_files += 1;
+            copied_bytes += n;
+        }
     }
 
     Ok(ElectronCopyReport {
@@ -485,6 +485,84 @@ mod tests {
         let lock2 = DataDirLock::acquire(&dir).expect("re-acquire succeeds after release");
         drop(lock2);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A copy that stopped half way (a full disk, a killed process) can simply be run again.
+    #[cfg(windows)]
+    #[test]
+    fn a_copy_that_stopped_half_way_leaves_no_events_and_can_be_run_again() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let src = tmp_dir("bc-half-src");
+        let dst = tmp_dir("bc-half-dst");
+        let events = r#"[{"id":"e1","name":"Show","deckIds":["d1"]}]"#;
+        fs::write(src.join("events.json"), events).unwrap();
+        fs::create_dir_all(src.join("decks").join("d1")).unwrap();
+        let slide = src.join("decks").join("d1").join("001.png");
+        fs::write(&slide, b"png").unwrap();
+        // nothing else may read the slide, so the copy stops there
+        let held = OpenOptions::new().read(true).share_mode(0).open(&slide).unwrap();
+        assert!(copy_from_electron(&src, &dst).is_err());
+        assert!(!dst.join("events.json").exists(), "no event without its decks");
+        drop(held);
+        copy_from_electron(&src, &dst).expect("the copy runs again");
+        assert_eq!(fs::read_to_string(dst.join("events.json")).unwrap(), events);
+        assert_eq!(fs::read(dst.join("decks").join("d1").join("001.png")).unwrap(), b"png");
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
+    }
+
+    /// A list the app would not start on must not be copied: the half-made folder would then refuse
+    /// the good copy.
+    #[test]
+    fn a_damaged_source_event_list_is_refused_and_nothing_is_copied() {
+        let src = tmp_dir("bc-bad-src");
+        fs::create_dir_all(src.join("decks").join("d1")).unwrap();
+        fs::write(src.join("decks").join("d1").join("001.png"), b"png").unwrap();
+        fs::write(src.join("settings.json"), "{}").unwrap();
+        let dst = tmp_dir("bc-bad-dst");
+        for text in [r#"[{"id":"e1","name":"Cut off"#, "", "{}"] {
+            fs::write(src.join("events.json"), text).unwrap();
+            let err = copy_from_electron(&src, &dst).unwrap_err();
+            assert_eq!(
+                err,
+                format!(
+                    "The event list in \"{}\" is damaged and cannot be read. Nothing was copied. \
+                     Restore events.json from a backup, then copy again.",
+                    src.display()
+                )
+            );
+            assert_eq!(fs::read_dir(&dst).unwrap().count(), 0, "{text:?}");
+        }
+        // restored from a backup, the same folder takes the copy
+        fs::write(src.join("events.json"), r#"[{"id":"e1","name":"Show"}]"#).unwrap();
+        copy_from_electron(&src, &dst).expect("the good copy runs");
+        let _ = fs::remove_dir_all(&src);
+        let _ = fs::remove_dir_all(&dst);
+    }
+
+    /// A list the app cannot read can often be repaired by hand: the copy must not replace it.
+    #[test]
+    fn copy_never_replaces_an_event_list_it_cannot_read() {
+        let src = tmp_dir("bc-damaged-src");
+        fs::write(src.join("events.json"), r#"[{"id":"e1","name":"Electron"}]"#).unwrap();
+        for text in [r#"[{"id":"mine","name":"Cut off"#, "", "{}", r#"{"events":[]}"#] {
+            let dst = tmp_dir("bc-damaged-dst");
+            fs::write(dst.join("events.json"), text).unwrap();
+            assert!(copy_from_electron(&src, &dst).is_err(), "{text:?}");
+            assert_eq!(fs::read_to_string(dst.join("events.json")).unwrap(), text);
+            let _ = fs::remove_dir_all(&dst);
+        }
+        // a folder by that name cannot be read either
+        let dst = tmp_dir("bc-damaged-dir");
+        fs::create_dir_all(dst.join("events.json")).unwrap();
+        assert!(copy_from_electron(&src, &dst).unwrap_err().contains("cannot be read"));
+        let _ = fs::remove_dir_all(&dst);
+        // an empty list is an empty folder
+        let dst = tmp_dir("bc-empty-dst");
+        fs::write(dst.join("events.json"), "[]").unwrap();
+        copy_from_electron(&src, &dst).expect("copy into an empty list");
+        let _ = fs::remove_dir_all(&dst);
+        let _ = fs::remove_dir_all(&src);
     }
 
     #[test]

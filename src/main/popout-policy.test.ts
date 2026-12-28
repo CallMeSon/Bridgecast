@@ -72,7 +72,7 @@ describe('popoutWindowOptions', () => {
     expect(o).toMatchObject({
       autoHideMenuBar: true,
       title: 'Bridgecast',
-      backgroundColor: '#13141b'
+      backgroundColor: '#0a0a0a'
     })
     expect(o.webPreferences).toEqual({
       sandbox: false,

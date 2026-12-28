@@ -1,7 +1,7 @@
 import { Segmented } from './Segmented'
 import { pptSoundLocked, pptSoundNote } from '../../../shared/audio-levels'
 import { useRenderCount } from '../render-count'
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   AlertTriangle,
@@ -50,8 +50,17 @@ import {
 } from '../model'
 import { orderItems, type OrderItem } from '../../../shared/sections'
 import { shortImportWarning } from '../../../shared/fonts'
-import { MenuChoices, MenuItem, MenuList, MenuSeparator, MenuShell } from './ui-v2/bridgecast/menu'
+import {
+  MenuButtons,
+  MenuItem,
+  MenuList,
+  MenuSegments,
+  MenuSeparator,
+  MenuShell,
+  MenuSwitch
+} from './ui-v2/bridgecast/menu'
 import { DeckSound } from './DeckSound'
+import { RemoveDeckDialog } from './RemoveDeckDialog'
 import { FIT_NAMES } from './deck-fit'
 import { AddWebDialog } from './AddWebDialog'
 import { webRowParts, type DeckRowTag } from './deck-row'
@@ -186,6 +195,47 @@ function deckKind(d: DeckMeta): DeckKind {
   return 'ppt'
 }
 
+/**
+ * How a deck plays: a switch for Vector or Still images, a segmented row for three modes, and
+ * nothing when still images is all the deck can do.
+ */
+function PlaybackRow({
+  options,
+  playback,
+  appName,
+  onPlayback
+}: {
+  options: Playback[]
+  playback: Playback
+  appName: string
+  onPlayback(p: Playback): void
+}): React.JSX.Element | null {
+  const names = PLAYBACK_NAMES(appName)
+  if (options.length < 2) return null
+  if (options.join() === 'vector,images')
+    return (
+      <MenuSwitch
+        label={names.images.name}
+        on={playback === 'images'}
+        title={`On: ${names.images.hint}. Off: ${names.vector.hint}`}
+        onToggle={() => onPlayback(playback === 'images' ? 'vector' : 'images')}
+      />
+    )
+  return (
+    <MenuSegments
+      label="Playback"
+      chosen={playback}
+      choices={options.map((o) => ({
+        value: o,
+        label: o === 'images' ? 'Still' : names[o].name,
+        name: names[o].name,
+        title: names[o].hint
+      }))}
+      onChoose={(o) => onPlayback(o as Playback)}
+    />
+  )
+}
+
 /** Right-click menu of a deck; closes on Escape, outside click, scroll or blur. */
 function DeckMenu({
   at,
@@ -259,6 +309,7 @@ function DeckMenu({
       returnTo={(doc) =>
         doc.querySelector<HTMLElement>(`.decks [data-deck-id="${CSS.escape(at.deckId)}"]`)
       }
+      wide
     >
       <MenuList aria-label="Deck menu" data-testid="deck-menu" onClose={onClose}>
         {web && (
@@ -281,26 +332,31 @@ function DeckMenu({
         )}
         <MenuItem icon={Edit02} label="Rename…" addon="F2" onAction={onRename} />
         <MenuItem
-          icon={ArrowUp}
-          label="Move up"
-          addon="Alt+↑"
-          disabled={!canUp}
-          onAction={() => onMove(-1)}
-        />
-        <MenuItem
-          icon={ArrowDown}
-          label="Move down"
-          addon="Alt+↓"
-          disabled={!canDown}
-          onAction={() => onMove(1)}
-        />
-        <MenuItem icon={Plus} label="Add section above" onAction={onAddSection} />
-        <MenuItem
           icon={VolumeMax}
           label="Sound…"
           title={pptSound ? pptSoundNote(navigator.platform) : undefined}
           disabled={pptSound}
           onAction={onSound}
+        />
+        <MenuItem icon={Plus} label="Add section above" onAction={onAddSection} />
+        <MenuButtons
+          label="Move"
+          buttons={[
+            {
+              label: 'Move up',
+              icon: ArrowUp,
+              title: 'Move up (Alt+↑)',
+              disabled: !canUp,
+              onAction: () => onMove(-1)
+            },
+            {
+              label: 'Move down',
+              icon: ArrowDown,
+              title: 'Move down (Alt+↓)',
+              disabled: !canDown,
+              onAction: () => onMove(1)
+            }
+          ]}
         />
         {powerPoint && (
           <>
@@ -315,33 +371,24 @@ function DeckMenu({
             />
           </>
         )}
-        {options.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuChoices
-              heading="Playback"
-              chosen={[playback]}
-              choices={options.map((o) => ({
-                value: o,
-                label: PLAYBACK_NAMES(appName)[o].name,
-                title: PLAYBACK_NAMES(appName)[o].hint
-              }))}
-              onChoose={(o) => onPlayback(o as Playback)}
-            />
-          </>
-        )}
         {!web && (
           <>
             <MenuSeparator />
-            <MenuChoices
-              heading="Display mode"
-              chosen={[fit]}
+            <MenuSegments
+              label="Display mode"
+              chosen={fit}
               choices={DECK_FITS.map((f) => ({
                 value: f,
                 label: FIT_NAMES[f].name,
                 title: FIT_NAMES[f].hint
               }))}
               onChoose={(f) => onFit(f as DeckFit)}
+            />
+            <PlaybackRow
+              options={options}
+              playback={playback}
+              appName={appName}
+              onPlayback={onPlayback}
             />
           </>
         )}
@@ -603,51 +650,6 @@ function RenameRow({
   )
 }
 
-/** Inline confirmation in place of the deck row (no modal). */
-function ConfirmRemove({
-  deck,
-  onConfirm,
-  onCancel
-}: {
-  deck: DeckMeta
-  onConfirm(): void
-  onCancel(): void
-}): React.JSX.Element {
-  return (
-    <div
-      className="deck confirm"
-      role="group"
-      aria-label={`Remove ${deck.name}`}
-      data-no-shortcuts
-      data-testid="confirm-remove"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.stopPropagation()
-          onCancel()
-        }
-      }}
-    >
-      <Tile>
-        <Trash01 size={20} aria-hidden="true" />
-      </Tile>
-      <span className="name" title={deck.name}>
-        Remove this deck?
-      </span>
-      <span className="msg">
-        {deck.name} · {countOf(deck.slides.length, 'slide')}. This cannot be undone.
-      </span>
-      <span className="actions">
-        <Button size="sm" color="primary-destructive" onClick={onConfirm}>
-          Remove
-        </Button>
-        <Button autoFocus size="sm" color="secondary" onClick={onCancel}>
-          Cancel
-        </Button>
-      </span>
-    </div>
-  )
-}
-
 /** Inline warning in place of the deck row before Edit in LibreOffice (no modal). */
 function ConfirmEdit({
   deck,
@@ -833,13 +835,16 @@ function KvBlock({
 const rowKey = (item: OrderItem): string =>
   'deck' in item ? `deck:${item.deck}` : `section:${item.section}`
 
-function focusRow(root: HTMLElement | null, key: string): void {
+function rowElement(root: HTMLElement | null, key: string): HTMLElement | null {
   const sep = key.indexOf(':')
   const attr = key.slice(0, sep) === 'deck' ? 'deckId' : 'sectionId'
   const id = key.slice(sep + 1)
-  ;[...(root?.querySelectorAll<HTMLElement>('[data-deck-id], [data-section-id]') ?? [])]
-    .find((el) => el.dataset[attr] === id)
-    ?.focus()
+  const rows = [...(root?.querySelectorAll<HTMLElement>('[data-deck-id], [data-section-id]') ?? [])]
+  return rows.find((el) => el.dataset[attr] === id) ?? null
+}
+
+function focusRow(root: HTMLElement | null, key: string): void {
+  rowElement(root, key)?.focus()
 }
 
 const menuOpenId = (m: MenuAt | null): string | null => (m ? m.deckId : null)
@@ -876,6 +881,8 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
   const [menu, setMenu] = useState<MenuAt | null>(null)
   const [sectionMenu, setSectionMenu] = useState<SectionMenuAt | null>(null)
   const [confirm, setConfirm] = useState<string | null>(null)
+  // Row (see `rowKey`) that takes focus when the Remove deck dialog closes.
+  const afterRemove = useRef('')
   const [confirmRevert, setConfirmRevert] = useState<string | null>(null)
   const [confirmEdit, setConfirmEdit] = useState<string | null>(null)
   // Whether a deck differs from its imported file, read when its menu opens.
@@ -940,7 +947,9 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
 
   // Row that takes focus again after a keyboard move (the DOM node is re-inserted).
   const movedFocus = useRef<string | null>(null)
-  useEffect(() => {
+  // A layout effect: a passive one still pending from an earlier list change runs at the next
+  // key press, before the rows have moved, and uses up the marker.
+  useLayoutEffect(() => {
     const key = movedFocus.current
     if (key === null) return
     movedFocus.current = null
@@ -1257,19 +1266,6 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
               />
             )
           }
-          if (confirm === d.id) {
-            return (
-              <ConfirmRemove
-                key={d.id}
-                deck={d}
-                onConfirm={() => {
-                  setConfirm(null)
-                  p.onRemoveDeck(d.id)
-                }}
-                onCancel={() => setConfirm(null)}
-              />
-            )
-          }
           const chip =
             d.source === 'web' ? webChip(p.webStatuses[d.id], p.holdDeckId === d.id) : null
           const end = d.source === 'web' ? webRowParts(tag, chip ?? 'loading') : null
@@ -1507,10 +1503,24 @@ export const Library = memo(function Library(p: Props): React.JSX.Element {
           }}
           onRemove={() => {
             setConfirm(menu.deckId)
+            afterRemove.current = `deck:${menu.deckId}`
             setMenu(null)
           }}
         />
       )}
+      <RemoveDeckDialog
+        deck={(confirm !== null && deckById.get(confirm)) || null}
+        finalFocus={() => rowElement(decksRef.current, afterRemove.current)}
+        onCancel={() => setConfirm(null)}
+        onConfirm={(id) => {
+          // The row is about to go: the next one (else the previous) takes the focus.
+          const at = itemIndexOf(`deck:${id}`)
+          const near = items[at + 1] ?? items[at - 1]
+          afterRemove.current = near ? rowKey(near) : ''
+          setConfirm(null)
+          p.onRemoveDeck(id)
+        }}
+      />
       {sound && deckById.get(sound.deckId) && (
         <DeckSound
           key={sound.deckId}

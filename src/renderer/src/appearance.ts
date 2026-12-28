@@ -33,7 +33,7 @@ export const ACCENT_IDS: readonly AccentId[] = [
 export const SIGNAL_HEX = '#f26f1c'
 
 /** Panel surface per theme for legacy theme; equals `--panel` in tokens.css. */
-export const PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#1c1d27' }
+export const PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#171717' }
 
 /** Untitled UI panel (`--bc-card` / `bg-primary_alt`) and page (`--bc-page` / `bg-secondary_alt`) surfaces. */
 export const UNTITLED_PANEL: Record<Theme, string> = { light: '#ffffff', dark: '#171717' }

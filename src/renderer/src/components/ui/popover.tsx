@@ -52,6 +52,8 @@ interface PopoverContentProps extends PopoverPrimitive.Popup.Props {
   size?: keyof typeof SIZES
   /** A point (viewport pixels of the window it is in) instead of the trigger. */
   at?: { x: number; y: number }
+  /** An element to sit beside, for a popover without a trigger. */
+  anchor?: React.RefObject<Element | null>
   side?: 'bottom' | 'top' | 'left' | 'right'
   align?: 'start' | 'center' | 'end'
 }
@@ -64,6 +66,7 @@ interface PopoverContentProps extends PopoverPrimitive.Popup.Props {
 function PopoverContent({
   size = 'output',
   at,
+  anchor: element,
   side = 'bottom',
   align = 'end',
   initialFocus = false,
@@ -87,7 +90,7 @@ function PopoverContent({
   return (
     <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
-        anchor={anchor}
+        anchor={element ?? anchor}
         side={side}
         align={align}
         sideOffset={at ? 0 : 4}

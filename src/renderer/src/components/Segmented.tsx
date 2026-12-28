@@ -13,7 +13,7 @@ interface Props<T extends string | number> {
 /**
  * Radio group of buttons (the segmented look of Transition): one tab stop, the arrows
  * move and choose inside it, wrap around, never empty. The chosen segment also carries a
- * bold weight, not fill alone. A mouse click on the console gives the focus back, so the
+ * bold weight and an edge, not fill alone. A mouse click on the console gives the focus back, so the
  * arrows stay with the slides.
  */
 export function Segmented<T extends string | number>({
@@ -61,7 +61,8 @@ export function Segmented<T extends string | number>({
         if (o && !disabled) onChange(o.value)
       }}
     >
-      {thumb && <SegmentThumb x={thumb.x} w={thumb.w} />}
+      {/* A disabled switch has no key: nothing in it looks on. */}
+      {thumb && !disabled && <SegmentThumb x={thumb.x} w={thumb.w} />}
       {options.map((o) => (
         <RadioToggleItem
           key={keyOf(o.value)}
