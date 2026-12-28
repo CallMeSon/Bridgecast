@@ -41,7 +41,7 @@ fn deck(pictures: &[(String, [f64; 4])]) -> Vec<u8> {
 
 /// Rewrites every picture's reference into the form with only an `svgBlip`.
 fn svg_only(pptx: &[u8]) -> Vec<u8> {
-    let limits = Limits::new(1_000, 1 << 24, 1 << 26);
+    let limits = Limits::new(1_000, 1 << 26, 1 << 28);
     let mut pkg = LazyPackage::open(pptx, &limits).expect("open");
     let names: Vec<String> = pkg.names().into_iter().map(String::from).collect();
     let mut zip = ZipOut::new();

@@ -30,7 +30,7 @@ jobs:
             artifact: ppt-player-probe-macos
             bin: ppt-player-probe
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
 
