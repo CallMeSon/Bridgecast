@@ -59,7 +59,8 @@ const app = await launchApp({
     PPT_WEB_REAL: all ? '1' : '',
     PPT_SHARE_USER_DATA: userData,
     PPT_OUTPUT_DUMP: path.join(userData, 'dump.json'),
-    PPT_ENGINE_FAKE: '1',
+    // The real web helper (pages that play by themselves) needs the real engine choice, as web-sound.
+    ...(all ? { PPT_ENGINE_REAL: '1' } : { PPT_ENGINE_FAKE: '1' }),
     PPT_OMT_FAKE: '1',
     PPT_NDI_FAKE: '1',
     PPT_SKIP_HOME: '1',
