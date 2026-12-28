@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "bridgecast-tauri"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "audio-pipe-rs",
  "base64 0.23.1",
