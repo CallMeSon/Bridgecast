@@ -12,6 +12,8 @@ use deckcraft_model::{
 };
 use deckcraft_render::{Image, ParaState, RenderOpts, ShapeState, SlidePart};
 
+use crate::cover::{Covers, SlideTimeline};
+
 use crate::layers::{self, Canvas, Layers, Part, Placement};
 use crate::media::SlideMedia;
 use crate::model3d::{Frame3d, Model3dHost};
@@ -50,7 +52,7 @@ fn apply(m: DAffine2, x: f64, y: f64) -> (f64, f64) {
     m.transform_point2(dvec2(x, y)).into()
 }
 
-fn xfrm_affine(xf: &Xfrm) -> DAffine2 {
+pub(crate) fn xfrm_affine(xf: &Xfrm) -> DAffine2 {
     let (cx, cy) = (xf.w * 0.5, xf.h * 0.5);
     let flip = |f| if f { -1.0 } else { 1.0 };
     translate(xf.x + cx, xf.y + cy)
@@ -151,7 +153,7 @@ impl PartialEq for Step {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Step::Shapes(a), Step::Shapes(b)) => {
-                Arc::ptr_eq(&a.picture, &b.picture) && (a.dx, a.dy, a.alpha) == (b.dx, b.dy, b.alpha)
+                Arc::ptr_eq(&a.picture, &b.picture) && (a.dx, a.dy, a.alpha, a.mask) == (b.dx, b.dy, b.alpha, b.mask)
             }
             (Step::Live(a), Step::Live(b)) => a == b,
             _ => false,
@@ -259,7 +261,7 @@ struct LiveEntry {
 pub fn render_current(
     pres: &Arc<Presentation>,
     show: &ShowState,
-    timeline: &Timeline,
+    timeline: &SlideTimeline,
     media: &mut SlideMedia,
     models: &mut Model3dHost,
     cache: Option<&mut SlideCache>,
@@ -300,9 +302,14 @@ pub fn render_current(
     }
 
     let key = SlideKey { slide: show.slide, width: w, height: h };
+    let covers = &timeline.covers;
+    // Only kept pictures are masked, so a picture with a shape half uncovered is made from them.
+    let mut fresh = SlideCache::default();
+    let uncovering = covers.shapes().any(|id| covers.at(id, state_fn(id).clip).is_some());
     let image = match cache {
+        None if uncovering => draw_kept(&mut fresh, pres, key, covers, &state_fn, &leaf_order, &active_live),
         Some(cache) => {
-            let image = draw_kept(cache, pres, key, &state_fn, &leaf_order, &active_live);
+            let image = draw_kept(cache, pres, key, covers, &state_fn, &leaf_order, &active_live);
             if let Some(next) = next_slide {
                 let live = layers::live_ids(pres, next, |id| models.has_model(next, id));
                 cache.ensure_prefetch(pres, next, live);
@@ -366,6 +373,7 @@ fn draw_kept(
     cache: &mut SlideCache,
     pres: &Arc<Presentation>,
     key: SlideKey,
+    covers: &Covers,
     state_fn: &dyn Fn(ShapeId) -> ShapeState,
     leaf_order: &[ShapeId],
     live: &[LiveEntry],
@@ -386,7 +394,7 @@ fn draw_kept(
                 }
             }
             Part::Shapes { keep, ids, unit } => {
-                if let Some(placement) = current.layers.place(&canvas, &keep, &ids, unit, state_fn, &mut drawn) {
+                if let Some(placement) = current.layers.place(&canvas, &keep, &ids, unit, covers, state_fn, &mut drawn) {
                     steps.push(Step::Shapes(placement));
                 }
             }

@@ -120,8 +120,7 @@ fn a_moving_step_draws_only_what_changes() {
     };
     // The fades and the flight end at 3.6 s: the still shape and each shape once.
     assert_eq!(play(&mut player, 0, 216), 19);
-    // The wipe changes inside its shape, so that one shape is drawn for every picture.
-    assert_eq!(play(&mut player, 219, 243), 24);
-    assert_eq!(play(&mut player, 260, 261), 1, "the wiped shape at rest");
-    assert_eq!(play(&mut player, 261, 300), 0, "a still slide");
+    // The wipe masks the shape's kept picture, so the shape is drawn once.
+    assert_eq!(play(&mut player, 219, 243), 1);
+    assert_eq!(play(&mut player, 260, 300), 0, "a still slide");
 }

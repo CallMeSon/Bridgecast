@@ -6,6 +6,7 @@
 
 mod audio_stream;
 mod aptos;
+mod cover;
 mod inspect;
 mod layers;
 mod media;
@@ -19,6 +20,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use deckcraft_anim::{ShowAction, ShowState, Timeline};
+use cover::{Covers, SlideTimeline};
 use deckcraft_fonts::FontDb;
 use deckcraft_model::{AnimClass, Presentation, ShapeId, resolve};
 
@@ -107,7 +109,7 @@ struct Running {
 pub struct Player {
     pres: Arc<Presentation>,
     show: ShowState,
-    timeline: Timeline,
+    timeline: SlideTimeline,
     media: media::SlideMedia,
     models: model3d::Model3dHost,
     cache: render::SlideCache,
@@ -685,14 +687,15 @@ fn load_embedded_fonts(pres: &Presentation) {
     }
 }
 
-pub(crate) fn build_timeline(pres: &Presentation, slide_idx: usize) -> Timeline {
+pub(crate) fn build_timeline(pres: &Presentation, slide_idx: usize) -> SlideTimeline {
     let Some(slide) = pres.slides.get(slide_idx) else {
-        return Timeline::default();
+        return SlideTimeline::default();
     };
     let rctx = resolve::Ctx::for_slide(pres, slide);
     let scheme = rctx.as_ref().map(|c| &c.scheme);
-    Timeline::with(
-        slide,
+    let (stand_in, covers) = Covers::stand_in(slide);
+    let timeline = Timeline::with(
+        &stand_in,
         pres.slide_size.width,
         pres.slide_size.height,
         scheme,
@@ -701,7 +704,8 @@ pub(crate) fn build_timeline(pres: &Presentation, slide_idx: usize) -> Timeline 
             let sh = slide.shape(id)?;
             Some(resolve::xfrm(ctx, sh))
         },
-    )
+    );
+    SlideTimeline { timeline, covers }
 }
 
 #[cfg(test)]

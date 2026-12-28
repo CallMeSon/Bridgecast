@@ -205,6 +205,16 @@ pub fn find_unsupported(
     let mut model3d_slides = BTreeSet::new();
     for (idx, slide) in pres.slides.iter().enumerate() {
         let slide_num = idx + 1;
+        for a in &slide.animations {
+            if let Some(effect) = crate::cover::not_drawn(a) {
+                let shape = slide.shape(a.shape).map_or("", |s| s.name.as_str());
+                out.push(UnsupportedItem {
+                    slide: slide_num,
+                    kind: "entrance_as_fade".into(),
+                    detail: format!("{effect} on '{shape}' is played as a simple fade"),
+                });
+            }
+        }
         deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
             match &shape.kind {
                 ShapeKind::Model3d { poster, .. } => {

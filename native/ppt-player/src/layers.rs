@@ -4,10 +4,12 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use deckcraft_model::{AnimClass, Presentation, Shape, ShapeId, ShapeKind};
+use deckcraft_model::{AnimClass, Presentation, Shape, ShapeId, ShapeKind, resolve};
 use deckcraft_render::{Image, ShapeState};
+use glam::{DAffine2, DVec2, dvec2};
 
-use crate::render::render_content;
+use crate::cover::{Cover, Covers};
+use crate::render::{render_content, xfrm_affine};
 
 /// One entry of a slide's drawing order.
 pub(crate) enum Part {
@@ -150,12 +152,42 @@ impl Picture {
     }
 }
 
-/// A picture, moved by whole pixels and faded.
+/// What of a placed picture shows while its shape is being uncovered.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Mask {
+    cover: Cover,
+    shown: f64,
+    /// From frame pixels to the shape's box, 0..1 each way.
+    to_box: DAffine2,
+}
+
+impl Canvas<'_> {
+    fn mask(&self, shape: ShapeId, cover: Cover, shown: f64, state: &ShapeState) -> Option<Mask> {
+        let slide = self.pres.slides.get(self.slide)?;
+        let ctx = resolve::Ctx::for_slide(self.pres, slide)?;
+        let xf = resolve::xfrm(&ctx, slide.shapes.iter().find(|s| s.id == shape)?);
+        let centre = dvec2(xf.x + xf.w / 2.0, xf.y + xf.h / 2.0);
+        // As the rasterizer applies a state: moved, then turned and grown about the centre.
+        let to_frame = DAffine2::from_translation(dvec2(self.ox, self.oy))
+            * DAffine2::from_scale(DVec2::splat(self.scale))
+            * DAffine2::from_translation(dvec2(state.offset.x, state.offset.y) + centre)
+            * DAffine2::from_angle(state.rotate.to_radians())
+            * DAffine2::from_scale(dvec2(state.scale.0, state.scale.1))
+            * DAffine2::from_translation(-centre)
+            * xfrm_affine(&xf)
+            * DAffine2::from_scale(dvec2(xf.w.max(0.01), xf.h.max(0.01)));
+        let to_box = to_frame.inverse();
+        to_box.is_finite().then_some(Mask { cover, shown, to_box })
+    }
+}
+
+/// A picture, moved by whole pixels, faded and perhaps partly uncovered.
 pub(crate) struct Placement {
     pub picture: Arc<Picture>,
     pub dx: i64,
     pub dy: i64,
     pub alpha: u8,
+    pub mask: Option<Mask>,
 }
 
 impl Placement {
@@ -178,9 +210,23 @@ impl Placement {
             let from = ((y - top) as usize * p.w + (x0 - left) as usize) * 4;
             let to = (y * fw + x0) as usize * 4;
             let src = &p.pixels[from..from + len];
-            for (d, s) in content.pixels[to..to + len].chunks_exact_mut(4).zip(src.chunks_exact(4)) {
+            // The row's first pixel centre in the shape's box, and the step to the next one.
+            let row = self.mask.map(|m| {
+                let first = m.to_box.transform_point2(dvec2(x0 as f64 + 0.5, y as f64 + 0.5));
+                (m, first, m.to_box.matrix2.x_axis)
+            });
+            let pixels = content.pixels[to..to + len].chunks_exact_mut(4).zip(src.chunks_exact(4));
+            for (i, (d, s)) in pixels.enumerate() {
                 if s[3] == 0 {
                     continue;
+                }
+                let mut alpha = alpha;
+                if let Some((m, first, step)) = row {
+                    let at = first + step * i as f64;
+                    alpha = (f64::from(alpha) * m.cover.alpha(m.shown, at.x, at.y) + 0.5) as u16;
+                    if alpha == 0 {
+                        continue;
+                    }
                 }
                 if alpha == 255 && s[3] == 255 {
                     d.copy_from_slice(s);
@@ -231,9 +277,20 @@ impl Layers {
         keep: &[ShapeId],
         ids: &[ShapeId],
         unit: Option<ShapeId>,
+        covers: &Covers,
         state: &dyn Fn(ShapeId) -> ShapeState,
         drawn: &mut usize,
     ) -> Option<Placement> {
+        // A covered shape's crop only says how far the cover has come: draw it whole and mask it.
+        let cover = unit.and_then(|id| Some((id, covers.at(id, state(id).clip)?)));
+        let mask = cover.and_then(|(id, (c, shown))| canvas.mask(id, c, shown, &state(id)));
+        let state = |id: ShapeId| {
+            let mut st = state(id);
+            if cover.is_some_and(|(covered, _)| covered == id) {
+                st.clip = None;
+            }
+            st
+        };
         let at_rest = format!("{:?}", ShapeState::default());
         // Without the unit's own motion and fade, is everything at rest?
         let own = unit.map(&state);
@@ -258,11 +315,11 @@ impl Layers {
             });
             if (dx, dy) == (0, 0) || !picture.cut {
                 let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0 + 0.5) as u8;
-                return Some(Placement { picture, dx, dy, alpha });
+                return Some(Placement { picture, dx, dy, alpha, mask });
             }
         }
         let key: String = ids.iter().map(|&id| format!("{:?}", state(id))).collect();
-        let picture = self.get(canvas, keep, key, state, drawn);
-        Some(Placement { picture, dx: 0, dy: 0, alpha: 255 })
+        let picture = self.get(canvas, keep, key, &state, drawn);
+        Some(Placement { picture, dx: 0, dy: 0, alpha: 255, mask })
     }
 }

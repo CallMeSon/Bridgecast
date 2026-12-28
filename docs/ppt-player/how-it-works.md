@@ -85,6 +85,25 @@ pictures of two real decks, one reaches 2, in 32 pixels. The likely cause (not p
 is rounded in its own buffer and again when laid on the slide, and where the soft edges or shadows of
 two pictures overlap, the two roundings add up.
 
+## Entrances that uncover a shape
+
+Split, Circle, Box, Diamond, Plus and Wipe show a shape through a soft-edged opening that grows (or,
+on the way out, shrinks). `src/cover.rs` draws that as a mask on the shape's kept picture, so the
+shape is drawn once, and one that also moves, turns or grows keeps doing so. DeckCraft draws most of
+these as a crop and a fade; its timeline is given a wipe in their place, whose crop carries the
+timing and is replaced by the mask.
+
+Measured in PowerPoint's own 1080p video of one deck: the front moves evenly (no speeding up) from
+just outside the shape to just past it, and the soft edge is a fixed share of the box: 7.2 % for
+Split (Vertical Out and Vertical In, boxes 324 and 561 pixels wide, fit error 0.000), 10 % for Circle
+In (one shape 1648 x 112), 17 % for Wipe from the top (one bar 58 pixels high). **Not measured:**
+horizontal splits, Circle Out, Box, Diamond, Plus (their edge is the circle's), wipes from the other
+sides, and every exit.
+
+Blinds, Checkerboard, Dissolve, Random Bars, Strips, Wedge and Wheel are still played as a simple
+stand-in, and so is a Split, Circle, Box, Diamond or Plus that builds a text paragraph by paragraph.
+The report before the show names each, with its slide.
+
 ## SVG pictures
 
 PowerPoint can keep a picture, most often an icon, as an SVG with no PNG beside it, and DeckCraft
