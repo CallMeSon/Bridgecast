@@ -54,3 +54,20 @@ jobs:
         with:
           name: pictures
           path: pictures
+
+  # Electron suites of the changed screens that ci.yml does not run.
+  electron:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-helpers.mjs
+      - run: npx electron-vite build
+      - run: node e2e/new-event.mjs
+      - if: always()
+        run: node e2e/mixer.mjs
