@@ -12,14 +12,10 @@ use crate::state::AppState;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// How long a freshly opened page may take to deliver its first captured frame.
 const FIRST_FRAME_WAIT: Duration = Duration::from_secs(30);
-/// Idle web page captures (no output, monitor, or Prepare streaming them) stop after this long,
-/// and restart on demand when `web_stream` asks for the page again.
-const IDLE_CAPTURE_RELEASE: Duration = Duration::from_secs(30);
-const IDLE_REAPER_POLL: Duration = Duration::from_secs(5);
 /// HOLD before navigating waits at most this long for the outputs to pause their stream.
 const HELD_ACK_TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -161,8 +157,7 @@ impl WebDeps for RealDeps {
 
     /// The page's window or pipe changed (opened, restarted), or the page went: the capture
     /// follows the window, its first frame opens the ready gate (Electron asks the operator
-    /// window for that), and the page's sound follows the deck on air. Unused captures are
-    /// released by `FrameHub::start_idle_reaper` after `IDLE_CAPTURE_RELEASE`.
+    /// window for that), and the page's sound follows the deck on air.
     fn page_changed(&self, deck_id: &str) {
         let Some(host) = self.host() else { return };
         if let Some(frames) = &self.frames {
@@ -192,8 +187,6 @@ impl WebDeps for RealDeps {
 /// What `spawn` made.
 pub struct Spawned {
     pub host: Arc<WebHost>,
-    /// The captured helper windows (a real engine only).
-    pub frames: Option<Arc<FrameHub>>,
 }
 
 /// Starts the web host. In the app on Windows the page helper (`web-bridge.exe` behind a
@@ -218,8 +211,6 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         let exe = find_exe()?;
         // Inside the data folder, as Electron keeps it: Tauri writes nowhere else.
         let user_data = state.lock().ok()?.data_root.join("web-profile");
-        let frames = FrameHub::start().ok()?;
-        frames.start_idle_reaper(IDLE_CAPTURE_RELEASE, IDLE_REAPER_POLL);
         let app_hold = app.clone();
         let state_hold = Arc::clone(state);
         let sup = Supervisor::new(SupervisorOptions {
@@ -238,7 +229,7 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
             healthy_after: Duration::from_secs(300),
             start_failure: HELPER_START_FAILED,
         });
-        (sup, Some(frames))
+        (sup, Some(app.state::<Arc<FrameHub>>().inner().clone()))
     };
     let held_acks = state
         .lock()
@@ -247,11 +238,11 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
     let deps = Arc::new(RealDeps {
         app: app.clone(),
         state: Arc::clone(state),
-        frames: frames.clone(),
+        frames,
         held_acks,
         host: OnceLock::new(),
     });
     let host = WebHost::new(deps.clone(), engine);
     let _ = deps.host.set(Arc::downgrade(&host));
-    Some(Spawned { host, frames })
+    Some(Spawned { host })
 }

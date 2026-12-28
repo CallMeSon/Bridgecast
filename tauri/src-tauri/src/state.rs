@@ -70,9 +70,9 @@ pub struct AppState {
     pub dispatch_error: Option<String>,
     #[cfg(feature = "e2e")]
     pub fake_pptx_import: Option<FakePptxImport>,
-    /// Where a deck's captured frames come from when a test makes them itself.
+    /// The decks whose captured pictures a test makes itself.
     #[cfg(feature = "e2e")]
-    pub fake_streams: std::collections::HashMap<String, String>,
+    pub fake_streams: std::collections::HashSet<String>,
     pub web_url: String,
     pub net: Option<NetHandle>,
     pub clicker: Option<ClickerHandle>,
@@ -85,8 +85,6 @@ pub struct AppState {
     /// The web page host (ready gate and HOLD); `None` = no page backend, so a web deck never
     /// becomes ready and never goes on air.
     pub web: Option<Arc<crate::web::WebHost>>,
-    /// The captured helper windows of the web decks (a real page helper only).
-    pub web_frames: Option<Arc<crate::slideshow::frames::FrameHub>>,
     /// Waits for output windows to pause a live web page before navigation (`web:held`).
     pub web_held_acks: Arc<crate::web::HeldAcks>,
     /// Active capture warnings reported by HDMI/OMT output windows (`web:captureWarnings`).
@@ -141,7 +139,6 @@ impl AppState {
             engine_fake: None,
             powerpoint: None,
             web: None,
-            web_frames: None,
             web_held_acks: Arc::new(crate::web::HeldAcks::new()),
             web_capture_warnings: Vec::new(),
             last_web_outputs: None,

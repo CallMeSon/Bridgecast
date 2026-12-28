@@ -205,7 +205,7 @@ fn capture_loop(
         let period = Duration::from_secs_f64(1.0 / f64::from(fps.load(Ordering::SeqCst).max(1)));
         let Some(s) = session.as_mut() else { continue };
         match s.next_frame(period.min(Duration::from_millis(100))) {
-            Ok(Some((w, h, bgra, _ms))) => {
+            Ok(Some((w, h, bgra))) => {
                 if let Ok(mut l) = last.lock() {
                     *l = Some((w as u32, h as u32, Arc::new(bgra)));
                 }

@@ -1,4 +1,4 @@
-//! Localhost-only HTTP control and MJPEG endpoint (`127.0.0.1`), compiled only with the `e2e`
+//! Localhost-only HTTP control endpoint (`127.0.0.1`), compiled only with the `e2e`
 //! cargo feature. The e2e driver (`e2e/driver/tauri.mjs`) uses it for what Playwright's
 //! `app.evaluate` does in the Electron app, without sending real OS input.
 
@@ -268,14 +268,21 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
         }
         ("POST", "/e2e/stream") => {
             let body: Value = serde_json::from_slice(&body_bytes).unwrap_or(Value::Null);
-            if let (Ok(mut st), Some(id), Some(url)) = (
-                state.lock(),
-                body["deckId"].as_str(),
-                body["url"].as_str(),
-            ) {
-                st.fake_streams.insert(id.to_string(), url.to_string());
+            let id = body["deckId"].as_str().unwrap_or("");
+            if let Ok(mut st) = state.lock() {
+                st.fake_streams.insert(id.to_string());
             }
-            write_json(&mut stream, "200 OK", &json!({ "ok": true }));
+            let frames = app.state::<Arc<crate::slideshow::frames::FrameHub>>();
+            let n = |v: &Value| v.as_u64().unwrap_or(0);
+            let done = match body["rgb"].as_array() {
+                Some(c) => {
+                    let bgra = [n(&c[2]) as u8, n(&c[1]) as u8, n(&c[0]) as u8, 255];
+                    frames.put_colour(id, (n(&body["width"]) as usize, n(&body["height"]) as usize), bgra)
+                }
+                None => Ok(()),
+            };
+            let layers = frames.shown().iter().filter(|d| *d == id).count();
+            write_json(&mut stream, "200 OK", &json!({ "error": done.err(), "layers": layers }));
         }
         // Holds the state lock and answers how many sound blocks the network sender took meanwhile.
         ("POST", "/e2e/hold-lock") => {

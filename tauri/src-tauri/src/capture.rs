@@ -7,7 +7,7 @@
 pub mod win {
     use std::ffi::c_void;
     use std::sync::mpsc;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use windows::Foundation::TypedEventHandler;
     use windows::Graphics::Capture::{
         Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
@@ -287,9 +287,23 @@ pub mod win {
             })
         }
 
-        /// Waits up to `timeout` for the next WGC frame and copies it into a tightly-packed BGRA Vec.
+        /// `next_picture` as a BGRA copy: width, height, bytes.
+        pub fn next_frame(&mut self, timeout: Duration) -> Result<Option<(usize, usize, Vec<u8>)>, String> {
+            self.next_picture(timeout, |p| {
+                let mut bgra = vec![0u8; p.bytes()];
+                // SAFETY: The Vec has the picture's size.
+                unsafe { p.copy_to(bgra.as_mut_ptr()) };
+                (p.width, p.height, bgra)
+            })
+        }
+
+        /// Waits up to `timeout` for the next WGC frame and shows it to `take`.
         /// `None` also when the window changed size: the next frame is whole.
-        pub fn next_frame(&mut self, timeout: Duration) -> Result<Option<(usize, usize, Vec<u8>, f64)>, String> {
+        pub fn next_picture<T>(
+            &mut self,
+            timeout: Duration,
+            take: impl FnOnce(&Picture) -> T,
+        ) -> Result<Option<T>, String> {
             // Drain any queued notification or wait for one.
             let Running { pool, rx, .. } = &self.running;
             if rx.try_recv().is_err() && rx.recv_timeout(timeout).is_err() {
@@ -300,7 +314,6 @@ pub mod win {
                     .map_err(|e| format!("the graphics device is gone: {e}"));
             }
             while rx.try_recv().is_ok() {}
-            let t0 = Instant::now();
             let mut frame = match pool.TryGetNextFrame() {
                 Ok(f) => f,
                 Err(_) => return Ok(None),
@@ -363,41 +376,52 @@ pub mod win {
             }
 
             let (_, _, stg) = self.staging.as_ref().ok_or("no staging texture")?;
-            let row_bytes = (w as usize) * 4;
-            let mut bgra = vec![0u8; row_bytes * (h as usize)];
-            // SAFETY: Both textures are valid and share dimensions/format.
-            unsafe {
+            // SAFETY: Both textures are valid and share dimensions/format; the picture stays mapped
+            // while `take` looks at it.
+            let taken = unsafe {
                 self.context.CopyResource(stg, &tex);
                 let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
                 self.context
                     .Map(stg, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
                     .map_err(|e| format!("D3D11 Map failed: {e}"))?;
-                let src_base = mapped.pData.cast::<u8>();
-                let pitch = mapped.RowPitch as usize;
-                for y in 0..(h as usize) {
-                    let src_row = std::slice::from_raw_parts(src_base.add(y * pitch), row_bytes);
-                    bgra[y * row_bytes..(y + 1) * row_bytes].copy_from_slice(src_row);
-                }
+                let taken = take(&Picture {
+                    width: w as usize,
+                    height: h as usize,
+                    pitch: mapped.RowPitch as usize,
+                    at: mapped.pData.cast(),
+                });
                 self.context.Unmap(stg, 0);
-            }
+                taken
+            };
             let _ = frame.Close();
-            let ms = t0.elapsed().as_secs_f64() * 1000.0;
-            Ok(Some((w as usize, h as usize, bgra, ms)))
+            Ok(Some(taken))
         }
     }
 
-    pub fn encode_bgra_jpeg(bgra: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {
-        let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
-        for px in bgra.chunks_exact(4) {
-            rgb.push(px[2]);
-            rgb.push(px[1]);
-            rgb.push(px[0]);
+    /// A captured picture (BGRA) where the graphics driver has it; its rows may be padded.
+    pub struct Picture {
+        pub width: usize,
+        pub height: usize,
+        pitch: usize,
+        at: *const u8,
+    }
+
+    impl Picture {
+        pub fn bytes(&self) -> usize {
+            self.width * self.height * 4
         }
-        let img = image::RgbImage::from_raw(w, h, rgb)?;
-        let mut buf = std::io::Cursor::new(Vec::new());
-        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 75);
-        enc.encode_image(&img).ok()?;
-        Some(buf.into_inner())
+
+        /// Copies the rows without their padding.
+        ///
+        /// # Safety
+        /// `to` has room for `bytes()`.
+        pub unsafe fn copy_to(&self, to: *mut u8) {
+            let row = self.width * 4;
+            for y in 0..self.height {
+                // SAFETY: `at` has `height` rows of `pitch` bytes, `pitch` >= `row`.
+                unsafe { std::ptr::copy_nonoverlapping(self.at.add(y * self.pitch), to.add(y * row), row) };
+            }
+        }
     }
 }
 
@@ -745,7 +769,7 @@ mod tests {
             let begin = Instant::now();
             let mut seen = None;
             while begin.elapsed() < Duration::from_secs(5) && seen != white {
-                if let Some((w, h, bgra, _)) =
+                if let Some((w, h, bgra)) =
                     session.next_frame(Duration::from_millis(100)).unwrap()
                 {
                     seen = Some((w, h, centre(w, h, &bgra)));
@@ -776,7 +800,7 @@ mod tests {
                 let mut seen = Vec::new();
                 let begin = Instant::now();
                 while begin.elapsed() < Duration::from_secs(2) && seen.last() != Some(&want) {
-                    if let Some((w, h, bgra, _)) =
+                    if let Some((w, h, bgra)) =
                         session.next_frame(Duration::from_millis(100)).unwrap()
                     {
                         let grey = || bgra.chunks_exact(4).map(|p| p[0]);
@@ -804,7 +828,7 @@ mod tests {
             let mut session = start("network output", hwnd);
             // Ends with the test, which holds the other one.
             while Arc::strong_count(&sink) > 1 {
-                if let Some((w, h, bgra, _)) =
+                if let Some((w, h, bgra)) =
                     session.next_frame(Duration::from_millis(33)).unwrap()
                 {
                     *sink.lock().unwrap() = Some(centre(w, h, &bgra));

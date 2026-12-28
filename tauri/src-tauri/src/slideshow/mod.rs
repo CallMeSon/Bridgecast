@@ -14,6 +14,8 @@ pub mod frames;
 pub mod manager;
 pub mod output;
 pub mod powerpoint;
+#[cfg(windows)]
+pub mod shared_memory;
 pub mod sound;
 pub mod stage;
 

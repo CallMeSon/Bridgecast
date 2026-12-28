@@ -42,6 +42,7 @@ use crate::import::{ImportJob, is_media_path};
 use crate::library::{decode_bytes, now_ms};
 use crate::net::NetSettings;
 use crate::net::controller::WinEvent;
+use crate::slideshow::frames::FrameHub;
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -1610,54 +1611,77 @@ fn web_capture_warnings(st: State<'_, ManagedState>) -> Result<Value, String> {
     Ok(Value::Array(guard.web_capture_warnings.clone()))
 }
 
-/// What an output shows of a web deck: the helper window's captured frames (`frames`), or the page
-/// itself in a frame when no helper exists (`page`, the in-memory helper under test).
+/// A layer of the calling window shows this deck's live picture from now on: its pictures come as
+/// `slideshow/frames.rs` describes. Without a page helper (the in-memory one under test) it answers
+/// with the page's address instead, for a frame.
 #[tauri::command]
-async fn web_stream(st: State<'_, ManagedState>, deck_id: String) -> Result<Value, String> {
-    let (web, frames, page_url) = {
+async fn stream_open(
+    window: tauri::WebviewWindow,
+    frames: State<'_, Arc<FrameHub>>,
+    st: State<'_, ManagedState>,
+    source: String,
+    deck_id: String,
+    stream: String,
+) -> Result<Option<String>, String> {
+    if window_role(window.label()) == "other" {
+        return Err("This window shows no live picture.".into());
+    }
+    let is_web = source == "tab";
+    let (made_by_test, web, slideshow) = {
         let mut guard = lock_state(&st)?;
         #[cfg(feature = "e2e")]
-        if let Some(url) = guard.fake_streams.get(&deck_id) {
-            return Ok(json!({ "kind": "frames", "url": url }));
+        let made_by_test = guard.fake_streams.contains(&deck_id);
+        #[cfg(not(feature = "e2e"))]
+        let made_by_test = false;
+        let web = guard.web.clone().filter(|w| w.real());
+        if is_web && web.is_none() && !made_by_test {
+            let page_url = guard
+                .lib
+                .get_deck(&deck_id)
+                .ok()
+                .and_then(|d| d["web"]["url"].as_str().map(ToString::to_string))
+                .unwrap_or_else(|| guard.web_url.clone());
+            return Ok(Some(page_url));
         }
-        let page_url = guard
-            .lib
-            .get_deck(&deck_id)
-            .ok()
-            .and_then(|d| {
-                d.get("web")
-                    .and_then(|w| w.get("url"))
-                    .and_then(Value::as_str)
-                    .map(ToString::to_string)
-            })
-            .unwrap_or_else(|| guard.web_url.clone());
-        (guard.web.clone(), guard.web_frames.clone(), page_url)
+        // Only the real PowerPoint has a window to capture.
+        (made_by_test, web, guard.slideshow.clone().filter(|_| guard.powerpoint.is_some()))
     };
-    let (Some(web), Some(frames)) = (web.filter(|w| w.real()), frames) else {
-        return Ok(json!({ "kind": "page", "url": page_url }));
-    };
-    let no_picture = "The web page cannot be captured yet.";
+    let frames = Arc::clone(&frames);
     tauri::async_runtime::spawn_blocking(move || {
-        // The page may still be opening when the first output asks.
-        let end = Instant::now() + Duration::from_secs(3);
-        let hwnd = loop {
-            if let Some(h) = web.window_id(&deck_id).and_then(|w| w.parse::<isize>().ok()) {
-                break h;
-            }
-            if Instant::now() >= end {
-                return Err(no_picture.to_string());
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        frames.ensure(&deck_id, hwnd);
+        frames.open(&deck_id, window.label(), &stream)?;
+        if !made_by_test {
+            // A page may still be opening when the first window asks.
+            let end = Instant::now() + Duration::from_secs(if is_web { 3 } else { 0 });
+            let hwnd = loop {
+                let id = if is_web {
+                    web.as_ref().and_then(|w| w.window_id(&deck_id))
+                } else {
+                    slideshow.as_ref().and_then(|s| s.capture_window_id(&deck_id))
+                };
+                if let Some(hwnd) = id.and_then(|id| id.parse().ok()) {
+                    break hwnd;
+                }
+                if Instant::now() >= end {
+                    return Err("There is no window to capture yet.".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            };
+            frames.ensure(&deck_id, hwnd);
+        }
         if frames.wait_frame(&deck_id, Duration::from_secs(3)) {
-            Ok(json!({ "kind": "frames", "url": frames.url(&deck_id) }))
+            Ok(None)
         } else {
-            Err(no_picture.to_string())
+            Err("The window cannot be captured yet.".to_string())
         }
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The layer is gone, or shows something else.
+#[tauri::command]
+fn stream_close(window: tauri::WebviewWindow, frames: State<'_, Arc<FrameHub>>, stream: String) {
+    frames.close(window.label(), &stream);
 }
 
 #[tauri::command]
@@ -1694,38 +1718,6 @@ async fn web_set_zoom(
     // The helper applies it to the page, not to the window; a failure is only a warning.
     let _ = tauri::async_runtime::spawn_blocking(move || host.set_zoom(&deck_id, zoom)).await;
     Ok(deck)
-}
-
-#[tauri::command]
-async fn slideshow_stream_url(
-    st: State<'_, ManagedState>,
-    deck_id: String,
-) -> Result<String, String> {
-    let (powerpoint, slideshow) = {
-        let guard = lock_state(&st)?;
-        #[cfg(feature = "e2e")]
-        if let Some(url) = guard.fake_streams.get(&deck_id) {
-            return Ok(url.clone());
-        }
-        (guard.powerpoint.clone(), guard.slideshow.clone())
-    };
-    let no_picture = "The slide show cannot be captured on this PC yet.";
-    // Without a captured frame the layer shows the slide's picture (never black, never desktop).
-    let pp = powerpoint.ok_or(no_picture)?;
-    let hwnd = slideshow
-        .and_then(|s| s.capture_window_id(&deck_id))
-        .and_then(|id| id.parse::<isize>().ok())
-        .ok_or(no_picture)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        pp.frames.ensure(&deck_id, hwnd);
-        if pp.frames.wait_frame(&deck_id, Duration::from_secs(3)) {
-            Ok(pp.frames.url(&deck_id))
-        } else {
-            Err(no_picture.to_string())
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The operator note about PowerPoint's sound (null = none).
@@ -1994,10 +1986,13 @@ pub fn run() {
         .manage(ManagedState(shared_state))
         .on_window_event(|window, event| {
             // A closed window takes no more sound: a send to its channel would still succeed.
-            if matches!(event, tauri::WindowEvent::Destroyed)
-                && let Some(fanout) = window.try_state::<Arc<slideshow::sound::PcmFanout>>()
-            {
-                fanout.remove(window.label());
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(fanout) = window.try_state::<Arc<slideshow::sound::PcmFanout>>() {
+                    fanout.remove(window.label());
+                }
+                if let Some(frames) = window.try_state::<Arc<FrameHub>>() {
+                    frames.window_gone(window.label());
+                }
             }
             // The clicker keys are claimed only while no Bridgecast window has focus.
             let Some(clicker) = window.try_state::<clicker::ClickerHandle>() else {
@@ -2013,6 +2008,13 @@ pub fn run() {
                     clicker.sync();
                 }
                 _ => {}
+            }
+        })
+        .on_page_load(|webview, page| {
+            if matches!(page.event(), tauri::webview::PageLoadEvent::Started)
+                && let Some(frames) = webview.try_state::<Arc<FrameHub>>()
+            {
+                frames.window_gone(webview.label());
             }
         })
         // Off the main thread: a video or a large PDF read there holds up every window.
@@ -2101,10 +2103,10 @@ pub fn run() {
             web_outputs,
             web_capture_failed,
             web_capture_warnings,
-            web_stream,
+            stream_open,
+            stream_close,
             web_nav_states,
             web_set_zoom,
-            slideshow_stream_url,
             slideshow_note,
             slideshow_audio_route,
             slideshow_audio_subscribe,
@@ -2135,6 +2137,14 @@ pub fn run() {
                     preferred_port,
                 )?;
                 println!("BRIDGECAST_TAURI_CONTROL_PORT={port}");
+            }
+
+            #[cfg(windows)]
+            {
+                let windows = slideshow::shared_memory::AppWindows(app.handle().clone());
+                let frames = FrameHub::new(Box::new(windows));
+                frames.start_idle_reaper();
+                app.manage(frames);
             }
 
             let import_tx =
@@ -2196,7 +2206,6 @@ pub fn run() {
                 // The real helper's pages play on this PC by themselves: no window adds a copy.
                 guard.set_web_page_sounds(spawned.host.real());
                 guard.web = Some(spawned.host);
-                guard.web_frames = spawned.frames;
                 sync_web(&mut guard);
             }
 

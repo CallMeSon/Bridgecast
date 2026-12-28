@@ -666,9 +666,14 @@ export async function launchTauriDriver(options = {}) {
       await ctrlJson('POST', '/e2e/dispatch-error', { message: message ?? null })
     },
 
-    /** `web_stream` answers with this URL of MJPEG frames for the deck. */
-    async setStreamUrl(deckId, url) {
-      await ctrlJson('POST', '/e2e/stream', { deckId, url })
+    /**
+     * The deck's captured pictures come from the test: a new one of a single colour
+     * (`{ rgb, width, height }`), or none yet. Answers how many layers show the deck.
+     */
+    async feedStream(deckId, picture = {}) {
+      const r = await ctrlJson('POST', '/e2e/stream', { deckId, ...picture })
+      if (r.error) throw new Error(`feedStream: ${r.error}`)
+      return r.layers
     },
 
     /** How many windows take PowerPoint's sound. */

@@ -10,7 +10,7 @@ use super::{Size, SlideShowEngine};
 use crate::state::AppState;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 struct RealDeps {
     app: AppHandle,
@@ -116,6 +116,18 @@ impl ManagerDeps for RealDeps {
             .lock()
             .map(|mut st| st.active_decks())
             .unwrap_or_default();
+        // The layers that show a deck follow its show to a new window.
+        if let (Some(_), Some(show), Some(frames)) = (
+            self.engine.get(),
+            self.handle.get(),
+            self.app.try_state::<Arc<FrameHub>>(),
+        ) {
+            for deck in frames.shown() {
+                if let Some(hwnd) = show.capture_window_id(&deck).and_then(|id| id.parse().ok()) {
+                    frames.ensure(&deck, hwnd);
+                }
+            }
+        }
         let next = self.status(&decks);
         let json = next.to_string();
         let Ok(mut last) = self.last_status.lock() else {
@@ -189,7 +201,7 @@ fn spawn_real(
 ) -> Option<(Arc<PowerPoint>, Arc<dyn SlideShowEngine>)> {
     let exe = crate::ppt::find_helper_exe("ppt-bridge", "ppt-bridge.exe")
         .unwrap_or_else(|| "ppt-bridge.exe".into());
-    let frames = FrameHub::start().ok()?;
+    let frames = app.state::<Arc<FrameHub>>().inner().clone();
 
     // The sound and the engine need each other: they meet through these cells.
     let engine_cell: Arc<OnceLock<Arc<PowerPointEngine>>> = Arc::new(OnceLock::new());

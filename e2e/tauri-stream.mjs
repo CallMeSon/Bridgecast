@@ -1,15 +1,15 @@
-// The captured-page layer of the Tauri app (MJPEG frames): Freeze, HOLD, a take and the
-// connections it leaves behind; for PowerPoint, the retry of a stream that fails. The frames come
-// from this script instead of the capture, so it decides what arrives and when. Windows, Tauri only.
+// The live picture of a web page or a slide show in the Tauri app: Freeze, HOLD, a take, a still
+// page, a new size, a window that does not answer, a lost graphics context and what a layer leaves
+// behind. The pictures come from this script instead of the capture, so it decides what arrives and
+// when. Windows, Tauri only.
 // Run: npm run test:e2e:tauri -- tauri-stream
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
-import * as http from 'node:http'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
-import { encodeSolidPng } from './driver/png.mjs'
+import { encodeSolidPng, samplePngBuffer } from './driver/png.mjs'
 
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-stream-'))
 const OUTPUT_ID = 515151
@@ -38,45 +38,6 @@ const until = async (what, ms = 8000) => {
   return false
 }
 
-const clients = new Set()
-let frame = null
-const part = (res) => {
-  res.write(`--f\r\nContent-Type: image/png\r\nContent-Length: ${frame.length}\r\n\r\n`)
-  res.write(frame)
-  res.write('\r\n')
-}
-/** Sends a new picture to every open stream. Chromium shows a part once the next one starts. */
-const send = (colour) => {
-  frame = encodeSolidPng(640, 360, colour)
-  for (const res of clients) {
-    part(res)
-    part(res)
-  }
-}
-/** Every address asked for at `/gone`, a stream that cannot be loaded. */
-const gone = []
-const server = http.createServer((req, res) => {
-  if (req.url.startsWith('/gone')) {
-    gone.push(req.url)
-    res.writeHead(404, { connection: 'close' })
-    res.end()
-    return
-  }
-  if (!req.url.startsWith('/stream')) {
-    res.writeHead(200, { 'content-type': 'text/html', connection: 'close' })
-    res.end('<!doctype html><title>Stream page</title>')
-    return
-  }
-  res.writeHead(200, { 'content-type': 'multipart/x-mixed-replace; boundary=f' })
-  clients.add(res)
-  res.on('close', () => clients.delete(res))
-  if (frame) {
-    part(res)
-    part(res)
-  }
-})
-await new Promise((r) => server.listen(0, '127.0.0.1', r))
-const base = `http://127.0.0.1:${server.address().port}`
 const picture = path.join(userData, 'white.png')
 fs.writeFileSync(picture, encodeSolidPng(1920, 1080, WHITE))
 const slides = { id: randomUUID(), eventId: randomUUID() }
@@ -168,31 +129,97 @@ try {
 
   const web = await page.evaluate(
     ([e, u]) => window.api.addWebDeck(e, u),
-    [eventId, `${base}/page`]
+    [eventId, 'http://127.0.0.1:9/page']
   )
   const status = async () => (await app.getWebDebug())[web.id]?.status
   await until(async () => (await status()) === 'loading')
   await app.webFrame(web.id)
   await until(async () => (await status()) === 'ready')
-  await app.setStreamUrl(web.id, `${base}/stream`)
+  await app.feedStream(web.id)
+  const send = (rgb, width = 640, height = 360) => app.feedStream(web.id, { rgb, width, height })
+  const hdmi = (enabled) =>
+    page.evaluate(
+      ([e, id]) => window.api.setHdmi({ enabled: e, displayId: id }),
+      [enabled, OUTPUT_ID]
+    )
+  /** Asks every page of the output: it can have a second one for a moment. */
+  const inOutput = (ask) =>
+    Promise.all(
+      app.raw.context
+        .pages()
+        .filter((p) => p.url().includes('#/output') && !p.url().includes('role=omt'))
+        .map(ask)
+    )
+  const stored = '.stream-layer[data-poster=true] > img[src*="001.png"]'
+  const showsStored = async () => (await inOutput((p) => p.locator(stored).count())).includes(1)
 
   // The first frame is late: the slide on air stays until it is there.
   await dispatch({ type: 'selectDeck', deckId: web.id })
   check(await stays(WHITE, 1200), 'a take keeps the old slide until the first frame (no blank)')
-  send(RED)
+  await send(RED)
   check(await shows(RED), 'the output shows the page')
+
+  // Nothing moves on the page any more.
+  await hdmi(false)
+  await until(async () => !(await output()))
+  await hdmi(true)
+  check(await shows(RED), 'a window that opens on a still page gets its picture')
+
+  await send(GREEN, 360, 640)
+  const tall = async () => {
+    const px = await output()
+    return is(px?.slice(0, 1), GREEN) && !is(px.slice(1, 2), GREEN) && !is(px.slice(2), GREEN)
+  }
+  check(await until(tall), 'a picture of another size is shown whole, not stretched')
+  await send(RED)
+  check(await shows(RED), 'the old size is back')
+
+  // The operator window is busy and answers for no picture.
+  const busy = page.evaluate(() => {
+    const end = Date.now() + 3000
+    while (Date.now() < end);
+  })
+  let followed = 0
+  const begin = Date.now()
+  for (const colour of [GREEN, BLUE, RED, GREEN, BLUE]) {
+    await send(colour)
+    if (await until(async () => is(await output(), colour), 1000)) followed++
+  }
+  const took = Date.now() - begin
+  check(followed === 5 && took < 3000, `a busy window holds up no other (${followed}, ${took} ms)`)
+  await busy
+  const monitor = async () => {
+    const png = await page.locator('.screen .stream-layer canvas').first().screenshot()
+    const s = samplePngBuffer(png, [[20, 20]], 40, 40)
+    return s?.px.map((p) => p.slice(0, 3))
+  }
+  check(await until(async () => is(await monitor(), BLUE)), 'then it shows the newest picture')
+
+  // What a reset graphics driver does to a page.
+  await inOutput((p) =>
+    p.evaluate(() => {
+      const gl = document.querySelector('.stream-layer canvas')?.getContext('webgl2')
+      window.lost = gl?.getExtension('WEBGL_lose_context')
+      window.lost?.loseContext()
+    })
+  )
+  check(await until(showsStored), 'the stored picture stands in for a lost graphics context')
+  await inOutput((p) => p.evaluate(() => window.lost?.restoreContext()))
+  check(await shows(BLUE), 'the newest picture is drawn again after it')
+  await send(RED)
+  await shows(RED)
 
   await dispatch({ type: 'toggleFreeze' })
   await sleep(300)
-  send(GREEN)
+  await send(GREEN)
   check(await stays(RED, 800), 'Freeze holds the picture at full size')
   await dispatch({ type: 'toggleFreeze' })
   check(await shows(GREEN), 'the page is live again after Freeze')
 
   await page.evaluate((id) => window.api.reloadWeb(id), web.id)
   check(await until(async () => (await state()).webHold), 'Reload of the page on air holds first')
-  send(BLUE)
-  // The reloaded page reports ready, which used to ask for the stream again.
+  await send(BLUE)
+  // The reloaded page reports ready.
   await app.webFrame(web.id)
   check(await stays(GREEN, 1500), 'HOLD keeps the last good frame')
   await dispatch({ type: 'resumeWeb' })
@@ -201,26 +228,17 @@ try {
   // An output that starts on Freeze or HOLD (as after a crash) has no held frame. The first one
   // of its new stream may be a loading page, so the page's picture stays until the operator goes on.
   await dispatch({ type: 'toggleFreeze' })
-  const hdmi = (enabled) =>
-    page.evaluate(
-      ([e, id]) => window.api.setHdmi({ enabled: e, displayId: id }),
-      [enabled, OUTPUT_ID]
-    )
   await hdmi(false)
-  send(RED)
+  await send(RED)
   await hdmi(true)
   check(
-    await until(async () => clients.size > 0 && !!(await output())),
-    'the new output asks again'
+    await until(async () => (await app.feedStream(web.id)) > 1 && !!(await output())),
+    'the new output asks for the page'
   )
   await sleep(2000)
   const held = await output()
   // The new output page shows the page's stored picture (black here), not the stream.
-  const posters = app.raw.context
-    .pages()
-    .filter((p) => p.url().includes('#/output') && !p.url().includes('role=omt'))
-    .map((p) => p.locator('.stream-layer[data-poster=true] > img[src*="001.png"]').count())
-  check((await Promise.all(posters)).includes(1), 'the frozen layer shows the stored picture')
+  check(await showsStored(), 'the frozen layer shows the stored picture')
   check(
     !is(held, RED),
     `a layer that starts frozen keeps the page's picture (${JSON.stringify(held)})`
@@ -230,45 +248,41 @@ try {
 
   await dispatch({ type: 'selectDeck', deckId: image.id })
   await shows(WHITE)
-  check(
-    await until(async () => clients.size === 0, 4000),
-    `no stream connection is left after the page leaves the screen (${clients.size})`
-  )
+  const layers = await until(async () => (await app.feedStream(web.id)) === 0, 4000)
+  check(layers, 'nothing shows the page after it leaves the screen')
 
-  // PowerPoint: no capture yet, then a stream that cannot be loaded, then one that works.
+  // Without WebGL the 2D canvas draws.
+  await inOutput((p) =>
+    p.evaluate(() => {
+      const real = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+        return kind === 'webgl2' ? null : real.call(this, kind, ...more)
+      }
+    })
+  )
+  await dispatch({ type: 'selectDeck', deckId: web.id })
+  check(await shows(RED), 'the output shows the page without WebGL')
+  await dispatch({ type: 'selectDeck', deckId: image.id })
+  await shows(WHITE)
+
+  // PowerPoint: no window to capture yet, then one that gives pictures.
   const take = async (deckId, event) => {
     await page.evaluate((e) => window.api.selectEvent(e), event)
     await dispatch({ type: 'selectDeck', deckId })
   }
   await take(slides.id, slides.eventId)
   check(await shows(RED), 'a slide show that cannot be captured shows its slide')
-  await app.setStreamUrl(slides.id, `${base}/gone`)
-  // Two windows show it: a third request is one that came after an error.
-  check(await until(() => gone.length > 2, 12_000), 'the stream is asked for again')
-  check(
-    gone.every((u) => gone.filter((v) => v === u).length <= 2),
-    `each window asks at a new address every time (${gone})`
-  )
-  check(await stays(RED, 1000), 'the slide stays while the stream cannot be loaded')
-  frame = encodeSolidPng(640, 360, BLUE)
-  await app.setStreamUrl(slides.id, `${base}/stream`)
+  check(await stays(RED, 4000), 'the slide stays while there is no picture')
+  await app.feedStream(slides.id, { rgb: BLUE, width: 640, height: 360 })
   check(await shows(BLUE), 'a slide show that can be captured again is live by itself')
 
   await take(image.id, eventId)
   check(await shows(WHITE), 'the image replaces the slide show')
-  await app.setStreamUrl(slides.id, `${base}/gone`)
-  const before = gone.length
-  await take(slides.id, slides.eventId)
-  check(await until(() => gone.length > before + 1), 'both windows ask for the stream')
-  await take(image.id, eventId)
-  check(await shows(WHITE), 'the image replaces the slide show that has no stream')
-  const left = gone.length
+  // Longer than a layer without a picture waits before it asks again.
   await sleep(4000)
-  check(gone.length === left, 'nothing is asked for once the slide show left the screen')
+  check((await app.feedStream(slides.id)) === 0, 'nothing asks for a slide show off the screen')
 } finally {
   await app.close()
-  server.closeAllConnections()
-  server.close()
   fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
 
