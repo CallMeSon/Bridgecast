@@ -1,6 +1,6 @@
 // A page full of detail leaves air (#232), with the real web helper (Windows): the snapshot the app
 // then takes of it needs seconds. The page that is on air now goes on, and the helper stays.
-// Run: node e2e/web-snapshot.mjs --backend=tauri --show-windows
+// Run: node e2e/web-snapshot.mjs [--backend=tauri] --show-windows
 import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
@@ -79,6 +79,8 @@ try {
       [eventId, `${base}/${name}`, name]
     )
     for (const end = Date.now() + 60_000; ; await sleep(200)) {
+      // The Electron app gets no captured frame on a runner: the first one is reported here.
+      await app.webFrame(id)
       if ((await app.getWebDebug())?.[id]?.status === 'ready') return id
       if (Date.now() > end) throw new Error(`the page ${name} never became ready`)
     }
