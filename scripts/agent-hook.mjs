@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Claude Code hook helper, wired in .claude/settings.json. Plain Node, so it runs the same from
 // Git Bash, PowerShell, Linux and macOS shells.
 //
