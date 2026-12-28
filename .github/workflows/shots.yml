@@ -1,0 +1,56 @@
+# Pictures for one pull request. Lives on a side branch only.
+name: UI shots
+
+on:
+  push:
+    branches: ['shots/**']
+    paths: ['e2e/ui-round-shots.mjs', '.github/workflows/shots.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-e2e
+          path: after
+          run-id: '52275546416'
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-e2e
+          path: before
+          run-id: '52269505565'
+          github-token: ${{ github.token }}
+      - run: npm ci
+      - run: npm run build:web-bridge:win
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: After
+        env:
+          PPT_QUIET_E2E: '0'
+          SHOTS: pictures/after
+          BRIDGECAST_TAURI_BIN: ${{ github.workspace }}\after\bridgecast-tauri.exe
+        run: node e2e/ui-round-shots.mjs --backend=tauri
+      - name: Before
+        if: always()
+        env:
+          PPT_QUIET_E2E: '0'
+          PART: header
+          SHOTS: pictures/before
+          BRIDGECAST_TAURI_BIN: ${{ github.workspace }}\before\bridgecast-tauri.exe
+        run: node e2e/ui-round-shots.mjs --backend=tauri
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures
