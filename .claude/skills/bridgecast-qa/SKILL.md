@@ -37,11 +37,19 @@ Pick the targeted suites for the feature area you touched instead of running `sm
 - Single suites: `npm run test:e2e` (`smoke`), `test:e2e:network`, `test:e2e:web`, `test:e2e:web-bridge`, `test:e2e:native`, `test:e2e:preview`, `test:e2e:clicker`, `test:e2e:settings`, `test:e2e:mixer`, `test:e2e:layout`, `test:e2e:dock`, `test:e2e:popout`, `test:e2e:layouts`, `test:e2e:tour`, `test:e2e:update`, `test:e2e:new-event`, `test:e2e:journey`, `test:e2e:real-media`, `test:e2e:app-scheme`, `test:e2e:soak`, `test:e2e:import-lag`, `test:e2e:output-pixels`.
 - Real-window / real-helper diagnostics (owner approval required before running): `test:e2e:web-bridge:real`, `test:e2e:web-bridge:canvas`, `test:e2e:native:open`, `test:e2e:native:engine`, `test:e2e:native:win`, `test:packaged`.
 
+What the less obvious suites cover:
+
+- `web-bridge`: the WebView2 path with `FakeWebEngine` (take, helper killed, HOLD, restart, reopen). `web-bridge:real`: diagnostic with the real Windows helper (prints deck status, `desktopCapturer` windows and a capture test). `web-bridge:canvas`: real helper; a canvas larger than the screen still captures the whole page and Interact clicks land right.
+- `journey-show` (`test:e2e:journey`): imports PPT, PDF, video, image and KV and checks both outputs after every step. `test:e2e:real-media` runs it with the owner's files from `BRIDGECAST_TEST_MEDIA`.
+- `media-omt --real-media`: sound and level meter with no output and with OMT only.
+- `native`: the native slideshow with `FakeEngine` (`PPT_ENGINE_FAKE=1`). The PowerPoint bridge, window capture and sound pipe are Windows-only and not covered by it.
+
 ## 2. Running the Electron and Tauri drivers
 
 Suites migrated to `e2e/driver/index.mjs` call `launchApp(options)` and accept `--backend=electron|tauri` or `E2E_BACKEND=electron|tauri` (default: `electron`).
 
 - **Electron driver** (`e2e/driver/electron.mjs` wrapping `e2e/launch.mjs`):
+  - Every Electron suite launches through `launchElectron` in `e2e/launch.mjs`, directly or through the driver. A new suite does the same.
   - Spreads `linuxArgs` from `e2e/launch-args.mjs` (`--ozone-platform=x11` on Linux; required on Wayland or self-relaunch drops Playwright's connection).
   - Defaults to quiet mode (`PPT_QUIET_E2E=1`: off-screen, unfocusable, taskbar-free, muted windows; ignored in packaged builds). Pass `--show-windows` or `PPT_QUIET_E2E=0` to show windows for debugging or checks requiring visible windows.
   - Headless Linux: `xvfb-run -a -s '-screen 0 2560x1440x24' npm run test:e2e:web`.
@@ -63,7 +71,7 @@ Suites migrated to `e2e/driver/index.mjs` call `launchApp(options)` and accept `
 | `PPT_OMT_FAKE=1` | Fake OMT binding instead of native `libomt` |
 | `PPT_NDI_FAKE=1\|missing` | Fake NDI binding or simulate missing NDI runtime |
 | `PPT_ENGINE_FAKE=1` | `FakeEngine` instead of PowerPoint, and `FakeWebEngine` instead of `web-bridge` |
-| `PPT_KEY_HOOK_FAKE=1\|missing` | Fake clicker hook (only active with `PPT_OUTPUT_DUMP`) |
+| `PPT_KEY_HOOK_FAKE=1\|missing` | Fake clicker hook (only active with `PPT_OUTPUT_DUMP`; without it tests have no hook). Main side: `src/main/clicker.ts`, `key-hook.ts` |
 | `PPT_WEB_BACKEND=electron` | Force Electron page backend on Windows instead of WebView2 |
 | `PPT_BRIDGE_FORCE_WGC=1` | Force WGC mirror fallback in `ppt-bridge` |
 | `PPT_SHARE_USER_DATA` | Override user data directory (isolated temp folder in E2E) |

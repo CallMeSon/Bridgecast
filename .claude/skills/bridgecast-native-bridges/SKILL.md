@@ -46,7 +46,7 @@ E2E suites, `cargo test` and package builds in this table do not run on the owne
 
 | Helper | Build command | Self-test / unit test command |
 | --- | --- | --- |
-| `ppt-bridge` | `npm run build:bridge` (bash) / `npm run build:bridge:win` (PowerShell) -> `native/ppt-bridge/bin/Release/net48/ppt-bridge.exe` | `npx vitest run src/main/slideshow/bridge-protocol.test.ts src/main/slideshow/powerpoint-engine.test.ts` (+ `cargo test --features e2e --lib` in `tauri/src-tauri`) |
+| `ppt-bridge` | `npm run build:bridge` (bash) / `npm run build:bridge:win` (PowerShell) -> `native/ppt-bridge/bin/Release/net48/ppt-bridge.exe` (builds on Linux with `dotnet build`, runs only on Windows; `web-bridge` the same) | `npx vitest run src/main/slideshow/bridge-protocol.test.ts src/main/slideshow/powerpoint-engine.test.ts` (+ `cargo test --features e2e --lib` in `tauri/src-tauri`) |
 | `web-bridge` | `npm run build:web-bridge` (bash) / `npm run build:web-bridge:win` (PowerShell) -> `native/web-bridge/bin/Release/net48/web-bridge.exe` | `npx vitest run src/main/web/web-engine.test.ts src/main/web/webview2-backend.test.ts` + `npm run test:e2e:web-bridge` |
 | `key-bridge` | `npm run build:key-bridge` (bash) / `npm run build:key-bridge:win` (PowerShell) -> `native/key-bridge/bin/Release/net48/key-bridge.exe` | Windows: `native/key-bridge/bin/Release/net48/key-bridge.exe --selftest` (`SelfTest.cs`, exit code = failure count) + `npm run test:e2e:clicker` |
 | `mac-ppt-bridge` | macOS: `bash scripts/build-mac-ppt-bridge.sh` (runs `swift test`, universal release build into `dist/mac-ppt-bridge`, ad-hoc sign) | macOS: `cd native/mac-ppt-bridge && swift test` (`Tests/BridgeCoreTests/`) |
