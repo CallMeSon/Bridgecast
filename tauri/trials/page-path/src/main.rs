@@ -372,9 +372,10 @@ fn add_clicks(out: &mut Value, output: isize, page: isize, clicks: usize, mut cl
     wait(Duration::from_secs(5), || o.square().is_some() && p.square().is_some());
     let (mut to_output, mut to_page) = (Vec::new(), Vec::new());
     for i in 0..clicks {
-        let white = i % 2 == 0;
         // Spread over the page's rhythm, the same in every run.
         std::thread::sleep(Duration::from_millis(150 + (i as u64 * 37) % 100));
+        // From what the page shows now: a click that got lost must not spoil the ones after it.
+        let white = p.square() == Some(false);
         let t = Instant::now();
         click();
         let mut at = (None, None);

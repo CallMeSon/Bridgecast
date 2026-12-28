@@ -16,7 +16,6 @@ permissions:
 
 jobs:
   build:
-    if: ${{ !inputs.programs }}
     runs-on: windows-latest
     timeout-minutes: 20
     env:
@@ -91,6 +90,11 @@ jobs:
           path: programs
           run-id: ${{ inputs.programs || github.run_id }}
           github-token: ${{ github.token }}
+      - run: rm -r -Force programs/trial
+        if: inputs.programs
+      - uses: actions/download-artifact@v4
+        if: inputs.programs
+        with: { name: trial, path: programs/trial }
       - run: node tauri/trials/page-path/measure-app.mjs --dir programs --seconds 6 --clicks 6 --rounds 1
       - if: always()
         run: cat tauri/trials/page-path/results-app.jsonl

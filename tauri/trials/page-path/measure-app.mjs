@@ -106,10 +106,10 @@ async function measure(version, width, height) {
     // Start-up work is over before anything is counted.
     await sleep(6000)
     const click = () =>
-      win.evaluate((id) => {
+      win.evaluate(async (id) => {
         const at = { kind: 'mouse', x: 1888 / 1920, y: 32 / 1080, button: 'left', clickCount: 1 }
-        void window.api.webInput(id, { ...at, type: 'mouseDown' })
-        void window.api.webInput(id, { ...at, type: 'mouseUp' })
+        await window.api.webInput(id, { ...at, type: 'mouseDown' })
+        await window.api.webInput(id, { ...at, type: 'mouseUp' })
       }, deck.id)
     const args = ['--app', app.raw.child.pid, '--seconds', opt.seconds, '--clicks', opt.clicks]
     const child = spawn(watcher, args.map(String), { stdio: ['ignore', 'pipe', 'inherit'] })
@@ -121,7 +121,16 @@ async function measure(version, width, height) {
     return result
   } finally {
     await app.close().catch(() => undefined)
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    // The page's browser ends after the app and holds its folder until then.
+    const removed = () => {
+      try {
+        fs.rmSync(tmp, { recursive: true, force: true })
+        return true
+      } catch {
+        return false
+      }
+    }
+    await until('the end of the browser', removed, 30_000).catch(() => console.log(`left: ${tmp}`))
   }
 }
 
