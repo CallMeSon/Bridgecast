@@ -33,5 +33,5 @@ Before editing any screen, read its [`FEATURES.md`](FEATURES.md) entries and che
 1. New screens or major layout changes require an owner-approved mockup before coding.
 2. Name the nearest reference screen in the PR (`## Design changes` / `## Verification`) and fill `## UI component source` in `.github/pull_request_template.md`.
 3. Run `impeccable` critique against the reference screen.
-4. Run `npm test` (includes `ui-imports.test.ts` and `ui-taste.test.ts`) and the screen's e2e checks.
+4. Run `npx vitest run src/renderer/src/ui-imports.test.ts src/renderer/src/ui-taste.test.ts src/renderer/src/neutral-colours.test.ts` and the test files you touched. The screen's e2e checks and the full `npm test` run on GitHub Actions (`bridgecast-qa`, "Where tests run").
 5. Capture and attach light and dark screenshots of every changed screen.

@@ -27,8 +27,8 @@ Follow this order for every code change. Never bypass `npm run check:features`, 
    - Keep changes minimal; preserve `AGENTS.md` invariants (never black, never desktop, neutral Untitled greys).
    - For any `src/renderer/` UI change, load `.claude/skills/bridgecast-ui/SKILL.md`.
 5. **Verify** before committing or claiming done:
-   - Run tests referenced by every touched `FEATURES.md` entry.
-   - Run `npm run check:features`, `npm run typecheck`, `npm test`, and `npm run lint`.
+   - On this PC: `npm run verify:docs`, `npm run typecheck`, `npm run lint`, and `npx vitest run <test files every touched `FEATURES.md` entry names>`.
+   - E2E suites those entries name and the full `npm test` run on GitHub Actions; read the result (`bridgecast-qa`, "Where tests run").
    - For UI changes, run the `bridgecast-ui` verification steps (light/dark screenshots + screen e2e).
 6. **Update `FEATURES.md`** in the same commit: update `Code` if files moved/deleted, add new `Tests`, and append a `Changed` line for approved behavior changes.
 7. **Fill `.github/pull_request_template.md`**:
@@ -53,3 +53,28 @@ When an area file starts with `<!-- acceptance: required -->`, every entry repla
   - `[auto-blocked: #n]` — required when `auto` points to a suite in `docs/superpowers/plans/README.md` Blocked e2e suites.
   - `[manual: test-checklist › "<## heading>"]` — heading must exist in `docs/test-checklist.md`.
   - `[none]` — unverified test backlog (counted per area by `npm run check:features`).
+
+## 4. Repo conventions (dev, tests, CI, releases, git, subagents)
+
+- **Platforms:** Windows is the shipping platform; development is on Linux.
+- **Dev server:** `npm run dev` (electron-vite) passes `--ozone-platform=x11` (on Wayland the app's self-relaunch ends the Electron child that electron-vite watches, leaving a blank window with no dev server).
+- **Unit tests & lint:**
+  - `npm run typecheck` runs `typecheck:node` and `typecheck:web` (`npm run build` typechecks first).
+  - `npm test` runs Vitest (`src/**/*.test.ts(x)` and `scripts/**/*.test.mjs`) in **node environment, no jsdom**. Single file: `npx vitest run <path>`; single test: add `-t "name"`. Extract testable component logic into plain `.ts` modules (e.g., `components/pdf-page.ts`).
+  - `npm run lint` (ESLint, cached) / `npm run format` (Prettier: no semicolons, single quotes, width 100). Lint must pass.
+- **Data folders:** unpackaged runs (`npm run dev`, E2E without `PPT_SHARE_USER_DATA`) store data in `<appData>/bridgecast-dev`; packaged Electron builds use `<appData>/bridgecast`; Tauri builds use `%APPDATA%\bridgecast-tauri`.
+- **CI (`.github/workflows/ci.yml`):** Windows-first — `check-windows` runs on non-draft PRs and `workflow_dispatch` (not push to `main`); Linux `check` has `needs: check-windows`. Both statuses are required on `main`. `tauri.yml` covers the Rust app. `mac.yml` is manual; `nightly.yml` is the soak.
+- **Per-OS releases:** release from the OS you are on; a version may exist for one OS only. `npm run release:win` (Windows) and `npm run release:linux` (Linux: AppImage, `.deb`, `latest-linux.yml`) publish only that OS's files to `vX.Y.Z` (first OS creates the release, the other uploads into it). The in-app updater picks the newest release carrying its OS feed (`latest.yml` / `latest-linux.yml`, `newestReleaseFor` in `src/shared/update.ts`). Verify with `node scripts/release.mjs --check X.Y.Z [--win|--linux]` (default: this OS; exits non-zero and names the missing files); announce only after it passes.
+- **Docs & language:** user-facing copy is English; many specs/plans/notes under `docs/superpowers/` are Indonesian. Specs live in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/` (status table in `README.md`), handoff notes in `docs/superpowers/notes/` (`2026-10-27-roadmap-handoff.md`), and Windows field checks in `docs/test-checklist.md`. Windows-only behavior is often implemented but unverified, and the docs say so.
+- **Subagents & docs lookup:** see section 5 for models, worker limits and when to stop. UI tasks load `impeccable` and `bridgecast-ui` and follow `DESIGN.md` / `PRODUCT.md`. Check Context7 docs before using Electron, koffi, pdf.js, Web Audio, `desktopCapturer`, Vitest, or Playwright APIs.
+- **Git commits:** use `git -c user.name="Gerson Sebastian" -c user.email="sebastiangerson24@gmail.com" commit ...` with no AI attribution. Stage only your own files; never commit native build output, OMT binaries, or `.superpowers/`.
+- **Issue tracker & triage:** GitHub Issues (`CallMeSon/Bridgecast`) via `gh` (`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`, `docs/agents/domain.md`).
+
+## 5. Owner's working rules
+
+- Claude agents and their subagents use 5.6 models only (Sonnet 5.6, Opus 5.6 for heavy work); no Haiku.
+- At most 2 worker agents at once on the owner's PC.
+- A bug or finding becomes a GitHub issue.
+- After two failed fixes, stop and question the plan.
+- No merge into `main` and no release without the owner's yes; green checks are not enough.
+- Only UI changes get screenshots in their pull request.
