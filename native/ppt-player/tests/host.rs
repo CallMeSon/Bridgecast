@@ -1,0 +1,1203 @@
+//! Integration tests and cross-platform measurements for `ppt-player-host`.
+
+use std::collections::VecDeque;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering, fence};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use deckcraft_model::anim::Transition;
+use deckcraft_model::{
+    AnimClass, AnimStart, Animation, ColorRef, Fill, MediaClip, Presentation, Rgba, Shape, ShapeId,
+    ShapeKind, Slide, SlideId, Xfrm,
+};
+use memmap2::Mmap;
+use ppt_player::Player;
+use serde_json::{Value, json};
+
+static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures")
+        .join(name)
+}
+
+fn temp_file(name: &str, bytes: &[u8]) -> PathBuf {
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!(
+        "ppt-host-test-{}-{seq}-{name}",
+        std::process::id()
+    ));
+    std::fs::write(&path, bytes).expect("write temp test file");
+    path
+}
+
+struct HostProc {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    rx: Receiver<Value>,
+    pending_events: VecDeque<Value>,
+    next_id: i64,
+}
+
+impl HostProc {
+    fn spawn(extra_env: &[(&str, &str)]) -> Self {
+        let bin = env!("CARGO_BIN_EXE_ppt-player-host");
+        let mut cmd = Command::new(bin);
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        for &(k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        let mut child = cmd.spawn().expect("spawn ppt-player-host");
+        let stdin = child.stdin.take().expect("child stdin");
+        let stdout = child.stdout.take().expect("child stdout");
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let reader = BufReader::new(stdout);
+            for line in reader.lines() {
+                let Ok(line) = line else { break };
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                if let Ok(v) = serde_json::from_str::<Value>(trimmed)
+                    && tx.send(v).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            stdin: Some(stdin),
+            rx,
+            pending_events: VecDeque::new(),
+            next_id: 1,
+        }
+    }
+
+    fn pid(&self) -> u32 {
+        self.child.id()
+    }
+
+    fn send_raw(&mut self, mut obj: Value) -> i64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        obj.as_object_mut().expect("object").insert("id".into(), json!(id));
+        let line = serde_json::to_string(&obj).expect("serialize request");
+        let stdin = self.stdin.as_mut().expect("stdin open");
+        writeln!(stdin, "{line}").expect("write stdin");
+        stdin.flush().expect("flush stdin");
+        id
+    }
+
+    fn request(&mut self, cmd: &str, mut args: Value, timeout: Duration) -> Value {
+        args.as_object_mut()
+            .expect("args object")
+            .insert("cmd".into(), json!(cmd));
+        let id = self.send_raw(args);
+        let deadline = Instant::now() + timeout;
+        loop {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            assert!(!rem.is_zero(), "timed out waiting for reply to {cmd} (id={id})");
+            let msg = self
+                .rx
+                .recv_timeout(rem)
+                .unwrap_or_else(|e| panic!("channel closed/timed out waiting for {cmd}: {e}"));
+            if msg.get("id").and_then(Value::as_i64) == Some(id) {
+                return msg;
+            }
+            if msg.get("event").is_some() {
+                self.pending_events.push_back(msg);
+            }
+        }
+    }
+
+    fn next_event(
+        &mut self,
+        timeout: Duration,
+        mut pred: impl FnMut(&Value) -> bool,
+    ) -> Option<Value> {
+        let mut idx = 0;
+        while idx < self.pending_events.len() {
+            if pred(&self.pending_events[idx]) {
+                return self.pending_events.remove(idx);
+            }
+            idx += 1;
+        }
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            let rem = deadline.saturating_duration_since(Instant::now());
+            match self.rx.recv_timeout(rem) {
+                Ok(msg) if msg.get("event").is_some() => {
+                    if pred(&msg) {
+                        return Some(msg);
+                    }
+                    self.pending_events.push_back(msg);
+                }
+                Ok(_) => {}
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+
+    fn drain_events(&mut self) -> Vec<Value> {
+        while let Ok(msg) = self.rx.try_recv() {
+            if msg.get("event").is_some() {
+                self.pending_events.push_back(msg);
+            }
+        }
+        self.pending_events.drain(..).collect()
+    }
+
+    fn close_stdin_and_wait(&mut self, timeout: Duration) -> std::process::ExitStatus {
+        self.stdin.take();
+        let deadline = Instant::now() + timeout;
+        loop {
+            if let Some(status) = self.child.try_wait().expect("try_wait") {
+                return status;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "ppt-player-host did not exit within {timeout:?} after stdin closed"
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for HostProc {
+    fn drop(&mut self) {
+        self.stdin.take();
+        if self.child.try_wait().ok().flatten().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+struct ShmReader {
+    mmap: Mmap,
+    _file: File,
+    width: u32,
+    height: u32,
+    places: u32,
+    slot_bytes: usize,
+}
+
+impl ShmReader {
+    fn open(path: &str) -> Self {
+        let file = File::open(path).unwrap_or_else(|e| panic!("open shm {path}: {e}"));
+        // SAFETY: The host keeps the backing file open and fixed-size while the deck is open.
+        let mmap = unsafe { Mmap::map(&file).expect("mmap shm") };
+        assert!(mmap.len() >= 64, "shm too small");
+        let u32_at = |off: usize| u32::from_le_bytes(mmap[off..off + 4].try_into().unwrap());
+        let version = u32_at(0);
+        let width = u32_at(4);
+        let height = u32_at(8);
+        let places = u32_at(12);
+        assert_eq!(version, 1, "unexpected shm version");
+        assert_eq!(places, 3, "unexpected places count");
+        let slot_bytes = width as usize * height as usize * 4;
+        assert_eq!(mmap.len(), 64 + slot_bytes * places as usize);
+        Self { mmap, _file: file, width, height, places, slot_bytes }
+    }
+
+    fn number(&self) -> u32 {
+        // SAFETY: `mmap` is page-aligned and >= 64 bytes, so offset 16 is 4-byte aligned.
+        let atom = unsafe { &*(self.mmap.as_ptr().add(16) as *const AtomicU32) };
+        u32::from_le(atom.load(Ordering::Acquire))
+    }
+
+    /// Reads the newest picture using the documented reader rule: returns `None` if a copy was
+    /// discarded because `number` moved on by 2 or more while copying.
+    fn try_read_frame(&self) -> Option<(u32, Vec<u8>)> {
+        let base = self.mmap.as_ptr();
+        // SAFETY: `mmap` is page-aligned and >= 64 bytes, so offsets 16 and 20 are 4-byte aligned.
+        let (num_atom, place_atom) = unsafe {
+            (
+                &*(base.add(16) as *const AtomicU32),
+                &*(base.add(20) as *const AtomicU32),
+            )
+        };
+        let n1 = u32::from_le(num_atom.load(Ordering::Acquire));
+        if n1 == 0 {
+            return None;
+        }
+        let place = u32::from_le(place_atom.load(Ordering::Acquire));
+        if place >= self.places {
+            return None;
+        }
+        let start = 64 + place as usize * self.slot_bytes;
+        let copy = self.mmap[start..start + self.slot_bytes].to_vec();
+        fence(Ordering::SeqCst);
+        let n2 = u32::from_le(num_atom.load(Ordering::Acquire));
+        if n2.wrapping_sub(n1) >= 2 {
+            return None;
+        }
+        Some((n1, copy))
+    }
+
+    fn read_frame(&self) -> (u32, Vec<u8>) {
+        for _ in 0..32 {
+            if let Some(frame) = self.try_read_frame() {
+                return frame;
+            }
+        }
+        panic!("could not read a stable frame from shm after 32 tries");
+    }
+}
+
+/// Minimal valid OLE2 Compound Binary File holding `EncryptionInfo` and `EncryptedPackage`
+/// streams (how PowerPoint marks a password-protected `.pptx`).
+fn encrypted_pptx_bytes() -> Vec<u8> {
+    const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+    const END_OF_CHAIN: u32 = 0xFFFF_FFFE;
+    let mut b = vec![0u8; 512 * 3];
+    b[..8].copy_from_slice(&SIGNATURE);
+    b[24..26].copy_from_slice(&0x3Eu16.to_le_bytes());
+    b[26..28].copy_from_slice(&3u16.to_le_bytes());
+    b[28..30].copy_from_slice(&0xFFFEu16.to_le_bytes());
+    b[30..32].copy_from_slice(&9u16.to_le_bytes());
+    b[32..34].copy_from_slice(&6u16.to_le_bytes());
+    b[44..48].copy_from_slice(&1u32.to_le_bytes());
+    b[48..52].copy_from_slice(&1u32.to_le_bytes());
+    b[60..64].copy_from_slice(&END_OF_CHAIN.to_le_bytes());
+    b[68..72].copy_from_slice(&END_OF_CHAIN.to_le_bytes());
+    for i in 0..109 {
+        b[76 + i * 4..80 + i * 4].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+    }
+    b[76..80].copy_from_slice(&0u32.to_le_bytes());
+    for i in 0..128 {
+        b[512 + i * 4..516 + i * 4].copy_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+    }
+    b[512..516].copy_from_slice(&0xFFFF_FFFDu32.to_le_bytes());
+    b[516..520].copy_from_slice(&END_OF_CHAIN.to_le_bytes());
+    for (k, name) in ["Root Entry", "EncryptionInfo", "EncryptedPackage"].iter().enumerate() {
+        let e = 1024 + k * 128;
+        let units: Vec<u16> = name.encode_utf16().collect();
+        for (i, u) in units.iter().enumerate() {
+            b[e + i * 2..e + i * 2 + 2].copy_from_slice(&u.to_le_bytes());
+        }
+        b[e + 64..e + 66].copy_from_slice(&((units.len() as u16 + 1) * 2).to_le_bytes());
+        b[e + 66] = if k == 0 { 5 } else { 2 };
+    }
+    b
+}
+
+/// 48 kHz mono 16-bit WAV with a 440 Hz sine wave.
+fn sine_wav(seconds: u32) -> Vec<u8> {
+    const RATE: u32 = 48_000;
+    let samples = seconds * RATE;
+    let data = samples * 2;
+    let mut wav = Vec::with_capacity(data as usize + 44);
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36 + data).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&[1, 0, 1, 0]);
+    wav.extend_from_slice(&RATE.to_le_bytes());
+    wav.extend_from_slice(&(RATE * 2).to_le_bytes());
+    wav.extend_from_slice(&[2, 0, 16, 0]);
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&data.to_le_bytes());
+    for i in 0..samples {
+        let t = i as f64 / RATE as f64;
+        let v = ((2.0 * std::f64::consts::PI * 440.0 * t).sin() * 16000.0).round() as i16;
+        wav.extend_from_slice(&v.to_le_bytes());
+    }
+    wav
+}
+
+fn build_fade_transition_deck() -> Vec<u8> {
+    let mut pres = Presentation::default();
+    let layout = pres.slides[0].layout;
+    let (w, h) = (pres.slide_size.width, pres.slide_size.height);
+    pres.slides.push(Arc::new(Slide { id: SlideId(201), layout, ..Default::default() }));
+    for (i, [r, g, b]) in [[220u8, 40, 40], [40, 90, 220]].into_iter().enumerate() {
+        Arc::make_mut(&mut pres.slides[i]).shapes.push(Shape {
+            id: ShapeId(10 + i as u32),
+            name: format!("Fill {i}"),
+            xfrm: Some(Xfrm::new(0.0, 0.0, w, h)),
+            fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(r, g, b)))),
+            ..Default::default()
+        });
+    }
+    Arc::make_mut(&mut pres.slides[1]).transition = Some(Transition {
+        kind: "fade".into(),
+        option: "smoothly".into(),
+        duration_ms: 1200,
+        advance_on_click: true,
+        ..Default::default()
+    });
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export fade deck")
+}
+
+fn build_pausable_audio_deck() -> Vec<u8> {
+    let mut pres = Presentation::default();
+    let media = pres
+        .add_media("tone.wav", "audio/wav", sine_wav(5))
+        .expect("add wav");
+    let s0 = Arc::make_mut(&mut pres.slides[0]);
+    s0.shapes.push(Shape {
+        id: ShapeId(50),
+        name: "Tone".into(),
+        xfrm: Some(Xfrm::new(20.0, 20.0, 60.0, 60.0)),
+        kind: ShapeKind::Media(MediaClip {
+            media,
+            video: false,
+            autoplay: true,
+            loop_play: true,
+            volume: 1.0,
+            duration_ms: 5000,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    // Click 1 pauses the tone.
+    s0.animations.push(Animation {
+        shape: ShapeId(50),
+        class: AnimClass::Media,
+        effect: "pause".into(),
+        start: AnimStart::OnClick,
+        duration_ms: 1,
+        ..Default::default()
+    });
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export pausable audio deck")
+}
+
+#[cfg(unix)]
+fn connect_audio_pipe(path: &str) -> Box<dyn Read + Send> {
+    use std::os::unix::net::UnixStream;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match UnixStream::connect(path) {
+            Ok(s) => {
+                s.set_read_timeout(Some(Duration::from_secs(3))).ok();
+                return Box::new(s);
+            }
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(15)),
+            Err(e) => panic!("connect Unix audio socket {path}: {e}"),
+        }
+    }
+}
+
+#[cfg(windows)]
+fn connect_audio_pipe(path: &str) -> Box<dyn Read + Send> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match std::fs::OpenOptions::new().read(true).open(path) {
+            Ok(f) => return Box::new(f),
+            Err(_) if Instant::now() < deadline => thread::sleep(Duration::from_millis(15)),
+            Err(e) => panic!("open Windows audio pipe {path}: {e}"),
+        }
+    }
+}
+
+fn read_f32_samples(pipe: &mut dyn Read, stereo_frames: usize) -> Vec<f32> {
+    let mut raw = vec![0u8; stereo_frames * 8];
+    pipe.read_exact(&mut raw).expect("read PCM from audio pipe");
+    raw.chunks_exact(4)
+        .map(|b| f32::from_le_bytes(b.try_into().unwrap()))
+        .collect()
+}
+
+fn rms(samples: &[f32]) -> f64 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    let sum: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    (sum / samples.len() as f64).sqrt()
+}
+
+#[test]
+fn protocol_open_nav_errors_two_decks_close_and_stdin_exit() {
+    let mut host = HostProc::spawn(&[]);
+    let t = Duration::from_secs(10);
+
+    // Ping & no-op / unsupported commands.
+    let ping = host.request("ping", json!({}), t);
+    assert_eq!(ping["ok"], json!(true));
+    assert_eq!(ping["busy"], json!(false));
+
+    assert_eq!(host.request("move", json!({"x": 0, "y": 0}), t)["ok"], json!(true));
+    assert_eq!(
+        host.request("moveMirror", json!({"mirrorX": -100, "mirrorY": 0}), t)["ok"],
+        json!(true)
+    );
+    let vol = host.request("setVolume", json!({"volume": 0.5, "muted": false}), t);
+    assert_eq!(vol["ok"], json!(true));
+    assert_eq!(vol["applied"], json!("none"));
+    assert_eq!(host.request("restoreVolume", json!({}), t)["ok"], json!(true));
+
+    let edit = host.request("edit", json!({"file": "x.pptx"}), t);
+    assert_eq!(edit["ok"], json!(false));
+    assert_eq!(edit["code"], json!("unknown"));
+
+    let bogus = host.request("noSuchCmd", json!({}), t);
+    assert_eq!(bogus["ok"], json!(false));
+    assert_eq!(bogus["code"], json!("unknown"));
+
+    // Error codes: args, notfound, open (damaged), password, nosession.
+    assert_eq!(host.request("open", json!({}), t)["code"], json!("args"));
+    assert_eq!(
+        host.request(
+            "open",
+            json!({"deckId": "missing", "file": "/no/such/file/deck.pptx", "width": 320, "height": 180}),
+            t
+        )["code"],
+        json!("notfound")
+    );
+    let damaged = temp_file("damaged.pptx", b"not a zip file at all");
+    let damaged_reply = host.request(
+        "open",
+        json!({"deckId": "bad", "file": damaged.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(damaged_reply["ok"], json!(false));
+    assert_eq!(damaged_reply["code"], json!("open"));
+    let _ = std::fs::remove_file(&damaged);
+
+    let encrypted = temp_file("encrypted.pptx", &encrypted_pptx_bytes());
+    let enc_reply = host.request(
+        "open",
+        json!({"deckId": "enc", "file": encrypted.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(enc_reply["ok"], json!(false));
+    assert_eq!(enc_reply["code"], json!("password"));
+    let _ = std::fs::remove_file(&encrypted);
+
+    assert_eq!(
+        host.request("next", json!({"deckId": "nope"}), t)["code"],
+        json!("nosession")
+    );
+
+    // Open sample-anim.pptx with extra ppt-bridge layout fields ignored.
+    let open1 = host.request(
+        "open",
+        json!({
+            "deckId": "d1",
+            "file": fixture("sample-anim.pptx").to_string_lossy(),
+            "width": 640,
+            "height": 360,
+            "dpi": 96,
+            "x": 0,
+            "y": 0,
+            "behind": true,
+            "mirrorX": -2000,
+            "mirrorY": 0
+        }),
+        t,
+    );
+    assert_eq!(open1["ok"], json!(true), "open1 failed: {open1}");
+    assert_eq!(open1["slides"], json!(6));
+    assert_eq!(open1["audio"], json!("pipe"));
+    assert!(open1["audioPipe"].as_str().is_some_and(|s| !s.is_empty()));
+    assert_eq!(open1["report"]["slide_count"], json!(6));
+    let shm1_path = open1["pictures"].as_str().expect("pictures path").to_string();
+
+    #[cfg(target_os = "linux")]
+    assert!(
+        shm1_path.starts_with("/dev/shm/"),
+        "Linux shm must live in /dev/shm, got {shm1_path}"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&shm1_path).expect("shm metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "shm file must be owner-only, got {mode:o}");
+    }
+
+    // First picture is already written before `open` answers.
+    let shm1 = ShmReader::open(&shm1_path);
+    assert_eq!((shm1.width, shm1.height), (640, 360));
+    assert!(shm1.number() >= 1, "first picture must be published before open replies");
+
+    let pos0 = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("initial position event");
+    assert_eq!((pos0["index"].as_i64(), pos0["step"].as_i64(), pos0["clicks"].as_i64()), (Some(0), Some(0), Some(3)));
+
+    // Prev on first slide at step 0 changes nothing.
+    let num_before_prev = shm1.number();
+    assert_eq!(host.request("prev", json!({"deckId": "d1"}), t)["ok"], json!(true));
+    assert_eq!(shm1.number(), num_before_prev);
+
+    // Next steps through Slide 1 clicks (1, 2, 3) then Slide 2.
+    for expected_step in 1..=3 {
+        assert_eq!(host.request("next", json!({"deckId": "d1"}), t)["ok"], json!(true));
+        let ev = host
+            .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+            .expect("position after click");
+        assert_eq!((ev["index"].as_i64(), ev["step"].as_i64()), (Some(0), Some(expected_step)));
+    }
+    assert_eq!(host.request("next", json!({"deckId": "d1"}), t)["ok"], json!(true));
+    let ev_s2 = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position on slide 2");
+    assert_eq!((ev_s2["index"].as_i64(), ev_s2["step"].as_i64(), ev_s2["clicks"].as_i64()), (Some(1), Some(0), Some(1)));
+
+    // Prev goes back to slide 1.
+    assert_eq!(host.request("prev", json!({"deckId": "d1"}), t)["ok"], json!(true));
+    let ev_back = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position after prev");
+    assert_eq!(ev_back["index"], json!(0));
+
+    // Wrong goto index -> range error.
+    assert_eq!(host.request("goto", json!({"deckId": "d1", "index": -1}), t)["code"], json!("range"));
+    assert_eq!(host.request("goto", json!({"deckId": "d1", "index": 6}), t)["code"], json!("range"));
+
+    // Goto last slide (index 5) and verify next after last slide changes nothing.
+    assert_eq!(host.request("goto", json!({"deckId": "d1", "index": 5}), t)["ok"], json!(true));
+    let ev_last = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position on last slide");
+    assert_eq!((ev_last["index"].as_i64(), ev_last["step"].as_i64(), ev_last["clicks"].as_i64()), (Some(5), Some(0), Some(0)));
+    let (num_last, px_last) = shm1.read_frame();
+    assert_eq!(host.request("next", json!({"deckId": "d1"}), t)["ok"], json!(true));
+    let (num_after, px_after) = shm1.read_frame();
+    assert_eq!(num_after, num_last, "next past last slide must not change picture");
+    assert_eq!(px_after, px_last);
+
+    // Second deck open at the same time.
+    let open2 = host.request(
+        "open",
+        json!({
+            "deckId": "d2",
+            "file": fixture("sample-12.pptx").to_string_lossy(),
+            "width": 640,
+            "height": 360
+        }),
+        t,
+    );
+    assert_eq!(open2["ok"], json!(true));
+    assert_eq!(open2["slides"], json!(12));
+    let shm2_path = open2["pictures"].as_str().expect("d2 pictures").to_string();
+    assert_ne!(shm2_path, shm1_path);
+    assert_ne!(open2["audioPipe"], open1["audioPipe"]);
+    assert_eq!(host.request("goto", json!({"deckId": "d2", "index": 3}), t)["ok"], json!(true));
+    let ev_d2 = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d2" && e["index"] == 3)
+        .expect("d2 goto position");
+    assert_eq!(ev_d2["index"], json!(3));
+
+    // Close d1: drop reader mapping first (required on Windows for file removal check).
+    drop(shm1);
+    assert_eq!(host.request("close", json!({"deckId": "d1"}), t)["ok"], json!(true));
+    assert!(!Path::new(&shm1_path).exists(), "shm1 must be deleted on close");
+    assert_eq!(host.request("next", json!({"deckId": "d1"}), t)["code"], json!("nosession"));
+
+    // d2 still works, then stdin closed ends everything within 2 seconds and removes shm2.
+    assert!(Path::new(&shm2_path).exists());
+    assert_eq!(host.request("next", json!({"deckId": "d2"}), t)["ok"], json!(true));
+    let exit_start = Instant::now();
+    let status = host.close_stdin_and_wait(Duration::from_secs(2));
+    assert!(status.success(), "clean exit expected, got {status}");
+    assert!(exit_start.elapsed() < Duration::from_secs(2));
+    assert!(!Path::new(&shm2_path).exists(), "shm2 must be deleted on exit");
+}
+
+#[test]
+fn shm_picture_matches_render_frame_byte_for_byte_and_never_tears() {
+    let mut host = HostProc::spawn(&[]);
+    let t = Duration::from_secs(10);
+
+    // 1. Byte-for-byte BGRA parity against Player::render_frame on still slides.
+    let path = fixture("sample-anim.pptx");
+    let open = host.request(
+        "open",
+        json!({"deckId": "parity", "file": path.to_string_lossy(), "width": 640, "height": 360}),
+        t,
+    );
+    assert_eq!(open["ok"], json!(true));
+    let shm = ShmReader::open(open["pictures"].as_str().unwrap());
+
+    let mut direct = Player::open(&path).expect("direct open");
+    let (_, got0) = shm.read_frame();
+    let exp0 = direct.render_frame(0.0, 640, 360).to_straight_bgra();
+    assert_eq!(got0, exp0, "slide 1 step 0 BGRA mismatch");
+
+    for idx in [2usize, 5] {
+        assert_eq!(host.request("goto", json!({"deckId": "parity", "index": idx}), t)["ok"], json!(true));
+        direct.goto(idx);
+        let (_, got) = shm.read_frame();
+        let exp = direct.render_frame(0.0, 640, 360).to_straight_bgra();
+        assert_eq!(got, exp, "slide {} step 0 BGRA mismatch", idx + 1);
+    }
+    drop(shm);
+    assert_eq!(host.request("close", json!({"deckId": "parity"}), t)["ok"], json!(true));
+
+    // 2. Zero torn frames during a running 1.2 s full-slide fade transition at 1280x720.
+    // Every pixel in a single frame of a solid-to-solid fade has the exact same BGRA value, so
+    // any torn copy spanning two frames would show differing pixels within the same buffer.
+    let fade_file = temp_file("fade.pptx", &build_fade_transition_deck());
+    let open_fade = host.request(
+        "open",
+        json!({"deckId": "fade", "file": fade_file.to_string_lossy(), "width": 1280, "height": 720}),
+        t,
+    );
+    assert_eq!(open_fade["ok"], json!(true));
+    let fade_shm = ShmReader::open(open_fade["pictures"].as_str().unwrap());
+
+    assert_eq!(host.request("next", json!({"deckId": "fade"}), t)["ok"], json!(true));
+
+    let end = Instant::now() + Duration::from_millis(1300);
+    let mut accepted = 0usize;
+    let mut distinct_colors = Vec::<[u8; 4]>::new();
+    while Instant::now() < end {
+        if let Some((_, bytes)) = fade_shm.try_read_frame() {
+            let first: [u8; 4] = bytes[0..4].try_into().unwrap();
+            let torn = bytes.chunks_exact(4).any(|px| px != first);
+            assert!(!torn, "accepted a torn frame during running transition!");
+            accepted += 1;
+            if distinct_colors.last() != Some(&first) {
+                distinct_colors.push(first);
+            }
+        }
+    }
+    assert!(accepted >= 10, "expected many accepted frames, got {accepted}");
+    assert!(
+        distinct_colors.len() >= 5,
+        "expected multiple animation frames during transition, got {}",
+        distinct_colors.len()
+    );
+
+    drop(fade_shm);
+    let _ = host.close_stdin_and_wait(Duration::from_secs(2));
+    let _ = std::fs::remove_file(&fade_file);
+}
+
+#[test]
+fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_pictures() {
+    let mut host = HostProc::spawn(&[]);
+    let t = Duration::from_secs(10);
+
+    // 1. Fixture sound match within 20 ms + silence on a silent slide.
+    let anim_path = fixture("sample-anim.pptx");
+    let open = host.request(
+        "open",
+        json!({"deckId": "aud", "file": anim_path.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open["ok"], json!(true));
+    let pipe_path = open["audioPipe"].as_str().unwrap().to_string();
+
+    // Slide 1 has no audio -> pipe produces silence.
+    let mut pipe = connect_audio_pipe(&pipe_path);
+    let silent = read_f32_samples(&mut *pipe, 4800); // 100 ms
+    assert!(
+        silent.iter().all(|&s| s == 0.0),
+        "expected silence on slide 1, max={}",
+        silent.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+    );
+    drop(pipe);
+
+    // Enter Slide 5 (autoplay MP4 with audio), let background decoder warm up for 200 ms, then
+    // connect and capture 1.0 s of stereo PCM from the pipe.
+    assert_eq!(host.request("goto", json!({"deckId": "aud", "index": 4}), t)["ok"], json!(true));
+    let slide5_start = Instant::now();
+    thread::sleep(Duration::from_millis(200));
+    let mut pipe = connect_audio_pipe(&pipe_path);
+    let connect_t = slide5_start.elapsed().as_secs_f64();
+    let captured = read_f32_samples(&mut *pipe, 48_000); // 1.0 s stereo
+    drop(pipe);
+    assert!(rms(&captured) > 0.01, "expected audible fixture PCM, rms={}", rms(&captured));
+
+    // Decode reference PCM directly from Player on Slide 5.
+    let mut direct = Player::open(&anim_path).expect("direct open");
+    direct.goto(4);
+    direct.audio_at(0.0, 3.0, 48_000);
+    thread::sleep(Duration::from_millis(400));
+    let reference = direct.audio_at(0.0, 3.0, 48_000).samples;
+
+    // Cross-correlate a 0.5 s mono-mixed window (offset 0.1 s into capture) against reference over
+    // +/- 250 ms around `connect_t + 0.1 s`, at 1 ms (48-frame) steps then fine 1-frame steps.
+    let win_start = 4_800usize; // 0.1 s into capture
+    let win_len = 24_000usize; // 0.5 s
+    let cap_mono: Vec<f64> = (win_start..win_start + win_len)
+        .map(|i| 0.5 * (f64::from(captured[i * 2]) + f64::from(captured[i * 2 + 1])))
+        .collect();
+    let ref_mono: Vec<f64> = reference
+        .chunks_exact(2)
+        .map(|c| 0.5 * (f64::from(c[0]) + f64::from(c[1])))
+        .collect();
+    let cap_energy: f64 = cap_mono.iter().map(|v| v * v).sum::<f64>().sqrt();
+
+    let expected_frame = ((connect_t + 0.1) * 48_000.0).round() as isize;
+    let search_lo = (expected_frame - 12_000).max(0) as usize;
+    let search_hi = ((expected_frame + 12_000) as usize).min(ref_mono.len().saturating_sub(win_len));
+
+    let corr_at = |offset: usize| -> f64 {
+        let mut dot = 0.0;
+        let mut ref_e = 0.0;
+        for i in 0..win_len {
+            let r = ref_mono[offset + i];
+            dot += cap_mono[i] * r;
+            ref_e += r * r;
+        }
+        if ref_e <= 1e-12 || cap_energy <= 1e-12 {
+            0.0
+        } else {
+            dot / (cap_energy * ref_e.sqrt())
+        }
+    };
+
+    let mut best_coarse = search_lo;
+    let mut best_corr = f64::NEG_INFINITY;
+    for off in (search_lo..=search_hi).step_by(48) {
+        let c = corr_at(off);
+        if c > best_corr {
+            best_corr = c;
+            best_coarse = off;
+        }
+    }
+    let fine_lo = best_coarse.saturating_sub(48).max(search_lo);
+    let fine_hi = (best_coarse + 48).min(search_hi);
+    let mut best_off = best_coarse;
+    for off in fine_lo..=fine_hi {
+        let c = corr_at(off);
+        if c > best_corr {
+            best_corr = c;
+            best_off = off;
+        }
+    }
+    let offset_ms = (best_off as f64 - expected_frame as f64) / 48.0;
+    eprintln!("HOST_AUDIO os={} corr={best_corr:.4} offset_ms={offset_ms:.2}", std::env::consts::OS);
+    assert!(best_corr > 0.90, "fixture audio waveform mismatch: corr={best_corr:.4}");
+    assert!(
+        offset_ms.abs() <= 20.0,
+        "fixture audio offset {offset_ms:.2} ms exceeded 20 ms limit"
+    );
+
+    assert_eq!(host.request("close", json!({"deckId": "aud"}), t)["ok"], json!(true));
+
+    // 2. Silent while paused (click-to-pause media cue).
+    let pause_file = temp_file("pause-audio.pptx", &build_pausable_audio_deck());
+    let open_p = host.request(
+        "open",
+        json!({"deckId": "pause", "file": pause_file.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open_p["ok"], json!(true));
+    let mut pause_pipe = connect_audio_pipe(open_p["audioPipe"].as_str().unwrap());
+    thread::sleep(Duration::from_millis(120));
+    let playing = read_f32_samples(&mut *pause_pipe, 9_600); // 200 ms
+    assert!(rms(&playing) > 0.05, "tone should be audible before pause, rms={}", rms(&playing));
+
+    // Press next -> pauses the tone; drain at most 150 ms of in-flight pipe audio, then verify silence.
+    assert_eq!(host.request("next", json!({"deckId": "pause"}), t)["ok"], json!(true));
+    let _drain = read_f32_samples(&mut *pause_pipe, 7_200); // 150 ms
+    let paused = read_f32_samples(&mut *pause_pipe, 9_600); // 200 ms
+    assert!(
+        paused.iter().all(|&s| s == 0.0),
+        "audio must be silent while paused, max={}",
+        paused.iter().fold(0.0f32, |m, s| m.max(s.abs()))
+    );
+    drop(pause_pipe);
+    assert_eq!(host.request("close", json!({"deckId": "pause"}), t)["ok"], json!(true));
+    let _ = std::fs::remove_file(&pause_file);
+
+    // 3. A reader that stops reading never slows or blocks the pictures.
+    let open_s = host.request(
+        "open",
+        json!({"deckId": "slow", "file": anim_path.to_string_lossy(), "width": 640, "height": 360}),
+        t,
+    );
+    assert_eq!(open_s["ok"], json!(true));
+    let slow_shm = ShmReader::open(open_s["pictures"].as_str().unwrap());
+    let _stalled_reader = connect_audio_pipe(open_s["audioPipe"].as_str().unwrap());
+    // Enter Slide 5 (video + audio) and never read from `_stalled_reader`.
+    assert_eq!(host.request("goto", json!({"deckId": "slow", "index": 4}), t)["ok"], json!(true));
+    // Give the audio pipe buffer time to fill completely while nobody reads.
+    thread::sleep(Duration::from_millis(250));
+    let num_start = slow_shm.number();
+    thread::sleep(Duration::from_millis(800));
+    let num_end = slow_shm.number();
+    let pictures_produced = num_end.wrapping_sub(num_start);
+    assert!(
+        pictures_produced >= 20,
+        "stalled audio reader slowed pictures: only {pictures_produced} frames in 800 ms"
+    );
+
+    drop(_stalled_reader);
+    drop(slow_shm);
+    let _ = host.close_stdin_and_wait(Duration::from_secs(2));
+}
+
+#[test]
+fn panic_in_one_deck_leaves_other_deck_playing_and_keeps_last_picture() {
+    let mut host = HostProc::spawn(&[("PPT_PLAYER_HOST_TEST_PANIC_DECK", "bad")]);
+    let t = Duration::from_secs(10);
+
+    let open_bad = host.request(
+        "open",
+        json!({"deckId": "bad", "file": fixture("sample-anim.pptx").to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open_bad["ok"], json!(true));
+    let bad_shm_path = open_bad["pictures"].as_str().unwrap().to_string();
+    let bad_shm = ShmReader::open(&bad_shm_path);
+    let (_, bad_before) = bad_shm.read_frame();
+
+    let open_good = host.request(
+        "open",
+        json!({"deckId": "good", "file": fixture("sample-12.pptx").to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open_good["ok"], json!(true));
+    let good_shm = ShmReader::open(open_good["pictures"].as_str().unwrap());
+
+    // Trigger the forced panic in "bad".
+    let bad_next = host.request("next", json!({"deckId": "bad"}), t);
+    assert_eq!(bad_next["ok"], json!(false));
+    assert_eq!(bad_next["code"], json!("error"));
+
+    let err_ev = host
+        .next_event(t, |e| e["event"] == "error" && e["deckId"] == "bad")
+        .expect("error event for panicking deck");
+    assert!(err_ev["message"].as_str().is_some_and(|m| !m.is_empty()));
+
+    // Last picture of "bad" stays readable and unchanged.
+    let (_, bad_after) = bad_shm.read_frame();
+    assert_eq!(bad_after, bad_before, "last picture of panicked deck must stay intact");
+
+    // Ping still succeeds and "good" keeps playing normally.
+    assert_eq!(host.request("ping", json!({}), t)["ok"], json!(true));
+    let good_before = good_shm.number();
+    assert_eq!(host.request("goto", json!({"deckId": "good", "index": 4}), t)["ok"], json!(true));
+    assert!(good_shm.number() > good_before);
+    let good_pos = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "good" && e["index"] == 4)
+        .expect("good deck still emits position");
+    assert_eq!(good_pos["index"], json!(4));
+
+    drop(bad_shm);
+    drop(good_shm);
+    assert_eq!(host.request("close", json!({"deckId": "bad"}), t)["ok"], json!(true));
+    assert!(!Path::new(&bad_shm_path).exists());
+    let status = host.close_stdin_and_wait(Duration::from_secs(2));
+    assert!(status.success());
+}
+
+#[test]
+fn measure_host_latency_still_cpu_and_two_deck_memory() {
+    let mut host = HostProc::spawn(&[]);
+    let t = Duration::from_secs(15);
+
+    // 1. Open two fixture decks at 1920x1080 and measure resident memory.
+    let open1 = host.request(
+        "open",
+        json!({"deckId": "m1", "file": fixture("sample-anim.pptx").to_string_lossy(), "width": 1920, "height": 1080}),
+        t,
+    );
+    assert_eq!(open1["ok"], json!(true));
+    let open2 = host.request(
+        "open",
+        json!({"deckId": "m2", "file": fixture("sample-12.pptx").to_string_lossy(), "width": 1920, "height": 1080}),
+        t,
+    );
+    assert_eq!(open2["ok"], json!(true));
+
+    // Wait briefly so next-slide prefetch settles before measuring memory and idle CPU.
+    thread::sleep(Duration::from_millis(350));
+    let rss_bytes = child_rss_bytes(host.pid()).expect("read child RSS");
+    let rss_mb = rss_bytes as f64 / (1024.0 * 1024.0);
+    eprintln!(
+        "HOST_BENCH os={} two_decks_open_rss_mb={rss_mb:.1} rss_bytes={rss_bytes} (1920x1080, sample-anim + sample-12)",
+        std::env::consts::OS
+    );
+    assert!(rss_bytes > 0);
+
+    // 2. Measure CPU usage on still slides (both decks on slide 0, still, 2.0 s window).
+    let _ = host.drain_events();
+    let cpu0 = child_cpu_secs(host.pid()).expect("read child CPU before still window");
+    let wall0 = Instant::now();
+    thread::sleep(Duration::from_secs(2));
+    let wall_secs = wall0.elapsed().as_secs_f64();
+    let cpu1 = child_cpu_secs(host.pid()).expect("read child CPU after still window");
+    let still_events = host.drain_events();
+    let still_pics = still_events.iter().filter(|e| e["event"] == "picture").count();
+    let cpu_pct = ((cpu1 - cpu0).max(0.0) / wall_secs) * 100.0;
+    eprintln!(
+        "HOST_BENCH os={} still_slide_cpu_pct_one_core={cpu_pct:.3}% still_pictures={still_pics} (2.0s window after 350ms settle, 1920x1080)",
+        std::env::consts::OS
+    );
+    assert_eq!(still_pics, 0, "still slides must not draw or send picture events");
+    assert!(
+        cpu_pct < 1.0,
+        "still slide used {cpu_pct:.3}% of one core (limit: < 1.0%)"
+    );
+
+    // 3. Measure time from `next` to the new picture across fixture decks at 1920x1080.
+    // Close m2 while stepping m1, then reopen m2 so no background animation on one deck contends
+    // with the other; pause 250 ms after each slide change so prefetch settles (realistic pace).
+    let mut latencies_ms = Vec::new();
+    let shm1 = ShmReader::open(open1["pictures"].as_str().unwrap());
+    // sample-anim.pptx: 3 clicks on slide 1, 1 click on slide 2, then slides 3, 4, 5, 6 = 9 presses.
+    for _ in 0..9 {
+        let num_before = shm1.number();
+        let t0 = Instant::now();
+        let reply = host.request("next", json!({"deckId": "m1"}), t);
+        let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(reply["ok"], json!(true));
+        assert!(shm1.number() > num_before, "next must publish a new picture");
+        latencies_ms.push(dt_ms);
+        // Settle prefetch and skip past Slide 5's video so only press-to-picture is measured.
+        thread::sleep(Duration::from_millis(250));
+    }
+    drop(shm1);
+    assert_eq!(host.request("close", json!({"deckId": "m1"}), t)["ok"], json!(true));
+
+    let shm2 = ShmReader::open(open2["pictures"].as_str().unwrap());
+    for _ in 0..11 {
+        let num_before = shm2.number();
+        let t0 = Instant::now();
+        let reply = host.request("next", json!({"deckId": "m2"}), t);
+        let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        assert_eq!(reply["ok"], json!(true));
+        assert!(shm2.number() > num_before, "next must publish a new picture");
+        latencies_ms.push(dt_ms);
+        thread::sleep(Duration::from_millis(250));
+    }
+    drop(shm2);
+
+    latencies_ms.sort_by(|a, b| a.total_cmp(b));
+    let n = latencies_ms.len();
+    let min_ms = latencies_ms[0];
+    let med_ms = latencies_ms[n / 2];
+    let p95_ms = latencies_ms[((n as f64 * 0.95).ceil() as usize).saturating_sub(1).min(n - 1)];
+    let max_ms = latencies_ms[n - 1];
+    eprintln!(
+        "HOST_BENCH os={} next_to_picture_ms: n={n} min={min_ms:.2} med={med_ms:.2} p95={p95_ms:.2} max={max_ms:.2} (1920x1080, sample-anim + sample-12, 250ms settle)",
+        std::env::consts::OS
+    );
+    #[cfg(windows)]
+    assert!(
+        max_ms <= 50.0,
+        "next-to-picture max {max_ms:.2} ms exceeded 50 ms on Windows"
+    );
+
+    let status = host.close_stdin_and_wait(Duration::from_secs(2));
+    assert!(status.success());
+}
+
+// ---- Per-OS child process CPU & RSS measurement ----
+
+#[cfg(target_os = "linux")]
+fn child_cpu_secs(pid: u32) -> Option<f64> {
+    unsafe extern "C" {
+        fn sysconf(name: i32) -> i64;
+    }
+    const SC_CLK_TCK: i32 = 2;
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let after_comm = stat.rsplit_once(')')?.1;
+    let mut fields = after_comm.split_whitespace();
+    let utime: u64 = fields.nth(11)?.parse().ok()?;
+    let stime: u64 = fields.next()?.parse().ok()?;
+    // SAFETY: POSIX `sysconf(_SC_CLK_TCK)` takes a constant integer and has no pointer args.
+    let hz = unsafe { sysconf(SC_CLK_TCK) };
+    if hz <= 0 {
+        return None;
+    }
+    Some((utime + stime) as f64 / hz as f64)
+}
+
+#[cfg(target_os = "linux")]
+fn child_rss_bytes(pid: u32) -> Option<u64> {
+    let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    for line in status.lines() {
+        if let Some(rest) = line.strip_prefix("VmRSS:") {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return Some(kb.saturating_mul(1024));
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "macos")]
+fn macos_task_info(pid: u32) -> Option<(u64, u64)> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct ProcTaskInfo {
+        pti_virtual_size: u64,
+        pti_resident_size: u64,
+        pti_total_user: u64,
+        pti_total_system: u64,
+        pti_threads_user: u64,
+        pti_threads_system: u64,
+        pti_policy: i32,
+        pti_faults: i32,
+        pti_pageins: i32,
+        pti_cow_faults: i32,
+        pti_messages_sent: i32,
+        pti_messages_received: i32,
+        pti_syscalls_mach: i32,
+        pti_syscalls_unix: i32,
+        pti_csw: i32,
+        pti_threadnum: i32,
+        pti_numrunning: i32,
+        pti_priority: i32,
+    }
+    #[repr(C)]
+    #[derive(Default)]
+    struct MachTimebaseInfo {
+        numer: u32,
+        denom: u32,
+    }
+    unsafe extern "C" {
+        fn proc_pidinfo(
+            pid: i32,
+            flavor: i32,
+            arg: u64,
+            buffer: *mut c_void,
+            buffersize: i32,
+        ) -> i32;
+        fn mach_timebase_info(info: *mut MachTimebaseInfo) -> i32;
+    }
+    const PROC_PIDTASKINFO: i32 = 4;
+    let mut info = ProcTaskInfo::default();
+    let size = std::mem::size_of::<ProcTaskInfo>() as i32;
+    // SAFETY: `info` is stack-allocated with exact `size` matching `struct proc_taskinfo`.
+    let rc = unsafe {
+        proc_pidinfo(pid as i32, PROC_PIDTASKINFO, 0, &mut info as *mut _ as *mut c_void, size)
+    };
+    if rc != size {
+        return None;
+    }
+    let mut tb = MachTimebaseInfo::default();
+    // SAFETY: `tb` is a valid stack-allocated `mach_timebase_info_data_t`.
+    if unsafe { mach_timebase_info(&mut tb) } != 0 || tb.denom == 0 {
+        return None;
+    }
+    let ticks = info.pti_total_user.saturating_add(info.pti_total_system) as u128;
+    let ns = (ticks * tb.numer as u128 / tb.denom as u128) as u64;
+    Some((ns, info.pti_resident_size))
+}
+
+#[cfg(target_os = "macos")]
+fn child_cpu_secs(pid: u32) -> Option<f64> {
+    let (ns, _) = macos_task_info(pid)?;
+    Some(ns as f64 / 1e9)
+}
+
+#[cfg(target_os = "macos")]
+fn child_rss_bytes(pid: u32) -> Option<u64> {
+    let (_, rss) = macos_task_info(pid)?;
+    Some(rss)
+}
+
+#[cfg(windows)]
+fn child_cpu_secs(pid: u32) -> Option<f64> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+    impl FileTime {
+        fn secs(&self) -> f64 {
+            let ticks = ((self.high as u64) << 32) | (self.low as u64);
+            ticks as f64 / 10_000_000.0
+        }
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
+        fn GetProcessTimes(
+            process: *mut c_void,
+            creation: *mut FileTime,
+            exit: *mut FileTime,
+            kernel: *mut FileTime,
+            user: *mut FileTime,
+        ) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    // SAFETY: Standard Win32 calls with valid stack pointers and closed handle.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let (mut c, mut e, mut k, mut u) = (
+            FileTime::default(),
+            FileTime::default(),
+            FileTime::default(),
+            FileTime::default(),
+        );
+        let ok = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u);
+        CloseHandle(h);
+        (ok != 0).then(|| k.secs() + u.secs())
+    }
+}
+
+#[cfg(windows)]
+fn child_rss_bytes(pid: u32) -> Option<u64> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[allow(non_snake_case)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        PageFaultCount: u32,
+        PeakWorkingSetSize: usize,
+        WorkingSetSize: usize,
+        QuotaPeakPagedPoolUsage: usize,
+        QuotaPagedPoolUsage: usize,
+        QuotaPeakNonPagedPoolUsage: usize,
+        QuotaNonPagedPoolUsage: usize,
+        PagefileUsage: usize,
+        PeakPagefileUsage: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut c_void,
+            counters: *mut ProcessMemoryCounters,
+            cb: u32,
+        ) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const PROCESS_QUERY_INFORMATION: u32 = 0x0400;
+    const PROCESS_VM_READ: u32 = 0x0010;
+    // SAFETY: Standard Win32 calls with valid stack struct of matching `cb` size.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut counters = ProcessMemoryCounters {
+            cb: std::mem::size_of::<ProcessMemoryCounters>() as u32,
+            PageFaultCount: 0,
+            PeakWorkingSetSize: 0,
+            WorkingSetSize: 0,
+            QuotaPeakPagedPoolUsage: 0,
+            QuotaPagedPoolUsage: 0,
+            QuotaPeakNonPagedPoolUsage: 0,
+            QuotaNonPagedPoolUsage: 0,
+            PagefileUsage: 0,
+            PeakPagefileUsage: 0,
+        };
+        let ok = K32GetProcessMemoryInfo(h, &mut counters, counters.cb);
+        CloseHandle(h);
+        (ok != 0).then_some(counters.WorkingSetSize as u64)
+    }
+}
