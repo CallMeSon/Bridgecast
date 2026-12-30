@@ -17,8 +17,10 @@ pub const CHANNELS: usize = 2;
 /// buffer while keeping audio latency low.
 pub const CHUNK_FRAMES: usize = 480;
 pub const CHUNK_BYTES: usize = CHUNK_FRAMES * CHANNELS * 4;
-/// At most 40 ms buffered in user space so a press or pause is heard at once.
-const MAX_QUEUED_CHUNKS: usize = 4;
+/// At most 80 ms queued in user space: strictly larger than `pump_audio`'s 60 ms catch-up burst
+/// (so macOS's 8 KiB Unix socket buffer does not drop chunks during video frames), and cleared
+/// immediately on navigation so steady lead stays 20-30 ms (< 100 ms limit).
+const MAX_QUEUED_CHUNKS: usize = 8;
 
 static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -34,7 +36,6 @@ fn samples_to_le_bytes(samples: &[f32]) -> Vec<u8> {
 #[cfg(unix)]
 mod platform {
     use super::*;
-    use std::ffi::c_void;
     use std::io::Write;
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::PermissionsExt;
@@ -59,25 +60,8 @@ mod platform {
     const POLLIN: i16 = 0x0001;
     const POLLOUT: i16 = 0x0004;
 
-    #[cfg(target_os = "macos")]
-    const SOL_SOCKET: i32 = 0xffff;
-    #[cfg(target_os = "macos")]
-    const SO_SNDBUF: i32 = 0x1001;
-
-    #[cfg(not(target_os = "macos"))]
-    const SOL_SOCKET: i32 = 1;
-    #[cfg(not(target_os = "macos"))]
-    const SO_SNDBUF: i32 = 7;
-
     unsafe extern "C" {
         fn poll(fds: *mut PollFd, nfds: Nfds, timeout: i32) -> i32;
-        fn setsockopt(
-            socket: i32,
-            level: i32,
-            option_name: i32,
-            option_value: *const c_void,
-            option_len: u32,
-        ) -> i32;
     }
 
     struct Shared {
@@ -85,8 +69,6 @@ mod platform {
         cv: Condvar,
         connected: AtomicBool,
         conn_gen: AtomicU64,
-        pushed: AtomicU64,
-        dropped: AtomicU64,
         stop: AtomicBool,
     }
 
@@ -118,8 +100,6 @@ mod platform {
                 cv: Condvar::new(),
                 connected: AtomicBool::new(false),
                 conn_gen: AtomicU64::new(0),
-                pushed: AtomicU64::new(0),
-                dropped: AtomicU64::new(0),
                 stop: AtomicBool::new(false),
             });
             let worker_shared = Arc::clone(&shared);
@@ -150,10 +130,8 @@ mod platform {
             let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
             while q.len() >= MAX_QUEUED_CHUNKS {
                 q.pop_front();
-                self.shared.dropped.fetch_add(1, Ordering::Relaxed);
             }
             q.push_back(bytes);
-            self.shared.pushed.fetch_add(1, Ordering::Relaxed);
             self.shared.cv.notify_one();
         }
 
@@ -191,17 +169,6 @@ mod platform {
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     let _ = stream.set_nonblocking(true);
-                    let sndbuf: i32 = 32_768;
-                    // SAFETY: `stream` is a valid socket fd and `sndbuf` is a 4-byte `i32`.
-                    unsafe {
-                        setsockopt(
-                            stream.as_raw_fd(),
-                            SOL_SOCKET,
-                            SO_SNDBUF,
-                            &sndbuf as *const i32 as *const c_void,
-                            4,
-                        );
-                    }
                     {
                         let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
                         q.clear();
@@ -259,11 +226,6 @@ mod platform {
                     }
 
                     shared.connected.store(false, Ordering::Release);
-                    let pushed = shared.pushed.swap(0, Ordering::Relaxed);
-                    let dropped = shared.dropped.swap(0, Ordering::Relaxed);
-                    if dropped > 0 {
-                        eprintln!("HOST_AUDIO_PIPE_DROPS os={} pushed={pushed} dropped={dropped}", std::env::consts::OS);
-                    }
                     let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
                     q.clear();
                 }
