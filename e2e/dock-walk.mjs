@@ -588,7 +588,6 @@ async function starts(check) {
 
 /** A baseline taken when the dock host has its new size and dockview has not laid it out (#242). */
 async function midResize(check) {
-  const name = 'a baseline taken mid-resize stays unmodified'
   try {
     await launch()
     await settle()
@@ -602,9 +601,9 @@ async function midResize(check) {
       modified: window.__dock.source().modified,
       why: JSON.stringify(window.__dock.why())
     }))
-    check(name, !modified, why)
+    check('a baseline taken mid-resize stays unmodified', !modified, why)
   } catch (e) {
-    check(name, false, String(e).split('\n').slice(0, 3).join(' | '))
+    check('mid-resize: ran', false, String(e).split('\n').slice(0, 3).join(' | '))
   } finally {
     await quit()
   }
