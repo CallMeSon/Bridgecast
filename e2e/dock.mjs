@@ -123,9 +123,9 @@ async function videoOnAir(event) {
     ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
     [ev.id, video]
   )
-  await win.waitForFunction(async (id) => (await window.api.listDecks(id)).length > 0, ev.id, {
-    timeout: 60_000
-  })
+  // The import is queued: the reload below must not cut it off.
+  const decks = () => win.evaluate((id) => window.api.listDecks(id).then((d) => d.length), ev.id)
+  for (let i = 0; i < 120 && !(await decks()); i++) await sleep(500)
   // The console reads an event made behind its back only when it starts.
   await win.reload()
   await win.waitForFunction(() => window.__dock?.api()?.panels.length > 0, null, {

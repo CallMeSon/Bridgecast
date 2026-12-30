@@ -28,6 +28,8 @@ const SOURCES = [
 ]
 
 async function arrange({ preset, timeline, close }) {
+  // Off every control: a tooltip left open would cover the next tab to pick up.
+  await win.mouse.move(1, 1)
   await win.evaluate((id) => window.__dock.preset(id), preset)
   await settle()
   if (timeline) await win.evaluate((t) => window.__dock.setTimeline(t), timeline)
@@ -154,7 +156,7 @@ async function places(check) {
       const wrong = []
       for (const { key } of start.places) {
         await arrange(shape)
-        await pick(source)
+        const picked = await pick(source)
         const before = await seen()
         const to = aim(key, before)
         await hover(to)
@@ -168,7 +170,13 @@ async function places(check) {
         await settle()
         await sleep(300)
         if (lit?.key !== key) {
-          wrong.push(`${key}: lit ${lit?.key ?? 'nothing'}`)
+          const hit = await win.evaluate(
+            ({ x, y }) => document.elementFromPoint(x, y)?.className ?? null,
+            to
+          )
+          wrong.push(
+            `${key}: lit ${lit?.key ?? 'nothing'} (${picked ? 'picked' : 'not picked'}, ${before.places.length} places, over ${hit})`
+          )
           continue
         }
         const after = await seen()
