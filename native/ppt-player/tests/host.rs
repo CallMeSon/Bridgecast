@@ -1110,17 +1110,7 @@ fn set_volume_scales_mutes_and_restores_smoothly() {
         "expected ~0.5x RMS at volume 0.5, got ratio={ratio_half:.3}"
     );
 
-    // Second open deck also receives the same volume level.
-    let mut pipe2 = connect_audio_pipe(open2["audioPipe"].as_str().unwrap());
-    let d2_samples = read_f32_samples(&mut *pipe2, 9_600);
-    let ratio_d2 = rms(&d2_samples) / rms_full;
-    assert!(
-        (0.45..=0.55).contains(&ratio_d2),
-        "second deck must also play at 0.5x RMS, got ratio={ratio_d2:.3}"
-    );
-    drop(pipe2);
-
-    // Muted: silence after transition.
+    // Muted: silence after transition (pipe1 stays actively read with no stale backlog).
     let mute_reply = host.request("setVolume", json!({"volume": 0.5, "muted": true}), t);
     assert_eq!(mute_reply["ok"], json!(true));
     assert_eq!(mute_reply["applied"], json!("samples"));
@@ -1140,8 +1130,21 @@ fn set_volume_scales_mutes_and_restores_smoothly() {
         (0.95..=1.05).contains(&ratio_restored),
         "restoreVolume must return to 1.0x RMS, got ratio={ratio_restored:.3}"
     );
-
     drop(pipe1);
+
+    // Second open deck also follows the shared volume level.
+    assert_eq!(
+        host.request("setVolume", json!({"volume": 0.5, "muted": false}), t)["applied"],
+        json!("samples")
+    );
+    let mut pipe2 = connect_audio_pipe(open2["audioPipe"].as_str().unwrap());
+    let d2_samples = read_f32_samples(&mut *pipe2, 9_600);
+    let ratio_d2 = rms(&d2_samples) / rms_full;
+    assert!(
+        (0.45..=0.55).contains(&ratio_d2),
+        "second deck must also play at 0.5x RMS, got ratio={ratio_d2:.3}"
+    );
+    drop(pipe2);
     let status = host.close_stdin_and_wait(Duration::from_secs(2));
     assert!(status.success());
     let _ = std::fs::remove_file(&tone_file);
