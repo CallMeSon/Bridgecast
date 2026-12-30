@@ -5,9 +5,9 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering, fence};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,9 @@ use ppt_player::Player;
 use serde_json::{Value, json};
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
+/// Functional tests run in parallel (`read`); the latency/CPU benchmark runs alone (`write`)
+/// so other tests' video decoders do not skew the 50 ms press-latency measurement on 4-core CI.
+static BENCH_LOCK: RwLock<()> = RwLock::new(());
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -512,6 +515,7 @@ fn rms(samples: &[f32]) -> f64 {
 
 #[test]
 fn protocol_open_nav_errors_two_decks_close_and_stdin_exit() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[]);
     let t = Duration::from_secs(10);
 
@@ -703,6 +707,7 @@ fn protocol_open_nav_errors_two_decks_close_and_stdin_exit() {
 
 #[test]
 fn shm_picture_matches_render_frame_byte_for_byte_and_never_tears() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[]);
     let t = Duration::from_secs(10);
 
@@ -773,6 +778,7 @@ fn shm_picture_matches_render_frame_byte_for_byte_and_never_tears() {
 
 #[test]
 fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_pictures() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[]);
     let t = Duration::from_secs(10);
 
@@ -934,6 +940,7 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
 
 #[test]
 fn hold_waits_until_start_then_plays_from_zero() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[]);
     let t = Duration::from_secs(10);
 
@@ -1067,6 +1074,7 @@ fn hold_waits_until_start_then_plays_from_zero() {
 
 #[test]
 fn set_volume_scales_mutes_and_restores_smoothly() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[]);
     let t = Duration::from_secs(10);
 
@@ -1152,6 +1160,7 @@ fn set_volume_scales_mutes_and_restores_smoothly() {
 
 #[test]
 fn panic_in_one_deck_leaves_other_deck_playing_and_keeps_last_picture() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[("PPT_PLAYER_HOST_TEST_PANIC_DECK", "bad")]);
     let t = Duration::from_secs(10);
 
@@ -1207,6 +1216,7 @@ fn panic_in_one_deck_leaves_other_deck_playing_and_keeps_last_picture() {
 
 #[test]
 fn measure_host_latency_still_cpu_and_two_deck_memory() {
+    let _guard = BENCH_LOCK.write().unwrap_or_else(|e| e.into_inner());
     let mut host = HostProc::spawn(&[]);
     let t = Duration::from_secs(15);
 
