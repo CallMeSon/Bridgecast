@@ -373,6 +373,40 @@ fn build_chirp_audio_deck() -> Vec<u8> {
     deckcraft_pptx::export(&pres).expect("export chirp deck")
 }
 
+fn build_chirp_slide1_deck() -> Vec<u8> {
+    let mut pres = Presentation::default();
+    let media = pres
+        .add_media("chirp.wav", "audio/wav", chirp_wav(4))
+        .expect("add chirp wav");
+    let s0 = Arc::make_mut(&mut pres.slides[0]);
+    s0.shapes.push(Shape {
+        id: ShapeId(52),
+        name: "Chirp".into(),
+        xfrm: Some(Xfrm::new(20.0, 20.0, 60.0, 60.0)),
+        kind: ShapeKind::Media(MediaClip {
+            media,
+            video: false,
+            autoplay: true,
+            loop_play: false,
+            volume: 1.0,
+            duration_ms: 4000,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export chirp slide 1 deck")
+}
+
+fn build_video_slide1_deck() -> Vec<u8> {
+    let raw = std::fs::read(fixture("sample-anim.pptx")).expect("read sample-anim.pptx");
+    let (mut pres, _, _) = deckcraft_pptx::import_report(&raw).expect("import sample-anim.pptx");
+    let video_slide = pres.slides[4].clone();
+    pres.slides = vec![video_slide];
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export video slide 1 deck")
+}
+
 fn build_fade_transition_deck() -> Vec<u8> {
     let mut pres = Presentation::default();
     let layout = pres.slides[0].layout;
@@ -493,8 +527,10 @@ fn protocol_open_nav_errors_two_decks_close_and_stdin_exit() {
     );
     let vol = host.request("setVolume", json!({"volume": 0.5, "muted": false}), t);
     assert_eq!(vol["ok"], json!(true));
-    assert_eq!(vol["applied"], json!("none"));
-    assert_eq!(host.request("restoreVolume", json!({}), t)["ok"], json!(true));
+    assert_eq!(vol["applied"], json!("samples"));
+    let restored = host.request("restoreVolume", json!({}), t);
+    assert_eq!(restored["ok"], json!(true));
+    assert_eq!(restored["applied"], json!("samples"));
 
     let edit = host.request("edit", json!({"file": "x.pptx"}), t);
     assert_eq!(edit["ok"], json!(false));
@@ -894,6 +930,221 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
     drop(_stalled_reader);
     drop(slow_shm);
     let _ = host.close_stdin_and_wait(Duration::from_secs(2));
+}
+
+#[test]
+fn hold_waits_until_start_then_plays_from_zero() {
+    let mut host = HostProc::spawn(&[]);
+    let t = Duration::from_secs(10);
+
+    // 1. A held deck with a video on slide 1 gives no second picture and only silence until `start`.
+    let video_file = temp_file("hold-video.pptx", &build_video_slide1_deck());
+    let open = host.request(
+        "open",
+        json!({
+            "deckId": "held-vid",
+            "file": video_file.to_string_lossy(),
+            "width": 320,
+            "height": 180,
+            "hold": true
+        }),
+        t,
+    );
+    assert_eq!(open["ok"], json!(true), "open held video failed: {open}");
+    let shm = ShmReader::open(open["pictures"].as_str().unwrap());
+    let pic0 = shm.number();
+    assert!(pic0 >= 1, "first picture must exist before open answers");
+    let mut pipe = connect_audio_pipe(open["audioPipe"].as_str().unwrap());
+    let _ = host.drain_events();
+
+    let held_audio = read_f32_samples(&mut *pipe, 14_400); // 300 ms while held
+    let max_held = held_audio.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert_eq!(max_held, 0.0, "held deck must output only silence, got max={max_held}");
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!(shm.number(), pic0, "held video deck must not publish a second picture");
+    let extra_pics = host
+        .drain_events()
+        .into_iter()
+        .filter(|e| e["event"] == "picture" && e["deckId"] == "held-vid")
+        .count();
+    assert_eq!(extra_pics, 0, "held deck must not emit picture events");
+
+    // Start the held deck: video pictures advance and audio becomes audible.
+    assert_eq!(host.request("start", json!({"deckId": "held-vid"}), t)["ok"], json!(true));
+    assert_eq!(
+        host.request("start", json!({"deckId": "held-vid"}), t)["ok"],
+        json!(true),
+        "repeated start must be idempotent"
+    );
+    let _drain = read_f32_samples(&mut *pipe, 7_200); // 150 ms transition drain
+    let playing = read_f32_samples(&mut *pipe, 14_400); // 300 ms
+    assert!(
+        rms(&playing) > 0.01,
+        "video audio should play after start, rms={}",
+        rms(&playing)
+    );
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while shm.number() == pic0 && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(shm.number() > pic0, "video pictures should advance after start");
+    drop(pipe);
+    drop(shm);
+    assert_eq!(host.request("close", json!({"deckId": "held-vid"}), t)["ok"], json!(true));
+    let _ = std::fs::remove_file(&video_file);
+
+    // 2. Verify that `start` begins at time 0 (not at open time 400 ms earlier) using a chirp.
+    let chirp_file = temp_file("hold-chirp.pptx", &build_chirp_slide1_deck());
+    let open_c = host.request(
+        "open",
+        json!({
+            "deckId": "held-chirp",
+            "file": chirp_file.to_string_lossy(),
+            "width": 320,
+            "height": 180,
+            "hold": true
+        }),
+        t,
+    );
+    assert_eq!(open_c["ok"], json!(true));
+    let chirp_pipe_path = open_c["audioPipe"].as_str().unwrap().to_string();
+    let mut p_held = connect_audio_pipe(&chirp_pipe_path);
+    let sil = read_f32_samples(&mut *p_held, 14_400); // 300 ms silence while held
+    assert!(sil.iter().all(|&s| s == 0.0), "held chirp must be silent");
+    drop(p_held);
+    thread::sleep(Duration::from_millis(150));
+
+    assert_eq!(host.request("start", json!({"deckId": "held-chirp"}), t)["ok"], json!(true));
+    let start_at = Instant::now();
+    thread::sleep(Duration::from_millis(150));
+    let mut p_play = connect_audio_pipe(&chirp_pipe_path);
+    let connect_t = start_at.elapsed().as_secs_f64();
+    let captured = read_f32_samples(&mut *p_play, 48_000); // 1.0 s
+    drop(p_play);
+
+    let mut direct = Player::open(&chirp_file).expect("direct open held chirp");
+    direct.audio_at(0.0, 3.0, 48_000);
+    thread::sleep(Duration::from_millis(300));
+    let reference = direct.audio_at(0.0, 3.0, 48_000).samples;
+
+    let (corr, offset_ms) = best_correlation(&captured, &reference, connect_t + 0.1);
+    eprintln!(
+        "HOST_HOLD_START os={} corr={corr:.4} offset_ms={offset_ms:.2} connect_ms={:.1}",
+        std::env::consts::OS,
+        connect_t * 1000.0
+    );
+    assert!(corr > 0.95, "held chirp after start mismatch: corr={corr:.4}");
+    assert!(
+        offset_ms.abs() <= 20.0,
+        "held chirp did not start at time 0: offset_ms={offset_ms:.2}"
+    );
+    assert_eq!(host.request("close", json!({"deckId": "held-chirp"}), t)["ok"], json!(true));
+
+    // 3. First `goto` on a held deck also starts playback even when staying on slide 0.
+    let open_g = host.request(
+        "open",
+        json!({
+            "deckId": "held-goto",
+            "file": chirp_file.to_string_lossy(),
+            "width": 320,
+            "height": 180,
+            "hold": true
+        }),
+        t,
+    );
+    assert_eq!(open_g["ok"], json!(true));
+    let mut p_g = connect_audio_pipe(open_g["audioPipe"].as_str().unwrap());
+    let sil_g = read_f32_samples(&mut *p_g, 9_600);
+    assert!(sil_g.iter().all(|&s| s == 0.0));
+    assert_eq!(host.request("goto", json!({"deckId": "held-goto", "index": 0}), t)["ok"], json!(true));
+    let _drain_g = read_f32_samples(&mut *p_g, 7_200);
+    let play_g = read_f32_samples(&mut *p_g, 9_600);
+    assert!(rms(&play_g) > 0.05, "goto 0 on held deck should start audio, rms={}", rms(&play_g));
+    drop(p_g);
+    let _ = host.close_stdin_and_wait(Duration::from_secs(2));
+    let _ = std::fs::remove_file(&chirp_file);
+}
+
+#[test]
+fn set_volume_scales_mutes_and_restores_smoothly() {
+    let mut host = HostProc::spawn(&[]);
+    let t = Duration::from_secs(10);
+
+    let tone_file = temp_file("vol-tone.pptx", &build_pausable_audio_deck());
+    let open1 = host.request(
+        "open",
+        json!({"deckId": "v1", "file": tone_file.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open1["ok"], json!(true));
+    let open2 = host.request(
+        "open",
+        json!({"deckId": "v2", "file": tone_file.to_string_lossy(), "width": 320, "height": 180}),
+        t,
+    );
+    assert_eq!(open2["ok"], json!(true));
+
+    let mut pipe1 = connect_audio_pipe(open1["audioPipe"].as_str().unwrap());
+    thread::sleep(Duration::from_millis(120));
+    let full = read_f32_samples(&mut *pipe1, 9_600); // 200 ms
+    let rms_full = rms(&full);
+    assert!(rms_full > 0.05, "full volume should be audible, rms={rms_full}");
+
+    // Half volume: check applied="samples", click-free ramp, and steady-state 0.5x RMS.
+    let half_reply = host.request("setVolume", json!({"volume": 0.5, "muted": false}), t);
+    assert_eq!(half_reply["ok"], json!(true));
+    assert_eq!(half_reply["applied"], json!("samples"));
+    let transition = read_f32_samples(&mut *pipe1, 16_800); // 350 ms across ramp + steady state
+    let mut max_step = 0.0f32;
+    for pair in transition.chunks_exact(2).collect::<Vec<_>>().windows(2) {
+        max_step = max_step.max((pair[1][0] - pair[0][0]).abs());
+    }
+    assert!(
+        max_step < 0.06,
+        "volume change must ramp over 10 ms without a click, max_step={max_step}"
+    );
+    let steady_half = &transition[9_600 * 2..]; // last 150 ms
+    let ratio_half = rms(steady_half) / rms_full;
+    assert!(
+        (0.45..=0.55).contains(&ratio_half),
+        "expected ~0.5x RMS at volume 0.5, got ratio={ratio_half:.3}"
+    );
+
+    // Second open deck also receives the same volume level.
+    let mut pipe2 = connect_audio_pipe(open2["audioPipe"].as_str().unwrap());
+    let d2_samples = read_f32_samples(&mut *pipe2, 9_600);
+    let ratio_d2 = rms(&d2_samples) / rms_full;
+    assert!(
+        (0.45..=0.55).contains(&ratio_d2),
+        "second deck must also play at 0.5x RMS, got ratio={ratio_d2:.3}"
+    );
+    drop(pipe2);
+
+    // Muted: silence after transition.
+    let mute_reply = host.request("setVolume", json!({"volume": 0.5, "muted": true}), t);
+    assert_eq!(mute_reply["ok"], json!(true));
+    assert_eq!(mute_reply["applied"], json!("samples"));
+    let _drain_mute = read_f32_samples(&mut *pipe1, 7_200); // 150 ms
+    let muted = read_f32_samples(&mut *pipe1, 9_600); // 200 ms
+    let max_muted = muted.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(max_muted < 1e-6, "muted audio must be silent, max={max_muted}");
+
+    // Restore volume: back to 1.0x RMS.
+    let restore_reply = host.request("restoreVolume", json!({}), t);
+    assert_eq!(restore_reply["ok"], json!(true));
+    assert_eq!(restore_reply["applied"], json!("samples"));
+    let _drain_restore = read_f32_samples(&mut *pipe1, 7_200); // 150 ms
+    let restored = read_f32_samples(&mut *pipe1, 9_600); // 200 ms
+    let ratio_restored = rms(&restored) / rms_full;
+    assert!(
+        (0.95..=1.05).contains(&ratio_restored),
+        "restoreVolume must return to 1.0x RMS, got ratio={ratio_restored:.3}"
+    );
+
+    drop(pipe1);
+    let status = host.close_stdin_and_wait(Duration::from_secs(2));
+    assert!(status.success());
+    let _ = std::fs::remove_file(&tone_file);
 }
 
 #[test]

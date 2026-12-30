@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -28,6 +28,7 @@ const CHUNK_SECS: f64 = CHUNK_FRAMES as f64 / SAMPLE_RATE as f64;
 const BROKEN_MSG: &str = "This slide show stopped because of an error. Take the deck again.";
 
 pub enum DeckCmd {
+    Start { id: Value },
     Next { id: Value },
     Prev { id: Value },
     Goto { id: Value, index: i64 },
@@ -50,6 +51,8 @@ pub struct OpenParams {
     pub file: String,
     pub width: u32,
     pub height: u32,
+    pub hold: bool,
+    pub volume_bits: Arc<AtomicU32>,
     pub token: u64,
     pub prev_join: Option<JoinHandle<()>>,
 }
@@ -109,22 +112,23 @@ pub fn run_deck(
     let deck_id = params.deck_id;
     let width = params.width;
     let height = params.height;
+    let volume_bits = params.volume_bits;
     let panic_on_next = std::env::var("PPT_PLAYER_HOST_TEST_PANIC_DECK")
         .ok()
         .is_some_and(|v| v == deck_id);
 
+    let mut held = params.hold;
     let mut step_origin = Instant::now();
     let mut audio_cursor_samples: u64 = 0;
     let mut seen_audio_gen: u64 = 0;
-    let mut next_frame_at = player.is_moving(0.0).then(|| step_origin + FRAME_PERIOD);
+    let mut current_gain = load_gain(&volume_bits);
+    let mut next_frame_at =
+        (!held && player.is_moving(0.0)).then(|| step_origin + FRAME_PERIOD);
     let mut next_audio_at = audio.is_connected().then(Instant::now);
 
     loop {
-        let deadline = earliest_deadline(
-            next_frame_at,
-            next_audio_at,
-            auto_advance_at(&player, step_origin),
-        );
+        let auto_at = if held { None } else { auto_advance_at(&player, step_origin) };
+        let deadline = earliest_deadline(next_frame_at, next_audio_at, auto_at);
 
         let msg = match deadline {
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -150,6 +154,36 @@ pub fn run_deck(
             Ok(DeckCmd::AudioConnected) => {
                 next_audio_at = Some(Instant::now());
             }
+            Ok(DeckCmd::Start { id }) => {
+                let res = {
+                    let _busy = BusyGuard::enter(&busy_since_ms);
+                    catch_unwind(AssertUnwindSafe(|| {
+                        if held {
+                            held = false;
+                            start_clock(
+                                &mut player,
+                                &audio,
+                                &volume_bits,
+                                &mut current_gain,
+                                &mut step_origin,
+                                &mut audio_cursor_samples,
+                                &mut seen_audio_gen,
+                                &mut next_frame_at,
+                                &mut next_audio_at,
+                            );
+                        }
+                        writer.reply_ok(&id, Map::new());
+                    }))
+                };
+                if res.is_err() {
+                    writer.reply_err(&id, "error", BROKEN_MSG);
+                    writer.emit_error(&deck_id, BROKEN_MSG);
+                    drop(player);
+                    drop(audio);
+                    broken_loop(rx, pictures, &writer);
+                    return;
+                }
+            }
             Ok(cmd @ (DeckCmd::Next { .. } | DeckCmd::Prev { .. } | DeckCmd::Goto { .. })) => {
                 let req_id = match &cmd {
                     DeckCmd::Next { id } | DeckCmd::Prev { id } | DeckCmd::Goto { id, .. } => {
@@ -166,9 +200,12 @@ pub fn run_deck(
                             &deck_id,
                             width,
                             height,
+                            &mut held,
                             &mut player,
                             &mut pictures,
                             &audio,
+                            &volume_bits,
+                            &mut current_gain,
                             &mut step_origin,
                             &mut audio_cursor_samples,
                             &mut seen_audio_gen,
@@ -193,8 +230,8 @@ pub fn run_deck(
 
         // Run due timers (auto-advance, animation/video frame, audio pump).
         let now = Instant::now();
-        let auto_due = auto_advance_at(&player, step_origin).is_some_and(|at| now >= at);
-        let frame_due = next_frame_at.is_some_and(|at| now >= at);
+        let auto_due = !held && auto_advance_at(&player, step_origin).is_some_and(|at| now >= at);
+        let frame_due = !held && next_frame_at.is_some_and(|at| now >= at);
         let audio_due = next_audio_at.is_some_and(|at| now >= at);
 
         if auto_due || frame_due || audio_due {
@@ -211,6 +248,8 @@ pub fn run_deck(
                                 &mut player,
                                 &mut pictures,
                                 &audio,
+                                &volume_bits,
+                                &mut current_gain,
                                 &mut step_origin,
                                 &mut audio_cursor_samples,
                                 &mut seen_audio_gen,
@@ -222,7 +261,7 @@ pub fn run_deck(
                         }
                     }
 
-                    if next_frame_at.is_some_and(|at| Instant::now() >= at) {
+                    if !held && next_frame_at.is_some_and(|at| Instant::now() >= at) {
                         let t = step_origin.elapsed().as_secs_f64();
                         let frame = player.render_frame(t, width, height);
                         let number = pictures.write_frame(&frame);
@@ -240,6 +279,9 @@ pub fn run_deck(
                             next_audio_at = pump_audio(
                                 &mut player,
                                 &audio,
+                                held,
+                                &volume_bits,
+                                &mut current_gain,
                                 step_origin,
                                 &mut audio_cursor_samples,
                                 &mut seen_audio_gen,
@@ -330,9 +372,12 @@ fn handle_nav(
     deck_id: &str,
     width: u32,
     height: u32,
+    held: &mut bool,
     player: &mut Player,
     pictures: &mut Pictures,
     audio: &AudioPipe,
+    volume_bits: &AtomicU32,
+    current_gain: &mut f32,
     step_origin: &mut Instant,
     audio_cursor_samples: &mut u64,
     seen_audio_gen: &mut u64,
@@ -373,6 +418,7 @@ fn handle_nav(
     };
 
     if changed {
+        *held = false;
         on_step_changed(
             deck_id,
             width,
@@ -380,6 +426,8 @@ fn handle_nav(
             player,
             pictures,
             audio,
+            volume_bits,
+            current_gain,
             step_origin,
             audio_cursor_samples,
             seen_audio_gen,
@@ -388,8 +436,56 @@ fn handle_nav(
             next_audio_at,
             writer,
         );
+    } else if *held {
+        // First navigation command on a held deck starts its clock even if position stayed put.
+        *held = false;
+        start_clock(
+            player,
+            audio,
+            volume_bits,
+            current_gain,
+            step_origin,
+            audio_cursor_samples,
+            seen_audio_gen,
+            next_frame_at,
+            next_audio_at,
+        );
     }
     writer.reply_ok(&id, Map::new());
+}
+
+#[allow(clippy::too_many_arguments)]
+fn start_clock(
+    player: &mut Player,
+    audio: &AudioPipe,
+    volume_bits: &AtomicU32,
+    current_gain: &mut f32,
+    step_origin: &mut Instant,
+    audio_cursor_samples: &mut u64,
+    seen_audio_gen: &mut u64,
+    next_frame_at: &mut Option<Instant>,
+    next_audio_at: &mut Option<Instant>,
+) {
+    *step_origin = Instant::now();
+    *audio_cursor_samples = 0;
+    *seen_audio_gen = audio.conn_gen();
+    *current_gain = load_gain(volume_bits);
+    audio.clear_queue();
+    *next_frame_at = player.is_moving(0.0).then(|| *step_origin + FRAME_PERIOD);
+    *next_audio_at = if audio.is_connected() {
+        pump_audio(
+            player,
+            audio,
+            false,
+            volume_bits,
+            current_gain,
+            *step_origin,
+            audio_cursor_samples,
+            seen_audio_gen,
+        )
+    } else {
+        None
+    };
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -400,6 +496,8 @@ fn on_step_changed(
     player: &mut Player,
     pictures: &mut Pictures,
     audio: &AudioPipe,
+    volume_bits: &AtomicU32,
+    current_gain: &mut f32,
     step_origin: &mut Instant,
     audio_cursor_samples: &mut u64,
     seen_audio_gen: &mut u64,
@@ -414,6 +512,7 @@ fn on_step_changed(
     *step_origin = Instant::now();
     *audio_cursor_samples = 0;
     *seen_audio_gen = audio.conn_gen();
+    *current_gain = load_gain(volume_bits);
     audio.clear_queue();
     writer.emit_picture(deck_id, number);
 
@@ -425,15 +524,58 @@ fn on_step_changed(
 
     *next_frame_at = player.is_moving(0.0).then(|| *step_origin + FRAME_PERIOD);
     *next_audio_at = if audio.is_connected() {
-        pump_audio(player, audio, *step_origin, audio_cursor_samples, seen_audio_gen)
+        pump_audio(
+            player,
+            audio,
+            false,
+            volume_bits,
+            current_gain,
+            *step_origin,
+            audio_cursor_samples,
+            seen_audio_gen,
+        )
     } else {
         None
     };
 }
 
+fn load_gain(volume_bits: &AtomicU32) -> f32 {
+    f32::from_bits(volume_bits.load(Ordering::Acquire))
+}
+
+/// Applies a linear gain ramp across one 10 ms stereo block so volume or mute changes never click.
+fn apply_gain_ramp(samples: &mut [f32], from: f32, to: f32) -> f32 {
+    let frames = samples.len() / 2;
+    if frames == 0 {
+        return from;
+    }
+    if (to - from).abs() <= f32::EPSILON {
+        if to == 0.0 {
+            samples.fill(0.0);
+        } else if (to - 1.0).abs() > f32::EPSILON {
+            for s in samples.iter_mut() {
+                *s *= to;
+            }
+        }
+        return to;
+    }
+    let inv = 1.0 / frames as f32;
+    let delta = to - from;
+    for i in 0..frames {
+        let g = from + delta * ((i + 1) as f32 * inv);
+        samples[i * 2] *= g;
+        samples[i * 2 + 1] *= g;
+    }
+    to
+}
+
+#[allow(clippy::too_many_arguments)]
 fn pump_audio(
     player: &mut Player,
     audio: &AudioPipe,
+    held: bool,
+    volume_bits: &AtomicU32,
+    current_gain: &mut f32,
     step_origin: Instant,
     cursor_samples: &mut u64,
     seen_audio_gen: &mut u64,
@@ -447,6 +589,7 @@ fn pump_audio(
         // Fresh client connection: align sound directly to the shared picture clock.
         *seen_audio_gen = gen_now;
         *cursor_samples = (show_t * f64::from(SAMPLE_RATE)).round().max(0.0) as u64;
+        *current_gain = load_gain(volume_bits);
         audio.clear_queue();
     } else {
         let cursor_secs = *cursor_samples as f64 / f64::from(SAMPLE_RATE);
@@ -462,12 +605,15 @@ fn pump_audio(
         if start_secs > show_t + AUDIO_LEAD_SECS {
             break;
         }
-        if player.has_playing_audio(start_secs) {
-            let slice = player.audio_at(start_secs, CHUNK_SECS, SAMPLE_RATE);
+        let target = load_gain(volume_bits);
+        if !held && player.has_playing_audio(start_secs) {
+            let mut slice = player.audio_at(start_secs, CHUNK_SECS, SAMPLE_RATE);
             let frames = slice.samples.len() / 2;
+            *current_gain = apply_gain_ramp(&mut slice.samples, *current_gain, target);
             audio.push_samples(&slice.samples);
             *cursor_samples = cursor_samples.saturating_add(frames as u64);
         } else {
+            *current_gain = target;
             audio.push_silence();
             *cursor_samples = cursor_samples.saturating_add(CHUNK_FRAMES as u64);
         }
@@ -509,7 +655,10 @@ fn broken_loop(rx: Receiver<DeckCmd>, pictures: Pictures, writer: &Writer) {
                 }
                 return;
             }
-            DeckCmd::Next { id } | DeckCmd::Prev { id } | DeckCmd::Goto { id, .. } => {
+            DeckCmd::Start { id }
+            | DeckCmd::Next { id }
+            | DeckCmd::Prev { id }
+            | DeckCmd::Goto { id, .. } => {
                 writer.reply_err(&id, "error", BROKEN_MSG);
             }
             DeckCmd::AudioConnected => {}
@@ -530,7 +679,10 @@ fn drain_after_failed_open(rx: &Receiver<DeckCmd>, writer: &Writer) {
     for cmd in rx.try_iter() {
         match cmd {
             DeckCmd::Close { id: Some(id) } => writer.reply_ok(&id, Map::new()),
-            DeckCmd::Next { id } | DeckCmd::Prev { id } | DeckCmd::Goto { id, .. } => {
+            DeckCmd::Start { id }
+            | DeckCmd::Next { id }
+            | DeckCmd::Prev { id }
+            | DeckCmd::Goto { id, .. } => {
                 writer.reply_err(&id, "nosession", "This slide show is not open. Take the deck again.");
             }
             DeckCmd::Close { id: None } | DeckCmd::AudioConnected => {}

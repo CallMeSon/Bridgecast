@@ -11,14 +11,14 @@ mod show;
 
 use std::collections::HashMap;
 use std::io::{self, BufRead};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
 
-use protocol::{Request, Writer, i64_arg, parse_line, str_arg};
+use protocol::{Request, Writer, bool_arg, f64_arg, i64_arg, parse_line, str_arg};
 use show::{DeckCmd, DeckHandle, OpenParams, Sessions};
 
 const HANG_LIMIT_MS: u64 = 5_000;
@@ -38,6 +38,7 @@ fn main() {
     let _ = clock_ms();
     let writer = Writer::new();
     let sessions: Sessions = Arc::new(Mutex::new(HashMap::new()));
+    let volume_bits = Arc::new(AtomicU32::new(1.0f32.to_bits()));
     let mut closing: Vec<JoinHandle<()>> = Vec::new();
     let mut next_token: u64 = 1;
 
@@ -53,7 +54,7 @@ fn main() {
             continue;
         };
         closing.retain(|h| !h.is_finished());
-        dispatch(req, &sessions, &mut closing, &mut next_token, &writer);
+        dispatch(req, &sessions, &volume_bits, &mut closing, &mut next_token, &writer);
     }
 
     // Stdin closed: stop every deck and exit within 2 seconds even if a deck thread is stuck.
@@ -80,13 +81,15 @@ fn main() {
 fn dispatch(
     req: Request,
     sessions: &Sessions,
+    volume_bits: &Arc<AtomicU32>,
     closing: &mut Vec<JoinHandle<()>>,
     next_token: &mut u64,
     writer: &Writer,
 ) {
     match req.cmd.as_str() {
         "ping" => handle_ping(&req.id, sessions, writer),
-        "open" => handle_open(req, sessions, closing, next_token, writer),
+        "open" => handle_open(req, sessions, volume_bits, closing, next_token, writer),
+        "start" => send_deck_cmd(&req, sessions, writer, |id| DeckCmd::Start { id }),
         "next" => send_deck_cmd(&req, sessions, writer, |id| DeckCmd::Next { id }),
         "prev" => send_deck_cmd(&req, sessions, writer, |id| DeckCmd::Prev { id }),
         "goto" => {
@@ -111,10 +114,20 @@ fn dispatch(
                 None => writer.reply_ok(&req.id, Map::new()),
             }
         }
-        "move" | "moveMirror" | "restoreVolume" => writer.reply_ok(&req.id, Map::new()),
+        "move" | "moveMirror" => writer.reply_ok(&req.id, Map::new()),
         "setVolume" => {
+            let volume = f64_arg(&req.args, "volume").unwrap_or(1.0).clamp(0.0, 1.0) as f32;
+            let muted = bool_arg(&req.args, "muted").unwrap_or(false);
+            let target = if muted { 0.0 } else { volume };
+            volume_bits.store(target.to_bits(), Ordering::Release);
             let mut fields = Map::new();
-            fields.insert("applied".into(), Value::String("none".into()));
+            fields.insert("applied".into(), Value::String("samples".into()));
+            writer.reply_ok(&req.id, fields);
+        }
+        "restoreVolume" => {
+            volume_bits.store(1.0f32.to_bits(), Ordering::Release);
+            let mut fields = Map::new();
+            fields.insert("applied".into(), Value::String("samples".into()));
             writer.reply_ok(&req.id, fields);
         }
         "edit" => {
@@ -162,6 +175,7 @@ fn parse_dim(args: &Map<String, Value>, key: &str, default: i64) -> Option<u32> 
 fn handle_open(
     req: Request,
     sessions: &Sessions,
+    volume_bits: &Arc<AtomicU32>,
     closing: &mut Vec<JoinHandle<()>>,
     next_token: &mut u64,
     writer: &Writer,
@@ -179,6 +193,7 @@ fn handle_open(
         writer.reply_err(&req.id, "args", "Width and height must be positive pixel sizes.");
         return;
     };
+    let hold = bool_arg(&req.args, "hold").unwrap_or(false);
 
     let token = *next_token;
     *next_token = next_token.wrapping_add(1);
@@ -208,6 +223,8 @@ fn handle_open(
         file,
         width,
         height,
+        hold,
+        volume_bits: Arc::clone(volume_bits),
         token,
         prev_join,
     };

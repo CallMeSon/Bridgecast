@@ -103,3 +103,11 @@ pub fn i64_arg(args: &Map<String, Value>, key: &str) -> Option<i64> {
         }
     })
 }
+
+pub fn f64_arg(args: &Map<String, Value>, key: &str) -> Option<f64> {
+    args.get(key)?.as_f64().filter(|v| v.is_finite())
+}
+
+pub fn bool_arg(args: &Map<String, Value>, key: &str) -> Option<bool> {
+    args.get(key)?.as_bool()
+}
