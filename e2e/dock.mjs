@@ -1,5 +1,6 @@
 // Dock persistence in real Electron: the working layout is saved, restored after a restart and
-// repaired when what is stored is broken. Run: npm run test:e2e:dock   (builds first)
+// repaired when what is stored is broken, then used at random (dock-walk.mjs, which names its own
+// env switches; DOCK_WALK_ONLY=1 runs only that). Run: npm run test:e2e:dock   (builds first)
 // Prints `ok - <name>` / `FAIL - <name>`; exits 1 when any failed.
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -7,6 +8,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+import { dockWalk } from './dock-walk.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -104,7 +106,7 @@ async function usable(name) {
   )
 }
 
-try {
+async function scripted() {
   // ---- First start: all seven panels, Default, not modified.
   const a = dir()
   await launch(a)
@@ -580,11 +582,17 @@ try {
     }
     await close()
   }
+}
+
+try {
+  if (!process.env.DOCK_WALK_ONLY) await scripted()
 } catch (e) {
   failed++
   console.log(`FAIL - crashed: ${String(e).split('\n').slice(0, 3).join(' | ')}`)
 } finally {
   await app?.close().catch(() => {})
 }
+// A crash above must not hide what the walk finds.
+await dockWalk(check)
 console.log(`DOCK: ${failed} FAIL`)
 process.exit(failed ? 1 : 0)
