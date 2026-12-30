@@ -43,7 +43,7 @@ Requests (the reply carries the same `id`):
 | `setMuted` | `deckId, muted` | `{}` |
 | `setLevel` | `deckId, level` (0 to 1) | `{}` (the page's own playback and its capture; `level.js`) |
 | `setLive` | `deckId, live` | `{}` (a page on air may not open a window) |
-| `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor) |
+| `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor); runs beside the other commands, so none waits for it |
 | `signOut` | `profile` | `{}` |
 | `close` | `deckId` | `{}` |
 | `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open` runs for more than 50 s, or `signOut` or `setLevel` for more than 20 s |
