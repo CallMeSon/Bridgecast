@@ -164,6 +164,7 @@
   - e2e/dock.mjs › "an emptied side column goes and the Program takes its width"
   - e2e/dock.mjs › "drag allowed: a second cell under Decks"
   - e2e/dock.mjs › "drag refused: a third cell on the right"
+  - e2e/dock-walk.mjs › "a baseline taken mid-resize stays unmodified"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:

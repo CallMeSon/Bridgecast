@@ -4,7 +4,7 @@ import { rebaselineAfterResize, type ResizeFacts } from './resize'
 const facts: ResizeFacts = {
   hasBaseline: true,
   cleanBefore: true,
-  hostChanged: true,
+  sizeChanged: true,
   touchedInWindow: false,
   sameShape: true
 }
@@ -17,7 +17,7 @@ describe('rebaselineAfterResize', () => {
   it.each([
     ['no baseline', { hasBaseline: false }],
     ['already modified', { cleanBefore: false }],
-    ['the host did not change size', { hostChanged: false }],
+    ['the dock did not change size', { sizeChanged: false }],
     ['the user acted in the window (sash drag, add, remove, move)', { touchedInWindow: true }],
     ['the structure differs (a panel closed)', { sameShape: false }]
   ])('keeps the baseline: %s', (_name, patch) => {

@@ -4,8 +4,8 @@ export interface ResizeFacts {
   hasBaseline: boolean
   /** The screen was unmodified before the resize began. */
   cleanBefore: boolean
-  /** The dock host has another size than when the baseline was taken. */
-  hostChanged: boolean
+  /** The dock has another size than when the baseline was taken. */
+  sizeChanged: boolean
   /** The user dragged a sash or added, removed or moved a panel since the resize began. */
   touchedInWindow: boolean
   /** Same panels in the same places: only sizes differ. */
@@ -13,5 +13,5 @@ export interface ResizeFacts {
 }
 
 export function rebaselineAfterResize(f: ResizeFacts): boolean {
-  return f.hasBaseline && f.cleanBefore && f.hostChanged && !f.touchedInWindow && f.sameShape
+  return f.hasBaseline && f.cleanBefore && f.sizeChanged && !f.touchedInWindow && f.sameShape
 }
