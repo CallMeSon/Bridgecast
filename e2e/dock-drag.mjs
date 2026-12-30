@@ -156,9 +156,14 @@ async function places(check) {
         await arrange(shape)
         await pick(source)
         const before = await seen()
-        await hover(aim(key, before))
-        const over = await seen()
-        const lit = over.places.find((p) => p.on)
+        const to = aim(key, before)
+        await hover(to)
+        let lit = (await seen()).places.find((p) => p.on)
+        if (!lit) {
+          // The runner now and then delivers no dragover for the last move: one more.
+          await win.mouse.move(to.x + 1, to.y + 1)
+          lit = (await seen()).places.find((p) => p.on)
+        }
         await win.mouse.up()
         await settle()
         await sleep(300)

@@ -114,14 +114,14 @@ async function usable(name) {
   )
 }
 
-/** A video deck on air, so the Program shows the media bar too. */
+/** A video file on air (a media deck), so the Program shows the video player too. */
 async function videoOnAir(event) {
   const ev = await win.evaluate((name) => window.api.createEvent(name), event)
   await win.evaluate((id) => window.api.selectEvent(id), ev.id)
-  const vdeck = path.join(root, 'fixtures/video-deck')
+  const video = path.join(root, 'fixtures/video-deck/page-1.mp4')
   await win.evaluate(
     ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
-    [ev.id, vdeck]
+    [ev.id, video]
   )
   await win.waitForFunction(async (id) => (await window.api.listDecks(id)).length > 0, ev.id, {
     timeout: 60_000
