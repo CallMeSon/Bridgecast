@@ -1,7 +1,7 @@
 import type { SerializedDockview } from 'dockview-react'
 import { describe, expect, it } from 'vitest'
 import { presetLayout } from './panels'
-import { dropPlaces, placeKey, type DragSource } from './places'
+import { dropPlaces, placeKey, type DragSource, type Place } from './places'
 import {
   dropPlan,
   setTimeline,
@@ -90,11 +90,12 @@ describe('dropPlaces', () => {
   })
 
   /** The places of a drag of Notes out of the left column of a two-column layout. */
-  const notesDrag = (layout: SerializedDockview) => {
+  type At = (panel: string, position: Drop['position']) => Place
+  const notesDrag = (layout: SerializedDockview): At => {
     const id = (panel: string): string =>
       slotRects(layout).find((r) => r.views.includes(panel))!.groupId
     const places = dropPlaces(layout, { sourceGroupId: id('notes'), panelId: 'notes' })
-    return (panel: string, position: Drop['position']) =>
+    return (panel, position) =>
       places.find((p) => p.key === placeKey('content', position, id(panel)))!
   }
 
@@ -115,7 +116,9 @@ describe('dropPlaces', () => {
     })
     const cell = places.find((p) => p.key === placeKey('content', 'center', strip.groupId))!
     const edge = places.find((p) => p.key === 'edge:bottom')!
-    for (const side of ['x', 'y', 'w', 'h'] as const) expect(edge[side]).toBeCloseTo(cell[side], 0)
+    for (const side of ['x', 'y', 'w', 'h'] as const) {
+      expect(edge[side]).toBeCloseTo(cell[side], 0)
+    }
     expect([cell.inside, edge.inside]).toEqual([false, true])
   })
 
