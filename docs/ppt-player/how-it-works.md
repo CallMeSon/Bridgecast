@@ -165,9 +165,14 @@ from the start, so positions stay exact to the sample.
 
 `ppt-player-host` (`src/bin/ppt-player-host/`) runs the player in its own windowless process so a
 crash, stack overflow or memory spike in a deck never ends Bridgecast during a show. It speaks the
-same UTF-8 JSON-lines protocol on stdin and stdout as `native/ppt-bridge` (`open`, `next`, `prev`,
-`goto`, `close`, `ping`; layout and volume commands succeed as no-ops; `edit` replies `unknown`).
-Stderr carries diagnostics only.
+same UTF-8 JSON-lines protocol on stdin and stdout as `native/ppt-bridge` (`open`, `start`, `next`,
+`prev`, `goto`, `close`, `ping`, `setVolume`, `restoreVolume`; layout commands succeed as no-ops;
+`edit` replies `unknown`). Stderr carries diagnostics only.
+
+`open` accepts `"hold": true`, which draws picture 1 at time 0 and holds the deck clock (no video,
+sound, automatic animation or automatic advance) until `start` or the first `next`, `prev` or
+`goto`. `setVolume` (`volume` 0..1, `muted`) and `restoreVolume` scale the PCM samples across all
+open decks over a 10 ms linear ramp (avoiding clicks) and answer `"applied": "samples"`.
 
 Each open deck runs on its own thread with its own `Player`. The stdin reader thread answers `ping`
 directly unless any deck thread has been stuck in an operation for more than 5 seconds. A panic in
@@ -203,6 +208,40 @@ Windows named pipe (`\\.\pipe\bridgecast-ppt-audio-<pid>-<n>`) or a Unix domain 
 macOS (`audio: "pipe"`, `audioPipe` in the `open` reply). Samples stay within 100 ms ahead of the
 picture so a press or pause is heard at once, silence is written while nothing plays, and excess
 chunks are dropped when nobody is connected or the reader falls behind so pictures never slow down.
+
+## In the app
+
+On Windows, the Tauri app can play native `.pptx` decks with `ppt-player-host.exe` instead of
+Microsoft PowerPoint when `BRIDGECAST_PPT_PLAYER=1` is set at startup (PowerPoint stays the default
+and its code paths do not change when the switch is off). The executable is resolved with
+`bundled_file("ppt-player/ppt-player-host.exe", "native/ppt-player/target/release/ppt-player-host.exe")`,
+runs in tests without `PPT_ENGINE_REAL`, and skips `stage::init` because the player opens no window.
+
+- **One engine (`tauri/src-tauri/src/slideshow/powerpoint.rs`):** `PowerPointEngine` drives either
+  `ppt-bridge.exe` (`HelperKind::PowerPoint`) or `ppt-player-host.exe` (`HelperKind::Player`). The
+  player mode uses its own operator error texts (`PLAYER_TEXTS`), skips PowerPoint's
+  `run_restore_audio`, and returns `window_id() == None` so the manager's window map, `follow`, and
+  stage placement leave player decks untouched.
+- **Pictures (`player_frames.rs`, `frames.rs`, `lib.rs`):** `PictureMemory` maps each deck's shared
+  memory file read-only via `CreateFileMappingW` / `MapViewOfFile` and checks the 64-byte header
+  (`version == 1`, `width > 0`, `height > 0`, `places == 3`, exact byte length) before reading.
+  `FrameHub` wakes a reader thread per deck on each `picture` event, copies the newest slot into its
+  3-place hub ring, discards torn copies if the picture number moved on by 2 or more, and polls at
+  4 ms while a layer is behind (100 ms otherwise) so a late-answering layer never stays on a
+  second-last picture. `stream_open` starts no window capture and returns `None` as soon as the
+  first picture is ready; `picture_paths` outlives idle reaping so reopening a layer restores the
+  newest picture immediately without waiting for a new event.
+- **Sound (`sound.rs`):** `SlideSound` stores each open player deck's pipe in `deck_pipes` beside
+  PowerPoint's single pipe and routes the pipe belonging to `program.shown.deckId`, removing a
+  deck's entry when its session ends. Volume, mute, Black and KV flow through the existing
+  `set_sound` path into `setVolume` / `restoreVolume`, which ramp the helper's PCM samples over
+  10 ms without adding a second gain stage in the app.
+- **Preloaded decks (`manager.rs`):** player `open` requests pass `"hold": true` so a deck prepared
+  in advance renders slide 1 at time 0 and holds its clock until `drive_now` calls
+  `EngineSession::start()` once the deck goes on air (or on the first `next`, `prev` or `goto`).
+- **Crash recovery & E2E (`e2e/tauri-player.mjs`):** a deck `error` event, helper crash or hang
+  falls back to the exported slide PNG and restarts the helper in the background through the same
+  manager path as PowerPoint, verified end to end by the `real ppt player` CI job.
 
 ## How Bridgecast plays PowerPoint today vs the new player
 
