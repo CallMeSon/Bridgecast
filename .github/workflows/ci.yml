@@ -70,8 +70,6 @@ jobs:
       - run: npm run test:e2e:dock
         env:
           PPT_ENGINE_FAKE: '1'
-          # The walk only: the scripted checks fail on this runner's 1024x768 screen (issue #17).
-          DOCK_WALK_ONLY: '1'
           DOCK_SHOTS: ${{ github.workspace }}\dock-shots
       - uses: actions/upload-artifact@v4
         if: always()
