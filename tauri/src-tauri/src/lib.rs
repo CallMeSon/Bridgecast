@@ -1667,7 +1667,7 @@ async fn stream_open(
     let frames = Arc::clone(&frames);
     tauri::async_runtime::spawn_blocking(move || {
         frames.open(&deck_id, window.label(), &stream)?;
-        if !made_by_test {
+        if !made_by_test && (is_web || !frames.has_pictures(&deck_id)) {
             // A page may still be opening when the first window asks.
             let end = Instant::now() + Duration::from_secs(if is_web { 3 } else { 0 });
             let hwnd = loop {

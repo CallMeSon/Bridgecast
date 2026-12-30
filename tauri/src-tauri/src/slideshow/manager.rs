@@ -285,10 +285,11 @@ impl Core {
             .iter()
             .filter_map(|(id, e)| {
                 let s = e.session.as_ref().filter(|_| !e.closing)?;
+                let window_id = s.window_id()?;
                 Some((
                     id.clone(),
                     WindowInfo {
-                        window_id: s.window_id().to_string(),
+                        window_id: window_id.to_string(),
                         capture_id: s.capture_id(),
                         show: e.canvas,
                     },

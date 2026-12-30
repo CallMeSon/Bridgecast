@@ -34,6 +34,13 @@ const MOVE_TIMEOUT: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(3);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// Which external helper process `PowerPointEngine` drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelperKind {
+    PowerPoint,
+    Player,
+}
+
 /// Where windows go and how big a point is, asked at every `open` (displays can change).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
@@ -44,12 +51,17 @@ pub struct Layout {
 }
 
 pub struct EngineOptions {
+    pub kind: HelperKind,
     pub exe: PathBuf,
     /// Arguments of the helper process (none in the app; a test helper is a script).
     pub args: Vec<String>,
     pub layout: Box<dyn Fn(Size) -> Layout + Send + Sync>,
     pub on_start_failure: Box<dyn Fn(&str) + Send + Sync>,
     pub on_audio: Box<dyn Fn(AudioReport) + Send + Sync>,
+    /// Called during `open` when the helper supplies shared-memory pictures instead of a window.
+    pub on_pictures: Box<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>,
+    /// Called when the helper emits a `picture` event for a deck.
+    pub on_picture: Box<dyn Fn(&str) + Send + Sync>,
     /// Called with a deck id when its show is gone (closed, or the helper stopped).
     pub on_session_end: Box<dyn Fn(&str) + Send + Sync>,
 }
@@ -57,10 +69,13 @@ pub struct EngineOptions {
 type Sink = Arc<dyn Fn(EngineEvent) + Send + Sync>;
 
 struct Inner {
+    kind: HelperKind,
     helper: Arc<HelperOwner<Sessions>>,
     exe: PathBuf,
     layout: Box<dyn Fn(Size) -> Layout + Send + Sync>,
     on_audio: Box<dyn Fn(AudioReport) + Send + Sync>,
+    on_pictures: Box<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>,
+    on_picture: Box<dyn Fn(&str) + Send + Sync>,
     on_session_end: Box<dyn Fn(&str) + Send + Sync>,
     sinks: Mutex<Vec<Sink>>,
     sound: Mutex<Option<SessionSound>>,
@@ -86,6 +101,7 @@ impl PowerPointEngine {
     pub fn new(opts: EngineOptions) -> Arc<Self> {
         Arc::new(Self {
             inner: Arc::new(Inner {
+                kind: opts.kind,
                 helper: HelperOwner::new(
                     &TEXTS,
                     opts.exe.clone(),
@@ -95,6 +111,8 @@ impl PowerPointEngine {
                 exe: opts.exe,
                 layout: opts.layout,
                 on_audio: opts.on_audio,
+                on_pictures: opts.on_pictures,
+                on_picture: opts.on_picture,
                 on_session_end: opts.on_session_end,
                 sinks: Mutex::new(Vec::new()),
                 sound: Mutex::new(None),
@@ -173,7 +191,7 @@ impl Inner {
     }
 
     fn start(self: &Arc<Self>) -> Result<Arc<Live>, String> {
-        if !self.restored_at_start.swap(true, Ordering::SeqCst) {
+        if self.kind == HelperKind::PowerPoint && !self.restored_at_start.swap(true, Ordering::SeqCst) {
             run_restore_audio(self.exe.clone());
         }
         let (on_event, on_gone) = (Arc::downgrade(self), Arc::downgrade(self));
@@ -188,8 +206,10 @@ impl Inner {
                     me.end_sessions(live);
                     me.report_audio(AudioReport::none());
                     if crashed {
-                        // The helper could not put the sound settings back itself.
-                        run_restore_audio(me.exe.clone());
+                        if me.kind == HelperKind::PowerPoint {
+                            // The helper could not put the sound settings back itself.
+                            run_restore_audio(me.exe.clone());
+                        }
                         me.emit(EngineEvent::Exited);
                     }
                 }
@@ -247,6 +267,11 @@ impl Inner {
             Some("mirrorFailed") => {
                 if let Some(deck_id) = deck {
                     self.emit(EngineEvent::MirrorFailed(deck_id));
+                }
+            }
+            Some("picture") => {
+                if let Some(deck_id) = deck {
+                    (self.on_picture)(&deck_id);
                 }
             }
             Some("error") => {
@@ -342,8 +367,20 @@ impl SlideShowEngine for PowerPointEngine {
             }),
             OPEN_TIMEOUT,
         )?;
-        let window_id = num(&res, "windowId")
-            .ok_or_else(|| "The slide show helper did not return a window.".to_string())?;
+        let window_id = num(&res, "windowId");
+        let pictures = res
+            .get("pictures")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty());
+        if window_id.is_none() && pictures.is_none() {
+            return Err("The slide show helper did not return a window.".to_string());
+        }
+        if let Some(path) = pictures
+            && let Err(e) = (inner.on_pictures)(deck_id, path)
+        {
+            let _ = live.request("close", json!({ "deckId": deck_id }), MOVE_TIMEOUT);
+            return Err(e);
+        }
         inner.helper.clear_error();
         let mode = match res.get("audio").and_then(Value::as_str) {
             Some(m @ ("pipe" | "fallback" | "device")) => m.to_string(),
@@ -362,10 +399,11 @@ impl SlideShowEngine for PowerPointEngine {
         if sound.is_some() {
             let _ = self.set_sound(sound);
         }
+        let capture = window_id.is_some().then(|| num(&res, "captureId"));
         let session = Arc::new(PptSession {
             deck_id: deck_id.to_string(),
             window_id,
-            capture: Mutex::new(Some(num(&res, "captureId"))),
+            capture: Mutex::new(capture),
             live: Arc::downgrade(&live),
             inner: Arc::downgrade(inner),
         });
@@ -437,7 +475,7 @@ impl SlideShowEngine for PowerPointEngine {
             return Ok(());
         };
         inner.end_sessions(&live);
-        if !live.stop() {
+        if !live.stop() && inner.kind == HelperKind::PowerPoint {
             // The helper did not end: only it was killed, so the sound settings are put back here.
             run_restore_audio(inner.exe.clone());
         }
@@ -447,7 +485,7 @@ impl SlideShowEngine for PowerPointEngine {
 
 struct PptSession {
     deck_id: String,
-    window_id: String,
+    window_id: Option<String>,
     /// `Some(None)`: the mirror failed or closed (never fall back to the show window).
     capture: Mutex<Option<Option<String>>>,
     live: Weak<Live>,
@@ -470,8 +508,8 @@ impl EngineSession for PptSession {
         &self.deck_id
     }
 
-    fn window_id(&self) -> &str {
-        &self.window_id
+    fn window_id(&self) -> Option<&str> {
+        self.window_id.as_deref()
     }
 
     fn capture_id(&self) -> Option<Option<String>> {
@@ -554,6 +592,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let (atx, audio) = channel();
         let atx = Mutex::new(atx);
         let engine = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::PowerPoint,
             exe: PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
             args: vec![
                 "-NoProfile".into(),
@@ -570,6 +609,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             on_audio: Box::new(move |a| {
                 let _ = atx.lock().unwrap().send(a);
             }),
+            on_pictures: Box::new(|_, _| Ok(())),
+            on_picture: Box::new(|_| {}),
             on_session_end: Box::new(|_| {}),
         });
         let (etx, events) = channel();
@@ -609,7 +650,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }))
             .unwrap();
         let s = r.engine.open("d1", r"C:\x\a.pptx", HD).unwrap();
-        assert_eq!(s.window_id(), "4242");
+        assert_eq!(s.window_id(), Some("4242"));
         assert_eq!(s.capture_id(), Some(Some("4343".to_string())));
         let audio = r.audio.try_iter().last().unwrap();
         assert_eq!(
@@ -738,6 +779,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let failed = Arc::new(Mutex::new(None));
         let f2 = Arc::clone(&failed);
         let engine = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::PowerPoint,
             exe: PathBuf::from(r"C:\no\such\ppt-bridge.exe"),
             args: Vec::new(),
             layout: Box::new(|_| Layout {
@@ -747,6 +789,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }),
             on_start_failure: Box::new(move |m| *f2.lock().unwrap() = Some(m.to_string())),
             on_audio: Box::new(|_| {}),
+            on_pictures: Box::new(|_, _| Ok(())),
+            on_picture: Box::new(|_| {}),
             on_session_end: Box::new(|_| {}),
         });
         let err = engine.open("d1", "f", HD).err().unwrap();

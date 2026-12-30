@@ -4,11 +4,12 @@
 use super::fake::FakeEngine;
 use super::frames::FrameHub;
 use super::manager::{ManagerDeps, SlideShowHandle, Snapshot, Timing};
-use super::powerpoint::{EngineOptions, Layout, PowerPointEngine};
+use super::powerpoint::{EngineOptions, HelperKind, Layout, PowerPointEngine};
 use super::sound::{AudioReport, SlideSound};
 use super::{Size, SlideShowEngine};
 use crate::state::AppState;
 use serde_json::{Value, json};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -206,9 +207,18 @@ pub fn park_at(displays: &[(i64, i64)], width: i64) -> (i64, i64) {
 fn spawn_real(
     app: &AppHandle,
     deps: &Arc<RealDeps>,
+    use_player: bool,
 ) -> Option<(Arc<PowerPoint>, Arc<dyn SlideShowEngine>)> {
-    let exe = crate::ppt::find_helper_exe("ppt-bridge", "ppt-bridge.exe")
-        .unwrap_or_else(|| "ppt-bridge.exe".into());
+    let exe = if use_player {
+        crate::ppt::bundled_file(
+            "ppt-player/ppt-player-host.exe",
+            "native/ppt-player/target/release/ppt-player-host.exe",
+        )
+        .unwrap_or_else(|| "ppt-player-host.exe".into())
+    } else {
+        crate::ppt::find_helper_exe("ppt-bridge", "ppt-bridge.exe")
+            .unwrap_or_else(|| "ppt-bridge.exe".into())
+    };
     let frames = app.state::<Arc<FrameHub>>().inner().clone();
 
     // The sound and the engine need each other: they meet through these cells.
@@ -233,8 +243,15 @@ fn spawn_real(
 
     let status_deps = Arc::downgrade(deps);
     let audio_cell = Arc::clone(&sound_cell);
+    let pic_frames = Arc::clone(&frames);
+    let wake_frames = Arc::clone(&frames);
     let release = Arc::clone(&frames);
     let engine = PowerPointEngine::new(EngineOptions {
+        kind: if use_player {
+            HelperKind::Player
+        } else {
+            HelperKind::PowerPoint
+        },
         exe,
         args: Vec::new(),
         layout: Box::new(layout_for),
@@ -248,6 +265,8 @@ fn spawn_real(
                 s.engine_audio(report);
             }
         }),
+        on_pictures: Box::new(move |deck, path| pic_frames.ensure_pictures(deck, Path::new(path))),
+        on_picture: Box::new(move |deck| wake_frames.notify_picture(deck)),
         on_session_end: Box::new(move |deck| release.release(deck)),
     });
     let _ = engine_cell.set(Arc::clone(&engine));
@@ -262,14 +281,16 @@ fn spawn_real(
 }
 
 /// Starts the slideshow manager. Under test (`PPT_OUTPUT_DUMP`) the in-memory FakeEngine stands in
-/// when `PPT_ENGINE_FAKE=1`, and no engine exists otherwise unless `PPT_ENGINE_REAL=1` (so a quiet
-/// run never opens PowerPoint windows). In the app the real PowerPoint engine runs on Windows;
-/// when it cannot start, native decks play as images (never black, never desktop).
+/// when `PPT_ENGINE_FAKE=1`, and no engine exists otherwise unless `PPT_ENGINE_REAL=1` or
+/// `BRIDGECAST_PPT_PLAYER=1` (the player opens no window). In the app the real engine runs on
+/// Windows (`ppt-player-host` when `BRIDGECAST_PPT_PLAYER=1`, PowerPoint otherwise); when it
+/// cannot start, native decks play as images (never black, never desktop).
 pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) -> Option<Spawned> {
     let fake_requested = std::env::var("PPT_ENGINE_FAKE").is_ok_and(|v| v == "1");
     let real_requested = std::env::var("PPT_ENGINE_REAL").is_ok_and(|v| v == "1");
-    let use_fake = under_test && fake_requested;
-    let use_real = cfg!(windows) && (!under_test || real_requested);
+    let player_requested = std::env::var("BRIDGECAST_PPT_PLAYER").is_ok_and(|v| v == "1");
+    let use_fake = under_test && fake_requested && !player_requested;
+    let use_real = cfg!(windows) && (!under_test || real_requested || player_requested);
     if !use_fake && !use_real {
         return None;
     }
@@ -291,8 +312,10 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         }));
         (Arc::new(engine.clone()), Some(engine), None)
     } else {
-        let (pp, engine) = spawn_real(app, &deps)?;
-        super::stage::init(app, state);
+        let (pp, engine) = spawn_real(app, &deps, player_requested)?;
+        if !player_requested {
+            super::stage::init(app, state);
+        }
         (engine, None, Some(pp))
     };
     let handle = SlideShowHandle::new(engine_dyn, deps.clone(), true, Timing::default());
