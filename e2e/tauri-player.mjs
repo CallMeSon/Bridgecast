@@ -184,10 +184,8 @@ async function measurePresses(app, page, label, trackWebgl) {
   await sleep(300)
 
   const dispatch = (a) => page.evaluate((x) => window.api.dispatch(x), a)
-  const compositorMs = []
-  const paintMs = []
-  const dispatchMs = []
-  let prevBuf = (await hdmiPage.screenshot({ type: 'png' }))
+  const samples = []
+  let prevBuf = await hdmiPage.screenshot({ type: 'png' })
 
   const cmds = [...Array(11).fill('next'), ...Array(11).fill('prev')]
   for (let i = 0; i < cmds.length; i++) {
@@ -213,17 +211,25 @@ async function measurePresses(app, page, label, trackWebgl) {
     }
     if (!changed) throw new Error(`${label}: press ${i + 1}/${cmds.length} (${cmds[i]}) never changed output`)
     prevBuf = changed.buf
-    compositorMs.push(Math.max(0, changed.at - t0))
-    dispatchMs.push(tDisp)
+    const cMs = Math.max(0, changed.at - t0)
+    let pMs = null
     if (trackWebgl) {
       const pAt = await hdmiPage.evaluate(() => window.__lastPaintAt)
-      if (pAt > 0) paintMs.push(Math.max(0, pAt - t0))
+      if (pAt > 0) pMs = Math.max(0, pAt - t0)
     }
+    samples.push({ press: i + 1, cmd: cmds[i], compositor: cMs, paint: pMs, dispatch: tDisp })
   }
 
   await cdp.send('Page.stopScreencast')
   await cdp.detach()
-  return { compositor: summarize(compositorMs), paint: paintMs.length ? summarize(paintMs) : null, dispatch: summarize(dispatchMs) }
+  const paintVals = samples.map((s) => s.paint).filter((v) => v !== null)
+  const slowest = [...samples].sort((a, b) => b.compositor - a.compositor).slice(0, 3)
+  return {
+    compositor: summarize(samples.map((s) => s.compositor)),
+    paint: paintVals.length ? summarize(paintVals) : null,
+    dispatch: summarize(samples.map((s) => s.dispatch)),
+    slowest
+  }
 }
 
 // ---- Main player E2E run ----
@@ -431,19 +437,25 @@ try {
   await dispatch({ type: 'goto', index: 1 })
   await until(async () => (await state()).shown?.index === 1, 5000)
   await page.evaluate(() => window.api.setOmt({ enabled: true, name: 'Player', fps: 10 }))
-  const readAudioPeak = async (waitMs = 600) => {
+  // Wait for `minBlocks` new 10 ms PCM blocks so the fake OMT sender's 100-block peak ring buffer
+  // (`KEPT_FRAMES = 100`) reflects only blocks produced after the level change.
+  const readAudioPeak = async (minBlocks) => {
     const b0 = (await app.getOmtDebug())?.frames?.audioBlocks ?? 0
-    await sleep(waitMs)
+    await until(
+      async () => ((await app.getOmtDebug())?.frames?.audioBlocks ?? 0) >= b0 + minBlocks,
+      6000,
+      50
+    )
     const f = (await app.getOmtDebug())?.frames
     return { blocks: (f?.audioBlocks ?? 0) - b0, peak: f?.audioPeak ?? 0 }
   }
   await until(async () => ((await app.getOmtDebug())?.frames?.audioBlocks ?? 0) > 0, 10_000, 100)
-  // Enter slide 5 fresh (no HDMI screenshot in between) so the 5 s AAC clip is right at t=0.
+  // Enter slide 5 fresh (no HDMI screenshot in between) so the 5 s AAC clip starts right at t=0.
   await dispatch({ type: 'goto', index: 4 })
-  await sleep(400)
-  const fullAudio = await readAudioPeak(700)
+  await sleep(300)
+  const fullAudio = await readAudioPeak(50)
   check(
-    fullAudio.blocks > 0 && fullAudio.peak > 0.02,
+    fullAudio.blocks >= 50 && fullAudio.peak > 0.02,
     'sound of the deck on air reaches the output while second deck is open in advance',
     `blocks=${fullAudio.blocks}, peak=${fullAudio.peak.toFixed(4)}`
   )
@@ -451,11 +463,11 @@ try {
     ([e, d]) => window.api.setDeckAudio(e, d, { volume: 50, muted: false }),
     [eventId, anim.id]
   )
-  await sleep(300)
-  const halfAudio = await readAudioPeak(700)
+  // Flush the 100-block (~1 s) peak window plus ramp/pipe latency (~250 ms) -> 130 blocks.
+  const halfAudio = await readAudioPeak(130)
   const ratio = fullAudio.peak > 0 ? halfAudio.peak / fullAudio.peak : 0
   check(
-    halfAudio.blocks > 0 && ratio >= 0.35 && ratio <= 0.65,
+    halfAudio.blocks >= 130 && ratio >= 0.35 && ratio <= 0.65,
     'at half deck volume the sound reaching the output is half as loud',
     `half=${halfAudio.peak.toFixed(4)}, full=${fullAudio.peak.toFixed(4)}, ratio=${ratio.toFixed(3)}`
   )
@@ -635,7 +647,8 @@ try {
     `PLAYER_PRESS_MS compositor: n=${playerBench.compositor.n} min=${playerBench.compositor.min.toFixed(1)} ` +
       `med=${playerBench.compositor.med.toFixed(1)} p95=${playerBench.compositor.p95.toFixed(1)} max=${playerBench.compositor.max.toFixed(1)} | ` +
       `paint: ${playerBench.paint ? `min=${playerBench.paint.min.toFixed(1)} med=${playerBench.paint.med.toFixed(1)} p95=${playerBench.paint.p95.toFixed(1)} max=${playerBench.paint.max.toFixed(1)}` : 'n/a'} | ` +
-      `dispatch_med=${playerBench.dispatch.med.toFixed(1)}`
+      `dispatch_med=${playerBench.dispatch.med.toFixed(1)} | ` +
+      `slowest=${JSON.stringify(playerBench.slowest)}`
   )
   check(
     playerBench.compositor.n >= 20,

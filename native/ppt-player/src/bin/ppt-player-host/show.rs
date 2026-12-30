@@ -127,7 +127,11 @@ pub fn run_deck(
     let mut next_audio_at = audio.is_connected().then(Instant::now);
 
     loop {
-        let auto_at = if held { None } else { auto_advance_at(&player, step_origin) };
+        let auto_at = if held {
+            None
+        } else {
+            auto_advance_at(&player, step_origin, Instant::now())
+        };
         let deadline = earliest_deadline(next_frame_at, next_audio_at, auto_at);
 
         let msg = match deadline {
@@ -230,7 +234,8 @@ pub fn run_deck(
 
         // Run due timers (auto-advance, animation/video frame, audio pump).
         let now = Instant::now();
-        let auto_due = !held && auto_advance_at(&player, step_origin).is_some_and(|at| now >= at);
+        let auto_due =
+            !held && auto_advance_at(&player, step_origin, now).is_some_and(|at| now >= at);
         let frame_due = !held && next_frame_at.is_some_and(|at| now >= at);
         let audio_due = next_audio_at.is_some_and(|at| now >= at);
 
@@ -630,10 +635,10 @@ fn current_pos(player: &Player) -> (usize, usize, usize) {
     (p.slide, player.click_index(), p.steps)
 }
 
-fn auto_advance_at(player: &Player, step_origin: Instant) -> Option<Instant> {
-    let t = step_origin.elapsed().as_secs_f64();
+fn auto_advance_at(player: &Player, step_origin: Instant, now: Instant) -> Option<Instant> {
+    let t = now.saturating_duration_since(step_origin).as_secs_f64();
     let wait = player.auto_advance_wait(t)?;
-    Some(Instant::now() + Duration::from_secs_f64(wait))
+    Some(now + Duration::from_secs_f64(wait))
 }
 
 fn earliest_deadline(

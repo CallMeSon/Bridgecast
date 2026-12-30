@@ -410,6 +410,21 @@ fn build_video_slide1_deck() -> Vec<u8> {
     deckcraft_pptx::export(&pres).expect("export video slide 1 deck")
 }
 
+fn build_auto_advance_deck(after_ms: u32) -> Vec<u8> {
+    let mut pres = Presentation::default();
+    let layout = pres.slides[0].layout;
+    pres.slides.push(Arc::new(Slide { id: SlideId(206), layout, ..Default::default() }));
+    Arc::make_mut(&mut pres.slides[0]).transition = Some(Transition {
+        kind: "none".into(),
+        option: String::new(),
+        duration_ms: 0,
+        advance_on_click: true,
+        advance_after_ms: Some(after_ms),
+    });
+    pres.fix_next_id();
+    deckcraft_pptx::export(&pres).expect("export auto-advance deck")
+}
+
 fn build_fade_transition_deck() -> Vec<u8> {
     let mut pres = Presentation::default();
     let layout = pres.slides[0].layout;
@@ -1068,8 +1083,39 @@ fn hold_waits_until_start_then_plays_from_zero() {
     let play_g = read_f32_samples(&mut *p_g, 9_600);
     assert!(rms(&play_g) > 0.05, "goto 0 on held deck should start audio, rms={}", rms(&play_g));
     drop(p_g);
+    assert_eq!(host.request("close", json!({"deckId": "held-goto"}), t)["ok"], json!(true));
+
+    // 4. Held deck with 200 ms auto-advance stays on slide 0 while held, then advances after `start`.
+    let auto_file = temp_file("hold-auto.pptx", &build_auto_advance_deck(200));
+    let open_a = host.request(
+        "open",
+        json!({
+            "deckId": "held-auto",
+            "file": auto_file.to_string_lossy(),
+            "width": 320,
+            "height": 180,
+            "hold": true
+        }),
+        t,
+    );
+    assert_eq!(open_a["ok"], json!(true));
+    let _ = host.next_event(t, |e| e["event"] == "position" && e["deckId"] == "held-auto");
+    let moved_while_held = host.next_event(Duration::from_millis(450), |e| {
+        e["event"] == "position" && e["deckId"] == "held-auto" && e["index"] == 1
+    });
+    assert!(moved_while_held.is_none(), "held deck must not auto-advance before start");
+    assert_eq!(host.request("start", json!({"deckId": "held-auto"}), t)["ok"], json!(true));
+    let moved_after_start = host.next_event(Duration::from_secs(2), |e| {
+        e["event"] == "position" && e["deckId"] == "held-auto" && e["index"] == 1
+    });
+    assert!(
+        moved_after_start.is_some(),
+        "deck must auto-advance to slide 1 after start"
+    );
+
     let _ = host.close_stdin_and_wait(Duration::from_secs(2));
     let _ = std::fs::remove_file(&chirp_file);
+    let _ = std::fs::remove_file(&auto_file);
 }
 
 #[test]
