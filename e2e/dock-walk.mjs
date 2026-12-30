@@ -586,6 +586,30 @@ async function starts(check) {
   }
 }
 
+/** A baseline taken when the dock host has its new size and dockview has not laid it out (#242). */
+async function midResize(check) {
+  const name = 'a baseline taken mid-resize stays unmodified'
+  try {
+    await launch()
+    await settle()
+    await win.evaluate(() => {
+      const host = document.querySelector('.dock-host')
+      host.style.maxHeight = `${host.clientHeight - 100}px`
+      window.__dock.setSource('default')
+    })
+    await sleep(1000)
+    const { modified, why } = await win.evaluate(() => ({
+      modified: window.__dock.source().modified,
+      why: JSON.stringify(window.__dock.why())
+    }))
+    check(name, !modified, why)
+  } catch (e) {
+    check(name, false, String(e).split('\n').slice(0, 3).join(' | '))
+  } finally {
+    await quit()
+  }
+}
+
 export async function dockWalk(check) {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true })
   if (process.env.DOCK_STEPS) {
@@ -596,5 +620,6 @@ export async function dockWalk(check) {
     return
   }
   await starts(check)
+  await midResize(check)
   await walk(check)
 }
