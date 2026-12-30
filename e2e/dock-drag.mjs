@@ -44,7 +44,10 @@ const grip = ({ panel, group }) =>
         ? p?.group.element.querySelector('.dv-void-container')
         : document.querySelector(`[data-tab-panel-id=${id}]`)
       const r = el?.getBoundingClientRect()
-      return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+      if (!r?.width) return null
+      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2]
+      // A tab scrolled out of its bar cannot be picked up.
+      return el.contains(document.elementFromPoint(x, y)) ? { x, y } : null
     },
     [panel, !!group]
   )
@@ -207,12 +210,15 @@ async function refusals(check) {
   check('...and changes nothing', (await layout()) === was)
 }
 
-/** Drops Decks on the right and records every frame's cell rectangles for 500 ms. */
+/** Decks as a tab beside Info: the left column goes, the Program and the strip change size. */
+const besideInfo = ({ groups }) => `${groups.find((g) => g.panels.includes('up-next')).id}:center`
+
+/** Drops Decks beside Info and records every frame's cell rectangles for 500 ms. */
 async function land() {
   await arrange(LAYOUTS['three columns'])
   await pick({ panel: 'decks' })
   const start = await seen()
-  await hover(aim('edge:right', start))
+  await hover(aim(besideInfo(start), start))
   await win.evaluate(() => {
     window.__frames = []
     const from = performance.now()
@@ -275,7 +281,8 @@ async function pictures() {
       await arrange(LAYOUTS['three columns'])
       if (!(await pick(source))) continue
       const start = await seen()
-      const to = aim((start.places.find((p) => p.key === 'edge:right') ?? start.places[0]).key, start)
+      const center = besideInfo(start)
+      const to = aim((start.places.find((p) => p.key === center) ?? start.places[0]).key, start)
       await hover(to)
       // Windows draws the chip beside the pointer, which a screenshot never holds: show it there.
       await win.evaluate(({ x, y }) => {
@@ -300,7 +307,7 @@ async function recording() {
     await hover(aim(key, start))
     await sleep(250)
   }
-  await hover(aim('edge:right', start))
+  await hover(aim(besideInfo(start), start))
   await sleep(400)
   await win.mouse.up()
   await sleep(900)

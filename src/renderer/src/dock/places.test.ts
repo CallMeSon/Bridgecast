@@ -77,6 +77,18 @@ describe('dropPlaces', () => {
     })
   }
 
+  it('keeps its height when it swaps places with the other cell of its column', () => {
+    const layout = templates.T3
+    const rects = slotRects(layout)
+    const top = rects.find((r) => r.views.includes('up-next'))!
+    const bottom = rects.find((r) => r.views.includes('notes'))!
+    const above = dropPlaces(layout, { sourceGroupId: bottom.groupId, panelId: null }).find(
+      (p) => p.key === placeKey('content', 'top', top.groupId)
+    )!
+    expect(above.y).toBe(0)
+    expect(above.h).toBeCloseTo(bottom.h * H)
+  })
+
   it('names a tab, the header and the middle of a cell the same', () => {
     expect(placeKey('tab', 'left', 'g')).toBe('g:center')
     expect(placeKey('header_space', 'center', 'g')).toBe('g:center')

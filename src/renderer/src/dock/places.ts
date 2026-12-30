@@ -109,9 +109,11 @@ export function dropPlaces(
     }
     const x = zone === 'left' ? 0 : W - rw
     const w = zone === 'left' ? lw : rw
-    return cellsIn(zone).length === 1
-      ? { x, y: 0, w, h: columnHeight }
-      : { x, y: r.y * H, w, h: r.h * H }
+    const cells = cellsIn(zone)
+    if (cells.length === 1) return { x, y: 0, w, h: columnHeight }
+    // The lowest cell takes the room of a full-width bottom row that leaves.
+    const lowest = cells.every((c) => c.y <= r.y)
+    return { x, y: r.y * H, w, h: lowest ? columnHeight - r.y * H : r.h * H }
   }
   const column = (side: 'left' | 'right', h: number): Box => {
     const room = W - (side === 'left' ? rw : lw) - MIN.program
@@ -145,6 +147,11 @@ export function dropPlaces(
         : column(position as 'left' | 'right', programHeight)
     }
     const at = cell(target)
+    // The other cell of the same column leaving: the two swap, and it keeps its height.
+    if (vanishes && from && zoneOf(from, stage) === zoneOf(target, stage)) {
+      const h = from.h * H
+      return { ...at, y: position === 'top' ? at.y : at.y + at.h - h, h }
+    }
     return { ...at, y: position === 'top' ? at.y : at.y + at.h / 2, h: at.h / 2 }
   }
 

@@ -139,7 +139,7 @@
   - AC-043.27 Given a closed panel reopened or a pop-out docked back, then it returns to its side
     and cell at its last size. [none]
   - AC-043.28 Given the dividers, then they stop at a side column of 240 px, a Program of 480 px
-    wide and 200 px high, so its header, status line and transport stay on screen, and a side cell or
+    wide and 230 px high, so its header, status line and transport stay on screen, and a side cell or
     bottom row of 120 px; a cell that holds the Slide strip, alone or as a tab, stops at 140 px, and
     a layout saved with a lower strip or Program opens at that height. [auto-blocked: #17]
   - AC-043.29 Given the main window, then it is at least 800×640; below 960 px the right column's
@@ -168,7 +168,7 @@
 - Changed:
   - 2026-12-30, brief of the UI round: a drag lights every allowed place, a chip follows the pointer,
     tabs and cells move smoothly, and a narrow dock refuses a drop for a right column (#240)
-  - 2026-12-30, decided by the UI round coordinator: the Program has a minimum height of 200 px, so no
+  - 2026-12-30, decided by the UI round coordinator: the Program has a minimum height of 230 px, so no
     divider hides Next, Freeze or Black (#240)
   - 2026-12-17, approved by owner: the Slide strip cell has a minimum height of 140 px, and the strip has no footer row (deck name and count are in its tab row, no legend) (#103)
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)

@@ -53,7 +53,7 @@ export const TEMPLATES: Record<TemplateId, { slots: readonly Slot[] }> = {
 export const MIN = {
   side: 240,
   program: 480,
-  programHeight: 200,
+  programHeight: 230,
   bottom: 120,
   strip: 140
 } as const

@@ -137,7 +137,9 @@ const programFit = () =>
     const { width, height } = api.getPanel('program').group.api
     const stage = document.querySelector('.stage-col')
     const box = stage.getBoundingClientRect()
-    const rows = ['.ptitle', '.pgm-meta', '[data-testid=transport]'].map((sel) => {
+    const bar = stage.querySelector('[data-testid=media]') ? ['[data-testid=media]'] : []
+    const sels = ['.ptitle', '.pgm-meta', ...bar, '[data-testid=transport]']
+    const rows = sels.map((sel) => {
       const r = stage.querySelector(sel)?.getBoundingClientRect()
       return r ? [Math.round(r.top - box.top), Math.round(r.height)] : null
     })
@@ -148,6 +150,8 @@ const programFit = () =>
       strip: api.getPanel('strip')?.group.api.height,
       box: Math.round(box.height),
       content: stage.scrollHeight,
+      monitor: Math.round(stage.querySelector('.pgm-monitor')?.getBoundingClientRect().height ?? 0),
+      media: bar.length > 0,
       rows,
       all: inside && stage.scrollHeight <= Math.ceil(box.height) + 1
     }
@@ -157,6 +161,8 @@ async function programMinimum() {
   const d = dir()
   await launch(d)
   await videoOnAir('Program minimum')
+  // The player's own line is the tallest case: the transport must stay below it.
+  await win.getByTestId('media').waitFor({ timeout: 10_000 })
   // Every divider pushed against the Program, as far as it goes.
   await win.evaluate(() => {
     const api = window.__dock.api()
