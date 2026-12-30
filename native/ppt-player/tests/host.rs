@@ -420,6 +420,7 @@ fn build_auto_advance_deck(after_ms: u32) -> Vec<u8> {
         duration_ms: 0,
         advance_on_click: true,
         advance_after_ms: Some(after_ms),
+        ..Default::default()
     });
     pres.fix_next_id();
     deckcraft_pptx::export(&pres).expect("export auto-advance deck")
