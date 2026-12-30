@@ -64,6 +64,10 @@ pub trait EngineSession: Send + Sync {
     fn capture_id(&self) -> Option<Option<String>> {
         None
     }
+    /// Starts a session opened on hold once its deck goes on air. Default is a no-op.
+    fn start(&self) -> Result<(), String> {
+        Ok(())
+    }
     fn next(&self) -> Result<(), String>;
     fn prev(&self) -> Result<(), String>;
     fn goto(&self, index: i64) -> Result<(), String>;

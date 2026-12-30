@@ -243,6 +243,8 @@ fn spawn_real(
 
     let status_deps = Arc::downgrade(deps);
     let audio_cell = Arc::clone(&sound_cell);
+    let deck_pipe_cell = Arc::clone(&sound_cell);
+    let end_sound_cell = Arc::clone(&sound_cell);
     let pic_frames = Arc::clone(&frames);
     let wake_frames = Arc::clone(&frames);
     let release = Arc::clone(&frames);
@@ -265,9 +267,19 @@ fn spawn_real(
                 s.engine_audio(report);
             }
         }),
+        on_deck_pipe: Box::new(move |deck, pipe| {
+            if let Some(s) = deck_pipe_cell.get() {
+                s.set_deck_pipe(deck, pipe.map(ToString::to_string));
+            }
+        }),
         on_pictures: Box::new(move |deck, path| pic_frames.ensure_pictures(deck, Path::new(path))),
         on_picture: Box::new(move |deck| wake_frames.notify_picture(deck)),
-        on_session_end: Box::new(move |deck| release.release(deck)),
+        on_session_end: Box::new(move |deck| {
+            release.release(deck);
+            if let Some(s) = end_sound_cell.get() {
+                s.set_deck_pipe(deck, None);
+            }
+        }),
     });
     let _ = engine_cell.set(Arc::clone(&engine));
     let _ = deps.engine.set(Arc::clone(&engine));

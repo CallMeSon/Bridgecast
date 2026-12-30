@@ -1,8 +1,11 @@
 // Native PowerPoint playback in the Tauri app driven by our own `ppt-player-host` helper
 // (`BRIDGECAST_PPT_PLAYER=1`, Windows, Tauri only).
-// Step 6b order step 2: picture checks (take, Next through animation, Back, jump, last slide hold,
-// Freeze, Black) and two output PNGs saved when `PPT_PLAYER_SCREENSHOTS_DIR` is set.
+// Checks: canvas size (1920x1080, not the small output window), take in operator monitor and HDMI
+// output, Next through animation, Back, jump, last slide hold, Freeze, Black, sound on output and
+// half-level scaling while next deck is open in advance, held second deck staying at slide 1 until
+// take, killing helper on air (never black + native recovery), and 22-press latency vs FakeEngine.
 // Run: node e2e/tauri-player.mjs --backend=tauri
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
@@ -19,7 +22,6 @@ if (process.platform !== 'win32' || !fs.existsSync(helper)) {
   process.exit(0)
 }
 
-const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-player-'))
 const shotsDir = process.env.PPT_PLAYER_SCREENSHOTS_DIR
   ? path.resolve(process.env.PPT_PLAYER_SCREENSHOTS_DIR)
   : null
@@ -99,38 +101,176 @@ const saveShot = (name, png) => {
   console.log(`saved output picture: ${out}`)
 }
 
-// Fake-import `fixtures/sample-anim.pptx` as a native deck (real `.pptx` + magenta fallback PNGs).
-const anim = { id: randomUUID(), eventId: randomUUID() }
-const animDir = path.join(userData, 'decks', anim.id)
-fs.mkdirSync(animDir, { recursive: true })
-const animSrc = path.join(root, 'fixtures/sample-anim.pptx')
-fs.copyFileSync(animSrc, path.join(animDir, 'original.pptx'))
-fs.copyFileSync(animSrc, path.join(animDir, 'source.pptx'))
-const fallbackPng = encodeSolidPng(1920, 1080, FALLBACK_MAGENTA)
-const animSlides = [
-  { file: '001.png', notes: '', clicks: 3 },
-  { file: '002.png', notes: '', clicks: 1 },
-  { file: '003.png', notes: '', clicks: 0 },
-  { file: '004.png', notes: '', clicks: 0, hidden: true },
-  { file: '005.png', notes: '', clicks: 0 },
-  { file: '006.png', notes: '', clicks: 0 }
-]
-for (const s of animSlides) fs.writeFileSync(path.join(animDir, s.file), fallbackPng)
-fs.writeFileSync(
-  path.join(animDir, 'deck.json'),
-  JSON.stringify({
-    id: anim.id,
-    name: 'Sample Anim',
-    source: 'pptx',
-    playback: 'native',
-    width: 1920,
-    height: 1080,
-    slides: animSlides
+/** Copies `srcPptx` to `dstPptx` and inserts an auto-advance transition (`advTmMs`) on slide 1. */
+function makeAutoAdvanceDeck(srcPptx, dstPptx, advTmMs) {
+  fs.copyFileSync(srcPptx, dstPptx)
+  execFileSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; ` +
+        `$z = [System.IO.Compression.ZipFile]::Open('${dstPptx.replace(/'/g, "''")}', 'Update'); ` +
+        `$e = $z.GetEntry('ppt/slides/slide1.xml'); ` +
+        `$r = New-Object System.IO.StreamReader($e.Open()); $xml = $r.ReadToEnd(); $r.Close(); ` +
+        `$xml = $xml.Replace('</p:sld>', '<p:transition advClick="1" advTm="${advTmMs}"/></p:sld>'); ` +
+        `$e.Delete(); $ne = $z.CreateEntry('ppt/slides/slide1.xml'); ` +
+        `$w = New-Object System.IO.StreamWriter($ne.Open(), [System.Text.UTF8Encoding]::new($false)); ` +
+        `$w.Write($xml); $w.Close(); $z.Dispose()`
+    ],
+    { encoding: 'utf8' }
+  )
+}
+
+function summarize(vals) {
+  const s = [...vals].sort((a, b) => a - b)
+  const n = s.length
+  const min = s[0]
+  const med = s[Math.floor(n / 2)]
+  const p95 = s[Math.min(n - 1, Math.max(0, Math.ceil(n * 0.95) - 1))]
+  const max = s[n - 1]
+  return { n, min, med, p95, max }
+}
+
+/** Creates a fake-imported native deck folder with real `.pptx` source and distinct fallback PNGs. */
+function writeNativeDeck(userData, { id, name, srcPptx, slides, distinctFallbacks = false }) {
+  const dir = path.join(userData, 'decks', id)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.copyFileSync(srcPptx, path.join(dir, 'original.pptx'))
+  fs.copyFileSync(srcPptx, path.join(dir, 'source.pptx'))
+  const solid = encodeSolidPng(1920, 1080, FALLBACK_MAGENTA)
+  slides.forEach((s, i) => {
+    const png = distinctFallbacks
+      ? encodeSolidPng(1920, 1080, [240 - i * 16, 40 + i * 18, 220 - i * 12])
+      : solid
+    fs.writeFileSync(path.join(dir, s.file), png)
   })
-)
+  fs.writeFileSync(
+    path.join(dir, 'deck.json'),
+    JSON.stringify({ id, name, source: 'pptx', playback: 'native', width: 1920, height: 1080, slides })
+  )
+}
+
+/**
+ * Measures 22 presses (11 `next` + 11 `prev`) on a 12-slide deck via CDP `Page.startScreencast`
+ * (real composited output window frames) and optional WebGL paint timestamps in the output page.
+ */
+async function measurePresses(app, page, label, trackWebgl) {
+  const hdmiPage = app.raw.context
+    .pages()
+    .find((p) => p.url().includes('#/output') && !p.url().includes('role=omt'))
+  if (!hdmiPage) throw new Error(`${label}: HDMI output page not found`)
+
+  if (trackWebgl) {
+    await hdmiPage.evaluate(() => {
+      if (window.__paintHooked) return
+      window.__paintHooked = true
+      window.__lastPaintAt = 0
+      const origDraw = WebGL2RenderingContext.prototype.drawArrays
+      WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+        origDraw.apply(this, args)
+        window.__lastPaintAt = performance.timeOrigin + performance.now()
+      }
+    })
+  }
+
+  const cdp = await hdmiPage.context().newCDPSession(hdmiPage)
+  const frames = []
+  cdp.on('Page.screencastFrame', ({ data, sessionId, metadata }) => {
+    frames.push({ buf: Buffer.from(data, 'base64'), at: metadata.timestamp * 1000 })
+    cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+  })
+  await cdp.send('Page.startScreencast', { format: 'png' })
+  await sleep(300)
+
+  const dispatch = (a) => page.evaluate((x) => window.api.dispatch(x), a)
+  const compositorMs = []
+  const paintMs = []
+  const dispatchMs = []
+  let prevBuf = (await hdmiPage.screenshot({ type: 'png' }))
+
+  const cmds = [...Array(11).fill('next'), ...Array(11).fill('prev')]
+  for (let i = 0; i < cmds.length; i++) {
+    await sleep(250)
+    frames.length = 0
+    if (trackWebgl) await hdmiPage.evaluate(() => (window.__lastPaintAt = 0))
+    const t0 = Date.now()
+    await dispatch({ type: cmds[i] })
+    const tDisp = Date.now() - t0
+
+    let changed = null
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      while (frames.length) {
+        const f = frames.shift()
+        if (f.at >= t0 - 20 && diffFraction(prevBuf, f.buf) > 0.002) {
+          changed = f
+          break
+        }
+      }
+      if (changed) break
+      await sleep(5)
+    }
+    if (!changed) throw new Error(`${label}: press ${i + 1}/${cmds.length} (${cmds[i]}) never changed output`)
+    prevBuf = changed.buf
+    compositorMs.push(Math.max(0, changed.at - t0))
+    dispatchMs.push(tDisp)
+    if (trackWebgl) {
+      const pAt = await hdmiPage.evaluate(() => window.__lastPaintAt)
+      if (pAt > 0) paintMs.push(Math.max(0, pAt - t0))
+    }
+  }
+
+  await cdp.send('Page.stopScreencast')
+  await cdp.detach()
+  return { compositor: summarize(compositorMs), paint: paintMs.length ? summarize(paintMs) : null, dispatch: summarize(dispatchMs) }
+}
+
+// ---- Main player E2E run ----
+const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-player-'))
+const eventId = randomUUID()
+const anim = { id: randomUUID() }
+const autoDeck = { id: randomUUID() }
+const twelve = { id: randomUUID() }
+
+const animSrc = path.join(root, 'fixtures/sample-anim.pptx')
+const twelveSrc = path.join(root, 'fixtures/sample-12.pptx')
+const autoSrc = path.join(userData, 'auto-advance.pptx')
+makeAutoAdvanceDeck(twelveSrc, autoSrc, 800)
+
+writeNativeDeck(userData, {
+  id: anim.id,
+  name: 'Sample Anim',
+  srcPptx: animSrc,
+  slides: [
+    { file: '001.png', notes: '', clicks: 3 },
+    { file: '002.png', notes: '', clicks: 1 },
+    { file: '003.png', notes: '', clicks: 0 },
+    { file: '004.png', notes: '', clicks: 0, hidden: true },
+    { file: '005.png', notes: '', clicks: 0 },
+    { file: '006.png', notes: '', clicks: 0 }
+  ]
+})
+const twelveSlides = Array.from({ length: 12 }, (_, i) => ({
+  file: `${String(i + 1).padStart(3, '0')}.png`,
+  notes: '',
+  clicks: 0
+}))
+writeNativeDeck(userData, {
+  id: autoDeck.id,
+  name: 'Auto Held',
+  srcPptx: autoSrc,
+  slides: twelveSlides
+})
+writeNativeDeck(userData, {
+  id: twelve.id,
+  name: 'Sample 12',
+  srcPptx: twelveSrc,
+  slides: twelveSlides
+})
 fs.writeFileSync(
   path.join(userData, 'events.json'),
-  JSON.stringify([{ id: anim.eventId, name: 'Player', deckIds: [anim.id] }])
+  JSON.stringify([{ id: eventId, name: 'Player', deckIds: [anim.id, autoDeck.id, twelve.id] }])
 )
 
 const app = await launchApp({
@@ -141,11 +281,13 @@ const app = await launchApp({
     PPT_SKIP_HOME: '1',
     BRIDGECAST_PPT_PLAYER: '1',
     BRIDGECAST_NATIVE_ROOT: root,
+    PPT_OMT_FAKE: '1',
     PPT_OUTPUT_DUMP: path.join(userData, 'dump')
   }
 })
 await installConsoleGuard(app)
 
+let playerBench = null
 try {
   const page = await app.firstWindow()
   await page.waitForSelector('header')
@@ -175,6 +317,10 @@ try {
 
   await dispatch({ type: 'selectDeck', deckId: anim.id })
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
+  await page.evaluate(() => window.api.setOmt({ enabled: true, name: 'Player', fps: 30 }))
+  await page.evaluate(() =>
+    window.api.patchAudio({ route: 'both', masterVolume: 100, muted: false })
+  )
 
   const ready = await until(async () => (await showStatus())?.decks?.[anim.id] === 'ready', 20_000)
   check(!!ready, 'ppt-player-host opens sample-anim deck to ready')
@@ -201,6 +347,17 @@ try {
   }, 15_000)
   check(!!slide1Mon, 'take shows the real rendered slide in the operator Program monitor')
   saveShot('output-1-slide1.png', slide1Out)
+
+  // 1b. Pictures have the size of the event canvas (1920x1080), not the 960x540 test output window.
+  const picSize = await app.evalInWindow(
+    HDMI,
+    `(() => { const c = document.querySelector('.stream-layer canvas'); return c ? { width: c.width, height: c.height } : null })()`
+  )
+  check(
+    picSize?.width === 1920 && picSize?.height === 1080,
+    'deck pictures match event canvas 1920x1080 (not the 960x540 test output window)',
+    JSON.stringify(picSize)
+  )
 
   // 2. Next through an animation changes the output picture (Slide 1 click 1: Appear).
   await dispatch({ type: 'next' })
@@ -248,6 +405,14 @@ try {
   }, 10_000)
   check(!!backOut, 'Back returns to the previous slide picture', `diff_vs_s1=${(backDiff * 100).toFixed(2)}%`)
 
+  // Confirm next deck (`autoDeck`) opened in advance while `anim` stays on air.
+  const preloadedReady = await until(
+    async () => (await showStatus())?.decks?.[autoDeck.id] === 'ready',
+    15_000
+  )
+  check(!!preloadedReady, 'second deck opens in advance while first deck is on air')
+  const preloadedAt = Date.now()
+
   await dispatch({ type: 'goto', index: 4 })
   let slide5Diff = 0
   const slide5Out = await until(async () => {
@@ -261,6 +426,37 @@ try {
   check(!!slide5Out, 'Jump (goto) shows slide 5 video on the output', `diff=${(slide5Diff * 100).toFixed(2)}%`)
   saveShot('output-2-slide5.png', slide5Out)
 
+  // 4. Sound of the deck on air reaches the output (even with second deck open in advance),
+  // and at half level it is half as loud.
+  const readAudioPeak = async (waitMs = 700) => {
+    const b0 = (await app.getOmtDebug())?.frames?.audioBlocks ?? 0
+    await sleep(waitMs)
+    const f = (await app.getOmtDebug())?.frames
+    return { blocks: (f?.audioBlocks ?? 0) - b0, peak: f?.audioPeak ?? 0 }
+  }
+  const fullAudio = await readAudioPeak(800)
+  check(
+    fullAudio.blocks > 0 && fullAudio.peak > 0.02,
+    'sound of the deck on air reaches the output while second deck is open in advance',
+    `blocks=${fullAudio.blocks}, peak=${fullAudio.peak.toFixed(4)}`
+  )
+  await page.evaluate(
+    ([e, d]) => window.api.setDeckAudio(e, d, { volume: 50, muted: false }),
+    [eventId, anim.id]
+  )
+  await sleep(300)
+  const halfAudio = await readAudioPeak(800)
+  const ratio = fullAudio.peak > 0 ? halfAudio.peak / fullAudio.peak : 0
+  check(
+    halfAudio.blocks > 0 && ratio >= 0.35 && ratio <= 0.65,
+    'at half deck volume the sound reaching the output is half as loud',
+    `half=${halfAudio.peak.toFixed(4)}, full=${fullAudio.peak.toFixed(4)}, ratio=${ratio.toFixed(3)}`
+  )
+  await page.evaluate(
+    ([e, d]) => window.api.setDeckAudio(e, d, { volume: 100, muted: false }),
+    [eventId, anim.id]
+  )
+
   await dispatch({ type: 'goto', index: 5 })
   let slide6Diff = 0
   const lastSlideOut = await until(async () => {
@@ -273,7 +469,7 @@ try {
   }, 10_000)
   check(!!lastSlideOut, 'Jump (goto) shows slide 6 on the output', `diff=${(slide6Diff * 100).toFixed(2)}%`)
 
-  // 4. Last slide holds on Next (never black, picture unchanged).
+  // 5. Last slide holds on Next (never black, picture unchanged).
   await dispatch({ type: 'next' })
   await sleep(600)
   const afterLastNext = await hdmiPng()
@@ -284,7 +480,7 @@ try {
     `diff=${(lastHoldDiff * 100).toFixed(3)}%`
   )
 
-  // 5. Freeze holds the picture while the live video deck keeps going underneath, then unfreeze shows live video.
+  // 6. Freeze holds the picture while the live video deck keeps going underneath, then unfreeze shows live video.
   await dispatch({ type: 'goto', index: 4 })
   await until(async () => {
     const png = await hdmiPng()
@@ -316,7 +512,7 @@ try {
     `diff=${(unfreezeDiff * 100).toFixed(3)}%`
   )
 
-  // 6. Black covers the output, and Black off brings the live slide back.
+  // 7. Black covers the output, and Black off brings the live slide back.
   await dispatch({ type: 'goto', index: 1 })
   const beforeBlack = await until(async () => {
     const png = await hdmiPng()
@@ -334,12 +530,176 @@ try {
     return isLiveSlide(png) && diffFraction(beforeBlack ?? slide2Out, png) < 0.02
   }, 10_000)
   check(!!backFromBlack, 'Black off restores the live slide on the output')
+
+  // 8. Second deck opened in advance (`autoDeck`, 800 ms auto-advance on slide 1) stayed at its
+  // start while waiting off air, then starts and advances to slide 2 only after the take.
+  const heldWaitMs = Math.max(0, 1600 - (Date.now() - preloadedAt))
+  if (heldWaitMs > 0) await sleep(heldWaitMs)
+  await dispatch({ type: 'selectDeck', deckId: autoDeck.id })
+  await sleep(120)
+  const autoAtTake = (await state()).shown
+  const autoSlide1Png = await hdmiPng()
+  check(
+    autoAtTake?.deckId === autoDeck.id && autoAtTake?.index === 0,
+    'second deck opened in advance is still on slide 1 right after take',
+    `index=${autoAtTake?.index}, waited=${Date.now() - preloadedAt}ms`
+  )
+  const autoAdvanced = await until(async () => {
+    const s = (await state()).shown
+    if (s?.deckId !== autoDeck.id || s?.index !== 1) return false
+    const png = await hdmiPng()
+    return isLiveSlide(png) && autoSlide1Png && diffFraction(autoSlide1Png, png) > 0.002
+  }, 5000)
+  check(!!autoAdvanced, 'second deck auto-advances to slide 2 after take starts its clock')
+
+  // 9. Helper killed on air: output never turns black and native playback returns.
+  await dispatch({ type: 'selectDeck', deckId: anim.id })
+  await until(async () => (await state()).shown?.deckId === anim.id && (await showStatus())?.decks?.[anim.id] === 'ready', 15_000)
+  await dispatch({ type: 'goto', index: 1 })
+  await until(async () => isLiveSlide(await hdmiPng()) && (await state()).shown?.index === 1, 10_000)
+  await sleep(250)
+
+  const stopCast = await app.castWindow(HDMI)
+  const appPid = app.raw.child.pid
+  const helperPids = () =>
+    execFileSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `@(Get-CimInstance Win32_Process -Filter "Name='ppt-player-host.exe' AND ParentProcessId=${appPid}" | Select-Object -ExpandProperty ProcessId) -join ','`
+      ],
+      { encoding: 'utf8' }
+    ).trim()
+  const killed = execFileSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `Get-CimInstance Win32_Process -Filter "Name='ppt-player-host.exe' AND ParentProcessId=${appPid}" | ` +
+        `ForEach-Object { Stop-Process -Id $_.ProcessId -Force; $_.ProcessId }`
+    ],
+    { encoding: 'utf8' }
+  ).trim()
+  check(killed !== '', 'killed this run ppt-player-host helper on air', `pid=${killed}`)
+
+  const recovered = await until(async () => {
+    const pids = helperPids()
+    if (!pids || pids === killed) return false
+    const st = await state()
+    const ss = await showStatus()
+    if (st.shown?.playback !== 'native' || ss?.decks?.[anim.id] !== 'ready') return false
+    return isLiveSlide(await hdmiPng())
+  }, 20_000, 200)
+  const crashFrames = await stopCast()
+  const anyBlack = crashFrames.some((f) => solidFraction(f, BLACK) > 0.95)
+  check(
+    !anyBlack,
+    'killing helper on air never shows a black frame on HDMI output',
+    `frames=${crashFrames.length}`
+  )
+  check(!!recovered, 'native playback recovers automatically after helper kill')
+
+  // Confirm navigation works again after recovery.
+  const afterRecoverPng = await hdmiPng()
+  await dispatch({ type: 'next' })
+  const movedAfterRecover = await until(async () => {
+    const png = await hdmiPng()
+    return isLiveSlide(png) && afterRecoverPng && diffFraction(afterRecoverPng, png) > 0.001
+  }, 10_000)
+  check(!!movedAfterRecover, 'Next works again after helper recovery')
+
+  // 10. Press latency benchmark: 22 presses on `sample-12.pptx` at 1920x1080.
+  await dispatch({ type: 'selectDeck', deckId: twelve.id })
+  await until(async () => {
+    const st = await state()
+    const ss = await showStatus()
+    return (
+      st.shown?.deckId === twelve.id &&
+      st.shown?.playback === 'native' &&
+      ss?.decks?.[twelve.id] === 'ready' &&
+      isLiveSlide(await hdmiPng())
+    )
+  }, 20_000)
+  playerBench = await measurePresses(app, page, 'ppt-player', true)
+  console.log(
+    `PLAYER_PRESS_MS compositor: n=${playerBench.compositor.n} min=${playerBench.compositor.min.toFixed(1)} ` +
+      `med=${playerBench.compositor.med.toFixed(1)} p95=${playerBench.compositor.p95.toFixed(1)} max=${playerBench.compositor.max.toFixed(1)} | ` +
+      `paint: ${playerBench.paint ? `min=${playerBench.paint.min.toFixed(1)} med=${playerBench.paint.med.toFixed(1)} p95=${playerBench.paint.p95.toFixed(1)} max=${playerBench.paint.max.toFixed(1)}` : 'n/a'} | ` +
+      `dispatch_med=${playerBench.dispatch.med.toFixed(1)}`
+  )
+  check(
+    playerBench.compositor.n >= 20,
+    `measured ${playerBench.compositor.n} presses on ppt-player`,
+    `compositor med=${playerBench.compositor.med.toFixed(1)}ms max=${playerBench.compositor.max.toFixed(1)}ms`
+  )
 } catch (e) {
   console.log('FAIL - exception:', e?.stack ?? e)
   failed++
 } finally {
   await app.close().catch(() => undefined)
   fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+}
+
+// ---- Same-run FakeEngine comparison (22 presses on the same 12-slide deck) ----
+const fakeData = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-fake-lat-'))
+const fakeEventId = randomUUID()
+const fakeDeckId = randomUUID()
+writeNativeDeck(fakeData, {
+  id: fakeDeckId,
+  name: 'Fake 12',
+  srcPptx: twelveSrc,
+  slides: twelveSlides,
+  distinctFallbacks: true
+})
+fs.writeFileSync(
+  path.join(fakeData, 'events.json'),
+  JSON.stringify([{ id: fakeEventId, name: 'Fake', deckIds: [fakeDeckId] }])
+)
+const fakeApp = await launchApp({
+  backend: 'tauri',
+  env: {
+    PPT_SHARE_USER_DATA: fakeData,
+    PPT_SKIP_TOUR: '1',
+    PPT_SKIP_HOME: '1',
+    PPT_ENGINE_FAKE: '1',
+    PPT_OUTPUT_DUMP: path.join(fakeData, 'dump')
+  }
+})
+await installConsoleGuard(fakeApp)
+try {
+  const fPage = await fakeApp.firstWindow()
+  await fPage.waitForSelector('header')
+  const { primaryDisplay: p } = await fakeApp.getDisplays()
+  const b = p.bounds
+  await fakeApp.setFakeDisplays([
+    { id: p.id, label: 'Display 1', width: b.width, height: b.height, primary: true, bounds: b },
+    {
+      id: OUTPUT_ID,
+      label: 'E2E OUTPUT',
+      width: 1920,
+      height: 1080,
+      primary: false,
+      bounds: { x: b.x + b.width - 960, y: b.y + b.height - 540, width: 960, height: 540 }
+    }
+  ])
+  await fPage.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), fakeDeckId)
+  await fPage.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
+  await until(async () => !!(await fakeApp.captureWindowPng(HDMI)), 10_000)
+  await sleep(400)
+
+  const fakeBench = await measurePresses(fakeApp, fPage, 'fake-engine', false)
+  console.log(
+    `FAKE_ENGINE_PRESS_MS compositor: n=${fakeBench.compositor.n} min=${fakeBench.compositor.min.toFixed(1)} ` +
+      `med=${fakeBench.compositor.med.toFixed(1)} p95=${fakeBench.compositor.p95.toFixed(1)} max=${fakeBench.compositor.max.toFixed(1)} | ` +
+      `dispatch_med=${fakeBench.dispatch.med.toFixed(1)}`
+  )
+} catch (e) {
+  console.log('FAIL - fake-engine latency comparison:', e?.stack ?? e)
+  failed++
+} finally {
+  await fakeApp.close().catch(() => undefined)
+  fs.rmSync(fakeData, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }
 
 process.exit(failed ? 1 : 0)

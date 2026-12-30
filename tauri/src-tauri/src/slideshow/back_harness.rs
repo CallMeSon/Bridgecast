@@ -200,6 +200,7 @@ fn back_on_a_real_deck() {
             }),
             on_start_failure: Box::new(move |m| failed.line(&format!("helper failed: {m}"))),
             on_audio: Box::new(|_| {}),
+            on_deck_pipe: Box::new(|_, _| {}),
             on_pictures: Box::new(|_, _| Ok(())),
             on_picture: Box::new(|_| {}),
             on_session_end: Box::new(|_| {}),

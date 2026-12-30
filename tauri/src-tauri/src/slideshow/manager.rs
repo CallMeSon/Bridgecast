@@ -805,6 +805,8 @@ impl Core {
         let cur = (pos.0, pos.1.min(clicks(pos.0)).max(0));
         let to = (s_index, s_step);
         if cur == to {
+            let s = session.clone();
+            self.call(move || s.start())?;
             self.set_settling(deck_id, eid, false);
             return Ok(());
         }
@@ -1686,5 +1688,101 @@ pub(super) mod tests {
         assert!(!r.handle.ready("a"));
         r.handle.resume("a");
         wait("ready again", || r.handle.ready("a"));
+    }
+
+    #[test]
+    fn start_is_called_only_when_a_deck_goes_on_air_and_once_per_session() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct TrackedSession {
+            deck_id: String,
+            started: AtomicBool,
+            starts: Arc<Mutex<Vec<String>>>,
+        }
+        impl EngineSession for TrackedSession {
+            fn deck_id(&self) -> &str {
+                &self.deck_id
+            }
+            fn window_id(&self) -> Option<&str> {
+                None
+            }
+            fn start(&self) -> Result<(), String> {
+                if !self.started.swap(true, Ordering::SeqCst) {
+                    self.starts.lock().unwrap().push(self.deck_id.clone());
+                }
+                Ok(())
+            }
+            fn next(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn prev(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn goto(&self, _index: i64) -> Result<(), String> {
+                Ok(())
+            }
+            fn close(&self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        struct TrackedEngine {
+            starts: Arc<Mutex<Vec<String>>>,
+        }
+        impl SlideShowEngine for TrackedEngine {
+            fn open(
+                &self,
+                deck_id: &str,
+                _file: &str,
+                _canvas: Size,
+            ) -> Result<Arc<dyn EngineSession>, String> {
+                Ok(Arc::new(TrackedSession {
+                    deck_id: deck_id.to_string(),
+                    started: AtomicBool::new(false),
+                    starts: Arc::clone(&self.starts),
+                }))
+            }
+            fn subscribe(&self, _sink: Box<dyn Fn(EngineEvent) + Send + Sync>) {}
+            fn ping(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn edit(&self, _file: &str) -> Result<(), String> {
+                Err("unsupported".into())
+            }
+            fn shutdown(&self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+
+        let starts = Arc::new(Mutex::new(Vec::new()));
+        let decks = vec![deck("a", "native", &[0]), deck("b", "native", &[0])];
+        let app = Arc::new(TestApp::new(decks));
+        let engine = Arc::new(TrackedEngine {
+            starts: Arc::clone(&starts),
+        });
+        let handle = SlideShowHandle::new(engine, app.clone(), true, timing());
+        let _ = app.handle.set(handle.clone());
+
+        app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        wait("both decks ready", || handle.ready("a") && handle.ready("b"));
+        wait("a started", || starts.lock().unwrap().contains(&"a".to_string()));
+        std::thread::sleep(Duration::from_millis(80));
+        assert_eq!(
+            *starts.lock().unwrap(),
+            vec!["a".to_string()],
+            "preloaded deck b must stay held while a is on air"
+        );
+
+        app.go(json!({ "type": "selectDeck", "deckId": "b" }));
+        wait("b started on take", || {
+            starts.lock().unwrap().contains(&"b".to_string())
+        });
+        handle.sync();
+        handle.sync();
+        std::thread::sleep(Duration::from_millis(80));
+        assert_eq!(
+            *starts.lock().unwrap(),
+            vec!["a".to_string(), "b".to_string()],
+            "start must be sent once per session"
+        );
     }
 }

@@ -3,6 +3,7 @@
 //! sends over a named pipe, cut into 10 ms blocks and handed to every output window.
 
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
@@ -257,6 +258,11 @@ impl PcmPipe {
             .spawn(move || read_pipe(&path, mine, &gen_id, &*on_block, retry))
             .ok();
     }
+
+    #[cfg(test)]
+    fn active_path(&self) -> Option<String> {
+        self.state.lock().ok().and_then(|s| s.path.clone())
+    }
 }
 
 impl Drop for PcmPipe {
@@ -319,11 +325,26 @@ pub struct SlideSound {
 
 struct SoundState {
     route: AudioReport,
+    /// Per-deck pipes for `ppt-player-host` (empty for PowerPoint's single shared pipe).
+    deck_pipes: HashMap<String, String>,
     last_sound: Option<String>,
     note: Option<String>,
     last: Option<(Value, Value)>,
     /// The helper's pipe for the web deck on air (web-bridge), `None` otherwise.
     web_pipe: Option<String>,
+}
+
+impl SoundState {
+    fn native_pipe(&self, program: Option<&Value>) -> Option<&str> {
+        if self.route.mode != "pipe" {
+            return None;
+        }
+        if !self.deck_pipes.is_empty() {
+            let shown_id = program.and_then(|p| p["shown"]["deckId"].as_str())?;
+            return self.deck_pipes.get(shown_id).map(String::as_str);
+        }
+        self.route.pipe.as_deref()
+    }
 }
 
 impl SlideSound {
@@ -361,6 +382,7 @@ impl SlideSound {
             pipe,
             state: Mutex::new(SoundState {
                 route: AudioReport::none(),
+                deck_pipes: HashMap::new(),
                 last_sound: None,
                 note: None,
                 last: None,
@@ -394,6 +416,9 @@ impl SlideSound {
                 return;
             };
             let changed = report.mode != st.route.mode;
+            if report.mode == "none" {
+                st.deck_pipes.clear();
+            }
             st.route = report.clone();
             st.last_sound = None;
             (changed, st.last.clone())
@@ -408,6 +433,28 @@ impl SlideSound {
                 self.set_note(None);
             }
         }
+    }
+
+    /// Registers or removes one player deck's audio pipe. Opening the next deck in advance does
+    /// not disturb the deck currently on air; closing a deck removes its pipe.
+    pub fn set_deck_pipe(&self, deck_id: &str, path: Option<String>) {
+        let last = {
+            let Ok(mut st) = self.state.lock() else {
+                return;
+            };
+            match path {
+                Some(p) => {
+                    st.deck_pipes.insert(deck_id.to_string(), p);
+                }
+                None => {
+                    if st.deck_pipes.remove(deck_id).is_none() {
+                        return;
+                    }
+                }
+            }
+            st.last.clone()
+        };
+        self.apply_route(last.as_ref().map(|(p, _)| p));
     }
 
     /// The pipe of the web deck that just went on air (`None` when none is). One reader at a time:
@@ -438,7 +485,7 @@ impl SlideSound {
             let degraded = st.route.mode == "fallback"
                 || st.route.mode == "device"
                 || st.route.note.is_some()
-                || (st.route.mode == "pipe" && st.route.pipe.is_none());
+                || (st.route.mode == "pipe" && st.route.pipe.is_none() && st.deck_pipes.is_empty());
             let note = if live && degraded {
                 Some(
                     st.route
@@ -467,27 +514,27 @@ impl SlideSound {
         }
     }
 
-    /// Reads the pipe of the deck on air: PowerPoint's (native slide) or the web-bridge helper's
-    /// (web page). Black and the KV only stop the forwarding, so the reading resumes without a
-    /// reconnect.
+    /// Reads the pipe of the deck on air: PowerPoint's single pipe, the player deck's own pipe,
+    /// or the web-bridge helper's pipe (web page). Black and the KV only stop the forwarding, so
+    /// the reading resumes without a reconnect.
     fn apply_route(&self, program: Option<&Value>) {
-        let (route, web_pipe) = self
+        let (native_path, web_pipe) = self
             .state
             .lock()
-            .map(|s| (s.route.clone(), s.web_pipe.clone()))
-            .unwrap_or_else(|_| (AudioReport::none(), None));
-        let native_path = if route.mode == "pipe" {
-            route.pipe.as_deref()
-        } else {
-            None
-        };
+            .map(|s| {
+                (
+                    s.native_pipe(program).map(ToString::to_string),
+                    s.web_pipe.clone(),
+                )
+            })
+            .unwrap_or((None, None));
         let web_on_air = program.is_some_and(|p| !p["shown"]["web"].is_null());
         self.pipe.open(if web_on_air {
             web_pipe.as_deref()
         } else {
-            native_path
+            native_path.as_deref()
         });
-        let native_want = program.is_some_and(sound_wanted) && route.mode == "pipe";
+        let native_want = program.is_some_and(sound_wanted) && native_path.is_some();
         let web_want = program.is_some_and(web_sound_wanted) && web_pipe.is_some();
         self.fanout.set_wanted(native_want || web_want);
     }
@@ -713,5 +760,59 @@ mod tests {
             *notes.lock().unwrap(),
             vec![Some(DEFAULT_DEVICE_SOUND.to_string()), None]
         );
+    }
+
+    #[test]
+    fn two_decks_open_sound_follows_the_deck_on_air_and_close_removes_its_pipe() {
+        let notes = Arc::new(Mutex::new(Vec::new()));
+        let n2 = Arc::clone(&notes);
+        let sound = SlideSound::new(
+            Arc::new(|_| Ok(())),
+            Box::new(move |n| n2.lock().unwrap().push(n)),
+            Box::new(|_| {}),
+        );
+        let audio = json!({ "masterVolume": 100, "muted": false });
+        let shown = |deck_id: &str| {
+            json!({
+                "shown": {
+                    "deckId": deck_id,
+                    "playback": "native",
+                    "audio": { "volume": 100.0, "muted": false }
+                },
+                "black": false, "kv": false
+            })
+        };
+
+        sound.set_deck_pipe("d1", Some(r"\\.\pipe\deck-1".into()));
+        sound.engine_audio(AudioReport {
+            mode: "pipe".into(),
+            pipe: None,
+            note: None,
+        });
+        sound.program(&shown("d1"), &audio);
+        assert_eq!(sound.pipe.active_path().as_deref(), Some(r"\\.\pipe\deck-1"));
+
+        // Second deck opens in advance while d1 stays on air: sound must not jump to d2.
+        sound.set_deck_pipe("d2", Some(r"\\.\pipe\deck-2".into()));
+        sound.engine_audio(AudioReport {
+            mode: "pipe".into(),
+            pipe: None,
+            note: None,
+        });
+        assert_eq!(sound.pipe.active_path().as_deref(), Some(r"\\.\pipe\deck-1"));
+        assert!(notes.lock().unwrap().is_empty(), "player pipe route shows no PowerPoint note");
+
+        // Taking d2 switches the active pipe to d2.
+        sound.program(&shown("d2"), &audio);
+        assert_eq!(sound.pipe.active_path().as_deref(), Some(r"\\.\pipe\deck-2"));
+
+        // Closing d1 removes its pipe while leaving d2 untouched.
+        sound.set_deck_pipe("d1", None);
+        assert_eq!(sound.pipe.active_path().as_deref(), Some(r"\\.\pipe\deck-2"));
+
+        // Closing d2 stops reading.
+        sound.set_deck_pipe("d2", None);
+        assert_eq!(sound.pipe.active_path(), None);
+        sound.dispose();
     }
 }
