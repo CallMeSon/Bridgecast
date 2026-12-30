@@ -82,7 +82,7 @@ jobs:
           for i in $(seq 15); do
             if ! node e2e/close-on-air.mjs --backend=tauri > round.log 2>&1; then
               failed=$((failed + 1))
-              echo "round $i: $(grep -m1 -E 'Error' round.log)"
+              echo "round $i: $(grep -m1 -E '^[A-Za-z]*Error|^locator|^page' round.log | cut -c1-1500)"
             fi
           done
           echo "CLOSE: $failed FAIL of 15"
@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4]
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
     steps:
@@ -133,3 +133,24 @@ jobs:
         env:
           PPT_ENGINE_FAKE: '1'
           DOCK_SEEDS: '0'
+
+  red:
+    name: starts electron without the fix
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git checkout 9aafa701 -- src/renderer/src/dock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-helpers.mjs && npx electron-vite build
+      - run: node e2e/measure-starts.mjs
+        env:
+          PPT_ENGINE_FAKE: '1'
+          DOCK_SEEDS: '0'
+          LOOPS: '1'
