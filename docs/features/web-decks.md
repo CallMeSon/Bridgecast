@@ -361,7 +361,7 @@
   - AC-034.7 (Windows) Given a restarted helper, then it reports ready again.
     [auto: web-bridge › "the supervisor restarted the helper"]
   - AC-034.8 (Windows) Given a helper that does not answer a ping within 3000 ms (the supervisor pings every 1000 ms), then the supervisor holds its pages, replaces it and reopens them at their last addresses.
-    [none]
+    [auto: web-snapshot › "a web helper that hangs during a snapshot is replaced"]
   - AC-034.9 (Windows) Given a helper that fails a fourth time, after three restarts (or one that cannot start at all), then main falls back to the Electron backend once, moves the open pages there, and reports "The web page helper keeps stopping. Web pages show their last snapshot until the app is restarted.".
     [none]
   - AC-034.10 (Windows) Given a helper window that cannot be captured, then the output shows the deck's last snapshot and the operator sees "The web page window cannot be captured. Showing the last snapshot." (never a screen fallback).
@@ -386,6 +386,9 @@
     [none]
   - AC-034.20 (Windows) Given a web page on air changes several times quickly and then stops, then every output of the Rust app ends on its last picture, as for PowerPoint (AC-023.13).
     [none]
+  - AC-034.21 (Windows) Given a page whose snapshot takes seconds (a large Canvas full of detail), when it leaves air, then the page on air goes on without HOLD and the helper is not replaced.
+    [auto: web-snapshot › "a page full of detail leaves air: the page on air never goes to HOLD"]
+    [auto: web-snapshot › "the web helper stays the same one"]
 - Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
@@ -394,7 +397,9 @@
   - tauri/src-tauri/src/slideshow/frames.rs
   - e2e/web-bridge.mjs › "helper killed while on air: HOLD"
   - e2e/web-bridge.mjs › "the supervisor restarted the helper"
+  - e2e/web-snapshot.mjs › "a web helper that hangs during a snapshot is replaced"
 - Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:
+  - 2026-12-28 (#232) a slow page snapshot no longer reads as a helper that hangs
   - 2026-11-17 WebView2 backend added (plan 2026-11-17-webview2-web-bridge.md)
