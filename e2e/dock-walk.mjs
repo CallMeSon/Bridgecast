@@ -165,6 +165,9 @@ export function broken(s) {
     if (host.w >= MIN.program + MIN.side * columns && program.rect.w < MIN.program - 1) {
       out.push(['program-min', `Program ${program.rect.w} wide in a ${host.w} dock`])
     }
+    if (program.rect.h < MIN.programHeight - 1) {
+      out.push(['program-min', `Program ${program.rect.h} high in a ${host.w}x${host.h} dock`])
+    }
     for (const g of cells) {
       if (g === program || !g.panels.length) continue
       const height = minHeightOf(g.panels)

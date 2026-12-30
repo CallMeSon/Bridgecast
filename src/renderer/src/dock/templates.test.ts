@@ -172,6 +172,10 @@ describe('minimum heights', () => {
     expect(minHeightOf(['strip'])).toBe(MIN.strip)
     expect(minHeightOf(['notes', 'strip'])).toBe(MIN.strip)
   })
+  it('the Program keeps its transport row on screen', () => {
+    expect(minHeightOf(['program'])).toBe(MIN.programHeight)
+  })
+
   it('other cells keep 120 px', () => {
     expect(minHeightOf(['notes', 'audio'])).toBe(120)
     expect(minHeightOf([])).toBe(120)

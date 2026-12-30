@@ -49,11 +49,18 @@ export const TEMPLATES: Record<TemplateId, { slots: readonly Slot[] }> = {
 
 /** Smallest sizes in px that keep each dock's content readable; resizing stops there. */
 /** `strip`: tab bar, one thumbnail wide enough for its number and chip, and the scrollbar. */
-export const MIN = { side: 240, program: 480, bottom: 120, strip: 140 } as const
+/** `programHeight`: the Program's header, status line and whole transport row stay on screen. */
+export const MIN = {
+  side: 240,
+  program: 480,
+  programHeight: 200,
+  bottom: 120,
+  strip: 140
+} as const
 
 /** A cell that holds the Slide strip keeps the strip's minimum, whichever tab is on top. */
 export const minHeightOf = (ids: readonly string[]): number =>
-  ids.includes('strip') ? MIN.strip : MIN.bottom
+  ids.includes('program') ? MIN.programHeight : ids.includes('strip') ? MIN.strip : MIN.bottom
 
 /** T4's side widths as a share of the dock (a stored three-equal-columns layout comes back so). */
 const T4_SIDE = 0.2
@@ -465,9 +472,9 @@ export function placesOf(layout: SerializedDockview): Record<string, Place> {
   return out
 }
 
-/** Default places: Decks on the left, the Slide strip under the Program, the rest on the right. */
 export const SIDE_WIDTH = 288
 
+/** Default places: Decks on the left, the Slide strip under the Program, the rest on the right. */
 export function defaultPlace(id: string): Place {
   if (id === 'strip') return { zone: 'timeline', timeline: 'under', height: 200 }
   return { zone: id === 'decks' ? 'left' : 'right', row: 0, rows: 1, width: SIDE_WIDTH, height: 0 }

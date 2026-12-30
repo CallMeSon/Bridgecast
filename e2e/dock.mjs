@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { dockWalk } from './dock-walk.mjs'
+import { MIN } from '../src/renderer/src/dock/templates.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -104,6 +105,101 @@ async function usable(name) {
       return !!el && el.getBoundingClientRect().width > 100 && tab.offsetParent === null
     })
   )
+}
+
+/** A video deck on air, so the Program shows the media bar too. */
+async function videoOnAir(event) {
+  const ev = await win.evaluate((name) => window.api.createEvent(name), event)
+  await win.evaluate((id) => window.api.selectEvent(id), ev.id)
+  const vdeck = path.join(root, 'fixtures/video-deck')
+  await win.evaluate(
+    ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
+    [ev.id, vdeck]
+  )
+  await sleep(2500)
+  const decks = await win.evaluate((id) => window.api.listDecks(id), ev.id)
+  const deckId = (decks.decks ?? decks)[0]?.id
+  await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckId)
+  await sleep(500)
+}
+
+/** The Program's cell, and whether its header, status line and transport are all on screen. */
+const programFit = () =>
+  win.evaluate(() => {
+    const api = window.__dock.api()
+    const { width, height } = api.getPanel('program').group.api
+    const stage = document.querySelector('.stage-col')
+    const box = stage.getBoundingClientRect()
+    const rows = ['.ptitle', '.pgm-meta', '[data-testid=transport]'].map((sel) => {
+      const r = stage.querySelector(sel)?.getBoundingClientRect()
+      return r ? [Math.round(r.top - box.top), Math.round(r.height)] : null
+    })
+    const inside = rows.every((r) => r && r[1] > 0 && r[0] + r[1] <= box.height + 1)
+    return {
+      width,
+      height,
+      strip: api.getPanel('strip')?.group.api.height,
+      box: Math.round(box.height),
+      content: stage.scrollHeight,
+      rows,
+      all: inside && stage.scrollHeight <= Math.ceil(box.height) + 1
+    }
+  })
+
+async function programMinimum() {
+  const d = dir()
+  await launch(d)
+  await videoOnAir('Program minimum')
+  // Every divider pushed against the Program, as far as it goes.
+  await win.evaluate(() => {
+    const api = window.__dock.api()
+    api.getPanel('strip').group.api.setSize({ height: 2000 })
+    api.getPanel('decks').group.api.setSize({ width: 2000 })
+    api.getPanel('up-next').group.api.setSize({ width: 2000 })
+  })
+  await sleep(800)
+  let fit = await programFit()
+  console.log(`PROGRAM_MIN ${JSON.stringify(fit)}`)
+  check(
+    'the Program at its smallest still shows its header, status line and transport',
+    fit.height <= MIN.programHeight + 1 && fit.width <= MIN.program + 1 && fit.all,
+    JSON.stringify(fit)
+  )
+  await resize(800, 640)
+  fit = await programFit()
+  check(
+    'the smallest window holds the Program and a bottom row',
+    fit.height >= MIN.programHeight && fit.strip >= MIN.strip && fit.all,
+    JSON.stringify(fit)
+  )
+  await resize(1440, 900)
+
+  // A layout saved before the minimum, with a lower Program.
+  await sleep(700)
+  const saved = await win.evaluate(() => localStorage.getItem('dock-working'))
+  await close()
+  const working = JSON.parse(saved)
+  const lower = (node) => {
+    if (node.type !== 'branch') return false
+    const at = node.data.findIndex((c) => c.type === 'leaf' && c.data.views.includes('program'))
+    if (at >= 0 && node.data[at + 1]) {
+      node.data[at + 1].size += node.data[at].size - 120
+      node.data[at].size = 120
+      return true
+    }
+    return node.data.some(lower)
+  }
+  const lowered = lower(working.layout.grid.root)
+  await seed(d, { 'dock-working': JSON.stringify(working) })
+  await launch(d)
+  fit = await programFit()
+  check(
+    'a layout saved with a lower Program loads and is only raised',
+    lowered && fit.height >= MIN.programHeight && fit.all,
+    JSON.stringify({ lowered, ...fit })
+  )
+  await usable('after a low Program')
+  await close()
 }
 
 async function scripted() {
@@ -314,18 +410,7 @@ async function scripted() {
     )
 
     // A deck on air and frozen: the menu must never touch any of it.
-    const ev = await win.evaluate(() => window.api.createEvent('View menu'))
-    await win.evaluate((id) => window.api.selectEvent(id), ev.id)
-    const vdeck = path.join(root, 'fixtures/video-deck')
-    await win.evaluate(
-      ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
-      [ev.id, vdeck]
-    )
-    await sleep(2500)
-    const decks = await win.evaluate((id) => window.api.listDecks(id), ev.id)
-    const deckId = (decks.decks ?? decks)[0]?.id
-    await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckId)
-    await sleep(500)
+    await videoOnAir('View menu')
     await win.evaluate(() => window.api.dispatch({ type: 'toggleFreeze' }))
     await sleep(300)
     const onAir = await session()
@@ -582,6 +667,9 @@ async function scripted() {
     }
     await close()
   }
+
+  // ---- The Program's own minimum.
+  await programMinimum()
 }
 
 try {
