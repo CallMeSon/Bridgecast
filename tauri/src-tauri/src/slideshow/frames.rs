@@ -246,13 +246,16 @@ impl FrameHub {
     /// A layer shows this deck from now on, or starts again: it gets the newest picture at once, or
     /// the first one when it comes.
     pub fn open(self: &Arc<Self>, deck_id: &str, label: &str, stream: &str) -> Result<(), String> {
-        let needs_pictures = self
+        let reopen_path = if self
             .decks()
             .get(deck_id)
-            .is_none_or(|d| d.capture.is_none());
-        if needs_pictures
-            && let Some(path) = self.picture_paths().get(deck_id).cloned()
+            .is_none_or(|d| d.capture.is_none())
         {
+            self.picture_paths().get(deck_id).cloned()
+        } else {
+            None
+        };
+        if let Some(path) = reopen_path {
             let _ = self.ensure_pictures(deck_id, &path);
         }
         if let Some(deck) = self.decks().get_mut(deck_id)

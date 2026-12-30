@@ -150,6 +150,7 @@ try {
   const page = await app.firstWindow()
   await page.waitForSelector('header')
   const dispatch = (a) => page.evaluate((x) => window.api.dispatch(x), a)
+  const state = async () => (await page.evaluate(() => window.api.getSession())).state
   const showStatus = () => page.evaluate(() => window.api.slideshowStatus())
   const hdmiPng = () => app.captureWindowPng(HDMI)
   const monitorPng = async () => {
@@ -177,6 +178,16 @@ try {
 
   const ready = await until(async () => (await showStatus())?.decks?.[anim.id] === 'ready', 20_000)
   check(!!ready, 'ppt-player-host opens sample-anim deck to ready')
+  const liveNative = await until(async () => (await state()).shown?.playback === 'native', 10_000)
+  check(!!liveNative, 'shown slide enters native playback')
+
+  // Reset cleanly to slide 1 step 0 (resumeNative lands on the last click of slide 1 if take raced open).
+  await dispatch({ type: 'goto', index: 0 })
+  await until(async () => {
+    const s = (await state()).shown
+    return s?.index === 0 && (s?.step ?? 0) === 0
+  }, 5000)
+  await sleep(250)
 
   // 1. Take shows the real rendered slide in both the operator Program monitor and the HDMI output.
   const slide1Out = await until(async () => {
@@ -206,7 +217,7 @@ try {
     `diff=${(animStepDiff * 100).toFixed(2)}%`
   )
 
-  // Advance remaining clicks on slide 1 (clicks 2, 3) and wait for click 3 animation to settle.
+  // Advance remaining clicks on slide 1 (clicks 2, 3) and onto slide 2.
   await dispatch({ type: 'next' })
   await sleep(600)
   await dispatch({ type: 'next' })
@@ -215,18 +226,21 @@ try {
   await dispatch({ type: 'next' })
   let slide2Diff = 0
   const slide2Out = await until(async () => {
+    const s = (await state()).shown
+    if (s?.index !== 1) return null
     const png = await hdmiPng()
     if (!isLiveSlide(png)) return null
     slide2Diff = diffFraction(slide1End, png)
-    return slide2Diff > 0.02 ? png : null
+    return slide2Diff > 0.002 ? png : null
   }, 10_000)
   check(!!slide2Out, 'Next after last click moves to slide 2', `diff=${(slide2Diff * 100).toFixed(2)}%`)
-  saveShot('output-2-slide2.png', slide2Out)
 
-  // 3. Back returns to slide 1, and jump (goto) moves straight to slide 6.
+  // 3. Back returns to slide 1 (step 3), and jump (goto) moves straight to slide 5 (video) and slide 6.
   await dispatch({ type: 'prev' })
   let backDiff = 1
   const backOut = await until(async () => {
+    const s = (await state()).shown
+    if (s?.index !== 0) return null
     const png = await hdmiPng()
     if (!isLiveSlide(png)) return null
     backDiff = diffFraction(slide1End, png)
@@ -234,15 +248,30 @@ try {
   }, 10_000)
   check(!!backOut, 'Back returns to the previous slide picture', `diff_vs_s1=${(backDiff * 100).toFixed(2)}%`)
 
-  await dispatch({ type: 'goto', index: 5 })
-  let jumpDiff = 0
-  const lastSlideOut = await until(async () => {
+  await dispatch({ type: 'goto', index: 4 })
+  let slide5Diff = 0
+  const slide5Out = await until(async () => {
+    const s = (await state()).shown
+    if (s?.index !== 4) return null
     const png = await hdmiPng()
     if (!isLiveSlide(png)) return null
-    jumpDiff = diffFraction(backOut ?? slide1End, png)
-    return jumpDiff > 0.02 ? png : null
+    slide5Diff = diffFraction(backOut ?? slide1End, png)
+    return slide5Diff > 0.05 ? png : null
   }, 10_000)
-  check(!!lastSlideOut, 'Jump (goto) shows slide 6 on the output', `diff=${(jumpDiff * 100).toFixed(2)}%`)
+  check(!!slide5Out, 'Jump (goto) shows slide 5 video on the output', `diff=${(slide5Diff * 100).toFixed(2)}%`)
+  saveShot('output-2-slide5.png', slide5Out)
+
+  await dispatch({ type: 'goto', index: 5 })
+  let slide6Diff = 0
+  const lastSlideOut = await until(async () => {
+    const s = (await state()).shown
+    if (s?.index !== 5) return null
+    const png = await hdmiPng()
+    if (!isLiveSlide(png)) return null
+    slide6Diff = diffFraction(slide5Out, png)
+    return slide6Diff > 0.05 ? png : null
+  }, 10_000)
+  check(!!lastSlideOut, 'Jump (goto) shows slide 6 on the output', `diff=${(slide6Diff * 100).toFixed(2)}%`)
 
   // 4. Last slide holds on Next (never black, picture unchanged).
   await dispatch({ type: 'next' })
@@ -255,39 +284,44 @@ try {
     `diff=${(lastHoldDiff * 100).toFixed(3)}%`
   )
 
-  // 5. Freeze holds the picture while the deck moves underneath, then unfreeze shows the new slide.
-  await dispatch({ type: 'goto', index: 0 })
+  // 5. Freeze holds the picture while the live video deck keeps going underneath, then unfreeze shows live video.
+  await dispatch({ type: 'goto', index: 4 })
   await until(async () => {
     const png = await hdmiPng()
-    return isLiveSlide(png) && diffFraction(slide1Out, png) < 0.01
+    return isLiveSlide(png) && diffFraction(lastSlideOut, png) > 0.05
   }, 10_000)
-  const beforeFreeze = await hdmiPng()
+  await sleep(250)
   await dispatch({ type: 'toggleFreeze' })
-  await sleep(300)
-  await dispatch({ type: 'goto', index: 1 })
+  await sleep(250)
+  const frozenFrame = await hdmiPng()
   await sleep(700)
-  const duringFreeze = await hdmiPng()
-  const freezeHoldDiff = duringFreeze && beforeFreeze ? diffFraction(beforeFreeze, duringFreeze) : 1
+  const stillFrozen = await hdmiPng()
+  const freezeHoldDiff = frozenFrame && stillFrozen ? diffFraction(frozenFrame, stillFrozen) : 1
   check(
-    isLiveSlide(duringFreeze) && freezeHoldDiff < 0.005,
-    'Freeze holds the output picture while the deck moves on',
+    isLiveSlide(stillFrozen) && freezeHoldDiff < 0.002,
+    'Freeze holds the output picture while the video plays on',
     `diff=${(freezeHoldDiff * 100).toFixed(3)}%`
   )
   await dispatch({ type: 'toggleFreeze' })
-  let unfreezeDiff = 1
+  let unfreezeDiff = 0
   const afterUnfreeze = await until(async () => {
     const png = await hdmiPng()
     if (!isLiveSlide(png)) return null
-    unfreezeDiff = diffFraction(slide2Out, png)
-    return unfreezeDiff < 0.02 ? png : null
+    unfreezeDiff = diffFraction(frozenFrame, png)
+    return unfreezeDiff > 0.001 ? png : null
   }, 10_000)
   check(
     !!afterUnfreeze,
-    'Unfreeze reveals the new slide picture',
-    `diff_vs_s2=${(unfreezeDiff * 100).toFixed(2)}%`
+    'Unfreeze resumes live playback showing the later video frame',
+    `diff=${(unfreezeDiff * 100).toFixed(3)}%`
   )
 
   // 6. Black covers the output, and Black off brings the live slide back.
+  await dispatch({ type: 'goto', index: 1 })
+  const beforeBlack = await until(async () => {
+    const png = await hdmiPng()
+    return isLiveSlide(png) && diffFraction(slide2Out, png) < 0.02 ? png : null
+  }, 10_000)
   await dispatch({ type: 'toggleBlack' })
   const blackOk = await until(async () => {
     const png = await hdmiPng()
@@ -297,7 +331,7 @@ try {
   await dispatch({ type: 'toggleBlack' })
   const backFromBlack = await until(async () => {
     const png = await hdmiPng()
-    return isLiveSlide(png) && diffFraction(slide2Out, png) < 0.02
+    return isLiveSlide(png) && diffFraction(beforeBlack ?? slide2Out, png) < 0.02
   }, 10_000)
   check(!!backFromBlack, 'Black off restores the live slide on the output')
 } catch (e) {

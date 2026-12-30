@@ -312,13 +312,24 @@ pub(crate) mod test_util {
             next_num
         }
 
-        /// Writes the exact backing bytes to a real file (for Windows `PictureMemory::open` tests).
+        /// Writes the exact backing bytes to a real file without truncating (safe on Windows even
+        /// if a previous read-only mapping is still unmapping).
         pub fn write_to_file(&self, path: &Path) {
+            use std::io::Write;
             let mut raw = Vec::with_capacity(self.buf.len() * 4);
             for w in self.buf.iter() {
                 raw.extend_from_slice(&w.load(Ordering::Acquire).to_le_bytes());
             }
-            std::fs::write(path, raw).unwrap();
+            let mut opts = std::fs::OpenOptions::new();
+            opts.create(true).write(true);
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                opts.share_mode(0x1 | 0x2 | 0x4);
+            }
+            let mut f = opts.open(path).unwrap();
+            f.write_all(&raw).unwrap();
+            f.flush().unwrap();
         }
     }
 }
