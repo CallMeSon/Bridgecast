@@ -885,7 +885,7 @@ export const DockArea = memo(function DockArea({
         handle.setSource(id)
       }
       // Why the layout reads as modified: what was saved and what is there now.
-      const why = () => ({
+      const why = (): object => ({
         saved: state.baseline,
         savedSize: state.baselineSize,
         now: liveSignature(api),
