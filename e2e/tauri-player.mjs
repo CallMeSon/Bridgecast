@@ -317,7 +317,6 @@ try {
 
   await dispatch({ type: 'selectDeck', deckId: anim.id })
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
-  await page.evaluate(() => window.api.setOmt({ enabled: true, name: 'Player', fps: 30 }))
   await page.evaluate(() =>
     window.api.patchAudio({ route: 'both', masterVolume: 100, muted: false })
   )
@@ -427,14 +426,22 @@ try {
   saveShot('output-2-slide5.png', slide5Out)
 
   // 4. Sound of the deck on air reaches the output (even with second deck open in advance),
-  // and at half level it is half as loud.
-  const readAudioPeak = async (waitMs = 700) => {
+  // and at half level it is half as loud. Enable OMT only for the sound check so software WebGL
+  // on a 4-core GPU-less runner does not contend with HDMI screenshots during video playback.
+  await dispatch({ type: 'goto', index: 1 })
+  await until(async () => (await state()).shown?.index === 1, 5000)
+  await page.evaluate(() => window.api.setOmt({ enabled: true, name: 'Player', fps: 10 }))
+  const readAudioPeak = async (waitMs = 600) => {
     const b0 = (await app.getOmtDebug())?.frames?.audioBlocks ?? 0
     await sleep(waitMs)
     const f = (await app.getOmtDebug())?.frames
     return { blocks: (f?.audioBlocks ?? 0) - b0, peak: f?.audioPeak ?? 0 }
   }
-  const fullAudio = await readAudioPeak(800)
+  await until(async () => ((await app.getOmtDebug())?.frames?.audioBlocks ?? 0) > 0, 10_000, 100)
+  // Enter slide 5 fresh (no HDMI screenshot in between) so the 5 s AAC clip is right at t=0.
+  await dispatch({ type: 'goto', index: 4 })
+  await sleep(400)
+  const fullAudio = await readAudioPeak(700)
   check(
     fullAudio.blocks > 0 && fullAudio.peak > 0.02,
     'sound of the deck on air reaches the output while second deck is open in advance',
@@ -445,7 +452,7 @@ try {
     [eventId, anim.id]
   )
   await sleep(300)
-  const halfAudio = await readAudioPeak(800)
+  const halfAudio = await readAudioPeak(700)
   const ratio = fullAudio.peak > 0 ? halfAudio.peak / fullAudio.peak : 0
   check(
     halfAudio.blocks > 0 && ratio >= 0.35 && ratio <= 0.65,
@@ -456,6 +463,8 @@ try {
     ([e, d]) => window.api.setDeckAudio(e, d, { volume: 100, muted: false }),
     [eventId, anim.id]
   )
+  await page.evaluate(() => window.api.setOmt({ enabled: false, name: 'Player', fps: 10 }))
+  await sleep(300)
 
   await dispatch({ type: 'goto', index: 5 })
   let slide6Diff = 0
