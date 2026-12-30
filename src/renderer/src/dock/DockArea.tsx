@@ -883,7 +883,15 @@ export const DockArea = memo(function DockArea({
         await handle.apply(presetLayout(id, ...size()))
         handle.setSource(id)
       }
-      ;(window as unknown as { __dock?: unknown }).__dock = { ...handle, preset }
+      // Why the layout reads as modified: what was saved and what is there now.
+      const why = () => ({
+        saved: state.baseline,
+        savedSize: state.baselineSize,
+        now: liveSignature(api),
+        nowSize: [api.width, api.height],
+        hostSize: size()
+      })
+      ;(window as unknown as { __dock?: unknown }).__dock = { ...handle, preset, why }
     }
   }
 

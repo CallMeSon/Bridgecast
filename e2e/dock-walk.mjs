@@ -569,10 +569,11 @@ async function starts(check) {
       }
       const ok = src.id === 'default' && !src.modified
       const trace = ok ? [] : await win.evaluate(() => window.__trace)
+      const why = ok ? '' : await win.evaluate(() => JSON.stringify(window.__dock.why()))
       check(
         `start ${i + 1} (window sized after ${delay} ms): Default stays unmodified with no action`,
         ok,
-        `${JSON.stringify(src)}\n${trace.map((e) => `  ${e.t} ${e.state}`).join('\n')}`
+        `${JSON.stringify(src)} ${why}\n${trace.map((e) => `  ${e.t} ${e.state}`).join('\n')}`
       )
       if (!ok && SHOTS) {
         await win.screenshot({ path: path.join(SHOTS, `start-modified-${i + 1}.png`) })
