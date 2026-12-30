@@ -236,7 +236,8 @@ async function land() {
       })
       if (performance.now() - from < 500) requestAnimationFrame(step)
     }
-    requestAnimationFrame(step)
+    // The first one now, before the drop.
+    step()
   })
   await win.mouse.up()
   await sleep(900)
