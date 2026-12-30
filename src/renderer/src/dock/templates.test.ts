@@ -343,6 +343,21 @@ describe('what dockview leaves to repair', () => {
     expect(timelineStrays(both)).toEqual([{ panel: 'strip', into: 'notes' }])
   })
 
+  it('never keeps a row above the Program', () => {
+    const rows = (...data: Node[]): SerializedDockview =>
+      grid('VERTICAL', branch(1440, ...data))
+    const row = branch(400, leaf('decks', 288), leaf('program', 1152))
+    expect(timelineStrays(rows(leaf('audio', 200), row, leaf('strip', 200)))).toEqual([
+      { panel: 'audio', into: 'strip' }
+    ])
+    expect(timelineStrays(rows(leaf('audio', 200), row))).toEqual([
+      { panel: 'audio', into: 'decks' }
+    ])
+    expect(timelineStrays(rows(leaf('audio', 200), leaf('program', 600)))).toEqual([
+      { panel: 'audio', into: undefined }
+    ])
+  })
+
   it('joins a second column on a side to the one next to the Program', () => {
     expect(columnStrays(templates.T3)).toEqual([])
     const two = across(leaf('audio', 240), leaf('decks', 240), stage(720), leaf('notes', 240))

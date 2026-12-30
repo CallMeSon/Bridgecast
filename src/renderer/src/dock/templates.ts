@@ -381,18 +381,21 @@ export function sideColumns(
 }
 
 /**
- * A second bottom row, which only a returning pop-out can make (its hidden home is no row while it
- * is out): its panels, and the row they join as tabs.
+ * A second bottom row, or a row above the Program, which only a returning pop-out can make (its
+ * hidden home is no row while it is out): its panels, and the cell they join as tabs, the bottom
+ * row or else a side cell. No `into`: there is neither, and they go under the Program.
  */
-export function timelineStrays(layout: SerializedDockview): { panel: string; into: string }[] {
+export function timelineStrays(layout: SerializedDockview): { panel: string; into?: string }[] {
   const rects = slotRects(layout)
   const stage = stageOf(rects)
   if (!stage) return []
   const rows = rects.filter((r) => zoneOf(r, stage) === 'timeline' && r.views.length)
-  const into = rows.find((r) => isFull(r, stage)) ?? rows[0]
+  const under = rows.filter((r) => r.y > stage.y)
+  const keep = under.find((r) => isFull(r, stage)) ?? under[0]
+  const into = keep ?? rects.find((r) => r !== stage && !rows.includes(r) && r.views.length)
   return rows
-    .filter((r) => r !== into)
-    .flatMap((r) => r.views.map((panel) => ({ panel, into: into.groupId })))
+    .filter((r) => r !== keep)
+    .flatMap((r) => r.views.map((panel) => ({ panel, into: into?.groupId })))
 }
 
 /**

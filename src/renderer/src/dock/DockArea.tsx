@@ -179,9 +179,11 @@ function keepRules(api: DockviewApi, rules: Rules): void {
   if (rules.running) return
   rules.running = true
   try {
-    const move = ({ panel, into }: { panel: string; into: string }): void => {
-      const group = groupOf(api, into)
-      if (group) api.getPanel(panel)?.api.moveTo({ group })
+    const move = ({ panel, into }: { panel: string; into?: string }): void => {
+      const group = into ? groupOf(api, into) : undefined
+      if (group) return void api.getPanel(panel)?.api.moveTo({ group })
+      const program = api.getPanel('program')?.group
+      api.getPanel(panel)?.api.moveTo({ group: program, position: 'bottom' })
     }
     timelineStrays(api.toJSON()).forEach(move)
     for (const stray of columnStrays(api.toJSON())) {
