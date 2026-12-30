@@ -1282,7 +1282,8 @@ mod host_helper_tests {
     }
 
     #[test]
-    fn appear_disappear_and_step_end_proof() {
+    fn appear_disappear_and_step_end_show_at_once() {
+        // 1. Appear (`p:set dur="1"`, duration_ms = 0) on sample-anim.pptx slide 1 press 1.
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sample-anim.pptx");
         let mut player = Player::open(&fixture).expect("open sample-anim.pptx");
         let before = player.render_frame(0.0, 320, 180).to_straight_rgba();
@@ -1292,19 +1293,17 @@ mod host_helper_tests {
         let at_0 = player.render_frame(0.0, 320, 180).to_straight_rgba();
         let at_02 = player.render_frame(0.02, 320, 180).to_straight_rgba();
         eprintln!(
-            "APPEAR_PROOF os={} busy_secs={busy} is_moving_0={moving0} at_0_eq_before={} at_02_eq_before={} at_0_eq_02={}",
+            "APPEAR_FIXED os={} busy_secs={busy} is_moving_0={moving0} at_0_eq_before={} at_0_eq_02={}",
             std::env::consts::OS,
             at_0 == before,
-            at_02 == before,
             at_0 == at_02
         );
-        // Pre-fix proof: deckcraft-anim treats t <= 0.0 as NotStarted while busy_secs() is 0.0.
         assert_eq!(busy, 0.0);
         assert!(!moving0);
-        assert_eq!(at_0, before);
-        assert_ne!(at_02, before);
+        assert_ne!(at_0, before, "Appear must be visible at t=0");
+        assert_eq!(at_0, at_02, "Appear at t=0 must match t=0.02");
 
-        // Disappear (Exit with duration_ms = 0).
+        // 2. Disappear (Exit with duration_ms = 0) hides the shape at t=0.
         let mut pres = Presentation::default();
         {
             let s0 = Arc::make_mut(&mut pres.slides[0]);
@@ -1328,14 +1327,41 @@ mod host_helper_tests {
         let mut p_exit = Player::from_bytes(&deckcraft_pptx::export(&pres).expect("export")).expect("open");
         let e_before = p_exit.render_frame(0.0, 320, 180).to_straight_rgba();
         assert!(matches!(p_exit.next(), StepOutcome::PlayStep(_)));
-        let e_busy = p_exit.busy_secs();
+        assert_eq!(p_exit.busy_secs(), 0.0);
+        assert!(!p_exit.is_moving(0.0));
         let e_at_0 = p_exit.render_frame(0.0, 320, 180).to_straight_rgba();
         let e_at_02 = p_exit.render_frame(0.02, 320, 180).to_straight_rgba();
-        eprintln!(
-            "DISAPPEAR_PROOF os={} busy_secs={e_busy} at_0_eq_before={} at_02_eq_before={}",
-            std::env::consts::OS,
-            e_at_0 == e_before,
-            e_at_02 == e_before
-        );
+        assert_ne!(e_at_0, e_before, "Disappear must hide shape at t=0");
+        assert_eq!(e_at_0, e_at_02, "Disappear at t=0 must match t=0.02");
+
+        // 3. A finite step ending at exact `t == busy_secs()` draws its final settled state.
+        let mut pres_fin = Presentation::default();
+        {
+            let s0 = Arc::make_mut(&mut pres_fin.slides[0]);
+            s0.shapes.push(Shape {
+                id: ShapeId(11),
+                name: "FadeBox".into(),
+                xfrm: Some(Xfrm::new(40.0, 40.0, 120.0, 80.0)),
+                fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(40, 90, 220)))),
+                ..Default::default()
+            });
+            s0.animations.push(Animation {
+                shape: ShapeId(11),
+                class: AnimClass::Entrance,
+                effect: "fade".into(),
+                start: AnimStart::OnClick,
+                duration_ms: 200,
+                ..Default::default()
+            });
+        }
+        pres_fin.fix_next_id();
+        let mut p_fin = Player::from_bytes(&deckcraft_pptx::export(&pres_fin).expect("export")).expect("open");
+        assert!(matches!(p_fin.next(), StepOutcome::PlayStep(_)));
+        let fin_busy = p_fin.busy_secs();
+        assert_eq!(fin_busy, 0.2);
+        assert!(!p_fin.is_moving(fin_busy));
+        let at_end = p_fin.render_frame(fin_busy, 320, 180).to_straight_rgba();
+        let settled = p_fin.render_frame(fin_busy + 1.0, 320, 180).to_straight_rgba();
+        assert_eq!(at_end, settled, "frame at exact t == busy_secs() must match final settled state");
     }
 }

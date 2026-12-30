@@ -373,7 +373,9 @@ pub(crate) fn shape_states<'a>(
     scale: f64,
     step_t: f64,
 ) -> impl Fn(ShapeId) -> ShapeState + 'a {
-    let t_anim = if show.playing { step_t } else { 0.0 };
+    // `deckcraft-anim` treats `t <= 0.0` as `NotStarted`, which leaves zero-duration Appear and
+    // Disappear effects unapplied at `step_t == 0.0` even once the step is playing.
+    let t_anim = if show.playing { step_t.max(f64::MIN_POSITIVE) } else { 0.0 };
     let (step, plays, stamps) = (show.step, show.trigger_plays(), show.trigger_stamps());
     move |id| {
         let base = timeline.state_ordered(id, None, step, t_anim, &plays, &stamps);
