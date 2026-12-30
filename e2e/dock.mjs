@@ -40,6 +40,7 @@ async function launch(userData) {
       PPT_OMT_FAKE: '1',
       PPT_NDI_FAKE: '1',
       PPT_SKIP_HOME: '1',
+      PPT_SKIP_TOUR: '1',
       ELECTRON_RENDERER_URL: ''
     }
   })
@@ -116,23 +117,19 @@ async function usable(name) {
 
 /** A video file on air (a media deck), so the Program shows the video player too. */
 async function videoOnAir(event) {
-  const ev = await win.evaluate((name) => window.api.createEvent(name), event)
-  await win.evaluate((id) => window.api.selectEvent(id), ev.id)
-  const video = path.join(root, 'fixtures/video-deck/page-1.mp4')
-  await win.evaluate(
-    ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
-    [ev.id, video]
-  )
-  // The import is queued: the reload below must not cut it off.
-  const decks = () => win.evaluate((id) => window.api.listDecks(id).then((d) => d.length), ev.id)
-  for (let i = 0; i < 120 && !(await decks()); i++) await sleep(500)
-  // The console reads an event made behind its back only when it starts.
-  await win.reload()
-  await win.waitForFunction(() => window.__dock?.api()?.panels.length > 0, null, {
-    timeout: 30000
-  })
-  // Taken from its row, as an operator does.
-  await win.locator('[data-testid=decks] .deck[data-deck-id]:not(.busy)').first().click()
+  await win.click('.newbtn')
+  await win.fill('[data-testid=new-event-name]', event)
+  await win.press('[data-testid=new-event-name]', 'Enter')
+  await win.locator('[role=tab][aria-selected=true]', { hasText: event }).waitFor()
+  // The tab is selected before the app has answered: wait until the session names the event.
+  const eventId = () => win.evaluate(async () => (await window.api.getSession()).eventId)
+  for (let i = 0; i < 100 && !(await eventId()); i++) await sleep(100)
+  await win.setInputFiles('[data-testid=file-input]', [
+    path.join(root, 'fixtures/video-deck/page-1.mp4')
+  ])
+  const deck = win.locator('.deck:not(.busy):not(.err)').first()
+  await deck.waitFor({ timeout: 60_000 })
+  await deck.click()
   await sleep(500)
 }
 
