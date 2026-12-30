@@ -85,6 +85,8 @@ mod platform {
         cv: Condvar,
         connected: AtomicBool,
         conn_gen: AtomicU64,
+        pushed: AtomicU64,
+        dropped: AtomicU64,
         stop: AtomicBool,
     }
 
@@ -116,6 +118,8 @@ mod platform {
                 cv: Condvar::new(),
                 connected: AtomicBool::new(false),
                 conn_gen: AtomicU64::new(0),
+                pushed: AtomicU64::new(0),
+                dropped: AtomicU64::new(0),
                 stop: AtomicBool::new(false),
             });
             let worker_shared = Arc::clone(&shared);
@@ -146,8 +150,10 @@ mod platform {
             let mut q = self.shared.queue.lock().unwrap_or_else(|e| e.into_inner());
             while q.len() >= MAX_QUEUED_CHUNKS {
                 q.pop_front();
+                self.shared.dropped.fetch_add(1, Ordering::Relaxed);
             }
             q.push_back(bytes);
+            self.shared.pushed.fetch_add(1, Ordering::Relaxed);
             self.shared.cv.notify_one();
         }
 
@@ -253,6 +259,11 @@ mod platform {
                     }
 
                     shared.connected.store(false, Ordering::Release);
+                    let pushed = shared.pushed.swap(0, Ordering::Relaxed);
+                    let dropped = shared.dropped.swap(0, Ordering::Relaxed);
+                    if dropped > 0 {
+                        eprintln!("HOST_AUDIO_PIPE_DROPS os={} pushed={pushed} dropped={dropped}", std::env::consts::OS);
+                    }
                     let mut q = shared.queue.lock().unwrap_or_else(|e| e.into_inner());
                     q.clear();
                 }

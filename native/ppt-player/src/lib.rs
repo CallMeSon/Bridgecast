@@ -1280,4 +1280,62 @@ mod host_helper_tests {
         assert_eq!(player.click_index(), 0);
         assert!(!player.is_moving(0.0));
     }
+
+    #[test]
+    fn appear_disappear_and_step_end_proof() {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sample-anim.pptx");
+        let mut player = Player::open(&fixture).expect("open sample-anim.pptx");
+        let before = player.render_frame(0.0, 320, 180).to_straight_rgba();
+        assert!(matches!(player.next(), StepOutcome::PlayStep(_)));
+        let busy = player.busy_secs();
+        let moving0 = player.is_moving(0.0);
+        let at_0 = player.render_frame(0.0, 320, 180).to_straight_rgba();
+        let at_02 = player.render_frame(0.02, 320, 180).to_straight_rgba();
+        eprintln!(
+            "APPEAR_PROOF os={} busy_secs={busy} is_moving_0={moving0} at_0_eq_before={} at_02_eq_before={} at_0_eq_02={}",
+            std::env::consts::OS,
+            at_0 == before,
+            at_02 == before,
+            at_0 == at_02
+        );
+        // Pre-fix proof: deckcraft-anim treats t <= 0.0 as NotStarted while busy_secs() is 0.0.
+        assert_eq!(busy, 0.0);
+        assert!(!moving0);
+        assert_eq!(at_0, before);
+        assert_ne!(at_02, before);
+
+        // Disappear (Exit with duration_ms = 0).
+        let mut pres = Presentation::default();
+        {
+            let s0 = Arc::make_mut(&mut pres.slides[0]);
+            s0.shapes.push(Shape {
+                id: ShapeId(10),
+                name: "Box".into(),
+                xfrm: Some(Xfrm::new(40.0, 40.0, 120.0, 80.0)),
+                fill: Some(Fill::solid(ColorRef::rgb(Rgba::rgb(220, 40, 40)))),
+                ..Default::default()
+            });
+            s0.animations.push(Animation {
+                shape: ShapeId(10),
+                class: AnimClass::Exit,
+                effect: "disappear".into(),
+                start: AnimStart::OnClick,
+                duration_ms: 0,
+                ..Default::default()
+            });
+        }
+        pres.fix_next_id();
+        let mut p_exit = Player::from_bytes(&deckcraft_pptx::export(&pres).expect("export")).expect("open");
+        let e_before = p_exit.render_frame(0.0, 320, 180).to_straight_rgba();
+        assert!(matches!(p_exit.next(), StepOutcome::PlayStep(_)));
+        let e_busy = p_exit.busy_secs();
+        let e_at_0 = p_exit.render_frame(0.0, 320, 180).to_straight_rgba();
+        let e_at_02 = p_exit.render_frame(0.02, 320, 180).to_straight_rgba();
+        eprintln!(
+            "DISAPPEAR_PROOF os={} busy_secs={e_busy} at_0_eq_before={} at_02_eq_before={}",
+            std::env::consts::OS,
+            e_at_0 == e_before,
+            e_at_02 == e_before
+        );
+    }
 }

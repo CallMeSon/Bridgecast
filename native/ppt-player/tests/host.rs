@@ -780,16 +780,24 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
 
     // Cross-correlate a 0.5 s mono-mixed window (offset 0.1 s into capture) against reference over
     // +/- 250 ms around `connect_t + 0.1 s`.
-    let (best_corr, _) = best_correlation(&captured, &reference, connect_t + 0.1);
+    let (best_corr, fixture_offset_ms) = best_correlation(&captured, &reference, connect_t + 0.1);
+    let (cap_sil_n, cap_sil_idx) = silent_blocks_10ms(&captured);
+    let (ref_sil_n, ref_sil_idx) = silent_blocks_10ms(&reference);
     eprintln!(
-        "HOST_AUDIO_FIXTURE os={} corr={best_corr:.4} (sample-anim slide 5, 440 Hz AAC)",
-        std::env::consts::OS
+        "HOST_AUDIO_FIXTURE os={} corr={best_corr:.4} offset_ms={fixture_offset_ms:.2} cap_rms={:.4} ref_rms={:.4} cap_silent={cap_sil_n}/{}@{} ref_silent={ref_sil_n}/{}@{} (sample-anim slide 5, 440 Hz AAC)",
+        std::env::consts::OS,
+        rms(&captured),
+        rms(&reference),
+        captured.len() / 960,
+        fmt_indices(&cap_sil_idx),
+        reference.len() / 960,
+        fmt_indices(&ref_sil_idx),
     );
-    assert!(best_corr > 0.98, "fixture audio waveform mismatch: corr={best_corr:.4}");
     assert_eq!(host.request("close", json!({"deckId": "aud"}), t)["ok"], json!(true));
 
     // 1b. Exact <= 20 ms clock alignment against a non-periodic 200->2000 Hz linear chirp
     // (sample-anim.pptx's media1.mp4 is a constant 440 Hz sine wave, which aliases every 2.27 ms).
+    // Always run and print even if fixture correlation above failed so we see sync on all OSes.
     let chirp_file = temp_file("chirp-audio.pptx", &build_chirp_audio_deck());
     let open_c = host.request(
         "open",
@@ -814,18 +822,26 @@ fn audio_pipe_matches_fixture_silent_when_paused_and_slow_reader_does_not_block_
 
     let (chirp_corr, chirp_offset_ms) =
         best_correlation(&chirp_captured, &chirp_ref, chirp_connect_t + 0.1);
+    let (cc_sil_n, cc_sil_idx) = silent_blocks_10ms(&chirp_captured);
+    let (cr_sil_n, cr_sil_idx) = silent_blocks_10ms(&chirp_ref);
     eprintln!(
-        "HOST_AUDIO_SYNC os={} corr={chirp_corr:.4} offset_ms={chirp_offset_ms:.2} connect_ms={:.1}",
+        "HOST_AUDIO_SYNC os={} corr={chirp_corr:.4} offset_ms={chirp_offset_ms:.2} connect_ms={:.1} cap_silent={cc_sil_n}/{}@{} ref_silent={cr_sil_n}/{}@{}",
         std::env::consts::OS,
-        chirp_connect_t * 1000.0
+        chirp_connect_t * 1000.0,
+        chirp_captured.len() / 960,
+        fmt_indices(&cc_sil_idx),
+        chirp_ref.len() / 960,
+        fmt_indices(&cr_sil_idx),
     );
+    assert_eq!(host.request("close", json!({"deckId": "chirp"}), t)["ok"], json!(true));
+    let _ = std::fs::remove_file(&chirp_file);
+
+    assert!(best_corr > 0.98, "fixture audio waveform mismatch: corr={best_corr:.4}");
     assert!(chirp_corr > 0.95, "chirp audio waveform mismatch: corr={chirp_corr:.4}");
     assert!(
         chirp_offset_ms.abs() <= 20.0,
         "audio sync offset {chirp_offset_ms:.2} ms exceeded 20 ms limit"
     );
-    assert_eq!(host.request("close", json!({"deckId": "chirp"}), t)["ok"], json!(true));
-    let _ = std::fs::remove_file(&chirp_file);
 
     // 2. Silent while paused (click-to-pause media cue).
     let pause_file = temp_file("pause-audio.pptx", &build_pausable_audio_deck());
@@ -1081,6 +1097,25 @@ fn best_correlation(captured: &[f32], reference: &[f32], expected_secs: f64) -> 
     (best_corr, offset_ms)
 }
 
+fn silent_blocks_10ms(samples: &[f32]) -> (usize, Vec<usize>) {
+    let mut indices = Vec::new();
+    for (idx, block) in samples.chunks_exact(960).enumerate() {
+        if block.iter().all(|s| s.abs() <= 1e-6) {
+            indices.push(idx);
+        }
+    }
+    (indices.len(), indices)
+}
+
+fn fmt_indices(indices: &[usize]) -> String {
+    if indices.len() <= 20 {
+        return format!("{indices:?}");
+    }
+    let head = &indices[..12];
+    let tail = &indices[indices.len() - 5..];
+    format!("{head:?}..{tail:?}")
+}
+
 fn measure_deck_presses(
     host: &mut HostProc,
     deck_id: &str,
@@ -1090,6 +1125,7 @@ fn measure_deck_presses(
     reply_ms_all: &mut Vec<f64>,
     diff_ms_all: &mut Vec<f64>,
 ) {
+    let mut stuck_presses = Vec::new();
     for press in 1..=presses {
         let _ = host.drain_events();
         let (num_before, px_before) = shm.read_frame();
@@ -1123,14 +1159,17 @@ fn measure_deck_presses(
             num_after > num_before,
             "deck={deck_id} press={press}/{presses} slide={slide} step={step}: next must publish a new picture (pic={num_before}->{num_after})"
         );
-        assert_ne!(
-            px_after, px_before,
-            "deck={deck_id} press={press}/{presses} slide={slide} step={step}: picture never differed from previous"
-        );
+        if px_after == px_before {
+            stuck_presses.push((press, slide, step));
+        }
         reply_ms_all.push(reply_ms);
         diff_ms_all.push(diff_ms);
         thread::sleep(Duration::from_millis(250));
     }
+    assert!(
+        stuck_presses.is_empty(),
+        "deck={deck_id}: picture never differed after presses {stuck_presses:?}"
+    );
 }
 
 fn summarize_ms(vals: &mut [f64]) -> (f64, f64, f64, f64) {
