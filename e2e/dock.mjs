@@ -31,6 +31,9 @@ function known(name, cond, detail) {
 let app = null
 let win = null
 
+/** The saved and the present signature and sizes, for a layout that reads as modified. */
+const why = () => win.evaluate(() => JSON.stringify(window.__dock.why()))
+
 /** Starts the app on `userData`, on the console, with the window at 1440x900. */
 async function launch(userData) {
   app = await launchApp({
@@ -224,18 +227,20 @@ async function scripted() {
   await launch(a)
   check('default shows all 7 panels', JSON.stringify(await ids()) === JSON.stringify(PANELS))
   let src = await source()
-  check('source is Default, unmodified', src.id === 'default' && !src.modified, JSON.stringify(src))
+  check('source is Default, unmodified', src.id === 'default' && !src.modified, await why())
 
   // ---- A window resize alone is not a change.
   await resize(1700, 1000)
   await resize(1280, 760)
   await resize(1440, 900)
-  check('a window resize alone leaves it unmodified', !(await source()).modified)
+  src = await source()
+  check('a window resize alone leaves it unmodified', !src.modified, await why())
 
   // ---- An active tab change is not a change (and is saved all the same).
   await win.evaluate(() => window.__dock.api().getPanel('audio').api.setActive())
   await sleep(300)
-  check('an active tab change leaves it unmodified', (await source()).modified === false)
+  src = await source()
+  check('an active tab change leaves it unmodified', src.modified === false, await why())
 
   // ---- A sash resize is a change, and survives a restart.
   const before = await width('decks')

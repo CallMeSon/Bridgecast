@@ -114,6 +114,20 @@ const program = (win) => win.evaluate(() => window.api.getSession().then((s) => 
 const snapshot = async (app, win) =>
   JSON.stringify({ state: await program(win), output: await output(app) })
 
+/** '' while nothing differs from `before`, else each changed field with its old and new value. */
+async function changes(app, win, before) {
+  const now = await snapshot(app, win)
+  if (now === before) return ''
+  const [was, is] = [before, now].map((text) => JSON.parse(text))
+  const fields = ['state', 'output'].flatMap((part) =>
+    Object.keys({ ...was[part], ...is[part] }).flatMap((key) => {
+      const [a, b] = [was, is].map((s) => JSON.stringify(s[part][key]))
+      return a === b ? [] : [`${part}.${key}: ${a} -> ${b}`]
+    })
+  )
+  return fields.join('; ') || `${before} -> ${now}`
+}
+
 // Nothing on air: the close button closes, as before.
 {
   const { app, proc } = await launch()
@@ -147,20 +161,20 @@ const snapshot = async (app, win) =>
       (await win.evaluate(() => document.activeElement?.textContent?.trim())) === 'Cancel',
       'Cancel has the focus'
     )
-    check(
-      (await snapshot(app, win)) === before,
-      'the output stays the same while the question is open'
-    )
+    const open = await changes(app, win, before)
+    check(!open, 'the output stays the same while the question is open', open)
     await win.keyboard.press('Enter')
     await dialog.waitFor({ state: 'detached' })
     await sleep(500)
-    check(!gone(proc) && (await snapshot(app, win)) === before, 'Cancel keeps the show')
+    const cancelled = gone(proc) ? 'the app closed' : await changes(app, win, before)
+    check(!cancelled, 'Cancel keeps the show', cancelled)
 
     await closeConsole(app)
     await dialog.waitFor()
     await win.keyboard.press('Escape')
     await dialog.waitFor({ state: 'detached' })
-    check(!gone(proc) && (await snapshot(app, win)) === before, 'Escape keeps the show')
+    const escaped = gone(proc) ? 'the app closed' : await changes(app, win, before)
+    check(!escaped, 'Escape keeps the show', escaped)
 
     // Linux under xvfb has no minimise.
     if (process.platform !== 'linux') {
