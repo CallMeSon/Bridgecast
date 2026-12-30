@@ -402,7 +402,8 @@ export const DockArea = memo(function DockArea({
     ready: false,
     sourceId: 'default',
     baseline: null as Signature | null,
-    // Size of the dock host when the baseline was taken, and the last user action since then.
+    // Dockview's own size at the baseline, not the DOM's: that one is a frame ahead (#242).
+    // Then the last user action since the baseline.
     baselineSize: [0, 0] as [number, number],
     touchedAt: -1,
     // A window resize in progress: when it began, and whether the layout was unmodified then.
@@ -436,7 +437,7 @@ export const DockArea = memo(function DockArea({
   const takeBaseline = (): void => {
     const api = apiRef.current
     state.baseline = api ? liveSignature(api) : null
-    state.baselineSize = size()
+    state.baselineSize = api ? [api.width, api.height] : [0, 0]
     state.touchedAt = -1
   }
 
@@ -557,7 +558,7 @@ export const DockArea = memo(function DockArea({
           state.rules.merged = snap.merged
           state.sourceId = snap.sourceId
           state.baseline = snap.baseline
-          state.baselineSize = size()
+          state.baselineSize = [api.width, api.height]
           announce()
           state.save()
         }),
@@ -672,13 +673,13 @@ export const DockArea = memo(function DockArea({
       if (state.rules.running) return
       const live = liveSignature(api)
       const win = state.resizeWin
-      const [w, h] = size()
       if (
         live &&
         rebaselineAfterResize({
           hasBaseline: state.baseline !== null,
           cleanBefore: win ? win.cleanBefore : !state.announced.modified,
-          hostChanged: w !== state.baselineSize[0] || h !== state.baselineSize[1],
+          sizeChanged:
+            api.width !== state.baselineSize[0] || api.height !== state.baselineSize[1],
           touchedInWindow: state.touchedAt >= (win?.start ?? 0),
           // A narrow-window merge or its restore is the resize's doing, not the operator's.
           sameShape: live.shape === state.baseline?.shape || state.rules.reshaped
