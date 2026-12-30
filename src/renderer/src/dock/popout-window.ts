@@ -1,6 +1,14 @@
 // Pop-out windows: what a pop-out copies from the main window, and where a panel goes back to.
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from 'dockview-react'
-import { defaultPlace, MIN, placesOf, reopenAt, type Place } from './templates'
+import {
+  defaultPlace,
+  MIN,
+  placesOf,
+  reopenAt,
+  SIDE_WIDTH,
+  sideColumns,
+  type Place
+} from './templates'
 
 const ATTRS = [
   'data-theme',
@@ -66,6 +74,23 @@ export function keepSizes<T>(api: DockviewApi, fn: () => T): T {
   const result = fn()
   for (const { g, ...size } of kept) if (api.groups.includes(g)) g.api.setSize(size)
   return result
+}
+
+/**
+ * Notes the side columns' widths before a panel moves and returns what puts them back: dockview
+ * shares the space out again between the columns. A new column takes the moved panel's last width.
+ */
+export function holdSides(api: DockviewApi, moved?: string | null): () => void {
+  const before = sideColumns(api.toJSON())
+  return () => {
+    const now = sideColumns(api.toJSON())
+    for (const side of ['left', 'right'] as const) {
+      const column = now[side]
+      if (!column) continue
+      const width = before[side]?.width ?? (moved ? sideWidth(moved) : undefined) ?? SIDE_WIDTH
+      groupOf(api, column.group)?.api.setSize({ width })
+    }
+  }
 }
 
 // Panels whose window is still opening: a second click would open a blank window.

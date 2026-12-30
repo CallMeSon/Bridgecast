@@ -17,6 +17,7 @@ import { HeaderActions } from './HeaderActions'
 import { NoCloseTab, PANEL_COMPONENTS } from './panel-components'
 import {
   forgetOrigins,
+  holdSides,
   isOpening,
   keepSizes,
   mirrorRootState,
@@ -42,11 +43,15 @@ import {
 import { rebaselineAfterResize } from './resize'
 import {
   dropPlan,
+  homeUnderProgram,
+  joinMerged,
   minHeightOf,
   narrowMerge,
   narrowRestore,
   setTimeline,
+  slotRects,
   timelineOf,
+  timelineStrays,
   type Merged,
   type Timeline
 } from './templates'
@@ -62,6 +67,7 @@ export interface DockSnapshot {
   layout: SerializedDockview
   sourceId: string
   baseline: Signature | null
+  merged: Merged | null
 }
 
 export interface DockHandle {
@@ -163,32 +169,37 @@ interface Rules {
   reshaped: boolean
 }
 
-// After every change: where each panel sits (for reopening) and the narrow-window merge.
+// After every change: where each panel sits (for reopening), one bottom row and the narrow-window
+// merge.
 // Minimum sizes are the panels' own (panelState). Emptied cells, columns and bottom rows need nothing: dockview removes an empty group and
 // the Program takes the room. Public calls only, never fromJSON: that would close the pop-outs.
 function keepRules(api: DockviewApi, rules: Rules): void {
   if (rules.running) return
   rules.running = true
   try {
+    const move = ({ panel, into }: { panel: string; into: string }): void => {
+      const group = groupOf(api, into)
+      if (group) api.getPanel(panel)?.api.moveTo({ group })
+    }
+    timelineStrays(api.toJSON()).forEach(move)
     const layout = api.toJSON()
     rememberPlaces(api, rules.merged && rules.merged.rows.flat())
-    if (!rules.merged) {
-      const merge = narrowMerge(layout)
-      if (merge) {
-        // The left cells keep the tab they showed: a moved panel would come to the front.
-        const shown = new Set(merge.moves.map((m) => groupOf(api, m.into)?.activePanel))
-        rules.shownRight = [
-          ...new Set(merge.moves.map((m) => api.getPanel(m.panel)?.group.activePanel?.id ?? ''))
-        ]
-        for (const { panel, into } of merge.moves) {
-          const group = groupOf(api, into)
-          if (group) api.getPanel(panel)?.api.moveTo({ group })
-        }
-        shown.forEach((p) => p?.api.setActive())
-        rules.merged = merge.merged
-        rules.reshaped = true
-      }
-    } else {
+    // A narrow dock can get a right column again (a panel reopened, a drop): it merges again.
+    const merge = narrowMerge(layout)
+    if (merge) {
+      // The left cells keep the tab they showed: a moved panel would come to the front.
+      const shown = new Set(merge.moves.map((m) => groupOf(api, m.into)?.activePanel))
+      rules.shownRight = [
+        ...new Set([
+          ...(rules.merged ? rules.shownRight : []),
+          ...merge.moves.map((m) => api.getPanel(m.panel)?.group.activePanel?.id ?? '')
+        ])
+      ]
+      merge.moves.forEach(move)
+      shown.forEach((p) => p?.api.setActive())
+      rules.merged = rules.merged ? joinMerged(rules.merged, merge.merged) : merge.merged
+      rules.reshaped = true
+    } else if (rules.merged) {
       const back = narrowRestore(layout, rules.merged)
       if (back) {
         rules.merged = null
@@ -234,8 +245,8 @@ const dragged = (api: DockviewApi, groupId: string, panelId: string | null): str
 function veto(
   api: DockviewApi,
   e: DockviewWillShowOverlayLocationEvent | DockviewWillDropEvent,
-  // Set for the drop itself (not its overlay): moves the bottom row.
-  moveTimeline?: (to: Timeline) => void
+  // Set for the drop itself (not its overlay): moves the bottom row, and tidies up after the drop.
+  drop?: { moveTimeline(to: Timeline): void; rules: Rules }
 ): void {
   const data = e.getData()
   if (!data?.groupId || e.group?.api.location.type === 'popout') return
@@ -247,7 +258,32 @@ function veto(
     targetGroupId: e.group?.id
   })
   if (plan === null) e.preventDefault()
-  if (plan === null || plan === 'native' || !moveTimeline) return
+  if (plan === null || !drop) return
+  if (plan === 'native') {
+    const restoreSides = holdSides(api, data.panelId)
+    const after = (): void => {
+      // The Program's priority first: it takes what the columns give up.
+      growProgram(api)
+      restoreSides()
+      keepRules(api, drop.rules)
+      // In a narrow dock the panel may have just joined the left column: it stays in sight.
+      if (data.panelId) api.getPanel(data.panelId)?.api.setActive()
+    }
+    const side = e.position === 'left' || e.position === 'right' ? e.position : null
+    if (side && e.group?.panels.some((p) => p.id === 'program') && homeUnderProgram(api.toJSON())) {
+      // dockview would split inside the Program's column: the column comes from the window edge.
+      e.preventDefault()
+      const column = api.addGroup({ direction: side })
+      for (const id of dragged(api, data.groupId, data.panelId)) {
+        api.getPanel(id)?.api.moveTo({ group: column })
+      }
+      after()
+    } else {
+      // Runs once dockview has done the drop, and before it reports the new layout.
+      queueMicrotask(after)
+    }
+    return
+  }
   // dockview would make a second bottom row: done here instead.
   e.preventDefault()
   const join = plan.join ? groupOf(api, plan.join) : undefined
@@ -257,7 +293,24 @@ function veto(
       if (panel && panel.group !== join) keepSizes(api, () => panel.api.moveTo({ group: join }))
     }
   }
-  if (timelineOf(api.toJSON()) !== plan.timeline) moveTimeline(plan.timeline)
+  if (timelineOf(api.toJSON()) !== plan.timeline) drop.moveTimeline(plan.timeline)
+}
+
+// The bottom row's move with public calls. fromJSON closes the pop-out windows and opens them
+// again, and lost a panel that way: with a window open the row is moved instead.
+function moveRow(api: DockviewApi, to: Timeline): void {
+  const row = slotRects(api.toJSON()).find((r) => r.views.includes('strip'))
+  const group = row && groupOf(api, row.groupId)
+  const program = api.getPanel('program')?.group
+  if (!group || !program) return
+  const { height } = group.api
+  const restoreSides = holdSides(api)
+  group.api.moveTo(
+    to === 'under' ? { group: program, position: 'bottom' } : { position: 'bottom' }
+  )
+  growProgram(api)
+  restoreSides()
+  api.getPanel('strip')?.group.api.setSize({ height })
 }
 
 // A pop-out the new layout also has would be dropped by fromJSON (its restore races the close of the
@@ -380,10 +433,13 @@ export const DockArea = memo(function DockArea({
     const applyLayout = async (layout: SerializedDockview, to = state.sourceId): Promise<void> => {
       if (!apiRef.current) return
       const before = state.openPanels
+      // The new layout says where everything is: an earlier narrow merge is over.
+      state.rules.merged = null
       await applyTo(apiRef.current, layout)
-      // Layout changes are not followed during an apply: without this a panel closed or popped out
-      // later returns to where it sat before the switch (AC-043.27).
-      rememberPlaces(apiRef.current, state.rules.merged && state.rules.merged.rows.flat())
+      // Layout changes are not followed during an apply: without this a narrow dock would keep
+      // three columns, and a panel closed or popped out later would return to where it sat before
+      // the switch (AC-043.27).
+      keepRules(apiRef.current, state.rules)
       state.sourceId = to
       rebaseline()
       announce()
@@ -454,13 +510,16 @@ export const DockArea = memo(function DockArea({
             api.getPanel('strip')?.api.moveTo({ group: program, position: 'bottom' })
           }
           const now = api.toJSON()
-          if (timelineOf(now) !== to) await applyTo(api, setTimeline(now, to))
+          if (timelineOf(now) === to) return
+          if (api.getPopouts().length) moveRow(api, to)
+          else await applyTo(api, setTimeline(now, to))
         }),
       snapshot: () =>
         apiRef.current && {
           layout: apiRef.current.toJSON(),
           sourceId: state.sourceId,
-          baseline: state.baseline
+          baseline: state.baseline,
+          merged: state.rules.merged
         },
       restore: (snap) =>
         enqueue(async () => {
@@ -470,6 +529,7 @@ export const DockArea = memo(function DockArea({
           if (JSON.stringify(api.toJSON()) !== JSON.stringify(snap.layout)) {
             await applyTo(api, snap.layout)
           }
+          state.rules.merged = snap.merged
           state.sourceId = snap.sourceId
           state.baseline = snap.baseline
           state.baselineSize = size()
@@ -519,7 +579,9 @@ export const DockArea = memo(function DockArea({
     }
     state.reportOpenPanels = reportOpenPanels
     api.onWillShowOverlay((e) => veto(api, e))
-    api.onWillDrop((e) => veto(api, e, (to) => void handle.setTimeline(to)))
+    api.onWillDrop((e) =>
+      veto(api, e, { moveTimeline: (to) => void handle.setTimeline(to), rules: state.rules })
+    )
     api.onWillDragPanel((e) => {
       if (e.panel.id === 'program') e.nativeEvent.preventDefault()
     })

@@ -18,7 +18,11 @@ import {
   type Node,
   type TemplateId,
   MIN,
-  minHeightOf
+  minHeightOf,
+  homeUnderProgram,
+  joinMerged,
+  sideColumns,
+  timelineStrays
 } from './templates'
 
 const leaf = (id: string, size: number, ...views: string[]): Node => ({
@@ -302,6 +306,54 @@ describe('placesOf and reopenAt', () => {
     expect(reopenAt(templates.T4, defaultPlace('notes'))).toEqual({
       group: 'audio',
       direction: 'within'
+    })
+  })
+})
+
+describe('what dockview leaves to repair', () => {
+  const hidden = (id: string): Node => ({ ...empty(id, 0), visible: false }) as Node
+  // The Slide strip is popped out: its home stays, hidden, in the Program's column.
+  const stripOut = across(
+    leaf('decks', 288),
+    branch(800, leaf('program', 800), hidden('strip')),
+    leaf('audio', 352)
+  )
+
+  it('names each side column and its width', () => {
+    expect(sideColumns(templates.T3)).toEqual({
+      left: { group: 'decks', width: 288 },
+      right: { group: 'up-next', width: 352 }
+    })
+    expect(sideColumns(across(leaf('decks', 288), stage(1152))).right).toBeUndefined()
+  })
+
+  it('joins a second bottom row to the full-width one, else to the upper one', () => {
+    expect(timelineStrays(templates.T2)).toEqual([])
+    const stacked = across(
+      leaf('decks', 288),
+      branch(800, leaf('program', 400), leaf('notes', 200), leaf('strip', 200)),
+      leaf('audio', 352)
+    )
+    expect(timelineStrays(stacked)).toEqual([{ panel: 'strip', into: 'notes' }])
+    const both = grid(
+      'VERTICAL',
+      branch(1440, branch(600, leaf('decks', 288), stage(1152)), leaf('notes', 200))
+    )
+    expect(timelineStrays(both)).toEqual([{ panel: 'strip', into: 'notes' }])
+  })
+
+  it('opens a side column at the window edge while the Program column holds a hidden home', () => {
+    expect(homeUnderProgram(templates.T2)).toBe(false)
+    expect(homeUnderProgram(stripOut)).toBe(true)
+    const noLeft = across(branch(1152, leaf('program', 800), hidden('strip')), leaf('audio', 288))
+    expect(reopenAt(noLeft, defaultPlace('decks'))).toEqual({ direction: 'left', width: 288 })
+  })
+
+  it('keeps the first width when panels merge again', () => {
+    const was = { width: 352, rows: [['up-next'], ['audio']] }
+    expect(joinMerged(was, { width: 240, rows: [['audio', 'notes']] })).toEqual({
+      width: 352,
+      rows: [['up-next', 'audio', 'notes']]
     })
   })
 })

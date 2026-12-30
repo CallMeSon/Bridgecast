@@ -363,6 +363,51 @@ export function dropPlan(layout: SerializedDockview, drop: Drop): DropPlan {
   return count(zone) < 2 ? 'native' : null
 }
 
+/** The first cell of each side column, with the column's width in px. */
+export function sideColumns(
+  layout: SerializedDockview
+): Partial<Record<Side, { group: string; width: number }>> {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  const out: Partial<Record<Side, { group: string; width: number }>> = {}
+  if (!stage) return out
+  for (const side of ['left', 'right'] as const) {
+    const column = rects.filter((r) => zoneOf(r, stage) === side && r.views.length)
+    if (!column.length) continue
+    const width = Math.round(Math.max(...column.map((r) => r.w)) * layout.grid.width)
+    out[side] = { group: column[0].groupId, width }
+  }
+  return out
+}
+
+/**
+ * A second bottom row, which only a returning pop-out can make (its hidden home is no row while it
+ * is out): its panels, and the row they join as tabs.
+ */
+export function timelineStrays(layout: SerializedDockview): { panel: string; into: string }[] {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  if (!stage) return []
+  const rows = rects.filter((r) => zoneOf(r, stage) === 'timeline' && r.views.length)
+  const into = rows.find((r) => isFull(r, stage)) ?? rows[0]
+  return rows
+    .filter((r) => r !== into)
+    .flatMap((r) => r.views.map((panel) => ({ panel, into: into.groupId })))
+}
+
+/**
+ * The Program's own column keeps a hidden cell (the home of a popped-out bottom row): a split
+ * beside the Program would land inside that column, so a new side column comes from the window edge.
+ */
+export function homeUnderProgram(layout: SerializedDockview): boolean {
+  const walk = (node: Node, across: boolean): boolean =>
+    node.type === 'branch' &&
+    ((!across && node.data.some(isProgram) && node.data.some((c) => c.visible === false)) ||
+      node.data.some((c) => walk(c, !across)))
+  const { root, orientation } = gridOf(layout)
+  return walk(root, orientation === 'HORIZONTAL')
+}
+
 /** Where a panel sat: its side and row, or the bottom row, with its size in px. */
 export type Place =
   | { zone: Side; row: number; rows: number; width: number; height: number }
@@ -399,9 +444,11 @@ export function placesOf(layout: SerializedDockview): Record<string, Place> {
 }
 
 /** Default places: Decks on the left, the Slide strip under the Program, the rest on the right. */
+export const SIDE_WIDTH = 288
+
 export function defaultPlace(id: string): Place {
   if (id === 'strip') return { zone: 'timeline', timeline: 'under', height: 200 }
-  return { zone: id === 'decks' ? 'left' : 'right', row: 0, rows: 1, width: 288, height: 0 }
+  return { zone: id === 'decks' ? 'left' : 'right', row: 0, rows: 1, width: SIDE_WIDTH, height: 0 }
 }
 
 /**
@@ -433,7 +480,7 @@ export function reopenAt(
     .sort((a, b) => a.y - b.y)
   if (!column.length) {
     // A Program edge would split the Program's column; a window edge would span a full bottom row.
-    return now === 'under'
+    return now === 'under' || (now === null && homeUnderProgram(layout))
       ? { direction: place.zone, width: place.width }
       : { group: stage.groupId, direction: place.zone, width: place.width }
   }
@@ -480,6 +527,16 @@ export function narrowMerge(
   )
   const width = Math.round(Math.max(...right.map((r) => r.w)) * W)
   return { moves, merged: { width, rows: right.map((r) => [...r.views]) } }
+}
+
+/** A merge on top of an earlier one: the newly merged panels move to their new row. */
+export function joinMerged(was: Merged, more: Merged): Merged {
+  const added = new Set(more.rows.flat())
+  const rows = Array.from({ length: Math.max(was.rows.length, more.rows.length) }, (_, i) => [
+    ...(was.rows[i] ?? []).filter((v) => !added.has(v)),
+    ...(more.rows[i] ?? [])
+  ])
+  return { width: was.width, rows: rows.filter((r) => r.length) }
 }
 
 /**
