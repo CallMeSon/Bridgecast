@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { pptOwnsSound } from '../../shared/audio-levels'
+import { boostOnly, pptOwnsSound } from '../../shared/audio-levels'
 import { operatorPlays } from '../../shared/omt'
-import type { ProgramState } from '../../shared/program'
+import { webPagePlaysItself, type ProgramState } from '../../shared/program'
 import { DEFAULT_AUDIO, type AudioSettings } from '../../shared/settings'
 import { outputGain } from './model'
 import { OutputAudio } from './output-audio'
-import { monitorSinkId, useAudioOutputs } from './audio'
+import { monitorSinkId, pageBoostBlocked, sinkIsDefault, useAudioOutputs } from './audio'
 import { useSlideshowSound } from './slideshow-sound'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
@@ -17,6 +17,8 @@ export interface MonitorSound {
   local: boolean
   /** It does so because no output window plays it. */
   auto: boolean
+  /** A web deck's boost above 100% is heard nowhere with these settings. */
+  webBoostBlocked: boolean
 }
 
 /**
@@ -45,19 +47,23 @@ export function useMonitorSound(
   const plan = operatorPlays(!!hdmiShowing, networkRunning, !!audio?.monitor)
   // PowerPoint plays its own deck on this PC: no Monitor or stand-in copy here. The meter stays.
   const ppt = pptOwnsSound(program.shown?.playback, navigator.platform)
-  const local = known && plan.local && !ppt
+  const outputs = useAudioOutputs()
+  const auto = known && plan.auto
+  const sink = monitorSinkId(audio ?? DEFAULT_AUDIO, auto, outputs ?? [])
+  // A WebView2 page plays by itself on the default device; a copy for another device stays.
+  const pageHere = webPagePlaysItself(program) && sinkIsDefault(sink, outputs ?? [])
+  const local = known && plan.local && !ppt && !pageHere
   useEffect(() => {
     out.setPlan({ local, tap: false }, null).catch(() => undefined)
   }, [out, local])
 
-  const gain = ppt ? 1 : outputGain(program, audio)
+  const level = ppt ? 1 : outputGain(program, audio)
+  const gain = webPagePlaysItself(program) ? boostOnly(level) : level
   useEffect(() => out.setGain(gain), [out, gain])
-  const outputs = useAudioOutputs()
-  const auto = known && plan.auto
-  const sink = monitorSinkId(audio ?? DEFAULT_AUDIO, auto, outputs ?? [])
   useEffect(() => {
     out.setSink(sink).catch((e: unknown) => console.warn('[audio] audio device failed:', e))
   }, [out, sink])
 
-  return { out, local, auto }
+  const webBoostBlocked = pageBoostBlocked(program.webPageSounds, audio, outputs ?? [])
+  return { out, local, auto, webBoostBlocked }
 }

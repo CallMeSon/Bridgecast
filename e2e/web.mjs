@@ -114,6 +114,12 @@ const pageEval = (app, part, js) =>
     },
     [part, js]
   )
+/** An element of the page is in full screen, as large as the page. Not the Canvas size: Chromium
+ *  lays a captured page in full screen out no larger than the PC's screen. */
+const FULL_SCREEN = `(() => {
+  const r = document.fullscreenElement?.getBoundingClientRect()
+  return !!r && r.width === innerWidth && r.height === innerHeight
+})()`
 const fakeDisplays = (app, list) =>
   app.evaluate((_e, l) => globalThis.__pptHdmiFakeDisplays(l), list)
 
@@ -282,8 +288,9 @@ async function main() {
     let hw = await hostWin(app, '/slow')
     check(
       hw && !hw.visible && !hw.fullScreen && hw.size[0] === 1920 && hw.size[1] === 1080,
-      `HTML full screen keeps the page window hidden at the canvas size (${JSON.stringify(hw)}, page: ${await pageEval(app, '/slow', 'window.__fullscreen')})`
+      `HTML full screen keeps the page window hidden at the canvas size (${JSON.stringify(hw)})`
     )
+    check(await pageEval(app, '/slow', FULL_SCREEN), 'the page really is full screen')
     await pageEval(app, '/slow', 'document.fullscreenElement && document.exitFullscreen()')
     await sleep(500)
     hw = await hostWin(app, '/slow')
@@ -291,6 +298,7 @@ async function main() {
       hw && !hw.visible && hw.size[0] === 1920 && hw.size[1] === 1080,
       'leaving HTML full screen keeps the page window hidden at the canvas size'
     )
+    check(!(await pageEval(app, '/slow', FULL_SCREEN)), 'the page really left full screen')
     check(
       (await session(win)).state.shown?.web?.deckId === S.id,
       'full screen changed nothing on air'
@@ -430,7 +438,15 @@ async function main() {
     await waitPx(app, isFixturePx, 'output shows the page after D')
 
     // ---- Edit URL while live: HOLD first, the output keeps the last frame, Resume web only once ready
-    await win.evaluate(([d, u]) => window.api.setWebUrl(d, u), [C.id, `${base}/gate2`])
+    await win.evaluate((d) => window.api.openPrepare(d), C.id)
+    let prepC = null
+    for (let i = 0; i < 100 && !prepC; i++) {
+      prepC = app.windows().find((w) => w.url().includes('#/prepare')) ?? null
+      if (!prepC) await sleep(100)
+    }
+    await prepC.fill('#prepare-url', `${base}/gate2`)
+    await prepC.press('#prepare-url', 'Enter')
+    await waitState(win, (x) => x.webHold === true, 'HOLD after the typed address')
     st = (await session(win)).state
     check(
       st.webHold === true && st.shown?.web?.deckId === C.id,
@@ -457,6 +473,7 @@ async function main() {
       st.webHold === false && st.shown?.web?.deckId === C.id,
       'Resume web once the page is ready'
     )
+    await prepC.close()
     await waitPx(app, isFixturePx, 'output shows the page after Resume web')
 
     // ---- server stops, Reload while live: HOLD, output keeps the last frame

@@ -37,6 +37,10 @@
     OMT, NDI, Sound and Canvas; all are on by default and the choice is saved in settings.json. [none]
   - AC-035.29 Given the HDMI, OMT or NDI chip, then its state is the dot only; a word appears for a
     warning or an error. [none]
+  - AC-035.30 Given several event tabs, then a tab that is not selected has its own quiet surface and
+    secondary text with a small gap to the next one, a hovered tab has a stronger surface and primary
+    text, and the selected tab also has the accent line, so it stays the strongest; dark and light.
+    [manual: test-checklist › "Home dan tab event (Windows)"]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
   - src/renderer/src/open-tabs.test.ts
@@ -51,6 +55,7 @@
   - 2026-11-06 Off air and the live tab (plan 2026-11-06-off-air-and-live-tab.md)
   - 2026-11-17 the app always starts on Home; the Home button only opens Home
   - 2026-12-11 header buttons can be hidden, On/Off words removed from the chips; approved by owner
+  - 2026-12-28 (owner) tabs that are not selected have a surface of their own instead of looking switched off
 
 ### F-036 Home
 - Status: active
@@ -130,6 +135,23 @@
   - AC-037.23 Given an event created from Home, then the console opens with that event's tab. [auto: smoke › "creating an event from Home shows the console"]
   - AC-037.24 Given the same, then the event is open in the console's tab bar. [auto: smoke › "the event created on Home is open in the console"]
   - AC-037.25 Given the dialog with a valid name, when Enter is pressed in the form, then the event is created. [none]
+  - AC-037.27 Given the dialog at 720 px wide or more, then Name is on top, Decks is the larger
+    column at the left, Canvas and then Outputs are at the right, and Cancel and Create event stay
+    in view while the columns scroll; below 720 px it is one column in that order; Tab follows the
+    order on screen. [manual: test-checklist › "Library dan event"]
+  - AC-037.28 Given no file is listed, then the drop area fills the Decks column; given files, the
+    list takes its place and scrolls inside the column, with "Add files" and "Add folder" above it.
+    [none]
+  - AC-037.29 Given a listed file, then its row has a 16:9 thumbnail, the name (cut with an
+    ellipsis, full name in a tooltip), its type and size, and Remove; an image shows its own
+    picture, PPTX, PPT, PDF and video show their type icon and are not read for it.
+    [auto-blocked: #22]
+  - AC-037.30 Given a chosen Canvas size, then an outlined frame of that ratio, at most 72 px
+    high, says the size under the list; an invalid custom size shows none. [auto-blocked: #22]
+  - AC-037.31 Given the Outputs group, then HDMI, OMT and NDI are rows of one bordered group, and
+    the help icon beside "Outputs" says "Switched when this event takes the output. The Output
+    panel can still change them."; "No second display is connected: HDMI stays off until one is."
+    shows only when HDMI is on with no second display. [none]
   - AC-037.26 Given the dialog is opened, then the Canvas list starts on Full HD 1920×1080, even when the machine default is another size, and an untouched dialog saves 1920×1080 on the event; Default (<machine canvas>) stays in the list. [auto-blocked: #22]
 - Code: src/renderer/src/components/NewEventDialog.tsx, src/renderer/src/new-event.ts, src/shared/event-outputs.ts
 - Tests:
@@ -143,3 +165,4 @@
   - 2026-11-17 Canvas list and Outputs switches added (asked for by the user); HDMI switching by an event is not verified with a real second display
   - 2026-12-15 (owner): the Canvas list starts on Full HD 1920×1080, not on Default (machine canvas); existing events keep their size (issue #98)
   - 2026-12-16 (owner): 2K QHD 2560×1440 added to the Canvas list between Full HD and 4K UHD (issue #98)
+  - 2026-12-28 (owner): the dialog is wider, in two columns, with a preview of the files and the Canvas; the Canvas hint is gone and the Outputs hint moved to a help tooltip

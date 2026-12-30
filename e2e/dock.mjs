@@ -5,7 +5,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchElectron } from './launch.mjs'
+import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,7 +23,7 @@ let win = null
 
 /** Starts the app on `userData`, on the console, with the window at 1440x900. */
 async function launch(userData) {
-  app = await launchElectron({
+  app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OUTPUT_DUMP: fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-dock-dump-')),
@@ -43,14 +43,7 @@ async function launch(userData) {
 }
 
 async function resize(w, h) {
-  await app.evaluate(
-    ({ BrowserWindow }, [cw, ch]) => {
-      BrowserWindow.getAllWindows()
-        .find((x) => x.getTitle().startsWith('Bridgecast') && !x.getTitle().includes('HDMI'))
-        .setContentSize(cw, ch)
-    },
-    [w, h]
-  )
+  await app.setWindowSize('operator', w, h)
   await sleep(500)
 }
 
@@ -169,15 +162,8 @@ try {
   await close()
 
   // ---- A real change right after a window resize is still a change.
-  const sizeNow = (w, h) =>
-    app.evaluate(
-      ({ BrowserWindow }, [cw, ch]) => {
-        BrowserWindow.getAllWindows()
-          .find((x) => x.getTitle().startsWith('Bridgecast') && !x.getTitle().includes('HDMI'))
-          .setContentSize(cw, ch)
-      },
-      [w, h]
-    )
+  // No wait: the change that follows must land right behind the resize.
+  const sizeNow = (w, h) => app.setWindowSize('operator', w, h)
   {
     await launch(dir())
     await win.evaluate(() => window.__dock.preset('default'))

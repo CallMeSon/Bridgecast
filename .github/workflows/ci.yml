@@ -45,6 +45,14 @@ jobs:
           PPT_OMT_FAKE: '1'
           PPT_NDI_FAKE: '1'
         run: npm run test:e2e:ci
+      # A virtual audio device, so web deck sound can be measured with the real web helper.
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: E2E web deck sound
+        timeout-minutes: 10
+        env:
+          PPT_QUIET_E2E: '0'
+          PPT_OMT_FAKE: '1'
+        run: node e2e/web-sound.mjs
 
   check:
     needs: check-windows

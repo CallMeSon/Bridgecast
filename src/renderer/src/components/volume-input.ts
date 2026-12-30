@@ -10,35 +10,34 @@ export function parseVolume(text: string, max: number, fallback: number): number
   return Math.min(max, Math.max(0, Math.round(Number(t))))
 }
 
-/** Wheel state: the part of a step not yet used, so a touchpad's small deltas add up. */
+/** Wheel state: the part of a notch not yet used, so a touchpad's small deltas add up. */
 export interface WheelAcc {
-  /** In volume points, between -1 and 1. */
+  /** In wheel-delta units, under one notch either way. */
   rest: number
 }
 
 interface WheelLike {
-  deltaX: number
-  deltaY: number
-  deltaMode: number
+  wheelDeltaX: number
+  wheelDeltaY: number
   shiftKey: boolean
 }
 
-/** One mouse notch in pixels (Chromium reports 100 per notch). */
-const NOTCH = 100
+/**
+ * One mouse notch in `wheelDelta` units. Chromium counts them from the wheel's own ticks, so
+ * unlike `deltaY` they do not grow with the Windows "lines per scroll" setting.
+ */
+const NOTCH = 120
 
 /**
- * The level change of a wheel event, in whole points: 5 per notch, 1 with Shift (Chromium sends
- * a Shift+wheel as deltaX), up is louder. A line counts 40 px and a page 800 px. Smaller
- * deltas wait in `acc` until they make a whole point; a turn the other way drops them.
+ * The level change of a wheel event, in whole points: 1 per notch, up is louder (Chromium sends
+ * a Shift+wheel on the X axis). Smaller deltas wait in `acc` until they make a notch; a turn the
+ * other way drops them.
  */
 export function wheelDelta(acc: WheelAcc, e: WheelLike): number {
-  const raw = e.shiftKey && e.deltaX !== 0 ? e.deltaX : e.deltaY
-  const px = raw * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1)
-  // Up (a negative delta) is louder.
-  const points = (-px / NOTCH) * (e.shiftKey ? 1 : 5)
-  if (Math.sign(points) !== Math.sign(acc.rest)) acc.rest = 0
-  const total = acc.rest + points
-  const whole = Math.trunc(total)
-  acc.rest = total - whole
+  const raw = e.shiftKey && e.wheelDeltaX !== 0 ? e.wheelDeltaX : e.wheelDeltaY
+  if (Math.sign(raw) !== Math.sign(acc.rest)) acc.rest = 0
+  const total = acc.rest + raw
+  const whole = Math.trunc(total / NOTCH)
+  acc.rest = total - whole * NOTCH
   return whole || 0
 }

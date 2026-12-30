@@ -4,7 +4,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp } from './driver/index.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { selectOption } from './select.mjs'
 
@@ -105,11 +105,11 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     await win.setInputFiles('[data-testid=new-event-folder]', folder)
     const rows = win.locator('[data-testid=new-event-list] li')
     await rows.first().waitFor()
+    const listed = await rows.getByTestId('new-event-file-name').allInnerTexts()
     check(
-      (await rows.allInnerTexts()).map((t) => t.trim()).join('|') ===
-        '2 Opening.pdf|10 Closing.pdf',
+      listed.map((t) => t.trim()).join('|') === '2 Opening.pdf|10 Closing.pdf',
       'a chosen folder lists its decks in natural order',
-      (await rows.allInnerTexts()).join('|')
+      listed.join('|')
     )
     check(
       (await win.getByTestId('new-event-skipped').innerText()).startsWith('1 item was left out'),
@@ -119,6 +119,21 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
     check((await rows.count()) === 3, 'chosen files are added to the list')
     await win.getByRole('button', { name: 'Remove sample.pdf' }).click()
     check((await rows.count()) === 2, 'a listed deck can be removed')
+    await win.setInputFiles(
+      '[data-testid=new-event-files]',
+      path.join(root, 'resources/icon.png')
+    )
+    await win.waitForFunction(() => {
+      const img = document.querySelector('[data-testid=new-event-list] img')
+      return !!img && img.src.startsWith('blob:') && img.naturalWidth > 0
+    })
+    check(true, 'a listed image shows its own picture')
+    await win.getByRole('button', { name: 'Remove icon.png' }).click()
+    const frame = win.getByTestId('new-event-canvas-frame')
+    check(
+      (await frame.innerText()).replace(/\s/g, '') === '1920×1080',
+      'the Canvas preview says the chosen size'
+    )
 
     // Canvas and Outputs start from this PC's settings; here the event asks for 4K and OMT.
     const settings = () => win.evaluate(() => window.api.getSettings())
@@ -138,6 +153,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       (await win.getByTestId('new-event-canvas-error').innerText()).includes('320 to 7680'),
       'an empty custom size is refused with the reason'
     )
+    check((await frame.count()) === 0, 'an invalid custom size shows no preview')
     // Escape with the list open closes only the list (Base UI, no guard of ours).
     await win.getByTestId('new-event-canvas').click()
     const openList = win.locator('[role=listbox]')
@@ -163,7 +179,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       gala?.outputs?.omt === true && gala?.outputs?.ndi === false,
       'the event keeps the outputs chosen in the dialog'
     )
-    await win.waitForFunction(() => window.api.getSettings().then((s) => s.omt.enabled))
+    await waitForAnswer(win, () => window.api.getSettings().then((s) => s.omt.enabled))
     check(true, 'opening the event (nothing else on the output) turns OMT on')
     const session = () => win.evaluate(() => window.api.getSession())
     check(
@@ -205,13 +221,15 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       (await win.getByTestId('new-event-canvas').innerText()).includes('Full HD'),
       'starts on Full HD even when the machine default is a custom size'
     )
-    // OMT was switched by main (the window was told); NDI above went past the window's own
-    // state on purpose, so its switch still reads off.
+    const omtSwitch = win.getByTestId('new-event-out-omt')
+    const ndiSwitch = win.getByTestId('new-event-out-ndi')
     check(
-      (await win.getByTestId('new-event-out-omt').getAttribute('data-selected')) === 'true',
+      (await omtSwitch.getAttribute('data-selected')) === 'true' &&
+        (await ndiSwitch.getAttribute('data-selected')) === 'true',
       'the next dialog starts from the outputs that are on now'
     )
-    await win.getByTestId('new-event-out-omt').click()
+    await omtSwitch.click()
+    await ndiSwitch.click()
     await win.setInputFiles('[data-testid=new-event-files]', sample)
     await win.getByRole('button', { name: 'Create event' }).click()
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Quiet' }).waitFor()
@@ -232,7 +250,7 @@ fs.writeFileSync(path.join(folder, 'notes.txt'), 'not a deck')
       'opening another event leaves the outputs of the event that owns the output'
     )
     await win.keyboard.press('Space')
-    await win.waitForFunction(() =>
+    await waitForAnswer(win, () =>
       window.api.getSettings().then((s) => !s.omt.enabled && !s.ndi.enabled)
     )
     check(true, 'taking a slide of the second event switches to its outputs')

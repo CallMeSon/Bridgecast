@@ -4,6 +4,8 @@ import {
   canvasChoices,
   canvasOfChoice,
   checkEventName,
+  deckFileFacts,
+  deckFileKind,
   EVENT_NAME_MAX,
   NEW_EVENT_CANVAS_CHOICE
 } from './new-event'
@@ -109,5 +111,23 @@ describe('canvasOfChoice', () => {
     })
     expect(canvasOfChoice('custom', { width: '', height: '1080' }, null).ok).toBe(false)
     expect(canvasOfChoice('match', none, null).ok).toBe(false)
+  })
+})
+
+describe('a listed file', () => {
+  it('has the icon of its type', () => {
+    expect(['a.PPT', 'a.pptx', 'a.pdf', 'a.jpeg', 'a.mkv'].map(deckFileKind)).toEqual([
+      'ppt',
+      'ppt',
+      'pdf',
+      'image',
+      'video'
+    ])
+  })
+
+  it('says its type and size', () => {
+    expect(deckFileFacts({ name: 'Opening.pptx', size: 2.4 * 1024 ** 2 })).toBe('PPTX · 2.4 MB')
+    expect(deckFileFacts({ name: 'a.v2.pdf', size: 3000 })).toBe('PDF · 3 KB')
+    expect(deckFileFacts({ name: 'empty.png', size: 0 })).toBe('PNG · 0 B')
   })
 })

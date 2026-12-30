@@ -348,17 +348,18 @@ impl StageHost for AppHost {
             .flatten()
             .filter(|id| handle.ready(id))
             .and_then(|id| Some((id.to_string(), handle.window_id(id)?, handle.show_size(id))));
-        let output = st.hdmi.active_window(&self.app).and_then(|w| {
-            let at = w.outer_position().ok()?;
-            let sz = w.outer_size().ok()?;
-            let hwnd = w.hwnd().ok()?.0 as isize;
+        // A hidden output (display unplugged) is no place for a show: Windows may have moved that
+        // window onto the operator display.
+        let visible = st.hdmi.visible.then(|| st.hdmi.active_window(&self.app));
+        let output = visible.flatten().and_then(|w| {
+            let at = crate::screen::window(w.label())?;
             Some(OutputDisplay {
-                hwnd,
+                hwnd: at.hwnd,
                 x: i64::from(at.x),
                 y: i64::from(at.y),
                 size: Size {
-                    width: i64::from(sz.width),
-                    height: i64::from(sz.height),
+                    width: i64::from(at.outer.0),
+                    height: i64::from(at.outer.1),
                 },
             })
         });
@@ -370,7 +371,7 @@ impl StageHost for AppHost {
             program: st.program.clone(),
             live_show,
             output,
-            parked: parked_show(&self.app, canvas),
+            parked: parked_show(canvas),
         })
     }
 

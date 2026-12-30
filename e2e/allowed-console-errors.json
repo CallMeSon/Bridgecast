@@ -1,5 +1,10 @@
 [
   {
+    "suites": ["web-sound.mjs"],
+    "pattern": "^console\\.error: e2e: one sound block lost on purpose",
+    "reason": "e2e/web-sound.mjs deliberately fails the fetch of one sound block in the network window, and Tauri reports every failed channel fetch."
+  },
+  {
     "suites": ["journey-show.mjs", "display-mode.mjs"],
     "pattern": "^console\\.error: \\[pdf\\] .* took over 3000 ms, showing its poster",
     "reason": "The owner's large PDF can take longer than the 3 s PDF pending timeout on its first draw; the output falls back to the same page's PNG poster (never black), which the journey accepts, and later draws are vector."
@@ -16,7 +21,7 @@
   },
   {
     "suites": ["smoke.mjs"],
-    "pattern": "^crash: the page crashed: app://bridgecast/index\\.html#/output$",
+    "pattern": "^crash: the page crashed: (?:app://bridgecast|http://tauri\\.localhost)/index\\.html#/output$",
     "reason": "e2e/smoke.mjs deliberately crashes the HDMI renderer to check that the output window is rebuilt and shows the same slide."
   },
   {
@@ -25,8 +30,13 @@
     "reason": "Same deliberate HDMI renderer crash in e2e/smoke.mjs; the exit code differs per platform."
   },
   {
+    "suites": ["tauri-live.mjs"],
+    "pattern": "^crash: the page crashed: http://tauri\\.localhost/index\\.html#/output$",
+    "reason": "e2e/tauri-live.mjs deliberately crashes the hidden HDMI renderer to check that the dead window is destroyed."
+  },
+  {
     "suites": ["network.mjs"],
-    "pattern": "^crash: the page crashed: app://bridgecast/index\\.html#/output\\?role=omt$",
+    "pattern": "^crash: the page crashed: (?:app://bridgecast|http://tauri\\.localhost)/index\\.html#/output\\?role=omt$",
     "reason": "e2e/network.mjs deliberately crashes the OMT renderer to prove the sender keeps sending and the renderer recovers."
   },
   {
@@ -36,18 +46,38 @@
   },
   {
     "suites": ["smoke.mjs"],
-    "pattern": "^console\\.error: Failed to load resource: the server responded with a status of 404 \\(Not Found\\) \\((?:slide://|http://slide\\.localhost/)[0-9a-f-]+/003\\.mp4",
+    "pattern": "^console\\.error: Failed to load resource: (?:the server responded with a status of 404 \\(Not Found\\) \\(slide://|net::ERR_FILE_NOT_FOUND \\(https://bridgecast-slides\\.example/)[0-9a-f-]+/003\\.mp4",
     "reason": "e2e/smoke.mjs deletes a video file on purpose to check that the slide shows its poster instead of going black."
   },
   {
     "suites": ["smoke.mjs"],
-    "pattern": "^console\\.error: \\[video\\] (?:slide://|http://slide\\.localhost/)[0-9a-f-]+/003\\.mp4 failed, showing its poster",
+    "pattern": "^console\\.error: \\[video\\] (?:slide://|https://bridgecast-slides\\.example/)[0-9a-f-]+/003\\.mp4 failed, showing its poster",
     "reason": "Same deliberate missing video in e2e/smoke.mjs; the player reports the failed file before falling back to the poster."
+  },
+  {
+    "suites": ["smoke.mjs"],
+    "pattern": "^console\\.error: Failed to load resource: net::ERR_REQUEST_RANGE_NOT_SATISFIABLE \\(blob:",
+    "reason": "e2e/smoke.mjs adds a video file of 0 bytes to check that it is refused with a message."
+  },
+  {
+    "suites": ["slide-folder.mjs"],
+    "pattern": "^console\\.error: Failed to load resource: net::ERR_\\w+ \\(https://bridgecast-slides\\.example/folder-check\\.txt",
+    "reason": "e2e/slide-folder.mjs starts once without the folder mapping, to check that the windows then read over slide://."
+  },
+  {
+    "suites": ["slide-folder.mjs"],
+    "pattern": "^crash: the page crashed: http://tauri\\.localhost/index\\.html#/output$",
+    "reason": "e2e/slide-folder.mjs crashes the HDMI renderer to check that the rebuilt window reads the folder."
   },
   {
     "suites": ["popout.mjs"],
     "pattern": "^console\\.error: dockview: failed to create popout\\. perhaps you need to allow pop-ups for this website",
     "reason": "e2e/popout.mjs makes a pop-out fail on purpose to check the notice and that the panel stays docked."
+  },
+  {
+    "suites": ["tauri-stream.mjs"],
+    "pattern": "^console\\.error: Failed to load resource: .+ \\(http://127\\.0\\.0\\.1:\\d+/gone",
+    "reason": "e2e/tauri-stream.mjs serves a stream that cannot be loaded, to check that it is asked for again."
   },
   {
     "suites": ["app-scheme.mjs"],

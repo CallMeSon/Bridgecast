@@ -35,7 +35,7 @@
   --pad: 20px;
   --letterbox: #000000;
   /* Scrim behind the Settings and other dialogs: dark in both themes (.pen variable `scrim`). */
-  --scrim: rgba(14, 15, 18, 0.45);
+  --scrim: rgba(10, 10, 10, 0.45);
   /* Chips on slide thumbnails (number, hidden, clicks): dark in both themes, white text. */
   --chip: color-mix(in srgb, var(--letterbox) 62%, transparent);
   --chip-ink: #ffffff;
@@ -46,21 +46,24 @@
   --brand-signal: #f26f1c;
 }
 
-/* Light: soft cool-grey ground, white panels. */
+/* Neutrals of both themes: the Untitled UI roles (untitled-theme.css), never own greys. */
+:root {
+  --bg: var(--bc-page);
+  --panel: var(--bc-card);
+  --raised: var(--color-bg-tertiary);
+  --raised-hi: var(--color-bg-quaternary);
+  --line: var(--color-border-secondary);
+  --line-hi: var(--color-border-primary);
+  /* Boundary of controls and inputs (WCAG 1.4.11). */
+  --edge: var(--color-border-control);
+  --text: var(--color-text-primary);
+  --text-2: var(--color-text-secondary);
+  --text-3: var(--color-text-tertiary);
+  --focus: var(--color-text-primary);
+}
+
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f5f6f9;
-  --panel: #ffffff;
-  --raised: #f3f4f8;
-  --raised-hi: #e8eaf1;
-  --line: #e6e8ee;
-  --line-hi: #d3d6df;
-  /* Boundary of controls and inputs: >= 4:1 on bg, panel, raised and raised-hi (WCAG 1.4.11 asks 3:1). */
-  --edge: #6b7084;
-  --text: #1a1c24;
-  --text-2: #4a4e5c;
-  --text-3: #626776;
-  --focus: #1a1c24;
   /* Off air: a dedicated red fill, never the user's accent. */
   --alert-fill: #b3261e;
   --alert-fill-hi: #8f1d17;
@@ -68,33 +71,22 @@
   --tag-frozen: #1c55bd;
   --tag-kv: #5342c9;
   --on-tag-kv: #ffffff;
-  --placeholder: #f3f4f8;
-  --placeholder-ink: #4a4e5c;
+  --placeholder: var(--color-bg-tertiary);
+  --placeholder-ink: var(--color-text-secondary);
   --shadow-1: 0 0 0 1px var(--line);
   --shadow-0: 0 0 0 1px var(--line-hi);
-  --pop-shadow: 0 12px 36px rgba(24, 28, 48, 0.2);
+  --pop-shadow: 0 12px 36px rgba(10, 10, 10, 0.2);
   /* dBFS zones of the Program meter (ZoneMeter); each >= 3:1 on --raised-hi and --panel. */
   --zone-clip: #c4232b;
   --zone-clip-ink: #ffffff;
   --zone-safety: #b85408;
   --zone-target: #8a6d00;
   --zone-low: #1b7f4f;
-  --zone-noise: #626776;
+  --zone-noise: var(--color-text-tertiary);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #13141b;
-  --panel: #1c1d27;
-  --raised: #272936;
-  --raised-hi: #323546;
-  --line: #2c2e3d;
-  --line-hi: #404459;
-  --edge: #8e94ab;
-  --text: #e4e6ee;
-  --text-2: #adb2c2;
-  --text-3: #8a8fa6;
-  --focus: #e4e6ee;
   /* Off air: a dedicated red fill, never the user's accent. */
   --alert-fill: #cf3439;
   --alert-fill-hi: #e0474c;
@@ -113,7 +105,7 @@
   --zone-safety: #ff9a3d;
   --zone-target: #f2d04a;
   --zone-low: #4cc38a;
-  --zone-noise: #8a8fa6;
+  --zone-noise: var(--color-text-tertiary);
 }
 
 /* Accent presets (same values as ACCENTS in appearance.ts; custom is set at run time).

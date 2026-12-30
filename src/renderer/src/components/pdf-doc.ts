@@ -1,6 +1,7 @@
 // Same legacy build and bundled worker as the importer (see ../import/pdf.ts).
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
+import { SLIDE_IN_PARTS } from '../../../shared/ipc'
 import type { DeckFit } from '../../../shared/canvas'
 import type { Zoom } from '../../../shared/zoom'
 import { pdfRenderSize, pdfZoomPlan } from '../pdf-render'
@@ -10,14 +11,21 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 /** Rendered pages kept per document (current, next and a step back). */
 const KEEP_PAGES = 4
 
+/** pdf.js pages that keep their decoded images (the current one and the one rendered ahead). */
+const KEEP_DECODED = 2
+
 export interface PdfEntry {
   url: string
   refs: number
-  task: pdfjs.PDFDocumentLoadingTask
+  /** Stops the read when the last layer goes away. */
+  stop: AbortController
+  task: Promise<pdfjs.PDFDocumentLoadingTask>
   doc: Promise<pdfjs.PDFDocumentProxy>
   /** Rendered pages by `page:width x height`, oldest first. */
   pages: Map<string, PageJob>
   renders: Set<pdfjs.RenderTask>
+  /** Pages last drawn and not cleaned up, oldest first (see `keepDecoded`). */
+  decoded: pdfjs.PDFPageProxy[]
   closed: boolean
 }
 
@@ -32,18 +40,78 @@ interface PageJob {
 
 const entries = new Map<string, PdfEntry>()
 
+/**
+ * Gives pdf.js the file in the 2 MB answers of the Tauri slide handler: what the page on air needs at
+ * once, the rest in the background.
+ */
+async function readInParts(url: string, signal: AbortSignal): Promise<pdfjs.PDFDataRangeTransport> {
+  const PART = 2 * 1024 * 1024
+  const ask = async (init: RequestInit): Promise<Response> => {
+    const res = await fetch(url, { ...init, signal })
+    if (!res.ok) throw new Error(`The PDF could not be read (${res.status})`)
+    return res
+  }
+  // Every ask has an end: the mapped decks folder answers an open one with the whole file.
+  const get = (from: number, end = Infinity): Promise<Response> =>
+    ask({ headers: { Range: `bytes=${from}-${Math.min(end, from + PART - 1)}` } })
+  const read = async (from: number, end?: number): Promise<Uint8Array> =>
+    new Uint8Array(await (await get(from, end)).arrayBuffer())
+  const head = await get(0)
+  const first = new Uint8Array(await head.arrayBuffer())
+  // The mapped folder does not show the page Content-Range, so there the size takes a HEAD.
+  const total = Number(
+    head.headers.get('Content-Range')?.split('/')[1] ??
+      (await ask({ method: 'HEAD' })).headers.get('Content-Length')
+  )
+  const source = new pdfjs.PDFDataRangeTransport(total, first)
+  const readNeeded = async (begin: number, end: number): Promise<void> => {
+    const part = new Uint8Array(end - begin)
+    for (let at = 0; at < part.length;) {
+      const bytes = await read(begin + at, end - 1)
+      part.set(bytes, at)
+      at += bytes.length
+    }
+    source.onDataRange(begin, part)
+  }
+  const readRest = async (at: number): Promise<void> => {
+    while (at < total) {
+      const bytes = await read(at)
+      at += bytes.length
+      source.onDataProgressiveRead(bytes)
+    }
+    source.onDataProgressiveDone()
+  }
+  // A page that misses a part stays on its PNG; the others are drawn.
+  const lost = (e: unknown): void => {
+    if (!signal.aborted) console.error(`[pdf] a part of ${url} could not be read:`, e)
+  }
+  source.requestDataRange = (begin, end) => void readNeeded(begin, end).catch(lost)
+  void readRest(first.length).catch(lost)
+  return source
+}
+
 /** One loaded document per URL (deck); every `acquirePdf` needs a matching `releasePdf`. */
 export function acquirePdf(url: string): PdfEntry {
   let e = entries.get(url)
   if (!e) {
-    const task = pdfjs.getDocument({ url })
+    const stop = new AbortController()
+    const open = (
+      source: { url: string } | { range: pdfjs.PDFDataRangeTransport }
+    ): pdfjs.PDFDocumentLoadingTask =>
+      // pdf.js draws on software canvases unless asked: an image-heavy page takes about 5x longer.
+      pdfjs.getDocument({ ...source, enableHWA: true })
+    const task = SLIDE_IN_PARTS
+      ? readInParts(url, stop.signal).then((range) => open({ range }))
+      : Promise.resolve(open({ url }))
     e = {
       url,
       refs: 0,
+      stop,
       task,
-      doc: task.promise,
+      doc: task.then((t) => t.promise),
       pages: new Map(),
       renders: new Set(),
+      decoded: [],
       closed: false
     }
     // A failed load surfaces through renderPdfPage; do not leave it unhandled here.
@@ -63,7 +131,17 @@ export function releasePdf(e: PdfEntry): void {
   e.renders.clear()
   for (const p of e.pages.values()) void p.canvas.then(freePdfCanvas, () => undefined)
   e.pages.clear()
-  void e.task.destroy().catch(() => undefined)
+  e.stop.abort()
+  void e.task.then((t) => t.destroy()).catch(() => undefined)
+}
+
+/**
+ * `cleanup()` drops a page's decoded images, so a zoom redraw would decode them again (seconds
+ * on an image-heavy page). The last pages drawn keep them; older ones give the memory back.
+ */
+function keepDecoded(e: PdfEntry, p: pdfjs.PDFPageProxy): void {
+  e.decoded = [...e.decoded.filter((x) => x !== p), p]
+  while (e.decoded.length > KEEP_DECODED) e.decoded.shift()!.cleanup()
 }
 
 export function freePdfCanvas(c: HTMLCanvasElement): void {
@@ -85,6 +163,8 @@ export function renderPdfPage(
   ahead = false
 ): Promise<HTMLCanvasElement> {
   const key = pageKey(page, stage, fit, dpr)
+  // Someone wants this page now: a render ahead of any other page is in its way.
+  if (!ahead) dropAhead(e, key)
   const hit = e.pages.get(key)
   if (hit) {
     if (!ahead) hit.users++
@@ -129,7 +209,7 @@ export function renderPdfPage(
     } finally {
       job.render = null
       e.renders.delete(render)
-      p.cleanup()
+      keepDecoded(e, p)
     }
     return canvas
   }
@@ -150,6 +230,27 @@ export function renderPdfPage(
     void old?.canvas.then(freePdfCanvas, () => undefined)
   }
   return made
+}
+
+/** True when the page is drawn and can go on screen at once. */
+export function pdfPageDrawn(
+  e: PdfEntry,
+  page: number,
+  stage: { width: number; height: number },
+  fit: DeckFit,
+  dpr: number
+): boolean {
+  return e.pages.get(pageKey(page, stage, fit, dpr))?.done === true
+}
+
+/** Cancels unfinished renders nobody is waiting on, except `keep`. */
+function dropAhead(e: PdfEntry, keep: string): void {
+  for (const [key, job] of e.pages) {
+    if (key === keep || job.done || job.users > 0) continue
+    job.dropped = true
+    job.render?.cancel()
+    e.pages.delete(key)
+  }
 }
 
 /**
@@ -214,10 +315,7 @@ export function renderPdfZoomTile(
     if (cancelled || e.closed) throw new Error('zoom render cancelled')
     if (page < 1 || page > doc.numPages) throw new Error(`page ${page} of ${doc.numPages}`)
     const p = await doc.getPage(page)
-    if (cancelled || e.closed) {
-      p.cleanup()
-      throw new Error('zoom render cancelled')
-    }
+    if (cancelled || e.closed) throw new Error('zoom render cancelled')
     const base = p.getViewport({ scale: 1 })
     const plan = pdfZoomPlan(stage, base, fit, dpr, zoom)
     const canvas = document.createElement('canvas')
@@ -226,7 +324,6 @@ export function renderPdfZoomTile(
     const ctx = canvas.getContext('2d')
     if (!ctx) {
       freePdfCanvas(canvas)
-      p.cleanup()
       throw new Error('no 2d canvas')
     }
     ctx.fillStyle = '#000000'
@@ -239,7 +336,6 @@ export function renderPdfZoomTile(
       paper.y + paper.height > 0 &&
       paper.y < plan.height
     if (!visible) {
-      p.cleanup()
       return { canvas, rect: plan.rect }
     }
 
@@ -274,7 +370,7 @@ export function renderPdfZoomTile(
       ctx.restore()
       activeRender = null
       e.renders.delete(render)
-      p.cleanup()
+      keepDecoded(e, p)
     }
   }
 

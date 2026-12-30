@@ -20,6 +20,8 @@ interface Props {
   dim?: boolean
   /** The level meter drawn beside the rail. */
   meter?: React.ReactNode
+  /** Shown beside the level; it takes no room, so the strip does not move. */
+  warning?: React.ReactNode
   onChange(next: number): void
   /** Double-click: back to the unity level. */
   onReset?(): void
@@ -29,7 +31,7 @@ interface Props {
 /**
  * A vertical fader on the ui-v2 `Fader` (a real input[type=range] inside the thumb). Arrows
  * step 1; PageUp/PageDown step 10 through `faderStep` (never a tenth of the range, 40 on 0-400);
- * the wheel over the strip sets the level (5 per notch, 1 with Shift). The level is a field
+ * the wheel over the strip sets the level (1 per notch). The level is a field
  * under the rail: click selects it, Enter or blur applies, Escape restores.
  */
 export function MixerFader({
@@ -42,6 +44,7 @@ export function MixerFader({
   disabled,
   dim,
   meter,
+  warning,
   onChange,
   onReset,
   testId
@@ -87,16 +90,19 @@ export function MixerFader({
         }}
         beside={meter}
       />
-      <VolumeNumber
-        value={value}
-        max={max}
-        resetKey={id}
-        disabled={disabled}
-        ariaLabel={`${label} (percent)`}
-        testId={testId}
-        className="mfader-num"
-        onChange={onChange}
-      />
+      <span className="relative flex">
+        <VolumeNumber
+          value={value}
+          max={max}
+          resetKey={id}
+          disabled={disabled}
+          ariaLabel={`${label} (percent)`}
+          testId={testId}
+          className="mfader-num"
+          onChange={onChange}
+        />
+        {warning}
+      </span>
       {db && <span className="mfader-db">{formatDeckDb(value)}</span>}
     </div>
   )

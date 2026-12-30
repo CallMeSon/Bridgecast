@@ -32,7 +32,8 @@ import { FakeEngine } from './slideshow/fake-engine'
 import { SlideShowManager } from './slideshow/manager'
 import type { SlideShowEngine } from './slideshow/engine'
 import { PowerPointEngine, bridgeExePath, type BridgeChild } from './slideshow/powerpoint-engine'
-import { SlideSound } from './slideshow/audio-pipe'
+import { SlideSound, webPageSound } from './slideshow/audio-pipe'
+import { DEFAULT_DECK_AUDIO, pptSessionSound } from '../shared/audio-levels'
 import { LibreOfficeEngine, loBridgePath } from './slideshow/libreoffice-engine'
 import { PulseSink } from './slideshow/pulse-sink'
 import { slideshowSourceId } from './slideshow/capture'
@@ -76,6 +77,7 @@ import {
 import { APP_ORIGIN, APP_SCHEME, appMime, resolveAppRequest, slideCorsOrigin } from './app-protocol'
 import { clampToDisplays, isPopoutUrl, popoutWindowOptions } from './popout-policy'
 import { loadRenderer } from './renderer-load'
+import { createKeepAwake, outputsOn } from './keep-awake'
 import { migrateLocalStorage } from './legacy-storage'
 import { loadSettings, saveSettings, type Settings } from './settings'
 import { HdmiOutput, screenDisplays } from './display-output'
@@ -128,6 +130,7 @@ import {
 import { MEDIA_FILE_RE, MEDIA_MIME } from '../shared/media'
 import { isOrderItem } from '../shared/sections'
 import { kvOnAir, type Action, type ProgramState } from '../shared/program'
+import { createCloseGuard } from './close-guard'
 import { canInstallNow, UNSUPPORTED_UPDATE_STATUS, type UpdateSettings } from '../shared/update'
 import { UpdateManager } from './updater/manager'
 import { createElectronEngine } from './updater/electron-engine'
@@ -161,7 +164,7 @@ import {
   type SignInChild
 } from './web/chrome-signin'
 import type { WebChromeStatus } from '../shared/web'
-import { GlobalClicker } from './clicker'
+import { GlobalClicker, systemShortcuts } from './clicker'
 import {
   FakeKeyHook,
   HelperKeyHook,
@@ -259,6 +262,9 @@ protocol.registerSchemesAsPrivileged([
  * outputs count for the ready gate may have changed (`web:outputs`).
  */
 let outputsMaybeChanged: () => void = () => {}
+
+/** Takes or drops the hold on the displays (keep-awake.ts); set once the outputs exist. */
+let syncKeepAwake: () => void = () => {}
 
 /** Set once the web host exists: web deck pages and their popups never get app broadcasts. */
 let isWebPage: (wc: Electron.WebContents) => boolean = () => false
@@ -508,7 +514,6 @@ function registerIpc(
       omt: cur.omt.enabled,
       ndi: cur.ndi.enabled
     })
-    let changed = false
     if (change.hdmi !== undefined) {
       // The same checks as the HDMI switch: with no usable display HDMI stays as it is (the
       // header shows it off) and the event keeps its wish for the next time.
@@ -517,7 +522,6 @@ function registerIpc(
       const operatorId = hdmi.operatorDisplayId()
       if (!hdmiSettingsError(input, displays, operatorId)) {
         hdmi.apply(settings.saveHdmi(resolveHdmi(input, displays, operatorId)).hdmi)
-        changed = true
       }
     }
     if (change.omt !== undefined || change.ndi !== undefined) {
@@ -525,9 +529,7 @@ function registerIpc(
       if (change.ndi !== undefined) settings.saveNdi({ ...cur.ndi, enabled: change.ndi })
       const saved = settings.get()
       net.apply({ omt: saved.omt, ndi: saved.ndi })
-      changed = true
     }
-    if (changed) broadcast(Broadcast.outputSettings, settings.get())
   }
   let outputOwner = state.state.airEvent
   handle(Invoke.eventsSelect, (eventId) => {
@@ -1010,6 +1012,8 @@ function registerIpc(
     assertString(deckId, 'Deck ID')
     const deck = lib.setDeckAudio(eventId, deckId, audio)
     state.refresh()
+    // A deck off air changes nothing in the Program: its page is told here.
+    web.onAudioChanged()
     return deck
   })
   handle(Invoke.eventsSetCanvas, (eventId, canvas) => {
@@ -1173,6 +1177,7 @@ function registerIpc(
     const saved = settings.saveAudio(sanitizeAudio(input))
     broadcast(Broadcast.audioSettings, saved.audio)
     slideShow.syncSound()
+    web.onAudioChanged()
     return saved
   })
 
@@ -1181,6 +1186,7 @@ function registerIpc(
     const saved = settings.saveAudio(mergeAudio(settings.get().audio, patch))
     broadcast(Broadcast.audioSettings, saved.audio)
     slideShow.syncSound()
+    web.onAudioChanged()
     return saved
   })
 
@@ -1299,6 +1305,8 @@ function createWebPageBackend(o: {
   onHold: (deckId: string) => void
   /** The helper gave up: main switches this session to the Electron backend. */
   onFallback: (message: string) => void
+  /** A restarted helper opened the pages again. */
+  onReopened: () => void
   /** A one-line operator notice (e.g. WebView2 missing) shown while it lasts. */
   onNote: (message: string) => void
   devUrl?: string
@@ -1366,7 +1374,10 @@ function createWebPageBackend(o: {
         canvas.width
       )
   })
-  supervisor.onPagesReopened = (pages) => backend.applyReopened(pages)
+  supervisor.onPagesReopened = (pages) => {
+    backend.applyReopened(pages)
+    o.onReopened()
+  }
   if (o.env['PPT_OUTPUT_DUMP']) {
     Object.defineProperty(globalThis, '__pptWebEngine', {
       configurable: true,
@@ -1606,6 +1617,8 @@ function registerSlideshowIpc(
 /** settings.json: loaded once, saved atomically on every change. */
 class SettingsStore {
   private settings: Settings
+  /** Told after every save: the console takes output settings from this only. */
+  onSaved?: (s: Settings) => void
 
   constructor(private file: string) {
     this.settings = loadSettings(file)
@@ -1678,6 +1691,7 @@ class SettingsStore {
       throw new Error('Could not save settings. Check free disk space, then try again.')
     }
     this.settings = next
+    this.onSaved?.(next)
     return next
   }
 }
@@ -1718,6 +1732,7 @@ function createHdmiOutput(settings: SettingsStore, guard: DesktopGuard | null): 
       broadcast(Broadcast.hdmiStatus, s)
       guard?.setActive(s.state === 'showing')
       queueMicrotask(() => outputsMaybeChanged())
+      queueMicrotask(() => syncKeepAwake())
     },
     (d) => broadcast(Broadcast.displaysChanged, d),
     (displayId) => {
@@ -1745,12 +1760,17 @@ function createHdmiOutput(settings: SettingsStore, guard: DesktopGuard | null): 
   return hdmi
 }
 
+/** An e2e run: it must take no key away from the person at this PC. */
+function isTestRun(): boolean {
+  return !!process.env['PPT_OUTPUT_DUMP'] || quietE2e()
+}
+
 /**
  * The clicker's keyboard hook: key-bridge.exe on Windows, none elsewhere (globalShortcut). Tests
- * never install a real hook: with PPT_OUTPUT_DUMP only PPT_KEY_HOOK_FAKE=1|missing gives one.
+ * never install a real hook: in a test run only PPT_KEY_HOOK_FAKE=1|missing gives one.
  */
 function keyHookFactory(): (() => KeyHook) | null {
-  if (process.env['PPT_OUTPUT_DUMP']) {
+  if (isTestRun()) {
     const fake = process.env['PPT_KEY_HOOK_FAKE']
     if (!fake) return null
     return () => {
@@ -1962,6 +1982,7 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
       broadcast(id === 'omt' ? Broadcast.omtStatus : Broadcast.ndiStatus, s)
       // After the microtask: the network window is created right after the status is set.
       queueMicrotask(() => outputsMaybeChanged())
+      queueMicrotask(() => syncKeepAwake())
     },
     {
       fake: process.env['PPT_OMT_FAKE'] === '1',
@@ -1986,7 +2007,10 @@ function createNetOutput(settings: SettingsStore, state: AppState, lib: Library)
   return net
 }
 
-function createWindow(onReady?: () => void): BrowserWindow {
+function createWindow(
+  onReady: () => void,
+  guardClose: (win: BrowserWindow) => void
+): BrowserWindow {
   const displayBounds = (): { x: number; y: number; width: number; height: number }[] =>
     screen.getAllDisplays().map((d) => d.bounds)
   const mainWindow = new BrowserWindow(
@@ -1997,7 +2021,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
         minWidth: 800,
         minHeight: 640,
         show: false,
-        backgroundColor: '#0c0e12',
+        backgroundColor: '#0a0a0a',
         title: 'Bridgecast',
         autoHideMenuBar: true,
         ...(process.platform === 'linux' ? { icon } : {}),
@@ -2019,6 +2043,7 @@ function createWindow(onReady?: () => void): BrowserWindow {
     else mainWindow.show()
     onReady?.()
   })
+  guardClose(mainWindow)
   // The HDMI output window keeps the app alive otherwise.
   mainWindow.on('closed', () => {
     if (process.platform !== 'darwin') app.quit()
@@ -2242,6 +2267,7 @@ Location: ${root}`
     return
   }
   const settings = new SettingsStore(join(root, 'settings.json'))
+  settings.onSaved = (s) => broadcast(Broadcast.outputSettings, s)
   // Web deck diagnostics: `<userData>/web.log` (helper lifecycle, loads, capture, HOLD).
   setWebLogFile(join(app.getPath('userData'), 'web.log'))
   // The web host needs the state and the state needs the host (ready gate, arrow keys).
@@ -2333,8 +2359,10 @@ Location: ${root}`
     : undefined
   const clicker: GlobalClicker = new GlobalClicker({
     hook: keyHook,
-    register: (accelerator, cb) => globalShortcut.register(accelerator, cb),
-    unregister: (accelerator) => globalShortcut.unregister(accelerator),
+    ...systemShortcuts(isTestRun(), {
+      register: (accelerator, cb) => globalShortcut.register(accelerator, cb),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator)
+    }),
     dispatch: (action) => void state.dispatch(action),
     enabled: () => settings.get().globalClicker,
     operatorOpen: () => !!operator && !operator.isDestroyed(),
@@ -2354,6 +2382,15 @@ Location: ${root}`
     Object.defineProperty(globalThis, '__pptClicker', { configurable: true, value: clicker })
   }
   const net = createNetOutput(settings, state, lib)
+  const keepAwake = createKeepAwake(powerSaveBlocker, (m) => console.warn(`[keep-awake] ${m}`))
+  syncKeepAwake = () =>
+    keepAwake(
+      outputsOn({
+        hdmi: hdmi.getStatus().state,
+        omt: net.status('omt').state,
+        ndi: net.status('ndi').state
+      })
+    )
   let operator: BrowserWindow | null = null
   const webDevUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
   const isLiveWeb = (deckId: string): boolean => state.state.shown?.web?.deckId === deckId
@@ -2439,8 +2476,11 @@ Location: ${root}`
       onHold: (deckId) => {
         if (isLiveWeb(deckId)) state.setWebHold(true)
       },
+      onReopened: () => webHost?.onAudioChanged(),
       onFallback: (message) => {
         console.warn('[web]', message)
+        // The built-in browser's pages are muted: our copy is their only sound.
+        state.setWebPageSounds(false)
         // Never black, never desktop: the open pages move to the built-in browser.
         chromeActive = false
         broadcast(Broadcast.webChromeStatus, webChrome.status())
@@ -2456,16 +2496,31 @@ Location: ${root}`
   )
   webHost = host
   web = host
+  const pagesSound = webChoice.kind === 'webview2'
+  state.setWebPageSounds(pagesSound)
+  // Deck volume times master: the deck on air by what is shown, the others by the library.
+  const pageLevel = (deckId: string): number => {
+    const shown = state.state.shown
+    const audio =
+      shown?.web?.deckId === deckId
+        ? shown.audio
+        : state.decks().find((d) => d.id === deckId)?.audio
+    return pptSessionSound(audio ?? DEFAULT_DECK_AUDIO, settings.get().audio, false).volume
+  }
+  if (pagesSound) host.levelOf = pageLevel
   isWebPage = (wc) => host.owns(wc)
-  // Web page sound: the deck on air reads the helper's pipe (web-bridge) through the same
-  // output gain as PowerPoint; only that page is left unmuted on this PC, and Black/KV
-  // silence it (which also silences the pipe, as the picture is covered).
+  // Web page sound: the deck on air reads the helper's pipe (web-bridge) for the outputs that
+  // need a copy. A WebView2 page also plays by itself on this PC, so only the deck on air is
+  // unmuted, and Black, KV and Mute silence it (which also silences the pipe).
   const syncWebSound = (): void => {
     const s = state.state
     const live = s.shown?.web?.deckId ?? null
     slideShow.sound.setWebPipe(live ? host.audioPipe(live) : null)
+    const { muted } = webPageSound(s, settings.get().audio)
     for (const { deckId } of host.statuses()) {
-      host.setMuted(deckId, !(deckId === live && !s.black && !kvOnAir(s)))
+      // The level first: a page is never unmuted at an old one.
+      if (pagesSound) host.setLevel(deckId, pageLevel(deckId))
+      host.setMuted(deckId, deckId !== live || muted)
     }
   }
   host.onAudioChanged = syncWebSound
@@ -2542,10 +2597,40 @@ Location: ${root}`
       updateCheckTimer = setInterval(check, 6 * 60 * 60 * 1000)
     }, 15_000)
   }
+  // Closing the console window ends the show, so on air it asks first. A quit (the updater, a
+  // test, Cmd+Q) is not a close of the window, and on macOS the outputs outlive the window.
+  const closeGuard = createCloseGuard()
+  let quitting = false
+  const guardClose = (win: BrowserWindow): void => {
+    if (process.platform === 'darwin') return
+    win.on('close', (e) => {
+      if (quitting) return
+      // The updater's rule for what is on air.
+      const step = closeGuard.next(!canInstallNow(state.state))
+      if (step === 'close') return
+      e.preventDefault()
+      // A page that never answered may not unload either.
+      if (step === 'force') return win.destroy()
+      if (step === 'wait') return
+      if (win.isMinimized()) win.restore()
+      if (!quietE2e()) {
+        win.show()
+        win.focus()
+      }
+      win.webContents.send(Broadcast.appCloseRequested)
+    })
+  }
+  appHandle(Invoke.appCloseAnswer, (_e, answer) => {
+    if (answer === 'shown') return closeGuard.shown()
+    if (answer !== 'close') return
+    closeGuard.confirm()
+    operator?.close()
+  })
   // Quit waits (briefly) for the OMT worker to stop its sender before it is terminated.
   let omtDone = false
   let omtStopping = false
   app.on('before-quit', (e) => {
+    quitting = true
     // A downloaded update installs on the way out, unless something is still on air.
     updateManager?.prepareQuit()
     if (updateCheckTimer) clearInterval(updateCheckTimer)
@@ -2595,7 +2680,7 @@ Location: ${root}`
     startOutputs()
     scheduleUpdateCheck()
   }
-  operator = createWindow(onOperatorShown)
+  operator = createWindow(onOperatorShown, guardClose)
   operatorOpened = true
   operatorWindowRef = () => operator
   hdmi.watchOperator(operator)
@@ -2604,7 +2689,7 @@ Location: ${root}`
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) {
-      operator = createWindow(onOperatorShown)
+      operator = createWindow(onOperatorShown, guardClose)
       operatorWindowRef = () => operator
       hdmi.watchOperator(operator)
       operator.on('closed', () => clicker.sync())

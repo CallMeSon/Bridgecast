@@ -3,9 +3,9 @@
 
 use napi_derive::napi;
 
-pub mod js;
+pub use js_support::{js, utf16, wire};
+
 pub mod port;
-pub mod wire;
 
 #[allow(unused_imports)]
 use serde_json::Value;
@@ -15,8 +15,6 @@ use serde_json::Value;
 #[cfg(feature = "global-allocator")]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
-
-pub mod utf16;
 
 fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
     payload

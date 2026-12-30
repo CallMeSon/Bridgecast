@@ -17,7 +17,7 @@ pub use types::{NetId, NetSettings, NetStatus};
 use controller::OmtDebug;
 use serde_json::{Value, json};
 
-fn px_json(p: Option<[[u8; 3]; 2]>) -> Value {
+fn px_json(p: Option<[[u8; 3]; 3]>) -> Value {
     p.map_or(Value::Null, |p| json!(p.map(|c| c.to_vec())))
 }
 
@@ -51,6 +51,7 @@ pub fn debug_json(d: &OmtDebug) -> Value {
             v["lastPx"] = px_json(e.last_px);
             v["blackAfterContent"] = json!(e.black_after_content);
             v["audioBlocks"] = json!(e.audio_blocks);
+            v["audioPeak"] = json!(e.audio_peak);
             v["lastAudioLen"] = json!(e.last_audio_len);
             v["targets"] = json!(targets_json(d));
         }

@@ -73,10 +73,9 @@ impl NetDeps for RealDeps {
             Ok(w) => Box::new(w),
             Err(e) => {
                 eprintln!("[net] {e}");
-                let _ = events.send(Event::Window {
-                    seq,
-                    ev: WinEvent::Gone,
-                });
+                for ev in [WinEvent::CaptureFailed, WinEvent::Gone] {
+                    let _ = events.send(Event::Window { seq, ev });
+                }
                 Box::new(DeadWindow)
             }
         }

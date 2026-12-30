@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import {
-  PDF_PENDING_MS,
+  VECTOR_DELAY_MS,
   ZOOM_SETTLE_MS,
   decodeLayerImage,
   showPdfPage,
@@ -45,36 +45,42 @@ describe('showPdfPage', () => {
     expect(good.onReady).toHaveBeenCalledTimes(1)
   })
 
-  describe('timeout and cancel', () => {
+  describe('delay and cancel', () => {
     beforeEach(() => vi.useFakeTimers())
     afterEach(() => vi.useRealTimers())
-    it('a page that never draws falls back to the poster without revealing before the poster loads', async () => {
+    it('a page passed by within VECTOR_DELAY_MS is never drawn', async () => {
+      const render = vi.fn(() => Promise.resolve(canvas))
+      const cancel = vi.fn()
+      showPdfPage({ ...hooks(render), cancel, delayMs: VECTOR_DELAY_MS }, 'x')()
+      await vi.advanceTimersByTimeAsync(VECTOR_DELAY_MS * 2)
+      expect(render).not.toHaveBeenCalled()
+      expect(cancel).not.toHaveBeenCalled()
+    })
+    it('a page that stays is drawn after the delay, however long it takes', async () => {
       let finishLate: (c: HTMLCanvasElement) => void = () => undefined
-      const h = hooks(() => new Promise((r) => (finishLate = r)))
+      const render = vi.fn(() => new Promise<HTMLCanvasElement>((r) => (finishLate = r)))
+      const h = { ...hooks(render), delayMs: VECTOR_DELAY_MS }
       showPdfPage(h, 'x')
-      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
-      expect(h.onFailed).toHaveBeenCalledTimes(1)
-      expect(h.onReady).not.toHaveBeenCalled()
-      // A late draw after timing out must not draw or reveal over the poster path.
+      await vi.advanceTimersByTimeAsync(VECTOR_DELAY_MS)
+      expect(render).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(h.onFailed).not.toHaveBeenCalled()
       finishLate(canvas)
       await vi.advanceTimersByTimeAsync(0)
-      expect(h.onDrawn).not.toHaveBeenCalled()
-      expect(h.onReady).not.toHaveBeenCalled()
+      expect(h.onDrawn).toHaveBeenCalledWith(canvas)
+      expect(h.onReady).toHaveBeenCalledTimes(1)
     })
-    it('a cancelled draw reports nothing', async () => {
-      const h = hooks(() => Promise.reject(new Error('x')))
-      showPdfPage(h, 'x')()
-      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
-      expect(h.onFailed).not.toHaveBeenCalled()
-      expect(h.onReady).not.toHaveBeenCalled()
-    })
-    it('a layer that goes away (or resizes) mid-draw gives its pdf.js render up once', async () => {
+    it('a layer that goes away (or resizes) mid-draw gives its render up once and ignores it', async () => {
+      let finishLate: (c: HTMLCanvasElement) => void = () => undefined
       const cancel = vi.fn()
-      const h = { ...hooks(() => new Promise(() => undefined)), cancel }
+      const h = { ...hooks(() => new Promise((r) => (finishLate = r))), cancel }
       const stop = showPdfPage(h, 'x')
       stop()
       stop()
       expect(cancel).toHaveBeenCalledTimes(1)
+      finishLate(canvas)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.onDrawn).not.toHaveBeenCalled()
     })
     it('a finished draw is not given up (the page stays cached for the next layer)', async () => {
       const cancel = vi.fn()
@@ -83,49 +89,6 @@ describe('showPdfPage', () => {
       await vi.advanceTimersByTimeAsync(0)
       stop()
       expect(cancel).not.toHaveBeenCalled()
-    })
-    it('a slow redraw of an already-drawn page keeps waiting and uses the late render (issue #123)', async () => {
-      let finishLate: (c: HTMLCanvasElement) => void = () => undefined
-      const h = { ...hooks(() => new Promise((r) => (finishLate = r))), redraw: true }
-      showPdfPage(h, 'deck page 1')
-      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS * 3)
-      expect(h.onFailed).not.toHaveBeenCalled()
-      expect(h.log).not.toHaveBeenCalled()
-      finishLate(canvas)
-      await vi.advanceTimersByTimeAsync(0)
-      expect(h.onDrawn).toHaveBeenCalledWith(canvas)
-      expect(h.onReady).toHaveBeenCalledTimes(1)
-    })
-    it('a real failure on a redraw still calls onFailed so the poster can show at the new size (issue #123)', async () => {
-      let failLate: (e: unknown) => void = () => undefined
-      const h = { ...hooks(() => new Promise((_r, j) => (failLate = j))), redraw: true }
-      showPdfPage(h, 'deck page 1')
-      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
-      expect(h.onFailed).not.toHaveBeenCalled()
-      const err = new Error('render failed')
-      failLate(err)
-      await vi.advanceTimersByTimeAsync(0)
-      expect(h.onFailed).toHaveBeenCalledWith(err)
-      expect(h.onDrawn).not.toHaveBeenCalled()
-      expect(h.onReady).not.toHaveBeenCalled()
-      expect(h.log).toHaveBeenCalledTimes(1)
-    })
-    it('a superseded slow redraw is cancelled and ignores its late render', async () => {
-      let finishLate: (c: HTMLCanvasElement) => void = () => undefined
-      const cancel = vi.fn()
-      const h = {
-        ...hooks(() => new Promise((r) => (finishLate = r))),
-        redraw: true,
-        cancel
-      }
-      const stop = showPdfPage(h, 'deck page 1')
-      await vi.advanceTimersByTimeAsync(PDF_PENDING_MS + 1)
-      stop()
-      expect(cancel).toHaveBeenCalledTimes(1)
-      finishLate(canvas)
-      await vi.advanceTimersByTimeAsync(0)
-      expect(h.onDrawn).not.toHaveBeenCalled()
-      expect(h.onFailed).not.toHaveBeenCalled()
     })
   })
 })
@@ -209,30 +172,54 @@ describe('showPdfZoomTile (issue #96)', () => {
     expect(log).toHaveBeenCalledTimes(1)
   })
 
-  it('cancels and keeps the soft picture when redraw exceeds PDF_PENDING_MS', async () => {
+  it('a slow redraw is used when it arrives, however late', async () => {
+    let finish: (t: { canvas: HTMLCanvasElement; rect: typeof rect }) => void = () => undefined
     const cancel = vi.fn()
     const onDrawn = vi.fn()
-    const log = vi.fn()
+    const canvas = {} as HTMLCanvasElement
     showPdfZoomTile(
-      {
-        render: () => ({ promise: new Promise(() => undefined), cancel }),
-        onDrawn,
-        log
-      },
+      { render: () => ({ promise: new Promise((r) => (finish = r)), cancel }), onDrawn },
       'deck page 1'
     )
-    await vi.advanceTimersByTimeAsync(ZOOM_SETTLE_MS + PDF_PENDING_MS + 1)
-    expect(cancel).toHaveBeenCalledTimes(1)
-    expect(onDrawn).not.toHaveBeenCalled()
-    expect(log).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(ZOOM_SETTLE_MS + 3000 * 3)
+    finish({ canvas, rect })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cancel).not.toHaveBeenCalled()
+    expect(onDrawn).toHaveBeenCalledWith(canvas, rect)
   })
 })
 
 describe('decodeLayerImage', () => {
+  const img = (
+    decode: () => Promise<void>,
+    decoding: 'sync' | 'auto' = 'auto',
+    complete = true
+  ): Parameters<typeof decodeLayerImage>[0] => ({ decode, decoding, complete })
+
+  it('a picture the window holds decoded does not wait for the decode queue', async () => {
+    const onLoaded = vi.fn()
+    const decode = vi.fn(() => new Promise<void>(() => undefined))
+    decodeLayerImage(img(decode, 'sync'), onLoaded, vi.fn())
+    await flush()
+    expect(onLoaded).toHaveBeenCalledTimes(1)
+    expect(decode).not.toHaveBeenCalled()
+  })
+
+  it('but is decoded when its element has not loaded it yet', () => {
+    const onLoaded = vi.fn()
+    const decode = vi.fn(() => new Promise<void>(() => undefined))
+    decodeLayerImage(img(decode, 'sync', false), onLoaded, vi.fn())
+    expect(decode).toHaveBeenCalledTimes(1)
+  })
+
   it('calls onLoaded when decode resolves and never onFailed', async () => {
     const onLoaded = vi.fn()
     const onFailed = vi.fn()
-    decodeLayerImage({ decode: () => Promise.resolve() }, onLoaded, onFailed)
+    decodeLayerImage(
+      img(() => Promise.resolve()),
+      onLoaded,
+      onFailed
+    )
     await flush()
     expect(onLoaded).toHaveBeenCalledTimes(1)
     expect(onFailed).not.toHaveBeenCalled()
@@ -242,7 +229,11 @@ describe('decodeLayerImage', () => {
     const onLoaded = vi.fn()
     const onFailed = vi.fn()
     const err = new Error('corrupt image')
-    decodeLayerImage({ decode: () => Promise.reject(err) }, onLoaded, onFailed)
+    decodeLayerImage(
+      img(() => Promise.reject(err)),
+      onLoaded,
+      onFailed
+    )
     await flush()
     expect(onLoaded).not.toHaveBeenCalled()
     expect(onFailed).toHaveBeenCalledWith(err)
@@ -253,9 +244,13 @@ describe('decodeLayerImage', () => {
     let bad: (e: unknown) => void = () => undefined
     const onLoaded = vi.fn()
     const onFailed = vi.fn()
-    const c1 = decodeLayerImage({ decode: () => new Promise((r) => (ok = r)) }, onLoaded, onFailed)
+    const c1 = decodeLayerImage(
+      img(() => new Promise((r) => (ok = r))),
+      onLoaded,
+      onFailed
+    )
     const c2 = decodeLayerImage(
-      { decode: () => new Promise((_r, j) => (bad = j)) },
+      img(() => new Promise((_r, j) => (bad = j))),
       onLoaded,
       onFailed
     )

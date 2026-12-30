@@ -15,7 +15,10 @@ export interface StripModel {
   onAir: boolean
   /** The deck can make sound: PowerPoint, a web page, a media deck or a video slide. */
   hasSound: boolean
-  /** Boost above 100% does not apply to this native deck while its sound bypasses Web Audio. */
+  /**
+   * Boost above 100% does not apply to this deck now: a native deck whose sound bypasses Web
+   * Audio, or a web page that plays itself with no copy to carry the boost.
+   */
   boostBlocked: boolean
 }
 
@@ -31,7 +34,8 @@ export function deckHasSound(d: DeckMeta): boolean {
 export function buildStrips(
   decks: DeckMeta[],
   shownDeckId: string | null,
-  audioRoute: AudioRouteMode
+  audioRoute: AudioRouteMode,
+  webBoostBlocked = false
 ): StripModel[] {
   return decks.map((d) => {
     const a = sanitizeDeckAudio(d.audio)
@@ -42,7 +46,9 @@ export function buildStrips(
       muted: a.muted,
       onAir: shownDeckId !== null && d.id === shownDeckId,
       hasSound: deckHasSound(d),
-      boostBlocked: d.playback === 'native' && routeBlocksBoost(audioRoute)
+      boostBlocked:
+        (d.playback === 'native' && routeBlocksBoost(audioRoute)) ||
+        (d.source === 'web' && webBoostBlocked)
     }
   })
 }

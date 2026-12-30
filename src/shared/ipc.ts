@@ -62,6 +62,7 @@ export const Invoke = {
   programGet: 'program:get',
   settingsGet: 'settings:get',
   appVersion: 'app:version',
+  appCloseAnswer: 'app:closeAnswer',
   displaysList: 'displays:list',
   hdmiSet: 'hdmi:set',
   hdmiGetStatus: 'hdmi:getStatus',
@@ -161,7 +162,9 @@ export const Broadcast = {
   slideshowStatus: 'slideshow:status',
   deckPending: 'deck:pending',
   deckEditError: 'deck:editError',
-  updateStatus: 'update:status'
+  updateStatus: 'update:status',
+  /** The console window was closed on air: show the question (operator window only). */
+  appCloseRequested: 'app:closeRequested'
 } as const
 
 /** Main → OMT output window: carries the MessagePort the window sends program sound on. */
@@ -430,7 +433,11 @@ export interface InvokeMap {
   /** False while anything is on air, or before the update is downloaded. */
   'update:install': { args: []; result: boolean }
   'update:skip': { args: []; result: UpdateStatus }
+  /** `shown`: the question is on screen. `close`: close the console, on air or not. */
+  'app:closeAnswer': { args: [answer: CloseAnswer]; result: void }
 }
+
+export type CloseAnswer = 'shown' | 'close'
 
 export interface BroadcastMap {
   'program:state': ProgramState
@@ -455,9 +462,23 @@ export interface BroadcastMap {
   'deck:pending': DeckPendingEvent
   'deck:editError': DeckEditErrorEvent
   'update:status': UpdateStatus
+  'app:closeRequested': undefined
 }
 
 export type InvokeChannel = keyof InvokeMap
+
+/**
+ * Whether a large slide:// file must be read in parts. The Tauri build says true (ipc-tauri.ts): one
+ * very large reply can end every later answer from the app when Windows is short of memory (#196).
+ */
+export const SLIDE_IN_PARTS: boolean = false
+
+/**
+ * Quick Next on heavy slides: a slide decoded ahead goes up without asking for its decode again, one
+ * that is not shows its small version first, and slides passed by are neither read nor drawn. Only the
+ * Rust build says true (ipc-tauri.ts).
+ */
+export const QUICK_SLIDES: boolean = false
 
 /**
  * `slide://<deckId>/<file>`, e.g. `slide://<uuid>/003.png`. Built from the
@@ -491,6 +512,9 @@ export function kvThumbUrl(eventId: string, file: string): string {
 }
 
 export interface Api {
+  /** The console window was closed on air: ask the operator, then `answerClose`. */
+  onCloseRequested(cb: () => void): () => void
+  answerClose(answer: CloseAnswer): Promise<void>
   listEvents(): Promise<EventMeta[]>
   eventSummaries(): Promise<EventSummary[]>
   setEventArchived(eventId: string, archived: boolean): Promise<EventMeta>
@@ -549,6 +573,7 @@ export interface Api {
   setAudio(a: AudioSettings): Promise<Settings>
   patchAudio(patch: Partial<AudioSettings>): Promise<Settings>
   onAudioSettings(cb: (a: AudioSettings) => void): () => void
+  /** The settings as saved, sent after every save of them. */
   onOutputSettings(cb: (s: Settings) => void): () => void
   /** The network output window's resize may have dropped its canvases' pictures: draw them again. */
   onOutputRepaint(cb: () => void): () => void

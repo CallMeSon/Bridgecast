@@ -3053,6 +3053,8 @@ button > svg,
   gap: 2px;
 }
 .mfader .level-num.mfader-num {
+  /* Keeps the thumb and its focus ring clear of the field at 0%. */
+  margin-top: 6px;
   width: auto;
   font: 600 12px/18px var(--font-sans);
   font-variant-numeric: tabular-nums;

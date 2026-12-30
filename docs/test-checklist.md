@@ -36,6 +36,7 @@ Catat hasil tiap butir: **OK**, atau tulis apa yang terjadi.
 - [ ] Cabut kabel HDMI saat live. Layar operator tidak tertutup; status menjadi "HDMI hidden".
 - [ ] Colok lagi. Output kembali fullscreen di layar yang sama dengan slide yang sedang live.
 - [ ] Biarkan output tampil 30 menit sambil sesekali Next. Tidak ada kedip, hitam mendadak, atau jendela yang pindah.
+- [ ] Layar tidak mati selama output menyala (issue #223, ulangi di kedua aplikasi: Electron dan Tauri): di Windows Settings > System > Power, setel "Turn my screen off after" ke 1 minute, lalu nyalakan HDMI. Jangan sentuh mouse atau keyboard selama 5 menit pada setiap keadaan: STANDBY dengan KV, slide diam, dan setelah Off air. Layar kedua tetap menyala. Matikan HDMI (OMT dan NDI juga mati) dan jangan sentuh apa pun: layar mati seperti biasa setelah sekitar 1 menit. Kembalikan setelan setelahnya.
 
 ## Zoom (HDMI dan monitor)
 
@@ -141,7 +142,7 @@ Butuh PC kedua di LAN yang sama dengan vMix 29+ dan OBS 31+ dengan plugin OMT. R
 - [ ] **Jendela OMT di layar utama 1920×1080** (masalah 1 px): dengan layar utama tepat 1920×1080, nyalakan OMT. Di Linux/xvfb jendela OMT jadi 1919×1079 dan frame OMT dibuang (hitam di penerima). Periksa di Windows: frame sampai di vMix/OBS dan bukan hitam. Ini bug OMT yang sudah ada, bukan deck web, tetapi mengenai deck web juga.
 - [ ] **Edit URL / Reload saat live**: deck web live, tidak frozen. Menu deck, Edit URL, alamat lain: output langsung HOLD (frame terakhir tetap, halaman baru tidak terlihat di HDMI/OMT selama dimuat). Resume web baru aktif setelah chip Ready; tekan, output menampilkan halaman baru.
 - [ ] **Reload saat frozen (issue #45)**: deck web live, tekan F (FROZEN), lalu Reload atau Edit URL. Selama chip belum Ready, tekan F: output tetap frozen pada frame terakhir (tidak tampil halaman loading atau kosong) dan tooltip tombol Freeze "Web page not ready". Setelah chip Ready, F membuka freeze seperti biasa.
-- [ ] **HTML full screen (Canva Present)**: di halaman live, klik tombol yang memanggil full screen (Present di Canva). Jendela halaman tetap tersembunyi, tidak ada jendela full screen di layar mana pun, gambar di output tidak berubah ukuran.
+- [ ] **HTML full screen (YouTube, Canva Present)**: di halaman live dengan Interact menyala, klik tombol full screen (atau F di YouTube, Present di Canva). Video atau presentasi memenuhi Canvas di semua output dan tetap begitu setelah Esc mematikan Interact. Jendela halaman tetap tersembunyi, tidak ada jendela full screen di layar mana pun.
 - [ ] **Peringatan ukuran halaman (Windows)**: canvas lebih besar dari layar (mis. 3840×1080 di layar 1920×1080). Bila Windows memotong jendela halaman, muncul peringatan di atas Program: "The web page is WxH on this PC, not the canvas size ... ". Catat ukurannya.
 - [ ] **Prepare hanya untuk event yang terbuka**: deck web live dari event lain (setelah ganti event) tidak bisa dibuka di Prepare ("This web page is not part of the open event. Close this window."). Batas yang diketahui: untuk menyiapkannya, buka lagi event deck itu.
 - [ ] Prepare: saat deck live dan tidak frozen, klik dan ketik di jendela Prepare ditolak (banner "ON AIR: input locked. Press F to freeze before you click."); setelah Freeze (F) diterima; pop-up yang dibuka halaman saat tidak live muncul sebagai jendela biasa di layar operator, bukan di HDMI.
@@ -207,6 +208,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] **Dua deck native bergantian**: deck berikutnya dibuka lebih dulu (maksimal 2 sesi), pindah deck tanpa jeda hitam, tidak ada jendela PowerPoint nyasar di layar HDMI.
 - [ ] **Back di slide dengan animasi otomatis (Windows; diuji 2026-12-23 dengan PowerPoint 16.0 lewat `back_harness.rs`, belum lewat UI)**: slide dengan animasi yang mulai sendiri (With/After Previous, mis. model 3D yang berputar terus). Di step 0 tekan Back sekali: slide sebelumnya tampil lengkap dan tetap (label tidak kembali), video di slide itu tidak main sendiri. Ulangi dengan lima Back cepat, lalu Next sampai slide itu lagi. Batas yang diketahui: setelah loncat lewat thumbnail, Back bisa mendarat di slide sebelumnya yang belum pernah tampil, di step 0.
 - [ ] **Next/Prev cepat (Windows, langkah baru, BELUM DIUJI di Windows)**: tekan Next beberapa kali cepat pada slide beranimasi (juga dengan clicker eksklusif): PowerPoint maju satu langkah per tekan sampai 8 langkah tanpa animasi dibangun ulang, posisi aplikasi dan PowerPoint sama, tidak ada langkah dobel atau mundur sendiri. Loncat lewat thumbnail tetap langsung (goto). Slide dengan animasi lebih banyak daripada hitungan deck tidak ditarik mundur.
+- [ ] **Gambar terakhir setelah Back (aplikasi Rust, BELUM DIUJI)**: deck dengan slide 2 diam dan slide 3 beranimasi terus. Ulangi 10 kali: Next ke slide 3, tunggu animasinya bergerak, tekan Back sekali. Output harus menampilkan slide 2 dan tetap di situ selama 5 detik, sama dengan label dan jendela PowerPoint. Lalu 3 kali: Next dan Back cepat lima kali; output harus berhenti di slide yang sama dengan label.
 
 ## Library dan event
 
@@ -215,6 +217,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] Ubah lebar panel Decks dan Up next serta tinggi strip. Semua tombol kontrol tetap terlihat. Tutup dan buka ulang: ukuran tetap.
 - [ ] Hapus deck yang sedang tampil (klik kanan, Remove deck…, Remove). Output menjadi hitam tanpa gambar rusak.
 - [ ] Ganti ke event lain saat live. Output tetap sampai operator memilih slide baru.
+- [ ] Jendela New event (gelap dan terang): Name di atas, Decks kolom besar di kiri, Canvas lalu Outputs di kanan, Cancel dan Create event selalu terlihat, juga dengan 12 file bernama panjang; di jendela sempit menjadi satu kolom. Tab berurutan: Name, Decks, Canvas, Outputs, Cancel, Create event.
 - [ ] Tutup aplikasi lalu buka lagi. Event, deck, urutan, tema, dan pilihan layar HDMI masih ada.
 
 ## Installer Windows: NDI Runtime
@@ -267,8 +270,17 @@ Otomatis di Linux hanya untuk tab, Home dan Settings (`e2e/web.mjs`, `e2e/settin
 - [ ] Tab event yang sedang on air terkunci: tampilkan slide, lalu cek tab itu tidak punya × dan tekan Delete di tab itu: tab tetap ada dan output tidak berubah (slide, canvas, KV). Pindah ke tab lain dan buka Home: HDMI dan receiver network tidak berubah. Tombol Back to console kembali ke event yang on air.
 - [ ] Off air dari Home (tombol Off air, lalu konfirmasi Off air; coba juga Cancel dulu, output tetap on air): output kembali ke STANDBY (bukan BLACK; KV tampil bila ada), banner on air hilang, dan tab itu sekarang punya × sehingga bisa ditutup.
 - [ ] Pindah tab dan buka Home saat slide, deck PowerPoint native dan halaman web sedang on air: tidak ada yang berubah di HDMI maupun di receiver network (vMix, OBS).
+- [ ] Tab event, tema gelap dan terang, dengan 1, 3 dan 8 tab di lebar 1024px: tab yang tidak dipilih terlihat sebagai tab (punya permukaan sendiri, ada jarak antar tab) dan tidak tampak mati; tab terpilih (garis aksen) tetap paling kuat.
 - [ ] Delapan tab terbuka di jendela 1180px: menu overflow tab memuat semua event, tab live tetap terlihat di tepi, nama panjang terpotong dengan elipsis dan tombol New, HDMI, tema dan gerigi tidak keluar jendela.
 - [ ] **Off air saat live**, dua kali: sekali dengan deck PowerPoint native on air, sekali dengan deck web (Canva atau YouTube) on air. Tab event yang live tidak punya ×, dan Delete tidak menutupnya. Dari Home, Off air lalu Cancel: output tetap live. Lalu Off air lalu **Off air** di konfirmasi: status kembali STANDBY (bukan BLACK; KV tampil bila ada), tidak ada slide PowerPoint atau frame halaman web yang tertinggal di HDMI, OMT, atau NDI, tidak ada desktop atau bingkai jendela, dan PowerPoint tetap terbuka. Tab itu lalu punya × dan bisa ditutup.
+
+## Menutup Bridgecast saat on air
+
+Dialog, Cancel, Close Bridgecast dan halaman yang macet diuji otomatis (`e2e/close-on-air.mjs`).
+
+- [ ] Saat slide on air di layar kedua: tutup konsol lewat X, Alt+F4 dan "Close window" di taskbar. Muncul pertanyaan, output tidak berubah; Cancel kembali ke acara.
+- [ ] Deck PowerPoint native on air, lalu Close Bridgecast: PowerPoint tetap terbuka dan volumenya kembali seperti semula.
+- [ ] Saat on air, Shut down atau Sign out Windows: Bridgecast tidak menahan dan tidak bertanya.
 
 ## Auto-update (Windows and Linux AppImage)
 
@@ -443,7 +455,7 @@ silently.
 **UNVERIFIED on real hardware.** The mixer and the limiter are covered by `npm run test:e2e:mixer` on a generated tone; these checks need the real outputs and PowerPoint.
 
 - [ ] PowerPoint deck on the pipe route: at 250% it is louder than at 100%, and the Master meter moves.
-- [ ] PowerPoint in fallback mode (pipe unavailable): its strip shows "Boost above 100% does not apply to this deck right now." and its level stops at 100%.
+- [ ] PowerPoint in fallback mode (pipe unavailable): with its fader above 100% a warning icon stands beside the % value (tooltip "This deck plays at 100% at most right now."), at 100% there is none, and its level stops at 100%.
 - [ ] PowerPoint that was already open (device mode): the same note shows and the level stops at 100%.
 - [ ] Web deck (WebView2) and video decks boost up to 400%, and the limiter keeps HDMI and an OMT or NDI receiver free of clipping.
 - [ ] A quiet video at 400% reaches the -20 dBFS target line on the meter.

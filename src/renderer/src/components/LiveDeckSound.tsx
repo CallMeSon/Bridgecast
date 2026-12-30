@@ -52,7 +52,7 @@ export function LiveDeckSound({
 
   return (
     <div
-      className="live-sound inline-flex flex-none items-center gap-1"
+      className="live-sound inline-flex flex-none items-center gap-2"
       role="group"
       aria-label="Deck on air sound"
       title={target ? `Sound of ${name ?? 'the deck'} (on air)` : 'No deck on air'}
@@ -95,11 +95,11 @@ export function LiveDeckSound({
       />
       <div
         ref={sliderRow}
-        className="inline-flex items-center gap-1.5"
+        className="inline-flex items-center gap-2"
         title={target ? (max > 100 && boosted(volume) ? BOOST_HINT : hint) : undefined}
       >
         <CompactSlider
-          className="w-14"
+          className="w-18"
           minValue={0}
           maxValue={max}
           step={1}

@@ -5,6 +5,8 @@
 //! manager runs on its own short thread with a time limit, so a hung engine never blocks the
 //! manager. Results come back to the manager thread as messages.
 
+#[cfg(all(test, windows))]
+mod back_harness;
 pub mod editor;
 pub mod editor_real;
 pub mod fake;
@@ -12,6 +14,8 @@ pub mod frames;
 pub mod manager;
 pub mod output;
 pub mod powerpoint;
+#[cfg(windows)]
+pub mod shared_memory;
 pub mod sound;
 pub mod stage;
 

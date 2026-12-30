@@ -668,11 +668,20 @@ async function bothScenario() {
 
     // ---- broken slide image never turns OMT or NDI black
     {
-      const decks = await win.evaluate((id) => window.api.listDecks(id), sess.eventId)
-      const sample = decks[0]
+      // A second copy, broken before any window has loaded that slide: a picture already held
+      // decoded would rightly stay on screen.
+      await win.setInputFiles('[data-testid=file-input]', path.join(root, 'fixtures/sample.pdf'))
+      const listed = () => win.evaluate((id) => window.api.listDecks(id), sess.eventId)
+      for (let i = 0; i < 300 && (await listed()).length < 2; i++) await sleep(200)
+      const sample = (await listed())[1]
+      fs.writeFileSync(path.join(userData, 'decks', sample.id, '003.png'), 'not a valid png')
       await win.evaluate(
         ([e, d]) => window.api.setDeckPlayback(e, d, 'images'),
         [sess.eventId, sample.id]
+      )
+      await win.evaluate(
+        (d) => window.api.dispatch({ type: 'take', deckId: d, file: '001.png' }),
+        sample.id
       )
       await waitNet(
         app,
@@ -683,7 +692,6 @@ async function bothScenario() {
           isWhitePx(target(d, 'ndi').lastPx),
         'slide 1 white on both OMT and NDI before corrupting slide 2'
       )
-      fs.writeFileSync(path.join(userData, 'decks', sample.id, '003.png'), 'not a valid png')
       const beforeBroken = await dbg(app)
       await win.evaluate(() => window.api.dispatch({ type: 'goto', index: 2 }))
       await win.getByTestId('slide-load-error').waitFor({ timeout: 5000 })

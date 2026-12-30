@@ -70,6 +70,8 @@ export interface ProgramState {
    * KV, black or `resumeWeb`.
    */
   webHold: boolean
+  /** This session's web pages play on this PC by themselves (WebView2). Set by main. */
+  webPageSounds: boolean
   /**
    * The canvas of the active event (its override, else the machine default).
    * Set by main, never by the reducer.
@@ -156,9 +158,15 @@ export const initialState: ProgramState = {
   autoAdvance: false,
   take: 0,
   webHold: false,
+  webPageSounds: false,
   canvas: { ...DEFAULT_CANVAS, origin: 'default' },
   airEvent: null,
   zoom: ZOOM_OFF
+}
+
+/** The page on air is heard on this PC's default device without a copy from Bridgecast. */
+export function webPagePlaysItself(s: ProgramState): boolean {
+  return s.webPageSounds && !!s.shown?.web
 }
 
 /** Move the operator position (index must exist in deck); `shown` follows unless frozen. */

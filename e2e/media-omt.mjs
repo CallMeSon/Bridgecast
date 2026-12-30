@@ -8,7 +8,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { launchElectron } from './launch.mjs'
+import { launchApp, waitForAnswer } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 
 const OMT_TITLE = 'Bridgecast OMT'
@@ -60,7 +60,7 @@ if (!mp4) {
 }
 async function scenario(omtOn) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-mediaomt-'))
-  const app = await launchElectron({
+  const app = await launchApp({
     env: {
       PPT_SHARE_USER_DATA: userData,
       PPT_OMT_FAKE: '1',
@@ -79,6 +79,9 @@ async function scenario(omtOn) {
     await win.fill('[data-testid=new-event-name]', 'Omt Media')
     await win.press('[data-testid=new-event-name]', 'Enter')
     await win.locator('[role=tab][aria-selected=true]', { hasText: 'Omt Media' }).waitFor()
+    // The tab is selected before the app has answered, and the opening event then sets the outputs
+    // to its own choice (off): wait until the session names the event.
+    await waitForAnswer(win, async () => (await window.api.getSession()).eventId)
     if (omtOn)
       await win.evaluate(() => window.api.setOmt({ enabled: true, name: 'Bridgecast', fps: 30 }))
     await win.evaluate(() =>
@@ -102,20 +105,17 @@ async function scenario(omtOn) {
           ? { t: v.currentTime, paused: v.paused, ready: v.readyState, muted: v.muted }
           : null
       })
-    const omt = () =>
-      app.evaluate(async ({ BrowserWindow }, title) => {
-        const w = BrowserWindow.getAllWindows().find(
-          (x) => !x.isDestroyed() && x.getTitle() === title
-        )
-        if (!w) return 'no-window'
-        return w.webContents.executeJavaScript(`(() => {
+    const omt = async () =>
+      (await app.evalInWindow(
+        OMT_TITLE,
+        `(() => {
         const v = [...document.querySelectorAll('.output-layer video')].pop()
         const o = document.querySelector('.output')
         return { local: o?.dataset.local, tap: o?.dataset.tap, layers: document.querySelectorAll('.output-layer').length,
           imgs: document.querySelectorAll('.output-layer img').length,
           video: v ? { t: v.currentTime, paused: v.paused, ready: v.readyState, muted: v.muted, vol: v.volume } : null }
-      })()`)
-      }, OMT_TITLE)
+      })()`
+      )) ?? 'no-window'
     await sleep(1500)
     const m1 = await monitor()
     const o1 = await omt()
