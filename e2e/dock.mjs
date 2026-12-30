@@ -123,10 +123,8 @@ async function videoOnAir(event) {
     ([id, p]) => window.api.importDecks(id, [{ id: 'video-1', path: p }]),
     [ev.id, vdeck]
   )
-  await sleep(2500)
-  const decks = await win.evaluate((id) => window.api.listDecks(id), ev.id)
-  const deckId = (decks.decks ?? decks)[0]?.id
-  await win.evaluate((id) => window.api.dispatch({ type: 'selectDeck', deckId: id }), deckId)
+  // Taken from its row, as an operator does.
+  await win.locator('[data-testid=decks] .deck[data-deck-id]:not(.busy)').first().click()
   await sleep(500)
 }
 
