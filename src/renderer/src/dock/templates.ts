@@ -396,6 +396,25 @@ export function timelineStrays(layout: SerializedDockview): { panel: string; int
 }
 
 /**
+ * A second column on one side, which only a returning pop-out can make: its panels, and the cell of
+ * the column next to the Program that they join as tabs.
+ */
+export function columnStrays(layout: SerializedDockview): { panel: string; into: string }[] {
+  const rects = slotRects(layout)
+  const stage = stageOf(rects)
+  if (!stage) return []
+  return (['left', 'right'] as const).flatMap((side) => {
+    const cells = rects.filter((r) => zoneOf(r, stage) === side && r.views.length)
+    const inner = (r: SlotRect): number => (side === 'left' ? -(r.x + r.w) : r.x)
+    const nearest = Math.min(...cells.map(inner))
+    const next = cells.find((r) => inner(r) - nearest < EPS)
+    return cells
+      .filter((r) => inner(r) - nearest >= EPS)
+      .flatMap((r) => r.views.map((panel) => ({ panel, into: next!.groupId })))
+  })
+}
+
+/**
  * The Program's own column keeps a hidden cell (the home of a popped-out bottom row): a split
  * beside the Program would land inside that column, so a new side column comes from the window edge.
  */

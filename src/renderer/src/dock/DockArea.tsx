@@ -24,7 +24,8 @@ import {
   groupOf,
   sideWidth,
   rememberPlaces,
-  returnPosition
+  returnPosition,
+  wasOnRight
 } from './popout-window'
 import {
   legacyActiveTab,
@@ -42,6 +43,7 @@ import {
 } from './panels'
 import { rebaselineAfterResize } from './resize'
 import {
+  columnStrays,
   dropPlan,
   homeUnderProgram,
   joinMerged,
@@ -169,8 +171,8 @@ interface Rules {
   reshaped: boolean
 }
 
-// After every change: where each panel sits (for reopening), one bottom row and the narrow-window
-// merge.
+// After every change: where each panel sits (for reopening), one bottom row, one column a side and
+// the narrow-window merge.
 // Minimum sizes are the panels' own (panelState). Emptied cells, columns and bottom rows need nothing: dockview removes an empty group and
 // the Program takes the room. Public calls only, never fromJSON: that would close the pop-outs.
 function keepRules(api: DockviewApi, rules: Rules): void {
@@ -182,6 +184,14 @@ function keepRules(api: DockviewApi, rules: Rules): void {
       if (group) api.getPanel(panel)?.api.moveTo({ group })
     }
     timelineStrays(api.toJSON()).forEach(move)
+    for (const stray of columnStrays(api.toJSON())) {
+      // From the right column while it is merged: it goes back there with the rest.
+      if (rules.merged && wasOnRight(stray.panel)) {
+        const more = { width: rules.merged.width, rows: [[stray.panel]] }
+        rules.merged = joinMerged(rules.merged, more)
+      }
+      move(stray)
+    }
     const layout = api.toJSON()
     rememberPlaces(api, rules.merged && rules.merged.rows.flat())
     // A narrow dock can get a right column again (a panel reopened, a drop): it merges again.

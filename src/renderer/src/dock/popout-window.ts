@@ -166,6 +166,9 @@ export function rememberPlaces(api: DockviewApi, merged: string[] | null): void 
   }
 }
 
+/** Whether a panel last sat in the right column. */
+export const wasOnRight = (id: string): boolean => places.get(id)?.zone === 'right'
+
 /** The remembered width of a panel's side column. */
 export function sideWidth(id: string): number | undefined {
   const place = places.get(id)

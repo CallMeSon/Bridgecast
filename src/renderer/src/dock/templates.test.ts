@@ -19,6 +19,7 @@ import {
   type TemplateId,
   MIN,
   minHeightOf,
+  columnStrays,
   homeUnderProgram,
   joinMerged,
   sideColumns,
@@ -340,6 +341,14 @@ describe('what dockview leaves to repair', () => {
       branch(1440, branch(600, leaf('decks', 288), stage(1152)), leaf('notes', 200))
     )
     expect(timelineStrays(both)).toEqual([{ panel: 'strip', into: 'notes' }])
+  })
+
+  it('joins a second column on a side to the one next to the Program', () => {
+    expect(columnStrays(templates.T3)).toEqual([])
+    const two = across(leaf('audio', 240), leaf('decks', 240), stage(720), leaf('notes', 240))
+    expect(columnStrays(two)).toEqual([{ panel: 'audio', into: 'decks' }])
+    const right = across(leaf('decks', 240), stage(720), leaf('notes', 240), leaf('audio', 240))
+    expect(columnStrays(right)).toEqual([{ panel: 'audio', into: 'notes' }])
   })
 
   it('opens a side column at the window edge while the Program column holds a hidden home', () => {
