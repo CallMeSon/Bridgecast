@@ -94,8 +94,12 @@ async function goLive(app, win) {
   await win.evaluate(() => document.activeElement?.blur())
   await win.keyboard.press('Space')
   await waitForAnswer(win, () => window.api.getSession().then((s) => s.state.shown !== null))
+  // The window comes up after the picture is in it: wait for both before comparing with anything.
   check(
-    await until(async () => (await output(app)).src.includes('001.png')),
+    await until(async () => {
+      const { src, visible } = await output(app)
+      return src.includes('001.png') && visible.join() === 'true'
+    }),
     'the slide is on the second display'
   )
 }
