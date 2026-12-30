@@ -11,7 +11,9 @@ import {
   type DockviewWillDropEvent,
   type SerializedDockview
 } from 'dockview-react'
+import { useReducedMotion } from '../components/ui/motion-look'
 import { installTabKeys, operatorWindows } from '../operator-windows'
+import { createDragPlaces, holdCells } from './drag-feedback'
 import { createLayoutSaver } from './layout-saver'
 import { HeaderActions } from './HeaderActions'
 import { NoCloseTab, PANEL_COMPONENTS } from './panel-components'
@@ -22,6 +24,7 @@ import {
   keepSizes,
   mirrorRootState,
   groupOf,
+  holdRow,
   sideWidth,
   rememberPlaces,
   returnPosition,
@@ -41,6 +44,7 @@ import {
   type PresetId,
   type Signature
 } from './panels'
+import { dropPlaces, newRowHeight, placeKey } from './places'
 import { rebaselineAfterResize } from './resize'
 import {
   columnStrays,
@@ -257,29 +261,31 @@ const dragged = (api: DockviewApi, groupId: string, panelId: string | null): str
 function veto(
   api: DockviewApi,
   e: DockviewWillShowOverlayLocationEvent | DockviewWillDropEvent,
-  // Set for the drop itself (not its overlay): moves the bottom row, and tidies up after the drop.
-  drop?: { moveTimeline(to: Timeline): void; rules: Rules }
+  // Set for the drop itself (not its overlay): moves the bottom row, and moves the cells there.
+  drop?: { moveTimeline(to: Timeline): Promise<void>; host: HTMLElement }
 ): void {
   const data = e.getData()
   if (!data?.groupId || e.group?.api.location.type === 'popout') return
+  const source = { sourceGroupId: data.groupId, panelId: data.panelId }
   const plan = dropPlan(api.toJSON(), {
-    sourceGroupId: data.groupId,
-    panelId: data.panelId,
+    ...source,
     kind: e.kind,
     position: e.position,
     targetGroupId: e.group?.id
   })
   if (plan === null) e.preventDefault()
   if (plan === null || !drop) return
+  const land = holdCells(api, drop.host)
   if (plan === 'native') {
-    const restoreSides = holdSides(api, data.panelId)
+    const moved = dragged(api, data.groupId, data.panelId)
+    const restoreSides = holdSides(api, moved[0])
+    const restoreRow = holdRow(api, moved, newRowHeight(api.toJSON(), source))
     const after = (): void => {
       // The Program's priority first: it takes what the columns give up.
       growProgram(api)
       restoreSides()
-      keepRules(api, drop.rules)
-      // In a narrow dock the panel may have just joined the left column: it stays in sight.
-      if (data.panelId) api.getPanel(data.panelId)?.api.setActive()
+      restoreRow()
+      land()
     }
     const side = e.position === 'left' || e.position === 'right' ? e.position : null
     if (side && e.group?.panels.some((p) => p.id === 'program') && homeUnderProgram(api.toJSON())) {
@@ -305,7 +311,8 @@ function veto(
       if (panel && panel.group !== join) keepSizes(api, () => panel.api.moveTo({ group: join }))
     }
   }
-  if (timelineOf(api.toJSON()) !== plan.timeline) drop.moveTimeline(plan.timeline)
+  if (timelineOf(api.toJSON()) === plan.timeline) land()
+  else void drop.moveTimeline(plan.timeline).then(land)
 }
 
 // The bottom row's move with public calls. fromJSON closes the pop-out windows and opens them
@@ -381,6 +388,12 @@ export const DockArea = memo(function DockArea({
   /** A short note for the operator (a pop-out that could not open). */
   onNotice(text: string): void
 }): React.JSX.Element {
+  const reduced = useReducedMotion()
+  // Tabs slide apart where a tab would go in.
+  const theme = useMemo<DockviewTheme>(
+    () => ({ ...THEME, tabAnimation: reduced ? 'default' : 'smooth' }),
+    [reduced]
+  )
   const apiRef = useRef<DockviewApi | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const disposeRef = useRef<(() => void) | null>(null)
@@ -590,16 +603,49 @@ export const DockArea = memo(function DockArea({
       onOpenPanels(next)
     }
     state.reportOpenPanels = reportOpenPanels
-    api.onWillShowOverlay((e) => veto(api, e))
-    api.onWillDrop((e) =>
-      veto(api, e, { moveTimeline: (to) => void handle.setTimeline(to), rules: state.rules })
-    )
-    api.onWillDragPanel((e) => {
-      if (e.panel.id === 'program') e.nativeEvent.preventDefault()
+    const places = createDragPlaces(hostRef.current!, (target) => {
+      const under = api.groups.find((g) =>
+        g.element.querySelector('.dv-tabs-and-actions-container')?.contains(target)
+      )
+      return under ? placeKey('tab', 'center', under.id) : null
     })
-    api.onWillDragGroup((e) => {
-      if (e.group.panels.some((p) => p.id === 'program')) e.nativeEvent.preventDefault()
-    })
+    const light = (
+      group: DockviewGroupPanel,
+      panelId: string | null,
+      from: EventTarget | null
+    ): void => {
+      // A drag from a pop-out window ends there: this window never hears it.
+      from?.addEventListener('dragend', places.end, { once: true })
+      const first = panelId ?? group.activePanel?.id
+      const title = first ? (api.getPanel(first)?.title ?? first) : ''
+      const others = panelId === null ? group.panels.length - 1 : 0
+      places.start(
+        dropPlaces(
+          api.toJSON(),
+          { sourceGroupId: group.id, panelId },
+          first ? sideWidth(first) : undefined
+        ),
+        others ? `${title} +${others}` : title
+      )
+    }
+    const dnd = [
+      api.onWillShowOverlay((e) => {
+        veto(api, e)
+        const shown = !e.defaultPrevented && e.group?.api.location.type !== 'popout'
+        places.mark(shown ? placeKey(e.kind, e.position, e.group?.id) : null)
+      }),
+      api.onWillDrop((e) =>
+        veto(api, e, { moveTimeline: (to) => handle.setTimeline(to), host: hostRef.current! })
+      ),
+      api.onWillDragPanel((e) => {
+        if (e.panel.id === 'program') e.nativeEvent.preventDefault()
+        else light(e.panel.group, e.panel.id, e.nativeEvent.target)
+      }),
+      api.onWillDragGroup((e) => {
+        if (e.group.panels.some((p) => p.id === 'program')) e.nativeEvent.preventDefault()
+        else light(e.group, null, e.nativeEvent.target)
+      })
+    ]
 
     const saver = createLayoutSaver({
       write: (json) => {
@@ -742,6 +788,8 @@ export const DockArea = memo(function DockArea({
       window.removeEventListener('pagehide', onUnload)
       window.removeEventListener('resize', onResize)
       subs.forEach((d) => d.dispose())
+      dnd.forEach((d) => d.dispose())
+      places.dispose()
       ;[...popouts.keys()].forEach(leave)
       clearTimeout(settleTimer)
       host.removeEventListener('pointerdown', onPointerDown, true)
@@ -852,7 +900,7 @@ export const DockArea = memo(function DockArea({
   return (
     <div ref={hostRef} className="dock-host">
       <DockviewReact
-        theme={THEME}
+        theme={theme}
         components={PANEL_COMPONENTS}
         rightHeaderActionsComponent={HeaderActions}
         defaultTabComponent={NoCloseTab}

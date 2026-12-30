@@ -7,6 +7,9 @@ import {
   reopenAt,
   SIDE_WIDTH,
   sideColumns,
+  slotRects,
+  stageOf,
+  zoneOf,
   type Place
 } from './templates'
 
@@ -89,6 +92,22 @@ export function holdSides(api: DockviewApi, moved?: string | null): () => void {
       if (!column) continue
       const width = before[side]?.width ?? (moved ? sideWidth(moved) : undefined) ?? SIDE_WIDTH
       groupOf(api, column.group)?.api.setSize({ width })
+    }
+  }
+}
+
+/**
+ * Returns what gives the bottom row its height after a drop that made or moved it: dockview halves
+ * the Program's room instead. A drop that only joined the row leaves it as it is.
+ */
+export function holdRow(api: DockviewApi, moved: string[], height: number): () => void {
+  return () => {
+    const rects = slotRects(api.toJSON())
+    const stage = stageOf(rects)
+    const row = stage && rects.find((r) => zoneOf(r, stage) === 'timeline')
+    // A row of nothing but the moved panels is one the drop made or moved.
+    if (row && row.views.every((id) => moved.includes(id))) {
+      groupOf(api, row.groupId)?.api.setSize({ height })
     }
   }
 }

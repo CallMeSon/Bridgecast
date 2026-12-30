@@ -345,9 +345,12 @@ export function dropPlan(layout: SerializedDockview, drop: Drop): DropPlan {
   // No other bottom row: dockview's drop makes it (or moves the dragged one) as it should.
   const toBottom = (to: Timeline): DropPlan =>
     timeline ? { join: timeline.groupId, timeline: to } : 'native'
+  // A narrow dock takes no right column beside a left one: its panels would join the left at once.
+  const merges = (side: Side): boolean =>
+    side === 'right' && layout.grid.width < NARROW_WIDTH && count('left') > 0
   const newSide = (side: Side, edge: boolean): DropPlan =>
     // A window edge spans a full-width bottom row, a Program edge splits the Program's column.
-    count(side) === 0 && now !== (edge ? 'full' : 'under') ? 'native' : null
+    count(side) === 0 && !merges(side) && now !== (edge ? 'full' : 'under') ? 'native' : null
 
   if (drop.kind === 'edge') {
     if (drop.position === 'bottom') return toBottom('full')

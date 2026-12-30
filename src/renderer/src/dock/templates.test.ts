@@ -176,6 +176,22 @@ describe('minimum heights', () => {
     expect(minHeightOf(['program'])).toBe(MIN.programHeight)
   })
 
+  it('a narrow dock takes no right column beside a left one', () => {
+    const layout = (width: number): SerializedDockview =>
+      grid('HORIZONTAL', branch(800, leaf('decks', 240), leaf('program', width - 240)), width)
+    const toRight = (width: number, panel: string): DropPlan =>
+      dropPlan(layout(width), {
+        sourceGroupId: panel === 'decks' ? 'decks' : 'gone',
+        panelId: panel,
+        kind: 'edge',
+        position: 'right'
+      })
+    expect(toRight(1100, 'notes')).toBe('native')
+    expect(toRight(900, 'notes')).toBeNull()
+    // The only left panel moving across leaves nothing to merge into.
+    expect(toRight(900, 'decks')).toBe('native')
+  })
+
   it('other cells keep 120 px', () => {
     expect(minHeightOf(['notes', 'audio'])).toBe(120)
     expect(minHeightOf([])).toBe(120)

@@ -27,7 +27,7 @@ const SHRINK_TRIES = Number(process.env.DOCK_SHRINK || 40)
 let app = null
 let win = null
 
-async function launch() {
+export async function launch() {
   const temp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `bridgecast-${name}-`))
   app = await launchApp({
     env: {
@@ -49,9 +49,10 @@ async function launch() {
   })
   // Dark in the pictures, whatever the runner's system theme says.
   if (SHOTS) await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+  return { app, win }
 }
 
-async function quit() {
+export async function quit() {
   await app?.close().catch(() => {})
   app = null
 }
@@ -63,7 +64,7 @@ async function resize(w, h) {
 }
 
 /** Waits until no layout step runs and the layout has stood still for 300 ms. */
-async function settle() {
+export async function settle() {
   let last = ''
   let since = Date.now()
   const end = since + 4000

@@ -1,0 +1,351 @@
+// What a drag shows: the lit places, the chip, the refusal elsewhere, and the landing. Real drags
+// on the real dock. Run by dock.mjs; DOCK_SHOTS also gets the pictures and a recording.
+import { execFileSync } from 'node:child_process'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { launch, quit, settle } from './dock-walk.mjs'
+import { castPage } from './driver/pages.mjs'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const SHOTS = process.env.DOCK_SHOTS
+// A landed cell and its lit place differ by no more than sashes and rounding.
+const NEAR = 12
+
+let app = null
+let win = null
+
+const LAYOUTS = {
+  'three columns': { preset: 'default' },
+  'two columns': { preset: 'audio' },
+  'full-width bottom row': { preset: 'default', timeline: 'full' },
+  'no bottom row': { preset: 'default', close: 'strip' }
+}
+const SOURCES = [
+  { panel: 'decks' },
+  { panel: 'strip' },
+  { panel: 'notes' },
+  { panel: 'notes', group: true }
+]
+
+async function arrange({ preset, timeline, close }) {
+  await win.evaluate((id) => window.__dock.preset(id), preset)
+  await settle()
+  if (timeline) await win.evaluate((t) => window.__dock.setTimeline(t), timeline)
+  if (close) await win.evaluate((id) => window.__dock.api().getPanel(id)?.api.close(), close)
+  await settle()
+}
+
+/** The middle of the tab, or of the empty header beside it for the whole group; null when absent. */
+const grip = ({ panel, group }) =>
+  win.evaluate(
+    ([id, whole]) => {
+      const p = window.__dock.api().getPanel(id)
+      const el = whole
+        ? p?.group.element.querySelector('.dv-void-container')
+        : document.querySelector(`[data-tab-panel-id=${id}]`)
+      const r = el?.getBoundingClientRect()
+      return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+    },
+    [panel, !!group]
+  )
+
+/** Presses on the source and moves far enough to start the drag; `at` stays the pointer. */
+async function pick(source) {
+  const at = await grip(source)
+  if (!at) return null
+  await win.mouse.move(at.x, at.y)
+  await win.mouse.down()
+  await win.mouse.move(at.x + 12, at.y + 12, { steps: 3 })
+  await win.mouse.move(at.x + 16, at.y + 16, { steps: 2 })
+  return at
+}
+
+async function hover({ x, y }) {
+  await win.mouse.move(x - 2, y - 2, { steps: 4 })
+  await win.mouse.move(x, y, { steps: 2 })
+}
+
+const seen = () =>
+  win.evaluate(() => {
+    const box = (el) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.x, y: r.y, w: r.width, h: r.height }
+    }
+    const layer = document.querySelector('.dock-places')
+    return {
+      chip: document.querySelector('.dock-chip')?.textContent ?? null,
+      effect: window.__dropEffect ?? null,
+      places: [...layer.children].map((el) => ({
+        key: el.getAttribute('data-place'),
+        on: el.hasAttribute('data-on'),
+        ...box(el)
+      })),
+      host: box(document.querySelector('.dock-host')),
+      groups: window.__dock.api().groups.map((g) => ({
+        id: g.id,
+        panels: g.panels.map((p) => p.id),
+        ...box(g.element)
+      }))
+    }
+  })
+
+/** A point that hits the target a place stands for. */
+function aim(key, { host, groups }) {
+  const [target, position] = key.split(':')
+  if (target === 'edge') {
+    const x = position === 'left' ? host.x + 3 : position === 'right' ? host.x + host.w - 3 : null
+    return x === null
+      ? { x: host.x + host.w / 2, y: host.y + host.h - 3 }
+      : { x, y: host.y + host.h / 2 }
+  }
+  const g = groups.find((c) => c.id === target)
+  const [x, y] = [g.x + g.w / 2, g.y + g.h / 2]
+  if (position === 'top') return { x, y: g.y + 60 }
+  if (position === 'bottom') return { x, y: g.y + g.h - 24 }
+  if (position === 'left') return { x: g.x + 24, y }
+  if (position === 'right') return { x: g.x + g.w - 24, y }
+  return { x, y }
+}
+
+const gone = () =>
+  win.evaluate(
+    () =>
+      !document.querySelector('.dock-places > div') &&
+      !document.querySelector('.dock-chip') &&
+      !document.querySelector('.dock-host.dock-dragging')
+  )
+
+/** Every visible panel content lies inside a cell. */
+const strays = () =>
+  win.evaluate(() => {
+    const cells = window.__dock.api().groups.map((g) => g.element.getBoundingClientRect())
+    return [...document.querySelectorAll('.dock-host .dv-render-overlay')]
+      .filter((el) => el.style.visibility !== 'hidden')
+      .map((el) => el.getBoundingClientRect())
+      .filter(
+        (r) =>
+          r.width > 0 &&
+          !cells.some(
+            (c) =>
+              r.left >= c.left - 2 &&
+              r.top >= c.top - 2 &&
+              r.right <= c.right + 2 &&
+              r.bottom <= c.bottom + 2
+          )
+      )
+      .map((r) => [r.x, r.y, r.width, r.height].map(Math.round))
+  })
+
+// Every place that is lit takes the drop, and the panel lands in it.
+async function places(check) {
+  for (const [name, shape] of Object.entries(LAYOUTS)) {
+    for (const source of SOURCES) {
+      await arrange(shape)
+      if (!(await pick(source))) continue
+      const what = `${name}, ${source.group ? 'the group of ' : ''}${source.panel}`
+      const start = await seen()
+      await win.keyboard.press('Escape')
+      await win.mouse.up()
+      check(`${what}: places light up and the chip names it`, start.places.length > 0 && !!start.chip)
+      check(`${what}: Escape takes the places away`, await gone())
+      const wrong = []
+      for (const { key } of start.places) {
+        await arrange(shape)
+        await pick(source)
+        const before = await seen()
+        await hover(aim(key, before))
+        const over = await seen()
+        const lit = over.places.find((p) => p.on)
+        await win.mouse.up()
+        await settle()
+        await sleep(300)
+        if (lit?.key !== key) {
+          wrong.push(`${key}: lit ${lit?.key ?? 'nothing'}`)
+          continue
+        }
+        const after = await seen()
+        const cell = after.groups.find((g) => g.panels.includes(source.panel))
+        const off = ['x', 'y', 'w', 'h'].filter((k) => Math.abs(cell[k] - lit[k]) > NEAR)
+        if (off.length) {
+          const show = (r) => [r.x, r.y, r.w, r.h].map(Math.round).join()
+          wrong.push(`${key}: lit ${show(lit)}, landed ${show(cell)}`)
+        }
+        const loose = await strays()
+        if (loose.length) wrong.push(`${key}: content outside its cell ${JSON.stringify(loose)}`)
+        if (!(await gone())) wrong.push(`${key}: places left after the drop`)
+      }
+      check(`${what}: each lit place is where the panel lands`, !wrong.length, wrong.join('; '))
+    }
+  }
+}
+
+// Somewhere unlit refuses the drop, and a drag that ends outside the window leaves nothing behind.
+async function refusals(check) {
+  await arrange(LAYOUTS['three columns'])
+  const layout = () => win.evaluate(() => JSON.stringify(window.__dock.api().toJSON().grid))
+  const was = await layout()
+  await pick({ panel: 'decks' })
+  const start = await seen()
+  const program = start.groups.find((g) => g.panels.includes('program'))
+  await hover({ x: program.x + program.w / 2, y: program.y + program.h / 2 })
+  const over = await seen()
+  check(
+    'over the Program nothing is lit and the pointer refuses',
+    !over.places.some((p) => p.on) && over.effect === 'none',
+    JSON.stringify({ effect: over.effect, lit: over.places.filter((p) => p.on) })
+  )
+  await win.mouse.up()
+  await settle()
+  check('a drop there changes nothing', (await layout()) === was)
+  check('...and takes the places away', await gone())
+
+  await pick({ panel: 'decks' })
+  await win.mouse.move(-40, -40, { steps: 6 })
+  await win.mouse.up()
+  await settle()
+  check('a drag that ends outside the window takes the places away', await gone())
+  check('...and changes nothing', (await layout()) === was)
+}
+
+/** Drops Decks on the right and records every frame's cell rectangles for 500 ms. */
+async function land() {
+  await arrange(LAYOUTS['three columns'])
+  await pick({ panel: 'decks' })
+  const start = await seen()
+  await hover(aim('edge:right', start))
+  await win.evaluate(() => {
+    window.__frames = []
+    const from = performance.now()
+    const step = () => {
+      const api = window.__dock.api()
+      window.__frames.push({
+        t: performance.now(),
+        cells: api.groups.map((g) => {
+          const r = g.element.getBoundingClientRect()
+          return [
+            g.panels.some((p) => p.id === 'program') ? 'program' : g.id,
+            [r.x, r.y, r.width, r.height].map(Math.round).join()
+          ]
+        })
+      })
+      if (performance.now() - from < 500) requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  })
+  await win.mouse.up()
+  await sleep(900)
+  const frames = await win.evaluate(() => window.__frames)
+  const values = new Map()
+  for (const frame of frames) {
+    for (const [id, rect] of frame.cells) {
+      if (!values.has(id)) values.set(id, new Set())
+      values.get(id).add(rect)
+    }
+  }
+  const gaps = frames.slice(1).map((f, i) => Math.round(f.t - frames[i].t))
+  return {
+    frames: frames.length,
+    worst: Math.max(...gaps),
+    program: values.get('program').size,
+    moving: Math.max(...[...values].filter(([id]) => id !== 'program').map(([, v]) => v.size))
+  }
+}
+
+async function movement(check) {
+  const smooth = await land()
+  console.log(`LANDING ${JSON.stringify(smooth)}`)
+  check('the Program jumps to its new size once', smooth.program <= 2, JSON.stringify(smooth))
+  check('the other cells move to theirs', smooth.moving > 2, JSON.stringify(smooth))
+  await win.evaluate(() => (document.documentElement.dataset.reduceMotion = 'true'))
+  await sleep(300)
+  const still = await land()
+  check('with reduced motion nothing moves', still.moving <= 2, JSON.stringify(still))
+  await win.evaluate(() => delete document.documentElement.dataset.reduceMotion)
+}
+
+async function pictures() {
+  const shots = {
+    decks: { panel: 'decks' },
+    strip: { panel: 'strip' },
+    group: { panel: 'notes', group: true }
+  }
+  for (const theme of ['dark', 'light']) {
+    await win.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
+    for (const [name, source] of Object.entries(shots)) {
+      await arrange(LAYOUTS['three columns'])
+      if (!(await pick(source))) continue
+      const start = await seen()
+      const to = aim((start.places.find((p) => p.key === 'edge:right') ?? start.places[0]).key, start)
+      await hover(to)
+      // Windows draws the chip beside the pointer, which a screenshot never holds: show it there.
+      await win.evaluate(({ x, y }) => {
+        const chip = document.querySelector('.dock-chip')
+        if (chip) Object.assign(chip.style, { left: `${x - 140}px`, top: `${y + 16}px`, zIndex: 2000 })
+      }, to)
+      await win.screenshot({ path: path.join(SHOTS, `drag-${theme}-${name}.png`) })
+      await win.keyboard.press('Escape')
+      await win.mouse.up()
+    }
+  }
+}
+
+async function recording() {
+  await win.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+  await arrange(LAYOUTS['three columns'])
+  const stop = await castPage(win)
+  await sleep(300)
+  await pick({ panel: 'decks' })
+  const start = await seen()
+  for (const key of start.places.map((p) => p.key)) {
+    await hover(aim(key, start))
+    await sleep(250)
+  }
+  await hover(aim('edge:right', start))
+  await sleep(400)
+  await win.mouse.up()
+  await sleep(900)
+  const frames = await stop()
+  const dir = path.join(SHOTS, 'drag-recording')
+  fs.mkdirSync(dir, { recursive: true })
+  const list = frames.map((frame, i) => {
+    const name = `${String(i).padStart(4, '0')}.png`
+    fs.writeFileSync(path.join(dir, name), frame)
+    const next = frames[i + 1]?.at ?? frame.at + 500
+    return `file '${name}'\nduration ${((next - frame.at) / 1000).toFixed(3)}`
+  })
+  fs.writeFileSync(path.join(dir, 'frames.txt'), list.join('\n'))
+  try {
+    execFileSync(
+      'ffmpeg',
+      ['-y', '-f', 'concat', '-i', 'frames.txt', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2']
+        .concat(['-pix_fmt', 'yuv420p', '-fps_mode', 'vfr', '../drag.mp4']),
+      { cwd: dir, stdio: 'ignore' }
+    )
+  } catch (e) {
+    console.log(`no video, the frames are kept: ${e.message}`)
+  }
+}
+
+export async function dockDrag(check) {
+  try {
+    ;({ app, win } = await launch())
+    await app.setWindowSize('operator', 1440, 900)
+    await sleep(800)
+    // After the dock's own listeners, so it reads what the pointer will show.
+    await win.evaluate(() =>
+      window.addEventListener('dragover', (e) => (window.__dropEffect = e.dataTransfer.dropEffect))
+    )
+    await places(check)
+    await refusals(check)
+    await movement(check)
+    if (SHOTS) {
+      fs.mkdirSync(SHOTS, { recursive: true })
+      await pictures()
+      await recording()
+    }
+  } catch (e) {
+    check('the drag checks run to the end', false, String(e).split('\n').slice(0, 4).join(' | '))
+  } finally {
+    await quit()
+  }
+}

@@ -8,6 +8,7 @@ import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchApp } from './driver/index.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
+import { dockDrag } from './dock-drag.mjs'
 import { dockWalk } from './dock-walk.mjs'
 import { MIN } from '../src/renderer/src/dock/templates.ts'
 
@@ -680,7 +681,8 @@ try {
 } finally {
   await app?.close().catch(() => {})
 }
-// A crash above must not hide what the walk finds.
+// A crash above must not hide what the drags and the walk find.
+await dockDrag(check)
 await dockWalk(check)
 console.log(`DOCK: ${failed} FAIL`)
 process.exit(failed ? 1 : 0)
