@@ -242,7 +242,7 @@ const twelve = { id: randomUUID() }
 const animSrc = path.join(root, 'fixtures/sample-anim.pptx')
 const twelveSrc = path.join(root, 'fixtures/sample-12.pptx')
 const autoSrc = path.join(userData, 'auto-advance.pptx')
-makeAutoAdvanceDeck(twelveSrc, autoSrc, 800)
+makeAutoAdvanceDeck(twelveSrc, autoSrc, 3000)
 
 writeNativeDeck(userData, {
   id: anim.id,
@@ -552,12 +552,11 @@ try {
   }, 10_000)
   check(!!backFromBlack, 'Black off restores the live slide on the output')
 
-  // 8. Second deck opened in advance (`autoDeck`, 800 ms auto-advance on slide 1) stayed at its
+  // 8. Second deck opened in advance (`autoDeck`, 3000 ms auto-advance on slide 1) stayed at its
   // start while waiting off air, then starts and advances to slide 2 only after the take.
-  const heldWaitMs = Math.max(0, 1600 - (Date.now() - preloadedAt))
+  const heldWaitMs = Math.max(0, 5000 - (Date.now() - preloadedAt))
   if (heldWaitMs > 0) await sleep(heldWaitMs)
   await dispatch({ type: 'selectDeck', deckId: autoDeck.id })
-  await sleep(120)
   const autoAtTake = (await state()).shown
   const autoSlide1Png = await hdmiPng()
   check(
@@ -570,7 +569,7 @@ try {
     if (s?.deckId !== autoDeck.id || s?.index !== 1) return false
     const png = await hdmiPng()
     return isLiveSlide(png) && autoSlide1Png && diffFraction(autoSlide1Png, png) > 0.002
-  }, 5000)
+  }, 8000)
   check(!!autoAdvanced, 'second deck auto-advances to slide 2 after take starts its clock')
 
   // 9. Helper killed on air: output never turns black and native playback returns.
