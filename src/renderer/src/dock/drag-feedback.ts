@@ -105,6 +105,7 @@ export function createDragPlaces(
       for (const p of places) {
         const el = doc.createElement('div')
         el.setAttribute('data-place', p.key)
+        el.toggleAttribute('data-inside', p.inside)
         Object.assign(el.style, {
           left: `${p.x}px`,
           top: `${p.y}px`,

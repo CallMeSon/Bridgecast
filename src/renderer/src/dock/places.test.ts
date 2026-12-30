@@ -89,6 +89,36 @@ describe('dropPlaces', () => {
     expect(above.h).toBeCloseTo(bottom.h * H)
   })
 
+  /** The places of a drag of Notes out of the left column of a two-column layout. */
+  const notesDrag = (layout: SerializedDockview) => {
+    const id = (panel: string): string =>
+      slotRects(layout).find((r) => r.views.includes(panel))!.groupId
+    const places = dropPlaces(layout, { sourceGroupId: id('notes'), panelId: 'notes' })
+    return (panel: string, position: Drop['position']) =>
+      places.find((p) => p.key === placeKey('content', position, id(panel)))!
+  }
+
+  it('draws the cell of a one-cell side column, not the halves inside it', () => {
+    const at = notesDrag(templates.T2)
+    expect(at('audio', 'center').inside).toBe(false)
+    expect(at('audio', 'top').inside).toBe(true)
+    expect(at('audio', 'bottom').inside).toBe(true)
+  })
+
+  it('draws one of two places with the same box', () => {
+    // The full-width row is both the strip's cell and the window's bottom edge.
+    const layout = templates.T1
+    const strip = slotRects(layout).find((r) => r.views.includes('strip'))!
+    const places = dropPlaces(layout, {
+      sourceGroupId: slotRects(layout).find((r) => r.views.includes('notes'))!.groupId,
+      panelId: 'notes'
+    })
+    const cell = places.find((p) => p.key === placeKey('content', 'center', strip.groupId))!
+    const edge = places.find((p) => p.key === 'edge:bottom')!
+    for (const side of ['x', 'y', 'w', 'h'] as const) expect(edge[side]).toBeCloseTo(cell[side], 0)
+    expect([cell.inside, edge.inside]).toEqual([false, true])
+  })
+
   it('names a tab, the header and the middle of a cell the same', () => {
     expect(placeKey('tab', 'left', 'g')).toBe('g:center')
     expect(placeKey('header_space', 'center', 'g')).toBe('g:center')

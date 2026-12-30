@@ -146,7 +146,8 @@
     panels join the left column as tabs row by row and go back at their old width when it is wide
     again. [none]
   - AC-043.30 Given a drag starts, then every place that takes the drop is outlined with the area the
-    panel would fill, the one under the pointer in the accent colour, and a chip with the panel's
+    panel would fill, the one under the pointer in the accent colour (an area that lies inside another
+    is outlined only while it is under the pointer), and a chip with the panel's
     name (and the number of the others, for a group) follows the pointer; elsewhere the pointer shows
     "not allowed" and a drop changes nothing. The outlines go after a drop, Escape, and a drag that
     ends outside the window. [auto-blocked: #17]
@@ -166,6 +167,8 @@
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:
+  - 2026-12-30, decided by the UI round coordinator: an allowed place inside another is outlined only
+    under the pointer (#240)
   - 2026-12-30, brief of the UI round: a drag lights every allowed place, a chip follows the pointer,
     tabs and cells move smoothly, and a narrow dock refuses a drop for a right column (#240)
   - 2026-12-30, decided by the UI round coordinator: the Program has a minimum height of 230 px, so no

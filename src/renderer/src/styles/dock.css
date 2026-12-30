@@ -76,6 +76,10 @@
   background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   box-shadow: inset 0 0 0 1px var(--color-border-primary);
 }
+/* Inside another place its outline is only noise: it shows when the pointer is on it. */
+.dock-places > div[data-inside]:not([data-on]) {
+  visibility: hidden;
+}
 .dock-places > div[data-on] {
   z-index: 1;
   background: var(--dv-drag-over-background-color);

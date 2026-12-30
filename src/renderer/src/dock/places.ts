@@ -27,6 +27,8 @@ export interface Box {
 export interface Place extends Box {
   key: string
   drop: Drop
+  /** It lies inside another place: drawn only under the pointer. */
+  inside: boolean
 }
 
 export interface DragSource {
@@ -73,6 +75,10 @@ export function targetsOf(layout: SerializedDockview, source: DragSource): Drop[
     ...sides.map((position) => ({ ...source, kind: 'edge' as const, position }))
   ]
 }
+
+/** Whether `a` covers all of `b`, give or take a pixel. */
+const covers = (a: Box, b: Box): boolean =>
+  a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.w >= b.x + b.w - 1 && a.y + a.h >= b.y + b.h - 1
 
 /** `movedWidth`: the width a side column made by this drop gets (the panel's last one). */
 export function dropPlaces(
@@ -155,10 +161,15 @@ export function dropPlaces(
     return { ...at, y: position === 'top' ? at.y : at.y + at.h / 2, h: at.h / 2 }
   }
 
-  return targetsOf(layout, source).flatMap((drop) => {
+  const places = targetsOf(layout, source).flatMap((drop) => {
     const plan = dropPlan(layout, drop)
     if (plan === null) return []
     const box = area(drop, plan === 'native' ? null : plan.timeline)
     return [{ key: placeKey(drop.kind, drop.position, drop.targetGroupId), drop, ...box }]
   })
+  // Of two with the same box the first stays drawn.
+  return places.map((p, i) => ({
+    ...p,
+    inside: places.some((o, j) => j !== i && covers(o, p) && (j < i || !covers(p, o)))
+  }))
 }
