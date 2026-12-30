@@ -1,0 +1,135 @@
+# Throwaway: runs the two unsteady checks often. Never merged.
+name: Measure
+
+on:
+  push:
+    branches: [measure/unsteady-checks]
+
+jobs:
+  build:
+    name: build ${{ matrix.ref }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        ref: [branch, main]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref == 'main' && 'main' || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target-e2e
+          key: tauri-e2e-${{ runner.os }}-${{ hashFiles('tauri/**/Cargo.lock') }}
+      - run: npm ci
+      - run: npm ci
+        working-directory: tauri
+      - run: npm run build:tauri:e2e
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-e2e-${{ matrix.ref }}
+          retention-days: 7
+          path: |
+            target-e2e/debug
+            !target-e2e/debug/.fingerprint
+            !target-e2e/debug/build
+            !target-e2e/debug/deps
+            !target-e2e/debug/examples
+            !target-e2e/debug/incremental
+            !target-e2e/debug/*.pdb
+            !target-e2e/debug/*.lib
+
+  close:
+    needs: build
+    name: close-on-air ${{ matrix.ref }} ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [branch, main]
+        part: [1, 2]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref == 'main' && 'main' || github.sha }}
+      # main runs the same suite file, so that its failures say what differs too.
+      - if: matrix.ref == 'main'
+        run: git fetch -q --depth 1 origin ${{ github.sha }} && git checkout FETCH_HEAD -- e2e/close-on-air.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-e2e-${{ matrix.ref }}
+          path: target-e2e/debug
+      - run: npm ci
+      - name: 15 rounds
+        shell: bash
+        run: |
+          failed=0
+          for i in $(seq 15); do
+            if ! node e2e/close-on-air.mjs --backend=tauri > round.log 2>&1; then
+              failed=$((failed + 1))
+              echo "round $i: $(grep -m1 -E 'Error' round.log)"
+            fi
+          done
+          echo "CLOSE: $failed FAIL of 15"
+
+  starts-tauri:
+    needs: build
+    name: starts tauri ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-e2e-branch
+          path: target-e2e/debug
+      - run: npm ci
+      - run: node e2e/measure-starts.mjs --backend=tauri
+        env:
+          DOCK_SEEDS: '0'
+
+  starts-electron:
+    name: starts electron ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-helpers.mjs && npx electron-vite build
+      - run: node e2e/measure-starts.mjs
+        env:
+          PPT_ENGINE_FAKE: '1'
+          DOCK_SEEDS: '0'
