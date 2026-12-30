@@ -109,14 +109,6 @@ impl Wake {
         self.cv.notify_all();
     }
 
-    fn wait(&self, stop: &AtomicBool) {
-        let mut f = self.flag.lock().unwrap_or_else(PoisonError::into_inner);
-        while !*f && !stop.load(Ordering::SeqCst) {
-            f = self.cv.wait(f).unwrap_or_else(PoisonError::into_inner);
-        }
-        *f = false;
-    }
-
     fn wait_timeout(&self, dur: Duration, stop: &AtomicBool) {
         let mut f = self.flag.lock().unwrap_or_else(PoisonError::into_inner);
         if !*f && !stop.load(Ordering::SeqCst) {
@@ -521,6 +513,29 @@ impl FrameHub {
         Ok(true)
     }
 
+    /// Copies the newest picture from `mem` into a free place of the hub and publishes it.
+    /// Returns `Ok(Some(n))` when picture `n` was published, `Ok(None)` when empty, overtaken, or
+    /// stopped, or `Err` if allocating hub memory failed.
+    fn put_picture(
+        &self,
+        deck_id: &str,
+        stop: &AtomicBool,
+        mem: &PictureMemory,
+    ) -> Result<Option<u32>, String> {
+        let mut copied = None;
+        let published = self.put(deck_id, stop, mem.size(), |to| {
+            // SAFETY: `put` allocates `width * height * 4` bytes per place matching `mem.size()`.
+            match unsafe { mem.copy_newest(to) } {
+                CopyResult::Copied(n) => {
+                    copied = Some(n);
+                    true
+                }
+                CopyResult::Empty | CopyResult::Overtaken => false,
+            }
+        })?;
+        Ok(published.then_some(copied).flatten())
+    }
+
     /// Tries immediately to publish the newest picture from `mem` (used on open / idle reopen so
     /// the picture is there before returning). Returns the published picture number, or `0`.
     fn copy_picture_once(&self, deck_id: &str, stop: &AtomicBool, mem: &PictureMemory) -> u32 {
@@ -531,19 +546,9 @@ impl FrameHub {
             if stop.load(Ordering::SeqCst) {
                 return 0;
             }
-            let mut copied = None;
-            match self.put(deck_id, stop, mem.size(), |to| {
-                // SAFETY: `put` allocates `width * height * 4` bytes per place matching `mem.size()`.
-                match unsafe { mem.copy_newest(to) } {
-                    CopyResult::Copied(n) => {
-                        copied = Some(n);
-                        true
-                    }
-                    CopyResult::Empty | CopyResult::Overtaken => false,
-                }
-            }) {
-                Ok(true) => return copied.unwrap_or(0),
-                Ok(false) => {
+            match self.put_picture(deck_id, stop, mem) {
+                Ok(Some(n)) => return n,
+                Ok(None) => {
                     if mem.newest_number() == 0 {
                         return 0;
                     }
@@ -555,8 +560,9 @@ impl FrameHub {
     }
 
     /// Reader loop for one player deck: woken by `picture` events, coalesces bursts to one read
-    /// of the newest picture, retries overtaken copies without publishing, and never sleeps while
-    /// a newer picture sits in shared memory.
+    /// of the newest picture, retries overtaken copies without publishing, and re-checks delivery
+    /// at least every 100 ms (4 ms while a layer is behind) so a late-answering window still gets
+    /// the final picture without a new event.
     fn read_pictures(
         &self,
         deck_id: &str,
@@ -572,11 +578,8 @@ impl FrameHub {
                     .decks()
                     .get_mut(deck_id)
                     .is_some_and(|d| d.deliver(&*self.windows, &self.numbers));
-                if behind {
-                    wake.wait_timeout(Duration::from_millis(4), stop);
-                } else {
-                    wake.wait(stop);
-                }
+                let wait = Duration::from_millis(if behind { 4 } else { 100 });
+                wake.wait_timeout(wait, stop);
                 continue;
             }
             let room = self.decks().get_mut(deck_id).is_none_or(|d| {
@@ -588,23 +591,9 @@ impl FrameHub {
                 thread::sleep(Duration::from_millis(2));
                 continue;
             }
-            let mut copied = None;
-            match self.put(deck_id, stop, mem.size(), |to| {
-                // SAFETY: `put` allocates `width * height * 4` bytes per place matching `mem.size()`.
-                match unsafe { mem.copy_newest(to) } {
-                    CopyResult::Copied(n) => {
-                        copied = Some(n);
-                        true
-                    }
-                    CopyResult::Empty | CopyResult::Overtaken => false,
-                }
-            }) {
-                Ok(true) => {
-                    if let Some(n) = copied {
-                        last_published = n;
-                    }
-                }
-                Ok(false) => {}
+            match self.put_picture(deck_id, stop, mem) {
+                Ok(Some(n)) => last_published = n,
+                Ok(None) => {}
                 Err(e) => {
                     eprintln!("[pictures] {deck_id}: {e}");
                     thread::sleep(Duration::from_millis(50));
@@ -902,6 +891,38 @@ mod tests {
         shm.write_solid([45, 45, 45, 255]); // #4
         hub.notify_picture("deck");
         wait("picture #4 arrives", || pages.draw("s") == Some((45, SMALL)));
+        hub.release_all();
+    }
+
+    #[test]
+    fn a_layer_that_answers_after_answer_limit_still_gets_the_newest_picture_without_a_new_event() {
+        use crate::slideshow::player_frames::test_util::FakeShm;
+        let shm = Arc::new(FakeShm::new(SMALL.0, SMALL.1));
+        shm.write_solid([10, 10, 10, 255]); // #1
+        let mem = PictureMemory::from_test_buf(Arc::clone(&shm.buf), None).unwrap();
+
+        let (hub, pages) = hub();
+        hub.open("deck", "output", "s").unwrap();
+        hub.attach_pictures("deck", PathBuf::from("test-late"), Arc::new(mem));
+        assert_eq!(pages.waiting("s"), 1, "#1 sent to the layer");
+
+        // Final picture of a movement arrives while the layer has not answered #1 yet.
+        shm.write_solid([20, 20, 20, 255]); // #2
+        hub.notify_picture("deck");
+        wait("hub publishes #2", || {
+            hub.decks()
+                .get("deck")
+                .and_then(|d| d.pictures.as_ref())
+                .is_some_and(|p| p.newest == 1)
+        });
+
+        // The layer misses ANSWER_LIMIT so `deliver` returns false; then it answers late with no
+        // further `picture` event coming.
+        thread::sleep(ANSWER_LIMIT + Duration::from_millis(40));
+        assert_eq!(pages.draw("s"), Some((10, SMALL)));
+        wait("late layer still gets #2 without a new event", || {
+            pages.draw("s") == Some((20, SMALL))
+        });
         hub.release_all();
     }
 
