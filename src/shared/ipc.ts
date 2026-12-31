@@ -552,6 +552,8 @@ export interface Api {
   setImportFormat(format: PptImportFormat): Promise<Settings>
   /** Tauri only (Electron has no player): which program plays PowerPoint files from the next start. */
   setPptPlayer?(player: PptPlayer): Promise<Settings>
+  /** Tauri only: closes Bridgecast the ordinary way and opens it again, also on air. */
+  restartApp?(): Promise<void>
   /** Which console header buttons are hidden (see Settings.headerHidden). */
   setHeaderHidden(hidden: HeaderButtonId[]): Promise<Settings>
   /** Deletes the event and its files; refused while it is on the output. */

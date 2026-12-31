@@ -934,6 +934,14 @@ fn ppt_player_set(st: State<'_, ManagedState>, player: Value) -> Result<Value, S
     guard.settings.save_ppt_player(player)
 }
 
+/// "Restart now", for a setting that is read at start. On air too: the page's question warned.
+/// `request_restart` runs the ordinary quit (`RunEvent::Exit`) and only then starts the new
+/// process. A ready update installs in that quit (never on air); its installer then starts the app.
+#[tauri::command]
+fn app_restart(app: AppHandle) {
+    app.request_restart();
+}
+
 #[tauri::command]
 fn header_set_hidden(st: State<'_, ManagedState>, hidden: Value) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
@@ -2100,6 +2108,7 @@ pub fn run() {
             canvas_set_default,
             import_set_format,
             ppt_player_set,
+            app_restart,
             header_set_hidden,
             kv_set,
             kv_clear,

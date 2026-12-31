@@ -6,27 +6,37 @@ interface Props {
   open: boolean
   title: string
   text: string
-  /** The words on the destructive button. */
+  /** The words on the confirm button. */
   confirm: string
+  /** The words on the other button. */
+  cancelLabel?: string
+  /** `false`: what is confirmed ends nothing, so the confirm button is a normal primary one. */
+  destructive?: boolean
+  /** After the press, so that a second press does nothing. */
+  confirmDisabled?: boolean
   /** Cancel or Escape. */
   onCancel(): void
   onConfirm(): void
   /** Focus target after close; omitted, the opener gets it back. */
   finalFocus?: () => HTMLElement | false
-  /** `<testId>-confirm` is the dialog, `<testId>-yes` its destructive button. */
+  /** `<testId>-confirm` is the dialog, `<testId>-yes` its confirm button. */
   testId: string
 }
 
 /**
- * The question before something ends the show: a centred modal alert. While it is open the console
- * and Home shortcuts stand aside (`MODAL` in App.tsx, Home's own guard); Escape and Cancel close
- * it, a click outside does nothing, and Cancel has the focus.
+ * The question before something ends the show or closes the app: a centred modal alert. While it
+ * is open the console and Home shortcuts stand aside (`MODAL` in App.tsx, Home's own guard);
+ * Escape and the cancel button close it, a click outside does nothing, and that button has the
+ * focus.
  */
 export function AskDialog({
   open,
   title,
   text,
   confirm,
+  cancelLabel = 'Cancel',
+  destructive = true,
+  confirmDisabled,
   onCancel,
   onConfirm,
   finalFocus,
@@ -48,12 +58,13 @@ export function AskDialog({
           <div className="flex justify-end gap-3">
             <span ref={cancel}>
               <Button size="md" color="secondary" onPress={onCancel}>
-                Cancel
+                {cancelLabel}
               </Button>
             </span>
             <Button
               size="md"
-              color="primary-destructive"
+              color={destructive ? 'primary-destructive' : 'primary'}
+              isDisabled={confirmDisabled}
               onPress={onConfirm}
               data-testid={`${testId}-yes`}
             >
