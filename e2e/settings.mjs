@@ -433,7 +433,7 @@ async function playerChoice() {
     if (await tab.count()) await tab.first().click()
     const part = page.getByTestId('player-report')
     await part.waitFor()
-    await part.scrollIntoViewIfNeeded()
+    await part.evaluate((el) => el.scrollIntoView({ block: 'start' }))
     return part
   }
 
