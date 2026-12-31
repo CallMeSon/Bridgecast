@@ -288,7 +288,8 @@ function Close-OwnExcel {
 
 # The charts keep PowerPoint's own sample data. Never ChartData.Activate or ActivateChartDataWindow:
 # they bring Excel to the front. They come last, so an Excel window can only flash in one short
-# stretch. When the first one fails or leaves an Excel running, the others are not tried.
+# stretch. When one fails or an Excel window stays visible, the rest are not tried. An Excel without
+# a window does not stop them: it is expected to end with PowerPoint.
 function Add-ChartPart {
   $script:pendingPart = 'Charts'
   $charts = @(
@@ -315,10 +316,10 @@ function Add-ChartPart {
       if ($then) { & $then $chart }
     }
     Close-OwnExcel
-    if ($n -eq 0) {
-      Get-Process EXCEL -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
-      if ($refused.Count -gt $refusedBefore) { $stop = 'the first chart failed' }
-      elseif (Get-Process EXCEL -ErrorAction SilentlyContinue) { $stop = 'the first chart left an Excel running' }
+    Start-Sleep -Seconds 3 # a window that is closing needs a moment
+    if ($refused.Count -gt $refusedBefore) { $stop = "the $name chart failed" }
+    elseif (Get-Process EXCEL -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0) {
+      $stop = "an Excel window stayed visible after the $name chart"
     }
   }
 }
