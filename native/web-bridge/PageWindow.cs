@@ -392,9 +392,13 @@ namespace WebBridge
                 return r.ReadToEnd();
         }
 
-        public async Task SignOut()
+        public async Task ClearBrowsingData()
         {
             await core.Profile.ClearBrowsingDataAsync();
+        }
+
+        public void ReloadAfterSignOut()
+        {
             if (!closed) { crashes = 0; core.Reload(); }
         }
 
@@ -683,7 +687,7 @@ namespace WebBridge
             return u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps;
         }
 
-        private static bool FrameAllowed(string url)
+        public static bool FrameAllowed(string url)
         {
             Uri u;
             if (!Uri.TryCreate(url ?? "", UriKind.Absolute, out u)) return false;

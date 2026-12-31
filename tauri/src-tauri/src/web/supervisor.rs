@@ -7,7 +7,7 @@
 //! It is itself the `PageEngine` the host uses, so the host keeps one stable reference while the
 //! helper process behind it is replaced.
 
-use super::engine::{EventSink, OpenOptions, Opened, PageEngine, PageEvent};
+use super::engine::{EventSink, LoginOptions, OpenOptions, Opened, PageEngine, PageEvent};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -497,10 +497,13 @@ impl PageEngine for Supervisor {
     }
 
     fn sign_out(&self, profile: &str) -> Result<(), String> {
-        match self.inner.current() {
-            Some(e) => e.sign_out(profile),
-            None => Ok(()),
-        }
+        self.inner.wait_restart();
+        self.inner.engine()?.sign_out(profile)
+    }
+
+    fn open_login(&self, o: &LoginOptions) -> Result<String, String> {
+        self.inner.wait_restart();
+        self.inner.engine()?.open_login(o)
     }
 
     fn close(&self, deck_id: &str) -> Result<(), String> {
@@ -647,6 +650,9 @@ mod tests {
         fn set_live(&self, _d: &str, _l: bool) {}
         fn sign_out(&self, _p: &str) -> Result<(), String> {
             Ok(())
+        }
+        fn open_login(&self, _o: &LoginOptions) -> Result<String, String> {
+            Ok("login".into())
         }
         fn close(&self, _d: &str) -> Result<(), String> {
             Ok(())
@@ -1046,6 +1052,7 @@ mod tests {
             fn set_level(&self, _d: &str, _l: f64) -> Result<(), String> { Ok(()) }
             fn set_live(&self, _d: &str, _l: bool) {}
             fn sign_out(&self, _p: &str) -> Result<(), String> { Ok(()) }
+            fn open_login(&self, _o: &LoginOptions) -> Result<String, String> { Ok("login".into()) }
             fn close(&self, _d: &str) -> Result<(), String> { Ok(()) }
             fn ping(&self) -> Result<(), String> { Ok(()) }
             fn shutdown(&self) {}

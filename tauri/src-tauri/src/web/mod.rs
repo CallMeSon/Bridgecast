@@ -9,6 +9,7 @@
 //! Locking rule: `WebHost` never calls `WebDeps` or the engine while its own lock is held, and
 //! `AppState` may call `ready` (host lock only) while it holds its own lock.
 
+pub mod accounts;
 pub mod bridge;
 pub mod engine;
 pub mod input;
@@ -16,7 +17,7 @@ pub mod output;
 pub mod prepare;
 pub mod supervisor;
 
-use engine::{HELPER_STOPPED, NavState, OpenOptions, PageEngine, PageEvent};
+use engine::{HELPER_STOPPED, LoginOptions, NavState, OpenOptions, PageEngine, PageEvent};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,6 +26,9 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 pub const SIGN_OUT_LIVE: &str = "Take another deck first, then sign out.";
+pub const LOG_OUT_ACCOUNT_LIVE: &str = "Take another deck first, then log out.";
+pub const REMOVE_ACCOUNT_LIVE: &str = "Take another deck first, then remove the account.";
+pub const CHANGE_ACCOUNT_LIVE: &str = "Take another deck first, then change the account.";
 const INTERACT_NOT_LIVE: &str =
     "Interact works only while the web page is on air. Take the deck first, then turn Interact on.";
 const NOT_OPEN: &str = "The web page is not open. Reload the deck, then try again.";
@@ -151,6 +155,15 @@ pub trait WebDeps: Send + Sync + 'static {
     fn name_deck(&self, _deck_id: &str, _name: &str) {}
     /// Stores a PNG of the page as the deck's slide (thumbnail, poster, Up next).
     fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
+    /// Maps a deck's saved profile to an existing account id on this PC (unknown -> `"default"`).
+    fn resolve_profile(&self, profile: Option<&str>) -> String {
+        profile
+            .filter(|p| !p.is_empty())
+            .unwrap_or("default")
+            .to_string()
+    }
+    /// The operator closed the login window of `profile`.
+    fn login_closed(&self, _profile: &str) {}
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -382,10 +395,8 @@ impl WebHost {
                         d.get("id")?.as_str()?,
                         web.get("url")?.as_str()?,
                         web.get("zoom").and_then(Value::as_f64).unwrap_or(1.0),
-                        web.get("profile")
-                            .and_then(Value::as_str)
-                            .unwrap_or("default")
-                            .to_string(),
+                        self.deps
+                            .resolve_profile(web.get("profile").and_then(Value::as_str)),
                     ))
                 })
                 .collect();
@@ -601,6 +612,32 @@ impl WebHost {
             PageEvent::Reopened(deck_id) => {
                 self.sound_msg(SoundMsg::Forget);
                 self.deps.page_changed(&deck_id);
+            }
+            PageEvent::LoginClosed(profile) => {
+                // Reload pages of this account that are not on air so they pick up the new login.
+                let reload_ids: Vec<String> = self
+                    .inner
+                    .lock()
+                    .map(|g| {
+                        g.pages
+                            .iter()
+                            .filter(|(id, p)| p.profile == profile && !self.deps.live(id))
+                            .map(|(id, _)| id.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !reload_ids.is_empty()
+                    && let Some(host) = self.this()
+                {
+                    std::thread::spawn(move || {
+                        for id in reload_ids {
+                            if !host.deps.live(&id) {
+                                let _ = host.engine.reload(&id);
+                            }
+                        }
+                    });
+                }
+                self.deps.login_closed(&profile);
             }
             PageEvent::GaveUp(text) => {
                 self.sound_msg(SoundMsg::Forget);
@@ -1118,14 +1155,126 @@ impl WebHost {
             (list, events)
         };
         self.emit(events);
-        self.sign_out(&profiles);
-        Ok(())
+        self.sign_out(&profiles)
     }
 
     /// Clears the sign-in data of the given profiles (the helper reloads their pages).
-    pub fn sign_out(&self, profiles: &[String]) {
+    pub fn sign_out(&self, profiles: &[String]) -> Result<(), String> {
         for p in profiles {
-            let _ = self.engine.sign_out(p);
+            self.engine.sign_out(p)?;
+        }
+        Ok(())
+    }
+
+    /// True when any page currently on air uses `profile`.
+    pub fn profile_on_air(&self, profile: &str) -> bool {
+        self.inner.lock().is_ok_and(|g| {
+            g.pages
+                .iter()
+                .any(|(id, p)| p.profile == profile && self.deps.live(id))
+        })
+    }
+
+    /// Opens the interactive login window for `opts.profile` (at most one at a time).
+    pub fn open_login(&self, opts: &LoginOptions) -> Result<String, String> {
+        self.engine.open_login(opts)
+    }
+
+    /// Clears cookies, storage and cache of one account and reloads only its open pages.
+    /// Refused while a page of that account is on air; another account on air is untouched.
+    pub fn sign_out_profile(&self, profile: &str) -> Result<(), String> {
+        if self.profile_on_air(profile) {
+            return Err(LOG_OUT_ACCOUNT_LIVE.into());
+        }
+        let events = {
+            let mut g = self
+                .inner
+                .lock()
+                .map_err(|_| "web host poisoned".to_string())?;
+            let mut events = Vec::new();
+            for (id, p) in &mut g.pages {
+                if p.profile == profile {
+                    p.loaded = false;
+                    p.failed = None;
+                    if let Some(ev) = Self::refresh(id, p) {
+                        events.push(ev);
+                    }
+                }
+            }
+            events
+        };
+        self.emit(events);
+        self.engine.sign_out(profile)
+    }
+
+    /// Reopens an off-air deck's page in another account (used by Edit URL when Account changes).
+    pub fn reopen_deck_profile(
+        &self,
+        deck_id: &str,
+        url: &str,
+        new_profile: &str,
+    ) -> Result<(), String> {
+        if self.deps.live(deck_id) {
+            return Err(CHANGE_ACCOUNT_LIVE.into());
+        }
+        let event = {
+            let mut g = self
+                .inner
+                .lock()
+                .map_err(|_| "web host poisoned".to_string())?;
+            let Some(p) = g.pages.get_mut(deck_id) else {
+                return Ok(());
+            };
+            p.url = url.to_string();
+            p.profile = new_profile.to_string();
+            p.loaded = false;
+            p.frame_seen = false;
+            p.failed = None;
+            p.warning = None;
+            p.watcher = None;
+            p.status = "loading";
+            Some(p.event(deck_id))
+        };
+        self.emit(event.into_iter().collect());
+        let _ = self.engine.close(deck_id);
+        self.deps.page_changed(deck_id);
+        self.arm_stall(deck_id);
+        self.open_page(deck_id);
+        Ok(())
+    }
+
+    /// Moves every open off-air page of `old_profile` to Main account (`"default"`), without
+    /// touching pages of any other account.
+    pub fn migrate_profile_to_default(&self, old_profile: &str) {
+        let (moved, events) = {
+            let Ok(mut g) = self.inner.lock() else { return };
+            let mut moved = Vec::new();
+            let mut events = Vec::new();
+            for (id, p) in &mut g.pages {
+                if p.profile == old_profile && !self.deps.live(id) {
+                    p.profile = "default".to_string();
+                    p.loaded = false;
+                    p.frame_seen = false;
+                    p.failed = None;
+                    p.warning = None;
+                    p.watcher = None;
+                    p.status = "loading";
+                    events.push(p.event(id));
+                    moved.push(id.clone());
+                }
+            }
+            (moved, events)
+        };
+        self.emit(events);
+        for id in &moved {
+            let _ = self.engine.close(id);
+            self.deps.page_changed(id);
+        }
+        let Some(host) = self.this() else { return };
+        for id in moved {
+            self.arm_stall(&id);
+            let host = Arc::clone(&host);
+            std::thread::spawn(move || host.open_page(&id));
         }
     }
 
@@ -1142,20 +1291,28 @@ impl WebHost {
 
     /// Page state per deck (`PPT_OUTPUT_DUMP`).
     pub fn debug(&self) -> Value {
-        let pages: Vec<(String, &'static str, bool, String)> = self
+        let pages: Vec<(String, &'static str, bool, String, String)> = self
             .inner
             .lock()
             .map(|g| {
                 g.pages
                     .iter()
-                    .map(|(id, p)| (id.clone(), p.status, p.frame_seen, p.url.clone()))
+                    .map(|(id, p)| {
+                        (
+                            id.clone(),
+                            p.status,
+                            p.frame_seen,
+                            p.url.clone(),
+                            p.profile.clone(),
+                        )
+                    })
                     .collect()
             })
             .unwrap_or_default();
         let (w, h) = self.deps.canvas();
         let held = self.deps.held();
         let mut out = serde_json::Map::new();
-        for (id, status, frame_seen, url) in pages {
+        for (id, status, frame_seen, url, profile) in pages {
             out.insert(
                 id.clone(),
                 json!({
@@ -1166,6 +1323,7 @@ impl WebHost {
                     "contentSize": [w, h],
                     "sizeOk": true,
                     "url": url,
+                    "profile": profile,
                     "audioPipe": self.audio_pipe(&id)
                 }),
             );
@@ -1372,6 +1530,9 @@ pub(super) mod tests {
         }
         fn sign_out(&self, _p: &str) -> Result<(), String> {
             Ok(())
+        }
+        fn open_login(&self, _o: &LoginOptions) -> Result<String, String> {
+            Ok("login".into())
         }
         fn close(&self, _d: &str) -> Result<(), String> {
             Ok(())
@@ -1731,5 +1892,91 @@ pub(super) mod tests {
             Duration::from_millis(500)
         ));
         t.join().unwrap();
+    }
+
+    #[test]
+    fn sign_out_profile_only_blocks_its_own_live_account_and_propagates_errors() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        let host = WebHost::new(deps.clone(), engine.clone());
+        let deck_a = json!({ "id": "a", "source": "web", "web": { "url": "https://a.example/", "profile": "acc-a" } });
+        let deck_b = json!({ "id": "b", "source": "web", "web": { "url": "https://b.example/", "profile": "acc-b" } });
+        host.sync(&[deck_a, deck_b], None);
+        wait("both loaded", || {
+            let g = host.inner.lock().unwrap();
+            g.pages["a"].loaded && g.pages["b"].loaded
+        });
+        host.frame_seen("a");
+        host.frame_seen("b");
+
+        // Deck A (acc-a) is on air: logging out acc-a is refused, acc-b is allowed and A stays ready.
+        *deps.live.lock().unwrap() = Some("a".into());
+        assert_eq!(host.sign_out_profile("acc-a").unwrap_err(), LOG_OUT_ACCOUNT_LIVE);
+        host.sign_out_profile("acc-b").unwrap();
+        assert!(host.ready("a"), "other account on air stays untouched");
+        assert!(!host.ready("b"), "logged-out account reloads");
+        assert_eq!(*engine.signed_out.lock().unwrap(), vec!["acc-b".to_string()]);
+
+        // Failure from helper is propagated, never silently swallowed.
+        *engine.sign_out_error.lock().unwrap() = Some("Could not log out.".into());
+        assert_eq!(
+            host.sign_out_profile("acc-b").unwrap_err(),
+            "Could not log out."
+        );
+    }
+
+    #[test]
+    fn closing_login_window_reloads_only_off_air_pages_of_that_profile() {
+        let deps = TestDeps::new();
+        let engine = FakeEngine::new();
+        let host = WebHost::new(deps.clone(), engine.clone());
+        let d1 = json!({ "id": "d1", "source": "web", "web": { "url": "https://a.example/", "profile": "acc-a" } });
+        let d2 = json!({ "id": "d2", "source": "web", "web": { "url": "https://b.example/", "profile": "acc-a" } });
+        host.sync(&[d1, d2], None);
+        wait("loaded", || {
+            let g = host.inner.lock().unwrap();
+            g.pages["d1"].loaded && g.pages["d2"].loaded
+        });
+        *deps.live.lock().unwrap() = Some("d1".into());
+        // Mark loaded=false on reload: FakeEngine emits loading then ready.
+        engine.emit_login_closed("acc-a");
+        std::thread::sleep(Duration::from_millis(80));
+        // d1 (live) was not touched; d2 (off air) reloaded.
+        let statuses = deps.statuses.lock().unwrap().clone();
+        assert!(
+            statuses.iter().filter(|s| s.deck_id == "d2" && s.status == "loading").count() >= 2,
+            "off-air page reloaded after login closed"
+        );
+        assert_eq!(
+            statuses.iter().filter(|s| s.deck_id == "d1" && s.status == "loading").count(),
+            1,
+            "on-air page was not reloaded"
+        );
+    }
+
+    #[test]
+    fn reopen_deck_profile_and_migrate_profile_update_off_air_pages_only() {
+        let deps = TestDeps::new();
+        let host = WebHost::new(deps.clone(), FakeEngine::new());
+        let d1 = json!({ "id": "d1", "source": "web", "web": { "url": "https://a.example/", "profile": "acc-a" } });
+        let d2 = json!({ "id": "d2", "source": "web", "web": { "url": "https://b.example/", "profile": "acc-b" } });
+        host.sync(&[d1, d2], None);
+        wait("loaded", || {
+            let g = host.inner.lock().unwrap();
+            g.pages["d1"].loaded && g.pages["d2"].loaded
+        });
+        *deps.live.lock().unwrap() = Some("d1".into());
+        assert_eq!(
+            host.reopen_deck_profile("d1", "https://a.example/", "acc-b")
+                .unwrap_err(),
+            CHANGE_ACCOUNT_LIVE
+        );
+        *deps.live.lock().unwrap() = None;
+        host.reopen_deck_profile("d1", "https://a.example/new", "acc-b")
+            .unwrap();
+        assert_eq!(host.debug()["d1"]["profile"], json!("acc-b"));
+        host.migrate_profile_to_default("acc-b");
+        assert_eq!(host.debug()["d1"]["profile"], json!("default"));
+        assert_eq!(host.debug()["d2"]["profile"], json!("default"));
     }
 }

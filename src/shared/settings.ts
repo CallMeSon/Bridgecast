@@ -76,6 +76,120 @@ export function sanitizeWebChrome(raw: unknown): boolean {
   return typeof raw === 'boolean' ? raw : DEFAULT_WEB_CHROME
 }
 
+/** A named WebView2 browser profile for web decks (Rust app on Windows). */
+export interface WebAccount {
+  id: string
+  name: string
+}
+
+export const DEFAULT_WEB_ACCOUNT_ID = 'default'
+export const DEFAULT_WEB_ACCOUNT_NAME = 'Main account'
+export const MAX_WEB_ACCOUNTS = 10
+export const WEB_ACCOUNT_NAME_MAX = 40
+
+const PROFILE_ID_RE = /^[a-zA-Z0-9-]{1,64}$/
+const CONTROL_OR_FORMAT_RE =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/
+
+export function isValidWebProfileId(id: unknown): id is string {
+  return typeof id === 'string' && PROFILE_ID_RE.test(id)
+}
+
+/** Validates an account name; returns the user-facing error message or null when valid. */
+export function validateWebAccountName(
+  raw: string,
+  existing: readonly WebAccount[],
+  ignoreId?: string
+): string | null {
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) return 'Enter a name.'
+  if (CONTROL_OR_FORMAT_RE.test(trimmed)) {
+    return 'Account name contains unsupported characters. Retype the name.'
+  }
+  if ([...trimmed].length > WEB_ACCOUNT_NAME_MAX) {
+    return `Use ${WEB_ACCOUNT_NAME_MAX} characters or fewer.`
+  }
+  const lower = trimmed.toLowerCase()
+  if (existing.some((a) => a.id !== ignoreId && a.name.toLowerCase() === lower)) {
+    return 'An account with this name already exists.'
+  }
+  return null
+}
+
+function cleanWebAccountName(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (trimmed.length === 0 || CONTROL_OR_FORMAT_RE.test(trimmed)) return null
+  if ([...trimmed].length > WEB_ACCOUNT_NAME_MAX) return null
+  return trimmed
+}
+
+export function defaultWebAccounts(): WebAccount[] {
+  return [{ id: DEFAULT_WEB_ACCOUNT_ID, name: DEFAULT_WEB_ACCOUNT_NAME }]
+}
+
+/**
+ * Sanitizes saved website accounts: "default" always exists, ids match Profiles.Folder,
+ * names are 1–40 chars and case-insensitively unique, at most 10 accounts total.
+ */
+export function sanitizeWebAccounts(raw: unknown): WebAccount[] {
+  if (!Array.isArray(raw)) return defaultWebAccounts()
+  let defaultName = DEFAULT_WEB_ACCOUNT_NAME
+  let hasDefault = false
+  for (const item of raw) {
+    if (isObject(item) && item.id === DEFAULT_WEB_ACCOUNT_ID) {
+      const clean = cleanWebAccountName(item.name)
+      if (clean) defaultName = clean
+      hasDefault = true
+      break
+    }
+  }
+  const out: WebAccount[] = []
+  const seenIds = new Set<string>()
+  const seenNames = new Set<string>()
+  if (!hasDefault) {
+    out.push({ id: DEFAULT_WEB_ACCOUNT_ID, name: defaultName })
+    seenIds.add(DEFAULT_WEB_ACCOUNT_ID)
+    seenNames.add(defaultName.toLowerCase())
+  }
+  for (const item of raw) {
+    if (out.length >= MAX_WEB_ACCOUNTS) break
+    if (!isObject(item) || !isValidWebProfileId(item.id)) continue
+    if (seenIds.has(item.id)) continue
+    const isDef = item.id === DEFAULT_WEB_ACCOUNT_ID
+    // Reserve the last slot for "default" if it has not appeared yet.
+    if (!isDef && !seenIds.has(DEFAULT_WEB_ACCOUNT_ID) && out.length >= MAX_WEB_ACCOUNTS - 1) {
+      continue
+    }
+    const name = isDef ? defaultName : cleanWebAccountName(item.name)
+    if (!name) continue
+    const lower = name.toLowerCase()
+    if (!isDef && seenNames.has(lower)) continue
+    if (isDef && seenNames.has(lower)) {
+      // "default" always exists even if an earlier entry took its name.
+      continue
+    }
+    seenIds.add(item.id)
+    seenNames.add(lower)
+    out.push({ id: item.id, name })
+  }
+  if (!seenIds.has(DEFAULT_WEB_ACCOUNT_ID)) {
+    const fallback = seenNames.has(DEFAULT_WEB_ACCOUNT_NAME.toLowerCase())
+      ? DEFAULT_WEB_ACCOUNT_ID
+      : DEFAULT_WEB_ACCOUNT_NAME
+    out.unshift({ id: DEFAULT_WEB_ACCOUNT_ID, name: fallback })
+    if (out.length > MAX_WEB_ACCOUNTS) out.pop()
+  }
+  return out
+}
+
+export function sanitizeWebAccount(raw: unknown, accounts: readonly WebAccount[]): string {
+  return typeof raw === 'string' && accounts.some((a) => a.id === raw)
+    ? raw
+    : DEFAULT_WEB_ACCOUNT_ID
+}
+
 /** The console header buttons the operator may hide. */
 export const HEADER_BUTTONS = ['clicker', 'hdmi', 'omt', 'ndi', 'sound', 'canvas'] as const
 export type HeaderButtonId = (typeof HEADER_BUTTONS)[number]
@@ -104,6 +218,10 @@ export interface Settings {
   pptPlayer: PptPlayer
   /** Linux: web decks run in the PC's Chrome (see DEFAULT_WEB_CHROME). */
   webChrome: boolean
+  /** Named website accounts for web decks (Rust app on Windows). */
+  webAccounts: WebAccount[]
+  /** Account id currently in use for newly added web pages. */
+  webAccount: string
   /** The clicker keys step the Program while Bridgecast is in the background. */
   globalClicker: boolean
   /** Which keys are taken then. */
@@ -186,6 +304,7 @@ export function mergeAudio(saved: AudioSettings, patch: unknown): AudioSettings 
  */
 export function sanitizeSettings(raw: unknown): Settings {
   const r = isObject(raw) ? raw : {}
+  const webAccounts = sanitizeWebAccounts(r.webAccounts)
   return {
     headerHidden: sanitizeHeaderHidden(r.headerHidden),
     hdmi: sanitizeHdmi(r.hdmi),
@@ -198,6 +317,8 @@ export function sanitizeSettings(raw: unknown): Settings {
     pptImportFormat: sanitizePptImportFormat(r.pptImportFormat),
     pptPlayer: sanitizePptPlayer(r.pptPlayer),
     webChrome: sanitizeWebChrome(r.webChrome),
+    webAccounts,
+    webAccount: sanitizeWebAccount(r.webAccount, webAccounts),
     globalClicker: sanitizeGlobalClicker(r.globalClicker),
     clickerKeys: sanitizeClickerKeys(r.clickerKeys),
     updates: sanitizeUpdates(r.updates)

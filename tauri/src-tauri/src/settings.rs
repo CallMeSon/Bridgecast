@@ -33,6 +33,133 @@ pub fn sanitize_ppt_player(raw: &Value) -> &'static str {
     }
 }
 
+pub const DEFAULT_WEB_ACCOUNT_ID: &str = "default";
+pub const DEFAULT_WEB_ACCOUNT_NAME: &str = "Main account";
+pub const MAX_WEB_ACCOUNTS: usize = 10;
+pub const WEB_ACCOUNT_NAME_MAX: usize = 40;
+
+fn is_control_or_format(c: char) -> bool {
+    let u = c as u32;
+    c.is_control()
+        || matches!(
+            u,
+            0x00AD
+                | 0x061C
+                | 0x180E
+                | 0x200B..=0x200F
+                | 0x202A..=0x202E
+                | 0x2060..=0x2064
+                | 0x2066..=0x206F
+                | 0xFEFF
+        )
+}
+
+pub fn is_valid_web_profile_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn clean_web_account_name(raw: Option<&Value>) -> Option<String> {
+    let trimmed = raw?.as_str()?.trim();
+    if trimmed.is_empty()
+        || trimmed.chars().any(is_control_or_format)
+        || trimmed.chars().count() > WEB_ACCOUNT_NAME_MAX
+    {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+pub fn default_web_accounts() -> Value {
+    json!([{ "id": DEFAULT_WEB_ACCOUNT_ID, "name": DEFAULT_WEB_ACCOUNT_NAME }])
+}
+
+pub fn sanitize_web_accounts(raw: &Value) -> Value {
+    let Some(arr) = raw.as_array() else {
+        return default_web_accounts();
+    };
+    let mut default_name = DEFAULT_WEB_ACCOUNT_NAME.to_string();
+    let mut has_default = false;
+    for item in arr {
+        if let Some(obj) = item.as_object()
+            && obj.get("id").and_then(Value::as_str) == Some(DEFAULT_WEB_ACCOUNT_ID)
+        {
+            if let Some(clean) = clean_web_account_name(obj.get("name")) {
+                default_name = clean;
+            }
+            has_default = true;
+            break;
+        }
+    }
+    let mut out: Vec<Value> = Vec::new();
+    let mut seen_ids = std::collections::HashSet::new();
+    let mut seen_names = std::collections::HashSet::new();
+    if !has_default {
+        out.push(json!({ "id": DEFAULT_WEB_ACCOUNT_ID, "name": default_name }));
+        seen_ids.insert(DEFAULT_WEB_ACCOUNT_ID.to_string());
+        seen_names.insert(default_name.to_lowercase());
+    }
+    for item in arr {
+        if out.len() >= MAX_WEB_ACCOUNTS {
+            break;
+        }
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(id) = obj.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        if !is_valid_web_profile_id(id) || seen_ids.contains(id) {
+            continue;
+        }
+        let is_def = id == DEFAULT_WEB_ACCOUNT_ID;
+        if !is_def
+            && !seen_ids.contains(DEFAULT_WEB_ACCOUNT_ID)
+            && out.len() >= MAX_WEB_ACCOUNTS - 1
+        {
+            continue;
+        }
+        let Some(name) = (if is_def {
+            Some(default_name.clone())
+        } else {
+            clean_web_account_name(obj.get("name"))
+        }) else {
+            continue;
+        };
+        let lower = name.to_lowercase();
+        if seen_names.contains(&lower) {
+            continue;
+        }
+        seen_ids.insert(id.to_string());
+        seen_names.insert(lower);
+        out.push(json!({ "id": id, "name": name }));
+    }
+    if !seen_ids.contains(DEFAULT_WEB_ACCOUNT_ID) {
+        let fallback = if seen_names.contains(&DEFAULT_WEB_ACCOUNT_NAME.to_lowercase()) {
+            DEFAULT_WEB_ACCOUNT_ID
+        } else {
+            DEFAULT_WEB_ACCOUNT_NAME
+        };
+        out.insert(0, json!({ "id": DEFAULT_WEB_ACCOUNT_ID, "name": fallback }));
+        if out.len() > MAX_WEB_ACCOUNTS {
+            out.pop();
+        }
+    }
+    Value::Array(out)
+}
+
+pub fn sanitize_web_account(raw: &Value, accounts: &Value) -> String {
+    if let Some(id) = raw.as_str()
+        && accounts
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(id)))
+    {
+        return id.to_string();
+    }
+    DEFAULT_WEB_ACCOUNT_ID.to_string()
+}
+
 pub fn sanitize_settings(raw: &Value) -> Value {
     let o = raw.as_object();
     let get = |k: &str| o.and_then(|m| m.get(k)).cloned().unwrap_or(Value::Null);
@@ -66,6 +193,8 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         .unwrap_or_else(|_| "odp".to_string());
     let ppt_player = sanitize_ppt_player(&get("pptPlayer"));
     let web_chrome = settings_rs::port::sanitize_web_chrome(get("webChrome")).unwrap_or(false);
+    let web_accounts = sanitize_web_accounts(&get("webAccounts"));
+    let web_account = sanitize_web_account(&get("webAccount"), &web_accounts);
     let global_clicker =
         clicker_rs::port::sanitize_global_clicker(get("globalClicker")).unwrap_or(true);
     let clicker_keys =
@@ -85,6 +214,8 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         "pptImportFormat": ppt_import_format,
         "pptPlayer": ppt_player,
         "webChrome": web_chrome,
+        "webAccounts": web_accounts,
+        "webAccount": web_account,
         "globalClicker": global_clicker,
         "clickerKeys": clicker_keys,
         "updates": updates,
@@ -239,6 +370,38 @@ impl SettingsStore {
         self.update_field("webChrome", Value::Bool(on))
     }
 
+    pub fn save_web_accounts(&mut self, accounts: Value, active: Option<&str>) -> Result<Value, String> {
+        let clean_accounts = sanitize_web_accounts(&accounts);
+        let cur_active = active
+            .map(|s| Value::String(s.to_string()))
+            .unwrap_or_else(|| self.current.get("webAccount").cloned().unwrap_or(Value::Null));
+        let clean_active = sanitize_web_account(&cur_active, &clean_accounts);
+        let mut next = self.current.clone();
+        if let Some(obj) = next.as_object_mut() {
+            obj.insert("webAccounts".to_string(), clean_accounts);
+            obj.insert("webAccount".to_string(), Value::String(clean_active));
+        }
+        write_json_atomic(&self.file, &next).map_err(|e| {
+            eprintln!("[settings] could not be saved: {e}");
+            SAVE_FAILED.to_string()
+        })?;
+        self.current = next;
+        if let Some(told) = &self.on_saved {
+            told(&self.current);
+        }
+        Ok(self.current.clone())
+    }
+
+    pub fn save_web_account(&mut self, account_id: &str) -> Result<Value, String> {
+        let accounts = self
+            .current
+            .get("webAccounts")
+            .cloned()
+            .unwrap_or_else(default_web_accounts);
+        let clean = sanitize_web_account(&Value::String(account_id.to_string()), &accounts);
+        self.update_field("webAccount", Value::String(clean))
+    }
+
     pub fn save_global_clicker(&mut self, on: bool) -> Result<Value, String> {
         self.update_field("globalClicker", Value::Bool(on))
     }
@@ -287,6 +450,8 @@ mod tests {
         assert_eq!(s["sendContentOnly"], json!(true));
         assert_eq!(s["pptImportFormat"], json!("odp"));
         assert_eq!(s["pptPlayer"], json!("powerpoint"));
+        assert_eq!(s["webAccounts"], json!([{ "id": "default", "name": "Main account" }]));
+        assert_eq!(s["webAccount"], json!("default"));
         assert_eq!(s["canvas"], json!({ "width": 1920, "height": 1080 }));
         assert_eq!(s["audio"]["route"], json!("local"));
         assert_eq!(s["audio"]["masterVolume"], json!(100));
@@ -318,6 +483,8 @@ mod tests {
             "pptImportFormat": "odp",
             "pptPlayer": "bridgecast",
             "webChrome": false,
+            "webAccounts": [{ "id": "default", "name": "Main account" }],
+            "webAccount": "default",
             "globalClicker": true,
             "clickerKeys": ["pagedown", "right", "down", "pageup", "left", "up"],
             "updates": { "skippedVersion": "0.1.16" }
@@ -329,6 +496,29 @@ mod tests {
         let reloaded = SettingsStore::new(&dir);
         assert_eq!(reloaded.get()["audio"]["route"], json!("both"));
         assert_eq!(reloaded.get()["canvas"]["width"], json!(2520));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_settings_without_web_accounts_keep_default_profile_and_folder() {
+        let dir = std::env::temp_dir().join(format!("bc-settings-upgrade-{}", Uuid::new_v4()));
+        fs::create_dir_all(dir.join("web-profile").join("default")).unwrap();
+        fs::write(dir.join("web-profile").join("default").join("Cookies"), b"login").unwrap();
+        // Settings file from an older Bridgecast without webAccounts / webAccount.
+        fs::write(dir.join("settings.json"), r#"{ "pptPlayer": "powerpoint" }"#).unwrap();
+
+        let mut store = SettingsStore::new(&dir);
+        assert_eq!(
+            store.get()["webAccounts"],
+            json!([{ "id": "default", "name": "Main account" }])
+        );
+        assert_eq!(store.get()["webAccount"], json!("default"));
+        store.save_auto_advance(true).unwrap();
+        assert_eq!(
+            fs::read(dir.join("web-profile").join("default").join("Cookies")).unwrap(),
+            b"login",
+            "updating settings never deletes or alters the existing default profile folder"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -33,6 +33,7 @@ Requests (the reply carries the same `id`):
 | cmd | fields | reply |
 | --- | --- | --- |
 | `open` | `deckId, url, width, height, x, y, profile, zoom, muted?, level?` | `{windowId, browserPid, audioPipe?}` |
+| `openLogin` | `profile, name, url?, x, y, width, height` | `{windowId, reused}` (normal window on the operator display for signing in; at most one at a time, second press brings it to front) |
 | `navigate` | `deckId, url` | `{}` |
 | `reload` | `deckId` | `{}` |
 | `back` | `deckId` | `{}` |
@@ -44,9 +45,9 @@ Requests (the reply carries the same `id`):
 | `setLevel` | `deckId, level` (0 to 1) | `{}` (the page's own playback and its capture; `level.js`) |
 | `setLive` | `deckId, live` | `{}` (a page on air may not open a window) |
 | `snapshot` | `deckId` | `{png}` (base64 PNG of the page, no window frame, no cursor); runs beside the other commands, so none waits for it |
-| `signOut` | `profile` | `{}` |
+| `signOut` | `profile` | `{}` (clears cookies, storage and cache through WebView2 even when no page of that profile is open; fails with an error message if clearing fails) |
 | `close` | `deckId` | `{}` |
-| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open` runs for more than 50 s, or `signOut` or `setLevel` for more than 20 s |
+| `ping` | — | `{busy}`; an unanswered ping means the UI thread hangs, `open`, `openLogin` or `signOut` runs for more than 50 s, or `setLevel` for more than 20 s |
 
 Replies are `{id, ok:true, ...}` or `{id, ok:false, code, message}`.
 
@@ -56,6 +57,7 @@ Events:
 - `status {deckId, status: "loading"|"ready"|"error", message?}`
 - `crashed {deckId}`
 - `app {pid}` (the WebView2 browser process)
+- `loginClosed {profile}` (the operator closed the login window; carries no URL, title or credential data)
 - `exited` (the helper is leaving)
 
 `windowId` is the window handle as a decimal string, like `ppt-bridge` reports it: the app

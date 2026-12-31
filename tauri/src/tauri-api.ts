@@ -3,7 +3,11 @@ import { listen } from '@tauri-apps/api/event'
 import { inOrder } from '../../src/shared/in-order'
 import type { Api, BroadcastMap, DeckEditErrorEvent } from '../../src/shared/ipc'
 import type { Settings } from '../../src/shared/settings'
-import { DEFAULT_AUDIO } from '../../src/shared/settings'
+import {
+  DEFAULT_AUDIO,
+  DEFAULT_WEB_ACCOUNT_ID,
+  defaultWebAccounts
+} from '../../src/shared/settings'
 import { DEFAULT_CANVAS } from '../../src/shared/canvas'
 import { DEFAULT_CLICKER_KEYS } from '../../src/shared/clicker'
 import { installZoom } from './zoom'
@@ -111,6 +115,8 @@ const defaultSettings = (): Settings => ({
   pptImportFormat: 'odp',
   pptPlayer: 'powerpoint',
   webChrome: false,
+  webAccounts: defaultWebAccounts(),
+  webAccount: DEFAULT_WEB_ACCOUNT_ID,
   globalClicker: true,
   clickerKeys: [...DEFAULT_CLICKER_KEYS],
   updates: { skippedVersion: null }
@@ -312,8 +318,10 @@ export function installTauriApi(): void {
     onClickerStatus: (cb) => subscribe('clicker:status', cb),
 
     // Web decks: the operator rules and the page helper (web-bridge.exe) run in the core (web/).
-    addWebDeck: (eventId, url, name) => invoke('web_add', { eventId, url, name }),
-    setWebUrl: (deckId, url) => invoke('web_set_url', { deckId, url }),
+    addWebDeck: (eventId, url, name, profile) =>
+      invoke('web_add', { eventId, url, name: name ?? null, profile: profile ?? null }),
+    setWebUrl: (deckId, url, profile) =>
+      invoke('web_set_url', { deckId, url, profile: profile ?? null }),
     reloadWeb: (deckId) => invoke('web_reload', { deckId }),
     navWeb: (deckId, dir) => invoke('web_nav', { deckId, dir }),
     stopWeb: (deckId) => invoke('web_stop', { deckId }),
@@ -329,6 +337,13 @@ export function installTauriApi(): void {
     webHeld: (deckId) => invoke('web_held', { deckId }),
     openPrepare: (deckId) => invoke('web_open_prepare', { deckId }),
     signOutWeb: () => invoke('web_sign_out'),
+    setWebAccount: (accountId) => invoke('web_account_set', { accountId }),
+    addWebAccount: (name) => invoke('web_account_add', { name }),
+    renameWebAccount: (accountId, name) => invoke('web_account_rename', { accountId, name }),
+    openWebAccountLogin: (accountId) => invoke('web_account_open_login', { accountId }),
+    signOutWebAccount: (accountId) => invoke('web_account_sign_out', { accountId }),
+    removeWebAccount: (accountId) => invoke('web_account_remove', { accountId }),
+    onWebLoginClosed: (cb) => subscribe('web:loginClosed', cb),
     webChromeStatus: async () => ({
       enabled: false,
       available: false,

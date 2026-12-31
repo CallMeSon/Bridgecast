@@ -11,9 +11,9 @@ namespace WebBridge
 {
     /// <summary>
     /// Protocol (one JSON object per line, UTF-8, stderr diagnostics):
-    ///   request {"id":N,"cmd":"open|navigate|reload|back|forward|setZoom|resize|input|setMuted|signOut|close|ping", ...}
+    ///   request {"id":N,"cmd":"open|openLogin|navigate|reload|back|forward|setZoom|resize|input|setMuted|signOut|close|ping", ...}
     ///   reply   {"id":N,"ok":true,...} | {"id":N,"ok":false,"code":"...","message":"..."}
-    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"exited", ...}
+    ///   event   {"event":"nav"|"status"|"crashed"|"app"|"loginClosed"|"exited", ...}
     /// Threads: the reader thread answers `ping` by itself (a busy UI thread reads as a hang),
     /// every other command runs in order on the UI thread that hosts the WebView2 windows, except
     /// `snapshot`, which runs beside them.
@@ -30,6 +30,8 @@ namespace WebBridge
         readonly Dictionary<string, CoreWebView2Environment> envs = new Dictionary<string, CoreWebView2Environment>();
         /// <summary>Process loopback capture per WebView2 browser process (one per profile folder).</summary>
         readonly Dictionary<uint, Audio> audio = new Dictionary<uint, Audio>();
+        /// <summary>At most one interactive login window at a time.</summary>
+        LoginWindow loginWindow;
         readonly Queue<Req> queue = new Queue<Req>();
         bool draining;
         /// <summary>busyState: (startMs &lt;&lt; 1) | isLong; 0 when idle. The reader thread reads it for ping.</summary>
@@ -143,8 +145,9 @@ namespace WebBridge
         async Task Execute(Req r)
         {
             // setLevel waits for the browser to take a script: seconds on a cold start, not a hang.
-            bool isLong = r.Cmd == "open" || r.Cmd == "signOut" || r.Cmd == "setLevel";
-            long start = Clock.ElapsedMilliseconds + 1 + (r.Cmd == "open" ? OpenExtraMs : 0);
+            bool isLong = r.Cmd == "open" || r.Cmd == "openLogin" || r.Cmd == "signOut" || r.Cmd == "setLevel";
+            bool needsCold = r.Cmd == "open" || r.Cmd == "openLogin" || r.Cmd == "signOut";
+            long start = Clock.ElapsedMilliseconds + 1 + (needsCold ? OpenExtraMs : 0);
             Interlocked.Exchange(ref busyState, (start << 1) | (isLong ? 1L : 0L));
             try { await Answer(r); }
             finally { Interlocked.Exchange(ref busyState, 0); }
@@ -172,6 +175,7 @@ namespace WebBridge
             {
                 case "ping": return null;
                 case "open": return await Open(a);
+                case "openLogin": return await OpenLogin(a);
                 case "navigate":
                     Need(a).NavigateTo(Io.Str(a, "url", ""));
                     return null;
@@ -278,26 +282,125 @@ namespace WebBridge
             return null;
         }
 
+        async Task<Dictionary<string, object>> OpenLogin(Dictionary<string, object> a)
+        {
+            string profile = Io.Str(a, "profile", "default");
+            string name = Io.Str(a, "name", "Main account");
+            string url = Io.Str(a, "url", "https://accounts.google.com");
+            if (string.IsNullOrEmpty(url)) url = "https://accounts.google.com";
+            Profiles.Folder(userData, profile);
+            if (!PageWindow.NavigationAllowed(url))
+                throw new BridgeException("url", "This address cannot be opened.");
+
+            int x = (int)Io.Num(a, "x", 100);
+            int y = (int)Io.Num(a, "y", 100);
+            int w = (int)Io.Num(a, "width", 960);
+            int h = (int)Io.Num(a, "height", 720);
+
+            if (loginWindow != null && !loginWindow.IsDisposed)
+            {
+                if (loginWindow.Profile == profile)
+                {
+                    loginWindow.SetAccountName(name);
+                    loginWindow.BringToFrontWindow();
+                    return new Dictionary<string, object>
+                    {
+                        { "windowId", loginWindow.WindowId },
+                        { "reused", true }
+                    };
+                }
+                loginWindow.CloseWindow(emitClosed: true);
+                loginWindow = null;
+            }
+
+            var env = await Environment(profile);
+            var win = await LoginWindow.OpenAsync(profile, name, url, x, y, w, h, env, (p, emit) =>
+            {
+                if (loginWindow != null && loginWindow.Profile == p) loginWindow = null;
+                if (emit) Io.Event("loginClosed", new Dictionary<string, object> { { "profile", p } });
+            });
+            loginWindow = win;
+            return new Dictionary<string, object>
+            {
+                { "windowId", win.WindowId },
+                { "reused", false }
+            };
+        }
+
         async Task SignOut(string profile)
         {
-            bool found = false;
+            string folder = Profiles.Folder(userData, profile);
+            if (loginWindow != null && !loginWindow.IsDisposed && loginWindow.Profile == profile)
+            {
+                loginWindow.CloseWindow(emitClosed: false);
+                loginWindow = null;
+            }
+            var openPages = new List<PageWindow>();
             foreach (var kv in new List<KeyValuePair<string, PageWindow>>(pages))
             {
                 if (pageProfile.TryGetValue(kv.Key, out var p) && p == profile)
-                {
-                    found = true;
-                    await kv.Value.SignOut();
-                }
+                    openPages.Add(kv.Value);
             }
-            if (found) return;
-            // No page of that profile is open: nothing runs from it. Clearing the folder on disk can
-            // fail while a cached environment keeps the browser alive, so this is best effort only.
+            if (openPages.Count > 0)
+            {
+                try
+                {
+                    await openPages[0].ClearBrowsingData();
+                }
+                catch (Exception e)
+                {
+                    throw new BridgeException("signout", "Could not log out of this account. " + Clean(e));
+                }
+                foreach (var page in openPages) page.ReloadAfterSignOut();
+                return;
+            }
+            if (!Directory.Exists(folder)) return;
+            // No page of this profile is open: clear cookies, storage and cache through WebView2
+            // itself so a cached environment or file lock never causes a silent failure.
+            HiddenSignOutHost host = null;
+            CoreWebView2Controller controller = null;
             try
             {
-                string folder = Profiles.Folder(userData, profile);
-                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+                var env = await Environment(profile);
+                host = new HiddenSignOutHost();
+                host.Show();
+                controller = await env.CreateCoreWebView2ControllerAsync(host.Handle);
+                await controller.CoreWebView2.Profile.ClearBrowsingDataAsync();
             }
-            catch (Exception e) { Io.Log("signOut: " + e.Message); }
+            catch (Exception e)
+            {
+                throw new BridgeException("signout", "Could not log out of this account. " + Clean(e));
+            }
+            finally
+            {
+                try { controller?.Close(); } catch { }
+                try { host?.Close(); } catch { }
+                try { host?.Dispose(); } catch { }
+                envs.Remove(folder);
+            }
+        }
+
+        sealed class HiddenSignOutHost : System.Windows.Forms.Form
+        {
+            public HiddenSignOutHost()
+            {
+                FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = System.Windows.Forms.FormStartPosition.Manual;
+                Bounds = new System.Drawing.Rectangle(-10000, -10000, 1, 1);
+            }
+
+            protected override bool ShowWithoutActivation { get { return true; } }
+
+            protected override System.Windows.Forms.CreateParams CreateParams
+            {
+                get
+                {
+                    var cp = base.CreateParams;
+                    cp.ExStyle |= Native.WS_EX_NOACTIVATE | Native.WS_EX_TOOLWINDOW;
+                    return cp;
+                }
+            }
         }
 
         void CloseSession(string deckId)
@@ -305,8 +408,14 @@ namespace WebBridge
             PageWindow p;
             if (!pages.TryGetValue(deckId, out p)) return;
             pages.Remove(deckId);
+            string prof;
+            pageProfile.TryGetValue(deckId, out prof);
             pageProfile.Remove(deckId);
             p.ClosePage();
+            if (!string.IsNullOrEmpty(prof) && !AnyWindowUsingProfile(prof))
+            {
+                try { envs.Remove(Profiles.Folder(userData, prof)); } catch { }
+            }
             // No page of this browser process is left: stop capturing it.
             uint pid = p.BrowserPid;
             if (pid != 0 && !AnyPageUsing(pid))
@@ -320,6 +429,14 @@ namespace WebBridge
             }
         }
 
+        bool AnyWindowUsingProfile(string profile)
+        {
+            if (loginWindow != null && !loginWindow.IsDisposed && loginWindow.Profile == profile)
+                return true;
+            foreach (var p in pageProfile.Values) if (p == profile) return true;
+            return false;
+        }
+
         bool AnyPageUsing(uint pid)
         {
             foreach (var p in pages.Values) if (p.BrowserPid == pid) return true;
@@ -328,6 +445,11 @@ namespace WebBridge
 
         internal void Shutdown()
         {
+            if (loginWindow != null && !loginWindow.IsDisposed)
+            {
+                loginWindow.CloseWindow(emitClosed: false);
+                loginWindow = null;
+            }
             foreach (var id in new List<string>(pages.Keys)) CloseSession(id);
             lock (pages) pages.Clear();
             foreach (var a in audio.Values) { try { a.Dispose(); } catch { } }

@@ -121,6 +121,17 @@ impl WebDeps for RealDeps {
         }
     }
 
+    fn resolve_profile(&self, profile: Option<&str>) -> String {
+        let Ok(st) = self.state.lock() else {
+            return "default".into();
+        };
+        super::accounts::resolve_profile(profile, &st.settings.get()["webAccounts"])
+    }
+
+    fn login_closed(&self, profile: &str) {
+        let _ = self.app.emit("web:loginClosed", json!({ "profile": profile }));
+    }
+
     fn level(&self, deck_id: &str) -> f64 {
         self.state.lock().map_or(0.0, |mut st| {
             // The deck on air by what is shown, the others by the library.

@@ -1336,11 +1336,29 @@ fn web_add(
     event_id: String,
     url: String,
     name: Option<String>,
+    profile: Option<String>,
 ) -> Result<Value, String> {
     let url = clean_web_url(&url)?;
     let given = name.unwrap_or_default();
     let given = given.trim();
     let mut guard = lock_state(&st)?;
+    let settings = guard.settings.get();
+    let accounts = &settings["webAccounts"];
+    let chosen_profile = match profile.as_deref().filter(|p| !p.is_empty()) {
+        Some(p) => {
+            if !accounts
+                .as_array()
+                .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(p)))
+            {
+                return Err("This account no longer exists. Choose another account.".into());
+            }
+            p.to_string()
+        }
+        None => settings["webAccount"]
+            .as_str()
+            .unwrap_or(settings::DEFAULT_WEB_ACCOUNT_ID)
+            .to_string(),
+    };
     let width = guard.program["canvas"]["width"].as_i64().unwrap_or(1920);
     let height = guard.program["canvas"]["height"].as_i64().unwrap_or(1080);
     let png = black_png(width, height)?;
@@ -1349,9 +1367,15 @@ fn web_add(
     } else {
         web_host_rules_rs::port::web_deck_name(given.to_string(), url.clone())?
     };
-    let deck = guard
-        .lib
-        .add_web_deck(&event_id, &name, &url, width, height, &png)?;
+    let deck = guard.lib.add_web_deck(
+        &event_id,
+        &name,
+        &url,
+        width,
+        height,
+        &png,
+        Some(&chosen_profile),
+    )?;
     let (prog, changed, new_owner) = guard.refresh();
     emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
     if given.is_empty()
@@ -1375,15 +1399,53 @@ async fn web_set_url(
     st: State<'_, ManagedState>,
     deck_id: String,
     url: String,
+    profile: Option<String>,
 ) -> Result<Value, String> {
     let url = clean_web_url(&url)?;
-    let (deck, host) = {
+    let (deck, host, switched_profile) = {
         let mut guard = lock_state(&st)?;
-        (guard.lib.set_web_url(&deck_id, &url)?, guard.web.clone())
+        let existing = guard.lib.get_deck(&deck_id)?;
+        let accounts = guard.settings.get()["webAccounts"].clone();
+        let old_profile =
+            web::accounts::resolve_profile(existing["web"]["profile"].as_str(), &accounts);
+        let next_profile = match profile.as_deref().filter(|p| !p.is_empty()) {
+            Some(p) => {
+                if !accounts
+                    .as_array()
+                    .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(p)))
+                {
+                    return Err("This account no longer exists. Choose another account.".into());
+                }
+                Some(p.to_string())
+            }
+            None => None,
+        };
+        let switching = next_profile
+            .as_deref()
+            .filter(|p| *p != old_profile)
+            .map(ToString::to_string);
+        if switching.is_some()
+            && guard.program["shown"]["web"]["deckId"].as_str() == Some(deck_id.as_str())
+        {
+            return Err(web::CHANGE_ACCOUNT_LIVE.into());
+        }
+        let deck = guard
+            .lib
+            .set_web_url(&deck_id, &url, next_profile.as_deref())?;
+        (deck, guard.web.clone(), switching)
     };
     if let Some(host) = host {
-        // No page open (a deck of another event): it loads the new address when its event opens.
-        let _ = tauri::async_runtime::spawn_blocking(move || host.navigate(&deck_id, &url)).await;
+        if let Some(new_profile) = switched_profile {
+            tauri::async_runtime::spawn_blocking(move || {
+                host.reopen_deck_profile(&deck_id, &url, &new_profile)
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+        } else {
+            // No page open (a deck of another event): it loads the new address when its event opens.
+            let _ =
+                tauri::async_runtime::spawn_blocking(move || host.navigate(&deck_id, &url)).await;
+        }
     }
     Ok(deck)
 }
@@ -1596,6 +1658,211 @@ async fn web_sign_out(st: State<'_, ManagedState>) -> Result<(), String> {
     } else {
         Ok(())
     }
+}
+
+/// Resolves the account id of the web deck currently on air, if any.
+fn live_web_profile(guard: &mut AppState) -> Option<String> {
+    let live_id = guard.program["shown"]["web"]["deckId"].as_str()?.to_string();
+    let accounts = guard.settings.get()["webAccounts"].clone();
+    let stored = guard
+        .lib
+        .get_deck(&live_id)
+        .ok()
+        .and_then(|d| d["web"]["profile"].as_str().map(ToString::to_string));
+    Some(web::accounts::resolve_profile(stored.as_deref(), &accounts))
+}
+
+#[tauri::command]
+fn web_account_set(st: State<'_, ManagedState>, account_id: String) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let accounts = guard.settings.get()["webAccounts"].clone();
+    let exists = accounts
+        .as_array()
+        .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(account_id.as_str())));
+    if !exists {
+        return Err("This account no longer exists.".into());
+    }
+    guard.settings.save_web_account(&account_id)
+}
+
+#[tauri::command]
+fn web_account_add(st: State<'_, ManagedState>, name: String) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let mut list = guard.settings.get()["webAccounts"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    web::accounts::check_account_limit(&list)?;
+    let clean = web::accounts::validate_account_name(&name, &list, None)?;
+    let id = web::accounts::generate_account_id();
+    let account = json!({ "id": id, "name": clean });
+    list.push(account.clone());
+    let settings = guard.settings.save_web_accounts(Value::Array(list), None)?;
+    Ok(json!({ "settings": settings, "account": account }))
+}
+
+#[tauri::command]
+fn web_account_rename(
+    st: State<'_, ManagedState>,
+    account_id: String,
+    name: String,
+) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    let mut list = guard.settings.get()["webAccounts"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let Some(idx) = list
+        .iter()
+        .position(|a| a["id"].as_str() == Some(account_id.as_str()))
+    else {
+        return Err("This account no longer exists.".into());
+    };
+    let clean = web::accounts::validate_account_name(&name, &list, Some(&account_id))?;
+    list[idx]["name"] = Value::String(clean);
+    guard.settings.save_web_accounts(Value::Array(list), None)
+}
+
+#[tauri::command]
+async fn web_account_open_login(
+    st: State<'_, ManagedState>,
+    account_id: String,
+) -> Result<String, String> {
+    let (host, name, url, hdmi_display_id, quiet) = {
+        let guard = lock_state(&st)?;
+        let settings = guard.settings.get();
+        let name = settings["webAccounts"]
+            .as_array()
+            .and_then(|arr| {
+                arr.iter()
+                    .find(|a| a["id"].as_str() == Some(account_id.as_str()))
+                    .and_then(|a| a["name"].as_str())
+                    .map(ToString::to_string)
+            })
+            .ok_or_else(|| "This account no longer exists.".to_string())?;
+        let host = guard.web.clone().ok_or_else(|| {
+            "The web page helper is not available on this computer.".to_string()
+        })?;
+        #[cfg(feature = "e2e")]
+        let url = guard
+            .e2e_login_url
+            .clone()
+            .unwrap_or_else(|| web::accounts::DEFAULT_LOGIN_URL.to_string());
+        #[cfg(not(feature = "e2e"))]
+        let url = web::accounts::DEFAULT_LOGIN_URL.to_string();
+        let hdmi_id = settings["hdmi"]["displayId"].as_i64();
+        (host, name, url, hdmi_id, guard.quiet)
+    };
+    let bounds = web::accounts::login_window_bounds(hdmi_display_id, quiet);
+    let opts = web::engine::LoginOptions {
+        profile: account_id,
+        name,
+        url,
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+    };
+    tauri::async_runtime::spawn_blocking(move || host.open_login(&opts))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn web_account_sign_out(
+    st: State<'_, ManagedState>,
+    account_id: String,
+) -> Result<(), String> {
+    let (host, data_root) = {
+        let mut guard = lock_state(&st)?;
+        let accounts = guard.settings.get()["webAccounts"].clone();
+        let exists = accounts
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(account_id.as_str())));
+        if !exists {
+            return Err("This account no longer exists.".into());
+        }
+        if live_web_profile(&mut guard).as_deref() == Some(account_id.as_str()) {
+            return Err(web::LOG_OUT_ACCOUNT_LIVE.into());
+        }
+        (guard.web.clone(), guard.data_root.clone())
+    };
+    if let Some(host) = host {
+        tauri::async_runtime::spawn_blocking(move || host.sign_out_profile(&account_id))
+            .await
+            .map_err(|e| e.to_string())?
+    } else if let Some(dir) = web::accounts::profile_dir(&data_root, &account_id)
+        && dir.exists()
+    {
+        std::fs::remove_dir_all(&dir)
+            .map_err(|e| format!("Could not log out of this account. ({e})"))
+    } else {
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn web_account_remove(
+    app: AppHandle,
+    st: State<'_, ManagedState>,
+    account_id: String,
+) -> Result<Value, String> {
+    if account_id == settings::DEFAULT_WEB_ACCOUNT_ID {
+        return Err("Main account cannot be removed.".into());
+    }
+    let (host, data_root) = {
+        let mut guard = lock_state(&st)?;
+        let accounts = guard.settings.get()["webAccounts"].clone();
+        let exists = accounts
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|a| a["id"].as_str() == Some(account_id.as_str())));
+        if !exists {
+            return Err("This account no longer exists.".into());
+        }
+        if live_web_profile(&mut guard).as_deref() == Some(account_id.as_str()) {
+            return Err(web::REMOVE_ACCOUNT_LIVE.into());
+        }
+        (guard.web.clone(), guard.data_root.clone())
+    };
+    // Clear logins and close any login window for this account first so nothing lingers even if
+    // Windows holds the profile folder until the next start.
+    if let Some(h) = host.clone() {
+        let id = account_id.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || h.sign_out_profile(&id)).await;
+    }
+    let saved = {
+        let mut guard = lock_state(&st)?;
+        if live_web_profile(&mut guard).as_deref() == Some(account_id.as_str()) {
+            return Err(web::REMOVE_ACCOUNT_LIVE.into());
+        }
+        guard.lib.migrate_web_profile(&account_id)?;
+        let mut list = guard.settings.get()["webAccounts"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        list.retain(|a| a["id"].as_str() != Some(account_id.as_str()));
+        let active_was_removed = guard.settings.get()["webAccount"].as_str() == Some(&account_id);
+        let next_active = active_was_removed.then_some(settings::DEFAULT_WEB_ACCOUNT_ID);
+        let saved = guard
+            .settings
+            .save_web_accounts(Value::Array(list), next_active)?;
+        let (prog, changed, new_owner) = guard.refresh();
+        emit_state_and_outputs(&app, &mut guard, &prog, changed, new_owner);
+        saved
+    };
+    if let Some(h) = host {
+        let id = account_id.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || h.migrate_profile_to_default(&id))
+            .await;
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        if !web::accounts::try_delete_profile_dir(&data_root, &account_id) {
+            web::accounts::record_pending_delete(&data_root, &account_id);
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(saved)
 }
 
 /// Which outputs count for the ready gate (`{ hdmi, omt }`).
@@ -2152,6 +2419,12 @@ pub fn run() {
             web_prepare_closing,
             web_close_prepare,
             web_sign_out,
+            web_account_set,
+            web_account_add,
+            web_account_rename,
+            web_account_open_login,
+            web_account_sign_out,
+            web_account_remove,
             web_outputs,
             web_capture_failed,
             web_capture_warnings,
@@ -2251,6 +2524,9 @@ pub fn run() {
             if let Ok(mut guard) = state_for_setup.lock() {
                 guard.editor = Some(editor);
             }
+
+            // Delete any profile folder Windows still held after Remove, before web-bridge starts.
+            web::accounts::cleanup_pending_deletes(&data_root_setup);
 
             if let Some(spawned) = web::output::spawn(app.handle(), &state_for_setup, debug_dump)
                 && let Ok(mut guard) = state_for_setup.lock()

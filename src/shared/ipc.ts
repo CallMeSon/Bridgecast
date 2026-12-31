@@ -8,7 +8,8 @@ import type {
   HeaderButtonId,
   PptImportFormat,
   PptPlayer,
-  Settings
+  Settings,
+  WebAccount
 } from './settings'
 import type { DisplayInfo } from './displays'
 import type { Canvas, DeckFit } from './canvas'
@@ -456,6 +457,7 @@ export interface BroadcastMap {
   'web:outputs': WebOutputs
   'web:captureWarnings': WebCaptureWarning[]
   'web:chromeStatus': WebChromeStatus
+  'web:loginClosed': { profile: string }
   'clicker:status': ClickerStatus
   'slideshow:note': string | null
   'slideshow:audioRoute': AudioRouteMode
@@ -604,8 +606,8 @@ export interface Api {
   requestOmtAudioPort(): void
   /** OMT output window only: its sound tap could not be loaded; main shows it as OmtStatus.warning. */
   reportOmtWarning(w: 'no-sound'): void
-  addWebDeck(eventId: string, url: string, name?: string): Promise<DeckMeta>
-  setWebUrl(deckId: string, url: string): Promise<DeckMeta>
+  addWebDeck(eventId: string, url: string, name?: string, profile?: string): Promise<DeckMeta>
+  setWebUrl(deckId: string, url: string, profile?: string): Promise<DeckMeta>
   reloadWeb(deckId: string): Promise<void>
   navWeb(deckId: string, dir: 'back' | 'forward'): Promise<void>
   stopWeb(deckId: string): Promise<void>
@@ -626,6 +628,14 @@ export interface Api {
   webHeld(deckId: string): Promise<void>
   openPrepare(deckId: string): Promise<void>
   signOutWeb(): Promise<void>
+  /** Tauri on Windows only: website accounts (WebView2 profiles). */
+  setWebAccount?(accountId: string): Promise<Settings>
+  addWebAccount?(name: string): Promise<{ settings: Settings; account: WebAccount }>
+  renameWebAccount?(accountId: string, name: string): Promise<Settings>
+  openWebAccountLogin?(accountId: string): Promise<string>
+  signOutWebAccount?(accountId: string): Promise<void>
+  removeWebAccount?(accountId: string): Promise<Settings>
+  onWebLoginClosed?(cb: (e: { profile: string }) => void): () => void
   webChromeStatus(): Promise<WebChromeStatus>
   setWebChrome(on: boolean): Promise<WebChromeStatus>
   /** Opens Chrome on the Bridgecast profile; its closing arrives through `onWebChromeStatus`. */

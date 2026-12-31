@@ -4,7 +4,13 @@ import * as fs from 'fs'
 import * as os from 'os'
 import { join } from 'path'
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from './settings'
-import { DEFAULT_AUDIO, mergeAudio, sanitizeAudio, sanitizeSettings } from '../shared/settings'
+import {
+  DEFAULT_AUDIO,
+  mergeAudio,
+  sanitizeAudio,
+  sanitizeSettings,
+  validateWebAccountName
+} from '../shared/settings'
 import { DEFAULT_NDI } from '../shared/omt'
 
 let dir: string
@@ -41,6 +47,8 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'odp',
       pptPlayer: 'powerpoint',
       webChrome: false,
+      webAccounts: [{ id: 'default', name: 'Main account' }],
+      webAccount: 'default',
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
@@ -68,6 +76,11 @@ describe('loadSettings / saveSettings', () => {
       pptImportFormat: 'original' as const,
       pptPlayer: 'bridgecast' as const,
       webChrome: true,
+      webAccounts: [
+        { id: 'default', name: 'Main account' },
+        { id: 'work-1', name: 'Work' }
+      ],
+      webAccount: 'work-1',
       globalClicker: false,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
@@ -127,6 +140,8 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       pptPlayer: 'powerpoint',
       webChrome: false,
+      webAccounts: [{ id: 'default', name: 'Main account' }],
+      webAccount: 'default',
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
@@ -155,6 +170,8 @@ describe('hdmi settings', () => {
       pptImportFormat: 'odp',
       pptPlayer: 'powerpoint',
       webChrome: false,
+      webAccounts: [{ id: 'default', name: 'Main account' }],
+      webAccount: 'default',
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
       updates: { skippedVersion: null }
@@ -445,6 +462,44 @@ describe('ndi setting', () => {
     expect(loadSettings(file).webChrome).toBe(false)
     fs.writeFileSync(file, JSON.stringify({ webChrome: true }))
     expect(loadSettings(file).webChrome).toBe(true)
+  })
+
+  it('webAccounts always keeps default, drops bad entries and caps at 10', () => {
+    expect(DEFAULT_SETTINGS.webAccounts).toEqual([{ id: 'default', name: 'Main account' }])
+    expect(DEFAULT_SETTINGS.webAccount).toBe('default')
+
+    const many = [
+      { id: 'default', name: 'Church' },
+      { id: '../bad', name: 'Bad path' },
+      { id: 'dup', name: 'church' },
+      ...Array.from({ length: 12 }, (_, i) => ({ id: `acc-${i}`, name: `Account ${i}` }))
+    ]
+    const clean = sanitizeSettings({ webAccounts: many, webAccount: 'acc-2' })
+    expect(clean.webAccounts).toHaveLength(10)
+    expect(clean.webAccounts[0]).toEqual({ id: 'default', name: 'Church' })
+    expect(clean.webAccounts.some((a) => a.id === '../bad')).toBe(false)
+    expect(clean.webAccounts.some((a) => a.id === 'dup')).toBe(false)
+    expect(clean.webAccount).toBe('acc-2')
+
+    const unknown = sanitizeSettings({ webAccounts: many, webAccount: 'missing' })
+    expect(unknown.webAccount).toBe('default')
+
+    const noDefault = sanitizeSettings({ webAccounts: [{ id: 'a1', name: 'Guest' }] })
+    expect(noDefault.webAccounts).toEqual([
+      { id: 'default', name: 'Main account' },
+      { id: 'a1', name: 'Guest' }
+    ])
+  })
+
+  it('validates web account names (1 to 40 chars, unique case-insensitively)', () => {
+    const existing = [{ id: 'default', name: 'Main account' }]
+    expect(validateWebAccountName('   ', existing)).toBe('Enter a name.')
+    expect(validateWebAccountName('a'.repeat(41), existing)).toBe('Use 40 characters or fewer.')
+    expect(validateWebAccountName('main account', existing)).toBe(
+      'An account with this name already exists.'
+    )
+    expect(validateWebAccountName('main account', existing, 'default')).toBeNull()
+    expect(validateWebAccountName('Production', existing)).toBeNull()
   })
 })
 

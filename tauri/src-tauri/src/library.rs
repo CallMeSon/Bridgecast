@@ -1779,6 +1779,7 @@ impl Library {
 
     /// A web deck: one placeholder picture (replaced by a snapshot of the page once it loads)
     /// and the address. `url` must already be cleaned (`sanitize_web_url`).
+    #[allow(clippy::too_many_arguments)]
     pub fn add_web_deck(
         &mut self,
         event_id: &str,
@@ -1787,6 +1788,7 @@ impl Library {
         width: i64,
         height: i64,
         placeholder_png: &[u8],
+        profile: Option<&str>,
     ) -> Result<Value, String> {
         let _ = self.find_event_idx(event_id)?;
         let id = Uuid::new_v4().to_string();
@@ -1795,6 +1797,11 @@ impl Library {
         let res = (|| -> Result<Value, String> {
             let file = slide_name(0, "png");
             fs::write(dir.join(&file), placeholder_png).map_err(|e| e.to_string())?;
+            let mut web = Map::new();
+            web.insert("url".into(), Value::String(url.to_string()));
+            if let Some(p) = profile.filter(|p| !p.is_empty() && *p != "default") {
+                web.insert("profile".into(), Value::String(p.to_string()));
+            }
             let deck = json!({
                 "id": id,
                 "name": name,
@@ -1802,7 +1809,7 @@ impl Library {
                 "width": width,
                 "height": height,
                 "slides": [{ "file": file, "notes": "" }],
-                "web": { "url": url },
+                "web": Value::Object(web),
                 "eventId": event_id
             });
             self.write_deck(&deck)?;
@@ -1851,31 +1858,77 @@ impl Library {
         if !web_rs::port::is_page_zoom(json!(zoom)).unwrap_or(false) {
             return Err("Choose a page zoom from the list.".into());
         }
-        let url = deck
-            .get("web")
-            .and_then(|w| w.get("url"))
-            .cloned()
-            .unwrap_or(Value::Null);
-        let mut web = json!({ "url": url });
-        if zoom != 1.0 {
-            web["zoom"] = json!(zoom);
+        let mut web = deck.get("web").cloned().unwrap_or_else(|| json!({}));
+        if let Some(obj) = web.as_object_mut() {
+            if zoom != 1.0 {
+                obj.insert("zoom".into(), json!(zoom));
+            } else {
+                obj.remove("zoom");
+            }
         }
         deck["web"] = web;
         self.write_deck(&deck)?;
         Ok(deck)
     }
 
-    /// Saves a new address of a web deck. `url` must already be cleaned.
-    pub fn set_web_url(&mut self, deck_id: &str, url: &str) -> Result<Value, String> {
+    /// Saves a new address (and optionally a new account profile) of a web deck. `url` must
+    /// already be cleaned.
+    pub fn set_web_url(
+        &mut self,
+        deck_id: &str,
+        url: &str,
+        profile: Option<&str>,
+    ) -> Result<Value, String> {
         let mut deck = self.get_deck(deck_id)?;
         if deck.get("source").and_then(Value::as_str) != Some("web") {
             return Err("This deck is not a web page. Choose a web deck from the list.".into());
         }
         let mut web = deck.get("web").cloned().unwrap_or_else(|| json!({}));
-        web["url"] = Value::String(url.to_string());
+        if let Some(obj) = web.as_object_mut() {
+            obj.insert("url".into(), Value::String(url.to_string()));
+            if let Some(p) = profile {
+                if p.is_empty() || p == "default" {
+                    obj.remove("profile");
+                } else {
+                    obj.insert("profile".into(), Value::String(p.to_string()));
+                }
+            }
+        }
         deck["web"] = web;
         self.write_deck(&deck)?;
         Ok(deck)
+    }
+
+    /// Moves every web deck across all events from `from_profile` to Main account (`default`).
+    pub fn migrate_web_profile(&mut self, from_profile: &str) -> Result<Vec<String>, String> {
+        let mut deck_ids: Vec<String> = Vec::new();
+        for ev in &self.events {
+            if let Some(arr) = ev.get("deckIds").and_then(Value::as_array) {
+                for id in arr.iter().filter_map(Value::as_str) {
+                    if !deck_ids.iter().any(|x| x == id) {
+                        deck_ids.push(id.to_string());
+                    }
+                }
+            }
+        }
+        let mut moved = Vec::new();
+        for id in deck_ids {
+            let Ok(mut deck) = self.read_deck(&id) else {
+                continue;
+            };
+            if deck.get("source").and_then(Value::as_str) != Some("web") {
+                continue;
+            }
+            if deck["web"]["profile"].as_str() != Some(from_profile) {
+                continue;
+            }
+            if let Some(obj) = deck.get_mut("web").and_then(Value::as_object_mut) {
+                obj.remove("profile");
+            }
+            self.write_deck(&deck)?;
+            moved.push(id);
+        }
+        Ok(moved)
     }
 
     /// The PowerPoint file `base.<ext>` in the deck folder (`original`, `source` or `edit`), if any.
@@ -2105,14 +2158,27 @@ mod tests {
         let mut lib = Library::new(dir.clone()).unwrap();
         let ev = lib.create_event("Gala", 1795756335169, None).unwrap();
         let deck = lib
-            .add_web_deck(ev["id"].as_str().unwrap(), "Page", "https://example.com/", 1920, 1080, &[1])
+            .add_web_deck(
+                ev["id"].as_str().unwrap(),
+                "Page",
+                "https://example.com/",
+                1920,
+                1080,
+                &[1],
+                Some("acc-1"),
+            )
             .unwrap();
         let id = deck["id"].as_str().unwrap();
         for zoom in [0.5, 0.75, 0.9, 1.1, 1.25, 1.5, 2.0] {
             lib.set_web_zoom(id, zoom).unwrap();
             let read = Library::new(dir.clone()).unwrap().get_deck(id).unwrap();
             assert_eq!(read["web"]["zoom"], json!(zoom));
+            assert_eq!(read["web"]["profile"], json!("acc-1"), "zoom keeps profile");
         }
+        let moved = lib.migrate_web_profile("acc-1").unwrap();
+        assert_eq!(moved, vec![id.to_string()]);
+        let read = Library::new(dir.clone()).unwrap().get_deck(id).unwrap();
+        assert!(read["web"].get("profile").is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 
