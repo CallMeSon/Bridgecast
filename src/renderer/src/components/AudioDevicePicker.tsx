@@ -75,7 +75,7 @@ export function AudioDevicePicker({
           {missingText}
         </PopStatus>
       )}
-      <span className="hint">{hint}</span>
+      <span className="hint">{shownHint}</span>
     </div>
   )
 }
