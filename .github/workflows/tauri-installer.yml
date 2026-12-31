@@ -96,7 +96,7 @@ jobs:
           Copy-Item target-release/release/nsis/x64/installer.nsi "$env:RUNNER_TEMP\installer.nsi"
       - uses: actions/upload-artifact@v4
         with:
-          name: bridgecast-tauri-0.1.7-setup
+          name: bridgecast-tauri-setup
           path: target-release/release/bundle/nsis/*-setup.exe
           retention-days: 14
           if-no-files-found: error
