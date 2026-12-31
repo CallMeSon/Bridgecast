@@ -28,6 +28,17 @@ jobs:
       - run: node scripts/build-helpers.mjs && npx electron-vite build
       # Only the scenario that quits while sending.
       - run: sed -i '/await missingLibraryScenario()/,/await ndiMissingScenario()/d' e2e/network.mjs
+      - name: Symbols
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("electron/package.json").version')
+          gh release download "v$version" --repo electron/electron --pattern "electron-v$version-linux-x64-debug.zip" || gh release view "v$version" --repo electron/electron --json assets --jq '.assets[].name' | grep linux-x64
+          dist=node_modules/electron/dist
+          unzip -q -o electron-v$version-linux-x64-debug.zip -d debug
+          find debug -type f | head
+          # Beside the binaries, where their debug links look.
+          find debug -type f -name '*.debug' -exec cp {} "$dist/" \;
       - name: 20 rounds
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,13 +84,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls kept/* >/dev/null 2>&1 || exit 0
-          version=$(node -p 'require("electron/package.json").version')
-          gh release download "v$version" --repo electron/electron --pattern "electron-v$version-linux-x64-debug.zip" || gh release view "v$version" --repo electron/electron --json assets --jq '.assets[].name' | grep linux-x64
           dist=node_modules/electron/dist
-          unzip -q -o electron-v$version-linux-x64-debug.zip -d debug
-          find debug -type f | head
-          # Beside the binaries, where their debug links look.
-          find debug -type f -name '*.debug' -exec cp {} "$dist/" \;
           for core in kept/*; do
             # The test crashes a renderer on purpose: that core ends on SIGTRAP.
             signal=$(gdb -batch -nx "$dist/electron" "$core" 2>/dev/null | grep -m1 'Program terminated')
