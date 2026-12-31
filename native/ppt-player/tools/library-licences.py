@@ -10,15 +10,40 @@ Usage:
 """
 
 import argparse
+import hashlib
 import json
 import pathlib
 import shutil
 import subprocess
 import sys
+import time
+import urllib.request
 
 MANIFEST = pathlib.Path(__file__).resolve().parent.parent / "Cargo.toml"
 SVG_CRATES = {"resvg", "usvg", "tiny-skia", "tiny-skia-path"}
 FONT_LICENCES = ("carlito-OFL.txt", "caladea-OFL.txt", "liberation-OFL.txt")
+SYMPHONIA_LICENSE_SHA256 = {
+    "0.5.5": "c76f740d1521b9bed9ca7a04ad526c310493c62621b1341d623b431736533b30",
+}
+
+
+def fetch_text(url: str, expected_sha256: str | None = None, tries: int = 5) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "bridgecast-licence-bundle"})
+    for attempt in range(1, tries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = resp.read()
+            if expected_sha256:
+                got = hashlib.sha256(data).hexdigest()
+                if got != expected_sha256:
+                    sys.exit(f"{url}: sha256 is {got}, expected {expected_sha256}")
+            return data.decode("utf-8", errors="replace")
+        except OSError as err:
+            if attempt == tries:
+                raise
+            print(f"{url}: {err}, retrying", file=sys.stderr)
+            time.sleep(5 * attempt)
+    sys.exit(f"failed to fetch {url}")
 
 
 def cargo_metadata():
@@ -77,11 +102,14 @@ def write_bundle(out_file: pathlib.Path, fonts_dir: pathlib.Path):
     sym_root = by_name.get("symphonia")
     if not sym_root:
         sys.exit("symphonia not found in cargo metadata")
-    sym_texts = licence_files(sym_root)
-    if not sym_texts:
-        sys.exit("no LICENSE file in symphonia")
     sym_repo = sym_root.get("repository") or "https://github.com/pdeljanov/Symphonia"
     sym_ver = sym_root["version"]
+    sym_texts = []
+    for pkg in symphonia_pkgs:
+        found = licence_files(pkg)
+        if found:
+            sym_texts = found
+            break
     parts.append(
         "\n==========================================================================\n"
         "1. SYMPHONIA AUDIO DECODER (MPL-2.0)\n"
@@ -93,9 +121,16 @@ def write_bundle(out_file: pathlib.Path, fonts_dir: pathlib.Path):
         + f"  - Repository: {sym_repo}\n"
         + f"  - Crates.io:  https://crates.io/crates/symphonia/{sym_ver}\n"
     )
-    for text in sym_texts:
-        parts.append(f"\n--- {sym_root['name']} {sym_ver} ({text.name}) ---\n")
-        parts.append(text.read_text(encoding="utf-8", errors="replace").strip() + "\n")
+    if sym_texts:
+        for text in sym_texts:
+            parts.append(f"\n--- {sym_root['name']} {sym_ver} ({text.name}) ---\n")
+            parts.append(text.read_text(encoding="utf-8", errors="replace").strip() + "\n")
+    else:
+        # Symphonia 0.5.x keeps LICENSE at the workspace root and omits it from the crate tarball.
+        lic_url = f"https://raw.githubusercontent.com/pdeljanov/Symphonia/v{sym_ver}/LICENSE"
+        mpl_text = fetch_text(lic_url, SYMPHONIA_LICENSE_SHA256.get(sym_ver))
+        parts.append(f"\n--- symphonia {sym_ver} (LICENSE from {lic_url}) ---\n")
+        parts.append(mpl_text.strip() + "\n")
 
     # 2. SVG rendering libraries (resvg / usvg / tiny-skia / tiny-skia-path)
     parts.append(

@@ -611,7 +611,7 @@ try {
     return txt.includes('Nothing found that looks different.')
   }, 10_000)
   const animMetaAfterOpen = (
-    await page.evaluate((id) => window.api.getDecks(id), eventId)
+    await page.evaluate((id) => window.api.listDecks(id), eventId)
   ).find((d) => d.id === anim.id)
   check(
     !!openReportOk && Array.isArray(animMetaAfterOpen?.playerReport),
@@ -993,7 +993,7 @@ try {
     JSON.stringify(impAnimRes)
   )
   const impAnimId = impAnimRes.deckId
-  const impAnimDeck = (await page.evaluate((id) => window.api.getDecks(id), eventId)).find(
+  const impAnimDeck = (await page.evaluate((id) => window.api.listDecks(id), eventId)).find(
     (d) => d.id === impAnimId
   )
   check(
@@ -1071,7 +1071,7 @@ try {
   // Real import of a static deck with a missing font: stays native (no PDF), saves playerReport,
   // emits the import warning, and shows the report in Deck settings.
   const impStaticRes = await importRealPptx(missingFontSrc)
-  const impStaticDeck = (await page.evaluate((id) => window.api.getDecks(id), eventId)).find(
+  const impStaticDeck = (await page.evaluate((id) => window.api.listDecks(id), eventId)).find(
     (d) => d.id === impStaticRes?.deckId
   )
   const expectedWarn =
