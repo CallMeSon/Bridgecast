@@ -106,7 +106,11 @@ export function EventSelect({ tabs, shown, air, onSelect, onClose }: Props): Rea
             onPress={headerPress(() => onSelect(air.event.id))}
           >
             <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate">{air.event.name}</span>
+              {/* With under 40px the name wraps out of sight: a cut letter says nothing. */}
+              <span className="flex h-5 min-w-0 flex-wrap overflow-hidden">
+                <span className="h-5 w-px" />
+                <span className="min-w-10 flex-1 truncate text-right">{air.event.name}</span>
+              </span>
               <AirMark state={air.state} />
             </span>
           </ButtonWithTooltip>
