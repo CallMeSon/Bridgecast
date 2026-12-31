@@ -75,6 +75,8 @@ pub struct EngineOptions {
     pub on_pictures: Box<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>,
     /// Called when the helper emits a `picture` event for a deck.
     pub on_picture: Box<dyn Fn(&str) + Send + Sync>,
+    /// Called during `open` when the player supplies its operator compatibility report.
+    pub on_report: Box<dyn Fn(&str, &Value) + Send + Sync>,
     /// Called with a deck id when its show is gone (closed, or the helper stopped).
     pub on_session_end: Box<dyn Fn(&str) + Send + Sync>,
 }
@@ -91,6 +93,7 @@ struct Inner {
     on_deck_pipe: Box<dyn Fn(&str, Option<&str>) + Send + Sync>,
     on_pictures: Box<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>,
     on_picture: Box<dyn Fn(&str) + Send + Sync>,
+    on_report: Box<dyn Fn(&str, &Value) + Send + Sync>,
     on_session_end: Box<dyn Fn(&str) + Send + Sync>,
     sinks: Mutex<Vec<Sink>>,
     sound: Mutex<Option<SessionSound>>,
@@ -134,6 +137,7 @@ impl PowerPointEngine {
                 on_deck_pipe: opts.on_deck_pipe,
                 on_pictures: opts.on_pictures,
                 on_picture: opts.on_picture,
+                on_report: opts.on_report,
                 on_session_end: opts.on_session_end,
                 sinks: Mutex::new(Vec::new()),
                 sound: Mutex::new(None),
@@ -409,6 +413,11 @@ impl SlideShowEngine for PowerPointEngine {
             let _ = live.request("close", json!({ "deckId": deck_id }), MOVE_TIMEOUT);
             return Err(e);
         }
+        if inner.kind == HelperKind::Player
+            && let Some(report) = res.get("report")
+        {
+            (inner.on_report)(deck_id, report);
+        }
         inner.helper.clear_error();
         let mode = match res.get("audio").and_then(Value::as_str) {
             Some(m @ ("pipe" | "fallback" | "device")) => m.to_string(),
@@ -680,6 +689,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             on_deck_pipe: Box::new(|_, _| {}),
             on_pictures: Box::new(|_, _| Ok(())),
             on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         let (etx, events) = channel();
@@ -861,6 +871,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             on_deck_pipe: Box::new(|_, _| {}),
             on_pictures: Box::new(|_, _| Ok(())),
             on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         let err = engine.open("d1", "f", HD).err().unwrap();
@@ -886,6 +897,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             on_deck_pipe: Box::new(|_, _| {}),
             on_pictures: Box::new(|_, _| Ok(())),
             on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         let err = missing.open("d1", "f", HD).err().unwrap();
@@ -903,7 +915,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       if ($r.deckId -eq 'nopics') {
         Send @{ id = $r.id; ok = $true; slides = 1; audio = 'pipe' }
       } else {
-        Send @{ id = $r.id; ok = $true; slides = 2; pictures = 'C:\fake.shm'; audio = 'pipe'; audioPipe = "\\.\pipe\p-$($r.deckId)" }
+        Send @{ id = $r.id; ok = $true; slides = 2; pictures = 'C:\fake.shm'; audio = 'pipe'; audioPipe = "\\.\pipe\p-$($r.deckId)"; report = @(@{ slide = 2; text = 'First notice.' }, @{ slide = 4; text = 'Second notice.' }) }
         Send @{ event = 'picture'; deckId = $r.deckId; number = 1 }
       }
     }
@@ -925,7 +937,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let pipes = Arc::new(Mutex::new(Vec::<(String, Option<String>)>::new()));
         let pics = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
         let woken = Arc::new(Mutex::new(Vec::<String>::new()));
-        let (p2, i2, w2) = (Arc::clone(&pipes), Arc::clone(&pics), Arc::clone(&woken));
+        let reports = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
+        let (p2, i2, w2, r2) = (
+            Arc::clone(&pipes),
+            Arc::clone(&pics),
+            Arc::clone(&woken),
+            Arc::clone(&reports),
+        );
         let engine = PowerPointEngine::new(EngineOptions {
             kind: HelperKind::Player,
             exe: PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
@@ -951,6 +969,9 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }),
             on_picture: Box::new(move |d| {
                 w2.lock().unwrap().push(d.to_string());
+            }),
+            on_report: Box::new(move |d, rep| {
+                r2.lock().unwrap().push((d.to_string(), rep.clone()));
             }),
             on_session_end: Box::new(|_| {}),
         });
@@ -992,6 +1013,16 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         assert_eq!(
             pics.lock().unwrap().as_slice(),
             &[("d1".to_string(), r"C:\fake.shm".to_string())]
+        );
+        assert_eq!(
+            reports.lock().unwrap().as_slice(),
+            &[(
+                "d1".to_string(),
+                json!([
+                    { "slide": 2, "text": "First notice." },
+                    { "slide": 4, "text": "Second notice." }
+                ])
+            )]
         );
     }
 }

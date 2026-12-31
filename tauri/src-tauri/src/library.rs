@@ -101,6 +101,31 @@ pub fn sanitize_deck_audio(raw: &Value) -> Value {
     json!({ "volume": volume, "muted": muted })
 }
 
+/// Validates what the Bridgecast PPT player reported for a deck: `[{ "slide": 0..N, "text": "..." }]`.
+/// Non-arrays return `None` (never checked); an empty array returns `Some(vec![])` (checked, clean).
+pub fn sanitize_player_report(raw: &Value) -> Option<Vec<Value>> {
+    let arr = raw.as_array()?;
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(slide) = obj.get("slide").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(text) = obj
+            .get("text")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        out.push(json!({ "slide": slide, "text": text }));
+    }
+    Some(out)
+}
+
 fn can_native(deck: &Map<String, Value>) -> bool {
     deck.get("source").and_then(Value::as_str) == Some("pptx")
 }
@@ -420,6 +445,12 @@ impl StagedDeck {
             thumbs: Vec::new(),
             registered: false,
         })
+    }
+
+    pub fn set_player_report(&mut self, report: Vec<Value>) {
+        if let Some(obj) = self.deck.as_object_mut() {
+            obj.insert("playerReport".into(), Value::Array(report));
+        }
     }
 }
 
@@ -900,9 +931,15 @@ impl Library {
             let web = obj.remove("web");
             let playback = obj.remove("playback");
             let import_static = obj.remove("importStatic");
+            let player_report = obj.remove("playerReport");
 
             if let Some(Value::Bool(b)) = import_static {
                 obj.insert("importStatic".into(), Value::Bool(b));
+            }
+            if let Some(raw) = player_report
+                && let Some(clean) = sanitize_player_report(&raw)
+            {
+                obj.insert("playerReport".into(), Value::Array(clean));
             }
             if let Some(pb) = is_playback(playback.as_ref())
                 && (pb != "native" || can_native(obj))
@@ -1417,6 +1454,25 @@ impl Library {
         }
         self.write_deck(&deck)?;
         Ok(deck)
+    }
+
+    /// Saves what the Bridgecast player reports about a deck (`playerReport`). Skips writing when
+    /// the stored list already matches, so opening a deck on air does not touch disk needlessly.
+    pub fn set_deck_player_report(
+        &mut self,
+        deck_id: &str,
+        report: Vec<Value>,
+    ) -> Result<bool, String> {
+        let mut deck = self.read_deck(deck_id)?;
+        let next = Value::Array(report);
+        if deck.get("playerReport") == Some(&next) {
+            return Ok(false);
+        }
+        if let Some(obj) = deck.as_object_mut() {
+            obj.insert("playerReport".into(), next);
+        }
+        self.write_deck(&deck)?;
+        Ok(true)
     }
 
     pub fn set_event_canvas(
@@ -2487,5 +2543,39 @@ mod tests {
         assert!(!same_file(&d.join("a"), &d.join("d")), "a shorter file");
         assert!(!same_file(&d.join("a"), &d.join("missing")));
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn player_report_sanitizes_roundtrips_and_skips_unchanged_writes() {
+        assert_eq!(sanitize_player_report(&json!("bad")), None);
+        assert_eq!(sanitize_player_report(&json!([])), Some(vec![]));
+        let clean = sanitize_player_report(&json!([
+            { "slide": 0, "text": "  The font Gotham is missing.  " },
+            { "slide": -1, "text": "ignored" },
+            { "slide": 2, "text": "   " },
+            { "slide": 5, "text": "The entrance Bounce plays as a simple fade." }
+        ]))
+        .unwrap();
+        assert_eq!(
+            clean,
+            vec![
+                json!({ "slide": 0, "text": "The font Gotham is missing." }),
+                json!({ "slide": 5, "text": "The entrance Bounce plays as a simple fade." }),
+            ]
+        );
+
+        let root = tmp("bc-lib-report");
+        let (mut lib, id, _dir) = pptx_deck(&root);
+        assert!(lib.get_deck(&id).unwrap().get("playerReport").is_none());
+        assert_eq!(lib.set_deck_player_report(&id, vec![]).unwrap(), true);
+        assert_eq!(lib.set_deck_player_report(&id, vec![]).unwrap(), false);
+        assert_eq!(lib.set_deck_player_report(&id, clean.clone()).unwrap(), true);
+        assert_eq!(lib.set_deck_player_report(&id, clean.clone()).unwrap(), false);
+
+        let mut reloaded = Library::new(root.clone()).unwrap();
+        let deck = reloaded.get_deck(&id).unwrap();
+        assert_eq!(deck["playerReport"], Value::Array(clean));
+        assert_eq!(deck["name"], json!("Deck"));
+        let _ = fs::remove_dir_all(&root);
     }
 }

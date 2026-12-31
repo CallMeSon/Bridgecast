@@ -339,7 +339,7 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       ref={root}
       className="output"
       aria-hidden="true"
-      data-local={String(plan.local)}
+      data-local={String(local)}
       data-tap={String(plan.tap)}
     >
       {program && stage && soundReady && (

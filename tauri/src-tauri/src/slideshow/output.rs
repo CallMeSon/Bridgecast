@@ -254,6 +254,7 @@ fn spawn_real(
     let end_sound_cell = Arc::clone(&sound_cell);
     let pic_frames = Arc::clone(&frames);
     let wake_frames = Arc::clone(&frames);
+    let report_state = Arc::clone(&deps.state);
     let release = Arc::clone(&frames);
     let engine = PowerPointEngine::new(EngineOptions {
         kind: if use_player {
@@ -281,6 +282,16 @@ fn spawn_real(
         }),
         on_pictures: Box::new(move |deck, path| pic_frames.ensure_pictures(deck, Path::new(path))),
         on_picture: Box::new(move |deck| wake_frames.notify_picture(deck)),
+        on_report: Box::new(move |deck, raw| {
+            let Some(report) = crate::library::sanitize_player_report(raw) else {
+                return;
+            };
+            if let Ok(mut st) = report_state.lock()
+                && let Err(e) = st.lib.set_deck_player_report(deck, report)
+            {
+                eprintln!("[slideshow] save player report: {e}");
+            }
+        }),
         on_session_end: Box::new(move |deck| {
             release.release(deck);
             if let Some(s) = end_sound_cell.get() {

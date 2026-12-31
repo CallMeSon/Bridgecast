@@ -1349,6 +1349,23 @@ function App({
     }, 400)
     return () => clearTimeout(t)
   }, [webStatuses, reloadDecks, reportError])
+  // The Bridgecast player writes `playerReport` when it opens a deck: read the list again once
+  // a deck becomes ready, without bumping picture versions or touching the deck on air.
+  const readyPlayerDecks = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (slideshow.status.engine !== 'player') {
+      readyPlayerDecks.current = new Set()
+      return
+    }
+    const ready = Object.entries(slideshow.status.decks)
+      .filter(([, s]) => s === 'ready')
+      .map(([id]) => id)
+    const added = ready.some((id) => !readyPlayerDecks.current.has(id))
+    readyPlayerDecks.current = new Set(ready)
+    if (!added) return
+    const target = eventRef.current
+    if (target) reloadDecks(target).catch((e) => reportError('Decks', e))
+  }, [slideshow.status, reloadDecks, reportError])
   const [captureWarnings, setCaptureWarnings] = useState<WebCaptureWarning[]>([])
   useEffect(() => {
     let fresh = true

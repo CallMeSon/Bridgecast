@@ -203,6 +203,7 @@ fn back_on_a_real_deck() {
             on_deck_pipe: Box::new(|_, _| {}),
             on_pictures: Box::new(|_, _| Ok(())),
             on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         ppt.set_sound(Some(SessionSound {

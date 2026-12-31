@@ -166,26 +166,119 @@ pub fn is_media_path(p: &Path) -> bool {
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PptxExporter {
+    PowerPoint,
+    Player,
+}
+
+impl PptxExporter {
+    fn from_engine_name(name: &str) -> Self {
+        if name == "player" {
+            Self::Player
+        } else {
+            Self::PowerPoint
+        }
+    }
+}
+
 fn find_export_pptx_script() -> Option<PathBuf> {
     let script = "scripts/export-pptx.ps1";
     crate::ppt::bundled_file(script, script)
 }
 
-/// The operator copy for a failed `scripts/export-pptx.ps1` (its stderr is `CODE: detail`).
-fn friendly_pptx_error(stderr: &str) -> String {
-    let code = ["NOTFOUND", "NOAPP", "OPEN", "EXPORT", "INUSE", "PASSWORD"]
-        .into_iter()
-        .find(|c| stderr.lines().any(|l| l.starts_with(&format!("{c}:"))));
+fn find_player_host() -> Option<PathBuf> {
+    crate::ppt::bundled_file(
+        "ppt-player/ppt-player-host.exe",
+        "native/ppt-player/target/release/ppt-player-host.exe",
+    )
+}
+
+fn build_export_command(
+    exporter: PptxExporter,
+    tool: &Path,
+    file: &Path,
+    out_dir: &Path,
+) -> Command {
+    let mut cmd = match exporter {
+        PptxExporter::PowerPoint => {
+            let mut c = Command::new("powershell.exe");
+            c.args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                &tool.to_string_lossy(),
+                "-Path",
+                &file.to_string_lossy(),
+                "-OutDir",
+                &out_dir.to_string_lossy(),
+                "-Width",
+                "1920",
+            ]);
+            c
+        }
+        PptxExporter::Player => {
+            let mut c = Command::new(tool);
+            c.args([
+                "export",
+                &file.to_string_lossy(),
+                &out_dir.to_string_lossy(),
+                "1920",
+            ]);
+            c
+        }
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
+}
+
+/// The operator copy for a failed export (`scripts/export-pptx.ps1` or `ppt-player-host export`,
+/// whose stderr is `CODE: detail`).
+fn friendly_pptx_error(stderr: &str, exporter: PptxExporter) -> String {
+    let code = [
+        "NOTFOUND", "NOAPP", "OLDFORMAT", "OPEN", "EXPORT", "INUSE", "PASSWORD",
+    ]
+    .into_iter()
+    .find(|c| stderr.lines().any(|l| l.starts_with(&format!("{c}:"))));
     let lower = stderr.to_lowercase();
+    let is_player = exporter == PptxExporter::Player;
     match code {
         Some("NOTFOUND") => "File not found. Check the file location, then choose it again.".into(),
-        Some("NOAPP") => "PowerPoint was not found on this computer. Install Microsoft PowerPoint, or export the file to PDF and import the PDF.".into(),
+        Some("NOAPP") => "PowerPoint was not found on this computer. Install Microsoft PowerPoint, or export the file to PDF and import the PDF. Or choose the Bridgecast player in Settings.".into(),
+        Some("OLDFORMAT") => "This is an old PowerPoint file (.ppt). Save it as .pptx in PowerPoint, then import it again.".into(),
+        Some("PASSWORD") if is_player => "This presentation has a password. Remove the password, then import again.".into(),
         Some("PASSWORD") => "This presentation has a password. Remove it in PowerPoint, then import again.".into(),
-        Some("OPEN") if ["password", "kata sandi", "protected", "dilindungi"].iter().any(|w| lower.contains(w)) => "This file is password protected. Remove the password in PowerPoint, save, then import again.".into(),
+        Some("OPEN") if ["password", "kata sandi", "protected", "dilindungi"].iter().any(|w| lower.contains(w)) => {
+            if is_player {
+                "This file is password protected. Remove the password, save, then import again.".into()
+            } else {
+                "This file is password protected. Remove the password in PowerPoint, save, then import again.".into()
+            }
+        }
+        Some("OPEN") if is_player => "Could not open the file. Close the file in other programs, then try again. Make sure the file is not damaged.".into(),
         Some("OPEN") => "Could not open the file. Close it in PowerPoint, then try again. If the file is damaged, open and save it again in PowerPoint.".into(),
+        Some("INUSE") if is_player => "This file is open in another program. Close the file in other programs, then import again.".into(),
         Some("INUSE") => "This file is open in PowerPoint. Save and close it there, then import again.".into(),
+        Some("EXPORT") if is_player => "Could not export the slides. Make sure the file is not damaged and there is enough disk space, then try again.".into(),
         Some("EXPORT") => "PowerPoint could not export the slides. Make sure the file is not damaged and there is enough disk space, then try again.".into(),
+        _ if is_player => "Import failed. Close the file in other programs, then try again.".into(),
         _ => "PowerPoint import failed. Close the file in PowerPoint, then try again.".into(),
+    }
+}
+
+fn report_warning(report: &[Value]) -> Option<String> {
+    match report.len() {
+        0 => None,
+        1 => Some("1 thing looks different from PowerPoint. See Deck settings.".into()),
+        n => Some(format!(
+            "{n} things look different from PowerPoint. See Deck settings."
+        )),
     }
 }
 
@@ -208,12 +301,23 @@ fn order_exported_files(mut names: Vec<String>) -> Vec<String> {
     names
 }
 
-type PptxExport = (String, i64, i64, Vec<DeckSlideInput>, Option<PathBuf>, bool, Option<String>);
+struct PptxExport {
+    name: String,
+    width: i64,
+    height: i64,
+    slides: Vec<DeckSlideInput>,
+    pdf_path: Option<PathBuf>,
+    is_static: bool,
+    player_report: Option<Vec<Value>>,
+    warning: Option<String>,
+}
 
 /// As in `src/main/import/pptx.ts`: a dialog left open in PowerPoint must not stall the queue.
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const EXPORT_TOO_LONG: &str =
     "The import took too long (over 5 minutes). Close any dialog open in PowerPoint, then try again.";
+const PLAYER_EXPORT_TOO_LONG: &str =
+    "The import took too long (over 5 minutes). Try importing the file again.";
 
 /// `Command::output` with a limit: a process that runs past it is killed (`Ok(None)`).
 fn output_within(cmd: &mut Command, limit: Duration) -> std::io::Result<Option<Output>> {
@@ -251,38 +355,41 @@ fn output_within(cmd: &mut Command, limit: Duration) -> std::io::Result<Option<O
     }
 }
 
-/// PowerPoint import (Windows): `scripts/export-pptx.ps1` through PowerPoint COM, the same call and
-/// the same one-line JSON manifest as `src/main/import/pptx.ts`.
-fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String> {
-    let script = find_export_pptx_script().ok_or_else(|| {
-        "PowerPoint export script (scripts/export-pptx.ps1) not found.".to_string()
-    })?;
+/// PowerPoint import (Windows): either `scripts/export-pptx.ps1` (PowerPoint COM) or
+/// `ppt-player-host export` (Bridgecast player). Both write `_export/*.png` and print one JSON
+/// line, so everything after running the program stays one path.
+fn export_pptx_windows(
+    file: &Path,
+    out_dir: &Path,
+    exporter: PptxExporter,
+) -> Result<PptxExport, String> {
+    let tool = match exporter {
+        PptxExporter::PowerPoint => find_export_pptx_script().ok_or_else(|| {
+            "PowerPoint export script (scripts/export-pptx.ps1) not found.".to_string()
+        })?,
+        PptxExporter::Player => find_player_host()
+            .ok_or_else(|| "The slide player was not found. Reinstall Bridgecast.".to_string())?,
+    };
     fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
-    let mut cmd = Command::new("powershell.exe");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        &script.to_string_lossy(),
-        "-Path",
-        &file.to_string_lossy(),
-        "-OutDir",
-        &out_dir.to_string_lossy(),
-        "-Width",
-        "1920",
-    ]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    let mut cmd = build_export_command(exporter, &tool, file, out_dir);
+    let spawn_err = match exporter {
+        PptxExporter::PowerPoint => {
+            "PowerShell was not found. PowerPoint import is supported on Windows only."
+        }
+        PptxExporter::Player => "The slide player could not start. Reinstall Bridgecast.",
+    };
+    let timeout_err = match exporter {
+        PptxExporter::PowerPoint => EXPORT_TOO_LONG,
+        PptxExporter::Player => PLAYER_EXPORT_TOO_LONG,
+    };
     let output = output_within(&mut cmd, EXPORT_TIMEOUT)
-        .map_err(|_| "PowerShell was not found. PowerPoint import is supported on Windows only.".to_string())?
-        .ok_or_else(|| EXPORT_TOO_LONG.to_string())?;
+        .map_err(|_| spawn_err.to_string())?
+        .ok_or_else(|| timeout_err.to_string())?;
     if !output.status.success() {
-        return Err(friendly_pptx_error(&String::from_utf8_lossy(&output.stderr)));
+        return Err(friendly_pptx_error(
+            &String::from_utf8_lossy(&output.stderr),
+            exporter,
+        ));
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let line = stdout
@@ -291,8 +398,11 @@ fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String
         .map(str::trim)
         .rfind(|l| !l.is_empty())
         .unwrap_or("");
-    let meta: Value = serde_json::from_str(line)
-        .map_err(|_| "The PowerPoint import result could not be read. Try again.".to_string())?;
+    let bad_json = match exporter {
+        PptxExporter::PowerPoint => "The PowerPoint import result could not be read. Try again.",
+        PptxExporter::Player => "The import result could not be read. Try again.",
+    };
+    let meta: Value = serde_json::from_str(line).map_err(|_| bad_json.to_string())?;
     let work = out_dir.join("_export");
     let names: Vec<String> = fs::read_dir(&work)
         .map_err(|_| NO_SLIDES.to_string())?
@@ -320,37 +430,57 @@ fn export_pptx_windows(file: &Path, out_dir: &Path) -> Result<PptxExport, String
     let width = meta.get("width").and_then(Value::as_i64).unwrap_or(1920);
     let height = meta.get("height").and_then(Value::as_i64).unwrap_or(1080);
     let is_static = meta.get("isStatic").and_then(Value::as_bool).unwrap_or(false);
-    let pdf = meta
+    let pdf_path = meta
         .get("pdf")
         .and_then(Value::as_str)
         .filter(|p| !p.is_empty())
         .map(PathBuf::from)
         .filter(|p| p.is_file());
+    let player_report = if exporter == PptxExporter::Player {
+        meta.get("report")
+            .and_then(crate::library::sanitize_player_report)
+    } else {
+        None
+    };
+    let warning = player_report.as_deref().and_then(report_warning);
     let name = file
         .file_stem()
         .and_then(|n| n.to_str())
         .unwrap_or("Presentation")
         .to_string();
-    Ok((name, width, height, slides, pdf, is_static, None))
-}
-
-/// PowerPoint runs one export at a time (imports and edits share this).
-static POWERPOINT: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn export_pptx_one_at_a_time(file: &Path, out_dir: &Path) -> Result<PptxExport, String> {
-    let _turn = POWERPOINT.lock().unwrap_or_else(|e| e.into_inner());
-    export_pptx_windows(file, out_dir)
-}
-
-/// Exports a saved working copy (or the imported file, for Revert) again.
-pub fn export_for_edit(file: &Path, out_dir: &Path) -> Result<ImportedDeck, String> {
-    let (_name, width, height, slides, pdf_path, is_static, _) = export_pptx_one_at_a_time(file, out_dir)?;
-    Ok(ImportedDeck {
+    Ok(PptxExport {
+        name,
         width,
         height,
         slides,
         pdf_path,
         is_static,
+        player_report,
+        warning,
+    })
+}
+
+/// PowerPoint runs one export at a time (imports and edits share this).
+static POWERPOINT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn export_pptx_one_at_a_time(
+    file: &Path,
+    out_dir: &Path,
+    exporter: PptxExporter,
+) -> Result<PptxExport, String> {
+    let _turn = POWERPOINT.lock().unwrap_or_else(|e| e.into_inner());
+    export_pptx_windows(file, out_dir, exporter)
+}
+
+/// Exports a saved working copy (or the imported file, for Revert) again.
+pub fn export_for_edit(file: &Path, out_dir: &Path) -> Result<ImportedDeck, String> {
+    let exported = export_pptx_one_at_a_time(file, out_dir, PptxExporter::PowerPoint)?;
+    Ok(ImportedDeck {
+        width: exported.width,
+        height: exported.height,
+        slides: exported.slides,
+        pdf_path: exported.pdf_path,
+        is_static: exported.is_static,
         source_path: file.to_path_buf(),
     })
 }
@@ -466,30 +596,40 @@ pub fn spawn_import_worker(app: AppHandle, state: Arc<Mutex<AppState>>) -> Sende
                         return Ok((deck_id, Some(fake.msg)));
                     }
 
-                    let (name, width, height, slides, pdf_path, is_static, warning) =
-                        export_pptx_one_at_a_time(&job.path, &out_dir)?;
+                    let exporter = state
+                        .lock()
+                        .ok()
+                        .map_or(PptxExporter::PowerPoint, |s| {
+                            PptxExporter::from_engine_name(s.engine_name)
+                        });
+                    let exported = export_pptx_one_at_a_time(&job.path, &out_dir, exporter)?;
                     emit_progress(90, "busy", None, None);
-                    let playback = if is_static && pdf_path.is_some() {
+                    let playback = if exported.is_static && exported.pdf_path.is_some() {
                         "vector"
                     } else {
                         "native"
                     };
+                    let player_report = exported.player_report;
                     let deck_id = add_imported(&app, &state, |root| {
-                        stage_deck(
+                        let mut staged = stage_deck(
                             root,
                             &job.event_id,
-                            &name,
+                            &exported.name,
                             "pptx",
-                            width,
-                            height,
-                            &slides,
+                            exported.width,
+                            exported.height,
+                            &exported.slides,
                             Some(&job.path),
-                            pdf_path.as_deref(),
+                            exported.pdf_path.as_deref(),
                             Some(playback),
-                            Some(is_static),
-                        )
+                            Some(exported.is_static),
+                        )?;
+                        if let Some(report) = player_report {
+                            staged.set_player_report(report);
+                        }
+                        Ok(staged)
                     })?;
-                    Ok((deck_id, warning))
+                    Ok((deck_id, exported.warning))
                 })();
                 let _ = fs::remove_dir_all(&out_dir);
                 res
@@ -539,11 +679,98 @@ mod tests {
     }
 
     #[test]
+    fn export_command_picks_powershell_or_player_host() {
+        assert_eq!(
+            PptxExporter::from_engine_name("powerpoint"),
+            PptxExporter::PowerPoint
+        );
+        assert_eq!(
+            PptxExporter::from_engine_name("player"),
+            PptxExporter::Player
+        );
+
+        let pp = build_export_command(
+            PptxExporter::PowerPoint,
+            Path::new("scripts/export-pptx.ps1"),
+            Path::new("deck.pptx"),
+            Path::new("out"),
+        );
+        assert_eq!(pp.get_program(), "powershell.exe");
+        let pp_args: Vec<_> = pp.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert!(pp_args.contains(&"-File".to_string()));
+        assert!(pp_args.contains(&"scripts/export-pptx.ps1".to_string()));
+        assert!(pp_args.contains(&"deck.pptx".to_string()));
+
+        let pl = build_export_command(
+            PptxExporter::Player,
+            Path::new("ppt-player/ppt-player-host.exe"),
+            Path::new("deck.pptx"),
+            Path::new("out"),
+        );
+        assert_eq!(pl.get_program(), "ppt-player/ppt-player-host.exe");
+        let pl_args: Vec<_> = pl.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert_eq!(pl_args, vec!["export", "deck.pptx", "out", "1920"]);
+    }
+
+    #[test]
     fn a_failed_export_gets_the_operator_copy_of_its_code() {
-        assert!(friendly_pptx_error("NOAPP: no COM").starts_with("PowerPoint was not found"));
-        assert!(friendly_pptx_error("OPEN: file is Protected").contains("password protected"));
-        assert!(friendly_pptx_error("INUSE: x").contains("open in PowerPoint"));
-        assert!(friendly_pptx_error("something else").starts_with("PowerPoint import failed"));
+        let noapp = friendly_pptx_error("NOAPP: no COM", PptxExporter::PowerPoint);
+        assert!(noapp.starts_with("PowerPoint was not found"));
+        assert!(noapp.ends_with("Or choose the Bridgecast player in Settings."));
+        assert!(
+            friendly_pptx_error("OPEN: file is Protected", PptxExporter::PowerPoint)
+                .contains("password protected")
+        );
+        assert!(
+            friendly_pptx_error("INUSE: x", PptxExporter::PowerPoint)
+                .contains("open in PowerPoint")
+        );
+        assert!(
+            friendly_pptx_error("something else", PptxExporter::PowerPoint)
+                .starts_with("PowerPoint import failed")
+        );
+
+        assert_eq!(
+            friendly_pptx_error("OLDFORMAT: binary ppt", PptxExporter::Player),
+            "This is an old PowerPoint file (.ppt). Save it as .pptx in PowerPoint, then import it again."
+        );
+        for err in [
+            "NOTFOUND: missing",
+            "PASSWORD: locked",
+            "OPEN: file is Protected",
+            "OPEN: corrupt",
+            "INUSE: locked",
+            "EXPORT: disk full",
+            "something else",
+        ] {
+            let text = friendly_pptx_error(err, PptxExporter::Player);
+            assert!(
+                !text.contains("PowerPoint"),
+                "player error for `{err}` must not blame PowerPoint: {text}"
+            );
+        }
+        assert!(
+            friendly_pptx_error("OPEN: corrupt", PptxExporter::Player)
+                .contains("Close the file in other programs")
+        );
+    }
+
+    #[test]
+    fn report_warning_counts_differences() {
+        assert_eq!(report_warning(&[]), None);
+        assert_eq!(
+            report_warning(&[json!({"slide": 1, "text": "x"})]).as_deref(),
+            Some("1 thing looks different from PowerPoint. See Deck settings.")
+        );
+        assert_eq!(
+            report_warning(&[
+                json!({"slide": 1, "text": "x"}),
+                json!({"slide": 2, "text": "y"}),
+                json!({"slide": 3, "text": "z"}),
+            ])
+            .as_deref(),
+            Some("3 things look different from PowerPoint. See Deck settings.")
+        );
     }
 
     #[test]
