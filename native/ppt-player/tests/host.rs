@@ -1276,7 +1276,7 @@ fn export_fixtures_writes_static_pngs_metadata_and_operator_report() {
 
     for (name, exp_slides, exp_h, exp_static) in [
         ("sample-anim.pptx", 6usize, 1080u32, false),
-        ("sample-12.pptx", 12usize, 1080u32, true),
+        ("sample-12.pptx", 12usize, 1440u32, true),
         ("sample-4x3.pptx", 3usize, 1440u32, true),
     ] {
         let out_dir = std::env::temp_dir().join(format!(
@@ -1323,6 +1323,7 @@ fn export_fixtures_writes_static_pngs_metadata_and_operator_report() {
         if name == "sample-anim.pptx" {
             assert_eq!(meta["clicks"], json!([3, 1, 0, 0, 0, 0]));
             assert_eq!(meta["hidden"], json!([false, false, false, true, false, false]));
+            assert_eq!(meta["notes"][0], json!("Notes of slide 1"));
             // Resting export of slide 1 includes shapes that wait for clicks during live playback.
             let exported_s1 = std::fs::read(work.join("Slide1.png")).expect("read Slide1.png");
             let live_t0 = player.render_frame(0.0, 1920, 1080).to_png();
@@ -1330,6 +1331,9 @@ fn export_fixtures_writes_static_pngs_metadata_and_operator_report() {
                 exported_s1, live_t0,
                 "static export of slide 1 must show all shapes in place, not hidden by entrance animations"
             );
+        } else if name == "sample-12.pptx" {
+            assert_eq!(meta["notes"][1], json!("Catatan slide 2"));
+            assert_eq!(meta["notes"][9], json!("Catatan slide 10"));
         }
 
         let _ = std::fs::remove_dir_all(&out_dir);
