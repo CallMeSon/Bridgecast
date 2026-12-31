@@ -169,6 +169,16 @@ same UTF-8 JSON-lines protocol on stdin and stdout as `native/ppt-bridge` (`open
 `prev`, `goto`, `close`, `ping`, `setVolume`, `restoreVolume`; layout commands succeed as no-ops;
 `edit` replies `unknown`). Stderr carries diagnostics only.
 
+It also provides a one-shot `ppt-player-host export <file> <outDir> <width>` mode for importing
+`.pptx` files without Microsoft PowerPoint: it renders every slide at rest (no animation state) to
+`<outDir>/_export/SlideN.png`, prints one JSON line matching `scripts/export-pptx.ps1` (`width`,
+`height`, `notes`, `clicks`, `hidden`, `isStatic`, empty `pdf`) plus `report` (the plain-English
+operator notices from `inspect::operator_report`), and exits. Errors go to stderr as `CODE: detail`
+(`NOTFOUND`, `PASSWORD`, `OLDFORMAT` for legacy `.ppt`/`.pps`, `OPEN`, `EXPORT`). Every
+`UnsupportedItem` carries its own plain-English `operator` line where it is created (omitted for
+implementation notes the audience cannot see, such as chart/table redraws during Morph);
+`operator_report` only sorts and deduplicates those lines per slide.
+
 `open` accepts `"hold": true`, which draws picture 1 at time 0 and holds the deck clock (no video,
 sound, automatic animation or automatic advance) until `start` or the first `next`, `prev` or
 `goto`. `setVolume` (`volume` 0..1, `muted`) and `restoreVolume` scale the PCM samples across all
@@ -211,9 +221,10 @@ chunks are dropped when nobody is connected or the reader falls behind so pictur
 
 ## In the app
 
-On Windows, the Tauri app can play native `.pptx` decks with `ppt-player-host.exe` instead of
-Microsoft PowerPoint when `BRIDGECAST_PPT_PLAYER=1` is set at startup (PowerPoint stays the default
-and its code paths do not change when the switch is off). The executable is resolved with
+On Windows, the Tauri app plays native `.pptx` decks with `ppt-player-host.exe` instead of
+Microsoft PowerPoint when Settings sets `pptPlayer` to `"bridgecast"` (taking effect from the next
+start) or when `BRIDGECAST_PPT_PLAYER=1` is set (PowerPoint stays the default and its code paths do
+not change when it is selected). The executable is resolved with
 `bundled_file("ppt-player/ppt-player-host.exe", "native/ppt-player/target/release/ppt-player-host.exe")`,
 runs in tests without `PPT_ENGINE_REAL`, and skips `stage::init` because the player opens no window.
 
@@ -222,6 +233,27 @@ runs in tests without `PPT_ENGINE_REAL`, and skips `stage::init` because the pla
   player mode uses its own operator error texts (`PLAYER_TEXTS`), skips PowerPoint's
   `run_restore_audio`, and returns `window_id() == None` so the manager's window map, `follow`, and
   stage placement leave player decks untouched.
+- **Import without PowerPoint (`import.rs`, `library.rs`):** When `engine_name == "player"`,
+  `export_pptx_one_at_a_time` runs `ppt-player-host.exe export` instead of
+  `scripts/export-pptx.ps1` and shares the same queue, timeout, PNG ordering and `stage_deck` path.
+  Imported decks use `native` playback even when static (no PDF is exported). Non-empty operator
+  notices are saved as `playerReport` on the deck and shown as an import warning (`"<n> things look
+  different from PowerPoint. See Deck settings."`). Legacy `.ppt` files report `OLDFORMAT`; when
+  PowerPoint is chosen and missing (`NOAPP`), the message suggests choosing the Bridgecast player
+  in Settings.
+- **Pre-show report (`powerpoint.rs`, `output.rs`, `library.rs`, `App.tsx`):** `playerReport` is
+  saved at import and updated silently during `open` when missing or changed (for decks imported
+  earlier with PowerPoint) without reloading pictures or disturbing the deck on air; when a player
+  deck becomes `ready` on `slideshow:status`, the operator window reloads deck metadata so Deck
+  settings shows the report without a restart.
+- **Edit refusal (`editor.rs`, `editor_real.rs`):** While the player runs, Edit is hidden in the
+  menu and `DeckEditor::edit` refuses immediately with `"Editing needs PowerPoint. Choose
+  PowerPoint in Settings and restart Bridgecast."` without copying or watching any file.
+- **Installer bundling (`tauri.package.conf.json`, `library-licences.py`, `.github/workflows/tauri-installer.yml`):**
+  The release helper is built with `CRAFT_FONTS_DIR` (open stand-in fonts only) and packaged at
+  `ppt-player/ppt-player-host.exe` alongside one combined licence file `ppt-player/LICENSES.txt`
+  (Symphonia MPL-2.0 with source URLs, SVG libraries, `epaint_default_fonts`, stand-in font OFL-1.1
+  texts, and crate inventory).
 - **Pictures (`player_frames.rs`, `frames.rs`, `lib.rs`):** `PictureMemory` maps each deck's shared
   memory file read-only via `CreateFileMappingW` / `MapViewOfFile` and checks the 64-byte header
   (`version == 1`, `width > 0`, `height > 0`, `places == 3`, exact byte length) before reading.

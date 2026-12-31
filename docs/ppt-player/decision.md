@@ -59,4 +59,4 @@ PowerPoint's press count (`slide 1, slide 2, step on slide 2, slide 3, end`).
 | 5 | Transitions, slide timing, long sound | Done |
 | 6a | Headless helper program (`ppt-player-host`: `ppt-bridge` protocol, BGRA shared memory, PCM audio pipe) | Done |
 | 6b | Bridgecast integration on Windows behind `BRIDGECAST_PPT_PLAYER=1` (`PowerPointEngine`, shared-memory pictures, per-deck sound, `hold`/`start`, ramped volume, crash recovery, `e2e/tauri-player.mjs`) | Done |
-| 6c | Setting, pre-show report, import without PowerPoint, installer | Open |
+| 6c | Setting, pre-show report, import without PowerPoint, installer | Done |

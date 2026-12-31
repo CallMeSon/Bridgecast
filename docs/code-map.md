@@ -277,7 +277,7 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 | How is OMT/NDI sent?                        | `src/main/net-output.ts` → `src/main/omt/output.ts` → `worker.ts`                        |
 | How does a web deck get captured?           | `src/main/web/web-host.ts` + `src/renderer/src/stream.ts`                                |
 | How does PowerPoint sound reach the output? | `src/main/slideshow/audio-pipe.ts` + `src/renderer/src/slideshow-sound.ts`               |
-| How does the built-in PPT player work in Tauri? | `tauri/src-tauri/src/slideshow/powerpoint.rs`, `tauri/src-tauri/src/slideshow/player_frames.rs`, `tauri/src-tauri/src/slideshow/frames.rs`, `tauri/src-tauri/src/slideshow/sound.rs` |
+| How does the built-in PPT player work in Tauri? | `tauri/src-tauri/src/slideshow/powerpoint.rs`, `tauri/src-tauri/src/slideshow/player_frames.rs`, `tauri/src-tauri/src/slideshow/frames.rs`, `tauri/src-tauri/src/slideshow/sound.rs`, `tauri/src-tauri/src/import.rs`, `tauri/src-tauri/src/library.rs`, `tauri/src-tauri/src/slideshow/editor.rs`, `tauri/src-tauri/tauri.package.conf.json`, `.github/workflows/tauri-installer.yml` |
 | How are settings validated?                 | `src/shared/settings.ts`, `src/main/settings.ts`                                         |
 | How is the UI themed?                       | `src/renderer/src/appearance.ts`, `theme.ts`, `src/renderer/src/styles/`                 |
 | How do I add an IPC channel?                | [ipc.md](ipc.md)                                                                         |
