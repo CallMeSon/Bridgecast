@@ -202,7 +202,7 @@ Grouped by area (every file has its `*.test.ts` where logic was extracted):
 | Transport       | `TransportBar.tsx`, `transport.ts`, `AudioMixer.tsx`, `MixerFader.tsx`, `VolumeSlider.tsx`, `VolumeNumber.tsx`, `ZoneMeter.tsx`, `AudioMeter.tsx`, `MediaBar.tsx`                                                                                           |
 | Decks           | `Library.tsx`, `DeckPanel.tsx`, `deck-row.ts`, `Strip.tsx`, `UpNext.tsx`, `SectionRow.tsx`, `DeckSettings.tsx`, `DeckSound.tsx`, `LiveDeckSound.tsx`, `live-deck-sound.ts`                                                                                  |
 | Header / shell  | `Header.tsx`, `ViewMenu.tsx`, `NotesPanel.tsx`, `EventTabs.tsx`, `Home.tsx`, `Controls.tsx`, `OffAirButton.tsx`, `GettingStarted.tsx`, `UpdateBanner.tsx`                                                                                                   |
-| Output settings | `HdmiSection.tsx`, `OmtSection.tsx`, `NdiSection.tsx`, `NetworkSection.tsx`, `AudioSection.tsx`, `WebChromeSection.tsx`, `CanvasPicker.tsx`, `OutputMenu.tsx`, `SoundSection.tsx`, `AudioDevicePicker.tsx`                                                  |
+| Output settings | `HdmiSection.tsx`, `OmtSection.tsx`, `NdiSection.tsx`, `NetworkSection.tsx`, `AudioSection.tsx`, `WebChromeSection.tsx`, `WebAccountsSection.tsx`, `CanvasPicker.tsx`, `OutputMenu.tsx`, `SoundSection.tsx`, `AudioDevicePicker.tsx` |
 | Dialogs         | `SettingsDialog.tsx`, `NewEventDialog.tsx`, `AddWebDialog.tsx`, `LayoutDialog.tsx`, `EventCanvasDialog.tsx`, `ReleaseNotes.tsx`                                                                                                                             |
 | Notices         | `HoldWarning.tsx`, `CaptureWarning.tsx`, `NativeNotices.tsx`, `OrphanDecksWarning.tsx`, `ActionError.tsx`                                                                                                                                                   |
 | Misc            | `AppearanceSection.tsx`, `ImportFormat.tsx`, `PptPlayerChoice.tsx`, `DropOverlay.tsx`, `file-drop.ts`, `AppTour.tsx`, `ClickerSection.tsx`, `ClickerChip.tsx`, `ZoomControls.tsx`, `Segmented.tsx`, `Switch.tsx`, `StatusTag.tsx`, `BrandMark.tsx`, `pdf-page.ts`, `pdf-doc.ts`, `tab-overflow.ts` |
@@ -260,7 +260,7 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 `media-omt.mjs`, `soak.mjs`, `import-lag.mjs`, `clicker.mjs`, `mixer.mjs`, `tour.mjs`,
 `update.mjs`, `new-event.mjs`, `app-scheme.mjs`, `preview.mjs`, `slide-latency.mjs`,
 `keep-awake.mjs`, `zoom.mjs`, `file-paths.mjs`, `slide-folder.mjs`, `web-canvas.mjs`,
-`web-sound.mjs`, `web-snapshot.mjs`, the Rust-only `tauri-*.mjs` (including `tauri-player.mjs`) and `packaged.mjs`. Shared helpers:
+`web-sound.mjs`, `web-snapshot.mjs`, `web-accounts.mjs`, the Rust-only `tauri-*.mjs` (including `tauri-player.mjs`) and `packaged.mjs`. Shared helpers:
 `launch-args.mjs` (Linux/X11 launch args), `console-guard.mjs` with
 `allowed-console-errors.json` (fail on console errors), `frames.mjs`, `select.mjs`.
 

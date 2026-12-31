@@ -1937,18 +1937,27 @@ pub(super) mod tests {
             let g = host.inner.lock().unwrap();
             g.pages["d1"].loaded && g.pages["d2"].loaded
         });
+        host.frame_seen("d1");
+        host.frame_seen("d2");
+        assert!(host.ready("d1") && host.ready("d2"));
         *deps.live.lock().unwrap() = Some("d1".into());
-        // Mark loaded=false on reload: FakeEngine emits loading then ready.
         engine.emit_login_closed("acc-a");
-        std::thread::sleep(Duration::from_millis(80));
-        // d1 (live) was not touched; d2 (off air) reloaded.
-        let statuses = deps.statuses.lock().unwrap().clone();
-        assert!(
-            statuses.iter().filter(|s| s.deck_id == "d2" && s.status == "loading").count() >= 2,
-            "off-air page reloaded after login closed"
-        );
+        wait("off-air page reloaded after login closed", || {
+            deps.statuses
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|s| s.deck_id == "d2" && s.status == "loading")
+                .count()
+                >= 2
+        });
         assert_eq!(
-            statuses.iter().filter(|s| s.deck_id == "d1" && s.status == "loading").count(),
+            deps.statuses
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|s| s.deck_id == "d1" && s.status == "loading")
+                .count(),
             1,
             "on-air page was not reloaded"
         );

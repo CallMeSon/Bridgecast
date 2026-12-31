@@ -389,17 +389,42 @@
   - AC-034.21 (Windows) Given a page whose snapshot takes seconds (a large Canvas full of detail), when it leaves air, then the page on air goes on without HOLD and the helper is not replaced.
     [auto: web-snapshot › "a page full of detail leaves air: the page on air never goes to HOLD"]
     [auto: web-snapshot › "the web helper stays the same one"]
-- Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx
+  - AC-034.22 (Windows) Given the Rust app on Windows, then Settings > Website accounts manages named WebView2 profiles (1 to 10 accounts; `"default"` called "Main account" always exists, keeps existing logins, and can be renamed and logged out but not removed); a cookie set in the login window of account A is present in pages of A and not in pages of B, also after a restart.
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
+  - AC-034.23 (Windows) Given the login window ("Log in: <name>"), then it opens as a normal helper window on the operator display (never on the output display) at `https://accounts.google.com` with an editable full address bar, pop-ups enabled as off air, no injected scripts and no altered user agent, never logging or sending credentials, cookies, URLs or e-mail addresses; at most one login window exists at a time (a second press brings it to the front), and closing it reloads off-air pages of that account.
+    [manual: test-checklist › "Akun website (Windows, aplikasi Rust)"]
+  - AC-034.24 (Windows) Given more than one website account, then Add web page and Edit URL show an "Account" select (pre-selected to the account in use or the deck's account); with one account the dialog looks as before, changing the account in use does not alter existing pages, and changing a deck's account in Edit URL reopens the page in the other account (refused while on air with "Take another deck first, then change the account.").
+    [none]
+  - AC-034.25 (Windows) Given Log out on an account, then it asks "Log out <name>? Its web pages reload.", clears cookies, storage and cache of that profile even when no page of it is open, reports failures in words, and is refused while a page of that account is on air with "Take another deck first, then log out." (another account on air does not stop it or flicker).
+    [none]
+  - AC-034.26 (Windows) Given Remove on a non-default account, then it asks "Remove <name>? Its logins are deleted from this PC, and its web pages use Main account.", moves its decks to Main account, deletes its profile folder (or deletes it on next start if Windows still holds it, never offering it again), and is refused while a page of that account is on air with "Take another deck first, then remove the account.".
+    [none]
+  - AC-034.27 (Windows) Given a web deck whose saved account is not on this PC, then it opens with Main account; in the Rust app, Prepare hides "Sign out of all websites" because Settings handles account log out.
+    [none]
+- Code: src/main/web/webview2-backend.ts, src/main/web/web-engine-supervisor.ts, src/main/web/web-engine.ts, src/main/web/backend-choice.ts, src/main/web/linux-browser.ts, src/main/web/chrome-signin.ts, src/main/web/fake-web-engine.ts, native/web-bridge, native/web-bridge-linux, src/renderer/src/components/WebChromeSection.tsx, src/renderer/src/components/WebAccountsSection.tsx, tauri/src-tauri/src/web/accounts.rs
 - Tests:
   - src/main/web/web-engine-supervisor.test.ts
   - src/main/web/backend-choice.test.ts
   - src/main/web/webview2-runtime.test.ts
   - tauri/src-tauri/src/slideshow/frames.rs
+  - tauri/src-tauri/src/web/accounts.rs
   - e2e/web-bridge.mjs › "helper killed while on air: HOLD"
   - e2e/web-bridge.mjs › "the supervisor restarted the helper"
   - e2e/web-snapshot.mjs › "a web helper that hangs during a snapshot is replaced"
-- Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)"
+  - e2e/web-accounts.mjs › "a cookie set in the login window of account A is there in a page of A"
+  - e2e/web-accounts.mjs › "account A cookie is not in a page of account B"
+  - e2e/web-accounts.mjs › "cookie of account A survives a restart"
+  - e2e/web-accounts.mjs › "log out without an open page really clears cookies"
+  - e2e/web-accounts.mjs › "remove moves the account web pages to Main account"
+  - e2e/web-accounts.mjs › "log out is refused while a page of that account is on air"
+  - e2e/web-accounts.mjs › "remove is refused while a page of that account is on air"
+  - e2e/web-accounts.mjs › "Edit URL account change is refused while the page is on air"
+  - e2e/web-accounts.mjs › "an unknown account opens with Main account"
+  - e2e/web-accounts.mjs › "the default folder survives an update of the settings"
+  - e2e/web-accounts.mjs › "a folder Windows held after Remove is deleted at the next start"
+- Manual: docs/test-checklist.md › "Deck web di WebView2 (Windows, helper `web-bridge`)", docs/test-checklist.md › "Akun website (Windows, aplikasi Rust)"
 - Spec: docs/superpowers/specs/2026-10-27-web-source-design.md
 - Changed:
+  - 2026-12-31 (owner) Settings > Website accounts in the Rust app on Windows: login window, named profiles, reliable log out, remove with deferred cleanup, and account select in Add web page / Edit URL
   - 2026-12-28 (#232) a slow page snapshot no longer reads as a helper that hangs
   - 2026-11-17 WebView2 backend added (plan 2026-11-17-webview2-web-bridge.md)

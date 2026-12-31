@@ -189,6 +189,28 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
       mereproduksi dengan helper asli: `npm run test:e2e:web-bridge:real` (mencetak status deck,
       daftar jendela `desktopCapturer`, dan apakah capture memberi frame).
 
+## Akun website (Windows, aplikasi Rust)
+
+Yang diuji otomatis di GitHub (`e2e/web-accounts.mjs` dengan `web-bridge.exe` dan server uji lokal):
+isolasi cookie antar akun dan setelah restart, Log out saat tidak ada halaman terbuka, Remove yang
+memindahkan deck ke Main account dan menghapus folder yang terkunci di start berikutnya, penolakan saat
+on air, serta akun tidak dikenal jatuh ke Main account. **Hanya pemilik yang dapat menguji login Google
+sungguhan** (`https://accounts.google.com`).
+
+- [ ] **Login Google di Settings**: buka Settings > Website accounts, tekan **Log in…** pada Main
+      account. Jendela `Log in: Main account` terbuka di layar operator (bukan di layar HDMI), alamat
+      `https://accounts.google.com` terlihat jelas dan bisa diedit. Masuk dengan akun Google sungguhan;
+      catat bila Google menolak WebView2 (tidak ada spoofing user-agent). Tutup jendela login.
+- [ ] **Deck baru langsung login**: tambahkan deck web (mis. Google Slides / Canva dengan Sign in with
+      Google) — halaman langsung dalam keadaan login tanpa login ulang. Tutup dan buka lagi Bridgecast:
+      login tetap ada.
+- [ ] **Akun kedua**: tekan **Add account**, beri nama (mis. "Gereja"), login dengan akun Google lain,
+      tutup jendela. Di Add web page muncul pilihan **Account**. Tambahkan satu deck dengan akun
+      pertama dan satu dengan akun kedua: keduanya berjalan berdampingan dengan login masing-masing.
+- [ ] **Log out dan Remove**: Log out pada akun yang tidak punya deck terbuka (lalu buka deck baru
+      di akun itu: harus minta login lagi). Remove akun kedua: deck-nya pindah ke Main account dan
+      login akun kedua terhapus dari PC.
+
 ## Putar PPT asli (native slideshow)
 
 **BELUM DIJALANKAN oleh pengguna, dan belum pernah dijalankan di Windows.** Yang diuji otomatis (`npm run test:e2e:native`, di Linux/xvfb dengan `PPT_ENGINE_FAKE=1`, yaitu FakeEngine, bukan PowerPoint): deck native dengan 3 langkah klik (Up next "Next: step N of 3 on this slide", label step N/3, take tidak naik di dalam slide), engine crash lalu output memakai PNG slide yang sama dan peringatan "PowerPoint is not responding", slide show kembali native setelah engine hidup lagi, Edit in PowerPoint saat live menunggu ("Changes apply when this deck leaves air.") lalu diterapkan setelah deck turun dari air dan `original.pptx` tidak berubah, deck PDF (vector) menggambar `<canvas>`, `source.pdf` rusak jatuh ke PNG slide yang sama. Yang TIDAK terjangkau dan hanya bisa diuji di Windows: jembatan COM PowerPoint (`native/ppt-bridge`), capture jendela slide show (`desktopCapturer`) ke HDMI, OMT dan NDI, jalur suara PowerPoint lewat named pipe, akurasi klik per langkah. Catatan spike dihapus 2026-12-09; lihat git history.
