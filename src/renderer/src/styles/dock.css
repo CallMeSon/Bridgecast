@@ -89,6 +89,12 @@
 .dock-dragging .dv-drop-target-anchor {
   opacity: 0 !important;
 }
+/* A panel picked mid-drag is shown where it last was until dockview's next frame, over some other
+   cell. No panel content takes the pointer while a dock is dragged: the cell under it does. */
+.dock-dragging .dv-render-overlay,
+.dock-dragging .dv-render-overlay * {
+  pointer-events: none;
+}
 /* A cell on its way to its new place is not cut off by the one it is going to. */
 .dock-host.dock-landing .dv-view {
   overflow: visible;
