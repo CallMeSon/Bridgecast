@@ -61,10 +61,10 @@ export function EventSelect({ tabs, shown, air, onSelect, onClose }: Props): Rea
   }
 
   return (
-    <div className="nar flex min-w-0 items-center gap-2">
+    <div className="nar flex min-w-31 items-center gap-2">
       <NativeSelect
         size="sm"
-        className="w-50 min-w-12 shrink"
+        className="w-50 min-w-22.5 shrink"
         selectClassName="w-full min-w-0 cursor-pointer truncate pr-8"
         aria-label="Open events"
         title={current?.name ?? 'Open events'}
@@ -101,7 +101,7 @@ export function EventSelect({ tabs, shown, air, onSelect, onClose }: Props): Rea
             aria-label={`Show ${onAir}`}
             data-testid="tab-air"
             noTextPadding
-            className="max-w-45 min-w-12 px-0 text-quaternary *:data-text:min-w-0 hover:bg-transparent hover:text-secondary"
+            className="max-w-45 min-w-6.5 px-0 text-quaternary *:data-text:min-w-0 hover:bg-transparent hover:text-secondary"
             onPressStart={headerPressStart}
             onPress={headerPress(() => onSelect(air.event.id))}
           >

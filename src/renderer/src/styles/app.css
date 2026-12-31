@@ -73,6 +73,12 @@ header > * {
   flex: none;
   color: var(--text);
 }
+/* Where the event select replaces the tabs, the word gives it its room. */
+@media (max-width: 1023px) {
+  .brand-word {
+    display: none;
+  }
+}
 @media (max-width: 1279px) {
   header {
     padding: 0 12px;

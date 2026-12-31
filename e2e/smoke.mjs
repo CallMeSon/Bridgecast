@@ -4505,6 +4505,19 @@ try {
     const select = win.getByTestId('tab-select')
     await select.waitFor()
     check((await win.locator('.tabsbar').count()) === 0, 'at 800 px a select replaces the tabs')
+    const box = (target) => target.boundingBox()
+    const [selectBox, airBox, newBox] = [
+      await box(select),
+      await box(win.getByTestId('tab-air')),
+      await box(win.locator('.evtabs .newbtn'))
+    ]
+    console.log(' 800 px select, on air, New', selectBox.width, airBox.width, airBox.x, newBox.x)
+    check(
+      !(await win.locator('header .brand-word').isVisible()) &&
+        selectBox.width >= 89.5 &&
+        airBox.x + airBox.width <= newBox.x + 0.5,
+      'at 800 px the word Bridgecast is hidden, the select keeps 90 px and nothing covers New'
+    )
     const programNow = () =>
       win.evaluate(async () => {
         const s = (await window.api.getSession()).state

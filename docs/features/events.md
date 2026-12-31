@@ -58,8 +58,11 @@
     events" stands where the tabs were: every open event (the on-air one with ", on air") and,
     under a separator, "Close <name>" for the shown event unless it is on air. Beside it is the
     event on air: its name and mark, which shows it when pressed, or only the mark when it is the
-    shown one. Arrows open the list, and no key pressed in the select reaches the console.
+    shown one. Arrows open the list, and no key pressed in the select reaches the console. The
+    header shows the brand mark without the word "Bridgecast", the select is at least 90 px wide,
+    and when room is short the on-air name is cut, down to the mark alone.
     [auto: smoke › "at 800 px a select replaces the tabs"]
+    [auto: smoke › "at 800 px the word Bridgecast is hidden, the select keeps 90 px and nothing covers New"]
     [auto: smoke › "keys in the event select leave the Program and the event alone"]
 - Code: src/renderer/src/components/EventTabs.tsx, src/renderer/src/components/EventSelect.tsx, src/renderer/src/components/AirMark.tsx, src/renderer/src/components/header-room.ts, src/renderer/src/open-tabs.ts, src/renderer/src/components/tab-overflow.ts, src/renderer/src/components/Header.tsx, src/renderer/src/App.tsx
 - Tests:
