@@ -6,27 +6,6 @@ on:
     branches: [measure/unsteady-counts]
 
 jobs:
-  drag:
-    name: drag ${{ matrix.part }}
-    runs-on: windows-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: node scripts/build-helpers.mjs && npx electron-vite build
-      - run: node e2e/measure-drag.mjs
-        env:
-          PPT_ENGINE_FAKE: '1'
-          ROUNDS: '8'
-
   quit:
     name: quit ${{ matrix.part }}
     runs-on: ubuntu-latest
@@ -61,7 +40,22 @@ jobs:
           failed=0
           for i in $(seq 20); do
             rm -f cores/*
-            if ! node e2e/network.mjs > round.log 2>&1; then
+            echo "round $i starts $(date +%T)"
+            timeout -k 10 150 node e2e/network.mjs > round.log 2>&1
+            rc=$?
+            if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
+              echo "HANG in round $i"
+              tail -40 round.log
+              ps -eo pid,ppid,etime,stat,wchan:30,cmd | grep -i '[e]lectron' | cut -c1-260
+              for pid in $(pgrep -f 'electron/dist/electron' | head -12); do
+                if ! tr '\0' ' ' < /proc/$pid/cmdline | grep -q -- --type=; then
+                  echo "--- main process $pid"
+                  sudo gdb -batch -nx -p $pid -ex "thread apply all bt 12" 2>&1 | grep '^#\|^Thread' | head -150
+                fi
+              done
+              pkill -9 -f electron/dist
+            fi
+            if [ $rc -ne 0 ]; then
               failed=$((failed + 1))
               echo "round $i:"
               grep -E '^Error|ASSERT|quit while' round.log
