@@ -101,7 +101,7 @@ export function EventSelect({ tabs, shown, air, onSelect, onClose }: Props): Rea
             aria-label={`Show ${onAir}`}
             data-testid="tab-air"
             noTextPadding
-            className="max-w-45 min-w-0 px-0 text-quaternary *:data-text:min-w-0 hover:bg-transparent hover:text-secondary"
+            className="max-w-45 min-w-12 px-0 text-quaternary *:data-text:min-w-0 hover:bg-transparent hover:text-secondary"
             onPressStart={headerPressStart}
             onPress={headerPress(() => onSelect(air.event.id))}
           >
