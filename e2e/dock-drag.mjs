@@ -141,6 +141,18 @@ const strays = () =>
       .map((r) => [r.x, r.y, r.width, r.height].map(Math.round))
   })
 
+/** What the app sees while the pointer should light `key`: asked before the button is let go. */
+const missedBy = async (key, to) => {
+  const { places, groups } = await seen()
+  const box = (r) => [r.x, r.y, r.w, r.h].map(Math.round).join()
+  const target = groups.find((g) => g.id === key.split(':')[0])
+  const hit = await win.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.className ?? null,
+    to
+  )
+  return `pointer ${Math.round(to.x)},${Math.round(to.y)} over "${hit}", cell ${target ? box(target) : 'window edge'}, places ${places.map((p) => `${p.key}${p.on ? '*' : ''}=${box(p)}`).join(' ')}`
+}
+
 // Every place that is lit takes the drop, and the panel lands in it.
 async function places(check) {
   for (const [name, shape] of Object.entries(LAYOUTS)) {
@@ -166,16 +178,13 @@ async function places(check) {
           await win.mouse.move(to.x + 1, to.y + 1)
           lit = (await seen()).places.find((p) => p.on)
         }
+        const missed = lit?.key === key ? '' : await missedBy(key, to)
         await win.mouse.up()
         await settle()
         await sleep(300)
-        if (lit?.key !== key) {
-          const hit = await win.evaluate(
-            ({ x, y }) => document.elementFromPoint(x, y)?.className ?? null,
-            to
-          )
+        if (missed) {
           wrong.push(
-            `${key}: lit ${lit?.key ?? 'nothing'} (${picked ? 'picked' : 'not picked'}, ${before.places.length} places, over ${hit})`
+            `${key}: lit ${lit?.key ?? 'nothing'} (${picked ? 'picked' : 'not picked'}) ${missed}`
           )
           continue
         }
