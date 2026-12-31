@@ -39,6 +39,7 @@ describe('loadSettings / saveSettings', () => {
       ndi: { enabled: false, name: 'Bridgecast' },
       sendContentOnly: true,
       pptImportFormat: 'odp',
+      pptPlayer: 'powerpoint',
       webChrome: false,
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -65,6 +66,7 @@ describe('loadSettings / saveSettings', () => {
       ndi: { enabled: true, name: 'Sala NDI' },
       sendContentOnly: false,
       pptImportFormat: 'original' as const,
+      pptPlayer: 'bridgecast' as const,
       webChrome: true,
       globalClicker: false,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -123,6 +125,7 @@ describe('hdmi settings', () => {
       ndi: { enabled: false, name: 'Aula' },
       sendContentOnly: true,
       pptImportFormat: 'odp',
+      pptPlayer: 'powerpoint',
       webChrome: false,
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -150,6 +153,7 @@ describe('hdmi settings', () => {
       ndi: { enabled: true, name: 'Bridgecast' },
       sendContentOnly: true,
       pptImportFormat: 'odp',
+      pptPlayer: 'powerpoint',
       webChrome: false,
       globalClicker: true,
       clickerKeys: [...DEFAULT_CLICKER_KEYS],
@@ -416,6 +420,14 @@ describe('ndi setting', () => {
     expect(loadSettings(file).pptImportFormat).toBe('odp')
     fs.writeFileSync(file, JSON.stringify({ pptImportFormat: 'original' }))
     expect(loadSettings(file).pptImportFormat).toBe('original')
+  })
+
+  it('takes the Bridgecast player only by its own name, else PowerPoint', () => {
+    expect(DEFAULT_SETTINGS.pptPlayer).toBe('powerpoint')
+    fs.writeFileSync(file, JSON.stringify({ pptPlayer: 'keynote' }))
+    expect(loadSettings(file).pptPlayer).toBe('powerpoint')
+    fs.writeFileSync(file, JSON.stringify({ pptPlayer: 'bridgecast' }))
+    expect(loadSettings(file).pptPlayer).toBe('bridgecast')
   })
 
   it('globalClicker defaults to on and accepts only booleans', () => {

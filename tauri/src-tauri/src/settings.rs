@@ -24,6 +24,15 @@ pub fn sanitize_header_hidden(raw: &Value) -> Value {
     json!(hidden)
 }
 
+/// `sanitizePptPlayer`: anything unknown is PowerPoint.
+pub fn sanitize_ppt_player(raw: &Value) -> &'static str {
+    if raw.as_str() == Some("bridgecast") {
+        "bridgecast"
+    } else {
+        "powerpoint"
+    }
+}
+
 pub fn sanitize_settings(raw: &Value) -> Value {
     let o = raw.as_object();
     let get = |k: &str| o.and_then(|m| m.get(k)).cloned().unwrap_or(Value::Null);
@@ -55,6 +64,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         settings_rs::port::sanitize_send_content_only(get("sendContentOnly")).unwrap_or(true);
     let ppt_import_format = settings_rs::port::sanitize_ppt_import_format(get("pptImportFormat"))
         .unwrap_or_else(|_| "odp".to_string());
+    let ppt_player = sanitize_ppt_player(&get("pptPlayer"));
     let web_chrome = settings_rs::port::sanitize_web_chrome(get("webChrome")).unwrap_or(false);
     let global_clicker =
         clicker_rs::port::sanitize_global_clicker(get("globalClicker")).unwrap_or(true);
@@ -73,6 +83,7 @@ pub fn sanitize_settings(raw: &Value) -> Value {
         "ndi": ndi,
         "sendContentOnly": send_content_only,
         "pptImportFormat": ppt_import_format,
+        "pptPlayer": ppt_player,
         "webChrome": web_chrome,
         "globalClicker": global_clicker,
         "clickerKeys": clicker_keys,
@@ -219,6 +230,11 @@ impl SettingsStore {
         self.update_field("pptImportFormat", Value::String(clean))
     }
 
+    pub fn save_ppt_player(&mut self, player: Value) -> Result<Value, String> {
+        let clean = sanitize_ppt_player(&player);
+        self.update_field("pptPlayer", json!(clean))
+    }
+
     pub fn save_web_chrome(&mut self, on: bool) -> Result<Value, String> {
         self.update_field("webChrome", Value::Bool(on))
     }
@@ -270,10 +286,19 @@ mod tests {
         assert_eq!(s["updates"], json!({ "skippedVersion": null }));
         assert_eq!(s["sendContentOnly"], json!(true));
         assert_eq!(s["pptImportFormat"], json!("odp"));
+        assert_eq!(s["pptPlayer"], json!("powerpoint"));
         assert_eq!(s["canvas"], json!({ "width": 1920, "height": 1080 }));
         assert_eq!(s["audio"]["route"], json!("local"));
         assert_eq!(s["audio"]["masterVolume"], json!(100));
         assert_eq!(s["headerHidden"], json!([]));
+    }
+
+    #[test]
+    fn an_unknown_ppt_player_is_powerpoint() {
+        for raw in [json!("keynote"), json!(1), json!(null)] {
+            assert_eq!(sanitize_ppt_player(&raw), "powerpoint");
+        }
+        assert_eq!(sanitize_ppt_player(&json!("bridgecast")), "bridgecast");
     }
 
     #[test]
@@ -291,6 +316,7 @@ mod tests {
             "ndi": { "enabled": false, "name": "Bridgecast" },
             "sendContentOnly": true,
             "pptImportFormat": "odp",
+            "pptPlayer": "bridgecast",
             "webChrome": false,
             "globalClicker": true,
             "clickerKeys": ["pagedown", "right", "down", "pageup", "left", "up"],

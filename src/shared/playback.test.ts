@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canNative, defaultPlayback, engineStates, playbackOf } from './playback'
+import { canNative, defaultPlayback, engineName, engineStates, playbackOf } from './playback'
 import type { DeckMeta } from './types'
 
 const deck = (over: Partial<DeckMeta>): DeckMeta => ({
@@ -49,5 +49,13 @@ describe('engineStates', () => {
     expect(
       engineStates(decks, { ready: (id) => id === 'a', fellBack: (id) => id === 'f' })
     ).toEqual({ a: 'ready', b: 'opening', f: 'fallback' })
+  })
+})
+
+describe('engineName', () => {
+  it('names the program that plays the slide show', () => {
+    expect(engineName('powerpoint')).toBe('PowerPoint')
+    expect(engineName('libreoffice')).toBe('LibreOffice')
+    expect(engineName('player')).toBe('Bridgecast player')
   })
 })

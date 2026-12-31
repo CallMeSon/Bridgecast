@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { boostOnly, pptOwnsSound } from '../../shared/audio-levels'
+import { boostOnly, pptOwnsSound, pptSoundsItself } from '../../shared/audio-levels'
+import { useEngine } from './slideshow'
 import { operatorPlays } from '../../shared/omt'
 import { webPagePlaysItself, type ProgramState } from '../../shared/program'
 import { DEFAULT_AUDIO, type AudioSettings } from '../../shared/settings'
@@ -47,12 +48,14 @@ export function useMonitorSound(
   const plan = operatorPlays(!!hdmiShowing, networkRunning, !!audio?.monitor)
   // PowerPoint plays its own deck on this PC: no Monitor or stand-in copy here. The meter stays.
   const ppt = pptOwnsSound(program.shown?.playback, navigator.platform)
+  const engine = useEngine()
+  const pptHere = pptSoundsItself(program.shown?.playback, navigator.platform, engine)
   const outputs = useAudioOutputs()
   const auto = known && plan.auto
   const sink = monitorSinkId(audio ?? DEFAULT_AUDIO, auto, outputs ?? [])
   // A WebView2 page plays by itself on the default device; a copy for another device stays.
   const pageHere = webPagePlaysItself(program) && sinkIsDefault(sink, outputs ?? [])
-  const local = known && plan.local && !ppt && !pageHere
+  const local = known && plan.local && !pptHere && !pageHere
   useEffect(() => {
     out.setPlan({ local, tap: false }, null).catch(() => undefined)
   }, [out, local])

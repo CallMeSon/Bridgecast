@@ -304,3 +304,24 @@
 - Spec: docs/superpowers/specs/2026-10-06-ppt-share-design.md
 - Changed:
   - 2026-12-24 (owner): the deck menu is shorter: Sound… moves up, Move up and Move down share one row, Display mode and Playback are one row each (a switch for Vector or Still images), and their group headings are gone
+
+### F-051 Bridgecast player: the choice and what looks different
+
+- Status: windows-only
+- Area: decks / playback
+- Acceptance:
+  - AC-051.1 (Windows) Given the Rust app, Settings has "PowerPoint files" under Sound with "PowerPoint" (the default) and "Bridgecast player (beta)", and a line that explains the chosen one; the Electron app has no such part. [none]
+  - AC-051.2 (Windows) Given the choice differs from what runs, "Restart Bridgecast to use this." shows below it and goes when the choice is set back; the choice counts from the next start. [none]
+  - AC-051.3 (Windows) Given the save fails, the choice goes back and the error message shows. [none]
+  - AC-051.4 (Windows) Given the player runs, Deck settings of a PowerPoint deck lists "Different from PowerPoint" by slide ("All slides" for the whole deck); an empty report reads "Nothing found that looks different." and a deck never checked reads "Checked when the deck is opened for the show." [none]
+  - AC-051.5 (Windows) Given the player runs, Bridgecast plays the sound of a native deck: Monitor works, the PC's default device gets the sound, and no text speaks of PowerPoint's own volume. [none]
+  - AC-051.6 (Windows) Given the player runs, the deck menu has no "Edit in ..." (the player cannot edit), and the playback hint and fallback texts name the Bridgecast player. [none]
+- Code: src/renderer/src/components/PptPlayerChoice.tsx, src/renderer/src/components/DeckSettings.tsx, src/shared/settings.ts, tauri/src-tauri/src/settings.rs, tauri/src-tauri/src/slideshow/output.rs
+- Tests:
+  - e2e/settings.mjs › "another choice asks for a restart"
+  - e2e/settings.mjs › "after a new start the player runs"
+  - e2e/settings.mjs › "the saved report lists every line"
+  - e2e/smoke.mjs › "Electron Settings have no PowerPoint files part"
+  - src/main/settings.test.ts
+  - src/shared/audio-levels.test.ts
+  - src/renderer/src/model.test.ts

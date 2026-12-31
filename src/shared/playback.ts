@@ -25,10 +25,13 @@ export function isPlayback(v: unknown): v is Playback {
 export type EngineState = 'opening' | 'ready' | 'fallback'
 
 /** Which program plays and imports PowerPoint files on this computer. */
-export type EngineKind = 'powerpoint' | 'libreoffice' | 'none'
+export type EngineKind = 'powerpoint' | 'libreoffice' | 'player' | 'none'
 
-/** "PowerPoint" or "LibreOffice": the name used in Edit in ..., Resume ... and the fallback copy. */
-export function engineName(kind: EngineKind): 'PowerPoint' | 'LibreOffice' {
+export type EngineName = 'PowerPoint' | 'LibreOffice' | 'Bridgecast player'
+
+/** The name used in Edit in ..., Resume ... and the fallback copy. */
+export function engineName(kind: EngineKind): EngineName {
+  if (kind === 'player') return 'Bridgecast player'
   return kind === 'libreoffice' ? 'LibreOffice' : 'PowerPoint'
 }
 

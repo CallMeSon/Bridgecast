@@ -9,14 +9,13 @@ import {
   type NativeNotice
 } from '../model'
 import { useDismissed } from './useDismissed'
+import type { EngineName } from '../../../shared/playback'
 import { AlertCircle, AlertTriangle, Clock } from './icons'
 import { Button } from './ui-v2/base/buttons/button'
 import { ButtonWithTooltip } from './ui-v2/button-with-tooltip'
 import { Alert, BANNER_PLACE } from './ui-v2/patterns/alert'
 
-type AppName = 'PowerPoint' | 'LibreOffice'
-
-const textFor = (notice: NativeNotice, app: AppName, helperText: string | null): string =>
+const textFor = (notice: NativeNotice, app: EngineName, helperText: string | null): string =>
   notice === 'notReady'
     ? NATIVE_NOT_READY
     : notice === 'notResponding'
@@ -39,7 +38,7 @@ export function NativeFallbackWarning({
   canResume: boolean
   onResume(): void
   /** The program that plays the slide show on this computer. */
-  app?: AppName
+  app?: EngineName
   /** The helper's own message (LibreOffice could not start, Wayland, ...). */
   helperText?: string | null
 }): React.JSX.Element | null {
