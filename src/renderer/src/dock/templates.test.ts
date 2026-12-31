@@ -18,7 +18,12 @@ import {
   type Node,
   type TemplateId,
   MIN,
-  minHeightOf
+  minHeightOf,
+  columnStrays,
+  homeUnderProgram,
+  joinMerged,
+  sideColumns,
+  timelineStrays
 } from './templates'
 
 const leaf = (id: string, size: number, ...views: string[]): Node => ({
@@ -167,6 +172,26 @@ describe('minimum heights', () => {
     expect(minHeightOf(['strip'])).toBe(MIN.strip)
     expect(minHeightOf(['notes', 'strip'])).toBe(MIN.strip)
   })
+  it('the Program keeps its transport row on screen', () => {
+    expect(minHeightOf(['program'])).toBe(MIN.programHeight)
+  })
+
+  it('a narrow dock takes no right column beside a left one', () => {
+    const layout = (width: number): SerializedDockview =>
+      grid('HORIZONTAL', branch(800, leaf('decks', 240), leaf('program', width - 240)), width)
+    const toRight = (width: number, panel: string): DropPlan =>
+      dropPlan(layout(width), {
+        sourceGroupId: panel === 'decks' ? 'decks' : 'gone',
+        panelId: panel,
+        kind: 'edge',
+        position: 'right'
+      })
+    expect(toRight(1100, 'notes')).toBe('native')
+    expect(toRight(900, 'notes')).toBeNull()
+    // The only left panel moving across leaves nothing to merge into.
+    expect(toRight(900, 'decks')).toBe('native')
+  })
+
   it('other cells keep 120 px', () => {
     expect(minHeightOf(['notes', 'audio'])).toBe(120)
     expect(minHeightOf([])).toBe(120)
@@ -302,6 +327,77 @@ describe('placesOf and reopenAt', () => {
     expect(reopenAt(templates.T4, defaultPlace('notes'))).toEqual({
       group: 'audio',
       direction: 'within'
+    })
+  })
+})
+
+describe('what dockview leaves to repair', () => {
+  const hidden = (id: string): Node => ({ ...empty(id, 0), visible: false }) as Node
+  // The Slide strip is popped out: its home stays, hidden, in the Program's column.
+  const stripOut = across(
+    leaf('decks', 288),
+    branch(800, leaf('program', 800), hidden('strip')),
+    leaf('audio', 352)
+  )
+
+  it('names each side column and its width', () => {
+    expect(sideColumns(templates.T3)).toEqual({
+      left: { group: 'decks', width: 288 },
+      right: { group: 'up-next', width: 352 }
+    })
+    expect(sideColumns(across(leaf('decks', 288), stage(1152))).right).toBeUndefined()
+  })
+
+  it('joins a second bottom row to the full-width one, else to the upper one', () => {
+    expect(timelineStrays(templates.T2)).toEqual([])
+    const stacked = across(
+      leaf('decks', 288),
+      branch(800, leaf('program', 400), leaf('notes', 200), leaf('strip', 200)),
+      leaf('audio', 352)
+    )
+    expect(timelineStrays(stacked)).toEqual([{ panel: 'strip', into: 'notes' }])
+    const both = grid(
+      'VERTICAL',
+      branch(1440, branch(600, leaf('decks', 288), stage(1152)), leaf('notes', 200))
+    )
+    expect(timelineStrays(both)).toEqual([{ panel: 'strip', into: 'notes' }])
+  })
+
+  it('never keeps a row above the Program', () => {
+    const rows = (...data: Node[]): SerializedDockview =>
+      grid('VERTICAL', branch(1440, ...data))
+    const row = branch(400, leaf('decks', 288), leaf('program', 1152))
+    expect(timelineStrays(rows(leaf('audio', 200), row, leaf('strip', 200)))).toEqual([
+      { panel: 'audio', into: 'strip' }
+    ])
+    expect(timelineStrays(rows(leaf('audio', 200), row))).toEqual([
+      { panel: 'audio', into: 'decks' }
+    ])
+    expect(timelineStrays(rows(leaf('audio', 200), leaf('program', 600)))).toEqual([
+      { panel: 'audio', into: undefined }
+    ])
+  })
+
+  it('joins a second column on a side to the one next to the Program', () => {
+    expect(columnStrays(templates.T3)).toEqual([])
+    const two = across(leaf('audio', 240), leaf('decks', 240), stage(720), leaf('notes', 240))
+    expect(columnStrays(two)).toEqual([{ panel: 'audio', into: 'decks' }])
+    const right = across(leaf('decks', 240), stage(720), leaf('notes', 240), leaf('audio', 240))
+    expect(columnStrays(right)).toEqual([{ panel: 'audio', into: 'notes' }])
+  })
+
+  it('opens a side column at the window edge while the Program column holds a hidden home', () => {
+    expect(homeUnderProgram(templates.T2)).toBe(false)
+    expect(homeUnderProgram(stripOut)).toBe(true)
+    const noLeft = across(branch(1152, leaf('program', 800), hidden('strip')), leaf('audio', 288))
+    expect(reopenAt(noLeft, defaultPlace('decks'))).toEqual({ direction: 'left', width: 288 })
+  })
+
+  it('keeps the first width when panels merge again', () => {
+    const was = { width: 352, rows: [['up-next'], ['audio']] }
+    expect(joinMerged(was, { width: 240, rows: [['audio', 'notes']] })).toEqual({
+      width: 352,
+      rows: [['up-next', 'audio', 'notes']]
     })
   })
 })

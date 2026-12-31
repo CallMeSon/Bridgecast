@@ -226,6 +226,8 @@ in [PRODUCT.md](../PRODUCT.md)); its components are in `components/ui-v2/`.
 | `layout-saver.ts`      | Serializes/restores a layout                       |
 | `popout-window.ts`     | Pop-out window management                          |
 | `resize.ts`            | Drag-resize helpers                                |
+| `places.ts`            | Where a drag may drop, and the area it would fill  |
+| `drag-feedback.ts`     | Lit places, drag chip and the landing movement     |
 | `HeaderActions.tsx`    | Pop out / close buttons of a panel group           |
 | `ConsoleContext.tsx`   | Context shared by the panels                       |
 

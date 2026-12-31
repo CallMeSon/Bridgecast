@@ -129,7 +129,8 @@
     three-equal-columns layout (T5) loads as T4. [none]
   - AC-043.24 Given a drag, then a drop target shows only where the result is a template; panels
     beyond a template's cells join the cell they are dropped on as tabs, and a new side column
-    comes from the window edge or the Program's edge. [auto-blocked: #17]
+    comes from the window edge or the Program's edge. Below 960 px no right column is offered beside
+    a left one. [auto-blocked: #17]
   - AC-043.25 Given a side cell empties, then the other takes the full height; when a side or the
     bottom row empties it goes and the Program or the cells above take its space.
     [auto-blocked: #17]
@@ -138,11 +139,20 @@
   - AC-043.27 Given a closed panel reopened or a pop-out docked back, then it returns to its side
     and cell at its last size. [none]
   - AC-043.28 Given the dividers, then they stop at a side column of 240 px, a Program of 480 px
-    and a side cell or bottom row of 120 px; a cell that holds the Slide strip, alone or as a tab,
-    stops at 140 px, and a layout saved with a lower strip opens at that height. [none]
+    wide and 230 px high, so its header, status line and transport stay on screen, and a side cell or
+    bottom row of 120 px; a cell that holds the Slide strip, alone or as a tab, stops at 140 px, and
+    a layout saved with a lower strip or Program opens at that height. [auto-blocked: #17]
   - AC-043.29 Given the main window, then it is at least 800×640; below 960 px the right column's
     panels join the left column as tabs row by row and go back at their old width when it is wide
     again. [none]
+  - AC-043.30 Given a drag starts, then every place that takes the drop is outlined with the area the
+    panel would fill, the one under the pointer in the accent colour (an area that lies inside another
+    is outlined only while it is under the pointer), and a chip with the panel's
+    name (and the number of the others, for a group) follows the pointer; elsewhere the pointer shows
+    "not allowed" and a drop changes nothing. The outlines go after a drop, Escape, and a drag that
+    ends outside the window. [auto-blocked: #17]
+  - AC-043.31 Given a drop, then the cells move to their new size in about 150 ms while the Program's
+    cell jumps to its size once; with reduced motion nothing moves. [auto-blocked: #17]
 - Code: src/renderer/src/dock, src/renderer/src/components/ViewMenu.tsx, src/renderer/src/layout.ts, src/renderer/src/styles/dock.css
 - Tests:
   - src/renderer/src/dock/panels.test.ts
@@ -154,9 +164,16 @@
   - e2e/dock.mjs › "an emptied side column goes and the Program takes its width"
   - e2e/dock.mjs › "drag allowed: a second cell under Decks"
   - e2e/dock.mjs › "drag refused: a third cell on the right"
+  - e2e/dock-walk.mjs › "a baseline taken mid-resize stays unmodified"
 - Manual: docs/test-checklist.md › "Dockable layout dan pop-out (Windows)"
 - Spec: docs/superpowers/specs/2026-11-28-dockable-layout-design.md
 - Changed:
+  - 2026-12-30, decided by the UI round coordinator: an allowed place inside another is outlined only
+    under the pointer (#240)
+  - 2026-12-30, brief of the UI round: a drag lights every allowed place, a chip follows the pointer,
+    tabs and cells move smoothly, and a narrow dock refuses a drop for a right column (#240)
+  - 2026-12-30, decided by the UI round coordinator: the Program has a minimum height of 230 px, so no
+    divider hides Next, Freeze or Black (#240)
   - 2026-12-17, approved by owner: the Slide strip cell has a minimum height of 140 px, and the strip has no footer row (deck name and count are in its tab row, no legend) (#103)
   - 2026-12-03 dockable layout replaces the three columns (plan 2026-11-28-dockable-layout.md)
   - 2026-12-10 the dock only takes the owner's five templates; approved by owner (side columns hold one or two cells each)
