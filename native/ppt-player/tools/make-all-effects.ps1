@@ -124,10 +124,10 @@ function Add-EffectSlides($Title, [int[]]$Values, $IsExit, $IsPath) {
 function New-Assets($Folder) {
   $null = New-Item -ItemType Directory -Force $Folder
   function Invoke-Ffmpeg { & ffmpeg -v error -y @args; if ($LASTEXITCODE) { throw "ffmpeg failed: $args" } }
-  Invoke-Ffmpeg -f lavfi -i 'sine=frequency=440:duration=6' "$Folder/tone.wav"
-  Invoke-Ffmpeg -f lavfi -i 'testsrc2=size=640x360' -frames:v 1 "$Folder/picture.png"
-  Invoke-Ffmpeg -f lavfi -i 'testsrc=size=240x180:rate=10:duration=2' "$Folder/animated.gif"
-  Set-Content -Encoding ascii "$Folder/drawing.svg" '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><defs><linearGradient id="g"><stop offset="0" stop-color="#e63946"/><stop offset="1" stop-color="#1d3557"/></linearGradient></defs><circle cx="100" cy="100" r="90" fill="url(#g)"/><path d="M50 130 L100 40 L150 130 Z" fill="none" stroke="#fff" stroke-width="8"/></svg>'
+  Invoke-Ffmpeg -f lavfi -i 'sine=frequency=440:duration=6' "$Folder\tone.wav"
+  Invoke-Ffmpeg -f lavfi -i 'testsrc2=size=640x360' -vframes 1 "$Folder\picture.png"
+  Invoke-Ffmpeg -f lavfi -i 'testsrc=size=240x180:rate=10:duration=2' "$Folder\animated.gif"
+  Set-Content -Encoding ascii "$Folder\drawing.svg" '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200"><defs><linearGradient id="g"><stop offset="0" stop-color="#e63946"/><stop offset="1" stop-color="#1d3557"/></linearGradient></defs><circle cx="100" cy="100" r="90" fill="url(#g)"/><path d="M50 130 L100 40 L150 130 Z" fill="none" stroke="#fff" stroke-width="8"/></svg>'
 
   # A cube of our own as GLB: 8 corners, 12 triangles, one colour.
   $bin = [IO.MemoryStream]::new(); $w = [IO.BinaryWriter]::new($bin)
@@ -140,18 +140,7 @@ function New-Assets($Folder) {
   $g.Write([Text.Encoding]::ASCII.GetBytes($json))
   foreach ($n in $bin.Length, 0x004E4942) { $g.Write([uint32]$n) }
   $g.Write($bin.ToArray())
-  [IO.File]::WriteAllBytes("$Folder/cube.glb", $glb.ToArray())
-}
-
-function Add-AnimationParts {
-  $script:pendingPart = 'Entrance animations'
-  Add-EffectSlides 'Entrance' (1..53) $false $false
-  $script:pendingPart = 'Emphasis animations'
-  Add-EffectSlides 'Emphasis' (54..82) $false $false
-  $script:pendingPart = 'Exit animations'
-  Add-EffectSlides 'Exit' (1..53) $true $false
-  $script:pendingPart = 'Motion paths'
-  Add-EffectSlides 'Motion path' (86..149) $false $true
+  [IO.File]::WriteAllBytes("$Folder\cube.glb", $glb.ToArray())
 }
 
 function Add-TimingPart {
@@ -251,7 +240,7 @@ function Add-TransitionPart {
 function Add-MediaPart($Assets) {
   $script:pendingPart = 'Video and sound'
   $clip = (Resolve-Path (Join-Path $PSScriptRoot '../../../fixtures/journey/clip.mp4')).Path
-  foreach ($kind in @(@('Video', $clip, 320, 180), @('Sound', "$Assets/tone.wav", 64, 64))) {
+  foreach ($kind in @(@('Video', $clip, 320, 180), @('Sound', "$Assets\tone.wav", 64, 64))) {
     # name, start (1 click, 3 by itself), media effects in order (83 play, 84 pause, 85 stop, 150 from bookmark), setting
     $cases = @(
       @('started by a click', 1, @(83), {}),
@@ -400,7 +389,7 @@ function Add-ObjectPart($Assets) {
     $c = Get-Cell $i 3 3; $i++
     $file = if ($case.Count -gt 2) { $case[2] } else { 'picture.png' }
     Add-Item $case[0] {
-      $p = $s.Shapes.AddPicture("$Assets/$file", 0, -1, $c.X + 60, $c.Y + 5)
+      $p = $s.Shapes.AddPicture("$Assets\$file", 0, -1, $c.X + 60, $c.Y + 5)
       $p.LockAspectRatio = -1; $p.Height = $c.H - 45
       & $case[1] $p
       [void](Add-Text $case[0] $c.X ($c.Y + $c.H - 32) $c.W 30 12)
@@ -415,7 +404,7 @@ function Add-ObjectPart($Assets) {
     @('Bevel', { param($b) $b.ThreeD.BevelTopType = 3; $b.ThreeD.BevelTopInset = 12; $b.ThreeD.BevelTopDepth = 8 }),
     @('Gradient fill', { param($b) $b.Fill.TwoColorGradient(1, 1); $b.Fill.ForeColor.RGB = Get-Rgb 230 60 70; $b.Fill.BackColor.RGB = Get-Rgb 30 50 90 }),
     @('Pattern fill', { param($b) $b.Fill.Patterned(22) }),
-    @('Picture fill', { param($b) $b.Fill.UserPicture("$Assets/picture.png") }),
+    @('Picture fill', { param($b) $b.Fill.UserPicture("$Assets\picture.png") }),
     @('Transparency 50 %', { param($b) $b.Fill.Transparency = 0.5 })
   )
   $s = New-Slide 'Shape styles'
@@ -432,7 +421,7 @@ function Add-ObjectPart($Assets) {
   foreach ($c in @(@('still', 0), @('3D Arrive', 151), @('3D Turntable', 152), @('3D Swing', 153), @('3D Jump And Turn', 154))) {
     $s = New-Slide "3D model: $($c[0])"
     Add-Item "3D model, $($c[0])" {
-      $m = $s.Shapes.Add3DModel("$Assets/cube.glb", 0, -1, 330, 150, 300, 300)
+      $m = $s.Shapes.Add3DModel("$Assets\cube.glb", 0, -1, 330, 150, 300, 300)
       if ($c[1]) { [void]$s.TimeLine.MainSequence.AddEffect($m, $c[1], 0, 1) }
     }
   }
@@ -456,7 +445,7 @@ function Add-SlidePart($Assets) {
   $s.Shapes.Item(3).TextFrame.TextRange.Text = "Right column`rSecond line"
 
   $s = New-Slide 'Picture background'
-  Add-Item 'Picture background' { $s.FollowMasterBackground = 0; $s.Background.Fill.UserPicture("$Assets/picture.png") }
+  Add-Item 'Picture background' { $s.FollowMasterBackground = 0; $s.Background.Fill.UserPicture("$Assets\picture.png") }
 
   $s = New-Slide 'Links and action buttons'
   Add-Item 'Link to a web page' {
@@ -537,8 +526,8 @@ $Deck = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
 if (-not $Overwrite -and (Test-Path -LiteralPath $Deck)) { throw "$Deck is already there. Give -Overwrite to write over it." }
 $assets = Join-Path ([IO.Path]::GetTempPath()) "all-effects-$PID"
 $watch = [Diagnostics.Stopwatch]::StartNew()
-New-Assets $assets
 try {
+  New-Assets $assets
   Invoke-OwnPowerPoint {
     param($app)
     $pres = $null
@@ -548,20 +537,28 @@ try {
     try {
       $pres = $app.Presentations.Add(0) # no window
       $pres.PageSetup.SlideWidth = 960; $pres.PageSetup.SlideHeight = 540
-      # Arial is on this PC; no font goes into the file.
-      $fonts = $pres.SlideMaster.Theme.ThemeFontScheme
-      $fonts.MajorFont.Item(1).Name = 'Arial'; $fonts.MinorFont.Item(1).Name = 'Arial'
-
       $contents = New-Slide 'All effects: contents'
-      Add-AnimationParts
-      Add-TimingPart
-      Add-TransitionPart
-      Add-MediaPart $assets
-      Add-ObjectPart $assets
-      Add-SlidePart $assets
-      Add-TextPart
-      Add-ChartPart
-      Set-Contents $contents
+      # One after the other; a part that stops is listed and the file is still saved.
+      $steps = @(
+        # Arial is on this PC; no font goes into the file.
+        { $fonts = $pres.SlideMaster.Theme.ThemeFontScheme; $fonts.MajorFont.Item(1).Name = 'Arial'; $fonts.MinorFont.Item(1).Name = 'Arial' },
+        { $script:pendingPart = 'Entrance animations'; Add-EffectSlides 'Entrance' (1..53) $false $false },
+        { $script:pendingPart = 'Emphasis animations'; Add-EffectSlides 'Emphasis' (54..82) $false $false },
+        { $script:pendingPart = 'Exit animations'; Add-EffectSlides 'Exit' (1..53) $true $false },
+        { $script:pendingPart = 'Motion paths'; Add-EffectSlides 'Motion path' (86..149) $false $true },
+        { Add-TimingPart },
+        { Add-TransitionPart },
+        { Add-MediaPart $assets },
+        { Add-ObjectPart $assets },
+        { Add-SlidePart $assets },
+        { Add-TextPart },
+        { Add-ChartPart },
+        { Set-Contents $contents }
+      )
+      foreach ($step in $steps) {
+        try { . $step }
+        catch { $refused.Add("STOPPED at line $($_.InvocationInfo.ScriptLineNumber), '$($step.ToString().Trim())' : $($_.Exception.Message.Trim())") }
+      }
 
       $slides = $pres.Slides.Count
       $effects = Get-EffectCount $pres
