@@ -30,12 +30,15 @@ taken on branch `proto/tauri`; its benchmark scripts were not brought over).
   picture is taken with Windows Graphics Capture), `clicker/` (the presentation clicker: the
   supervised `key-bridge.exe` hook with a global-shortcut fallback), `slideshow/` (the native
   slideshow manager: at most two sessions, heartbeat, fallback to images and background restart,
-  the engine gate in `AppState`; `powerpoint.rs` is the real engine over the unchanged
-  `ppt-bridge.exe` (requests are concurrent, so a 60 s open never holds back the heartbeat),
-  `frames.rs` captures a window once per deck and gives every window its pictures in shared
-  memory (`shared_memory.rs`), `sound.rs` sets PowerPoint's session
-  volume (deck x master, at most 100%) and forwards its PCM to the output windows; under test the
-  real engine runs only with `PPT_ENGINE_REAL=1`, with `PPT_ENGINE_FAKE=1` the in-memory engine
+  the engine gate in `AppState`; `powerpoint.rs` is the real engine over either the unchanged
+  `ppt-bridge.exe` or, when `BRIDGECAST_PPT_PLAYER=1` is set, the windowless `ppt-player-host.exe`
+  (requests are concurrent, so a 60 s open never holds back the heartbeat), `frames.rs` either
+  captures a window once per deck or reads `ppt-player-host`'s shared-memory pictures
+  (`player_frames.rs`) and gives every window its pictures in shared memory (`shared_memory.rs`),
+  `sound.rs` sets PowerPoint's session volume (deck x master, at most 100%) or the player's sample
+  gain and forwards its PCM (including per-deck player pipes) to the output windows; under test the
+  real PowerPoint engine runs only with `PPT_ENGINE_REAL=1` (while `BRIDGECAST_PPT_PLAYER=1` runs
+  without it), with `PPT_ENGINE_FAKE=1` the in-memory engine
   stands in, otherwise native decks play as images; output windows have square corners and no
   shadow like Electron's frameless outputs, and `npm run test:e2e:output-pixels` compares the
   picture of both apps off-screen; `editor.rs` is Edit in PowerPoint and Revert: the working copy

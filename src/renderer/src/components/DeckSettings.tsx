@@ -14,6 +14,8 @@ interface Props {
   program: ProgramState
   onSetDeckFit(deckId: string, fit: DeckFit): void
   onEventUpdated(ev: EventMeta): void
+  /** The Bridgecast player plays PowerPoint decks: say what it shows differently. */
+  playerRuns?: boolean
 }
 
 const FIT_OPTIONS = DECK_FITS.map((f) => ({ value: f, label: FIT_NAMES[f].name }))
@@ -28,7 +30,8 @@ export function DeckSettings({
   event,
   program,
   onSetDeckFit,
-  onEventUpdated
+  onEventUpdated,
+  playerRuns
 }: Props): React.JSX.Element {
   const [canvasOpen, setCanvasOpen] = useState(false)
   const change = useRef<HTMLElement | null>(null)
@@ -85,6 +88,36 @@ export function DeckSettings({
           />
         )}
       </div>
+      {playerRuns && deck?.source === 'pptx' && <PlayerReport report={deck.playerReport} />}
     </>
+  )
+}
+
+/** Last in the panel, which scrolls: a long list pushes nothing else out of reach. */
+function PlayerReport({ report }: { report: DeckMeta['playerReport'] }): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="player-report">
+      <span className="text-sm font-medium text-secondary">Different from PowerPoint</span>
+      {!report?.length ? (
+        <span className="text-sm text-tertiary">
+          {report
+            ? 'Nothing found that looks different.'
+            : 'Checked when the deck is opened for the show.'}
+        </span>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {[...report]
+            .sort((a, b) => a.slide - b.slide)
+            .map((line, i) => (
+              <li key={i} className="flex min-w-0 flex-col text-sm">
+                <span className="text-secondary tabular-nums">
+                  {line.slide ? `Slide ${line.slide}` : 'All slides'}
+                </span>
+                <span className="break-words text-tertiary">{line.text}</span>
+              </li>
+            ))}
+        </ul>
+      )}
+    </div>
   )
 }

@@ -1158,3 +1158,11 @@ describe('engine copy', () => {
     expect(LO_EDIT_CONFIRM).toBe(MAIN_LO_EDIT_CONFIRM)
   })
 })
+
+describe('nativeNotResponding', () => {
+  it('asks to save other files for PowerPoint, not for the Bridgecast player', () => {
+    expect(nativeNotResponding('PowerPoint')).toContain('Save your other PowerPoint files')
+    expect(nativeNotResponding('Bridgecast player')).not.toContain('PowerPoint')
+    expect(nativeNotResponding('Bridgecast player')).not.toContain('Save')
+  })
+})

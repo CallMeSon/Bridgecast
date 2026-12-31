@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   ndi: DEFAULT_NDI,
   sendContentOnly: DEFAULT_SEND_CONTENT_ONLY,
   pptImportFormat: DEFAULT_PPT_IMPORT_FORMAT,
+  pptPlayer: 'powerpoint',
   webChrome: DEFAULT_WEB_CHROME,
   globalClicker: DEFAULT_GLOBAL_CLICKER,
   clickerKeys: [...DEFAULT_CLICKER_KEYS],

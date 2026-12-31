@@ -285,10 +285,11 @@ impl Core {
             .iter()
             .filter_map(|(id, e)| {
                 let s = e.session.as_ref().filter(|_| !e.closing)?;
+                let window_id = s.window_id()?;
                 Some((
                     id.clone(),
                     WindowInfo {
-                        window_id: s.window_id().to_string(),
+                        window_id: window_id.to_string(),
                         capture_id: s.capture_id(),
                         show: e.canvas,
                     },
@@ -774,6 +775,7 @@ impl Core {
     /// Moves the engine to the position of the live slide. Every engine call is bounded; a hung
     /// one is left to the heartbeat and abandoned.
     fn drive_now(&self, deck_id: &str, epoch: u64, walked: bool) -> Result<(), String> {
+        crate::press_trace::mark("drive_start", deck_id);
         let snap = self.deps.snapshot();
         let Some((shown_deck, s_index, s_step, playback)) = shown_of(&snap.program) else {
             return Ok(());
@@ -804,6 +806,8 @@ impl Core {
         let cur = (pos.0, pos.1.min(clicks(pos.0)).max(0));
         let to = (s_index, s_step);
         if cur == to {
+            let s = session.clone();
+            self.call(move || s.start())?;
             self.set_settling(deck_id, eid, false);
             return Ok(());
         }
@@ -886,7 +890,16 @@ impl Core {
                 Ok(false)
             })();
             let jump = matches!(walk, Ok(true));
-            if !jump {
+            if !jump && walk.is_ok() {
+                let newer = at.is_some_and(|a| {
+                    shown_of(&self.deps.snapshot().program).is_some_and(|(id, index, step, pb)| {
+                        id == deck_id && pb == "native" && (index, step) != a
+                    })
+                });
+                if newer {
+                    self.drive(deck_id);
+                    return Ok(());
+                }
                 let report = self.mutate(|i| {
                     let e = i.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
                     e.settling = false;
@@ -898,6 +911,7 @@ impl Core {
                             e.pos = Some(a);
                             None
                         }
+                        (Some(a), Some(p)) if (p.0, p.1.min(clicks(p.0)).max(0)) == a => None,
                         (_, Some(p)) => Some(p), // the engine position wins once settled
                         _ => None,
                     }
@@ -918,25 +932,40 @@ impl Core {
         self.set_settling(deck_id, eid, true);
         let s = session.clone();
         self.move_call(move || s.goto(to.0))?;
+        let target_changed = || {
+            shown_of(&self.deps.snapshot().program).is_some_and(|(id, index, step, pb)| {
+                id == deck_id && pb == "native" && (index, step) != to
+            })
+        };
         // Build the slide up to the wanted step; the engine position still wins afterwards.
         let mut i = 0;
         while i < to.1 && i < clicks(to.0) {
             if epoch != self.epoch() {
                 return Ok(());
             }
+            if target_changed() {
+                break;
+            }
             let s = session.clone();
             self.move_call(move || s.next())?;
             i += 1;
         }
-        // A newer target has its own drive job queued, which moves on from here.
-        let newer = shown_of(&self.deps.snapshot().program)
-            .is_some_and(|(id, index, step, _)| id == deck_id && (index, step) != to);
+        // A newer target has its own drive job queued, which moves on from here; keep `settling`
+        // on so no report from this superseded move overwrites it.
+        if target_changed() {
+            self.drive(deck_id);
+            return Ok(());
+        }
         let pos = self.mutate(|inner| {
             let e = inner.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
             e.settling = false;
             e.pos
         });
-        if !newer && let Some((i, s)) = pos {
+        // Only correct the reducer when the engine landed somewhere other than `to`; calling
+        // `on_position` with `to` is a no-op if nothing changed and clobbers a press made just now.
+        if let Some((i, s)) = pos
+            && (i, s.min(clicks(i)).max(0)) != to
+        {
             self.on_position(deck_id, i, s);
         }
         Ok(())
@@ -1524,6 +1553,25 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn goto_same_slide_during_resumed_buildup_resets_to_step_zero_and_keeps_nexts() {
+        let r = rig_with(vec![deck("a", "native", &[3, 1, 0])]);
+        r.engine.slow_moves(40);
+        r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
+        r.app.go(json!({ "type": "goto", "index": 0 }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(0), json!(0)), "goto 0 during build-up stays at 0:0");
+        for expected in [(0, 1), (0, 2), (0, 3), (1, 0)] {
+            r.app.go(json!({ "type": "next" }));
+            settle(&r);
+            assert_eq!(label(&r), (json!(expected.0), json!(expected.1)));
+        }
+        r.app.go(json!({ "type": "prev" }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(0), json!(3)));
+    }
+
+    #[test]
     fn the_engine_position_wins_over_the_state() {
         let r = rig();
         go_live(&r, "a");
@@ -1685,5 +1733,101 @@ pub(super) mod tests {
         assert!(!r.handle.ready("a"));
         r.handle.resume("a");
         wait("ready again", || r.handle.ready("a"));
+    }
+
+    #[test]
+    fn start_is_called_only_when_a_deck_goes_on_air_and_once_per_session() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        struct TrackedSession {
+            deck_id: String,
+            started: AtomicBool,
+            starts: Arc<Mutex<Vec<String>>>,
+        }
+        impl EngineSession for TrackedSession {
+            fn deck_id(&self) -> &str {
+                &self.deck_id
+            }
+            fn window_id(&self) -> Option<&str> {
+                None
+            }
+            fn start(&self) -> Result<(), String> {
+                if !self.started.swap(true, Ordering::SeqCst) {
+                    self.starts.lock().unwrap().push(self.deck_id.clone());
+                }
+                Ok(())
+            }
+            fn next(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn prev(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn goto(&self, _index: i64) -> Result<(), String> {
+                Ok(())
+            }
+            fn close(&self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        struct TrackedEngine {
+            starts: Arc<Mutex<Vec<String>>>,
+        }
+        impl SlideShowEngine for TrackedEngine {
+            fn open(
+                &self,
+                deck_id: &str,
+                _file: &str,
+                _canvas: Size,
+            ) -> Result<Arc<dyn EngineSession>, String> {
+                Ok(Arc::new(TrackedSession {
+                    deck_id: deck_id.to_string(),
+                    started: AtomicBool::new(false),
+                    starts: Arc::clone(&self.starts),
+                }))
+            }
+            fn subscribe(&self, _sink: Box<dyn Fn(EngineEvent) + Send + Sync>) {}
+            fn ping(&self) -> Result<(), String> {
+                Ok(())
+            }
+            fn edit(&self, _file: &str) -> Result<(), String> {
+                Err("unsupported".into())
+            }
+            fn shutdown(&self) -> Result<(), String> {
+                Ok(())
+            }
+        }
+
+        let starts = Arc::new(Mutex::new(Vec::new()));
+        let decks = vec![deck("a", "native", &[0]), deck("b", "native", &[0])];
+        let app = Arc::new(TestApp::new(decks));
+        let engine = Arc::new(TrackedEngine {
+            starts: Arc::clone(&starts),
+        });
+        let handle = SlideShowHandle::new(engine, app.clone(), true, timing());
+        let _ = app.handle.set(handle.clone());
+
+        app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        wait("both decks ready", || handle.ready("a") && handle.ready("b"));
+        wait("a started", || starts.lock().unwrap().contains(&"a".to_string()));
+        std::thread::sleep(Duration::from_millis(80));
+        assert_eq!(
+            *starts.lock().unwrap(),
+            vec!["a".to_string()],
+            "preloaded deck b must stay held while a is on air"
+        );
+
+        app.go(json!({ "type": "selectDeck", "deckId": "b" }));
+        wait("b started on take", || {
+            starts.lock().unwrap().contains(&"b".to_string())
+        });
+        handle.sync();
+        handle.sync();
+        std::thread::sleep(Duration::from_millis(80));
+        assert_eq!(
+            *starts.lock().unwrap(),
+            vec!["a".to_string(), "b".to_string()],
+            "start must be sent once per session"
+        );
     }
 }

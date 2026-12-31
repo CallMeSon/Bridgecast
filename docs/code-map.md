@@ -9,7 +9,7 @@ sibling `*.test.ts`; tests are not listed one by one.
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`       | The application (main, preload, renderer, shared)                                                                                                                                         |
 | `tauri/`     | The Rust/Tauri app: core `tauri/src-tauri/`, ported logic `tauri/crates/`, adapter `tauri/src/` (`tauri/README.md`)                                                                       |
-| `native/`    | Native helpers: `ppt-bridge` (C#), `web-bridge` (C#), `key-bridge` (C#), `web-bridge-linux` (Node + Python), `lo-bridge` (Python), `mac-ppt-bridge` (Swift), `clicker-spike` (experiment) |
+| `native/`    | Native helpers: `ppt-bridge` (C#), `web-bridge` (C#), `key-bridge` (C#), `web-bridge-linux` (Node + Python), `lo-bridge` (Python), `mac-ppt-bridge` (Swift), `ppt-player` (Rust prototype), `clicker-spike` (experiment) |
 | `e2e/`       | Playwright scripts that drive the built app, Electron or Tauri (`e2e/driver/`)                                                                                                            |
 | `scripts/`   | Build, release and helper scripts (`release.mjs`, `check-features.mjs`, `build-*.sh`, `export-pptx.ps1`, …)                                                                               |
 | `resources/` | Icons, brand files, OMT license/README folders (`resources/omt/win`, `linux`)                                                                                                             |
@@ -205,7 +205,7 @@ Grouped by area (every file has its `*.test.ts` where logic was extracted):
 | Output settings | `HdmiSection.tsx`, `OmtSection.tsx`, `NdiSection.tsx`, `NetworkSection.tsx`, `AudioSection.tsx`, `WebChromeSection.tsx`, `CanvasPicker.tsx`, `OutputMenu.tsx`, `SoundSection.tsx`, `AudioDevicePicker.tsx`                                                  |
 | Dialogs         | `SettingsDialog.tsx`, `NewEventDialog.tsx`, `AddWebDialog.tsx`, `LayoutDialog.tsx`, `EventCanvasDialog.tsx`, `ReleaseNotes.tsx`                                                                                                                             |
 | Notices         | `HoldWarning.tsx`, `CaptureWarning.tsx`, `NativeNotices.tsx`, `OrphanDecksWarning.tsx`, `ActionError.tsx`                                                                                                                                                   |
-| Misc            | `AppearanceSection.tsx`, `ImportFormat.tsx`, `DropOverlay.tsx`, `file-drop.ts`, `AppTour.tsx`, `ClickerSection.tsx`, `ClickerChip.tsx`, `ZoomControls.tsx`, `Segmented.tsx`, `Switch.tsx`, `StatusTag.tsx`, `BrandMark.tsx`, `pdf-page.ts`, `pdf-doc.ts`, `tab-overflow.ts` |
+| Misc            | `AppearanceSection.tsx`, `ImportFormat.tsx`, `PptPlayerChoice.tsx`, `DropOverlay.tsx`, `file-drop.ts`, `AppTour.tsx`, `ClickerSection.tsx`, `ClickerChip.tsx`, `ZoomControls.tsx`, `Segmented.tsx`, `Switch.tsx`, `StatusTag.tsx`, `BrandMark.tsx`, `pdf-page.ts`, `pdf-doc.ts`, `tab-overflow.ts` |
 
 ### `src/renderer/src/components/ui/`
 
@@ -246,6 +246,7 @@ in [PRODUCT.md](../PRODUCT.md)); its components are in `components/ui-v2/`.
 | `key-bridge`       | C# net48     | Windows        | Keyboard hook for the background clicker                          |
 | `lo-bridge`        | Python 3     | Linux          | Drives LibreOffice Impress and PowerPoint import                  |
 | `mac-ppt-bridge`   | Swift        | macOS 13+      | Drives PowerPoint for Mac, ScreenCaptureKit sound                 |
+| `ppt-player`       | Rust         | Cross-platform | Built-in `.pptx` player library, probe, and windowless `ppt-player-host` helper |
 
 Every folder above except `web-bridge-linux` has its own README with build steps and protocol.
 
@@ -259,7 +260,7 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 `media-omt.mjs`, `soak.mjs`, `import-lag.mjs`, `clicker.mjs`, `mixer.mjs`, `tour.mjs`,
 `update.mjs`, `new-event.mjs`, `app-scheme.mjs`, `preview.mjs`, `slide-latency.mjs`,
 `keep-awake.mjs`, `zoom.mjs`, `file-paths.mjs`, `slide-folder.mjs`, `web-canvas.mjs`,
-`web-sound.mjs`, `web-snapshot.mjs`, the Rust-only `tauri-*.mjs` and `packaged.mjs`. Shared helpers:
+`web-sound.mjs`, `web-snapshot.mjs`, the Rust-only `tauri-*.mjs` (including `tauri-player.mjs`) and `packaged.mjs`. Shared helpers:
 `launch-args.mjs` (Linux/X11 launch args), `console-guard.mjs` with
 `allowed-console-errors.json` (fail on console errors), `frames.mjs`, `select.mjs`.
 
@@ -276,6 +277,7 @@ Playwright scripts that launch the built app and check real behavior: `smoke.mjs
 | How is OMT/NDI sent?                        | `src/main/net-output.ts` → `src/main/omt/output.ts` → `worker.ts`                        |
 | How does a web deck get captured?           | `src/main/web/web-host.ts` + `src/renderer/src/stream.ts`                                |
 | How does PowerPoint sound reach the output? | `src/main/slideshow/audio-pipe.ts` + `src/renderer/src/slideshow-sound.ts`               |
+| How does the built-in PPT player work in Tauri? | `tauri/src-tauri/src/slideshow/powerpoint.rs`, `tauri/src-tauri/src/slideshow/player_frames.rs`, `tauri/src-tauri/src/slideshow/frames.rs`, `tauri/src-tauri/src/slideshow/sound.rs`, `tauri/src-tauri/src/import.rs`, `tauri/src-tauri/src/library.rs`, `tauri/src-tauri/src/slideshow/editor.rs`, `tauri/src-tauri/tauri.package.conf.json`, `.github/workflows/tauri-installer.yml` |
 | How are settings validated?                 | `src/shared/settings.ts`, `src/main/settings.ts`                                         |
 | How is the UI themed?                       | `src/renderer/src/appearance.ts`, `theme.ts`, `src/renderer/src/styles/`                 |
 | How do I add an IPC channel?                | [ipc.md](ipc.md)                                                                         |

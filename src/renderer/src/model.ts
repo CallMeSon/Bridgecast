@@ -1,5 +1,5 @@
 import type { DeckMeta, SectionMeta } from '../../shared/types'
-import { playbackOf, type EngineState } from '../../shared/playback'
+import { playbackOf, type EngineName, type EngineState } from '../../shared/playback'
 import type { DeckFit } from '../../shared/canvas'
 import { kvOnAir, pendingTake, reduce, type Action, type ProgramState } from '../../shared/program'
 import { segmentsOf } from '../../shared/sections'
@@ -728,8 +728,11 @@ export function playbackChip(d: DeckMeta, engine: EngineState | null): string {
 }
 
 export const NATIVE_NOT_READY = 'The slide show is not ready; showing still slides.'
-export const nativeNotResponding = (app: 'PowerPoint' | 'LibreOffice'): string =>
-  `${app} is not responding. Showing still slides. Save your other ${app} files, then press Resume ${app}.`
+export const nativeNotResponding = (app: EngineName): string =>
+  app === 'Bridgecast player'
+    ? // The player holds no other files of the operator: nothing to save first.
+      'The Bridgecast player is not responding. Showing still slides. Press Resume Bridgecast player.'
+    : `${app} is not responding. Showing still slides. Save your other ${app} files, then press Resume ${app}.`
 export const NATIVE_HELPER_FAILED =
   'The slide show helper could not start. Reinstall Bridgecast. Showing still slides.'
 export const NATIVE_PENDING = 'Changes apply when this deck leaves air.'

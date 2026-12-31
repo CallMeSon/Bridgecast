@@ -30,7 +30,7 @@ import { keysClaimed } from './use-web-interact'
 import { createPreviewController, previewKey, putLiveView, reducePreview } from './preview'
 import { PreviewNotice } from './components/PreviewViews'
 import { Controls } from './components/Controls'
-import { pptOwnsSound, type AudioRouteMode } from '../../shared/audio-levels'
+import { pptSoundsItself, type AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
 import { CloseOnAirDialog } from './components/CloseOnAirDialog'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
@@ -49,7 +49,7 @@ import { HoldWarning } from './components/HoldWarning'
 import { EditErrorBanner, NativeFallbackWarning, PendingBanner } from './components/NativeNotices'
 import { useSlideshow } from './slideshow'
 import { engineName } from '../../shared/playback'
-import type { PptImportFormat } from '../../shared/settings'
+import type { PptImportFormat, PptPlayer } from '../../shared/settings'
 import {
   canInstallNow,
   releaseNotesLines,
@@ -1257,11 +1257,15 @@ function App({
   // output is active this window is the one whose first frames open the ready gate.
   const pages = useWebPages()
   const [importFormat, setImportFormat] = useState<PptImportFormat>('odp')
+  const [pptPlayer, setPptPlayer] = useState<PptPlayer>('powerpoint')
   useEffect(() => {
     api
       .getSettings()
-      .then((s) => setImportFormat(s.pptImportFormat))
-      .catch((e: unknown) => console.warn('[settings] import format failed to load:', e))
+      .then((s) => {
+        setImportFormat(s.pptImportFormat)
+        setPptPlayer(s.pptPlayer)
+      })
+      .catch((e: unknown) => console.warn('[settings] PowerPoint settings failed to load:', e))
   }, [api])
   const changeImportFormat = useCallback(
     (format: PptImportFormat) => {
@@ -1273,6 +1277,17 @@ function App({
       })
     },
     [api, importFormat, reportError]
+  )
+  const changePptPlayer = useCallback(
+    (player: PptPlayer) => {
+      const before = pptPlayer
+      setPptPlayer(player)
+      api.setPptPlayer?.(player).catch((e) => {
+        setPptPlayer(before)
+        reportError('PowerPoint files', e)
+      })
+    },
+    [api, pptPlayer, reportError]
   )
   const slideshow = useSlideshow(
     useCallback(() => {
@@ -1334,6 +1349,23 @@ function App({
     }, 400)
     return () => clearTimeout(t)
   }, [webStatuses, reloadDecks, reportError])
+  // The Bridgecast player writes `playerReport` when it opens a deck: read the list again once
+  // a deck becomes ready, without bumping picture versions or touching the deck on air.
+  const readyPlayerDecks = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (slideshow.status.engine !== 'player') {
+      readyPlayerDecks.current = new Set()
+      return
+    }
+    const ready = Object.entries(slideshow.status.decks)
+      .filter(([, s]) => s === 'ready')
+      .map(([id]) => id)
+    const added = ready.some((id) => !readyPlayerDecks.current.has(id))
+    readyPlayerDecks.current = new Set(ready)
+    if (!added) return
+    const target = eventRef.current
+    if (target) reloadDecks(target).catch((e) => reportError('Decks', e))
+  }, [slideshow.status, reloadDecks, reportError])
   const [captureWarnings, setCaptureWarnings] = useState<WebCaptureWarning[]>([])
   useEffect(() => {
     let fresh = true
@@ -1414,14 +1446,19 @@ function App({
         program={steady}
         onSetDeckFit={setDeckFit}
         onEventUpdated={replaceEvent}
+        playerRuns={slideshow.status.engine === 'player'}
       />
     ),
-    [deck, events, eventId, steady, setDeckFit, replaceEvent]
+    [deck, events, eventId, steady, setDeckFit, replaceEvent, slideshow.status.engine]
   )
   const onAirDeckId = program.shown?.deckId ?? null
   const { out: soundOut, local: soundLocal, auto: soundAuto, webBoostBlocked } = monitorSound
   // The deck on air decides; with nothing on air, the selected one.
-  const pptSound = pptOwnsSound((program.shown ?? deck)?.playback, navigator.platform)
+  const pptSound = pptSoundsItself(
+    (program.shown ?? deck)?.playback,
+    navigator.platform,
+    slideshow.status.engine
+  )
   // Memoised like the other panel bodies: a zoom or slide change leaves the mixer alone.
   const audio = useMemo<ConsoleProps['audio']>(
     () => ({
@@ -1731,6 +1768,13 @@ function App({
           slideshow.status.engine === 'libreoffice'
             ? { value: importFormat, onChange: changeImportFormat }
             : undefined
+        }
+        pptPlayer={
+          api.setPptPlayer && {
+            value: pptPlayer,
+            running: slideshow.status.engine === 'player' ? 'bridgecast' : 'powerpoint',
+            onChange: changePptPlayer
+          }
         }
         update={update}
         updateNotes={updateNotes}

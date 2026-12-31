@@ -280,8 +280,8 @@ impl EngineSession for FakeSession {
         &self.deck_id
     }
 
-    fn window_id(&self) -> &str {
-        &self.window_id
+    fn window_id(&self) -> Option<&str> {
+        Some(&self.window_id)
     }
 
     fn capture_id(&self) -> Option<Option<String>> {

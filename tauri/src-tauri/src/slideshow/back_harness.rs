@@ -7,7 +7,7 @@
 use super::fake::FakeEngine;
 use super::manager::tests::TestApp;
 use super::manager::{SlideShowHandle, Timing};
-use super::powerpoint::{EngineOptions, Layout, PowerPointEngine};
+use super::powerpoint::{EngineOptions, HelperKind, Layout, PowerPointEngine};
 use super::sound::SessionSound;
 use super::{EngineEvent, SlideShowEngine};
 use serde_json::{Value, json};
@@ -189,6 +189,7 @@ fn back_on_a_real_deck() {
     } else {
         let failed = log.clone();
         let ppt = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::PowerPoint,
             exe,
             args: Vec::new(),
             // Both windows far left of every display.
@@ -199,6 +200,10 @@ fn back_on_a_real_deck() {
             }),
             on_start_failure: Box::new(move |m| failed.line(&format!("helper failed: {m}"))),
             on_audio: Box::new(|_| {}),
+            on_deck_pipe: Box::new(|_, _| {}),
+            on_pictures: Box::new(|_, _| Ok(())),
+            on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         ppt.set_sound(Some(SessionSound {

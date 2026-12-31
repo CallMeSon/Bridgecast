@@ -23,6 +23,8 @@ use std::time::{Duration, Instant};
 pub const EDIT_DEBOUNCE: Duration = Duration::from_millis(1000);
 
 pub const EDIT_FAILED: &str = "Your changes could not be loaded. The previous version is still used. Save the file again in PowerPoint.";
+pub const EDIT_NEEDS_POWERPOINT: &str =
+    "Editing needs PowerPoint. Choose PowerPoint in Settings and restart Bridgecast.";
 const REVERT_FAILED: &str = "The imported file could not be restored. The previous version is still used. Try Revert again.";
 const NO_CHANGES: &str = "There are no saved changes to apply. Save the file in PowerPoint first.";
 const NOT_POWERPOINT: &str = "Only a PowerPoint deck can be edited in PowerPoint. Choose a deck imported from a PPTX or PPT file.";
@@ -34,6 +36,10 @@ pub type StopWatch = Box<dyn FnOnce() + Send>;
 
 /// Everything the editor needs from the rest of the app.
 pub trait EditorDeps: Send + Sync + 'static {
+    /// If editing is disabled in the current mode, returns the operator message.
+    fn edit_blocked(&self) -> Option<&'static str> {
+        None
+    }
     /// The deck exists and is a PowerPoint deck.
     fn can_edit(&self, deck_id: &str) -> bool;
     fn begin_edit(&self, deck_id: &str) -> Result<(PathBuf, bool), String>;
@@ -146,6 +152,9 @@ impl DeckEditor {
     /// Opens the deck's working copy in PowerPoint and exports it again on every save.
     pub fn edit(&self, deck_id: &str) -> Result<(), String> {
         let core = &self.core;
+        if let Some(reason) = core.deps.edit_blocked() {
+            return Err(reason.into());
+        }
         if !core.deps.can_edit(deck_id) {
             return Err(NOT_POWERPOINT.into());
         }

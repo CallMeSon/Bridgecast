@@ -642,6 +642,25 @@ fn handle_client(mut stream: TcpStream, app: AppHandle, state: Arc<Mutex<AppStat
             }
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
         }
+        ("GET", "/e2e/press-trace") => {
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({
+                    "ok": true,
+                    "nowMs": crate::press_trace::now_ms(),
+                    "events": crate::press_trace::take()
+                }),
+            );
+        }
+        ("POST", "/e2e/press-trace/clear") => {
+            crate::press_trace::clear();
+            write_json(
+                &mut stream,
+                "200 OK",
+                &json!({ "ok": true, "nowMs": crate::press_trace::now_ms() }),
+            );
+        }
         ("POST", "/quit") => {
             write_json(&mut stream, "200 OK", &json!({ "ok": true }));
             let (net, clicker, slideshow) =

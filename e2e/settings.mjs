@@ -1,10 +1,12 @@
 // Settings dialog check in real Electron: open, change accent and theme, Escape, reload, Tab trap.
 // Run: npx electron-vite build && node e2e/settings.mjs
+import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchApp, waitForAnswer } from './driver/index.mjs'
+import { getBackend, launchApp, waitForAnswer } from './driver/index.mjs'
+import { encodeSolidPng } from './driver/png.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption } from './select.mjs'
 
@@ -324,7 +326,189 @@ try {
   await page.keyboard.press('Escape')
   await page.click('button.gear')
   await page.screenshot({ path: path.join(os.tmpdir(), 'settings-open.png') })
-  console.log('PASS')
 } finally {
   await app.close()
+}
+if (getBackend() === 'tauri') await playerChoice()
+console.log('PASS')
+
+/** Choose the Bridgecast player, start again, read what each deck says will look different. */
+async function playerChoice() {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-player-'))
+  const shots = process.env.DOCK_SHOTS || os.tmpdir()
+  fs.mkdirSync(shots, { recursive: true })
+  // Still images: no slide show opens, so no helper and no PowerPoint are needed.
+  const deck = (name, extra) => {
+    const id = randomUUID()
+    const dir = path.join(data, 'decks', id)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, '001.png'), encodeSolidPng(64, 36, [40, 90, 160]))
+    fs.writeFileSync(
+      path.join(dir, 'deck.json'),
+      JSON.stringify({
+        id,
+        name,
+        source: 'pptx',
+        playback: 'images',
+        width: 1920,
+        height: 1080,
+        slides: [{ file: '001.png', notes: '' }],
+        ...extra
+      })
+    )
+    return id
+  }
+  const report = [
+    { slide: 8, text: 'The morph transition plays as a fade.' },
+    { slide: 0, text: 'The font "Aptos" is missing: another font stands in.' },
+    ...Array.from({ length: 14 }, (_, i) => ({
+      slide: 22 - i,
+      text: 'A 3D model shows as a still picture.'
+    }))
+  ]
+  const decks = {
+    list: deck('Differs', { playerReport: report }),
+    empty: deck('Same', { playerReport: [] }),
+    missing: deck('Unchecked', {})
+  }
+  fs.writeFileSync(
+    path.join(data, 'events.json'),
+    JSON.stringify([{ id: randomUUID(), name: 'Player', deckIds: Object.values(decks) }])
+  )
+  const start = async () => {
+    const app = await launchApp({
+      env: { PPT_SHARE_USER_DATA: data, PPT_SKIP_TOUR: '1', PPT_SKIP_HOME: '1' }
+    })
+    await installConsoleGuard(app)
+    const page = await app.firstWindow()
+    await page.waitForSelector('header')
+    return { app, page }
+  }
+  const engine = (page) => page.evaluate(async () => (await window.api.slideshowStatus()).engine)
+  const restart = (page) =>
+    page.getByTestId('settings-ppt').getByText('Restart Bridgecast to use this.')
+  const choose = (page, name) =>
+    page.getByTestId('ppt-player-seg').getByRole('tab', { name }).click()
+  const openSettings = async (page) => {
+    await page.click('button.gear')
+    await page.waitForSelector('[data-testid=settings-ppt]')
+  }
+  const closeSettings = async (page) => {
+    await page.click('[data-testid=settings-close]')
+    await page.locator('[data-testid=settings-dialog]').waitFor({ state: 'detached' })
+  }
+  const theme = async (page, name) => {
+    await openSettings(page)
+    await page.click(`[data-testid=settings-theme] >> text=${name}`)
+    await closeSettings(page)
+  }
+  /** One picture per theme, at the start size and at the smallest window. */
+  const pictures = async ({ app, page }, name, show) => {
+    const size = await app.getWindowSize(page, { outer: true })
+    for (const look of ['Dark', 'Light']) {
+      await theme(page, look)
+      for (const [label, width, height] of [
+        ['', ...size],
+        ['-smallest', 800, 640]
+      ]) {
+        await app.setWindowSize(page, width, height, { outer: true })
+        await page.waitForTimeout(400)
+        const done = await show(page)
+        await page.screenshot({
+          path: path.join(shots, `player-${name}-${look.toLowerCase()}${label}.png`)
+        })
+        await done?.()
+      }
+      await app.setWindowSize(page, ...size, { outer: true })
+    }
+  }
+  const settingsPart = async (page) => {
+    await openSettings(page)
+    await page.getByTestId('settings-ppt').scrollIntoViewIfNeeded()
+    return () => closeSettings(page)
+  }
+  const deckPart = async (page, id) => {
+    await page.evaluate((deckId) => window.api.dispatch({ type: 'selectDeck', deckId }), id)
+    const tab = page.locator('.dv-tab', { hasText: 'Deck settings' })
+    if (await tab.count()) await tab.first().click()
+    const part = page.getByTestId('player-report')
+    await part.waitFor()
+    await part.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    return part
+  }
+
+  let run = await start()
+  try {
+    const { page } = run
+    check((await engine(page)) === 'powerpoint', 'PowerPoint runs by default')
+    check((await page.getByTestId('player-report').count()) === 0, 'no report while PowerPoint runs')
+    await openSettings(page)
+    check((await restart(page).count()) === 0, 'no restart line for the running choice')
+    await choose(page, 'PowerPoint')
+    await closeSettings(page)
+    await pictures(run, 'settings-powerpoint', settingsPart)
+    await openSettings(page)
+    await choose(page, 'Bridgecast player (beta)')
+    await restart(page).waitFor()
+    check(true, 'another choice asks for a restart')
+    await choose(page, 'PowerPoint')
+    await restart(page).waitFor({ state: 'detached' })
+    check(true, 'the restart line goes when the choice is set back')
+    await choose(page, 'Bridgecast player (beta)')
+    await waitForAnswer(
+      page,
+      async () => (await window.api.getSettings()).pptPlayer === 'bridgecast'
+    )
+    await closeSettings(page)
+    await pictures(run, 'settings-restart', settingsPart)
+  } finally {
+    await run.app.close()
+  }
+
+  run = await start()
+  try {
+    const { page } = run
+    check((await engine(page)) === 'player', 'after a new start the player runs')
+    await openSettings(page)
+    check((await restart(page).count()) === 0, 'no restart line once the player runs')
+    await closeSettings(page)
+    await pictures(run, 'settings-player', settingsPart)
+
+    const rows = (await deckPart(page, decks.list)).locator('li')
+    check((await rows.count()) === report.length, 'the saved report lists every line')
+    check(
+      (await rows.first().innerText()).startsWith('All slides'),
+      'the whole deck is listed first'
+    )
+    check((await rows.nth(1).innerText()).startsWith('Slide 8'), 'then by slide')
+    check((await rows.last().innerText()).startsWith('Slide 22'), 'up to the last slide')
+    // The panel scrolls, so the last line of a long list can be read.
+    await rows.last().scrollIntoViewIfNeeded()
+    const seen = await rows.last().evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.left + 2, r.top + 2))
+    })
+    check(seen, 'the last line of a long list is reachable')
+    await pictures(run, 'deck-list', async (p) => void (await deckPart(p, decks.list)))
+    await pictures(run, 'deck-list-end', async (p) => {
+      await (await deckPart(p, decks.list)).locator('li').last().scrollIntoViewIfNeeded()
+    })
+    check(
+      (await (await deckPart(page, decks.empty)).innerText()).includes(
+        'Nothing found that looks different.'
+      ),
+      'a checked deck with nothing says so'
+    )
+    await pictures(run, 'deck-empty', async (p) => void (await deckPart(p, decks.empty)))
+    check(
+      (await (await deckPart(page, decks.missing)).innerText()).includes(
+        'Checked when the deck is opened for the show.'
+      ),
+      'a deck never checked says when it will be'
+    )
+    await pictures(run, 'deck-unchecked', async (p) => void (await deckPart(p, decks.missing)))
+  } finally {
+    await run.app.close()
+    fs.rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
 }

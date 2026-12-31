@@ -4,11 +4,12 @@
 use super::fake::FakeEngine;
 use super::frames::FrameHub;
 use super::manager::{ManagerDeps, SlideShowHandle, Snapshot, Timing};
-use super::powerpoint::{EngineOptions, Layout, PowerPointEngine};
+use super::powerpoint::{EngineOptions, HelperKind, Layout, PowerPointEngine};
 use super::sound::{AudioReport, SlideSound};
 use super::{Size, SlideShowEngine};
 use crate::state::AppState;
 use serde_json::{Value, json};
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -164,6 +165,13 @@ pub struct Spawned {
     pub handle: SlideShowHandle,
     pub fake: Option<FakeEngine>,
     pub powerpoint: Option<Arc<PowerPoint>>,
+    pub engine_name: &'static str,
+}
+
+/// Which helper runs: `ppt-player-host` when `BRIDGECAST_PPT_PLAYER=1` or the saved setting asks
+/// for it, else PowerPoint's. Asked once, at start.
+fn use_player(env: Option<&str>, saved: Option<&str>) -> bool {
+    env == Some("1") || saved == Some("bridgecast")
 }
 
 /// Where the show window and its parked mirror go. The mirror is parked left of every display, so
@@ -206,9 +214,18 @@ pub fn park_at(displays: &[(i64, i64)], width: i64) -> (i64, i64) {
 fn spawn_real(
     app: &AppHandle,
     deps: &Arc<RealDeps>,
+    use_player: bool,
 ) -> Option<(Arc<PowerPoint>, Arc<dyn SlideShowEngine>)> {
-    let exe = crate::ppt::find_helper_exe("ppt-bridge", "ppt-bridge.exe")
-        .unwrap_or_else(|| "ppt-bridge.exe".into());
+    let exe = if use_player {
+        crate::ppt::bundled_file(
+            "ppt-player/ppt-player-host.exe",
+            "native/ppt-player/target/release/ppt-player-host.exe",
+        )
+        .unwrap_or_else(|| "ppt-player-host.exe".into())
+    } else {
+        crate::ppt::find_helper_exe("ppt-bridge", "ppt-bridge.exe")
+            .unwrap_or_else(|| "ppt-bridge.exe".into())
+    };
     let frames = app.state::<Arc<FrameHub>>().inner().clone();
 
     // The sound and the engine need each other: they meet through these cells.
@@ -233,8 +250,18 @@ fn spawn_real(
 
     let status_deps = Arc::downgrade(deps);
     let audio_cell = Arc::clone(&sound_cell);
+    let deck_pipe_cell = Arc::clone(&sound_cell);
+    let end_sound_cell = Arc::clone(&sound_cell);
+    let pic_frames = Arc::clone(&frames);
+    let wake_frames = Arc::clone(&frames);
+    let report_state = Arc::clone(&deps.state);
     let release = Arc::clone(&frames);
     let engine = PowerPointEngine::new(EngineOptions {
+        kind: if use_player {
+            HelperKind::Player
+        } else {
+            HelperKind::PowerPoint
+        },
         exe,
         args: Vec::new(),
         layout: Box::new(layout_for),
@@ -248,7 +275,29 @@ fn spawn_real(
                 s.engine_audio(report);
             }
         }),
-        on_session_end: Box::new(move |deck| release.release(deck)),
+        on_deck_pipe: Box::new(move |deck, pipe| {
+            if let Some(s) = deck_pipe_cell.get() {
+                s.set_deck_pipe(deck, pipe.map(ToString::to_string));
+            }
+        }),
+        on_pictures: Box::new(move |deck, path| pic_frames.ensure_pictures(deck, Path::new(path))),
+        on_picture: Box::new(move |deck| wake_frames.notify_picture(deck)),
+        on_report: Box::new(move |deck, raw| {
+            let Some(report) = crate::library::sanitize_player_report(raw) else {
+                return;
+            };
+            if let Ok(mut st) = report_state.lock()
+                && let Err(e) = st.lib.set_deck_player_report(deck, report)
+            {
+                eprintln!("[slideshow] save player report: {e}");
+            }
+        }),
+        on_session_end: Box::new(move |deck| {
+            release.release(deck);
+            if let Some(s) = end_sound_cell.get() {
+                s.set_deck_pipe(deck, None);
+            }
+        }),
     });
     let _ = engine_cell.set(Arc::clone(&engine));
     let _ = deps.engine.set(Arc::clone(&engine));
@@ -262,14 +311,20 @@ fn spawn_real(
 }
 
 /// Starts the slideshow manager. Under test (`PPT_OUTPUT_DUMP`) the in-memory FakeEngine stands in
-/// when `PPT_ENGINE_FAKE=1`, and no engine exists otherwise unless `PPT_ENGINE_REAL=1` (so a quiet
-/// run never opens PowerPoint windows). In the app the real PowerPoint engine runs on Windows;
-/// when it cannot start, native decks play as images (never black, never desktop).
+/// when `PPT_ENGINE_FAKE=1`, and no engine exists otherwise unless `PPT_ENGINE_REAL=1` or the
+/// player was chosen (it opens no window, see `use_player`). In the app the real engine runs on
+/// Windows (`ppt-player-host` when chosen, PowerPoint otherwise); when it
+/// cannot start, native decks play as images (never black, never desktop).
 pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) -> Option<Spawned> {
     let fake_requested = std::env::var("PPT_ENGINE_FAKE").is_ok_and(|v| v == "1");
     let real_requested = std::env::var("PPT_ENGINE_REAL").is_ok_and(|v| v == "1");
-    let use_fake = under_test && fake_requested;
-    let use_real = cfg!(windows) && (!under_test || real_requested);
+    let saved = state.lock().ok().map(|st| st.settings.get());
+    let player_requested = use_player(
+        std::env::var("BRIDGECAST_PPT_PLAYER").ok().as_deref(),
+        saved.as_ref().and_then(|s| s["pptPlayer"].as_str()),
+    );
+    let use_fake = under_test && fake_requested && !player_requested;
+    let use_real = cfg!(windows) && (!under_test || real_requested || player_requested);
     if !use_fake && !use_real {
         return None;
     }
@@ -278,7 +333,11 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         state: Arc::clone(state),
         handle: OnceLock::new(),
         last_status: Mutex::new(String::new()),
-        engine_name: "powerpoint",
+        engine_name: if player_requested {
+            "player"
+        } else {
+            "powerpoint"
+        },
         engine: OnceLock::new(),
     });
     let (engine_dyn, fake, powerpoint): (Arc<dyn SlideShowEngine>, _, _) = if use_fake {
@@ -291,8 +350,10 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         }));
         (Arc::new(engine.clone()), Some(engine), None)
     } else {
-        let (pp, engine) = spawn_real(app, &deps)?;
-        super::stage::init(app, state);
+        let (pp, engine) = spawn_real(app, &deps, player_requested)?;
+        if !player_requested {
+            super::stage::init(app, state);
+        }
         (engine, None, Some(pp))
     };
     let handle = SlideShowHandle::new(engine_dyn, deps.clone(), true, Timing::default());
@@ -301,17 +362,27 @@ pub fn spawn(app: &AppHandle, state: &Arc<Mutex<AppState>>, under_test: bool) ->
         handle,
         fake,
         powerpoint,
+        engine_name: deps.engine_name,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::park_at;
+    use super::{park_at, use_player};
 
     #[test]
     fn parks_left_of_every_display_with_a_gap() {
         assert_eq!(park_at(&[], 1920), (-2120, 0));
         assert_eq!(park_at(&[(0, 0), (1920, 0)], 1920), (-2120, 0));
         assert_eq!(park_at(&[(-1920, -300), (0, 0)], 1000), (-3120, -300));
+    }
+
+    #[test]
+    fn the_player_runs_for_the_switch_or_the_saved_choice() {
+        assert!(!use_player(None, None));
+        assert!(!use_player(None, Some("powerpoint")));
+        assert!(!use_player(Some("0"), Some("powerpoint")));
+        assert!(use_player(None, Some("bridgecast")));
+        assert!(use_player(Some("1"), Some("powerpoint")));
     }
 }

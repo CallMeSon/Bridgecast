@@ -29,10 +29,28 @@ static TEXTS: HelperTexts = HelperTexts {
     refused: "The slide show helper refused the command.",
 };
 
+pub const PLAYER_START_FAILED: &str =
+    "The slide player could not start. Reinstall Bridgecast. Showing still slides.";
+const PLAYER_STOPPED: &str = "The slide player stopped. Showing still slides.";
+static PLAYER_TEXTS: HelperTexts = HelperTexts {
+    name: "ppt-player-host",
+    not_found: "slide player not found",
+    start_failed: PLAYER_START_FAILED,
+    stopped: PLAYER_STOPPED,
+    refused: "The slide player refused the command.",
+};
+
 const OPEN_TIMEOUT: Duration = Duration::from_secs(60);
 const MOVE_TIMEOUT: Duration = Duration::from_secs(5);
 const PING_TIMEOUT: Duration = Duration::from_secs(3);
 const EDIT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Which external helper process `PowerPointEngine` drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HelperKind {
+    PowerPoint,
+    Player,
+}
 
 /// Where windows go and how big a point is, asked at every `open` (displays can change).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,12 +62,21 @@ pub struct Layout {
 }
 
 pub struct EngineOptions {
+    pub kind: HelperKind,
     pub exe: PathBuf,
     /// Arguments of the helper process (none in the app; a test helper is a script).
     pub args: Vec<String>,
     pub layout: Box<dyn Fn(Size) -> Layout + Send + Sync>,
     pub on_start_failure: Box<dyn Fn(&str) + Send + Sync>,
     pub on_audio: Box<dyn Fn(AudioReport) + Send + Sync>,
+    /// Registers or removes one player deck's audio pipe (`Some(path)` on open, `None` on close).
+    pub on_deck_pipe: Box<dyn Fn(&str, Option<&str>) + Send + Sync>,
+    /// Called during `open` when the helper supplies shared-memory pictures instead of a window.
+    pub on_pictures: Box<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>,
+    /// Called when the helper emits a `picture` event for a deck.
+    pub on_picture: Box<dyn Fn(&str) + Send + Sync>,
+    /// Called during `open` when the player supplies its operator compatibility report.
+    pub on_report: Box<dyn Fn(&str, &Value) + Send + Sync>,
     /// Called with a deck id when its show is gone (closed, or the helper stopped).
     pub on_session_end: Box<dyn Fn(&str) + Send + Sync>,
 }
@@ -57,10 +84,16 @@ pub struct EngineOptions {
 type Sink = Arc<dyn Fn(EngineEvent) + Send + Sync>;
 
 struct Inner {
+    kind: HelperKind,
+    texts: &'static HelperTexts,
     helper: Arc<HelperOwner<Sessions>>,
     exe: PathBuf,
     layout: Box<dyn Fn(Size) -> Layout + Send + Sync>,
     on_audio: Box<dyn Fn(AudioReport) + Send + Sync>,
+    on_deck_pipe: Box<dyn Fn(&str, Option<&str>) + Send + Sync>,
+    on_pictures: Box<dyn Fn(&str, &str) -> Result<(), String> + Send + Sync>,
+    on_picture: Box<dyn Fn(&str) + Send + Sync>,
+    on_report: Box<dyn Fn(&str, &Value) + Send + Sync>,
     on_session_end: Box<dyn Fn(&str) + Send + Sync>,
     sinks: Mutex<Vec<Sink>>,
     sound: Mutex<Option<SessionSound>>,
@@ -84,10 +117,16 @@ pub struct PowerPointEngine {
 
 impl PowerPointEngine {
     pub fn new(opts: EngineOptions) -> Arc<Self> {
+        let texts = match opts.kind {
+            HelperKind::PowerPoint => &TEXTS,
+            HelperKind::Player => &PLAYER_TEXTS,
+        };
         Arc::new(Self {
             inner: Arc::new(Inner {
+                kind: opts.kind,
+                texts,
                 helper: HelperOwner::new(
-                    &TEXTS,
+                    texts,
                     opts.exe.clone(),
                     opts.args,
                     opts.on_start_failure,
@@ -95,6 +134,10 @@ impl PowerPointEngine {
                 exe: opts.exe,
                 layout: opts.layout,
                 on_audio: opts.on_audio,
+                on_deck_pipe: opts.on_deck_pipe,
+                on_pictures: opts.on_pictures,
+                on_picture: opts.on_picture,
+                on_report: opts.on_report,
                 on_session_end: opts.on_session_end,
                 sinks: Mutex::new(Vec::new()),
                 sound: Mutex::new(None),
@@ -173,7 +216,7 @@ impl Inner {
     }
 
     fn start(self: &Arc<Self>) -> Result<Arc<Live>, String> {
-        if !self.restored_at_start.swap(true, Ordering::SeqCst) {
+        if self.kind == HelperKind::PowerPoint && !self.restored_at_start.swap(true, Ordering::SeqCst) {
             run_restore_audio(self.exe.clone());
         }
         let (on_event, on_gone) = (Arc::downgrade(self), Arc::downgrade(self));
@@ -188,8 +231,10 @@ impl Inner {
                     me.end_sessions(live);
                     me.report_audio(AudioReport::none());
                     if crashed {
-                        // The helper could not put the sound settings back itself.
-                        run_restore_audio(me.exe.clone());
+                        if me.kind == HelperKind::PowerPoint {
+                            // The helper could not put the sound settings back itself.
+                            run_restore_audio(me.exe.clone());
+                        }
                         me.emit(EngineEvent::Exited);
                     }
                 }
@@ -247,6 +292,12 @@ impl Inner {
             Some("mirrorFailed") => {
                 if let Some(deck_id) = deck {
                     self.emit(EngineEvent::MirrorFailed(deck_id));
+                }
+            }
+            Some("picture") => {
+                if let Some(deck_id) = deck {
+                    crate::press_trace::mark("pic_event", &deck_id);
+                    (self.on_picture)(&deck_id);
                 }
             }
             Some("error") => {
@@ -326,46 +377,82 @@ impl SlideShowEngine for PowerPointEngine {
             .ok()
             .and_then(|p| *p)
             .unwrap_or(layout.mirror);
-        let res = live.request(
-            "open",
-            json!({
-                "deckId": deck_id,
-                "file": file,
-                "width": canvas.width,
-                "height": canvas.height,
-                "dpi": layout.dpi,
-                "x": x,
-                "y": y,
-                "behind": true,
-                "mirrorX": mx,
-                "mirrorY": my
-            }),
-            OPEN_TIMEOUT,
-        )?;
-        let window_id = num(&res, "windowId")
-            .ok_or_else(|| "The slide show helper did not return a window.".to_string())?;
+        let mut body = json!({
+            "deckId": deck_id,
+            "file": file,
+            "width": canvas.width,
+            "height": canvas.height,
+            "dpi": layout.dpi,
+            "x": x,
+            "y": y,
+            "behind": true,
+            "mirrorX": mx,
+            "mirrorY": my
+        });
+        if inner.kind == HelperKind::Player
+            && let Some(obj) = body.as_object_mut()
+        {
+            obj.insert("hold".into(), json!(true));
+        }
+        let res = live.request("open", body, OPEN_TIMEOUT)?;
+        let window_id = num(&res, "windowId");
+        let pictures = res
+            .get("pictures")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty());
+        if window_id.is_none() && pictures.is_none() {
+            let msg = match inner.kind {
+                HelperKind::PowerPoint => "The slide show helper did not return a window.",
+                HelperKind::Player => "The slide player did not return pictures.",
+            };
+            return Err(msg.to_string());
+        }
+        if let Some(path) = pictures
+            && let Err(e) = (inner.on_pictures)(deck_id, path)
+        {
+            let _ = live.request("close", json!({ "deckId": deck_id }), MOVE_TIMEOUT);
+            return Err(e);
+        }
+        if inner.kind == HelperKind::Player
+            && let Some(report) = res.get("report")
+        {
+            (inner.on_report)(deck_id, report);
+        }
         inner.helper.clear_error();
         let mode = match res.get("audio").and_then(Value::as_str) {
             Some(m @ ("pipe" | "fallback" | "device")) => m.to_string(),
             _ => "none".to_string(),
         };
-        inner.report_audio(AudioReport {
-            note: (mode == "device").then(|| DEFAULT_DEVICE_SOUND.to_string()),
-            pipe: res
-                .get("audioPipe")
-                .and_then(Value::as_str)
-                .map(ToString::to_string),
-            mode,
-        });
+        let pipe = res
+            .get("audioPipe")
+            .and_then(Value::as_str)
+            .map(ToString::to_string);
+        if inner.kind == HelperKind::Player {
+            (inner.on_deck_pipe)(deck_id, pipe.as_deref());
+            inner.report_audio(AudioReport {
+                note: None,
+                pipe: None,
+                mode,
+            });
+        } else {
+            inner.report_audio(AudioReport {
+                note: (mode == "device").then(|| DEFAULT_DEVICE_SOUND.to_string()),
+                pipe,
+                mode,
+            });
+        }
         // The remembered level goes to the new session (it did not exist before).
         let sound = inner.sound.lock().ok().and_then(|s| *s);
         if sound.is_some() {
             let _ = self.set_sound(sound);
         }
+        let capture = window_id.is_some().then(|| num(&res, "captureId"));
         let session = Arc::new(PptSession {
             deck_id: deck_id.to_string(),
             window_id,
-            capture: Mutex::new(Some(num(&res, "captureId"))),
+            capture: Mutex::new(capture),
+            started: AtomicBool::new(inner.kind != HelperKind::Player),
+            texts: inner.texts,
             live: Arc::downgrade(&live),
             inner: Arc::downgrade(inner),
         });
@@ -437,7 +524,7 @@ impl SlideShowEngine for PowerPointEngine {
             return Ok(());
         };
         inner.end_sessions(&live);
-        if !live.stop() {
+        if !live.stop() && inner.kind == HelperKind::PowerPoint {
             // The helper did not end: only it was killed, so the sound settings are put back here.
             run_restore_audio(inner.exe.clone());
         }
@@ -447,21 +534,32 @@ impl SlideShowEngine for PowerPointEngine {
 
 struct PptSession {
     deck_id: String,
-    window_id: String,
+    window_id: Option<String>,
     /// `Some(None)`: the mirror failed or closed (never fall back to the show window).
     capture: Mutex<Option<Option<String>>>,
+    /// Player sessions open on hold and send `start` at most once when taken on air.
+    started: AtomicBool,
+    texts: &'static HelperTexts,
     live: Weak<Live>,
     inner: Weak<Inner>,
 }
 
 impl PptSession {
     fn call(&self, cmd: &str, extra: Value) -> Result<(), String> {
-        let live = self.live.upgrade().ok_or(HELPER_STOPPED)?;
+        let live = self.live.upgrade().ok_or(self.texts.stopped)?;
         let mut body = json!({ "deckId": self.deck_id });
         if let (Some(b), Value::Object(e)) = (body.as_object_mut(), extra) {
             b.extend(e);
         }
-        live.request(cmd, body, MOVE_TIMEOUT).map(|_| ())
+        let traced = matches!(cmd, "next" | "prev");
+        if traced {
+            crate::press_trace::mark("cmd_send", cmd);
+        }
+        let res = live.request(cmd, body, MOVE_TIMEOUT).map(|_| ());
+        if traced {
+            crate::press_trace::mark("cmd_reply", cmd);
+        }
+        res
     }
 }
 
@@ -470,24 +568,41 @@ impl EngineSession for PptSession {
         &self.deck_id
     }
 
-    fn window_id(&self) -> &str {
-        &self.window_id
+    fn window_id(&self) -> Option<&str> {
+        self.window_id.as_deref()
     }
 
     fn capture_id(&self) -> Option<Option<String>> {
         self.capture.lock().ok().and_then(|c| c.clone())
     }
 
+    fn start(&self) -> Result<(), String> {
+        if self.started.swap(true, Ordering::SeqCst) {
+            return Ok(());
+        }
+        if let Err(e) = self.call("start", json!({})) {
+            self.started.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+        Ok(())
+    }
+
     fn next(&self) -> Result<(), String> {
-        self.call("next", json!({}))
+        self.call("next", json!({}))?;
+        self.started.store(true, Ordering::SeqCst);
+        Ok(())
     }
 
     fn prev(&self) -> Result<(), String> {
-        self.call("prev", json!({}))
+        self.call("prev", json!({}))?;
+        self.started.store(true, Ordering::SeqCst);
+        Ok(())
     }
 
     fn goto(&self, index: i64) -> Result<(), String> {
-        self.call("goto", json!({ "index": index }))
+        self.call("goto", json!({ "index": index }))?;
+        self.started.store(true, Ordering::SeqCst);
+        Ok(())
     }
 
     fn close(&self) -> Result<(), String> {
@@ -554,6 +669,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let (atx, audio) = channel();
         let atx = Mutex::new(atx);
         let engine = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::PowerPoint,
             exe: PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
             args: vec![
                 "-NoProfile".into(),
@@ -570,6 +686,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             on_audio: Box::new(move |a| {
                 let _ = atx.lock().unwrap().send(a);
             }),
+            on_deck_pipe: Box::new(|_, _| {}),
+            on_pictures: Box::new(|_, _| Ok(())),
+            on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         let (etx, events) = channel();
@@ -609,7 +729,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }))
             .unwrap();
         let s = r.engine.open("d1", r"C:\x\a.pptx", HD).unwrap();
-        assert_eq!(s.window_id(), "4242");
+        assert_eq!(s.window_id(), Some("4242"));
         assert_eq!(s.capture_id(), Some(Some("4343".to_string())));
         let audio = r.audio.try_iter().last().unwrap();
         assert_eq!(
@@ -738,6 +858,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let failed = Arc::new(Mutex::new(None));
         let f2 = Arc::clone(&failed);
         let engine = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::PowerPoint,
             exe: PathBuf::from(r"C:\no\such\ppt-bridge.exe"),
             args: Vec::new(),
             layout: Box::new(|_| Layout {
@@ -747,11 +868,161 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }),
             on_start_failure: Box::new(move |m| *f2.lock().unwrap() = Some(m.to_string())),
             on_audio: Box::new(|_| {}),
+            on_deck_pipe: Box::new(|_, _| {}),
+            on_pictures: Box::new(|_, _| Ok(())),
+            on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
             on_session_end: Box::new(|_| {}),
         });
         let err = engine.open("d1", "f", HD).err().unwrap();
         assert_eq!(err, HELPER_START_FAILED);
         assert_eq!(failed.lock().unwrap().as_deref(), Some(HELPER_START_FAILED));
         assert_eq!(engine.helper_error().as_deref(), Some(HELPER_START_FAILED));
+    }
+
+    #[test]
+    fn player_helper_uses_its_own_texts_opens_held_and_sends_start_once() {
+        // Missing player binary uses PLAYER_START_FAILED (never mentions PowerPoint).
+        let missing = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::Player,
+            exe: PathBuf::from(r"C:\no\such\ppt-player-host.exe"),
+            args: Vec::new(),
+            layout: Box::new(|_| Layout {
+                dpi: 96.0,
+                show: (0, 0),
+                mirror: (0, 0),
+            }),
+            on_start_failure: Box::new(|_| {}),
+            on_audio: Box::new(|_| {}),
+            on_deck_pipe: Box::new(|_, _| {}),
+            on_pictures: Box::new(|_, _| Ok(())),
+            on_picture: Box::new(|_| {}),
+            on_report: Box::new(|_, _| {}),
+            on_session_end: Box::new(|_| {}),
+        });
+        let err = missing.open("d1", "f", HD).err().unwrap();
+        assert_eq!(err, PLAYER_START_FAILED);
+        assert!(!err.contains("PowerPoint"));
+
+        const FAKE_PLAYER: &str = r#"
+$log = Join-Path $PSScriptRoot 'log.txt'
+function Send($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress)); [Console]::Out.Flush() }
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $r = $line | ConvertFrom-Json
+  Add-Content -Path $log -Value $line
+  switch ($r.cmd) {
+    'open' {
+      if ($r.deckId -eq 'nopics') {
+        Send @{ id = $r.id; ok = $true; slides = 1; audio = 'pipe' }
+      } else {
+        Send @{ id = $r.id; ok = $true; slides = 2; pictures = 'C:\fake.shm'; audio = 'pipe'; audioPipe = "\\.\pipe\p-$($r.deckId)"; report = @(@{ slide = 2; text = 'First notice.' }, @{ slide = 4; text = 'Second notice.' }) }
+        Send @{ event = 'picture'; deckId = $r.deckId; number = 1 }
+      }
+    }
+    default { Send @{ id = $r.id; ok = $true } }
+  }
+}
+"#;
+        let dir = std::env::temp_dir().join(format!(
+            "bridgecast-player-engine-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("fake-player.ps1");
+        std::fs::write(&script, FAKE_PLAYER).unwrap();
+        let log = dir.join("log.txt");
+        let _ = std::fs::remove_file(&log);
+        std::fs::write(&log, "").unwrap();
+
+        let pipes = Arc::new(Mutex::new(Vec::<(String, Option<String>)>::new()));
+        let pics = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+        let woken = Arc::new(Mutex::new(Vec::<String>::new()));
+        let reports = Arc::new(Mutex::new(Vec::<(String, Value)>::new()));
+        let (p2, i2, w2, r2) = (
+            Arc::clone(&pipes),
+            Arc::clone(&pics),
+            Arc::clone(&woken),
+            Arc::clone(&reports),
+        );
+        let engine = PowerPointEngine::new(EngineOptions {
+            kind: HelperKind::Player,
+            exe: PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
+            args: vec![
+                "-NoProfile".into(),
+                "-NonInteractive".into(),
+                "-File".into(),
+                script.to_string_lossy().into_owned(),
+            ],
+            layout: Box::new(|_| Layout {
+                dpi: 96.0,
+                show: (0, 0),
+                mirror: (0, 0),
+            }),
+            on_start_failure: Box::new(|_| {}),
+            on_audio: Box::new(|_| {}),
+            on_deck_pipe: Box::new(move |d, p| {
+                p2.lock().unwrap().push((d.to_string(), p.map(ToString::to_string)));
+            }),
+            on_pictures: Box::new(move |d, p| {
+                i2.lock().unwrap().push((d.to_string(), p.to_string()));
+                Ok(())
+            }),
+            on_picture: Box::new(move |d| {
+                w2.lock().unwrap().push(d.to_string());
+            }),
+            on_report: Box::new(move |d, rep| {
+                r2.lock().unwrap().push((d.to_string(), rep.clone()));
+            }),
+            on_session_end: Box::new(|_| {}),
+        });
+
+        // Reply without `pictures` uses the player-specific error (does not mention a window).
+        let no_pics = engine.open("nopics", "f", HD).err().unwrap();
+        assert_eq!(no_pics, "The slide player did not return pictures.");
+
+        let s = engine.open("d1", "f", HD).unwrap();
+        assert_eq!(s.window_id(), None);
+        assert_eq!(s.capture_id(), None);
+        s.start().unwrap();
+        s.start().unwrap(); // second start must not send a second command
+        for _ in 0..40 {
+            if !woken.lock().unwrap().is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert_eq!(woken.lock().unwrap().as_slice(), &["d1".to_string()]);
+        s.close().unwrap();
+        engine.shutdown().unwrap();
+
+        let cmds = sent(&log);
+        let open_d1 = cmds
+            .iter()
+            .find(|c| c["cmd"] == "open" && c["deckId"] == "d1")
+            .unwrap();
+        assert_eq!(open_d1["hold"], json!(true));
+        let start_count = cmds
+            .iter()
+            .filter(|c| c["cmd"] == "start" && c["deckId"] == "d1")
+            .count();
+        assert_eq!(start_count, 1, "start must be sent once");
+        assert_eq!(
+            pipes.lock().unwrap().as_slice(),
+            &[("d1".to_string(), Some(r"\\.\pipe\p-d1".to_string()))]
+        );
+        assert_eq!(
+            pics.lock().unwrap().as_slice(),
+            &[("d1".to_string(), r"C:\fake.shm".to_string())]
+        );
+        assert_eq!(
+            reports.lock().unwrap().as_slice(),
+            &[(
+                "d1".to_string(),
+                json!([
+                    { "slide": 2, "text": "First notice." },
+                    { "slide": 4, "text": "Second notice." }
+                ])
+            )]
+        );
     }
 }

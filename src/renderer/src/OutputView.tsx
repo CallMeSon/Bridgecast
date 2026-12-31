@@ -12,13 +12,13 @@ import tapModuleUrl from './omt-tap.worklet.ts?worker&url'
 import pcmModuleUrl from './pcm-source.worklet.ts?worker&url'
 import limiterModuleUrl from './limiter.worklet.ts?worker&url'
 import { AUDIO_SETUP_MS, outputGateOpen, pickSink, sinkIsDefault, useAudioOutputs } from './audio'
-import { boostOnly, pptOwnsSound } from '../../shared/audio-levels'
+import { boostOnly, pptOwnsSound, pptSoundsItself } from '../../shared/audio-levels'
 import { webPagePlaysItself } from '../../shared/program'
 import { SlideLayers, type ShownMedia, type StreamOptions } from './components/SlideLayers'
 import type { LayerSpec } from './components/layers'
 import { WebPrecapture } from './components/WebPrecapture'
 import { useWebOutputs, useWebPages } from './web-pages'
-import { useDeckVersions } from './slideshow'
+import { useDeckVersions, useEngine } from './slideshow'
 import { useWarmSlides } from './warm'
 import { useReportOnScreen } from './on-screen'
 import { zoomTransform } from '../../shared/zoom'
@@ -224,11 +224,14 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
   // list before the first video. A missing device, or a list that is late,
   // plays on the default one; a late list re-routes through SlideLayers.
   const sink = pickSink(audio?.deviceId ?? null, outputs ?? []).sinkId
-  // PowerPoint's own session applies level/mute (Windows) or owns it (macOS): keep gain 1 here so it is not applied twice.
+  // PowerPoint's own session (or the player) applies level/mute, or owns it (macOS): keep gain 1 here so it is not applied twice.
+  const engine = useEngine()
   const ppt = pptOwnsSound(program?.shown?.playback, navigator.platform)
   // PowerPoint and a WebView2 page already sound on the default device: no second copy there.
   // The OMT tap stays.
-  const playsItself = ppt || (!!program && webPagePlaysItself(program))
+  const playsItself =
+    pptSoundsItself(program?.shown?.playback, navigator.platform, engine) ||
+    (!!program && webPagePlaysItself(program))
   const local = plan.local && !(playsItself && sinkIsDefault(sink, outputs ?? []))
   useEffect(() => {
     out
@@ -251,13 +254,6 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
 
   // LibreOffice (Linux): its sound arrives from a private sink, captured while a native deck is
   // on air and not covered by Black or the KV image.
-  const [engine, setEngine] = useState<string>('powerpoint')
-  useEffect(() => {
-    window.api
-      .slideshowStatus()
-      .then((s) => setEngine(s.engine))
-      .catch(() => undefined)
-  }, [])
   useLibreOfficeSound(
     out,
     engine === 'libreoffice' &&
@@ -343,7 +339,7 @@ export function OutputView({ role = 'hdmi' }: { role?: 'hdmi' | 'omt' }): React.
       ref={root}
       className="output"
       aria-hidden="true"
-      data-local={String(plan.local)}
+      data-local={String(local)}
       data-tap={String(plan.tap)}
     >
       {program && stage && soundReady && (

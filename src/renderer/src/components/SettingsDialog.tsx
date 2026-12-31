@@ -5,10 +5,11 @@ import digiohLogoWhite from '../assets/digioh/digioh-logo-white.svg'
 import { AppearanceSection } from './AppearanceSection'
 import { SoundSection } from './SoundSection'
 import { ImportFormat } from './ImportFormat'
+import { PptPlayerChoice } from './PptPlayerChoice'
 import { WebChromeSection } from './WebChromeSection'
 import { ClickerSection } from './ClickerSection'
 import { ReleaseNotes } from './ReleaseNotes'
-import type { AudioSettings, PptImportFormat } from '../../../shared/settings'
+import type { AudioSettings, PptImportFormat, PptPlayer } from '../../../shared/settings'
 import { isUpdateSupported, type ReleaseNotesLine, type UpdateStatus } from '../../../shared/update'
 import type { AccentId, PanelStyle, Theme, ThemePref } from '../appearance'
 import { XClose } from './icons'
@@ -34,6 +35,8 @@ interface Props {
   onReplayTour(): void
   /** Only given on Linux (LibreOffice engine). */
   importFormat?: { value: PptImportFormat; onChange(v: PptImportFormat): void }
+  /** Only given by the Tauri app (Electron has no player). `running` is what runs since start. */
+  pptPlayer?: { value: PptPlayer; running: PptPlayer; onChange(v: PptPlayer): void }
   /** Live update state, owned by App and passed down. */
   update: UpdateStatus
   /** Plain release-note lines of the announced version. */
@@ -193,6 +196,21 @@ export function SettingsDialog(p: Props): React.JSX.Element {
           </div>
           <div className="flex min-w-0 flex-col gap-5">
             <SoundSection audio={p.audio} />
+            {p.pptPlayer && (
+              <>
+                <hr className="m-0 border-0 border-t border-secondary" />
+                <section
+                  className="flex flex-col gap-4"
+                  aria-labelledby="set-ppt"
+                  data-testid="settings-ppt"
+                >
+                  <h3 id="set-ppt" className="m-0 text-md font-semibold text-primary">
+                    PowerPoint files
+                  </h3>
+                  <PptPlayerChoice {...p.pptPlayer} />
+                </section>
+              </>
+            )}
             {p.importFormat && (
               <>
                 <hr className="m-0 border-0 border-t border-secondary" />

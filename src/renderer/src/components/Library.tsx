@@ -29,7 +29,7 @@ import {
   type Playback,
   type SectionMeta
 } from '../../../shared/types'
-import { canNative, playbackOf, type EngineState } from '../../../shared/playback'
+import { canNative, playbackOf, type EngineName, type EngineState } from '../../../shared/playback'
 import type { ShownSlide } from '../../../shared/program'
 import { webDomain, type WebStatus } from '../../../shared/web'
 import { thumbUrl, type ImportProgress } from '../../../shared/ipc'
@@ -123,7 +123,7 @@ interface Props {
   onDismissWarning(deckId: string): void
   onFiles(files: File[], folders?: File[]): void
   /** The program of this computer (PowerPoint on Windows, LibreOffice on Linux). */
-  engineName?: 'PowerPoint' | 'LibreOffice'
+  engineName?: EngineName
   /** Indices are into the ordered list of decks and sections (`orderItems`). */
   onMoveItem(from: number, to: number): void
   onRemoveDeck(deckId: string): void
@@ -361,7 +361,10 @@ function DeckMenu({
         {powerPoint && (
           <>
             <MenuSeparator />
-            <MenuItem icon={Edit02} label={`Edit in ${appName}`} onAction={onEdit} />
+            {/* The player plays files but cannot edit them. */}
+            {appName !== 'Bridgecast player' && (
+              <MenuItem icon={Edit02} label={`Edit in ${appName}`} onAction={onEdit} />
+            )}
             {editing && <MenuItem icon={Check} label="Done editing" onAction={onEditDone} />}
             <MenuItem
               icon={RefreshCw01}

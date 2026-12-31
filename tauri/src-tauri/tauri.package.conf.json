@@ -18,7 +18,9 @@
       "../../native/web-bridge/bin/Release/net48/WebView2Loader.dll": "web-bridge/WebView2Loader.dll",
       "../../native/web-bridge/bin/Release/net48/runtimes/": "web-bridge/runtimes/",
       "../../native/key-bridge/bin/Release/net48/key-bridge.exe": "key-bridge/key-bridge.exe",
-      "../../native/key-bridge/bin/Release/net48/key-bridge.exe.config": "key-bridge/key-bridge.exe.config"
+      "../../native/key-bridge/bin/Release/net48/key-bridge.exe.config": "key-bridge/key-bridge.exe.config",
+      "../../native/ppt-player/target/release/ppt-player-host.exe": "ppt-player/ppt-player-host.exe",
+      "../../native/ppt-player/target/release/LICENSES.txt": "ppt-player/LICENSES.txt"
     }
   }
 }

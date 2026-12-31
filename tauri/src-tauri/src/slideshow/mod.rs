@@ -13,6 +13,7 @@ pub mod fake;
 pub mod frames;
 pub mod manager;
 pub mod output;
+pub mod player_frames;
 pub mod powerpoint;
 #[cfg(windows)]
 pub mod shared_memory;
@@ -53,14 +54,19 @@ pub enum EngineEvent {
     MirrorFailed(String),
 }
 
-/// One open slideshow of one deck, in its own window.
+/// One open slideshow of one deck, in its own window or headless (`window_id() == None`).
 pub trait EngineSession: Send + Sync {
     fn deck_id(&self) -> &str;
-    fn window_id(&self) -> &str;
+    /// Window handle for window-based engines (PowerPoint); `None` for the headless player.
+    fn window_id(&self) -> Option<&str>;
     /// Windows: the mirror window to capture. `None` = no separate mirror, `Some(None)` = the
     /// mirror failed (never fall back to the show window), `Some(Some(id))` = capture this.
     fn capture_id(&self) -> Option<Option<String>> {
         None
+    }
+    /// Starts a session opened on hold once its deck goes on air. Default is a no-op.
+    fn start(&self) -> Result<(), String> {
+        Ok(())
     }
     fn next(&self) -> Result<(), String>;
     fn prev(&self) -> Result<(), String>;

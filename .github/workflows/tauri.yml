@@ -164,3 +164,46 @@ jobs:
         env:
           PPT_QUIET_E2E: '0'
         run: node e2e/web-sound.mjs --backend=tauri
+
+  # A native PowerPoint deck played by our own ppt-player-host helper (BRIDGECAST_PPT_PLAYER=1).
+  ppt-player:
+    needs: build
+    name: real ppt player
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native/ppt-player -> target
+      - uses: actions/download-artifact@v4
+        with:
+          name: tauri-e2e
+          path: target-e2e/debug
+      - run: npm ci
+      - name: Fetch stand-in fonts
+        shell: bash
+        run: |
+          "$(command -v python3 || command -v python)" native/ppt-player/tools/fetch-fonts.py "$RUNNER_TEMP/stand-ins"
+          echo "CRAFT_FONTS_DIR=$RUNNER_TEMP/stand-ins" >> "$GITHUB_ENV"
+      - name: Build ppt-player-host
+        shell: bash
+        run: env -u CARGO_TARGET_DIR cargo build --locked --release --bin ppt-player-host --manifest-path native/ppt-player/Cargo.toml
+      - name: E2E ppt-player
+        timeout-minutes: 10
+        env:
+          PPT_PLAYER_SCREENSHOTS_DIR: e2e-artifacts/tauri-player
+        run: node e2e/tauri-player.mjs --backend=tauri
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tauri-player-output
+          retention-days: 7
+          path: e2e-artifacts/tauri-player/*.png

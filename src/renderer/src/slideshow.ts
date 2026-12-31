@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { bumpVersion } from './model'
 import type { DeckEditErrorEvent } from '../../shared/ipc'
-import type { SlideshowStatus } from '../../shared/playback'
+import type { EngineKind, SlideshowStatus } from '../../shared/playback'
 
 const NONE: SlideshowStatus = { decks: {}, resumable: [], helperError: null, engine: 'powerpoint' }
 
@@ -59,6 +59,18 @@ export function useSlideshow(onApplied: (deckId: string) => void): {
 
   const clearEditError = useCallback(() => setEditError(null), [])
   return { status, pending, editError, clearEditError, versions }
+}
+
+/** The program that plays PowerPoint decks here. Fixed while the app runs, so asked once. */
+export function useEngine(): EngineKind {
+  const [engine, setEngine] = useState<EngineKind>('powerpoint')
+  useEffect(() => {
+    window.api
+      .slideshowStatus()
+      .then((s) => setEngine(s.engine))
+      .catch((e: unknown) => console.warn('[slideshow] engine failed to load:', e))
+  }, [])
+  return engine
 }
 
 /** Output windows: per deck, bumped when its files were replaced under the same names. */

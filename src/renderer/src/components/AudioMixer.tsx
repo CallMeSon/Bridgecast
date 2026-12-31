@@ -4,13 +4,14 @@ import {
   PPT_MONITOR_OFF,
   deckVolumeMax,
   pptLevelControl,
-  pptOwnsSound,
+  pptSoundsItself,
   pptSoundLocked,
   pptSoundNote,
   MASTER_VOLUME_MAX,
   type AudioRouteMode,
   type DeckAudio
 } from '../../../shared/audio-levels'
+import { useEngine } from '../slideshow'
 import type { AudioSettings } from '../../../shared/settings'
 import type { DeckMeta } from '../../../shared/types'
 import { buildStrips, resetVolume, type StripModel } from '../mixer-model'
@@ -82,8 +83,11 @@ export function AudioMixer({
   const masterLocked = pptSound && !pptLevelControl(navigator.platform)
   const hasLockedPpt =
     masterLocked || decks.some((d) => pptSoundLocked(d.playback, navigator.platform))
+  // The hint names PowerPoint's own volume, which the player does not touch.
+  const engine = useEngine()
   const hasControlledPpt =
-    !hasLockedPpt && (pptSound || decks.some((d) => pptOwnsSound(d.playback, navigator.platform)))
+    !hasLockedPpt &&
+    (pptSound || decks.some((d) => pptSoundsItself(d.playback, navigator.platform, engine)))
 
   return (
     <section className="mixer" aria-label="Audio mixer" data-no-shortcuts data-testid="audio-mixer">

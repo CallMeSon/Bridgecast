@@ -68,6 +68,10 @@ fn export_of_current_slides(
 }
 
 impl EditorDeps for RealDeps {
+    fn edit_blocked(&self) -> Option<&'static str> {
+        (self.lock().engine_name == "player").then_some(super::editor::EDIT_NEEDS_POWERPOINT)
+    }
+
     fn can_edit(&self, deck_id: &str) -> bool {
         self.lock()
             .lib

@@ -45,6 +45,11 @@ export interface DeckMeta {
    * list); absent on decks imported before this was recorded.
    */
   eventId?: string
+  /**
+   * What the Bridgecast player shows differently from PowerPoint; `slide` 0 is the whole deck.
+   * Missing: never checked. Empty: checked, nothing differs.
+   */
+  playerReport?: { slide: number; text: string }[]
   /** The page of a web deck (source 'web'). */
   web?: {
     url: string

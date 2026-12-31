@@ -1,6 +1,7 @@
 import { PopStatus } from './ui-v2/patterns/pop-status'
 import { SelectField } from './ui-v2/patterns/select-field'
 import { defaultDeviceLabel, pickSink, useAudioOutputs } from '../audio'
+import { useEngine } from '../slideshow'
 
 interface Props {
   id: string
@@ -33,13 +34,19 @@ export function AudioDevicePicker({
   disabled,
   label = 'Audio device',
   defaultLabel = defaultDeviceLabel(navigator.platform),
-  hint = "Sound of video slides plays on the HDMI output only. PowerPoint decks also play on this PC's default device, from PowerPoint itself.",
+  hint,
   missingText = `The saved audio device is not connected. Sound plays on the ${
     navigator.platform.startsWith('Win') ? 'Windows' : 'system'
   } default device.`,
   onChange
 }: Props): React.JSX.Element {
   const outputs = useAudioOutputs()
+  const engine = useEngine()
+  const shownHint =
+    hint ??
+    (engine === 'player'
+      ? 'Sound of video slides and PowerPoint decks plays on the HDMI output only.'
+      : "Sound of video slides plays on the HDMI output only. PowerPoint decks also play on this PC's default device, from PowerPoint itself.")
   // Until the list arrives the saved device is assumed present (no false warning).
   const missing = outputs !== null && pickSink(deviceId, outputs).missing
   return (
@@ -68,7 +75,7 @@ export function AudioDevicePicker({
           {missingText}
         </PopStatus>
       )}
-      <span className="hint">{hint}</span>
+      <span className="hint">{shownHint}</span>
     </div>
   )
 }

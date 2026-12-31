@@ -8,6 +8,7 @@ const DECK: &str = "deck-1";
 struct S {
     live: bool,
     go_live_on_suspend: bool,
+    edit_blocked: Option<&'static str>,
     not_powerpoint: bool,
     changed: bool,
     export_fail: bool,
@@ -76,6 +77,9 @@ impl Fake {
 }
 
 impl EditorDeps for Fake {
+    fn edit_blocked(&self) -> Option<&'static str> {
+        self.st().edit_blocked
+    }
     fn can_edit(&self, _: &str) -> bool {
         !self.st().not_powerpoint
     }
@@ -610,5 +614,17 @@ fn a_failing_export_during_revert_keeps_the_edited_version_and_the_session() {
     );
     assert!(f.st().replaced.is_empty());
     assert_eq!(f.st().stopped, 0, "the edit session goes on");
+    ed.dispose();
+}
+
+#[test]
+fn edit_returns_at_once_when_blocked_without_copying_or_watching() {
+    let (f, ed) = setup();
+    f.st().edit_blocked = Some(EDIT_NEEDS_POWERPOINT);
+    assert_eq!(ed.edit(DECK).unwrap_err(), EDIT_NEEDS_POWERPOINT);
+    assert_eq!(f.st().begun, 0);
+    assert!(f.st().watchers.is_empty());
+    assert!(f.st().opened.is_empty());
+    assert!(!f.edit_file().exists());
     ed.dispose();
 }
