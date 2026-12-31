@@ -1206,9 +1206,9 @@ function App({
 
   // Web decks. Main checks the address again; its refusal goes back to the dialog.
   const setWebUrl = useCallback(
-    async (deckId: string, url: string) => {
+    async (deckId: string, url: string, profile?: string) => {
       const target = eventRef.current
-      await api.setWebUrl(deckId, url)
+      await api.setWebUrl(deckId, url, profile)
       await reloadDecks(target)
     },
     [api, reloadDecks]
@@ -1230,10 +1230,10 @@ function App({
   // A new page opens in Prepare (log in, close pop-ups) before anyone takes it to air. The id comes
   // from main's answer; if there is none, no window opens.
   const addWeb = useCallback(
-    async (url: string, name: string | undefined) => {
+    async (url: string, name: string | undefined, profile?: string) => {
       const target = eventRef.current
       if (!target) throw new Error('Choose an event first, then add the web page.')
-      const added = await api.addWebDeck(target, url, name)
+      const added = await api.addWebDeck(target, url, name, profile)
       if (added?.id) prepareWeb(added.id)
       await reloadDecks(target)
     },
@@ -1696,6 +1696,7 @@ function App({
       holdDeckId: holdDeckId(steady),
       onAddWeb: addWeb,
       onSetWebUrl: setWebUrl,
+      webAccounts: webAccountsSupported ? { accounts: webAccounts, active: webAccount } : undefined,
       onReloadWeb: reloadWeb,
       onPrepareWeb: prepareWeb,
       engine: slideshow.status.decks,
