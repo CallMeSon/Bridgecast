@@ -178,6 +178,9 @@ struct Core {
     published: Mutex<Published>,
     tx: Sender<Msg>,
     drive_tx: Sender<DriveJob>,
+    /// Reusable worker for `move_call` so each Next/Prev does not spawn a new OS thread;
+    /// cleared on hang timeout so a stuck engine call is abandoned just like `call`.
+    move_worker: Mutex<Option<Sender<Box<dyn FnOnce() + Send>>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -320,13 +323,52 @@ impl Core {
             .unwrap_or_else(|_| Err("engine call timed out".into()))
     }
 
+    /// Runs an engine move on a reusable worker thread so Next/Prev avoids per-press OS thread
+    /// creation, while still bounding hung calls by `self.timing.hang` and abandoning a stuck one.
+    fn run_move<T: Send + 'static>(
+        &self,
+        f: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let (tx, rx) = mpsc::channel();
+        let task: Box<dyn FnOnce() + Send> = Box::new(move || {
+            let _ = tx.send(f());
+        });
+        {
+            let mut worker = lock(&self.move_worker);
+            let task = match worker.as_ref() {
+                Some(w) => match w.send(task) {
+                    Ok(()) => None,
+                    Err(mpsc::SendError(t)) => Some(t),
+                },
+                None => Some(task),
+            };
+            if let Some(task) = task {
+                let (wtx, wrx) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
+                let _ = wtx.send(task);
+                std::thread::spawn(move || {
+                    for job in wrx {
+                        job();
+                    }
+                });
+                *worker = Some(wtx);
+            }
+        }
+        match rx.recv_timeout(self.timing.hang) {
+            Ok(res) => res,
+            Err(_) => {
+                *lock(&self.move_worker) = None;
+                Err("engine call timed out".into())
+            }
+        }
+    }
+
     /// An engine move from the drive thread. Its reports are sent before its reply but queue for
     /// the manager thread, so they are waited for: the position read next is the current one.
     fn move_call(
         &self,
         f: impl FnOnce() -> Result<(), String> + Send + 'static,
     ) -> Result<(), String> {
-        self.call(f)?;
+        self.run_move(f)?;
         let (tx, rx) = mpsc::channel();
         let _ = self.tx.send(Msg::Drain(tx));
         let _ = rx.recv_timeout(self.timing.hang);
@@ -355,7 +397,24 @@ impl Core {
         let snap = self.deps.snapshot();
         let live = live_native(&snap);
         let wanted = wanted_decks(&snap);
-        let screen = self.deps.screen_size();
+        // Only query the OS monitor list when opening a session or checking a non-live session's
+        // size; Next/Prev inside an already-open live deck never closes or resizes it.
+        let need_screen = self.read(|i| {
+            i.entries.iter().any(|(id, e)| {
+                live.as_deref() != Some(id.as_str())
+                    && !e.closing
+                    && wanted.contains(id)
+                    && !i.held.contains(id)
+            }) || (!i.down
+                && self.can_capture
+                && i.entries.len() < MAX_SESSIONS
+                && wanted.iter().any(|id| {
+                    !i.entries.contains_key(id)
+                        && !i.blocked.contains(id)
+                        && !i.held.contains(id)
+                }))
+        });
+        let screen = need_screen.then(|| self.deps.screen_size());
         let mut to_close: Vec<(String, u64, Arc<dyn EngineSession>)> = Vec::new();
         let mut to_open: Vec<(String, u64, Size)> = Vec::new();
         self.mutate(|i| {
@@ -364,9 +423,15 @@ impl Core {
             let ids: Vec<String> = i.entries.keys().cloned().collect();
             for id in ids {
                 let keep = wanted.contains(&id) && !i.held.contains(&id);
-                let size = show_size(&snap, &id, screen);
+                let stale = live.as_deref() != Some(id.as_str())
+                    && keep
+                    && screen.is_some_and(|sc| {
+                        let size = show_size(&snap, &id, sc);
+                        i.entries
+                            .get(&id)
+                            .is_some_and(|e| !same_size(e.canvas, size))
+                    });
                 let Some(e) = i.entries.get_mut(&id) else { continue };
-                let stale = live.as_deref() != Some(id.as_str()) && !same_size(e.canvas, size);
                 if !e.closing && (!keep || stale) {
                     e.closing = true;
                     // else: the open is still pending; it closes the session when it resolves
@@ -383,7 +448,8 @@ impl Core {
                     if i.entries.len() >= MAX_SESSIONS {
                         break; // wait for a close to finish
                     }
-                    let size = show_size(&snap, id, screen);
+                    let sc = screen.unwrap_or_else(|| self.deps.screen_size());
+                    let size = show_size(&snap, id, sc);
                     i.next_entry += 1;
                     let eid = i.next_entry;
                     i.entries.insert(
@@ -837,28 +903,33 @@ impl Core {
             // Positions our own moves have left.
             let mut passed: HashSet<String> = HashSet::new();
             let walk = (|| -> Result<bool, String> {
-                for _ in 0..MAX_WALK * 2 {
+                for step_i in 0..MAX_WALK * 2 {
                     let Some(here) = at else { break };
                     if epoch != self.epoch() {
                         return Ok(false);
                     }
-                    let snap = self.deps.snapshot();
-                    let Some((id, li, ls, pb)) = shown_of(&snap.program) else {
-                        return Ok(false);
-                    };
-                    if id != deck_id || pb != "native" {
-                        return Ok(false);
-                    }
-                    if !self.read(|i| {
-                        i.entries
-                            .get(deck_id)
-                            .is_some_and(|e| e.session.is_some() && !e.closing)
-                            && i.is_ready(self.can_capture, deck_id)
-                    }) {
-                        return Ok(false);
-                    }
-                    let Some(n) = Self::walkable(&walk_slides, here, (li, ls))? else {
-                        return Ok(true); // the target left the operator's path: a jump
+                    let n = if step_i == 0 {
+                        first
+                    } else {
+                        let snap = self.deps.snapshot();
+                        let Some((id, li, ls, pb)) = shown_of(&snap.program) else {
+                            return Ok(false);
+                        };
+                        if id != deck_id || pb != "native" {
+                            return Ok(false);
+                        }
+                        if !self.read(|i| {
+                            i.entries
+                                .get(deck_id)
+                                .is_some_and(|e| e.session.is_some() && !e.closing)
+                                && i.is_ready(self.can_capture, deck_id)
+                        }) {
+                            return Ok(false);
+                        }
+                        let Some(n) = Self::walkable(&walk_slides, here, (li, ls))? else {
+                            return Ok(true); // the target left the operator's path: a jump
+                        };
+                        n
                     };
                     if n == 0 {
                         return Ok(false);
@@ -982,6 +1053,7 @@ impl SlideShowHandle {
             published: Mutex::new(Published::default()),
             tx: tx.clone(),
             drive_tx,
+            move_worker: Mutex::new(None),
         });
         let sink_tx = Mutex::new(tx);
         engine.subscribe(Box::new(move |ev| {
@@ -1217,6 +1289,7 @@ pub(super) mod tests {
         dispatched: Mutex<Vec<String>>,
         /// Every label Program showed, without repeats.
         pub(in crate::slideshow) seen: Mutex<Vec<String>>,
+        screen_calls: std::sync::atomic::AtomicUsize,
     }
 
     impl TestApp {
@@ -1227,6 +1300,7 @@ pub(super) mod tests {
                 handle: OnceLock::new(),
                 dispatched: Mutex::new(Vec::new()),
                 seen: Mutex::new(Vec::new()),
+                screen_calls: std::sync::atomic::AtomicUsize::new(0),
             }
         }
         pub(in crate::slideshow) fn go(&self, action: Value) {
@@ -1303,6 +1377,8 @@ pub(super) mod tests {
             format!("{deck_id}.pptx")
         }
         fn screen_size(&self) -> Size {
+            self.screen_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Size {
                 width: 1920,
                 height: 1080,
@@ -1784,6 +1860,41 @@ pub(super) mod tests {
             *starts.lock().unwrap(),
             vec!["a".to_string(), "b".to_string()],
             "start must be sent once per session"
+        );
+    }
+
+    #[test]
+    fn next_and_prev_on_live_deck_do_not_query_screen_size() {
+        let r = rig_with(vec![deck("solo", "native", &[0, 0, 0])]);
+        r.app.go(json!({ "type": "selectDeck", "deckId": "solo" }));
+        wait("solo ready", || r.handle.ready("solo"));
+        wait("solo native", || r.app.shown()["playback"] == "native");
+        std::thread::sleep(Duration::from_millis(60));
+        let before = r
+            .app
+            .screen_calls
+            .load(std::sync::atomic::Ordering::SeqCst);
+        assert!(before >= 1, "open must query screen_size at least once");
+
+        let n0 = r.engine.calls().len();
+        r.app.go(json!({ "type": "next" }));
+        wait("next call", || {
+            r.engine.calls()[n0..].contains(&"next:solo".to_string())
+        });
+        let n1 = r.engine.calls().len();
+        r.app.go(json!({ "type": "prev" }));
+        wait("prev call", || {
+            r.engine.calls()[n1..].contains(&"prev:solo".to_string())
+        });
+        std::thread::sleep(Duration::from_millis(60));
+
+        let after = r
+            .app
+            .screen_calls
+            .load(std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(
+            after, before,
+            "Next/Prev on an already-open live deck must not query screen_size"
         );
     }
 }

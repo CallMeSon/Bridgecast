@@ -477,20 +477,7 @@ fn start_clock(
     *current_gain = load_gain(volume_bits);
     audio.clear_queue();
     *next_frame_at = player.is_moving(0.0).then(|| *step_origin + FRAME_PERIOD);
-    *next_audio_at = if audio.is_connected() {
-        pump_audio(
-            player,
-            audio,
-            false,
-            volume_bits,
-            current_gain,
-            *step_origin,
-            audio_cursor_samples,
-            seen_audio_gen,
-        )
-    } else {
-        None
-    };
+    *next_audio_at = audio.is_connected().then_some(*step_origin);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -528,20 +515,7 @@ fn on_step_changed(
     }
 
     *next_frame_at = player.is_moving(0.0).then(|| *step_origin + FRAME_PERIOD);
-    *next_audio_at = if audio.is_connected() {
-        pump_audio(
-            player,
-            audio,
-            false,
-            volume_bits,
-            current_gain,
-            *step_origin,
-            audio_cursor_samples,
-            seen_audio_gen,
-        )
-    } else {
-        None
-    };
+    *next_audio_at = audio.is_connected().then_some(*step_origin);
 }
 
 fn load_gain(volume_bits: &AtomicU32) -> f32 {
