@@ -6,6 +6,7 @@ import { AppearanceSection } from './AppearanceSection'
 import { SoundSection } from './SoundSection'
 import { ImportFormat } from './ImportFormat'
 import { PptPlayerChoice } from './PptPlayerChoice'
+import { WebAccountsSection, type WebAccountsSectionProps } from './WebAccountsSection'
 import { WebChromeSection } from './WebChromeSection'
 import { ClickerSection } from './ClickerSection'
 import { ReleaseNotes } from './ReleaseNotes'
@@ -37,6 +38,8 @@ interface Props {
   importFormat?: { value: PptImportFormat; onChange(v: PptImportFormat): void }
   /** Only given by the Tauri app (Electron has no player). `running` is what runs since start. */
   pptPlayer?: { value: PptPlayer; running: PptPlayer; onChange(v: PptPlayer): void }
+  /** Only given by the Tauri app on Windows (named WebView2 website accounts). */
+  webAccounts?: WebAccountsSectionProps
   /** Live update state, owned by App and passed down. */
   update: UpdateStatus
   /** Plain release-note lines of the announced version. */
@@ -209,6 +212,12 @@ export function SettingsDialog(p: Props): React.JSX.Element {
                   </h3>
                   <PptPlayerChoice {...p.pptPlayer} />
                 </section>
+              </>
+            )}
+            {p.webAccounts && (
+              <>
+                <hr className="m-0 border-0 border-t border-secondary" />
+                <WebAccountsSection {...p.webAccounts} />
               </>
             )}
             {p.importFormat && (
