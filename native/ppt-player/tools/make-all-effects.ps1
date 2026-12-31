@@ -1,49 +1,15 @@
 # Makes one deck with every effect and kind of content PowerPoint has, with PowerPoint itself.
 #   powershell -ExecutionPolicy Bypass -File make-all-effects.ps1 [-Deck <file.pptx>] [-Overwrite]
-# No keys, no mouse, PowerPoint without a window. Charts open their data in an Excel of their own,
-# which may show a window for a moment. Refuses to start when PowerPoint or Excel is running, or
-# when the deck is already there and -Overwrite is not given.
+# No keys, no mouse, PowerPoint without a window. Refuses to start when PowerPoint is running, or
+# when the deck is already there and -Overwrite is not given. SmartArt, charts and the equation are
+# in make-smartart-charts.ps1.
 # Prints what PowerPoint refused, then opens the file again and counts its slides and effects.
 # Needs ffmpeg. Everything in the deck is made here or is fixtures/journey/clip.mp4.
 param([string]$Deck = 'C:/bridgecast-test-media/All effects.pptx', [switch]$Overwrite)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'own-powerpoint.ps1')
 
-# The effect lists come from PowerPoint's own type library; the installed .NET assembly is older.
-Add-Type -TypeDefinition @'
-using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Runtime.InteropServices.ComTypes;
-public static class TypeLibEnum {
-  [DllImport("oleaut32.dll", CharSet=CharSet.Unicode, PreserveSig=false)] static extern void LoadTypeLibEx(string f, int regkind, out ITypeLib lib);
-  public static SortedDictionary<int,string> Read(string file, string want) {
-    ITypeLib lib; LoadTypeLibEx(file, 2, out lib); var found = new SortedDictionary<int,string>();
-    for (int i = 0; i < lib.GetTypeInfoCount(); i++) {
-      string name, doc, help; int context; lib.GetDocumentation(i, out name, out doc, out context, out help);
-      if (name != want) continue;
-      ITypeInfo type; lib.GetTypeInfo(i, out type); IntPtr pa; type.GetTypeAttr(out pa);
-      var attr = (System.Runtime.InteropServices.ComTypes.TYPEATTR)Marshal.PtrToStructure(pa, typeof(System.Runtime.InteropServices.ComTypes.TYPEATTR));
-      for (int v = 0; v < attr.cVars; v++) {
-        IntPtr pv; type.GetVarDesc(v, out pv);
-        var variable = (System.Runtime.InteropServices.ComTypes.VARDESC)Marshal.PtrToStructure(pv, typeof(System.Runtime.InteropServices.ComTypes.VARDESC));
-        var names = new string[1]; int got; type.GetNames(variable.memid, names, 1, out got);
-        found[Convert.ToInt32(Marshal.GetObjectForNativeVariant(variable.desc.lpvarValue))] = names[0];
-        type.ReleaseVarDesc(pv);
-      }
-      type.ReleaseTypeAttr(pa);
-    }
-    if (found.Count == 0) throw new Exception("no " + want + " in " + file);
-    return found;
-  }
-}
-'@
-function Read-Enum($Library, $Name, $Prefix) {
-  $file = (Get-ChildItem "Registry::HKEY_CLASSES_ROOT\TypeLib\$Library" -Recurse | Where-Object PSChildName -eq 'win64' | Select-Object -Last 1).GetValue('')
-  $out = [ordered]@{}
-  foreach ($e in [TypeLibEnum]::Read($file, $Name).GetEnumerator()) {
-    # "msoAnimEffectPathSCurve1" -> "Path S Curve 1"
-    $out["$($e.Key)"] = ($e.Value -creplace "^$Prefix", '' -creplace '(?<=[a-z])(?=[A-Z0-9])|(?<=[A-Z0-9])(?=[A-Z][a-z])', ' ')
-  }
-  $out
-}
+. (Join-Path $PSScriptRoot 'read-enum.ps1')
 $powerPointLib = '{91493440-5A91-11CF-8700-00AA0060263B}'
 $officeLib = '{2DF8D04C-5BFA-101B-BDE5-00AA0044DE52}'
 $animations = Read-Enum $powerPointLib 'MsoAnimEffect' 'msoAnimEffect'
@@ -263,56 +229,6 @@ function Add-MediaPart($Assets) {
   }
 }
 
-# The Excel behind each chart. Closing its workbook does not always end it, so the run quits it,
-# unless it holds another workbook (the owner's, opened meanwhile).
-$excels = [Collections.Generic.List[object]]::new()
-function Close-OwnExcel {
-  foreach ($excel in $excels) {
-    try { if ($excel.Workbooks.Count -eq 0) { $excel.Quit() } }
-    catch { } # an earlier chart already quit this one
-  }
-  $excels.Clear()
-  [GC]::Collect(); [GC]::WaitForPendingFinalizers()
-}
-
-# The charts keep PowerPoint's own sample data. Never ChartData.Activate or ActivateChartDataWindow:
-# they bring Excel to the front. They come last, so an Excel window can only flash in one short
-# stretch. When one fails or an Excel window stays visible, the rest are not tried. An Excel without
-# a window does not stop them: it is expected to end with PowerPoint.
-function Add-ChartPart {
-  $script:pendingPart = 'Charts'
-  $charts = @(
-    @('column', 51),
-    @('line', 4),
-    @('pie', 5),
-    @('scatter', -4169),
-    @('combined column and line', 51, { param($chart) $line = $chart.SeriesCollection(2); $line.ChartType = 4; $line.AxisGroup = 2 })
-  )
-  $stop = $null
-  for ($n = 0; $n -lt $charts.Count; $n++) {
-    $name, $type, $then = $charts[$n]
-    if ($stop) { $refused.Add("Chart, $name : not tried, $stop"); continue }
-    $s = New-Slide "Chart: $name"
-    $refusedBefore = $refused.Count
-    Add-Item "Chart, $name" {
-      $chart = $s.Shapes.AddChart2(-1, $type, 80, 80, 800, 440).Chart
-      # Only to close the data again. The chart does not need it, so PowerPoint may say no.
-      try {
-        $book = $chart.ChartData.Workbook
-        if ($book) { $excels.Add($book.Application); $book.Close() }
-      }
-      catch { }
-      if ($then) { & $then $chart }
-    }
-    Close-OwnExcel
-    Start-Sleep -Seconds 3 # a window that is closing needs a moment
-    if ($refused.Count -gt $refusedBefore) { $stop = "the $name chart failed" }
-    elseif (Get-Process EXCEL -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0) {
-      $stop = "an Excel window stayed visible after the $name chart"
-    }
-  }
-}
-
 function Add-ObjectPart($Assets) {
   $script:pendingPart = 'Objects'
   $s = New-Slide 'Table'
@@ -321,19 +237,6 @@ function Add-ObjectPart($Assets) {
     foreach ($r in 1..4) { foreach ($c in 1..4) { $table.Cell($r, $c).Shape.TextFrame.TextRange.Text = "Row $r, column $c" } }
     $table.Cell(4, 1).Merge($table.Cell(4, 2))
   }
-
-  foreach ($art in @(@('basic process', 'process1'), @('cycle', 'cycle2'), @('hierarchy', 'hierarchy1'))) {
-    $s = New-Slide "SmartArt: $($art[0])"
-    Add-Item "SmartArt, $($art[0])" {
-      $layout = $app.SmartArtLayouts.Item("urn:microsoft.com/office/officeart/2005/8/layout/$($art[1])")
-      $nodes = $s.Shapes.AddSmartArt($layout, 130, 80, 700, 440).SmartArt.AllNodes
-      for ($i = 1; $i -le $nodes.Count; $i++) { $nodes.Item($i).TextFrame2.TextRange.Text = "Step $i" }
-    }
-  }
-
-  [void](New-Slide 'Equation')
-  [void](Add-Text 'Equation: PowerPoint has no way to make one without its window, so there is none here.' 60 200 840 60 20)
-  $refused.Add('Equation : no call in PowerPoint''s object model makes one; the ribbon command needs a window')
 
   $s = New-Slide 'WordArt'
   foreach ($i in 0..11) {
@@ -521,7 +424,6 @@ function Get-EffectCount($Presentation) {
   $n
 }
 
-if (Get-Process EXCEL -ErrorAction SilentlyContinue) { throw 'Excel is running. Close it first: charts open their data in it.' }
 $Deck = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Deck)
 if (-not $Overwrite -and (Test-Path -LiteralPath $Deck)) { throw "$Deck is already there. Give -Overwrite to write over it." }
 $assets = Join-Path ([IO.Path]::GetTempPath()) "all-effects-$PID"
@@ -552,7 +454,6 @@ try {
         { Add-ObjectPart $assets },
         { Add-SlidePart $assets },
         { Add-TextPart },
-        { Add-ChartPart },
         { Set-Contents $contents }
       )
       foreach ($step in $steps) {
@@ -574,18 +475,10 @@ try {
     }
     finally {
       if ($pres) { $pres.Close() }
-      Close-OwnExcel
     }
   }
 }
 finally {
-  # None ran at the start, so any Excel now was started meanwhile. It is named, never ended by force.
-  $left = @(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object Id)
-  if ($left) {
-    Wait-Process -Id $left -Timeout 30 -ErrorAction SilentlyContinue
-    $left = @(Get-Process -Id $left -ErrorAction SilentlyContinue | ForEach-Object Id)
-    if ($left) { Write-Warning "Excel (process $left) is still running." }
-  }
   Remove-Item -LiteralPath $assets -Recurse -Force -ErrorAction SilentlyContinue
 }
 'Done in {0:N1} minutes.' -f $watch.Elapsed.TotalMinutes
