@@ -1047,11 +1047,11 @@ try {
   )
   check(!!impReady, 'real imported deck opens and takes into native playback')
   // Wait for the live canvas (not the exported static poster) and reset cleanly to slide 1 step 0
-  // via slide 3 -> slide 1 so `resumeNative`'s last-click walk on slide 1 has fully settled.
-  await dispatch({ type: 'goto', index: 2 })
+  // via slide 5 (high-contrast video slide, ~19% diff vs slide 1 step 0) -> slide 1.
+  await dispatch({ type: 'goto', index: 4 })
   await until(async () => {
     const s = (await state()).shown
-    return s?.deckId === impAnimId && s?.index === 2
+    return s?.deckId === impAnimId && s?.index === 4
   }, 10_000)
   await until(
     async () =>
@@ -1061,8 +1061,10 @@ try {
       )) === true,
     10_000
   )
-  await sleep(250)
-  const impSlide3Out = await hdmiPng()
+  const impSlide5Out = await until(async () => {
+    const png = await hdmiPng()
+    return isLiveSlide(png) && solidFraction(png, [255, 255, 255]) < 0.9 ? png : null
+  }, 10_000)
   await dispatch({ type: 'goto', index: 0 })
   await until(async () => {
     const s = (await state()).shown
@@ -1070,7 +1072,7 @@ try {
   }, 10_000)
   const impSlide1Out = await until(async () => {
     const png = await hdmiPng()
-    return isLiveSlide(png) && impSlide3Out && diffFraction(impSlide3Out, png) > 0.01 ? png : null
+    return isLiveSlide(png) && impSlide5Out && diffFraction(impSlide5Out, png) > 0.05 ? png : null
   }, 10_000)
   await sleep(300)
   await dispatch({ type: 'next' })
@@ -1083,10 +1085,11 @@ try {
     impNextDiff = diffFraction(impSlide1Out, png)
     return impNextDiff > 0.001 ? png : null
   }, 10_000)
+  const impAfterNext = (await state()).shown
   check(
     !!impSlide1Step1,
     'Next advances the real imported deck on the output',
-    `diff=${(impNextDiff * 100).toFixed(2)}%`
+    `diff=${(impNextDiff * 100).toFixed(2)}%, shown=${impAfterNext?.index}:${impAfterNext?.step}`
   )
   await dispatch({ type: 'prev' })
   let impBackDiff = 1
@@ -1098,10 +1101,11 @@ try {
     impBackDiff = diffFraction(impSlide1Out, png)
     return impBackDiff < 0.0005 ? png : null
   }, 10_000)
+  const impAfterBack = (await state()).shown
   check(
     !!impBackOut,
     'Back returns the real imported deck to its previous output picture',
-    `diff=${(impBackDiff * 100).toFixed(3)}%`
+    `diff=${(impBackDiff * 100).toFixed(3)}%, shown=${impAfterBack?.index}:${impAfterBack?.step}`
   )
 
   // Real import of a static deck with a missing font: stays native (no PDF), saves playerReport,
