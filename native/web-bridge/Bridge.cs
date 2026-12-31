@@ -317,6 +317,10 @@ namespace WebBridge
             var win = await LoginWindow.OpenAsync(profile, name, url, x, y, w, h, env, (p, emit) =>
             {
                 if (loginWindow != null && loginWindow.Profile == p) loginWindow = null;
+                if (!AnyWindowUsingProfile(p))
+                {
+                    try { envs.Remove(Profiles.Folder(userData, p)); } catch { }
+                }
                 if (emit) Io.Event("loginClosed", new Dictionary<string, object> { { "profile", p } });
             });
             loginWindow = win;

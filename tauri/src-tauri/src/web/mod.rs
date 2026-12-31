@@ -155,13 +155,6 @@ pub trait WebDeps: Send + Sync + 'static {
     fn name_deck(&self, _deck_id: &str, _name: &str) {}
     /// Stores a PNG of the page as the deck's slide (thumbnail, poster, Up next).
     fn save_snapshot(&self, _deck_id: &str, _png: &[u8]) {}
-    /// Maps a deck's saved profile to an existing account id on this PC (unknown -> `"default"`).
-    fn resolve_profile(&self, profile: Option<&str>) -> String {
-        profile
-            .filter(|p| !p.is_empty())
-            .unwrap_or("default")
-            .to_string()
-    }
     /// The operator closed the login window of `profile`.
     fn login_closed(&self, _profile: &str) {}
 }
@@ -395,8 +388,11 @@ impl WebHost {
                         d.get("id")?.as_str()?,
                         web.get("url")?.as_str()?,
                         web.get("zoom").and_then(Value::as_f64).unwrap_or(1.0),
-                        self.deps
-                            .resolve_profile(web.get("profile").and_then(Value::as_str)),
+                        web.get("profile")
+                            .and_then(Value::as_str)
+                            .filter(|p| !p.is_empty())
+                            .unwrap_or("default")
+                            .to_string(),
                     ))
                 })
                 .collect();

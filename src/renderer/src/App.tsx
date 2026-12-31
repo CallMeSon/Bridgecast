@@ -1289,6 +1289,10 @@ function App({
   }, [api])
   const webAccountsSupported =
     Boolean(api.openWebAccountLogin) && !/Linux/i.test(navigator.userAgent)
+  const libraryWebAccounts = useMemo(
+    () => (webAccountsSupported ? { accounts: webAccounts, active: webAccount } : undefined),
+    [webAccountsSupported, webAccounts, webAccount]
+  )
   const selectWebAccount = useCallback(
     async (accountId: string) => {
       const saved = await api.setWebAccount!(accountId)
@@ -1696,7 +1700,7 @@ function App({
       holdDeckId: holdDeckId(steady),
       onAddWeb: addWeb,
       onSetWebUrl: setWebUrl,
-      webAccounts: webAccountsSupported ? { accounts: webAccounts, active: webAccount } : undefined,
+      webAccounts: libraryWebAccounts,
       onReloadWeb: reloadWeb,
       onPrepareWeb: prepareWeb,
       engine: slideshow.status.decks,

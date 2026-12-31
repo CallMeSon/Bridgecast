@@ -266,7 +266,17 @@ fn watch_displays(app: AppHandle, state: Arc<Mutex<AppState>>) {
 /// Keeps one page per web deck of the open event (and the page on air) open.
 pub fn sync_web(st: &mut AppState) {
     let Some(web) = st.web.clone() else { return };
-    let decks = st.active_decks();
+    let accounts = st.settings.get()["webAccounts"].clone();
+    let mut decks = st.active_decks();
+    for d in &mut decks {
+        if d.get("source").and_then(Value::as_str) == Some("web")
+            && let Some(obj) = d.get_mut("web").and_then(Value::as_object_mut)
+        {
+            let resolved =
+                web::accounts::resolve_profile(obj.get("profile").and_then(Value::as_str), &accounts);
+            obj.insert("profile".into(), Value::String(resolved));
+        }
+    }
     let shown = st.program["shown"]["web"]["deckId"]
         .as_str()
         .map(ToString::to_string);
