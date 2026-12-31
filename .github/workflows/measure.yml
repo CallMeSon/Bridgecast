@@ -9,11 +9,11 @@ jobs:
   drag:
     name: drag ${{ matrix.part }}
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,7 +25,7 @@ jobs:
       - run: node e2e/measure-drag.mjs
         env:
           PPT_ENGINE_FAKE: '1'
-          ROUNDS: '20'
+          ROUNDS: '8'
 
   quit:
     name: quit ${{ matrix.part }}
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,7 +49,7 @@ jobs:
       - run: node scripts/build-helpers.mjs && npx electron-vite build
       # Only the scenario that quits while sending.
       - run: sed -i '/await missingLibraryScenario()/,/await ndiMissingScenario()/d' e2e/network.mjs
-      - name: 10 rounds
+      - name: 20 rounds
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -59,7 +59,7 @@ jobs:
           ulimit -c unlimited
           openbox & sleep 2
           failed=0
-          for i in $(seq 10); do
+          for i in $(seq 20); do
             rm -f cores/*
             if ! node e2e/network.mjs > round.log 2>&1; then
               failed=$((failed + 1))
@@ -67,27 +67,30 @@ jobs:
               grep -E '^Error|ASSERT|quit while' round.log
               grep -iE 'segv|segmentation|fatal|\[net\]|Received signal|#[0-9]+ 0x' round.log | head -60
               for core in cores/*; do
-                if file "$core" | grep -q -e '--type='; then continue; fi
-                file "$core" | cut -c1-300
-                mv "$core" "kept/core.$i"
+                mv "$core" "kept/$i-$(basename "$core")"
               done
             fi
           done
-          echo "QUIT: $failed FAIL of 10"
+          echo "QUIT: $failed FAIL of 20"
           SH
           xvfb-run -a -s '-screen 0 3840x2160x24' bash rounds.sh
       - name: Stacks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls kept/core.* >/dev/null 2>&1 || exit 0
+          ls kept/* >/dev/null 2>&1 || exit 0
           version=$(node -p 'require("electron/package.json").version')
           gh release download "v$version" --repo electron/electron --pattern "electron-v$version-linux-x64-debug.zip" || gh release view "v$version" --repo electron/electron --json assets --jq '.assets[].name' | grep linux-x64
           dist=node_modules/electron/dist
-          [ -f electron-v$version-linux-x64-debug.zip ] && unzip -q -o electron-v$version-linux-x64-debug.zip -d debug
-          for core in kept/core.*; do
-            echo "=== $core"
-            gdb -batch -nx -ex "set debug-file-directory $PWD/debug" -ex "set auto-load off" \
-              -ex "info threads" -ex "bt" -ex "info sharedlibrary" -ex "thread apply all bt 8" \
-              "$dist/electron" "$core" 2>&1 | head -400
+          unzip -q -o electron-v$version-linux-x64-debug.zip -d debug
+          find debug -type f | head
+          # Beside the binaries, where their debug links look.
+          find debug -type f -name '*.debug' -exec cp {} "$dist/" \;
+          for core in kept/*; do
+            # The test crashes a renderer on purpose: that core ends on SIGTRAP.
+            signal=$(gdb -batch -nx "$dist/electron" "$core" 2>/dev/null | grep -m1 'Program terminated')
+            echo "=== $core: $signal"
+            case "$signal" in *SIGTRAP*) continue ;; esac
+            gdb -batch -nx -ex "set auto-load off" -ex bt -ex "info sharedlibrary" -ex "thread apply all bt 6" \
+              "$dist/electron" "$core" 2>&1 | grep -v '^\[New' | head -300
           done

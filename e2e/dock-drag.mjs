@@ -181,7 +181,7 @@ async function places(check) {
         }
         let missed = lit?.key === key ? '' : await missedBy(key, to)
         if (missed) {
-          const log = await win.evaluate(() => window.__log.slice(-25))
+          const log = await win.evaluate(() => window.__log.slice(-45))
           await sleep(1000)
           const later = (await seen()).places.find((p) => p.on)?.key ?? 'nothing'
           await win.mouse.move(to.x - 1, to.y - 1)
@@ -391,8 +391,6 @@ export async function dockDrag(check) {
 }
 
 export async function measure(check, rounds) {
-  for (const k of Object.keys(LAYOUTS)) if (k !== 'no bottom row') delete LAYOUTS[k]
-  SOURCES.splice(0, SOURCES.length, { panel: 'notes' })
   ;({ app, win } = await launch())
   await app.setWindowSize('operator', 1440, 900)
   await sleep(800)
@@ -406,6 +404,13 @@ export async function measure(check, rounds) {
       window.addEventListener(type, note('capture'), true)
       window.addEventListener(type, note('bubble'))
     }
+    for (const type of ['pointermove', 'pointerup', 'pointercancel', 'dragstart']) {
+      window.addEventListener(type, (e) => log.push([Math.round(performance.now()), type, 'buttons=' + e.buttons, name(e.target)]), true)
+    }
+    new MutationObserver(() => {
+      const layer = document.querySelector('.dock-places')
+      log.push([Math.round(performance.now()), 'layer', 'places=' + layer?.children.length, 'hidden=' + layer?.hidden])
+    }).observe(document.querySelector('.dock-places'), { childList: true, attributes: true, attributeFilter: ['hidden'] })
     window.__dock.api().onWillShowOverlay((e) =>
       log.push([Math.round(performance.now()), 'overlay', e.kind, e.position, e.group?.id, e.defaultPrevented])
     )
