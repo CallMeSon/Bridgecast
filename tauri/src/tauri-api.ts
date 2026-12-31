@@ -299,6 +299,7 @@ export function installTauriApi(): void {
     setDefaultCanvas: (canvas) => invoke('canvas_set_default', { canvas }),
     setImportFormat: (format) => invoke('import_set_format', { format }),
     setPptPlayer: (player) => invoke('ppt_player_set', { player }),
+    restartApp: () => invoke('app_restart'),
     setHeaderHidden: (hidden) => invoke('header_set_hidden', { hidden }),
     setKv: async (eventId, path) => invoke('kv_set', { eventId, path: await realPath(path) }),
     clearKv: (eventId) => invoke('kv_clear', { eventId }),

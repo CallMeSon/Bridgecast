@@ -223,7 +223,8 @@ chunks are dropped when nobody is connected or the reader falls behind so pictur
 
 On Windows, the Tauri app plays native `.pptx` decks with `ppt-player-host.exe` instead of
 Microsoft PowerPoint when Settings sets `pptPlayer` to `"bridgecast"` (taking effect from the next
-start) or when `BRIDGECAST_PPT_PLAYER=1` is set (PowerPoint stays the default and its code paths do
+start; once the choice is saved, a pop-up offers "Restart now" or "Later", also on air, where it
+warns that restarting stops the output) or when `BRIDGECAST_PPT_PLAYER=1` is set (PowerPoint stays the default and its code paths do
 not change when it is selected). The executable is resolved with
 `bundled_file("ppt-player/ppt-player-host.exe", "native/ppt-player/target/release/ppt-player-host.exe")`,
 runs in tests without `PPT_ENGINE_REAL`, and skips `stage::init` because the player opens no window.

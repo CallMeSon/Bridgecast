@@ -1,12 +1,15 @@
 // Settings dialog check in real Electron: open, change accent and theme, Escape, reload, Tab trap.
 // Run: npx electron-vite build && node e2e/settings.mjs
+import { execFileSync, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
 import { getBackend, launchApp, waitForAnswer } from './driver/index.mjs'
 import { encodeSolidPng } from './driver/png.mjs'
+import { resolveTauriBinary } from './driver/tauri.mjs'
 import { installConsoleGuard } from './console-guard.mjs'
 import { optionList, selectOption } from './select.mjs'
 
@@ -332,7 +335,7 @@ try {
 if (getBackend() === 'tauri') await playerChoice()
 console.log('PASS')
 
-/** Choose the Bridgecast player, start again, read what each deck says will look different. */
+/** Choose the Bridgecast player, restart from the pop-up, read what each deck says will differ. */
 async function playerChoice() {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'ppt-share-e2e-player-'))
   const shots = process.env.DOCK_SHOTS || os.tmpdir()
@@ -375,9 +378,36 @@ async function playerChoice() {
     path.join(data, 'events.json'),
     JSON.stringify([{ id: randomUUID(), name: 'Player', deckIds: Object.values(decks) }])
   )
-  const start = async () => {
+  // A copy under its own name: the restarted app is told apart from anyone else's Bridgecast.
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bridgecast-restart-'))
+  const exe = `bridgecast-restart-${process.pid}`
+  const bin = path.join(binDir, `${exe}.exe`)
+  fs.copyFileSync(resolveTauriBinary(), bin)
+  const copies = () =>
+    execFileSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-Command',
+        `@(Get-Process -Name ${exe} -ErrorAction SilentlyContinue).Id -join ','`
+      ],
+      { encoding: 'utf8' }
+    )
+      .trim()
+      .split(',')
+      .filter(Boolean)
+      .map(Number)
+  const until = async (what, find, ms = 60_000) => {
+    for (const end = Date.now() + ms; Date.now() < end; ) {
+      const found = await find()
+      if (found) return found
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    throw new Error(`ASSERT: timed out waiting for ${what}`)
+  }
+  const start = async (env) => {
     const app = await launchApp({
-      env: { PPT_SHARE_USER_DATA: data, PPT_SKIP_TOUR: '1', PPT_SKIP_HOME: '1' }
+      env: { PPT_SHARE_USER_DATA: data, PPT_SKIP_TOUR: '1', PPT_SKIP_HOME: '1', ...env }
     })
     await installConsoleGuard(app)
     const page = await app.firstWindow()
@@ -397,6 +427,97 @@ async function playerChoice() {
     await page.click('[data-testid=settings-close]')
     await page.locator('[data-testid=settings-dialog]').waitFor({ state: 'detached' })
   }
+  const popup = (page) => page.getByTestId('ppt-restart-confirm')
+  const restartNow = (page) => page.getByTestId('ppt-restart-yes')
+  const later = (page) => popup(page).getByRole('button', { name: 'Later' })
+  const saved = (page, player) =>
+    waitForAnswer(page, async (p) => (await window.api.getSettings()).pptPlayer === p, player)
+  /** From Settings: the other program and then the player again, which asks. */
+  const ask = async (page) => {
+    await choose(page, 'PowerPoint')
+    await restart(page).waitFor({ state: 'detached' })
+    await choose(page, 'Bridgecast player (beta)')
+    await popup(page).waitFor()
+  }
+  const says = async (page, text) => popup(page).getByText(text, { exact: true }).waitFor()
+  const OFF_AIR_TEXT =
+    'Your choice is saved. Until Bridgecast restarts, PowerPoint files still play with PowerPoint.'
+  const ON_AIR_TEXT =
+    'Your choice is saved. Player is still on air. Restarting stops the output, and you must go on air again after it.'
+  const popupPart = async (page) => {
+    await openSettings(page)
+    await ask(page)
+    return async () => {
+      await later(page).click()
+      await popup(page).waitFor({ state: 'detached' })
+      await closeSettings(page)
+    }
+  }
+  const takeAir = (page) =>
+    page.evaluate(
+      (deckId) => window.api.dispatch({ type: 'take', deckId, file: '001.png' }),
+      decks.missing
+    )
+  const offAir = (page) => page.evaluate(() => window.api.dispatch({ type: 'offAir' }))
+
+  /** The pop-up with the page's own `restartApp` swapped for one that the test can refuse. */
+  const refused = async (page) => {
+    await page.evaluate(() => {
+      window.realRestart = window.api.restartApp
+      window.restarts = 0
+      window.api.restartApp = () => {
+        window.restarts++
+        return new Promise((_, reject) => (window.refuseRestart = reject))
+      }
+    })
+    await ask(page)
+    await restartNow(page).click()
+    check(await restartNow(page).isDisabled(), 'Restart now is disabled once pressed')
+    await restartNow(page).click({ force: true })
+    check((await page.evaluate(() => window.restarts)) === 1, 'a second press does nothing')
+    await page.evaluate(() => window.refuseRestart(new Error('refused')))
+    await popup(page).waitFor({ state: 'detached' })
+    await page
+      .getByText('Could not restart. Close Bridgecast, then open it again.')
+      .first()
+      .waitFor({ state: 'attached' })
+    check(true, 'a refused restart closes the pop-up and says what to do')
+    await page.evaluate(() => (window.api.restartApp = window.realRestart))
+  }
+
+  /** Presses Restart now on air and checks the app that comes back. */
+  const restartForReal = async ({ app, page }) => {
+    const before = copies()
+    check(before.length === 1, 'one Bridgecast runs before the restart')
+    app.expectExit()
+    await restartNow(page).click()
+    const after = await until('one new process', () => {
+      const now = copies()
+      return now.length === 1 && now[0] !== before[0] && now[0]
+    })
+    check(true, 'Restart now on air ends Bridgecast and starts it again')
+    const next = await until('the console of the new app', async () => {
+      const browser = await chromium
+        .connectOverCDP(`http://127.0.0.1:${app.raw.cdpPort}`)
+        .catch(() => null)
+      if (!browser) return null
+      const win = browser
+        .contexts()[0]
+        ?.pages()
+        .find((p) => p.url().includes('index.html') && !/#\/(output|prepare)/.test(p.url()))
+      if (win) return { browser, win }
+      await browser.close().catch(() => {})
+      return null
+    })
+    await next.win.waitForSelector('header')
+    check((await engine(next.win)) === 'player', 'after Restart now the player runs')
+    const state = await next.win.evaluate(async () => (await window.api.getSession()).state)
+    check(state.shown === null && !state.kv, 'the restarted app is not on air')
+    await new Promise((r) => setTimeout(r, 5000))
+    check(copies().join() === String(after), 'only one Bridgecast is left, and it stays one')
+    await next.browser.close().catch(() => {})
+  }
+
   const theme = async (page, name) => {
     await openSettings(page)
     await page.click(`[data-testid=settings-theme] >> text=${name}`)
@@ -437,7 +558,7 @@ async function playerChoice() {
     return part
   }
 
-  let run = await start()
+  let run = await start({ BRIDGECAST_TAURI_BIN: bin })
   try {
     const { page } = run
     check((await engine(page)) === 'powerpoint', 'PowerPoint runs by default')
@@ -445,24 +566,56 @@ async function playerChoice() {
     await openSettings(page)
     check((await restart(page).count()) === 0, 'no restart line for the running choice')
     await choose(page, 'PowerPoint')
+    check((await popup(page).count()) === 0, 'the running choice asks nothing')
     await closeSettings(page)
     await pictures(run, 'settings-powerpoint', settingsPart)
     await openSettings(page)
     await choose(page, 'Bridgecast player (beta)')
+    await popup(page).waitFor()
+    await popup(page).getByText('Restart to use the Bridgecast player?').waitFor()
+    await says(page, OFF_AIR_TEXT)
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Later')
+    check(true, 'a new choice opens the question, and Later has the focus')
+    await later(page).click()
+    await popup(page).waitFor({ state: 'detached' })
+    await saved(page, 'bridgecast')
     await restart(page).waitFor()
     check(true, 'another choice asks for a restart')
     await choose(page, 'PowerPoint')
     await restart(page).waitFor({ state: 'detached' })
-    check(true, 'the restart line goes when the choice is set back')
+    await saved(page, 'powerpoint')
+    check((await popup(page).count()) === 0, 'the restart line goes when the choice is set back')
     await choose(page, 'Bridgecast player (beta)')
-    await waitForAnswer(
-      page,
-      async () => (await window.api.getSettings()).pptPlayer === 'bridgecast'
-    )
+    await popup(page).waitFor()
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Later')
+    await page.keyboard.press('Escape')
+    await popup(page).waitFor({ state: 'detached' })
+    await restart(page).waitFor()
+    check(true, 'Escape closes the question, Settings stays and the choice stays')
     await closeSettings(page)
     await pictures(run, 'settings-restart', settingsPart)
+    await pictures(run, 'popup-off-air', popupPart)
+    await takeAir(page)
+    await pictures(run, 'popup-on-air', popupPart)
+    await openSettings(page)
+    await ask(page)
+    await says(page, ON_AIR_TEXT)
+    check(await restartNow(page).isEnabled(), 'on air the question warns and Restart now works')
+    await offAir(page)
+    await says(page, OFF_AIR_TEXT)
+    await takeAir(page)
+    await says(page, ON_AIR_TEXT)
+    check(true, 'the question follows the show off and on air')
+    await later(page).click()
+    await popup(page).waitFor({ state: 'detached' })
+    await refused(page)
+    await ask(page)
+    await restartForReal(run)
   } finally {
     await run.app.close()
+    for (const pid of copies()) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'])
+    await until('the restarted app to end', () => copies().length === 0)
+    fs.rmSync(binDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 
   run = await start()

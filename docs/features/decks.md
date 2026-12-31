@@ -316,13 +316,23 @@
   - AC-051.4 (Windows) Given the player runs, Deck settings of a PowerPoint deck lists "Different from PowerPoint" by slide ("All slides" for the whole deck); an empty report reads "Nothing found that looks different." and a deck never checked reads "Checked when the deck is opened for the show." [none]
   - AC-051.5 (Windows) Given the player runs, Bridgecast plays the sound of a native deck: Monitor works, the PC's default device gets the sound, and no text speaks of PowerPoint's own volume. [none]
   - AC-051.6 (Windows) Given the player runs, the deck menu has no "Edit in ..." (the player cannot edit), and the playback hint and fallback texts name the Bridgecast player. [none]
-- Code: src/renderer/src/components/PptPlayerChoice.tsx, src/renderer/src/components/DeckSettings.tsx, src/shared/settings.ts, tauri/src-tauri/src/settings.rs, tauri/src-tauri/src/slideshow/output.rs
+  - AC-051.7 (Windows) Given a choice that differs from what runs is saved, a pop-up asks to restart, over Settings: "Later" (focused) and "Restart now". "Later" or Escape closes it, keeps the choice and leaves Settings open. A choice that is what runs asks nothing. [none]
+  - AC-051.8 (Windows) Given the pop-up and a show on air, its text names the event and says that restarting stops the output, and "Restart now" is the destructive button; it follows the show going on or off air at once. [none]
+  - AC-051.9 (Windows) Given "Restart now", also on air, Bridgecast quits the ordinary way, without the close-on-air question, and opens once with the new choice, not on air. A restart that fails says "Could not restart. Close Bridgecast, then open it again." [none]
+- Code: src/renderer/src/components/PptPlayerChoice.tsx, src/renderer/src/ppt-restart.ts, src/renderer/src/components/AskDialog.tsx, src/renderer/src/components/DeckSettings.tsx, src/shared/settings.ts, tauri/src-tauri/src/settings.rs, tauri/src-tauri/src/slideshow/output.rs
 - Tests:
   - e2e/settings.mjs › "another choice asks for a restart"
   - e2e/settings.mjs › "after a new start the player runs"
+  - e2e/settings.mjs › "a new choice opens the question, and Later has the focus"
+  - e2e/settings.mjs › "on air the question warns and Restart now works"
+  - e2e/settings.mjs › "after Restart now the player runs"
+  - e2e/settings.mjs › "only one Bridgecast is left, and it stays one"
+  - src/renderer/src/ppt-restart.test.ts
   - e2e/settings.mjs › "the saved report lists every line"
   - e2e/smoke.mjs › "Electron Settings have no PowerPoint files part"
   - src/main/settings.test.ts
   - src/shared/audio-levels.test.ts
   - src/renderer/src/model.test.ts
 - Manual: docs/test-checklist.md › "Bridgecast player (Windows, aplikasi Rust)"
+- Changed:
+  - 2026-12-31 (owner): a saved choice that differs from what runs opens a pop-up with "Restart now" or "Later"; restarting is allowed on air, with a warning

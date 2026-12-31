@@ -32,6 +32,8 @@ import { PreviewNotice } from './components/PreviewViews'
 import { Controls } from './components/Controls'
 import { pptSoundsItself, type AudioRouteMode } from '../../shared/audio-levels'
 import { AppTour } from './components/AppTour'
+import { AskDialog } from './components/AskDialog'
+import { restartQuestion } from './ppt-restart'
 import { CloseOnAirDialog } from './components/CloseOnAirDialog'
 import { markTourDone, shouldOpenTour, tourDone } from './app-tour'
 import { DeckSettings } from './components/DeckSettings'
@@ -1258,6 +1260,8 @@ function App({
   const pages = useWebPages()
   const [importFormat, setImportFormat] = useState<PptImportFormat>('odp')
   const [pptPlayer, setPptPlayer] = useState<PptPlayer>('powerpoint')
+  // Set once a choice is saved. The question shows only while the choice is not what runs.
+  const [restart, setRestart] = useState<'ask' | 'restarting' | null>(null)
   useEffect(() => {
     api
       .getSettings()
@@ -1282,13 +1286,24 @@ function App({
     (player: PptPlayer) => {
       const before = pptPlayer
       setPptPlayer(player)
-      api.setPptPlayer?.(player).catch((e) => {
-        setPptPlayer(before)
-        reportError('PowerPoint files', e)
-      })
+      setRestart(null)
+      api.setPptPlayer?.(player).then(
+        () => setRestart('ask'),
+        (e) => {
+          setPptPlayer(before)
+          reportError('PowerPoint files', e)
+        }
+      )
     },
     [api, pptPlayer, reportError]
   )
+  const restartApp = (): void => {
+    setRestart('restarting')
+    api.restartApp?.().catch(() => {
+      setRestart(null)
+      reportError('PowerPoint files', 'Could not restart. Close Bridgecast, then open it again.')
+    })
+  }
   const slideshow = useSlideshow(
     useCallback(() => {
       // The deck's files were replaced: read slides, clicks and hidden flags again.
@@ -1452,6 +1467,15 @@ function App({
     [deck, events, eventId, steady, setDeckFit, replaceEvent, slideshow.status.engine]
   )
   const onAirDeckId = program.shown?.deckId ?? null
+  const runningPptPlayer: PptPlayer =
+    slideshow.status.engine === 'player' ? 'bridgecast' : 'powerpoint'
+  const restartAsk =
+    restart &&
+    restartQuestion(
+      pptPlayer,
+      runningPptPlayer,
+      canInstallNow(program) ? null : (events.find((e) => e.id === program.airEvent)?.name ?? '')
+    )
   const { out: soundOut, local: soundLocal, auto: soundAuto, webBoostBlocked } = monitorSound
   // The deck on air decides; with nothing on air, the selected one.
   const pptSound = pptSoundsItself(
@@ -1772,13 +1796,25 @@ function App({
         pptPlayer={
           api.setPptPlayer && {
             value: pptPlayer,
-            running: slideshow.status.engine === 'player' ? 'bridgecast' : 'powerpoint',
+            running: runningPptPlayer,
             onChange: changePptPlayer
           }
         }
         update={update}
         updateNotes={updateNotes}
       />
+      {restartAsk && (
+        <AskDialog
+          open
+          {...restartAsk}
+          confirm="Restart now"
+          cancelLabel="Later"
+          confirmDisabled={restart === 'restarting'}
+          testId="ppt-restart"
+          onCancel={() => setRestart(null)}
+          onConfirm={restartApp}
+        />
+      )}
       {view === 'home' && (
         <Home
           loading={!eventsLoaded}

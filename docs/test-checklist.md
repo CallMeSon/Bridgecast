@@ -212,7 +212,7 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 
 ## Bridgecast player (Windows, aplikasi Rust)
 
-- [ ] Settings > PowerPoint files: pilih "Bridgecast player (beta)", baris "Restart Bridgecast to use this." muncul; tutup dan buka lagi aplikasinya.
+- [ ] Settings > PowerPoint files: pilih "Bridgecast player (beta)", pop-up restart muncul; pilih "Later": baris "Restart Bridgecast to use this." tetap ada. Pilih "PowerPoint" lalu "Bridgecast player (beta)" lagi, tekan "Restart now": aplikasi tertutup dan terbuka sendiri, hanya satu.
 - [ ] Putar deck .pptx bersuara: suara terdengar di output HDMI, di perangkat default PC, dan lewat Monitor, tanpa dobel.
 - [ ] Deck settings menampilkan "Different from PowerPoint" untuk deck itu.
 - [ ] Pilih "PowerPoint" lagi, restart: PowerPoint yang memutar, dan Monitor mati untuk deck PowerPoint.
