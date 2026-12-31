@@ -115,6 +115,22 @@ jobs:
           path: ${{ runner.temp }}/split-in.png
           if-no-files-found: error
 
+      - name: Export fixture deck with host
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/host-export"
+          ./native/ppt-player/target/release/${{ matrix.host_bin }} export fixtures/sample-anim.pptx "$RUNNER_TEMP/host-export" 1920 > "$RUNNER_TEMP/host-export/export.json"
+          cat "$RUNNER_TEMP/host-export/export.json"
+
+      - name: Upload host export sample
+        if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppt-player-host-export
+          path: ${{ runner.temp }}/host-export
+          if-no-files-found: error
+
       - name: Comparison places every step
         if: matrix.os == 'ubuntu-latest'
         shell: bash

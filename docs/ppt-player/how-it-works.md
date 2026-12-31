@@ -270,11 +270,10 @@ Measured on GitHub's GPU-less `windows-latest` runners (22 presses — 11 `next`
   startup itself ran 2x slower), CPU starvation across `ppt-player-host`, both 1920x1080 SwiftShader
   canvases and CDP PNG encoding can push screencast totals over 200 ms even though `FakeEngine`
   stays ~29 ms.
-- Repairs made from the breakdown: `SlideShowManager::sync` skips OS monitor (`screen_size`) and
-  `show_size` queries on `Next`/`Prev` inside an already-open live deck, `drive_now` skips the
-  duplicate iteration-0 snapshot/walk and reuses one worker thread in `move_call` (cutting
-  `driveToCmdSend` tail spikes from `24.55 ms` to `3.53 ms`), and `ppt-player-host` sends `reply_ok`
-  before `pump_audio` (cutting `replyToPicEvent` lag from `4.35 ms` to `1.14 ms`).
+- Repairs kept from the breakdown: `ppt-player-host` sends `reply_ok` before `pump_audio`
+  (cutting `replyToPicEvent` lag from `4.35 ms` to `1.14 ms`). The `manager.rs` sync/walk
+  experiments were reverted because they saved only 1–2 ms median while duplicating engine-call and
+  session rules on the shared PowerPoint path.
 
 ## How Bridgecast plays PowerPoint today vs the new player
 

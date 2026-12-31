@@ -326,6 +326,11 @@ fn open_deck(
             "This presentation has a password. Remove it in PowerPoint, then import again."
                 .to_string(),
         ),
+        PlayerError::OldFormat => (
+            "open",
+            "This is an old PowerPoint file (.ppt). Save it as .pptx in PowerPoint, then import it again."
+                .to_string(),
+        ),
         PlayerError::Io(_) | PlayerError::Import(_) => (
             "open",
             "This presentation could not be opened. Check that the file is a valid PPTX."
@@ -351,7 +356,7 @@ fn open_deck(
     let first_frame = player.render_frame(0.0, params.width, params.height);
     let pic_number = pictures.write_frame(&first_frame);
 
-    let report = serde_json::to_value(player.report()).unwrap_or(Value::Null);
+    let report = serde_json::to_value(player.operator_report()).unwrap_or(Value::Array(Vec::new()));
     let mut fields = Map::new();
     fields.insert("slides".into(), Value::from(player.slide_count()));
     fields.insert("audio".into(), Value::String("pipe".into()));
