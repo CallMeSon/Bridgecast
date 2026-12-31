@@ -1,6 +1,17 @@
 // Pop-out windows: what a pop-out copies from the main window, and where a panel goes back to.
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from 'dockview-react'
-import { defaultPlace, MIN, placesOf, reopenAt, type Place } from './templates'
+import {
+  defaultPlace,
+  MIN,
+  placesOf,
+  reopenAt,
+  SIDE_WIDTH,
+  sideColumns,
+  slotRects,
+  stageOf,
+  zoneOf,
+  type Place
+} from './templates'
 
 const ATTRS = [
   'data-theme',
@@ -66,6 +77,39 @@ export function keepSizes<T>(api: DockviewApi, fn: () => T): T {
   const result = fn()
   for (const { g, ...size } of kept) if (api.groups.includes(g)) g.api.setSize(size)
   return result
+}
+
+/**
+ * Notes the side columns' widths before a panel moves and returns what puts them back: dockview
+ * shares the space out again between the columns. A new column takes the moved panel's last width.
+ */
+export function holdSides(api: DockviewApi, moved?: string | null): () => void {
+  const before = sideColumns(api.toJSON())
+  return () => {
+    const now = sideColumns(api.toJSON())
+    for (const side of ['left', 'right'] as const) {
+      const column = now[side]
+      if (!column) continue
+      const width = before[side]?.width ?? (moved ? sideWidth(moved) : undefined) ?? SIDE_WIDTH
+      groupOf(api, column.group)?.api.setSize({ width })
+    }
+  }
+}
+
+/**
+ * Returns what gives the bottom row its height after a drop that made or moved it: dockview halves
+ * the Program's room instead. A drop that only joined the row leaves it as it is.
+ */
+export function holdRow(api: DockviewApi, moved: string[], height: number): () => void {
+  return () => {
+    const rects = slotRects(api.toJSON())
+    const stage = stageOf(rects)
+    const row = stage && rects.find((r) => zoneOf(r, stage) === 'timeline')
+    // A row of nothing but the moved panels is one the drop made or moved.
+    if (row && row.views.every((id) => moved.includes(id))) {
+      groupOf(api, row.groupId)?.api.setSize({ height })
+    }
+  }
 }
 
 // Panels whose window is still opening: a second click would open a blank window.
@@ -140,6 +184,9 @@ export function rememberPlaces(api: DockviewApi, merged: string[] | null): void 
     places.set(id, keep ? { ...place, width: (was as { width: number }).width } : place)
   }
 }
+
+/** Whether a panel last sat in the right column. */
+export const wasOnRight = (id: string): boolean => places.get(id)?.zone === 'right'
 
 /** The remembered width of a panel's side column. */
 export function sideWidth(id: string): number | undefined {

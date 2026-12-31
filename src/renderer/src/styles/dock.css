@@ -41,7 +41,6 @@
   --dv-icon-hover-background-color: var(--color-bg-primary_hover);
   --dv-tabs-container-scrollbar-color: var(--color-border-secondary);
   --dv-scrollbar-background-color: var(--color-border-secondary);
-  --dv-drag-over-background-color: color-mix(in srgb, var(--color-bg-brand-solid) 12%, transparent);
   --dv-drag-over-border-color: var(--color-border-brand);
   --dv-drag-over-border: 2px solid var(--color-border-brand);
   --dv-edge-dock-indicator-color: var(--color-border-brand);
@@ -57,6 +56,59 @@
   background: var(--bc-page);
   color: var(--color-text-primary);
 }
+/* Outside the theme too: the layer of allowed places uses it. */
+.dock-host,
+.dockview-theme-bridgecast {
+  --dv-drag-over-background-color: color-mix(in srgb, var(--color-bg-brand-solid) 12%, transparent);
+}
+/* While a dock is dragged: every place that takes the drop (drag-feedback.ts), the one under the
+   pointer in the accent. dockview's own preview would show a second, rougher answer. */
+.dock-places {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+}
+.dock-places > div {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-border-primary);
+}
+/* Inside another place its outline is only noise: it shows when the pointer is on it. */
+.dock-places > div[data-inside]:not([data-on]) {
+  visibility: hidden;
+}
+.dock-places > div[data-on] {
+  z-index: 1;
+  background: var(--dv-drag-over-background-color);
+  box-shadow: inset 0 0 0 2px var(--color-border-brand);
+}
+.dock-dragging .dv-drop-target-selection,
+.dock-dragging .dv-drop-target-anchor {
+  opacity: 0 !important;
+}
+/* A cell on its way to its new place is not cut off by the one it is going to. */
+.dock-host.dock-landing .dv-view {
+  overflow: visible;
+}
+/* The picture that follows the pointer: drawn off screen, then taken by the drag. */
+.dock-chip {
+  position: fixed;
+  top: -200px;
+  left: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 /* Rounded (default): the 8 px gap between groups and the 8 px inset from the window edge are drawn
    inside .dv-groupview (border-box padding), so dockview's measured, stored and restored group
    sizes never change. Inner sides get 4 px (two neighbours make 8), window-edge sides 8 px: a

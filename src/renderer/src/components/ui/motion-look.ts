@@ -21,11 +21,11 @@ function subscribe(notify: () => void): () => void {
   }
 }
 
-const reduced = (): boolean =>
+export const motionReduced = (): boolean =>
   window.matchMedia(QUERY).matches || root()?.hasAttribute('data-reduce-motion') === true
 
 /** True when the system or the app asks for reduced motion. */
-export const useReducedMotion = (): boolean => useSyncExternalStore(subscribe, reduced)
+export const useReducedMotion = (): boolean => useSyncExternalStore(subscribe, motionReduced)
 
 /** Toast: rises 4 px, leaves faster than it came and takes no press while leaving. */
 export const TOAST = {
