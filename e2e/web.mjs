@@ -75,7 +75,7 @@ async function launch() {
   win.on('pageerror', (e) => errors.push(String(e)))
   await win.waitForSelector('.app')
   // The tabs need 1024 px; the CI screen gives a narrower window.
-  await app.setWindowSize('operator', 1280, 720)
+  await (await app.browserWindow(win)).evaluate((w) => w.setContentSize(1280, 720))
   return { app, win, errors }
 }
 const web = (app) => app.evaluate(() => globalThis.__pptWeb)
