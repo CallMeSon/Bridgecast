@@ -243,6 +243,39 @@ runs in tests without `PPT_ENGINE_REAL`, and skips `stage::init` because the pla
   falls back to the exported slide PNG and restarts the helper in the background through the same
   manager path as PowerPoint, verified end to end by the `real ppt player` CI job.
 
+### Press-to-picture latency
+
+Measured on GitHub's GPU-less `windows-latest` runners (22 presses — 11 `next` + 11 `prev` — on
+`fixtures/sample-12.pptx` at 1920x1080) using test-only single-clock timestamps
+(`#[cfg(feature = "e2e")]` + `PPT_PRESS_TRACE=1`, compiled out of normal builds):
+
+| Stage (median / max) | Full suite, screencast ON (`westus3` / `eastus2`) | One deck alone, screencast ON (`westus3` / `eastus2`) | One deck alone, screencast OFF (`westus3` / `eastus2`) |
+|---|---|---|---|
+| Press to `next`/`prev` leaving app | 6.7 / 22.9 ms · 6.8 / 30.7 ms | 6.1 / 30.3 ms · 6.6 / 10.1 ms | 6.1 / 8.5 ms · 6.1 / 11.4 ms |
+| Command to helper `picture` event | 11.5 / 52.4 ms · 30.8 / 87.7 ms | 11.3 / 22.5 ms · 26.1 / 48.2 ms | 9.7 / 26.5 ms · 22.4 / 66.7 ms |
+| `picture` event to hub copy (`put_picture`) | 1.5 / 20.0 ms · 2.7 / 30.4 ms | 1.9 / 15.5 ms · 3.1 / 45.0 ms | 1.3 / 5.1 ms · 2.0 / 13.9 ms |
+| Hub copy to `PostWebMessageAsString` | 0.2 / 1.9 ms · 0.3 / 12.5 ms | 0.4 / 6.5 ms · 0.6 / 7.3 ms | 0.3 / 6.7 ms · 0.9 / 9.2 ms |
+| Message to WebGL drawn (`texSubImage2D`+`drawArrays`) | -0.4 / 6.0 ms · 1.8 / 13.6 ms | 0.5 / 7.1 ms · 1.3 / 14.8 ms | 0.2 / 1.7 ms · 1.4 / 5.0 ms |
+| WebGL drawn to composited frame (screencast) | 24.4 / 42.6 ms · 32.6 / 44.9 ms | 28.1 / 40.8 ms · 37.2 / 61.4 ms | — |
+| **Total press to WebGL drawn (`paint`)** | **20.8 / 60.4 ms · 52.0 / 97.1 ms** | **23.0 / 50.1 ms · 41.1 / 94.0 ms** | **18.8 / 36.3 ms · 34.1 / 79.8 ms** |
+| **Total press to composited frame (`compositor`)** | **47.1 / 80.7 ms · 80.6 / 117.2 ms** | **50.1 / 78.5 ms · 78.7 / 147.4 ms** | — |
+
+- Same-run `FakeEngine` (`<img>` slides, no helper render or WebGL upload): `32.0 ms` med / `45.2 ms`
+  max (`westus3`) and `29.1 ms` med / `52.4 ms` max (`eastus2`).
+- Bridgecast's own glue (`press -> cmd` + `event -> copy` + `copy -> sent` + `sent -> drawn`) takes
+  ~8–10 ms median; each press sends and draws the picture once per window (`main` + `output`).
+- Roughly half of the screencast total (`24–37 ms` median, plus `~4–7 ms` CPU contention on `paint`
+  and higher copy/render tails) is the GPU-less runner's SwiftShader CPU WebGL compositor and CDP
+  1920x1080 PNG screencast encoding. On heavily contended Azure VMs (seen on `eastus`, where app
+  startup itself ran 2x slower), CPU starvation across `ppt-player-host`, both 1920x1080 SwiftShader
+  canvases and CDP PNG encoding can push screencast totals over 200 ms even though `FakeEngine`
+  stays ~29 ms.
+- Repairs made from the breakdown: `SlideShowManager::sync` skips OS monitor (`screen_size`) and
+  `show_size` queries on `Next`/`Prev` inside an already-open live deck, `drive_now` skips the
+  duplicate iteration-0 snapshot/walk and reuses one worker thread in `move_call` (cutting
+  `driveToCmdSend` tail spikes from `24.55 ms` to `3.53 ms`), and `ppt-player-host` sends `reply_ok`
+  before `pump_audio` (cutting `replyToPicEvent` lag from `4.35 ms` to `1.14 ms`).
+
 ## How Bridgecast plays PowerPoint today vs the new player
 
 Today Bridgecast drives an external presentation application in a real window and captures that
