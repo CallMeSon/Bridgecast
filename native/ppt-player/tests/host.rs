@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use deckcraft_model::anim::Transition;
 use deckcraft_model::{
     AnimClass, AnimStart, Animation, ColorRef, Fill, MediaClip, Presentation, Rgba, Shape, ShapeId,
-    ShapeKind, Slide, SlideId, Xfrm,
+    ShapeKind, Slide, SlideId, TextBody, Xfrm,
 };
 use memmap2::Mmap;
 use ppt_player::Player;
@@ -616,7 +616,7 @@ fn protocol_open_nav_errors_two_decks_close_and_stdin_exit() {
     assert_eq!(open1["slides"], json!(6));
     assert_eq!(open1["audio"], json!("pipe"));
     assert!(open1["audioPipe"].as_str().is_some_and(|s| !s.is_empty()));
-    assert_eq!(open1["report"]["slide_count"], json!(6));
+    assert!(open1["report"].is_array(), "open report must be an operator notice array: {open1}");
     let shm1_path = open1["pictures"].as_str().expect("pictures path").to_string();
 
     #[cfg(target_os = "linux")]
@@ -1259,6 +1259,147 @@ fn panic_in_one_deck_leaves_other_deck_playing_and_keeps_last_picture() {
     assert!(!Path::new(&bad_shm_path).exists());
     let status = host.close_stdin_and_wait(Duration::from_secs(2));
     assert!(status.success());
+}
+
+fn png_dimensions(path: &Path) -> (u32, u32) {
+    let bytes = std::fs::read(path).expect("read exported png");
+    assert!(bytes.len() >= 24 && &bytes[..8] == b"\x89PNG\r\n\x1a\n", "valid PNG header");
+    let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    (w, h)
+}
+
+#[test]
+fn export_fixtures_writes_static_pngs_metadata_and_operator_report() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let bin = env!("CARGO_BIN_EXE_ppt-player-host");
+
+    for (name, exp_slides, exp_h, exp_static) in [
+        ("sample-anim.pptx", 6usize, 1080u32, false),
+        ("sample-12.pptx", 12usize, 1080u32, true),
+        ("sample-4x3.pptx", 3usize, 1440u32, true),
+    ] {
+        let out_dir = std::env::temp_dir().join(format!(
+            "ppt-host-export-{}-{}-{name}",
+            std::process::id(),
+            TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let out = Command::new(bin)
+            .args(["export", &fixture(name).to_string_lossy(), &out_dir.to_string_lossy(), "1920"])
+            .output()
+            .expect("run ppt-player-host export");
+        assert!(
+            out.status.success(),
+            "export {name} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let line = stdout.lines().rfind(|l| !l.trim().is_empty()).expect("export JSON line");
+        eprintln!("HOST_EXPORT fixture={name} json={line}");
+        let meta: Value = serde_json::from_str(line).expect("parse export JSON");
+
+        assert_eq!(meta["width"], json!(1920));
+        assert_eq!(meta["height"], json!(exp_h));
+        assert_eq!(meta["isStatic"], json!(exp_static));
+        assert_eq!(meta["pdf"], json!(""));
+        assert!(meta["report"].is_array(), "export report must be an array");
+        assert_eq!(meta["notes"].as_array().unwrap().len(), exp_slides);
+        assert_eq!(meta["clicks"].as_array().unwrap().len(), exp_slides);
+        assert_eq!(meta["hidden"].as_array().unwrap().len(), exp_slides);
+
+        let work = out_dir.join("_export");
+        for i in 1..=exp_slides {
+            let png = work.join(format!("Slide{i}.png"));
+            assert!(png.is_file(), "missing {}", png.display());
+            assert_eq!(png_dimensions(&png), (1920, exp_h));
+        }
+
+        // Verify exported clicks and hidden match the real Player's playback.
+        let mut player = Player::open(&fixture(name)).expect("open fixture directly");
+        assert_eq!(meta["clicks"], json!(player.slide_clicks()));
+        assert_eq!(meta["hidden"], json!(player.slide_hidden()));
+        assert_eq!(meta["report"], json!(player.operator_report()));
+
+        if name == "sample-anim.pptx" {
+            assert_eq!(meta["clicks"], json!([3, 1, 0, 0, 0, 0]));
+            assert_eq!(meta["hidden"], json!([false, false, false, true, false, false]));
+            // Resting export of slide 1 includes shapes that wait for clicks during live playback.
+            let exported_s1 = std::fs::read(work.join("Slide1.png")).expect("read Slide1.png");
+            let live_t0 = player.render_frame(0.0, 1920, 1080).to_png();
+            assert_ne!(
+                exported_s1, live_t0,
+                "static export of slide 1 must show all shapes in place, not hidden by entrance animations"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&out_dir);
+    }
+
+    // Speaker notes round-trip through export.
+    let mut pres = Presentation::default();
+    let layout = pres.slides[0].layout;
+    pres.slides.push(Arc::new(Slide { id: SlideId(301), layout, ..Default::default() }));
+    Arc::make_mut(&mut pres.slides[0]).notes = TextBody::from_text("First line\nSecond line");
+    Arc::make_mut(&mut pres.slides[0]).has_notes_slide = true;
+    pres.fix_next_id();
+    let notes_pptx = temp_file("notes.pptx", &deckcraft_pptx::export(&pres).expect("export notes deck"));
+    let out_dir = std::env::temp_dir().join(format!(
+        "ppt-host-export-notes-{}-{}",
+        std::process::id(),
+        TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let out = Command::new(bin)
+        .args(["export", &notes_pptx.to_string_lossy(), &out_dir.to_string_lossy(), "640"])
+        .output()
+        .expect("run export on notes deck");
+    assert!(out.status.success(), "notes export failed: {}", String::from_utf8_lossy(&out.stderr));
+    let meta: Value = serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).expect("parse");
+    assert_eq!(meta["notes"][0], json!("First line\nSecond line"));
+    assert_eq!(meta["notes"][1], json!(""));
+    let _ = std::fs::remove_file(&notes_pptx);
+    let _ = std::fs::remove_dir_all(&out_dir);
+}
+
+#[test]
+fn export_errors_use_expected_codes() {
+    let _guard = BENCH_LOCK.read().unwrap_or_else(|e| e.into_inner());
+    let bin = env!("CARGO_BIN_EXE_ppt-player-host");
+    let out_dir = std::env::temp_dir().join(format!(
+        "ppt-host-export-err-{}-{}",
+        std::process::id(),
+        TEMP_SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+
+    let run_err = |file: &Path| -> String {
+        let out = Command::new(bin)
+            .args(["export", &file.to_string_lossy(), &out_dir.to_string_lossy(), "640"])
+            .output()
+            .expect("spawn export");
+        assert!(!out.status.success(), "expected failure for {}", file.display());
+        String::from_utf8_lossy(&out.stderr).into_owned()
+    };
+
+    let missing = out_dir.join("no-such.pptx");
+    assert!(run_err(&missing).starts_with("NOTFOUND:"));
+
+    let pw = temp_file("export-pw.pptx", &encrypted_pptx_bytes());
+    assert!(run_err(&pw).starts_with("PASSWORD:"));
+
+    let mut ole2 = vec![0u8; 512];
+    ole2[..8].copy_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
+    let old_ppt = temp_file("legacy.ppt", &ole2);
+    assert!(run_err(&old_ppt).starts_with("OLDFORMAT:"));
+    let old_renamed = temp_file("legacy-no-ext.pptx", &ole2);
+    assert!(run_err(&old_renamed).starts_with("OLDFORMAT:"));
+
+    let broken = temp_file("broken-export.pptx", b"not a zip archive");
+    assert!(run_err(&broken).starts_with("OPEN:"));
+
+    let _ = std::fs::remove_file(&pw);
+    let _ = std::fs::remove_file(&old_ppt);
+    let _ = std::fs::remove_file(&old_renamed);
+    let _ = std::fs::remove_file(&broken);
+    let _ = std::fs::remove_dir_all(&out_dir);
 }
 
 #[test]

@@ -5,6 +5,7 @@
 //! answers `ping` directly unless any deck thread has been stuck for more than 5 seconds.
 
 mod audio;
+mod export;
 mod pictures;
 mod protocol;
 mod show;
@@ -35,6 +36,10 @@ pub fn clock_ms() -> u64 {
 }
 
 fn main() {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|a| a == "export") {
+        export::run(&args[2..]);
+    }
     let _ = clock_ms();
     let writer = Writer::new();
     let sessions: Sessions = Arc::new(Mutex::new(HashMap::new()));

@@ -846,6 +846,18 @@ pub(crate) fn render_content(
     deckcraft_render::render_slide_part(pres, slide, SlidePart::Content, &opts)
 }
 
+/// Renders slide `slide` in its resting state (every object in its place, no animation state),
+/// matching PowerPoint's own slide export.
+pub fn render_static(pres: &Presentation, slide: usize, width: u32, height: u32) -> FrameImage {
+    let w = width.clamp(1, deckcraft_render::MAX_SIDE);
+    let h = height.clamp(1, deckcraft_render::MAX_SIDE);
+    let (scale, ox, oy) = fit_transform(pres, w, h);
+    let backdrop = render_backdrop(pres, SlideKey { slide, width: w, height: h });
+    let content = render_content(pres, slide, w, h, scale, ox, oy, &[], &|_| ShapeState::default());
+    let image = composite_over(&backdrop, &content);
+    FrameImage { width: w, height: h, image }
+}
+
 /// Premultiplied RGBA8 SrcOver: `content` (transparent where empty) over opaque `backdrop`.
 fn composite_over(backdrop: &Image, content: &Image) -> Image {
     let mut out = backdrop.clone();

@@ -24,14 +24,23 @@ use cover::{Covers, SlideTimeline};
 use deckcraft_fonts::FontDb;
 use deckcraft_model::{AnimClass, Presentation, ShapeId, resolve};
 
-pub use inspect::{DeckReport, FontUsage, SlideSummary, UnsupportedItem};
+pub use inspect::{DeckReport, FontUsage, OperatorNotice, SlideSummary, UnsupportedItem};
 pub use model3d::GpuInfo;
 pub use render::FrameImage;
+
+const OLE2_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+fn is_legacy_ext(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("ppt") || e.eq_ignore_ascii_case("pps"))
+}
 
 #[derive(Debug)]
 pub enum PlayerError {
     Io(std::io::Error),
     Encrypted,
+    OldFormat,
     Import(String),
 }
 
@@ -40,6 +49,7 @@ impl std::fmt::Display for PlayerError {
         match self {
             PlayerError::Io(e) => write!(f, "failed to read file: {e}"),
             PlayerError::Encrypted => write!(f, "presentation is password-protected"),
+            PlayerError::OldFormat => write!(f, "old binary PowerPoint format (.ppt/.pps)"),
             PlayerError::Import(msg) => write!(f, "failed to import PPTX: {msg}"),
         }
     }
@@ -133,6 +143,9 @@ pub struct Player {
 impl Player {
     pub fn open(path: &Path) -> Result<Self, PlayerError> {
         let bytes = std::fs::read(path).map_err(PlayerError::Io)?;
+        if is_legacy_ext(path) && !deckcraft_pptx::is_encrypted(&bytes) {
+            return Err(PlayerError::OldFormat);
+        }
         Self::from_bytes(&bytes)
     }
 
@@ -140,6 +153,9 @@ impl Player {
     /// needs that this computer does not have installed.
     pub fn open_with_font_dir(path: &Path, fonts: &Path) -> Result<Self, PlayerError> {
         let bytes = std::fs::read(path).map_err(PlayerError::Io)?;
+        if is_legacy_ext(path) && !deckcraft_pptx::is_encrypted(&bytes) {
+            return Err(PlayerError::OldFormat);
+        }
         Self::load(&bytes, model3d::GpuMode::Auto, Some(fonts))
     }
 
@@ -154,6 +170,9 @@ impl Player {
     fn load(bytes: &[u8], gpu_mode: model3d::GpuMode, fonts: Option<&Path>) -> Result<Self, PlayerError> {
         if deckcraft_pptx::is_encrypted(bytes) {
             return Err(PlayerError::Encrypted);
+        }
+        if bytes.starts_with(&OLE2_MAGIC) {
+            return Err(PlayerError::OldFormat);
         }
         let repointed = svg::add_raster_refs(bytes);
         let bytes = match &repointed {
@@ -246,6 +265,66 @@ impl Player {
             &self.lost_slides,
             &self.import_warnings,
         )
+    }
+
+    /// Plain-English notices for the operator describing what differs from PowerPoint.
+    pub fn operator_report(&self) -> Vec<OperatorNotice> {
+        inspect::operator_report(&self.unsupported)
+    }
+
+    /// Renders `slide` (0-based) in its resting state with every shape in place and no animation
+    /// state, matching PowerPoint's own slide export.
+    pub fn render_static_slide(&self, slide: usize, width: u32, height: u32) -> FrameImage {
+        render::render_static(&self.pres, slide, width, height)
+    }
+
+    /// Speaker notes text for each slide in show order (empty string when none).
+    pub fn slide_notes(&self) -> Vec<String> {
+        self.pres
+            .slides
+            .iter()
+            .map(|s| if s.notes.is_empty() { String::new() } else { s.notes.text() })
+            .collect()
+    }
+
+    /// Manual on-click animation count for each slide, matching `Player::next` steps.
+    pub fn slide_clicks(&self) -> Vec<usize> {
+        (0..self.pres.slides.len())
+            .map(|idx| {
+                let tl = build_timeline(&self.pres, idx);
+                tl.steps().saturating_sub(usize::from(tl.step_is_auto(0)))
+            })
+            .collect()
+    }
+
+    /// Hidden flag for each slide in show order.
+    pub fn slide_hidden(&self) -> Vec<bool> {
+        self.pres.slides.iter().map(|s| s.hidden).collect()
+    }
+
+    /// True when no slide has animations, transitions, media or 3D models.
+    pub fn is_static(&self) -> bool {
+        for slide in &self.pres.slides {
+            if !slide.animations.is_empty() {
+                return false;
+            }
+            if slide.transition.as_ref().is_some_and(has_transition) {
+                return false;
+            }
+            let mut dynamic = false;
+            deckcraft_model::walk(&slide.shapes, &mut |shape, _| {
+                if matches!(
+                    shape.kind,
+                    deckcraft_model::ShapeKind::Media(_) | deckcraft_model::ShapeKind::Model3d { .. }
+                ) {
+                    dynamic = true;
+                }
+            });
+            if dynamic {
+                return false;
+            }
+        }
+        true
     }
 
     /// The lines of each text box of a slide: paragraph, first and past-last character.

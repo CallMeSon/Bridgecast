@@ -21,6 +21,13 @@ pub struct UnsupportedItem {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OperatorNotice {
+    /// 1-based slide number, or `0` for notices about the whole deck.
+    pub slide: usize,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FontUsage {
     pub requested: String,
     pub installed: bool,
@@ -668,4 +675,177 @@ fn collect_shapes_fonts(shapes: &[Shape], out: &mut BTreeSet<String>) {
             }
         }
     });
+}
+
+fn first_quoted(s: &str) -> Option<&str> {
+    let start = s.find('\'')? + 1;
+    let end = start + s[start..].find('\'')?;
+    Some(&s[start..end])
+}
+
+fn humanize_name(raw: &str) -> String {
+    let mut out = String::new();
+    for (i, ch) in raw.chars().enumerate() {
+        if ch == '_' || ch == '-' {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+            continue;
+        }
+        if i == 0 {
+            for u in ch.to_uppercase() {
+                out.push(u);
+            }
+        } else if ch.is_uppercase() && !out.ends_with(' ') {
+            out.push(' ');
+            out.push(ch);
+        } else {
+            out.push(ch);
+        }
+    }
+    out.trim().to_string()
+}
+
+fn notice_for(item: &UnsupportedItem) -> Option<String> {
+    let d = item.detail.as_str();
+    let text = match item.kind.as_str() {
+        "missing_font" => {
+            let req = first_quoted(d);
+            let sub = d
+                .split("substitutes '")
+                .nth(1)
+                .and_then(|rest| rest.split('\'').next());
+            match (req, sub) {
+                (Some(r), Some(s)) if !r.is_empty() && !s.is_empty() && !r.eq_ignore_ascii_case(s) => {
+                    format!("The font {r} is missing. {s} is used instead.")
+                }
+                (Some(r), _) if !r.is_empty() => {
+                    format!("The font {r} is missing. A stand-in font is used.")
+                }
+                _ => "A font is missing. A stand-in font is used.".to_string(),
+            }
+        }
+        "entrance_as_fade" => {
+            let effect = d.split(" on '").next().unwrap_or("").trim();
+            if effect.is_empty() {
+                "An entrance animation plays as a simple fade.".to_string()
+            } else {
+                format!("The entrance {effect} plays as a simple fade.")
+            }
+        }
+        "transition" => {
+            if d.contains("Morph") {
+                "Morph transition plays as a simple fade.".to_string()
+            } else if let Some(name) = first_quoted(d).filter(|s| !s.is_empty()) {
+                format!("The transition {} plays as a simple fade.", humanize_name(name))
+            } else {
+                "A slide transition plays as a simple fade.".to_string()
+            }
+        }
+        "morph" => {
+            if d.contains("video") {
+                "Video holds its still picture during the Morph transition.".to_string()
+            } else if d.contains("3D") {
+                "3D model holds its still picture during the Morph transition.".to_string()
+            } else if d.contains("chart") {
+                "Chart redraws at each step during the Morph transition.".to_string()
+            } else if d.contains("table") {
+                "Table redraws at each step during the Morph transition.".to_string()
+            } else {
+                "Some objects animate simply during the Morph transition.".to_string()
+            }
+        }
+        "model3d" => {
+            if d.contains("metal and gloss") {
+                "3D model shows without metallic or glossy shine.".to_string()
+            } else if d.contains("no fallback") {
+                "3D model cannot be shown on this slide.".to_string()
+            } else {
+                "3D model shows as a still picture.".to_string()
+            }
+        }
+        "model3d_animation" => "3D animation does not play; the model stays still.".to_string(),
+        "opaque_object" => {
+            if d.contains("preview picture") {
+                "An embedded object shows as a still picture.".to_string()
+            } else {
+                "An embedded object cannot be shown.".to_string()
+            }
+        }
+        "external_media" => "A linked video or sound is not embedded and will not play.".to_string(),
+        "long_sound" => "A long audio track stops after about 12 minutes.".to_string(),
+        "unsupported_media" => "A video or sound with an unknown format does not play.".to_string(),
+        "svg_picture" => {
+            if d.contains("text") {
+                "Text inside a vector picture is not shown.".to_string()
+            } else if item.slide == 0 {
+                "Some vector pictures could not be drawn.".to_string()
+            } else {
+                "A vector picture on this slide could not be drawn.".to_string()
+            }
+        }
+        "lost_slide" => "One or more slides could not be read from this file.".to_string(),
+        // Internal importer notes that do not describe a visible audience difference.
+        "import_warning" => return None,
+        _ => "Part of this slide may look different from PowerPoint.".to_string(),
+    };
+    Some(text)
+}
+
+/// Converts raw `UnsupportedItem` entries into plain-English operator lines (deduplicated per
+/// slide, ordered by slide number with deck-level notices at slide 0 first).
+pub fn operator_report(unsupported: &[UnsupportedItem]) -> Vec<OperatorNotice> {
+    let mut seen: HashSet<(usize, String)> = HashSet::new();
+    let mut out: Vec<OperatorNotice> = Vec::new();
+    for item in unsupported {
+        let Some(text) = notice_for(item) else {
+            continue;
+        };
+        if seen.insert((item.slide, text.clone())) {
+            out.push(OperatorNotice { slide: item.slide, text });
+        }
+    }
+    out.sort_by_key(|n| n.slide);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(slide: usize, kind: &str, detail: &str) -> UnsupportedItem {
+        UnsupportedItem { slide, kind: kind.into(), detail: detail.into() }
+    }
+
+    #[test]
+    fn operator_report_is_plain_deduplicated_and_skips_internal_warnings() {
+        let items = vec![
+            item(4, "entrance_as_fade", "Blinds on 'Rect 1' is played as a simple fade"),
+            item(4, "entrance_as_fade", "Blinds on 'Rect 2' is played as a simple fade"),
+            item(0, "missing_font", "'Gotham' is not installed or embedded (substitutes 'Arial')"),
+            item(0, "import_warning", "ignored unknown xml attribute"),
+            item(2, "unsupported_media", "media 'clip.wmv' has unsupported container asf"),
+            item(3, "transition", "'pageCurl' plays as a fade"),
+            item(5, "model3d", "showing fallback still picture (no GPU)"),
+            item(5, "model3d", "shown without metal and gloss"),
+            item(6, "svg_picture", "Icon (image1.svg): text inside SVG is not drawn"),
+        ];
+        let lines = operator_report(&items);
+        assert_eq!(
+            lines,
+            vec![
+                OperatorNotice { slide: 0, text: "The font Gotham is missing. Arial is used instead.".into() },
+                OperatorNotice { slide: 2, text: "A video or sound with an unknown format does not play.".into() },
+                OperatorNotice { slide: 3, text: "The transition Page Curl plays as a simple fade.".into() },
+                OperatorNotice { slide: 4, text: "The entrance Blinds plays as a simple fade.".into() },
+                OperatorNotice { slide: 5, text: "3D model shows as a still picture.".into() },
+                OperatorNotice { slide: 5, text: "3D model shows without metallic or glossy shine.".into() },
+                OperatorNotice { slide: 6, text: "Text inside a vector picture is not shown.".into() },
+            ]
+        );
+        for line in &lines {
+            assert!(line.text.len() <= 90, "line too long ({}): {}", line.text.len(), line.text);
+            assert!(!line.text.contains("image1.svg") && !line.text.contains("clip.wmv"));
+        }
+    }
 }
