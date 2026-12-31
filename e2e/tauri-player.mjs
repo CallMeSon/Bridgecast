@@ -1035,15 +1035,38 @@ try {
     20_000
   )
   check(!!impReady, 'real imported deck opens and takes into native playback')
-  await dispatch({ type: 'goto', index: 0 })
+  // Wait for the live canvas (not the exported static poster) and reset cleanly to slide 1 step 0
+  // via slide 3 -> slide 1 so `resumeNative`'s last-click walk on slide 1 has fully settled.
+  await dispatch({ type: 'goto', index: 2 })
+  await until(async () => {
+    const s = (await state()).shown
+    return s?.deckId === impAnimId && s?.index === 2
+  }, 10_000)
+  await until(
+    async () =>
+      (await app.evalInWindow(
+        HDMI,
+        `(() => { const el = [...document.querySelectorAll('.stream-layer')].at(-1); return !!el && !el.hasAttribute('data-poster') })()`
+      )) === true,
+    10_000
+  )
   await sleep(250)
+  const impSlide3Out = await hdmiPng()
+  await dispatch({ type: 'goto', index: 0 })
+  await until(async () => {
+    const s = (await state()).shown
+    return s?.deckId === impAnimId && s?.index === 0 && (s?.step ?? 0) === 0
+  }, 10_000)
   const impSlide1Out = await until(async () => {
     const png = await hdmiPng()
-    return isLiveSlide(png) ? png : null
+    return isLiveSlide(png) && impSlide3Out && diffFraction(impSlide3Out, png) > 0.01 ? png : null
   }, 10_000)
+  await sleep(300)
   await dispatch({ type: 'next' })
   let impNextDiff = 0
   const impSlide1Step1 = await until(async () => {
+    const s = (await state()).shown
+    if (s?.deckId !== impAnimId || s?.index !== 0 || s?.step !== 1) return null
     const png = await hdmiPng()
     if (!isLiveSlide(png) || !impSlide1Out) return null
     impNextDiff = diffFraction(impSlide1Out, png)
@@ -1057,10 +1080,12 @@ try {
   await dispatch({ type: 'prev' })
   let impBackDiff = 1
   const impBackOut = await until(async () => {
+    const s = (await state()).shown
+    if (s?.deckId !== impAnimId || s?.index !== 0 || (s?.step ?? 0) !== 0) return null
     const png = await hdmiPng()
     if (!isLiveSlide(png) || !impSlide1Out) return null
     impBackDiff = diffFraction(impSlide1Out, png)
-    return impBackDiff < 0.005 ? png : null
+    return impBackDiff < 0.0005 ? png : null
   }, 10_000)
   check(
     !!impBackOut,
