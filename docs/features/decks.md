@@ -325,3 +325,4 @@
   - src/main/settings.test.ts
   - src/shared/audio-levels.test.ts
   - src/renderer/src/model.test.ts
+- Manual: docs/test-checklist.md › "Bridgecast player (Windows, aplikasi Rust)"
