@@ -49,6 +49,8 @@ async function main() {
   try {
     const win = await app.firstWindow()
     await win.waitForSelector('.app')
+    // The tabs need 1024 px; the CI screen gives a narrower window.
+    await app.setWindowSize('operator', 1280, 720)
     const session = () => win.evaluate(() => window.api.getSession())
     const dispatch = async (a) => {
       await win.evaluate((x) => window.api.dispatch(x), a)

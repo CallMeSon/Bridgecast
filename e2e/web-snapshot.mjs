@@ -65,6 +65,8 @@ await installConsoleGuard(app)
 try {
   const win = await app.firstWindow()
   await win.waitForSelector('.app')
+  // The tabs need 1024 px; the CI screen gives a narrower window.
+  await app.setWindowSize('operator', 1280, 720)
   await win.click('.newbtn')
   await win.fill('[data-testid=new-event-name]', 'Web snapshot')
   await win.press('[data-testid=new-event-name]', 'Enter')
