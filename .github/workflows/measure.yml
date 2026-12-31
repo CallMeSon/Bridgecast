@@ -91,6 +91,6 @@ jobs:
             signal=$(gdb -batch -nx "$dist/electron" "$core" 2>/dev/null | grep -m1 'Program terminated')
             echo "=== $core: $signal"
             case "$signal" in *SIGTRAP*) continue ;; esac
-            gdb -batch -nx -ex "set auto-load off" -ex bt -ex "info sharedlibrary" -ex "thread apply all bt 6" \
-              "$dist/electron" "$core" 2>&1 | grep -v '^\[New' | head -300
+            gdb -batch -nx -ex "set auto-load off" -ex bt -ex 'x/6i $pc' -ex 'info registers' -ex "info sharedlibrary" -ex "thread apply all bt 6" \
+              "$dist/electron" "$core" 2>&1 | grep -v '^\[New\|^\[LWP\|^During symbol\|^warning:' | head -400
           done

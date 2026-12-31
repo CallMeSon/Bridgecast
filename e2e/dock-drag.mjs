@@ -450,6 +450,7 @@ export async function measure(check, rounds) {
       log.push([Math.round(performance.now()), 'overlay', e.kind, e.position, e.group?.id, e.defaultPrevented])
     )
   })
+  await staleContent(check)
   for (let i = 0; i < rounds; i++) {
     console.log(`round ${i + 1}`)
     await places(check)
