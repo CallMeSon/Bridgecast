@@ -1,0 +1,93 @@
+# Throwaway: counts the two unsteady checks. Never merged.
+name: Measure
+
+on:
+  push:
+    branches: [measure/unsteady-counts]
+
+jobs:
+  drag:
+    name: drag ${{ matrix.part }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-helpers.mjs && npx electron-vite build
+      - run: node e2e/measure-drag.mjs
+        env:
+          PPT_ENGINE_FAKE: '1'
+          ROUNDS: '20'
+
+  quit:
+    name: quit ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libxss1 libxtst6 libatk-bridge2.0-0 openbox ffmpeg gdb
+      - run: npm ci
+      - run: node scripts/build-helpers.mjs && npx electron-vite build
+      # Only the scenario that quits while sending.
+      - run: sed -i '/await missingLibraryScenario()/,/await ndiMissingScenario()/d' e2e/network.mjs
+      - name: 10 rounds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$PWD/cores" "$PWD/kept"
+          sudo sysctl -q -w "kernel.core_pattern=$PWD/cores/core.%p"
+          cat > rounds.sh <<'SH'
+          ulimit -c unlimited
+          openbox & sleep 2
+          failed=0
+          for i in $(seq 10); do
+            rm -f cores/*
+            if ! node e2e/network.mjs > round.log 2>&1; then
+              failed=$((failed + 1))
+              echo "round $i:"
+              grep -E '^Error|ASSERT|quit while' round.log
+              grep -iE 'segv|segmentation|fatal|\[net\]|Received signal|#[0-9]+ 0x' round.log | head -60
+              for core in cores/*; do
+                if file "$core" | grep -q -e '--type='; then continue; fi
+                file "$core" | cut -c1-300
+                mv "$core" "kept/core.$i"
+              done
+            fi
+          done
+          echo "QUIT: $failed FAIL of 10"
+          SH
+          xvfb-run -a -s '-screen 0 3840x2160x24' bash rounds.sh
+      - name: Stacks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls kept/core.* >/dev/null 2>&1 || exit 0
+          version=$(node -p 'require("electron/package.json").version')
+          gh release download "v$version" --repo electron/electron --pattern "electron-v$version-linux-x64-debug.zip" || gh release view "v$version" --repo electron/electron --json assets --jq '.assets[].name' | grep linux-x64
+          dist=node_modules/electron/dist
+          [ -f electron-v$version-linux-x64-debug.zip ] && unzip -q -o electron-v$version-linux-x64-debug.zip -d debug
+          for core in kept/core.*; do
+            echo "=== $core"
+            gdb -batch -nx -ex "set debug-file-directory $PWD/debug" -ex "set auto-load off" \
+              -ex "info threads" -ex "bt" -ex "info sharedlibrary" -ex "thread apply all bt 8" \
+              "$dist/electron" "$core" 2>&1 | head -400
+          done

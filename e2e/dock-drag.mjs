@@ -171,6 +171,7 @@ async function places(check) {
         const picked = await pick(source)
         const before = await seen()
         const to = aim(key, before)
+        await win.evaluate(() => (window.__log.length = 0))
         await hover(to)
         let lit = (await seen()).places.find((p) => p.on)
         if (!lit) {
@@ -178,7 +179,16 @@ async function places(check) {
           await win.mouse.move(to.x + 1, to.y + 1)
           lit = (await seen()).places.find((p) => p.on)
         }
-        const missed = lit?.key === key ? '' : await missedBy(key, to)
+        let missed = lit?.key === key ? '' : await missedBy(key, to)
+        if (missed) {
+          const log = await win.evaluate(() => window.__log.slice(-25))
+          await sleep(1000)
+          const later = (await seen()).places.find((p) => p.on)?.key ?? 'nothing'
+          await win.mouse.move(to.x - 1, to.y - 1)
+          await sleep(300)
+          const moved = (await seen()).places.find((p) => p.on)?.key ?? 'nothing'
+          missed += `\n  lit 1 s later: ${later}; after one more move: ${moved}\n  ${log.map((l) => l.join(' ')).join('\n  ')}`
+        }
         await win.mouse.up()
         await settle()
         await sleep(300)
@@ -378,4 +388,31 @@ export async function dockDrag(check) {
   } finally {
     await quit()
   }
+}
+
+export async function measure(check, rounds) {
+  for (const k of Object.keys(LAYOUTS)) if (k !== 'no bottom row') delete LAYOUTS[k]
+  SOURCES.splice(0, SOURCES.length, { panel: 'notes' })
+  ;({ app, win } = await launch())
+  await app.setWindowSize('operator', 1440, 900)
+  await sleep(800)
+  await win.evaluate(() => {
+    const log = (window.__log = [])
+    const name = (n) => String(n?.className || n?.nodeName).slice(0, 50)
+    const on = () => document.querySelector('.dock-places > [data-on]')?.getAttribute('data-place')
+    for (const type of ['dragenter', 'dragover', 'dragleave', 'drop', 'dragend']) {
+      const note = (phase) => (e) =>
+        log.push([Math.round(performance.now()), phase, type, Math.round(e.clientX), Math.round(e.clientY), name(e.target), 'on=' + on(), e.dataTransfer?.dropEffect])
+      window.addEventListener(type, note('capture'), true)
+      window.addEventListener(type, note('bubble'))
+    }
+    window.__dock.api().onWillShowOverlay((e) =>
+      log.push([Math.round(performance.now()), 'overlay', e.kind, e.position, e.group?.id, e.defaultPrevented])
+    )
+  })
+  for (let i = 0; i < rounds; i++) {
+    console.log(`round ${i + 1}`)
+    await places(check)
+  }
+  await quit()
 }
