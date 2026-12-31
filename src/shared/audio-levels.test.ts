@@ -9,6 +9,7 @@ import {
   effectiveGain,
   pptLevelControl,
   pptOwnsSound,
+  pptSoundsItself,
   pptSessionSound,
   pptSoundLocked,
   sanitizeDeckAudio,
@@ -206,5 +207,14 @@ describe('pptSessionSound', () => {
       volume: 0.3,
       muted: true
     })
+  })
+})
+
+describe('pptSoundsItself', () => {
+  it('is PowerPoint only: Bridgecast plays the sound of its own player', () => {
+    expect(pptSoundsItself('native', 'Win32', 'powerpoint')).toBe(true)
+    expect(pptSoundsItself('native', 'Win32', 'player')).toBe(false)
+    // The level is still the player's own, so Bridgecast adds no gain of its own.
+    expect(pptOwnsSound('native', 'Win32')).toBe(true)
   })
 })

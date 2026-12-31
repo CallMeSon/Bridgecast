@@ -3737,6 +3737,13 @@ try {
       'Light',
     'Settings keep a changed value after the dialog is closed and opened again'
   )
+  // Only the Tauri app has the Bridgecast player (settings.mjs covers its part).
+  if (getBackend() === 'electron') {
+    check(
+      (await win.locator('[data-testid=settings-ppt]').count()) === 0,
+      'Electron Settings have no PowerPoint files part'
+    )
+  }
   await win.keyboard.press('Escape')
   await win.locator('[data-testid=settings-theme]').waitFor({ state: 'detached' })
 

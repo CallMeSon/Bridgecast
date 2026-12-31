@@ -929,6 +929,12 @@ fn import_set_format(st: State<'_, ManagedState>, format: Value) -> Result<Value
 }
 
 #[tauri::command]
+fn ppt_player_set(st: State<'_, ManagedState>, player: Value) -> Result<Value, String> {
+    let mut guard = lock_state(&st)?;
+    guard.settings.save_ppt_player(player)
+}
+
+#[tauri::command]
 fn header_set_hidden(st: State<'_, ManagedState>, hidden: Value) -> Result<Value, String> {
     let mut guard = lock_state(&st)?;
     guard.settings.save_header_hidden(hidden)
@@ -1839,12 +1845,13 @@ fn update_skip(st: State<'_, ManagedState>) -> Result<Value, String> {
 
 #[tauri::command]
 fn slideshow_status(st: State<'_, ManagedState>) -> Result<Value, String> {
-    let (decks, slideshow) = {
+    let (decks, slideshow, engine) = {
         let mut guard = lock_state(&st)?;
-        (guard.active_decks(), guard.slideshow.clone())
+        let decks = guard.active_decks();
+        (decks, guard.slideshow.clone(), guard.engine_name)
     };
     Ok(match slideshow {
-        Some(s) => s.status(&decks, None, "powerpoint"),
+        Some(s) => s.status(&decks, None, engine),
         None => slideshow::output::default_status(),
     })
 }
@@ -2092,6 +2099,7 @@ pub fn run() {
             events_set_canvas,
             canvas_set_default,
             import_set_format,
+            ppt_player_set,
             header_set_hidden,
             kv_set,
             kv_clear,
@@ -2225,6 +2233,7 @@ pub fn run() {
                     guard.slideshow = Some(spawned.handle.clone());
                     guard.engine_fake = spawned.fake;
                     guard.powerpoint = spawned.powerpoint;
+                    guard.engine_name = spawned.engine_name;
                 }
                 spawned.handle.sync();
             }

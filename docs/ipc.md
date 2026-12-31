@@ -57,6 +57,8 @@ The full list, with exact argument tuples and result types, is the `InvokeMap` i
 | `app:*`       | `app:version`, `app:closeAnswer`, `app:closeRequested`                                                                                                                                                                           |
 | `displays:*`  | `displays:list`                                                                                                                                                                                                                  |
 
+Tauri only, with no Electron channel: `ppt_player_set` (`Api.setPptPlayer`, which program plays PowerPoint files from the next start).
+
 Broadcasts cover program state, import progress, display changes, HDMI/OMT/NDI status,
 audio and output settings, web status/nav/outputs/warnings, clicker and slideshow
 status, deck pending/edit errors and update status.

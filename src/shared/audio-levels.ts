@@ -1,3 +1,5 @@
+import type { EngineKind } from './playback'
+
 /** Sound level of one deck: integer volume 0–400 and a mute flag. */
 export interface DeckAudio {
   volume: number
@@ -124,4 +126,17 @@ export function pptSessionSound(
  */
 export function pptOwnsSound(playback: string | undefined, platform: string): boolean {
   return !PPT_LOCAL_COPY && playback === 'native' && !/^linux/i.test(platform)
+}
+
+/**
+ * PowerPoint sounds on this PC's default device by itself, so Monitor stays off and no copy is
+ * added there. The Bridgecast player (`engine` 'player') does not: Bridgecast plays its sound.
+ * The level stays the player's own, so `pptOwnsSound` still decides that.
+ */
+export function pptSoundsItself(
+  playback: string | undefined,
+  platform: string,
+  engine: EngineKind
+): boolean {
+  return engine !== 'player' && pptOwnsSound(playback, platform)
 }

@@ -3,10 +3,11 @@ import {
   PPT_LEVEL_HINT,
   deckVolumeMax,
   pptLevelControl,
-  pptOwnsSound,
+  pptSoundsItself,
   sanitizeDeckAudio,
   type DeckAudio
 } from '../../../shared/audio-levels'
+import { useEngine } from '../slideshow'
 import type { DeckMeta } from '../../../shared/types'
 import { Switch } from './Switch'
 import { AnchoredPopover } from './ui-v2/bridgecast/anchored'
@@ -113,8 +114,10 @@ export function DeckSoundFields({
   const id = useId()
   const max = deckVolumeMax(deck.playback, navigator.platform)
   const volume = Math.min(max, audio.volume)
+  const engine = useEngine()
   const pptHint =
-    pptOwnsSound(deck.playback, navigator.platform) && pptLevelControl(navigator.platform)
+    pptSoundsItself(deck.playback, navigator.platform, engine) &&
+    pptLevelControl(navigator.platform)
   const change = (next: DeckAudio): void => edit(next, onSave)
 
   return (

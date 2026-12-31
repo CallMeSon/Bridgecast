@@ -49,6 +49,13 @@ export function sanitizePptImportFormat(raw: unknown): PptImportFormat {
   return raw === 'original' || raw === 'odp' ? raw : DEFAULT_PPT_IMPORT_FORMAT
 }
 
+/** Which program plays PowerPoint files (Tauri only). Read once at start: a change applies after a restart. */
+export type PptPlayer = 'powerpoint' | 'bridgecast'
+
+export function sanitizePptPlayer(raw: unknown): PptPlayer {
+  return raw === 'bridgecast' ? 'bridgecast' : 'powerpoint'
+}
+
 /**
  * NDI and OMT send only the slide's own rectangle (no black bars of a Fit deck). On by default;
  * off sends the whole Canvas, for receivers that cannot handle a size change.
@@ -94,6 +101,7 @@ export interface Settings {
   sendContentOnly: boolean
   /** Linux: convert imported PowerPoint files to .odp (default) or keep them as imported. */
   pptImportFormat: PptImportFormat
+  pptPlayer: PptPlayer
   /** Linux: web decks run in the PC's Chrome (see DEFAULT_WEB_CHROME). */
   webChrome: boolean
   /** The clicker keys step the Program while Bridgecast is in the background. */
@@ -188,6 +196,7 @@ export function sanitizeSettings(raw: unknown): Settings {
     ndi: sanitizeNdi(r.ndi),
     sendContentOnly: sanitizeSendContentOnly(r.sendContentOnly),
     pptImportFormat: sanitizePptImportFormat(r.pptImportFormat),
+    pptPlayer: sanitizePptPlayer(r.pptPlayer),
     webChrome: sanitizeWebChrome(r.webChrome),
     globalClicker: sanitizeGlobalClicker(r.globalClicker),
     clickerKeys: sanitizeClickerKeys(r.clickerKeys),

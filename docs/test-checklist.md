@@ -210,6 +210,13 @@ sungguhan, login Google, capture jendela helper, dan loopback audio browser.
 - [ ] **Next/Prev cepat (Windows, langkah baru, BELUM DIUJI di Windows)**: tekan Next beberapa kali cepat pada slide beranimasi (juga dengan clicker eksklusif): PowerPoint maju satu langkah per tekan sampai 8 langkah tanpa animasi dibangun ulang, posisi aplikasi dan PowerPoint sama, tidak ada langkah dobel atau mundur sendiri. Loncat lewat thumbnail tetap langsung (goto). Slide dengan animasi lebih banyak daripada hitungan deck tidak ditarik mundur.
 - [ ] **Gambar terakhir setelah Back (aplikasi Rust, BELUM DIUJI)**: deck dengan slide 2 diam dan slide 3 beranimasi terus. Ulangi 10 kali: Next ke slide 3, tunggu animasinya bergerak, tekan Back sekali. Output harus menampilkan slide 2 dan tetap di situ selama 5 detik, sama dengan label dan jendela PowerPoint. Lalu 3 kali: Next dan Back cepat lima kali; output harus berhenti di slide yang sama dengan label.
 
+## Bridgecast player (Windows, aplikasi Rust)
+
+- [ ] Settings > PowerPoint files: pilih "Bridgecast player (beta)", baris "Restart Bridgecast to use this." muncul; tutup dan buka lagi aplikasinya.
+- [ ] Putar deck .pptx bersuara: suara terdengar di output HDMI, di perangkat default PC, dan lewat Monitor, tanpa dobel.
+- [ ] Deck settings menampilkan "Different from PowerPoint" untuk deck itu.
+- [ ] Pilih "PowerPoint" lagi, restart: PowerPoint yang memutar, dan Monitor mati untuk deck PowerPoint.
+
 ## Library dan event
 
 - [ ] Urutkan deck dan slide dengan drag. Output tidak berubah saat mengurutkan.

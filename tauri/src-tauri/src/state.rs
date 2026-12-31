@@ -80,6 +80,8 @@ pub struct AppState {
     pub slideshow: Option<SlideShowHandle>,
     /// The in-memory engine behind `slideshow` (tests only).
     pub engine_fake: Option<FakeEngine>,
+    /// `SlideshowStatus.engine`: which program plays PowerPoint decks since this start.
+    pub engine_name: &'static str,
     /// The real PowerPoint behind `slideshow`: its sound and the pictures of its shows.
     pub powerpoint: Option<Arc<crate::slideshow::output::PowerPoint>>,
     /// The web page host (ready gate and HOLD); `None` = no page backend, so a web deck never
@@ -137,6 +139,7 @@ impl AppState {
             clicker: None,
             slideshow: None,
             engine_fake: None,
+            engine_name: "powerpoint",
             powerpoint: None,
             web: None,
             web_held_acks: Arc::new(crate::web::HeldAcks::new()),

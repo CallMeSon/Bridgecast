@@ -7,6 +7,7 @@ import type {
   HdmiSettings,
   HeaderButtonId,
   PptImportFormat,
+  PptPlayer,
   Settings
 } from './settings'
 import type { DisplayInfo } from './displays'
@@ -549,6 +550,8 @@ export interface Api {
   /** Machine default canvas size; validated in main. */
   setDefaultCanvas(canvas: Canvas): Promise<Settings>
   setImportFormat(format: PptImportFormat): Promise<Settings>
+  /** Tauri only (Electron has no player): which program plays PowerPoint files from the next start. */
+  setPptPlayer?(player: PptPlayer): Promise<Settings>
   /** Which console header buttons are hidden (see Settings.headerHidden). */
   setHeaderHidden(hidden: HeaderButtonId[]): Promise<Settings>
   /** Deletes the event and its files; refused while it is on the output. */

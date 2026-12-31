@@ -57,3 +57,4 @@ Specs: `docs/superpowers/specs/2026-12-08-dev-workflow-design.md` (5.1 to 5.3) a
 | F-048 | HDMI desktop guard (Linux GNOME) | active | docs/features/output.md |
 | F-049 | Preview switch | active | docs/features/show-control.md |
 | F-050 | Warning before the console closes on air | active | docs/features/workspace.md |
+| F-051 | Bridgecast player: the choice and what looks different | windows-only | docs/features/decks.md |

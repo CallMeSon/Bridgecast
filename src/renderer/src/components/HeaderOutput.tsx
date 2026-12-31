@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { listenOperatorWindows } from '../operator-windows'
 import { hasConnections, ndiBadge, omtBadge } from '../../../shared/omt'
 import { pickDisplay } from '../../../shared/displays'
-import { pptOwnsSound } from '../../../shared/audio-levels'
+import { useEngine } from '../slideshow'
+import { pptSoundsItself } from '../../../shared/audio-levels'
 import type { ProgramState } from '../../../shared/program'
 import type { EventMeta } from '../../../shared/types'
 import { eventOwnsCanvas } from '../canvas-toast'
@@ -79,6 +80,7 @@ export function HeaderOutput({
   const [open, setOpen] = useState<OpenChip | null>(null)
   const restore = useRef<HTMLButtonElement | null>(null)
   const baseId = useId()
+  const engine = useEngine()
   useCloseOnWindowLeave(() => setOpen(null))
 
   // Reread the saved settings and the screens whenever a popover opens (main may re-save the
@@ -176,7 +178,7 @@ export function HeaderOutput({
         return audio ? (
           <AudioSection
             audio={audio}
-            pptSound={pptOwnsSound(program.shown?.playback, navigator.platform)}
+            pptSound={pptSoundsItself(program.shown?.playback, navigator.platform, engine)}
           />
         ) : null
       case 'canvas':
