@@ -1079,14 +1079,26 @@ fn hold_waits_until_start_then_plays_from_zero() {
 
     let mut direct = Player::open(&chirp_file).expect("direct open held chirp");
     direct.audio_at(0.0, 3.0, 48_000);
-    thread::sleep(Duration::from_millis(300));
-    let reference = direct.audio_at(0.0, 3.0, 48_000).samples;
+    let ref_deadline = Instant::now() + Duration::from_secs(2);
+    let reference = loop {
+        thread::sleep(Duration::from_millis(100));
+        let samples = direct.audio_at(0.0, 3.0, 48_000).samples;
+        if silent_blocks_10ms(&samples).0 == 0 || Instant::now() >= ref_deadline {
+            break samples;
+        }
+    };
 
     let (corr, offset_ms) = best_correlation(&captured, &reference, connect_t + 0.1);
+    let (cap_sil_n, cap_sil_idx) = silent_blocks_10ms(&captured);
+    let (ref_sil_n, ref_sil_idx) = silent_blocks_10ms(&reference);
     eprintln!(
-        "HOST_HOLD_START os={} corr={corr:.4} offset_ms={offset_ms:.2} connect_ms={:.1}",
+        "HOST_HOLD_START os={} corr={corr:.4} offset_ms={offset_ms:.2} connect_ms={:.1} cap_silent={cap_sil_n}/{}@{} ref_silent={ref_sil_n}/{}@{}",
         std::env::consts::OS,
-        connect_t * 1000.0
+        connect_t * 1000.0,
+        captured.len() / 960,
+        fmt_indices(&cap_sil_idx),
+        reference.len() / 960,
+        fmt_indices(&ref_sil_idx),
     );
     assert!(corr > 0.95, "held chirp after start mismatch: corr={corr:.4}");
     assert!(

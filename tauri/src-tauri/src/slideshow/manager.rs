@@ -890,7 +890,16 @@ impl Core {
                 Ok(false)
             })();
             let jump = matches!(walk, Ok(true));
-            if !jump {
+            if !jump && walk.is_ok() {
+                let newer = at.is_some_and(|a| {
+                    shown_of(&self.deps.snapshot().program).is_some_and(|(id, index, step, pb)| {
+                        id == deck_id && pb == "native" && (index, step) != a
+                    })
+                });
+                if newer {
+                    self.drive(deck_id);
+                    return Ok(());
+                }
                 let report = self.mutate(|i| {
                     let e = i.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
                     e.settling = false;
@@ -902,6 +911,7 @@ impl Core {
                             e.pos = Some(a);
                             None
                         }
+                        (Some(a), Some(p)) if (p.0, p.1.min(clicks(p.0)).max(0)) == a => None,
                         (_, Some(p)) => Some(p), // the engine position wins once settled
                         _ => None,
                     }
@@ -922,25 +932,40 @@ impl Core {
         self.set_settling(deck_id, eid, true);
         let s = session.clone();
         self.move_call(move || s.goto(to.0))?;
+        let target_changed = || {
+            shown_of(&self.deps.snapshot().program).is_some_and(|(id, index, step, pb)| {
+                id == deck_id && pb == "native" && (index, step) != to
+            })
+        };
         // Build the slide up to the wanted step; the engine position still wins afterwards.
         let mut i = 0;
         while i < to.1 && i < clicks(to.0) {
             if epoch != self.epoch() {
                 return Ok(());
             }
+            if target_changed() {
+                break;
+            }
             let s = session.clone();
             self.move_call(move || s.next())?;
             i += 1;
         }
-        // A newer target has its own drive job queued, which moves on from here.
-        let newer = shown_of(&self.deps.snapshot().program)
-            .is_some_and(|(id, index, step, _)| id == deck_id && (index, step) != to);
+        // A newer target has its own drive job queued, which moves on from here; keep `settling`
+        // on so no report from this superseded move overwrites it.
+        if target_changed() {
+            self.drive(deck_id);
+            return Ok(());
+        }
         let pos = self.mutate(|inner| {
             let e = inner.entries.get_mut(deck_id).filter(|e| e.id == eid)?;
             e.settling = false;
             e.pos
         });
-        if !newer && let Some((i, s)) = pos {
+        // Only correct the reducer when the engine landed somewhere other than `to`; calling
+        // `on_position` with `to` is a no-op if nothing changed and clobbers a press made just now.
+        if let Some((i, s)) = pos
+            && (i, s.min(clicks(i)).max(0)) != to
+        {
             self.on_position(deck_id, i, s);
         }
         Ok(())
@@ -1525,6 +1550,25 @@ pub(super) mod tests {
         settle(&r);
         assert_eq!(label(&r), (json!(2), json!(1)), "Next during a jump");
         assert_eq!(r.engine.calls().last().map(String::as_str), Some("next:a"));
+    }
+
+    #[test]
+    fn goto_same_slide_during_resumed_buildup_resets_to_step_zero_and_keeps_nexts() {
+        let r = rig_with(vec![deck("a", "native", &[3, 1, 0])]);
+        r.engine.slow_moves(40);
+        r.app.go(json!({ "type": "selectDeck", "deckId": "a" }));
+        wait("building", || r.engine.calls().contains(&"goto:a:0".to_string()));
+        r.app.go(json!({ "type": "goto", "index": 0 }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(0), json!(0)), "goto 0 during build-up stays at 0:0");
+        for expected in [(0, 1), (0, 2), (0, 3), (1, 0)] {
+            r.app.go(json!({ "type": "next" }));
+            settle(&r);
+            assert_eq!(label(&r), (json!(expected.0), json!(expected.1)));
+        }
+        r.app.go(json!({ "type": "prev" }));
+        settle(&r);
+        assert_eq!(label(&r), (json!(0), json!(3)));
     }
 
     #[test]

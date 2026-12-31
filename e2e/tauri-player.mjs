@@ -672,10 +672,11 @@ try {
     animStepDiff = diffFraction(slide1Out, png)
     return animStepDiff > 0.001 ? png : null
   }, 10_000)
+  const sAfterNext1 = (await state()).shown
   check(
     !!slide1Step1,
     'Next through an animation changes the output picture',
-    `diff=${(animStepDiff * 100).toFixed(2)}%`
+    `diff=${(animStepDiff * 100).toFixed(2)}%, shown=${sAfterNext1?.index}:${sAfterNext1?.step}`
   )
 
   // Advance remaining clicks on slide 1 (clicks 2, 3) and onto slide 2.
@@ -694,7 +695,12 @@ try {
     slide2Diff = diffFraction(slide1End, png)
     return slide2Diff > 0.002 ? png : null
   }, 10_000)
-  check(!!slide2Out, 'Next after last click moves to slide 2', `diff=${(slide2Diff * 100).toFixed(2)}%`)
+  const sAfterSlide2 = (await state()).shown
+  check(
+    !!slide2Out,
+    'Next after last click moves to slide 2',
+    `diff=${(slide2Diff * 100).toFixed(2)}%, shown=${sAfterSlide2?.index}:${sAfterSlide2?.step}`
+  )
 
   // 3. Back returns to slide 1 (step 3), and jump (goto) moves straight to slide 5 (video) and slide 6.
   await dispatch({ type: 'prev' })
@@ -707,7 +713,12 @@ try {
     backDiff = diffFraction(slide1End, png)
     return backDiff < 0.01 ? png : null
   }, 10_000)
-  check(!!backOut, 'Back returns to the previous slide picture', `diff_vs_s1=${(backDiff * 100).toFixed(2)}%`)
+  const sAfterBack = (await state()).shown
+  check(
+    !!backOut,
+    'Back returns to the previous slide picture',
+    `diff_vs_s1=${(backDiff * 100).toFixed(2)}%, shown=${sAfterBack?.index}:${sAfterBack?.step}`
+  )
 
   // Confirm next deck (`autoDeck`) opened in advance while `anim` stays on air.
   const preloadedReady = await until(
@@ -836,7 +847,7 @@ try {
   await dispatch({ type: 'goto', index: 1 })
   const beforeBlack = await until(async () => {
     const png = await hdmiPng()
-    return isLiveSlide(png) && diffFraction(slide2Out, png) < 0.02 ? png : null
+    return isLiveSlide(png) && (!slide2Out || diffFraction(slide2Out, png) < 0.02) ? png : null
   }, 10_000)
   await dispatch({ type: 'toggleBlack' })
   const blackOk = await until(async () => {
