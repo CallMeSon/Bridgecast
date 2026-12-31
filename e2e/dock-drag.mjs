@@ -204,6 +204,40 @@ async function places(check) {
   }
 }
 
+// dockview shows a picked tab's content where it last was until its next frame. That content must
+// not take the drag from the cell it still covers.
+async function staleContent(check) {
+  await arrange(LAYOUTS['no bottom row'])
+  await pick({ panel: 'notes' })
+  // After dockview's own frame, so the content stays where it is put.
+  await sleep(300)
+  const start = await seen()
+  const decks = start.groups.find((g) => g.panels.includes('decks'))
+  await win.evaluate(({ x, y, w, h }) => {
+    const panel = window.__dock.api().getPanel('notes')
+    const el = panel.view.content.element.closest('.dv-render-overlay')
+    const from = el.offsetParent.getBoundingClientRect()
+    Object.assign(el.style, {
+      left: `${x - from.x}px`,
+      top: `${y - from.y}px`,
+      width: `${w}px`,
+      height: `${h}px`
+    })
+  }, decks)
+  const key = `${decks.id}:top`
+  const to = aim(key, start)
+  await hover(to)
+  await win.mouse.move(to.x + 1, to.y + 1)
+  const lit = (await seen()).places.find((p) => p.on)?.key
+  check(
+    'panel content left over another cell does not take the drag',
+    lit === key,
+    lit === key ? '' : `lit ${lit ?? 'nothing'} ${await missedBy(key, to)}`
+  )
+  await win.keyboard.press('Escape')
+  await win.mouse.up()
+}
+
 // Somewhere unlit refuses the drop, and a drag that ends outside the window leaves nothing behind.
 async function refusals(check) {
   await arrange(LAYOUTS['three columns'])
@@ -366,6 +400,7 @@ export async function dockDrag(check) {
       window.addEventListener('dragover', (e) => (window.__dropEffect = e.dataTransfer.dropEffect))
     )
     await places(check)
+    await staleContent(check)
     await refusals(check)
     await movement(check)
     if (SHOTS) {
