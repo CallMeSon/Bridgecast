@@ -286,37 +286,45 @@ function Close-OwnExcel {
   [GC]::Collect(); [GC]::WaitForPendingFinalizers()
 }
 
-# Never ChartData.Activate or ActivateChartDataWindow: they bring Excel to the front. A chart whose
-# data cannot be reached without them goes in the refused list.
-function Add-ChartSlide($Name, $Type, $Rows, [scriptblock]$Then) {
-  $s = New-Slide "Chart: $Name"
-  Add-Item "Chart, $Name" {
-    $chart = $s.Shapes.AddChart2(-1, $Type, 80, 80, 800, 440).Chart
-    $book = $chart.ChartData.Workbook
-    try {
-      $excels.Add($book.Application)
-      $sheet = $book.Worksheets.Item(1)
-      $null = $sheet.Cells.Clear()
-      for ($r = 0; $r -lt $Rows.Count; $r++) {
-        for ($c = 0; $c -lt $Rows[$r].Count; $c++) { $sheet.Cells.Item($r + 1, $c + 1).Value2 = $Rows[$r][$c] }
+# The charts keep PowerPoint's own sample data. Never ChartData.Activate or ActivateChartDataWindow:
+# they bring Excel to the front. They come last, so an Excel window can only flash in one short
+# stretch. When the first one fails or leaves an Excel running, the others are not tried.
+function Add-ChartPart {
+  $script:pendingPart = 'Charts'
+  $charts = @(
+    @('column', 51),
+    @('line', 4),
+    @('pie', 5),
+    @('scatter', -4169),
+    @('combined column and line', 51, { param($chart) $line = $chart.SeriesCollection(2); $line.ChartType = 4; $line.AxisGroup = 2 })
+  )
+  $stop = $null
+  for ($n = 0; $n -lt $charts.Count; $n++) {
+    $name, $type, $then = $charts[$n]
+    if ($stop) { $refused.Add("Chart, $name : not tried, $stop"); continue }
+    $s = New-Slide "Chart: $name"
+    $refusedBefore = $refused.Count
+    Add-Item "Chart, $name" {
+      $chart = $s.Shapes.AddChart2(-1, $type, 80, 80, 800, 440).Chart
+      # Only to close the data again. The chart does not need it, so PowerPoint may say no.
+      try {
+        $book = $chart.ChartData.Workbook
+        if ($book) { $excels.Add($book.Application); $book.Close() }
       }
-      $last = [char](64 + $Rows[0].Count)
-      $chart.SetSourceData("='$($sheet.Name)'!`$A`$1:`$$last`$$($Rows.Count)")
-      & $Then $chart
+      catch { }
+      if ($then) { & $then $chart }
     }
-    finally { $book.Close() }
+    Close-OwnExcel
+    if ($n -eq 0) {
+      Get-Process EXCEL -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+      if ($refused.Count -gt $refusedBefore) { $stop = 'the first chart failed' }
+      elseif (Get-Process EXCEL -ErrorAction SilentlyContinue) { $stop = 'the first chart left an Excel running' }
+    }
   }
 }
 
 function Add-ObjectPart($Assets) {
   $script:pendingPart = 'Objects'
-  $two = @(@('', 'North', 'South'), @('Q1', 12, 7), @('Q2', 18, 11), @('Q3', 9, 16), @('Q4', 22, 14))
-  Add-ChartSlide 'column' 51 $two {}
-  Add-ChartSlide 'line' 4 $two {}
-  Add-ChartSlide 'pie' 5 @(@('', 'Share'), @('Red', 40), @('Green', 25), @('Blue', 35)) {}
-  Add-ChartSlide 'scatter' -4169 @(@('x', 'y'), @(1, 3), @(2, 7), @(3, 4), @(5, 11), @(8, 9)) {}
-  Add-ChartSlide 'combined column and line' 51 $two { param($c) $line = $c.SeriesCollection(2); $line.ChartType = 4; $line.AxisGroup = 2 }
-
   $s = New-Slide 'Table'
   Add-Item 'Table' {
     $table = $s.Shapes.AddTable(4, 4, 80, 100, 800, 240).Table
@@ -551,6 +559,7 @@ try {
       Add-ObjectPart $assets
       Add-SlidePart $assets
       Add-TextPart
+      Add-ChartPart
       Set-Contents $contents
 
       $slides = $pres.Slides.Count
