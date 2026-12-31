@@ -1,4 +1,4 @@
-# Throwaway: runs the two unsteady checks often. Never merged.
+# Throwaway: repeats the web page check on main's code. Never merged.
 name: Measure
 
 on:
@@ -7,18 +7,14 @@ on:
 
 jobs:
   build:
-    name: build ${{ matrix.ref }}
     runs-on: windows-latest
     timeout-minutes: 45
-    strategy:
-      matrix:
-        ref: [branch, main]
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref == 'main' && 'main' || github.sha }}
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -35,7 +31,7 @@ jobs:
       - run: npm run build:tauri:e2e
       - uses: actions/upload-artifact@v4
         with:
-          name: tauri-e2e-${{ matrix.ref }}
+          name: tauri-e2e
           retention-days: 7
           path: |
             target-e2e/debug
@@ -47,70 +43,42 @@ jobs:
             !target-e2e/debug/*.pdb
             !target-e2e/debug/*.lib
 
-  close:
+  web-canvas:
     needs: build
-    name: close-on-air ${{ matrix.ref }} ${{ matrix.part }}
+    name: web page ${{ matrix.part }}
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        ref: [branch, main]
         part: [1, 2, 3, 4]
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}\target-e2e
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref == 'main' && 'main' || github.sha }}
-      # main runs the same suite file, so that its failures say what differs too.
-      - if: matrix.ref == 'main'
-        run: git fetch -q --depth 1 origin ${{ github.sha }} && git checkout FETCH_HEAD -- e2e/close-on-air.mjs
+          ref: main
+      # main's code, the suite with the measuring lines.
+      - run: git fetch -q --depth 1 origin ${{ github.sha }} && git checkout FETCH_HEAD -- e2e/web-canvas.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - uses: actions/download-artifact@v4
         with:
-          name: tauri-e2e-${{ matrix.ref }}
+          name: tauri-e2e
           path: target-e2e/debug
       - run: npm ci
-      - name: 15 rounds
+      - run: npm run build:web-bridge:win
+      - name: 5 rounds
         shell: bash
+        env:
+          PPT_QUIET_E2E: '0'
         run: |
           failed=0
-          for i in $(seq 15); do
-            if ! node e2e/close-on-air.mjs --backend=tauri > round.log 2>&1; then
-              failed=$((failed + 1))
-              echo "round $i: $(grep -m1 -E '^[A-Za-z]*Error|^locator|^page' round.log | cut -c1-1500)"
-            fi
+          for i in $(seq 5); do
+            node e2e/web-canvas.mjs --backend=tauri > round.log 2>&1 || failed=$((failed + 1))
+            echo "round $i"
+            grep -E '^CLICK|^FAIL|FAILED|PASSED' round.log | cut -c1-600
           done
-          echo "CLOSE: $failed FAIL of 15"
-
-  close-electron:
-    name: close-on-air electron ${{ matrix.part }}
-    runs-on: windows-latest
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: node scripts/build-helpers.mjs && npx electron-vite build
-      - name: 15 rounds
-        shell: bash
-        run: |
-          failed=0
-          for i in $(seq 15); do
-            if ! node e2e/close-on-air.mjs > round.log 2>&1; then
-              failed=$((failed + 1))
-              echo "round $i: $(grep -m1 -E '^[A-Za-z]*Error|^locator|^page' round.log | cut -c1-1500)"
-            fi
-          done
-          echo "CLOSE: $failed FAIL of 15"
+          echo "WEB: $failed FAIL of 5"

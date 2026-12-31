@@ -51,8 +51,11 @@ async function until(ask, ms = 20_000, every = 100) {
 
 const clicks = []
 const refusals = []
+// Measuring: where each press arrived, and how large the page was then.
+const hits = []
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/click')) clicks.push(Number(req.url.split('?')[1]))
+  if (req.url.startsWith('/at?')) hits.push(req.url.split('?')[1])
   if (req.url.startsWith('/refused')) refusals.push(decodeURIComponent(req.url.split('?')[1]))
   const [left, right] = req.url === '/swapped' ? ['#0f0', '#f00'] : ['#f00', '#0f0']
   const { width, height } = req.url === '/player' ? PLAYER : { width: 1, height: 1 }
@@ -68,6 +71,8 @@ button { position: absolute; right: ${BUTTON.right - 50}px; top: ${BUTTON.top - 
 </style><div id="player"><div style="left: 0; background: ${left}"></div>
 <div style="right: 0; background: ${right}"></div><button></button></div><script>
 const player = document.getElementById('player')
+addEventListener('mousedown', (e) =>
+  fetch('/at?' + [Math.round(e.clientX), Math.round(e.clientY), innerWidth, innerHeight, e.target.tagName].join('_')), true)
 const fullScreen = () =>
   (document.fullscreenElement ? document.exitFullscreen() : player.requestFullscreen())
     .catch((e) => fetch('/refused?' + encodeURIComponent(e)))
@@ -236,9 +241,26 @@ try {
   /** A click on the page's button, on the Program monitor with Interact on. */
   async function clickButton(canvas) {
     await interactOn()
-    clicks.length = 0
-    await press(win, monitor, canvas)
-    await until(() => clicks.length, 5000)
+    const measure = async (label, ms) => {
+      clicks.length = 0
+      hits.length = 0
+      await press(win, monitor, canvas)
+      await until(() => clicks.length, ms)
+      console.log(
+        `CLICK ${canvas.width}x${canvas.height} ${label} ${clicks[0] === canvas.width ? 'ok' : 'LOST'} ` +
+          `aimed=${canvas.width - BUTTON.right},${BUTTON.top} arrived(x_y_innerW_innerH_on)=${hits.join('|') || 'nothing'} ` +
+          `clicks=${clicks.join() || 'none'} interact=${await interact.getAttribute('aria-pressed')} ` +
+          `capture=${await win.locator('.pgm-capture').count()}`
+      )
+      return clicks[0] === canvas.width
+    }
+    if (!(await measure('first', 5000))) {
+      const first = clicks.slice()
+      // Does it stay wrong, or was only that one press lost?
+      await sleep(2000)
+      await measure('again', 3000)
+      clicks.splice(0, clicks.length, ...first)
+    }
     check(
       clicks[0] === canvas.width,
       `${canvas.width}x${canvas.height}: a click with Interact lands on the button`
