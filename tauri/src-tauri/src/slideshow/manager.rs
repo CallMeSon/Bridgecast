@@ -343,7 +343,6 @@ impl Core {
 
     fn fall_back(&self, deck_id: &str) {
         self.mutate(|i| i.fallen.insert(deck_id.to_string()));
-        crate::press_trace::mark("mgr_nativeFallback", deck_id);
         self.deps
             .dispatch(json!({ "type": "nativeFallback", "deckId": deck_id }));
     }
@@ -505,7 +504,6 @@ impl Core {
             // Taken before the session was ready, or fell back: native again. Clear the
             // fallback first, the reducer asks `ready`.
             self.mutate(|i| i.fallen.remove(deck_id));
-            crate::press_trace::mark("mgr_resumeNative", &format!("{deck_id} (on_open)"));
             self.deps
                 .dispatch(json!({ "type": "resumeNative", "deckId": deck_id }));
         }
@@ -673,10 +671,6 @@ impl Core {
         if shown_of(&snap.program)
             .is_some_and(|(id, _, _, playback)| id == deck_id && playback == "native")
         {
-            crate::press_trace::mark(
-                "mgr_enginePosition",
-                &format!("{deck_id} index={index} step={step}"),
-            );
             self.deps.dispatch(json!({
                 "type": "enginePosition", "deckId": deck_id, "index": index, "step": step
             }));
@@ -724,7 +718,6 @@ impl Core {
             return;
         }
         self.mutate(|i| i.fallen.remove(deck_id));
-        crate::press_trace::mark("mgr_resumeNative", &format!("{deck_id} (manual)"));
         self.deps
             .dispatch(json!({ "type": "resumeNative", "deckId": deck_id }));
         self.sync();

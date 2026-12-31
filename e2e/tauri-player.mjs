@@ -583,76 +583,6 @@ try {
     }
   ])
 
-  const ctrlBase = `http://127.0.0.1:${app.raw.ctrlPort}`
-  const startTimeline = async (label, targetDeckId) => {
-    await fetch(`${ctrlBase}/e2e/press-trace/clear`, { method: 'POST' })
-    const t0 = performance.timeOrigin + performance.now()
-    await page.evaluate(
-      ([lbl, did]) => {
-        if (window.__diagStop) window.__diagStop()
-        const entries = []
-        const now = () => performance.timeOrigin + performance.now()
-        let lastProg = ''
-        let lastStatus = ''
-        const fmtProg = (s) =>
-          `deck=${s?.deckId ?? null} idx=${s?.index ?? null} frozen=${s?.frozen ?? null} ` +
-          `shown=${s?.shown?.deckId ?? null}:${s?.shown?.index ?? null}:${s?.shown?.step ?? null}:${s?.shown?.playback ?? null}`
-        const push = (src, text) => entries.push({ at: now(), src, text })
-        const offP = window.api.onProgramState((s) => {
-          const k = fmtProg(s)
-          if (k !== lastProg) {
-            lastProg = k
-            push('prog', k)
-          }
-        })
-        const offS = window.api.onSlideshowStatus((st) => {
-          const v = st?.decks?.[did] ?? 'none'
-          if (v !== lastStatus) {
-            lastStatus = v
-            push('status', `decks[${did}]=${v}`)
-          }
-        })
-        window.__diag = { label: lbl, entries, push }
-        window.__diagStop = () => {
-          offP()
-          offS()
-          window.__diagStop = null
-        }
-      },
-      [label, targetDeckId]
-    )
-    const mark = (text) =>
-      page.evaluate((t) => window.__diag?.push('mark', t), text)
-    const finish = async () => {
-      const ui = await page.evaluate(() => {
-        if (window.__diagStop) window.__diagStop()
-        return window.__diag?.entries ?? []
-      })
-      const rust = (await fetch(`${ctrlBase}/e2e/press-trace`).then((r) => r.json())).events ?? []
-      const merged = [
-        ...ui.map((e) => ({ at: e.at, kind: e.src, text: e.text })),
-        ...rust
-          .filter(
-            (e) =>
-              e.tag === 'mgr_resumeNative' ||
-              e.tag === 'mgr_nativeFallback' ||
-              e.tag === 'mgr_enginePosition' ||
-              e.tag === 'reducer_step'
-          )
-          .map((e) => ({ at: e.at, kind: e.tag, text: e.detail }))
-      ].sort((a, b) => a.at - b.at)
-      console.log(`DIAG_TIMELINE_BEGIN label=${label} deck=${targetDeckId} events=${merged.length}`)
-      for (const ev of merged) {
-        const dt = (ev.at - t0).toFixed(1).padStart(8)
-        console.log(`  T+${dt}ms [${ev.kind}] ${ev.text}`)
-      }
-      console.log(`DIAG_TIMELINE_END label=${label}`)
-    }
-    return { mark, finish }
-  }
-
-  const animTimeline = await startTimeline('part2-handwritten', anim.id)
-  await animTimeline.mark('selectDeck')
   await dispatch({ type: 'selectDeck', deckId: anim.id })
   await page.evaluate((id) => window.api.setHdmi({ enabled: true, displayId: id }), OUTPUT_ID)
   await page.evaluate(() =>
@@ -702,7 +632,6 @@ try {
   check(!!localPlan, 'with player and default audio device, output window audio plan is local')
 
   // Reset cleanly to slide 1 step 0 (resumeNative lands on the last click of slide 1 if take raced open).
-  await animTimeline.mark('goto 0')
   await dispatch({ type: 'goto', index: 0 })
   await until(async () => {
     const s = (await state()).shown
@@ -735,7 +664,6 @@ try {
   )
 
   // 2. Next through an animation changes the output picture (Slide 1 click 1: Appear).
-  await animTimeline.mark('next')
   await dispatch({ type: 'next' })
   let animStepDiff = 0
   const slide1Step1 = await until(async () => {
@@ -744,8 +672,6 @@ try {
     animStepDiff = diffFraction(slide1Out, png)
     return animStepDiff > 0.001 ? png : null
   }, 10_000)
-  await animTimeline.mark(`after next (diff=${(animStepDiff * 100).toFixed(2)}%)`)
-  await animTimeline.finish()
   check(
     !!slide1Step1,
     'Next through an animation changes the output picture',
@@ -1100,8 +1026,6 @@ try {
   )
 
   // Take the real imported deck, press Next through an animation, and press Back.
-  const impTimeline = await startTimeline('step11-imported', impAnimId)
-  await impTimeline.mark('selectDeck')
   await dispatch({ type: 'selectDeck', deckId: impAnimId })
   const impReady = await until(
     async () =>
@@ -1113,7 +1037,6 @@ try {
   check(!!impReady, 'real imported deck opens and takes into native playback')
   // Wait for the live canvas (not the exported static poster) and reset cleanly to slide 1 step 0
   // via slide 3 -> slide 1 so `resumeNative`'s last-click walk on slide 1 has fully settled.
-  await impTimeline.mark('goto 2')
   await dispatch({ type: 'goto', index: 2 })
   await until(async () => {
     const s = (await state()).shown
@@ -1129,96 +1052,41 @@ try {
   )
   await sleep(250)
   const impSlide3Out = await hdmiPng()
-  await impTimeline.mark('goto 0')
   await dispatch({ type: 'goto', index: 0 })
   await until(async () => {
     const s = (await state()).shown
     return s?.deckId === impAnimId && s?.index === 0 && (s?.step ?? 0) === 0
   }, 10_000)
-  let slide1LastFail = 'none'
-  let slide1LastPng = null
   const impSlide1Out = await until(async () => {
     const png = await hdmiPng()
-    slide1LastPng = png
-    if (!isLiveSlide(png)) {
-      slide1LastFail = 'isLiveSlide=false'
-      return null
-    }
-    const d = impSlide3Out ? diffFraction(impSlide3Out, png) : -1
-    if (d <= 0.01) {
-      slide1LastFail = `diff_vs_slide3=${(d * 100).toFixed(3)}%`
-      return null
-    }
-    return png
+    return isLiveSlide(png) && impSlide3Out && diffFraction(impSlide3Out, png) > 0.01 ? png : null
   }, 10_000)
-  if (!impSlide1Out) {
-    console.log(`DIAG_WAIT_TIMEOUT wait=impSlide1Out lastFail=${slide1LastFail}`)
-    saveShot('diag-imp-slide1-timeout.png', slide1LastPng)
-  }
   await sleep(300)
-  await impTimeline.mark('next')
   await dispatch({ type: 'next' })
   let impNextDiff = 0
-  let nextLastFail = 'none'
-  let nextLastPng = null
   const impSlide1Step1 = await until(async () => {
     const s = (await state()).shown
-    if (s?.deckId !== impAnimId || s?.index !== 0 || s?.step !== 1) {
-      nextLastFail = `position=${s?.deckId}:${s?.index}:${s?.step}:${s?.playback}`
-      return null
-    }
+    if (s?.deckId !== impAnimId || s?.index !== 0 || s?.step !== 1) return null
     const png = await hdmiPng()
-    nextLastPng = png
-    if (!isLiveSlide(png) || !impSlide1Out) {
-      nextLastFail = `isLiveSlide=${isLiveSlide(png)} hasSlide1Out=${!!impSlide1Out}`
-      return null
-    }
+    if (!isLiveSlide(png) || !impSlide1Out) return null
     impNextDiff = diffFraction(impSlide1Out, png)
-    if (impNextDiff <= 0.001) {
-      nextLastFail = `diff=${(impNextDiff * 100).toFixed(3)}%`
-      return null
-    }
-    return png
+    return impNextDiff > 0.001 ? png : null
   }, 10_000)
-  if (!impSlide1Step1) {
-    console.log(`DIAG_WAIT_TIMEOUT wait=impSlide1Step1 lastFail=${nextLastFail}`)
-    saveShot('diag-imp-next-timeout.png', nextLastPng ?? (await hdmiPng()))
-  }
   check(
     !!impSlide1Step1,
     'Next advances the real imported deck on the output',
     `diff=${(impNextDiff * 100).toFixed(2)}%`
   )
-  await impTimeline.mark('prev')
   await dispatch({ type: 'prev' })
   let impBackDiff = 1
-  let backLastFail = 'none'
-  let backLastPng = null
   const impBackOut = await until(async () => {
     const s = (await state()).shown
-    if (s?.deckId !== impAnimId || s?.index !== 0 || (s?.step ?? 0) !== 0) {
-      backLastFail = `position=${s?.deckId}:${s?.index}:${s?.step}:${s?.playback}`
-      return null
-    }
+    if (s?.deckId !== impAnimId || s?.index !== 0 || (s?.step ?? 0) !== 0) return null
     const png = await hdmiPng()
-    backLastPng = png
-    if (!isLiveSlide(png) || !impSlide1Out) {
-      backLastFail = `isLiveSlide=${isLiveSlide(png)} hasSlide1Out=${!!impSlide1Out}`
-      return null
-    }
+    if (!isLiveSlide(png) || !impSlide1Out) return null
     impBackDiff = diffFraction(impSlide1Out, png)
-    if (impBackDiff >= 0.0005) {
-      backLastFail = `diff=${(impBackDiff * 100).toFixed(3)}%`
-      return null
-    }
-    return png
+    return impBackDiff < 0.0005 ? png : null
   }, 10_000)
-  if (!impBackOut) {
-    console.log(`DIAG_WAIT_TIMEOUT wait=impBackOut lastFail=${backLastFail}`)
-    saveShot('diag-imp-back-timeout.png', backLastPng ?? (await hdmiPng()))
-  }
-  await impTimeline.mark('done')
-  await impTimeline.finish()
   check(
     !!impBackOut,
     'Back returns the real imported deck to its previous output picture',
