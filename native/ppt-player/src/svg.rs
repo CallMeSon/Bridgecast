@@ -104,17 +104,25 @@ pub(crate) fn draw(pres: &mut Presentation) -> Vec<UnsupportedItem> {
         let used = uses.get(&media.id);
         let size = used.filter(|u| !u.tiled).map(|u| u.size).filter(|s| s.0 > 0.0 && s.1 > 0.0);
         let tiled = used.is_some_and(|u| u.tiled);
-        let (png, problem) = match draw_one(&media.data, size, tiled) {
-            Ok((png, problem)) => (png, problem),
-            Err(problem) => (blank(), Some(problem)),
+        let (png, problem, text_only) = match draw_one(&media.data, size, tiled) {
+            Ok((png, problem)) => (png, problem, true),
+            Err(problem) => (blank(), Some(problem), false),
         };
         if let Some(problem) = problem {
             let unused = BTreeSet::from([(0, media.name.clone())]);
             for (slide, shape) in used.map(|u| &u.places).filter(|p| !p.is_empty()).unwrap_or(&unused) {
+                let op = if text_only {
+                    "Text inside a vector picture is not shown."
+                } else if *slide == 0 {
+                    "Some vector pictures could not be drawn."
+                } else {
+                    "A vector picture on this slide could not be drawn."
+                };
                 out.push(UnsupportedItem {
                     slide: *slide,
                     kind: "svg_picture".into(),
                     detail: format!("{shape} ({}): {problem}", media.name),
+                    operator: Some(op.into()),
                 });
             }
         }

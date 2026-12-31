@@ -72,6 +72,7 @@ fn issue(slide_idx: usize, reason: &str) -> UnsupportedItem {
         slide: slide_idx + 1,
         kind: "model3d".into(),
         detail: format!("showing fallback still picture ({reason})"),
+        operator: Some("3D model shows as a still picture.".into()),
     }
 }
 
@@ -112,6 +113,9 @@ impl Model3dHost {
                             slide: model.slide_idx + 1,
                             kind: "model3d".into(),
                             detail: "shown without metal and gloss".into(),
+                            operator: Some(
+                                "3D model shows without metallic or glossy shine.".into(),
+                            ),
                         });
                     }
                     let slot = Slot { spec, state: State::Unloaded, last_frame: None };

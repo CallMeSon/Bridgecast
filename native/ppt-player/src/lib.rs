@@ -210,6 +210,7 @@ impl Player {
                 slide: 0,
                 kind: "svg_picture".into(),
                 detail: format!("SVG pictures without a PNG are not drawn: {e}"),
+                operator: Some("Some vector pictures could not be drawn.".into()),
             });
         }
 
@@ -618,6 +619,7 @@ impl Player {
                 slide: self.show.slide + 1,
                 kind: "transition".into(),
                 detail: "Morph could not be drawn, played as a fade".into(),
+                operator: Some("Morph transition plays as a simple fade.".into()),
             });
         }
         let image = morphed.flatten().unwrap_or_else(|| {
