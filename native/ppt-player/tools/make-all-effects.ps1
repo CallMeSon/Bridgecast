@@ -1,9 +1,11 @@
 # Makes one deck with every effect and kind of content PowerPoint has, with PowerPoint itself.
-#   powershell -ExecutionPolicy Bypass -File make-all-effects.ps1 [-Deck <file.pptx>]
-# No window, no keys, no mouse. Refuses to start when PowerPoint or Excel (chart data) is running.
+#   powershell -ExecutionPolicy Bypass -File make-all-effects.ps1 [-Deck <file.pptx>] [-Overwrite]
+# No keys, no mouse, PowerPoint without a window. Charts open their data in an Excel of their own,
+# which may show a window for a moment. Refuses to start when PowerPoint or Excel is running, or
+# when the deck is already there and -Overwrite is not given.
 # Prints what PowerPoint refused, then opens the file again and counts its slides and effects.
 # Needs ffmpeg. Everything in the deck is made here or is fixtures/journey/clip.mp4.
-param([string]$Deck = 'C:/bridgecast-test-media/All effects.pptx')
+param([string]$Deck = 'C:/bridgecast-test-media/All effects.pptx', [switch]$Overwrite)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'own-powerpoint.ps1')
 
@@ -272,12 +274,27 @@ function Add-MediaPart($Assets) {
   }
 }
 
+# The Excel behind each chart. Closing its workbook does not always end it, so the run quits it,
+# unless it holds another workbook (the owner's, opened meanwhile).
+$excels = [Collections.Generic.List[object]]::new()
+function Close-OwnExcel {
+  foreach ($excel in $excels) {
+    try { if ($excel.Workbooks.Count -eq 0) { $excel.Quit() } }
+    catch { } # an earlier chart already quit this one
+  }
+  $excels.Clear()
+  [GC]::Collect(); [GC]::WaitForPendingFinalizers()
+}
+
+# Never ChartData.Activate or ActivateChartDataWindow: they bring Excel to the front. A chart whose
+# data cannot be reached without them goes in the refused list.
 function Add-ChartSlide($Name, $Type, $Rows, [scriptblock]$Then) {
   $s = New-Slide "Chart: $Name"
   Add-Item "Chart, $Name" {
     $chart = $s.Shapes.AddChart2(-1, $Type, 80, 80, 800, 440).Chart
     $book = $chart.ChartData.Workbook
     try {
+      $excels.Add($book.Application)
       $sheet = $book.Worksheets.Item(1)
       $null = $sheet.Cells.Clear()
       for ($r = 0; $r -lt $Rows.Count; $r++) {
@@ -508,6 +525,7 @@ function Get-EffectCount($Presentation) {
 
 if (Get-Process EXCEL -ErrorAction SilentlyContinue) { throw 'Excel is running. Close it first: charts open their data in it.' }
 $Deck = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Deck)
+if (-not $Overwrite -and (Test-Path -LiteralPath $Deck)) { throw "$Deck is already there. Give -Overwrite to write over it." }
 $assets = Join-Path ([IO.Path]::GetTempPath()) "all-effects-$PID"
 $watch = [Diagnostics.Stopwatch]::StartNew()
 New-Assets $assets
@@ -549,10 +567,18 @@ try {
     }
     finally {
       if ($pres) { $pres.Close() }
+      Close-OwnExcel
     }
   }
 }
 finally {
+  # None ran at the start, so any Excel now was started meanwhile. It is named, never ended by force.
+  $left = @(Get-Process EXCEL -ErrorAction SilentlyContinue | ForEach-Object Id)
+  if ($left) {
+    Wait-Process -Id $left -Timeout 30 -ErrorAction SilentlyContinue
+    $left = @(Get-Process -Id $left -ErrorAction SilentlyContinue | ForEach-Object Id)
+    if ($left) { Write-Warning "Excel (process $left) is still running." }
+  }
   Remove-Item -LiteralPath $assets -Recurse -Force -ErrorAction SilentlyContinue
 }
 'Done in {0:N1} minutes.' -f $watch.Elapsed.TotalMinutes
