@@ -331,6 +331,29 @@ impl AppState {
         let action_type = action.get("type").and_then(Value::as_str).unwrap_or("").to_string();
         let decks = self.active_decks();
         let sections = self.active_sections();
+        if action_type == "next" || action_type == "prev" {
+            let cur_deck = self.program["deckId"].as_str().unwrap_or("");
+            let slide0_clicks = decks
+                .iter()
+                .find(|d| d["id"].as_str() == Some(cur_deck))
+                .and_then(|d| d["slides"].as_array())
+                .and_then(|s| s.first())
+                .and_then(|s| s.get("clicks"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            crate::press_trace::mark(
+                "reducer_step",
+                &format!(
+                    "action={action_type} deck={cur_deck} idx={} frozen={} shown={}:{}:{}:{} slide0_clicks={slide0_clicks}",
+                    self.program["index"],
+                    self.program["frozen"],
+                    self.program["shown"]["deckId"].as_str().unwrap_or("null"),
+                    self.program["shown"]["index"],
+                    self.program["shown"]["step"],
+                    self.program["shown"]["playback"].as_str().unwrap_or("null"),
+                ),
+            );
+        }
         // A live web page owns Next/Prev: one press is one arrow key, the position never moves.
         // With Interact on, no arrow key is sent (the reducer keeps the state as it is).
         if let Some(key) = program_rs::port::web_key(
