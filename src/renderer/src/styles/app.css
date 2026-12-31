@@ -157,13 +157,13 @@ header > .evtabs {
   position: absolute;
   z-index: -1;
   inset: 0 0 -2px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
+  background: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border-secondary);
   box-shadow:
-    -8px -1px 0 var(--panel),
-    8px -1px 0 var(--panel),
-    -8px 0 0 var(--line),
-    8px 0 0 var(--line);
+    -8px -1px 0 var(--color-bg-primary),
+    8px -1px 0 var(--color-bg-primary),
+    -8px 0 0 var(--color-border-secondary),
+    8px 0 0 var(--color-border-secondary);
 }
 /* The tab's own line again, above the cover. */
 .otab[data-live]::after {
