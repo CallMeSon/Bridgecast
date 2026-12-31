@@ -45,7 +45,7 @@ mod imp {
 
     pub fn take() -> Vec<Value> {
         let mut list = match EVENTS.lock() {
-            Ok(g) => std::mem::take(&mut *g),
+            Ok(mut g) => std::mem::take(&mut *g),
             Err(_) => Vec::new(),
         };
         list.drain(..)
