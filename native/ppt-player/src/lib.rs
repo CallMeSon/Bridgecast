@@ -539,6 +539,13 @@ impl Player {
         self.last_frame = None;
         let prev_slide = self.show.slide;
         let action = self.show.goto(&self.pres, slide);
+        if matches!(action, ShowAction::Slide(_)) {
+            // Match PowerPoint's GotoSlide(index, ResetSlide=msoTrue): always start the target
+            // slide fresh at step 0, even if the show visited it earlier.
+            self.show.step = 0;
+            self.show.playing = !self.pres.show.without_animation
+                && ShowState::timeline(&self.pres, slide).step_is_auto(0);
+        }
         self.after_nav(prev_slide, action);
         action.into()
     }

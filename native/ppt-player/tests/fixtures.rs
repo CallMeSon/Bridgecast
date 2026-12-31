@@ -223,6 +223,42 @@ fn video_slide_operations_do_not_block_and_letterbox_4x3() {
     assert!(has_non_uniform_pixels(&frame.to_straight_rgba()));
 }
 
+#[test]
+fn goto_resets_visited_slide_to_step_zero() {
+    let mut player = Player::open(&fixture("sample-anim.pptx")).expect("open sample-anim.pptx");
+    assert_eq!((player.position().slide, player.click_index()), (0, 0));
+
+    // Build slide 1 through all 3 clicks, then jump away and back.
+    for expected in 1..=3 {
+        player.next();
+        assert_eq!((player.position().slide, player.click_index()), (0, expected));
+    }
+    player.goto(2);
+    assert_eq!((player.position().slide, player.click_index()), (2, 0));
+
+    // Jumping back to slide 1 must start fresh at step 0 (like PowerPoint's GotoSlide),
+    // so Next plays click 1 instead of skipping slide 1's animations into slide 2.
+    player.goto(0);
+    assert_eq!((player.position().slide, player.click_index()), (0, 0));
+    player.next();
+    assert_eq!((player.position().slide, player.click_index()), (0, 1));
+
+    // Goto on the current slide also resets it to step 0.
+    player.goto(0);
+    assert_eq!((player.position().slide, player.click_index()), (0, 0));
+    player.next();
+    assert_eq!((player.position().slide, player.click_index()), (0, 1));
+
+    // Back from slide 2 still lands on slide 1 as it was left (step 3).
+    player.next();
+    player.next();
+    assert_eq!((player.position().slide, player.click_index()), (0, 3));
+    player.next();
+    assert_eq!((player.position().slide, player.click_index()), (1, 0));
+    player.back();
+    assert_eq!((player.position().slide, player.click_index()), (0, 3));
+}
+
 fn sample_mp4_bytes() -> Vec<u8> {
     let bytes = std::fs::read(fixture("sample-anim.pptx")).expect("read sample-anim.pptx");
     let limits = craft_opc::Limits::new(20_000, 128 << 20, 512 << 20);

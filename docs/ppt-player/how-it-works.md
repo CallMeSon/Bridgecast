@@ -38,7 +38,7 @@ runs, one at a time in none of 75.
    "Advance on mouse click" off changes nothing: Next is the operator's button, not a click on the slide.
 2. A slide with an "After" time advances by itself once that time has passed and its animations have ended. The host asks with `auto_advance` on every picture.
 3. Going forward to a slide plays that slide's `p:transition`: from the last picture shown (video and 3D model held still) to the new slide before any animation. Its video, sound and animations start when it ends. A press during it ends it and counts as the next press. **Back** and **goto** have no transition.
-4. **Back** undoes the last click step, else shows the previous visible slide as it was left. **Goto** also reaches hidden slides.
+4. **Back** undoes the last click step, else shows the previous visible slide as it was left. **Goto** also reaches hidden slides and starts the target slide fresh at step 0, like PowerPoint's `GotoSlide`.
 5. A click on a shape with its own sequence (a video's pause) runs it without advancing.
 
 The transition effects are DeckCraft's (`transition_frame`: which part of which picture goes where).

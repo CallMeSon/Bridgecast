@@ -660,12 +660,44 @@ fn protocol_open_nav_errors_two_decks_close_and_stdin_exit() {
         .expect("position on slide 2");
     assert_eq!((ev_s2["index"].as_i64(), ev_s2["step"].as_i64(), ev_s2["clicks"].as_i64()), (Some(1), Some(0), Some(1)));
 
-    // Prev goes back to slide 1.
+    // Prev goes back to slide 1 as it was left (step 3).
     assert_eq!(host.request("prev", json!({"deckId": "d1"}), t)["ok"], json!(true));
     let ev_back = host
         .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
         .expect("position after prev");
-    assert_eq!(ev_back["index"], json!(0));
+    assert_eq!((ev_back["index"].as_i64(), ev_back["step"].as_i64()), (Some(0), Some(3)));
+
+    // Goto a visited slide resets it to step 0 (matching PowerPoint's GotoSlide), so Next plays
+    // its first click rather than skipping straight to slide 2.
+    assert_eq!(host.request("goto", json!({"deckId": "d1", "index": 2}), t)["ok"], json!(true));
+    let ev_s3 = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position on slide 3");
+    assert_eq!((ev_s3["index"].as_i64(), ev_s3["step"].as_i64()), (Some(2), Some(0)));
+    assert_eq!(host.request("goto", json!({"deckId": "d1", "index": 0}), t)["ok"], json!(true));
+    let ev_reset = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position after goto visited slide 1");
+    assert_eq!(
+        (ev_reset["index"].as_i64(), ev_reset["step"].as_i64(), ev_reset["clicks"].as_i64()),
+        (Some(0), Some(0), Some(3))
+    );
+    assert_eq!(host.request("next", json!({"deckId": "d1"}), t)["ok"], json!(true));
+    let ev_after_reset = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position after next from reset slide 1");
+    assert_eq!(
+        (ev_after_reset["index"].as_i64(), ev_after_reset["step"].as_i64()),
+        (Some(0), Some(1))
+    );
+    assert_eq!(host.request("goto", json!({"deckId": "d1", "index": 0}), t)["ok"], json!(true));
+    let ev_same_reset = host
+        .next_event(t, |e| e["event"] == "position" && e["deckId"] == "d1")
+        .expect("position after goto same slide 1");
+    assert_eq!(
+        (ev_same_reset["index"].as_i64(), ev_same_reset["step"].as_i64()),
+        (Some(0), Some(0))
+    );
 
     // Wrong goto index -> range error.
     assert_eq!(host.request("goto", json!({"deckId": "d1", "index": -1}), t)["code"], json!("range"));
