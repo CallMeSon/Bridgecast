@@ -1,9 +1,12 @@
 // Native PowerPoint playback in the Tauri app driven by our own `ppt-player-host` helper
-// (`BRIDGECAST_PPT_PLAYER=1`, Windows, Tauri only).
-// Checks: canvas size (1920x1080, not the small output window), take in operator monitor and HDMI
-// output, Next through animation, Back, jump, last slide hold, Freeze, Black, sound on output and
-// half-level scaling while next deck is open in advance, held second deck staying at slide 1 until
-// take, killing helper on air (never black + native recovery), and 22-press latency vs FakeEngine.
+// (saved `pptPlayer: "bridgecast"` setting or `BRIDGECAST_PPT_PLAYER=1`, Windows, Tauri only).
+// Checks: saved setting startup, canvas size (1920x1080, not the small output window), local audio
+// plan on default device, open-time `playerReport` refresh in Deck settings without restart, take
+// in operator monitor and HDMI output, Next through animation, Back, jump, last slide hold, Freeze,
+// Black, sound on output and half-level scaling while next deck is open in advance, held second
+// deck staying at slide 1 until take, killing helper on air (never black + native recovery),
+// 22-press latency vs FakeEngine, real PowerPoint-less `.pptx` import (animated + static with
+// missing font report & warning), take/Next/Back on the imported deck, and Edit refusal.
 // Run: node e2e/tauri-player.mjs --backend=tauri
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -115,6 +118,27 @@ function makeAutoAdvanceDeck(srcPptx, dstPptx, advTmMs) {
         `$r = New-Object System.IO.StreamReader($e.Open()); $xml = $r.ReadToEnd(); $r.Close(); ` +
         `$xml = $xml.Replace('</p:sld>', '<p:transition advClick="1" advTm="${advTmMs}"/></p:sld>'); ` +
         `$e.Delete(); $ne = $z.CreateEntry('ppt/slides/slide1.xml'); ` +
+        `$w = New-Object System.IO.StreamWriter($ne.Open(), [System.Text.UTF8Encoding]::new($false)); ` +
+        `$w.Write($xml); $w.Close(); $z.Dispose()`
+    ],
+    { encoding: 'utf8' }
+  )
+}
+
+/** Copies `srcPptx` to `dstPptx` and replaces Calibri Light in theme1.xml with a missing font. */
+function makeMissingFontDeck(srcPptx, dstPptx) {
+  fs.copyFileSync(srcPptx, dstPptx)
+  execFileSync(
+    'powershell',
+    [
+      '-NoProfile',
+      '-Command',
+      `Add-Type -AssemblyName System.IO.Compression.FileSystem; ` +
+        `$z = [System.IO.Compression.ZipFile]::Open('${dstPptx.replace(/'/g, "''")}', 'Update'); ` +
+        `$e = $z.GetEntry('ppt/theme/theme1.xml'); ` +
+        `$r = New-Object System.IO.StreamReader($e.Open()); $xml = $r.ReadToEnd(); $r.Close(); ` +
+        `$xml = $xml.Replace('typeface="Calibri Light"', 'typeface="MissingTestFont"'); ` +
+        `$e.Delete(); $ne = $z.CreateEntry('ppt/theme/theme1.xml'); ` +
         `$w = New-Object System.IO.StreamWriter($ne.Open(), [System.Text.UTF8Encoding]::new($false)); ` +
         `$w.Write($xml); $w.Close(); $z.Dispose()`
     ],
@@ -471,8 +495,11 @@ const twelve = { id: randomUUID() }
 
 const animSrc = path.join(root, 'fixtures/sample-anim.pptx')
 const twelveSrc = path.join(root, 'fixtures/sample-12.pptx')
+const fourByThreeSrc = path.join(root, 'fixtures/sample-4x3.pptx')
 const autoSrc = path.join(userData, 'auto-advance.pptx')
+const missingFontSrc = path.join(userData, 'missing-font-static.pptx')
 makeAutoAdvanceDeck(twelveSrc, autoSrc, 3000)
+makeMissingFontDeck(fourByThreeSrc, missingFontSrc)
 
 writeNativeDeck(userData, {
   id: anim.id,
@@ -508,6 +535,11 @@ fs.writeFileSync(
   path.join(userData, 'events.json'),
   JSON.stringify([{ id: eventId, name: 'Player', deckIds: [anim.id, autoDeck.id, twelve.id] }])
 )
+// Launch the main run via the saved `pptPlayer` setting (no `BRIDGECAST_PPT_PLAYER` env switch).
+fs.writeFileSync(
+  path.join(userData, 'settings.json'),
+  JSON.stringify({ pptPlayer: 'bridgecast' })
+)
 
 const app = await launchApp({
   backend: 'tauri',
@@ -515,7 +547,6 @@ const app = await launchApp({
     PPT_SHARE_USER_DATA: userData,
     PPT_SKIP_TOUR: '1',
     PPT_SKIP_HOME: '1',
-    BRIDGECAST_PPT_PLAYER: '1',
     PPT_PRESS_TRACE: '1',
     BRIDGECAST_NATIVE_ROOT: root,
     PPT_OMT_FAKE: '1',
@@ -560,8 +591,45 @@ try {
 
   const ready = await until(async () => (await showStatus())?.decks?.[anim.id] === 'ready', 20_000)
   check(!!ready, 'ppt-player-host opens sample-anim deck to ready')
+  const stAfterOpen = await showStatus()
+  check(
+    stAfterOpen?.engine === 'player',
+    'saved pptPlayer setting starts the Bridgecast player (engine=player)',
+    `engine=${stAfterOpen?.engine}`
+  )
   const liveNative = await until(async () => (await state()).shown?.playback === 'native', 10_000)
   check(!!liveNative, 'shown slide enters native playback')
+
+  // Open-time `playerReport`: `anim` started without `playerReport` in deck.json; after opening,
+  // Deck settings updates in place without a restart or disturbing the deck on air.
+  const deckSettingsTab = page.locator('.dv-tab', { hasText: 'Deck settings' })
+  if (await deckSettingsTab.count()) await deckSettingsTab.first().click()
+  const openReportOk = await until(async () => {
+    const loc = page.getByTestId('player-report')
+    if ((await loc.count()) === 0) return false
+    const txt = (await loc.textContent()) ?? ''
+    return txt.includes('Nothing found that looks different.')
+  }, 10_000)
+  const animMetaAfterOpen = (
+    await page.evaluate((id) => window.api.getDecks(id), eventId)
+  ).find((d) => d.id === anim.id)
+  check(
+    !!openReportOk && Array.isArray(animMetaAfterOpen?.playerReport),
+    'deck without playerReport gets its report in Deck settings after open without restart',
+    JSON.stringify(animMetaAfterOpen?.playerReport)
+  )
+
+  // Local audio plan on the default device: with the Bridgecast player, the HDMI output window
+  // plays sound locally (`data-local="true"`) rather than deferring to PowerPoint.
+  const localPlan = await until(
+    async () =>
+      (await app.evalInWindow(
+        HDMI,
+        `document.querySelector('.output')?.getAttribute('data-local')`
+      )) === 'true',
+    10_000
+  )
+  check(!!localPlan, 'with player and default audio device, output window audio plan is local')
 
   // Reset cleanly to slide 1 step 0 (resumeNative lands on the last click of slide 1 if take raced open).
   await dispatch({ type: 'goto', index: 0 })
@@ -888,6 +956,159 @@ try {
     playerBench.compositor.n >= 20,
     `measured ${playerBench.compositor.n} presses on ppt-player`,
     `compositor med=${playerBench.compositor.med.toFixed(1)}ms max=${playerBench.compositor.max.toFixed(1)}ms`
+  )
+
+  // 11. Real PowerPoint-less import (no fake import, no PowerPoint on the runner), playback of the
+  // imported deck (take, Next, Back), playerReport + import warning, and Edit refusal.
+  const importRealPptx = (filePath) =>
+    page.evaluate(
+      ([evId, p]) =>
+        new Promise((resolve, reject) => {
+          const id = `real-imp-${Date.now()}-${Math.random().toString(16).slice(2)}`
+          const timer = setTimeout(() => {
+            off()
+            reject(new Error(`import timed out for ${p}`))
+          }, 60_000)
+          const off = window.api.onImportProgress((ev) => {
+            if (ev.id !== id) return
+            if (ev.status === 'done' || ev.status === 'error') {
+              clearTimeout(timer)
+              off()
+              resolve(ev)
+            }
+          })
+          window.api.importDecks(evId, [{ id, path: p }]).catch((err) => {
+            clearTimeout(timer)
+            off()
+            reject(err)
+          })
+        }),
+      [eventId, filePath]
+    )
+
+  const impAnimRes = await importRealPptx(animSrc)
+  check(
+    impAnimRes?.status === 'done' && !!impAnimRes?.deckId,
+    'real import of sample-anim.pptx succeeds without PowerPoint or fake import',
+    JSON.stringify(impAnimRes)
+  )
+  const impAnimId = impAnimRes.deckId
+  const impAnimDeck = (await page.evaluate((id) => window.api.getDecks(id), eventId)).find(
+    (d) => d.id === impAnimId
+  )
+  check(
+    impAnimDeck?.source === 'pptx' &&
+      impAnimDeck?.playback === 'native' &&
+      impAnimDeck?.slides?.length === 6 &&
+      impAnimDeck?.slides?.[0]?.notes === 'Notes of slide 1' &&
+      impAnimDeck?.slides?.[0]?.clicks === 3 &&
+      impAnimDeck?.slides?.[3]?.hidden === true &&
+      Array.isArray(impAnimDeck?.playerReport),
+    'real imported deck stores slides, notes, clicks, hidden, native playback and playerReport',
+    JSON.stringify({
+      source: impAnimDeck?.source,
+      playback: impAnimDeck?.playback,
+      slides: impAnimDeck?.slides?.length,
+      notes0: impAnimDeck?.slides?.[0]?.notes,
+      clicks0: impAnimDeck?.slides?.[0]?.clicks,
+      hidden3: impAnimDeck?.slides?.[3]?.hidden,
+      report: impAnimDeck?.playerReport
+    })
+  )
+  const exportedSlide3 = fs.readFileSync(path.join(userData, 'decks', impAnimId, '003.png'))
+  const exportedSlide3Info = decodePng(exportedSlide3)
+  check(
+    exportedSlide3Info.width === 1920 &&
+      exportedSlide3Info.height === 1080 &&
+      isLiveSlide(exportedSlide3),
+    'real import writes 1920x1080 rendered slide PNGs',
+    `${exportedSlide3Info.width}x${exportedSlide3Info.height}`
+  )
+
+  // Take the real imported deck, press Next through an animation, and press Back.
+  await dispatch({ type: 'selectDeck', deckId: impAnimId })
+  const impReady = await until(
+    async () =>
+      (await showStatus())?.decks?.[impAnimId] === 'ready' &&
+      (await state()).shown?.deckId === impAnimId &&
+      (await state()).shown?.playback === 'native',
+    20_000
+  )
+  check(!!impReady, 'real imported deck opens and takes into native playback')
+  await dispatch({ type: 'goto', index: 0 })
+  await sleep(250)
+  const impSlide1Out = await until(async () => {
+    const png = await hdmiPng()
+    return isLiveSlide(png) ? png : null
+  }, 10_000)
+  await dispatch({ type: 'next' })
+  let impNextDiff = 0
+  const impSlide1Step1 = await until(async () => {
+    const png = await hdmiPng()
+    if (!isLiveSlide(png) || !impSlide1Out) return null
+    impNextDiff = diffFraction(impSlide1Out, png)
+    return impNextDiff > 0.001 ? png : null
+  }, 10_000)
+  check(
+    !!impSlide1Step1,
+    'Next advances the real imported deck on the output',
+    `diff=${(impNextDiff * 100).toFixed(2)}%`
+  )
+  await dispatch({ type: 'prev' })
+  let impBackDiff = 1
+  const impBackOut = await until(async () => {
+    const png = await hdmiPng()
+    if (!isLiveSlide(png) || !impSlide1Out) return null
+    impBackDiff = diffFraction(impSlide1Out, png)
+    return impBackDiff < 0.005 ? png : null
+  }, 10_000)
+  check(
+    !!impBackOut,
+    'Back returns the real imported deck to its previous output picture',
+    `diff=${(impBackDiff * 100).toFixed(3)}%`
+  )
+
+  // Real import of a static deck with a missing font: stays native (no PDF), saves playerReport,
+  // emits the import warning, and shows the report in Deck settings.
+  const impStaticRes = await importRealPptx(missingFontSrc)
+  const impStaticDeck = (await page.evaluate((id) => window.api.getDecks(id), eventId)).find(
+    (d) => d.id === impStaticRes?.deckId
+  )
+  const expectedWarn =
+    impStaticDeck?.playerReport?.length === 1
+      ? '1 thing looks different from PowerPoint. See Deck settings.'
+      : `${impStaticDeck?.playerReport?.length ?? 0} things look different from PowerPoint. See Deck settings.`
+  check(
+    impStaticRes?.status === 'done' &&
+      impStaticDeck?.playback === 'native' &&
+      impStaticDeck?.importStatic === true &&
+      impStaticDeck?.playerReport?.some(
+        (r) => r.slide === 0 && r.text.includes('MissingTestFont')
+      ) &&
+      impStaticRes?.message === expectedWarn,
+    'static deck imported with player stays native, saves missing-font playerReport and emits warning',
+    JSON.stringify({
+      playback: impStaticDeck?.playback,
+      importStatic: impStaticDeck?.importStatic,
+      message: impStaticRes?.message,
+      report: impStaticDeck?.playerReport
+    })
+  )
+
+  // Edit refusal safety net: rejects at once with exact copy and creates no working copy.
+  const editErr = await page.evaluate(async (id) => {
+    try {
+      await window.api.editDeck(id)
+      return null
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e)
+    }
+  }, impAnimId)
+  check(
+    editErr === 'Editing needs PowerPoint. Choose PowerPoint in Settings and restart Bridgecast.' &&
+      !fs.existsSync(path.join(userData, 'decks', impAnimId, 'edit.pptx')),
+    'Edit answers at once with the player refusal text and copies nothing',
+    `err=${editErr}`
   )
 } catch (e) {
   console.log('FAIL - exception:', e?.stack ?? e)
